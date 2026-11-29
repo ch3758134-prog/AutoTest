@@ -236,6 +236,39 @@ public sealed class WaveComparatorTests
     }
 
     [Fact]
+    public async Task RunBoundCaptureAndComparisonRejectDifferentRunIdentity()
+    {
+        var reference = Series();
+        var (service, store, refs, path) = MakeService(reference);
+        try
+        {
+            var approved = refs.SaveReference(AssetId.New(), AssetRevision.Create(1),
+                "owned by one TEST run", reference);
+            var run = RunId.New();
+            var sourceId = await service.StartAsync(Signal,
+                new WaveCaptureConfig(TimeSpan.FromSeconds(1), 64),
+                CancellationToken.None);
+            // Replay is deterministic but acquisition can complete
+            // asynchronously; observe all samples before explicit stop.
+            for (var i = 0; i < 100 &&
+                 service.Observe(sourceId).Samples.Length < reference.Samples.Length; i++)
+                await Task.Delay(5);
+            var capture = await service.StopForRunAsync(sourceId, run,
+                CancellationToken.None);
+            Assert.Equal(run, store.Read(capture.Evidence).Run);
+            var evaluated = await service.CompareWithConfigForRunAsync(
+                capture, approved.Reference, Strict, run);
+            Assert.Equal(Verdict.Pass, evaluated.Verdict);
+            Assert.Equal(run, store.Read(evaluated.Evidence[^1]).Run);
+            var other = await service.CompareWithConfigForRunAsync(
+                capture, approved.Reference, Strict, RunId.New());
+            Assert.Equal(Verdict.Error, other.Verdict);
+            Assert.Contains("Run/step context differs", other.Reason);
+        }
+        finally { Directory.Delete(path, true); }
+    }
+
+    [Fact]
     public void GapEvidenceForcesInconclusiveEvenIfValuesFit()
     {
         var actual = Series(gap: true);

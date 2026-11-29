@@ -22,6 +22,14 @@ public sealed class ConfiguredWavePort : ITestWavePort
     private readonly WaveCaptureService _capture;
     private readonly WaveReferenceCatalog _catalog;
     private readonly Dictionary<string, WaveCaptureId> _active = new(StringComparer.OrdinalIgnoreCase);
+    private RunId? _actualRun;
+
+    public void BindActualRun(RunId run)
+    {
+        if (run.Value == Guid.Empty || _actualRun.HasValue)
+            throw new InvalidOperationException("波形采集必须只绑定本次真实 TEST RunId 一次。");
+        _actualRun = run;
+    }
     private readonly Dictionary<string, WaveEvidenceRef> _completed = new(StringComparer.OrdinalIgnoreCase);
     // A named wave reference is resolved ONCE before TEST can touch the ECU.
     // It cannot silently drift to a different reference between Start and Compare.
@@ -88,6 +96,8 @@ public sealed class ConfiguredWavePort : ITestWavePort
     public async Task StartAsync(TestTargetMapping target, string captureKey, int durationMs,
         CancellationToken ct)
     {
+        if (_actualRun is null)
+            throw new InvalidOperationException("正式 TEST 波形开始前必须绑定真实 RunId。");
         if (target.Kind != TestTargetKind.Signal)
             throw new ArgumentException("Wave capture requires a mapped DBC signal.");
         if (string.IsNullOrWhiteSpace(captureKey))
@@ -108,7 +118,9 @@ public sealed class ConfiguredWavePort : ITestWavePort
             return new(false, "CAPTURE_MISSING", null, null, "Wave capture has not started.");
         try
         {
-            var evidence = await _capture.StopAsync(id, ct);
+            var evidence = _actualRun is { } actualRun
+                ? await _capture.StopForRunAsync(id, actualRun, ct)
+                : await _capture.StopAsync(id, ct);
             _completed[captureKey] = evidence;
             var recorded = _capture.ReadEvidence(evidence.Evidence);
             return new(true, "CAPTURED", recorded.Actual.Samples.Length.ToString(),
@@ -192,8 +204,10 @@ public sealed class ConfiguredWavePort : ITestWavePort
             return new(false, "REFERENCE_PIN_MISMATCH", null, evidence.Evidence.ToString(),
                 "运行中参考波形或信号与冻结的批准版本不一致。");
 
+        if (_actualRun is not { } actualRun)
+            throw new InvalidOperationException("正式 TEST 波形比较缺少真实 RunId。");
         var evaluated = await _capture.CompareWithConfigForRunAsync(
-            evidence, pinned.Reference, settings.Comparison);
+            evidence, pinned.Reference, settings.Comparison, actualRun);
         // Inconclusive is a quality/coverage/clock failure, NOT a valid
         // measurement value that TEST variables may promote to PASS.
         var usable = evaluated.Verdict is Verdict.Pass or Verdict.Fail;

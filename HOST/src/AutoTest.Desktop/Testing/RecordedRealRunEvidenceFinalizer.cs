@@ -111,6 +111,8 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
             try
             {
                 verifiedWave = waveStore.Read(waveId);
+                if (verifiedWave.Run != run)
+                    throw new InvalidDataException("WAVE evidence was captured for a different TEST RunId.");
                 var wavePath = Path.Combine(waveDirectory,
                     waveId.Value.ToString("N") + ".wave.json");
                 contents = await File.ReadAllBytesAsync(wavePath, ct);
@@ -162,6 +164,7 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                 var capture = waveStore.Read(new EvidenceRef(captureId));
                 var comparison = waveStore.Read(new EvidenceRef(comparisonId));
                 if (capture.Kind != "Capture" || comparison.Kind != "Comparison" ||
+                    capture.Run != run || comparison.Run != run ||
                     comparison.CaptureEvidence?.Value != captureId ||
                     comparison.Result?.Verdict != Verdict.Pass)
                     missing++;

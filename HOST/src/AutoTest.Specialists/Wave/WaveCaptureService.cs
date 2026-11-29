@@ -108,6 +108,12 @@ public sealed class WaveCaptureService : IWaveformService
     public ValueTask<WaveEvidenceRef> StopAsync(WaveCaptureId id, CancellationToken ct) =>
         FinishAsync(id, true, null, null, ct);
 
+    /// <summary>TEST-owned capture: the run identity is written INTO immutable
+    /// wave bytes, not inferred later from a report row or file name.</summary>
+    public ValueTask<WaveEvidenceRef> StopForRunAsync(WaveCaptureId id,
+        RunId run, CancellationToken ct) =>
+        FinishAsync(id, true, run, null, ct);
+
     public async ValueTask<WaveEvidenceRef> CaptureAsync(SignalRef signal,
         WaveCaptureConfig config, CancellationToken ct) =>
         await CaptureForRunAsync(signal, config, null, null, ct).ConfigureAwait(false);

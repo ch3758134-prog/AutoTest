@@ -153,6 +153,10 @@ public sealed partial class RealTestWorkbenchService
             var record = FreezeActualRunIdentity(project, plan.Fingerprint, dutIdentity,
                 isolatedStep, projectSession?.IsProduction == true,
                 projectSession?.ScannerRuleSha256);
+            // The actual immutable wave capture/comparison bytes must carry
+            // the same RunId as the authoritative RECORD, not just a later
+            // StepFact reference that might be mis-associated during export.
+            wave.BindActualRun(record.RunId);
             var capture = new RecordedRealRunEvidenceFinalizer(evidence, writer,
                 artifacts, project.RootDirectory);
             var session = new RealTestRecordSession(record, writer, reports, capture);
