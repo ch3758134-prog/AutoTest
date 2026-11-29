@@ -25,6 +25,7 @@
 | [07 专项任务交接](07_SPECIALIST_WORKPACKAGES.md) | SCAN×REPORT、FLASH、PROJECT/TEST、WAVE、DEVICE、UI 的实际任务 |
 | [08 项目治理与工作台账](08_GOVERNANCE_AND_WORK_REGISTER.md) | 分支/PR、状态、待办、Project Control 区分 |
 | [09 来源与未决问题](09_SOURCE_TRACEABILITY_AND_OPEN_DECISIONS.md) | 原历史来源、精确 HEAD 快照、仍需真实研究/用户决定的事项 |
+| [10 工程结构唯一性与废止旧格式恢复](10_R1_CURRENT_SCHEMA_ONLY_20261129.md) | 2026-11-29 负责人要求的破坏性重构边界、R1 实施证据与后续管理禁令 |
 
 ## 必须遵守的管理纪律
 1. **USER_CONFIRMED、DESIGN_PROPOSED、SOURCE_EXISTS、BUILD_VERIFIED、FIELD_VERIFIED、PRODUCT_ACCEPTED 分开登记。**

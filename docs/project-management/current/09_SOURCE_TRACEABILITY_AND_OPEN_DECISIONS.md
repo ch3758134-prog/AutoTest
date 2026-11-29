@@ -36,7 +36,7 @@
 | U05 | 同编号之前 PASS/FAIL 是否触发不同复测/人工确认 | SCAN/REPORT 研究，再决定 |
 | U06 | 批次如何起止、唯一数量、首次良率/最终良率/复检次数、放行政策 | SCAN+REPORT 成熟产品/真实样例研究 |
 | U07 | 单台报告具体最简字段、批量报告固定样式和日志索引如何展示 | RECORD/REPORT 交真实案例供用户看 |
-| U08 | 原生 Flash Profile 存储 Schema/固定文件名/历史 XML 兼容、独立 Flash 与生产参数复用策略 | FLASH/PROJECT 技术评审 |
+| U08 | 原生 Flash Profile 存储 Schema/固定文件名、CanTool XML 参数对照实现（不是旧工程兼容）、独立 Flash 与生产参数复用策略 | FLASH/PROJECT 技术评审 |
 | U09 | Flash 中止/断电/停止实体键时的物理状态与恢复路径 | FLASH/DEVICE/实物现场 |
 | U10 | 波形真实参考采集、时间质量/离散状态比较、证据类型、误判阈值 | WAVE/RECORD/真实 ECU |
 | U11 | 已确认自动化产品流程如何适应不同夹具/工位而不新增过度配置 | UI/DEVICE/生产专项实测 |
