@@ -69,6 +69,11 @@ public sealed partial class ProjectWorkspaceService
             if (asset.Kind != PublicFlowKind)
                 throw new ProjectDataException("FLOW_REVISION_CONFLICT",
                     "公共流程修订发生变化，请重新加载；不得覆盖旧修订。");
+            // Apply the existing graph validator to the actual proposed
+            // document BEFORE any file or project revision is written.
+            // A pinned child may have been changed outside this editor.
+            await PublicFlowGraphValidator.ValidateAsync(
+                current, asset.Id, decoded, ct);
             var result = await Task.Run(async () =>
             {
                 var next = await SaveEditedResourceAsync(current, asset, bytes, opened.FileHash, ct).ConfigureAwait(false);

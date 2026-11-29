@@ -336,6 +336,10 @@ public partial class TestStepInspector : UserControl
                     node.Properties.GetValueOrDefault(parameter.Key, parameter.DefaultValue),
                     stepType: action.StepType));
             }
+        // The flow identity/revision/SHA is selected as ONE typed resource.
+        // Three separate editable hash/ID text boxes would be a technical
+        // artifact, not a usable industrial step editor.
+        if (action.StepType == "CallPublicFlow") ParameterFields.Clear();
         if (action.Key == "can") ParameterFields.Clear();
         if (action.StepType == "CanStopPeriodic")
         {

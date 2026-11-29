@@ -37,6 +37,8 @@ public sealed class PlanCompiler
                 if (!StepExecutionPolicy.IsEnabled(node)) continue;
                 try { _ = StepResultRecordingOptions.Read(node); }
                 catch (FormatException e) { errors.Add(node.Id + ": " + e.Message); }
+                if (node.Type == "CallPublicFlow")
+                    errors.Add(node.Id + ": CallPublicFlow 公共流程尚未展开；必须由工程资源预检固定所有引用后使用同一 TEST 执行器。");
                 var descriptor = _catalog.Lookup(node.Type);
                 if (descriptor is null ||
                     descriptor.Execution == StepExecutionCapability.Unsupported ||

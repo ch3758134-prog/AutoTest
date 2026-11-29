@@ -370,7 +370,11 @@ public sealed class PublicFlowEditorView : UserControl
         var chosenPlace = CurrentSelection();
         var caseOnly = chosenPlace.IsSlot && chosenPlace.Slot == "cases";
         var palette = new ContextMenu();
-        var actions = TestStepInspector.PaletteActions(caseOnly);
+        // A nested flow invocation requires an explicit pinned-reference
+        // picker and parameter contract. The current flow editor does not
+        // expose that picker; never offer a broken action that cannot save.
+        var actions = TestStepInspector.PaletteActions(caseOnly)
+            .Where(a => a.StepType != "CallPublicFlow").ToArray();
         if (caseOnly)
         {
             foreach (var action in actions)

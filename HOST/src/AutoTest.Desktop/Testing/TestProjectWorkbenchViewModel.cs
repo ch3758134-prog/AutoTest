@@ -336,18 +336,19 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                 if (asset is null)
                     throw new InvalidDataException("TEST 用例资源不存在：" + entry.DisplayName);
                 var opened = await _workspace.OpenTestEditorAsync(asset.Id);
+                var effective = PublicFlowRuntimeExpander.Expand(context, opened.Document);
                 var plan = _realTest is null
-                    ? new PlanCompiler().Prepare(opened.Document,
-                        allowRealOperations: true, inheritedVariables: inherited)
-                    : _realTest.Prepare(opened.Document, inherited);
+                    ? new PlanCompiler().Prepare(effective, allowRealOperations: true,
+                        inheritedVariables: inherited)
+                    : _realTest.Prepare(effective, inherited);
                 if (!plan.Diagnostics.IsEmpty)
                     throw new InvalidDataException(entry.DisplayName + "：" +
                         string.Join("；", plan.Diagnostics));
-                foreach (var map in TestRunStepScope.RequiredMappings(opened.Document))
+                foreach (var map in TestRunStepScope.RequiredMappings(effective))
                     await AutomaticTestResourceContract.ValidateMappingAsync(
                         context, map, CancellationToken.None);
                 inherited.UnionWith(TestVariableFlowValidator.GuaranteedAfter(
-                    opened.Document, inherited));
+                    effective, inherited));
             }
             if (!ReferenceEquals(context, _workspace.Current))
                 throw new IOException("检查期间工程已发生变化，请重试。");

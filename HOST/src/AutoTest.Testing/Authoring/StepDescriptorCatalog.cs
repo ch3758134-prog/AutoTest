@@ -270,7 +270,17 @@ public sealed class StepDescriptorCatalog
 
         // Structural and calculation nodes.
         Node("Sequence", StepExecutionCapability.Interpreter, StepEditorKind.Scalar,
-            ["body"]);
+            ["body"], P("sourceFlowSha256", "冻结公共流程资源指纹",
+                StepParameterKind.Hex, "", required: false));
+        // A call is persisted as a pinned resource link, never executed by
+        // a separate interpreter. Desktop expands it into Sequence BEFORE
+        // canonical PlanCompiler/physical authorization. Unexpanded calls
+        // are explicitly rejected by the compiler.
+        Node("CallPublicFlow", StepExecutionCapability.Interpreter, StepEditorKind.Scalar,
+            null,
+            P("flowAssetId", "公共流程资源 ID", StepParameterKind.Text, ""),
+            P("flowRevision", "公共流程修订", StepParameterKind.Integer, "", min: 1),
+            P("flowSha", "公共流程 SHA-256", StepParameterKind.Hex, ""));
         Node("If", StepExecutionCapability.Interpreter, StepEditorKind.FlowCondition,
             ["then", "else"],
             P("sourceKind", "条件来源", StepParameterKind.Choice, "Variable",
@@ -412,6 +422,9 @@ public sealed class StepDescriptorCatalog
         Action("sequence", "Sequence", "流程控制", "步骤分组",
             "将一组相关步骤折叠为有序分组。",
             "", "", StepEditorKind.Scalar);
+        Action("call-public-flow", "CallPublicFlow", "流程控制", "调用公共流程",
+            "选择本工程的公共流程，固定修订与 SHA；同一 TEST 执行器在运行前展开。",
+            "", "", StepEditorKind.Scalar, true);
         Action("wait", "Wait", "流程控制", "固定等待",
             "只等待指定时间，不隐式改变 CAN、KEY 或 IGN 状态。",
             "", "", StepEditorKind.Scalar, true);

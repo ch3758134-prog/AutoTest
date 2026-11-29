@@ -54,7 +54,7 @@ public static class PublicFlowCodec
         if (flow.FlowId == Guid.Empty || string.IsNullOrWhiteSpace(flow.Name))
             throw new FormatException("公共流程必须具有有效的独立身份和名称。");
         if (flow.FormatVersion != PublicFlowDocument.CurrentFormat)
-            throw new NotSupportedException("公共流程版本需要显式迁移。");
+            throw new NotSupportedException("公共流程不是当前有效结构，不能在本版本使用。");
         if (flow.Body.IsDefault || flow.Mappings.IsDefault ||
             flow.References.IsDefault || flow.Parameters.IsDefault)
             throw new FormatException("公共流程缺少必要集合。");

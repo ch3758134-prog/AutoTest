@@ -104,14 +104,15 @@ public static class AutomaticTestResourceContract
                     new UTF8Encoding(false, true).GetString(source));
                 // Compile first, but DO NOT replace a case's authoring tree or
                 // infer a successful test from absence of execution errors.
-                var prepared = new PlanCompiler().Prepare(program,
+                var effective = PublicFlowRuntimeExpander.Expand(project, program);
+                var prepared = new PlanCompiler().Prepare(effective,
                     allowRealOperations: true, inheritedVariables: inheritedVariables);
                 foreach (var error in prepared.Diagnostics)
                     Flag("用例「" + entry.DisplayName + "」：" + error,
                         "PLAN:" + entry.PackageAssetId.ToString("N"),
                         "TEST 步骤", "TEST 定义预检失败", entry.DisplayName,
                         error, entry.PackageAssetId, entry.ItemId);
-                foreach (var mapping in TestRunStepScope.RequiredMappings(program))
+                foreach (var mapping in TestRunStepScope.RequiredMappings(effective))
                 {
                     try { await ValidateMappingAsync(project, mapping, ct); }
                     catch (Exception error) when (error is InvalidDataException or
@@ -130,7 +131,7 @@ public static class AutomaticTestResourceContract
                 // set of variables that might be assigned on a branch.
                 // Invalid case diagnostics keep the project non-executable.
                 inheritedVariables.UnionWith(
-                    TestVariableFlowValidator.GuaranteedAfter(program,
+                    TestVariableFlowValidator.GuaranteedAfter(effective,
                         inheritedVariables));
                 cases.Add(new(entry, target, program, target.Sha256));
             }

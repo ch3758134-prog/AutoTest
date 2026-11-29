@@ -87,6 +87,7 @@ public sealed partial class RealTestWorkbenchService
                 throw new IOException("整组 TEST 必须绑定已连接的真实主控 USB 会话。");
             _hardware.RequireConfiguredEcuCanBitrate();
             var pinned = new List<(TestDocumentId Id, string Sha)>();
+            var executableCases = new List<TestDocument>();
             var inheritedVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             // Local mapping aliases are NOT global resource identities.
             var maps = new HashSet<TestTargetMapping>();
@@ -97,6 +98,7 @@ public sealed partial class RealTestWorkbenchService
                     throw new InvalidDataException(source.Name + " 的运行前检查失败：" +
                         string.Join("；", plan.Diagnostics));
                 var doc = plan.RestoreDocument();
+                executableCases.Add(doc);
                 // The project may intentionally invoke one TEST asset more than once;
                 // separate CaseAttempt/RunIds still identify each invocation.
                 pinned.Add((doc.Id, plan.Fingerprint));
@@ -117,7 +119,7 @@ public sealed partial class RealTestWorkbenchService
             await _signals.BindAsync(union, ct);
             actions = new ConfiguredStationActionPort(_hardware, _projects);
             await actions.PrepareAsync(union, ct);
-            foreach (var doc in orderedCases) actions.ValidateRunSteps(doc);
+            foreach (var doc in executableCases) actions.ValidateRunSteps(doc);
             if (!_hardware.IsConnected || _hardware.CurrentStationEpoch != epoch)
                 throw new IOException("整组准备期间主控 USB 连接代次发生变化。");
 
@@ -134,7 +136,7 @@ public sealed partial class RealTestWorkbenchService
             // Durable parent receipt before the first physical TEST write.
             await session.PersistAsync("PREPARED", CancellationToken.None);
             await actions.AuthorizeProjectAsync(fingerprint,
-                "AUTHORIZE TEST RUN " + fingerprint, union, orderedCases, ct);
+                "AUTHORIZE TEST RUN " + fingerprint, union, executableCases, ct);
             if (!_hardware.IsConnected || _hardware.CurrentStationEpoch != epoch)
                 throw new IOException("整组授权时主控 USB 会话失效。");
             _projectSession = session;

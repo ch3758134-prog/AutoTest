@@ -59,7 +59,17 @@ public sealed partial class RealTestWorkbenchService
         // Runtime must execute exactly the resource closure approved by the
         // project and production preflight, never opportunistically rebind to
         // the newest workspace asset while preparing a physical run.
-        _authoring.PrepareForExecution(document, inheritedVariables);
+        _authoring.PrepareForExecution(
+            // Canonical TEST data is expanded only after every called public
+            // flow SHA/revision has been checked, never by an interpreter
+            // performing mutable resource lookup during physical writes.
+            document.Walk().Any(x => x.Type == "CallPublicFlow" &&
+                                      StepExecutionPolicy.IsEnabled(x))
+                ? PublicFlowRuntimeExpander.Expand(
+                    _projects.Current ?? throw new InvalidOperationException(
+                        "调用公共流程前必须打开有效 ECU 工程。"), document)
+                : document,
+            inheritedVariables);
 
     public static bool HasPhysicalWrites(TestDocument document) =>
         TestRunStepScope.RequiresPhysicalWrite(document);
