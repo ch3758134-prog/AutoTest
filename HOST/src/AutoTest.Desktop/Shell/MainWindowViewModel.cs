@@ -287,6 +287,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     // operator-facing navigation only projects the sole ordered TEST program.
     // Reusable flows are secondary and never imply inclusion in production.
     public ObservableCollection<ResourceTreeNode> OrderedCaseNodes { get; } = new();
+    public ObservableCollection<ResourceTreeNode> OrderedCaseTreeRoots { get; } = new();
     public ObservableCollection<ResourceTreeNode> PublicFlowNodes { get; } = new();
     public int OrderedCaseCount => OrderedCaseNodes.Count;
     public bool HasOrderedCases => OrderedCaseNodes.Count != 0;
@@ -294,11 +295,33 @@ public sealed partial class MainWindowViewModel : BindableBase
     private void RefreshCaseNavigation()
     {
         var currentProject = ResourceNodes.FirstOrDefault(n => n.Role == "Project");
+        var previousSelection = _selectedResource?.RunSelection;
+        var selectedCaseAsset = _selectedResource?.Role == "Case"
+            ? _selectedResource.Asset?.Id : null;
         OrderedCaseNodes.Clear();
+        OrderedCaseTreeRoots.Clear();
         if (currentProject is not null)
+        {
+            foreach (var child in currentProject.Children)
+                OrderedCaseTreeRoots.Add(child);
             foreach (var node in AllNodes(currentProject.Children)
                 .Where(n => n.Role == "Case" && n.Asset is not null))
                 OrderedCaseNodes.Add(node);
+        }
+        if (selectedCaseAsset is not null)
+        {
+            var replacement = OrderedCaseNodes.FirstOrDefault(x =>
+                previousSelection is not null &&
+                ReferenceEquals(x.RunSelection, previousSelection))
+                ?? OrderedCaseNodes.FirstOrDefault(x => x.Asset?.Id == selectedCaseAsset);
+            if (replacement is not null && !ReferenceEquals(_selectedResource, replacement))
+            {
+                if (_selectedResource is not null) _selectedResource.IsSelected = false;
+                _selectedResource = replacement;
+                replacement.IsSelected = true;
+                RaiseSelectedResourceChanges();
+            }
+        }
         PublicFlowNodes.Clear();
         foreach (var flow in ResourceNodes.Where(n => n.Asset?.Kind ==
             ProjectWorkspaceService.PublicFlowKind))

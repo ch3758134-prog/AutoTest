@@ -1,7 +1,6 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Input;
 using AutoTest.Desktop.Diagnostics;
 using AutoTest.Desktop.Projects;
@@ -9,19 +8,20 @@ using AutoTest.Desktop.Projects;
 namespace AutoTest.Desktop.Shell.Navigation;
 
 /// <summary>
-/// The single ordered TEST list, not a general project file explorer.
+/// The single ordered TEST hierarchy, not a second project plan.
 /// Project resources remain reachable through specialist engineering tools.
 /// </summary>
 public partial class ProjectExplorerView : UserControl
 {
     public ProjectExplorerView() => InitializeComponent();
 
-    private async void CaseList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void CaseTree_SelectedItemChanged(
+        object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (DataContext is not MainWindowViewModel vm ||
-            CaseList.SelectedItem is not ResourceTreeNode { Asset: not null } node)
-            return;
+            e.NewValue is not ResourceTreeNode node) return;
         vm.SelectResource(node);
+        if (node.Asset is null) return; // A folder is not a TEST executable.
         try { await vm.OpenSelectedResourceAsync(); }
         catch (Exception error)
         {
@@ -33,13 +33,10 @@ public partial class ProjectExplorerView : UserControl
 
     private void CaseSearch_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (CaseList is null) return;
-        var view = CollectionViewSource.GetDefaultView(CaseList.ItemsSource);
-        if (view is null) return;
-        var query = CaseSearch.Text.Trim();
-        view.Filter = item => item is ResourceTreeNode node &&
-            (query.Length == 0 ||
-             node.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+        // Search highlights the canonical tree in place. Filtering/rebuilding
+        // a ListBox used to discard folders and break the selected case.
+        if (DataContext is MainWindowViewModel vm)
+            vm.HighlightResourceSearch(CaseSearch.Text);
     }
 
     private async void PublicFlow_Click(object sender, RoutedEventArgs e)
@@ -56,9 +53,9 @@ public partial class ProjectExplorerView : UserControl
         }
     }
 
-    private void CaseList_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void CaseTree_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.F2 || CaseList.SelectedItem is not ResourceTreeNode
+        if (e.Key != Key.F2 || CaseTree.SelectedItem is not ResourceTreeNode
             { Asset: not null } node || DataContext is not MainWindowViewModel vm) return;
         e.Handled = true;
         vm.SelectResource(node);
