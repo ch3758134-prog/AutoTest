@@ -79,6 +79,10 @@ public partial class ProductionProjectLibraryWindow : Window
                 CatalogTable.SelectedItem = packages[0];
             }
             _preferredPackageSha = null;
+            // A missing catalogue is one clear user task, not an empty
+            // full-height DataGrid with a paragraph laid across its cells.
+            CatalogTable.Visibility = packages.Count == 0
+                ? Visibility.Collapsed : Visibility.Visible;
             EmptyCatalogPanel.Visibility = packages.Count == 0
                 ? Visibility.Visible : Visibility.Collapsed;
             // The engineering project exists even before it has an installed
