@@ -202,6 +202,40 @@ public sealed class WaveLabAnalysisTests
     }
 
     [Fact]
+    public void MultiSignalStandardRejectsDifferentClockAndUnrelatedObservationWindows()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "wave-shared-window-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var one = Series([0, .1, .2, .3]);
+            var otherSignal = Signal with { SignalName = "MotorSpeed", Unit = "rpm" };
+            WaveSeries Other(TimeSource source, double startSeconds)
+            {
+                var quality = source == TimeSource.HostArrival
+                    ? TimeQuality.HostArrivalOnly : TimeQuality.ReplayDerived;
+                var origin = new TimePoint(Origin.AddSeconds(startSeconds), 0, source, quality);
+                var buffer = new WaveSampleBuffer(otherSignal, origin, 16);
+                for (var i = 0; i < 4; i++)
+                    buffer.Append(new SignalObservation(otherSignal, i * 100, "rpm",
+                        new TimePoint(origin.Utc.AddSeconds(i * .1), i + 1,
+                            source, quality),
+                        EvidenceQuality.Derived, EvidenceRef.New(), false));
+                return buffer.Snapshot();
+            }
+            var catalog = new WaveReferenceCatalog(root);
+            Assert.Throws<InvalidDataException>(() =>
+                catalog.SaveStandard("mixed-clock", [one, Other(TimeSource.HostArrival, 0)]));
+            Assert.Throws<InvalidDataException>(() =>
+                catalog.SaveStandard("non-overlapping", [one, Other(TimeSource.Replay, 10)]));
+            Assert.Throws<InvalidDataException>(() =>
+                catalog.SaveStandard("one-point-overlap", [one, Other(TimeSource.Replay, .29)]));
+            Assert.Empty(catalog.List());
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void CatalogPersistsAndDetectsObsoleteDbcRevision()
     {
         var root = Path.Combine(Path.GetTempPath(), "wave-catalog-" + Guid.NewGuid().ToString("N"));

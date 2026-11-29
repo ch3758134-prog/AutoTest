@@ -72,6 +72,7 @@ public sealed class WaveReferenceCatalog
             throw new InvalidDataException("标准不能含有空波形或重复信号。");
         if (captured.Any(x => !WaveTimeQuality.Describe(x).CanJudge))
             throw new InvalidDataException("采集数据质量不足，不能设为标准。");
+        ValidateSharedStandardWindow(captured);
         name = name.Trim();
         lock (_gate)
         {
@@ -94,6 +95,34 @@ public sealed class WaveReferenceCatalog
             PersistIndex(existing);
             return new WaveStandardGroup(name, all);
         }
+    }
+
+    /// <summary>
+    /// A reference GROUP must represent a shared observation interval, not a
+    /// collection of independently valid snapshots from arbitrary times.
+    /// Cross-channel timing precision still depends on the actual clock source;
+    /// HostArrival is NOT certified hardware synchronous sampling.
+    /// </summary>
+    private static void ValidateSharedStandardWindow(IReadOnlyList<WaveSeries> channels)
+    {
+        if (channels.Count < 2) return;
+        var first = channels[0];
+        if (channels.Any(x =>
+                x.Signal.DbcAsset != first.Signal.DbcAsset ||
+                x.Origin.Source != first.Origin.Source ||
+                x.Origin.Quality != first.Origin.Quality))
+            throw new InvalidDataException(
+                "多路标准必须采用相同 DBC 修订和一致的时间来源；不能混入另一时钟或另一 ECU 定义。");
+        var sharedStart = channels.Max(x => x.Samples[0].Sample.Time.Utc);
+        var sharedEnd = channels.Min(x => x.Samples[^1].Sample.Time.Utc);
+        if (sharedEnd <= sharedStart)
+            throw new InvalidDataException(
+                "多路波形没有共同的实际采集时间窗口，不能保存为一组标准。");
+        if (channels.Any(x => x.Samples.Count(sample =>
+                sample.Sample.Time.Utc >= sharedStart &&
+                sample.Sample.Time.Utc <= sharedEnd) < 2))
+            throw new InvalidDataException(
+                "多路标准在共同时间窗口内存在少于两次观测的信号，不能进行联合时间分析。");
     }
 
     public WaveReference Save(string name, WaveSeries captured)
