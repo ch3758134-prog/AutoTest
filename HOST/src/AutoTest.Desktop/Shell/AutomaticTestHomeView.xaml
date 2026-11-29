@@ -263,10 +263,15 @@
       Visibility="{Binding NeedsSetup,Converter={StaticResource BoolToVisibility}}">
       <StackPanel MaxWidth="430" VerticalAlignment="Center"
        HorizontalAlignment="Center" Margin="18">
-       <TextBlock Text="当前没有可监视的 TEST 用例" FontWeight="SemiBold"
+       <TextBlock Text="扫描 ECU 完整编号开始检测" FontWeight="SemiBold"
         FontSize="16" TextAlignment="Center"/>
        <TextBlock Text="{Binding SetupIssue}" Margin="0,9,0,0"
         TextWrapping="Wrap" Foreground="#66798E" TextAlignment="Center"/>
+       <Button Content="工程管理 · 首次设置…" Command="{Binding OpenProductionLibraryCommand}"
+        HorizontalAlignment="Center" Margin="0,18,0,0" Padding="12,6"
+        Background="White" BorderBrush="#D3DFEB" Foreground="#69839A"
+        FontSize="12"
+        ToolTip="工程师首次添加工程与扫码匹配时使用；正常产线只需扫码"/>
       </StackPanel>
      </Border>
     </Grid>

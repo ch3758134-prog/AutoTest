@@ -120,7 +120,7 @@
      VerticalAlignment="Center" chrome:WindowChrome.IsHitTestVisibleInChrome="True">
      <Button Content="生产检测" Command="{Binding ShowProductionWorkspaceCommand}"
       Padding="15,5" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold"
-      ToolTip="扫码识别 ECU，查看真实生产流程和结果">
+      ToolTip="只打开生产检测终端；不会自动更新工程版本。扫码后执行已交付的 TEST 和前置 FLASH">
       <Button.Style>
        <Style TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
         <Style.Triggers>
@@ -199,7 +199,7 @@
      </MenuItem>
      <MenuItem Header="调试">
       <MenuItem Header="当前内容运行条件检查" Command="{Binding CheckActiveCommand}"/>
-      <MenuItem Header="整套工程实测…" Command="{Binding EnterEngineeringVerificationCommand}"/>
+      <MenuItem Header="打开 TEST 运行调试" Command="{Binding OpenFirstTestProjectCommand}"/>
       <Separator/>
       <MenuItem Header="显示／隐藏实时观察" Click="ToggleBottom_Click"/>
       <MenuItem Header="显示／隐藏参数面板" Click="ToggleInspector_Click"/>
@@ -219,9 +219,9 @@
    Visibility="{Binding IsEngineeringHomeSpace,Converter={StaticResource BoolToVisibility}}">
    <DockPanel LastChildFill="False" Margin="12,0">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-     <Button Content="整组调试" Command="{Binding EnterEngineeringVerificationCommand}"
+     <Button Content="TEST 调试" Command="{Binding OpenFirstTestProjectCommand}"
       Style="{StaticResource AtQuietButton}" Padding="9,5"
-      ToolTip="调试当前工程的 TEST；正式生产从扫码入口运行"/>
+      ToolTip="在 TEST 编辑器里运行步骤、用例或勾选范围；无需生产扫码"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock Text="{Binding CurrentProjectName}" FontSize="15"

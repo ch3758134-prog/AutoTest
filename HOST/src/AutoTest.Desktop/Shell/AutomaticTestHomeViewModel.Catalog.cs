@@ -178,9 +178,15 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             _prepared = null;
             _acceptedStationEpoch = 0;
-                _dutSerial = "等待扫码";
+            // A failed new scan is not allowed to display the previous ECU's
+            // TEST structure or matched project. Keep the archived previous
+            // verdict/report separately but clear the active operator plan.
+            _dutSerial = "当前扫码未匹配";
             _scanStatus = reason;
             _scanAlertRequired = true;
+            Cases.Clear();
+            SelectOperatorNode(null);
+            RefreshCaseProgress();
             Notify();
         }
     }

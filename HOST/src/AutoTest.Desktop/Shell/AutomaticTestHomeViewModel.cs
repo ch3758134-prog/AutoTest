@@ -23,6 +23,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private readonly SerialScannerWorkbenchViewModel _scanner;
     private readonly Action _openEngineer;
     private readonly Action _openScannerSettings;
+    private readonly Action _openProductionLibrary;
     private readonly Func<bool> _isProductionWorkspace;
     private readonly ProductionProjectCatalog _productionCatalog;
     private readonly Func<InstalledProductionPackage, Task<bool>> _activateCatalogPackage;
@@ -77,7 +78,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         Action openEngineer,
         Action openScannerSettings, Func<bool>? isProductionWorkspace = null,
         ProductionProjectCatalog? productionCatalog = null,
-        Func<InstalledProductionPackage, Task<bool>>? activateCatalogPackage = null)
+        Func<InstalledProductionPackage, Task<bool>>? activateCatalogPackage = null,
+        Action? openProductionLibrary = null)
     {
         _plans = plans;
         _hardware = hardware;
@@ -85,12 +87,14 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _engineering = engineering;
         _openEngineer = openEngineer;
         _openScannerSettings = openScannerSettings;
+        _openProductionLibrary = openProductionLibrary ?? (() => _openEngineer());
         _isProductionWorkspace = isProductionWorkspace ?? (() => true);
         _productionCatalog = productionCatalog ?? new ProductionProjectCatalog();
         _activateCatalogPackage = activateCatalogPackage ??
             (_ => Task.FromResult(false));
         ChoosePlanCommand = new DelegateCommand(() => _openEngineer());
         OpenScannerSettingsCommand = new DelegateCommand(() => _openScannerSettings());
+        OpenProductionLibraryCommand = new DelegateCommand(() => _openProductionLibrary());
         RefreshStationCommand = new DelegateCommand(() => UpdateConnection());
         InitializeOperatorExecution(realTest);
         RequestSoftwareStartCommand = new DelegateCommand(RequestSoftwareStart);
@@ -109,6 +113,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public ObservableCollection<AutomaticTestCase> Cases { get; } = new();
     public DelegateCommand ChoosePlanCommand { get; }
     public DelegateCommand OpenScannerSettingsCommand { get; }
+    public DelegateCommand OpenProductionLibraryCommand { get; }
     public DelegateCommand RefreshStationCommand { get; }
     public DelegateCommand RequestSoftwareStartCommand { get; }
 
@@ -224,7 +229,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public bool HasPlan => _plans.Current is not null ||
         (!_isProductionWorkspace() && _draftPreview is { HasTestProject: true });
     public bool NeedsSetup => Cases.Count == 0;
-    public string SetupIssue => _isProductionWorkspace()
+    public string SetupIssue => _scanAlertRequired && _isProductionWorkspace()
+        ? _scanStatus : _isProductionWorkspace()
         ? _plans.Current is not null ? _plans.Issue :
             string.IsNullOrWhiteSpace(_plans.Issue)
                 ? "当前工程尚未确认用于正式生产。"
@@ -235,7 +241,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                 : string.IsNullOrWhiteSpace(_draftIssue)
                     ? "尚未打开检测工程。进入开发与调试创建或打开 ECU 工程。"
                     : _draftIssue;
-    public string ProjectName => _plans.Current?.Project.Definition.Name ??
+    public string ProjectName => _scanAlertRequired && !IsOperatorRunning
+        ? "当前编号未匹配工程" : _plans.Current?.Project.Definition.Name ??
         (_isProductionWorkspace() ? "正式检测工程未确认" :
             _draftPreview?.Project.Definition.Name ?? "未打开工程");
     public bool MainControllerConnected => _hardware.IsConnected;

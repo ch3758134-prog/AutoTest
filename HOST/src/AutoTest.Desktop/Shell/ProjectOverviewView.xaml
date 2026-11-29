@@ -55,8 +55,9 @@
        MinHeight="36" Margin="0,0,10,0"/>
       <Button Content="＋ 新建测试用例" Command="{Binding NewTestProgramCommand}"
        Style="{StaticResource WorkAction}"/>
-      <Button Content="整组工程调试" Command="{Binding EnterEngineeringVerificationCommand}"
-       Style="{StaticResource WorkAction}"/>
+      <Button Content="运行勾选用例" Command="{Binding OpenFirstTestProjectCommand}"
+       Style="{StaticResource WorkAction}"
+       ToolTip="在 TEST 编辑器中勾选需要调试的用例并真实运行；开发调试不要求先扫码或每次烧录"/>
      </WrapPanel>
     </StackPanel>
    </Border>

@@ -73,7 +73,8 @@ public sealed partial class MainWindowViewModel
             _scannerWorkbench, _workspace, _realTest,
             () => { _ = ShowDeveloperAsync(); },
             OpenSerialScannerWindow, () => IsProductionWorkspace,
-            _productionCatalog, ActivateCatalogPackageAsync);
+            _productionCatalog, ActivateCatalogPackageAsync,
+            OpenProductionProjectLibrary);
         AutomaticTestView = new AutomaticTestHomeView { DataContext = _automaticTestHome };
         EnterEngineeringVerificationCommand = new DelegateCommand(
             async () => await EnterEngineeringVerificationAsync(),
@@ -90,7 +91,7 @@ public sealed partial class MainWindowViewModel
         ShowEngineeringFullRunMonitorCommand = new DelegateCommand(
             ShowEngineeringVerificationMonitor, () => IsEngineerWorkspace);
         ConfirmProductionConfigurationCommand = new DelegateCommand(
-            async () => { await ConfirmProductionConfigurationAsync(); },
+            async () => await PrepareAndOpenProductionLibraryAsync(),
             () => IsEngineerWorkspace && !_realTest.IsRunning &&
                 !_automaticTestHome.IsOperatorRunning);
         ConfigureAutomaticTestCommand = new DelegateCommand(
@@ -101,6 +102,32 @@ public sealed partial class MainWindowViewModel
             async () => await ShowAutomaticTestAsync());
         NavigateProductionPreparationCommand = new DelegateCommand(
             OpenProductionPreparationWindow);
+    }
+
+    /// <summary>
+    /// Authoring and production are different meanings: first settle and
+    /// persist all currently editable TEST/FLASH content; only then present
+    /// the explicit "用于生产" action and scanner marker. Merely switching
+    /// to the production workspace never calls this method.
+    /// </summary>
+    private async Task PrepareAndOpenProductionLibraryAsync()
+    {
+        if (!IsEngineerWorkspace || _realTest.IsRunning ||
+            _automaticTestHome.IsOperatorRunning)
+            return;
+        if (_workspace.Current is null)
+        {
+            StatusMessage = "请先新建或打开 ECU 工程。";
+            return;
+        }
+        if (!await PrepareEditorsForCloseAsync()) return;
+        if (_nativeFlashProfileWindow is { IsVisible: true } profile &&
+            !await profile.PrepareForParentShutdownAsync())
+        {
+            StatusMessage = "FLASH 参数仍有未完成的编辑，请先保存后再用于生产。";
+            return;
+        }
+        OpenProductionProjectLibrary();
     }
 
     private void OpenProductionProjectLibrary()
@@ -250,61 +277,6 @@ public sealed partial class MainWindowViewModel
     /// FLASH release. Not another test plan and never a physical START.
     /// Edits after confirmation invalidate the deployment automatically.
     /// </summary>
-    private async Task<bool> ConfirmProductionConfigurationAsync(bool singleApply = false)
-    {
-        if (!IsEngineerWorkspace || _realTest.IsRunning ||
-            _automaticTestHome.IsOperatorRunning || _hardware.IsFlashSecuritySensitive ||
-            _hardware.IsManualCanBatchApproved || _hardware.IsManualKeyActionApproved)
-        {
-            StatusMessage = "工位仍有实体任务；请结束并核实状态后再确认正式检测工程。";
-            return false;
-        }
-        if (!await PrepareEditorsForCloseAsync()) return false;
-        // Native FLASH is an owned floating editor, not a main document tab.
-        // Commit and close its current draft before computing publication SHA;
-        // otherwise the operator could confirm stale bytes while editing.
-        if (_nativeFlashProfileWindow is { IsVisible: true } profileWindow &&
-            !await profileWindow.PrepareForParentShutdownAsync())
-        {
-            StatusMessage = "烧录参数尚未保存，无法更新生产工程。";
-            return false;
-        }
-        var project = _workspace.Current;
-        if (project is null)
-        {
-            StatusMessage = "请先打开 ECU 测试工程。";
-            return false;
-        }
-        try
-        {
-            var draft = await NativeFlashProfileStore.LoadAsync(project.RootDirectory)
-                ?? throw new InvalidDataException("该 ECU 工程尚未保存原生烧录工艺。");
-            _ = NativeFlashJobBuilder.Freeze(draft.Profile, project.RootDirectory);
-            // Saved resources are already the authored engineering project.
-            // Copy their exact files into the station library, with no second
-            // publication/approval model; physical actions happen only on START.
-            var installed = await _productionCatalog.InstallEngineeringProjectAsync(
-                project.ManifestPath);
-            StatusMessage = "工程已准备就绪：" + installed.ProjectName + "。";
-            await RefreshEngineeringSetupAsync();
-            if (!singleApply)
-            {
-                _preferredProductionVersionSha = installed.PackageSha256;
-                OpenProductionProjectLibrary();
-            }
-            return true;
-        }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            UnauthorizedAccessException or ArgumentException or InvalidOperationException or
-            AutoTest.Projects.Project.ProjectDataException or FormatException or
-            NotSupportedException or System.Text.Json.JsonException)
-        {
-            StatusMessage = "生产工程更新失败：" +
-                error.Message;
-            return false;
-        }
-    }
-
     /// <summary>
     /// A test operator should not need to navigate production preparation,
     /// engineering menus, and a second "arm scan" step merely to inspect
@@ -451,15 +423,10 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (!await PrepareEditorsForCloseAsync()) return;
-        // A normal switch to production synchronizes the current saved ECU
-        // project. Internal FLASH freeze, package verification and deployment
-        // are not a separate operator wizard or another TEST configuration.
-        // No fixture, IGN, CAN transmit or FLASH command is performed here.
-        string? preparationError = null;
-        if (IsEngineerWorkspace && _workspace.Current is not null &&
-            !await ConfirmProductionConfigurationAsync(singleApply: true))
-            preparationError = StatusMessage;
-
+        // Navigation MUST NOT install a draft as a new production version.
+        // Only "用于生产" in the engineering journey explicitly saves an
+        // immutable production copy and binds the physical barcode marker.
+        // Simply viewing the production screen changes no scan route.
         if (IsEngineerWorkspace && _workspace.Current is { } engineeringProject)
             _engineeringProjectBeforeProduction = engineeringProject.ManifestPath;
         _automaticTestHome.DisarmEngineeringVerification();
@@ -467,9 +434,8 @@ public sealed partial class MainWindowViewModel
         SetWorkspaceMode(true);
         // The production runner reopens only verified installed resources.
         await _automaticTestHome.RestoreAsync();
-        // Show the actual unmet condition; entering the production page remains
-        // possible so a scanned barcode can still be displayed and diagnosed.
-        if (preparationError is not null) StatusMessage = preparationError;
+        // Unmatched real scans remain visible even if no production package
+        // is installed yet. Operators never inherit the engineering draft.
     }
 
     private void SetWorkspaceMode(bool automaticTest)
