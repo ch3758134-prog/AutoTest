@@ -41,5 +41,8 @@ public interface ITestActuationPort
     // Other adapters fail explicitly instead of pretending to stop hardware.
     ValueTask StopPeriodicAsync(CancellationToken ct) =>
         throw new NotSupportedException("当前台架不支持停止周期 CAN 发送。");
+    // Unsupported physical adapters fail instead of reporting false success.
+    ValueTask StopPeriodicFrameAsync(bool extended, uint canId, CancellationToken ct) =>
+        throw new NotSupportedException("当前台架不支持停止指定周期 CAN 报文。");
     ValueTask CleanupAsync(CancellationToken ct);
 }

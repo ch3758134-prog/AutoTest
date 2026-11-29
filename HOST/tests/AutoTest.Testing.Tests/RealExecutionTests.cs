@@ -27,6 +27,14 @@ public sealed class RealExecutionTests
     {
         public int Written;
         public bool CleanupCalled;
+        public uint? StoppedFrame;
+        public bool StoppedExtended;
+        public ValueTask StopPeriodicFrameAsync(bool extended, uint canId, CancellationToken ct)
+        {
+            StoppedFrame = canId;
+            StoppedExtended = extended;
+            return ValueTask.CompletedTask;
+        }
         public ValueTask<TestOperationResult> WriteAsync(TestTargetMapping target,
             string action, CancellationToken ct)
         {
@@ -79,6 +87,26 @@ public sealed class RealExecutionTests
         var node = StepNode.Create(type);
         foreach (var (key, value) in fields) node = node.WithProperty(key, value);
         return node;
+    }
+
+    [Fact]
+    public async Task StopOnePeriodicFrameUsesSpecificPhysicalPort()
+    {
+        var tx = new StepEditTransaction(TestDocument.Create("周期任务"));
+        tx.Insert(TestPhase.Test, null, null, 0,
+            StepDescriptorCatalog.Builtins().CreateNodeForAction("stop-one-can")
+                .WithProperty("canId", "0x160"));
+        var plan = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
+        Assert.Empty(plan.Diagnostics);
+        var actions = new ActuationPort();
+        var result = await new RealRunCoordinator(
+            new SignalPort(new TestSignalResult(TestSignalStatus.NoFrame, null, "none")),
+            actions, new WavePort()).StartAsync(plan);
+        Assert.Equal<uint?>(0x160u, actions.StoppedFrame);
+        Assert.False(actions.StoppedExtended);
+        Assert.Equal(RealTestVerdict.CompletedNoAssertion, result.Verdict);
+        Assert.Contains(result.Facts, x => x.Type == "CanStopPeriodic" &&
+            x.Status == RealStepStatus.Completed);
     }
 
     [Fact]

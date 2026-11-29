@@ -443,8 +443,25 @@ public sealed class RealRunCoordinator
                     }
                     case "CanStopPeriodic":
                     {
-                        await _actions.StopPeriodicAsync(ct);
-                        Fact(node, RealStepStatus.Completed, "", "", "已停止当前运行作用域的全部 ECU CAN 周期发送。");
+                        var mode = node.Properties.GetValueOrDefault("mode", "All");
+                        if (mode == "One")
+                        {
+                            var extended = Property(node, "frameFormat") == "Extended";
+                            var canText = Property(node, "canId");
+                            if (!CanFrameIdentifier.TryParse(canText, extended, out var id))
+                                throw new FormatException("停止指定周期 CAN 的 ID 或帧格式不合法。");
+                            await _actions.StopPeriodicFrameAsync(extended, id, ct);
+                            Fact(node, RealStepStatus.Completed, canText, "0x" + id.ToString("X"),
+                                "已停止指定周期任务；其他 ECU CAN 周期发送继续。");
+                        }
+                        else if (mode == "All")
+                        {
+                            await _actions.StopPeriodicAsync(ct);
+                            Fact(node, RealStepStatus.Completed, "", "",
+                                "已停止当前运行作用域的全部 ECU CAN 周期发送。");
+                        }
+                        else
+                            throw new FormatException("非法周期 CAN 停止范围。");
                         break;
                     }
                     case "Read":

@@ -40,6 +40,21 @@ public sealed class StepActionCatalogContractTests
     }
 
     [Fact]
+    public void SelectivePeriodicStopSharesTypedAuthoringAndRuntimeContract()
+    {
+        var catalog = StepDescriptorCatalog.Builtins();
+        var node = catalog.CreateNodeForAction("stop-one-can");
+        Assert.Equal("One", node.Properties["mode"]);
+        Assert.Empty(catalog.ValidateParameters(node, "CAN"));
+        Assert.NotEmpty(catalog.ValidateParameters(node.WithProperty("canId", "0x800"), "CAN"));
+        Assert.Empty(catalog.ValidateParameters(node.WithProperty("frameFormat", "Extended")
+            .WithProperty("canId", "0x1FFFFFFF"), "CAN"));
+        Assert.NotEmpty(catalog.ValidateParameters(node.WithProperty("frameFormat", "Extended")
+            .WithProperty("canId", "0x20000000"), "CAN"));
+        Assert.Empty(catalog.ValidateParameters(catalog.CreateNodeForAction("stop-can"), "CAN"));
+    }
+
+    [Fact]
     public void ContextualCaseIsNotOfferedAsAGlobalAction()
     {
         var catalog = StepDescriptorCatalog.Builtins();

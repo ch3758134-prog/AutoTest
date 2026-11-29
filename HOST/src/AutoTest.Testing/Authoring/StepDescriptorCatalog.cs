@@ -83,6 +83,22 @@ public sealed record StepActionDefinition(
 /// palette projection and execution admission all read this definition.
 /// Presentation layers may format it, but must not define parallel action lists.
 /// </summary>
+/// <summary>Shared 11/29-bit CAN identifier contract for editing and execution.</summary>
+public static class CanFrameIdentifier
+{
+    public static bool TryParse(string? value, bool extended, out uint id)
+    {
+        id = 0;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var text = value.Trim();
+        var hex = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+        if (hex) text = text[2..];
+        if (!uint.TryParse(text, hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None,
+                CultureInfo.InvariantCulture, out id)) return false;
+        return id <= (extended ? 0x1FFFFFFFu : 0x7FFu);
+    }
+}
+
 public sealed class StepDescriptorCatalog
 {
     private readonly Dictionary<string, StepDescriptor> _types =
@@ -203,6 +219,14 @@ public sealed class StepDescriptorCatalog
                     break;
             }
         }
+        if (node.Type == "CanStopPeriodic" &&
+            node.Properties.GetValueOrDefault("mode", "All") == "One")
+        {
+            var extended = node.Properties.GetValueOrDefault("frameFormat", "Standard") == "Extended";
+            var canId = node.Properties.GetValueOrDefault("canId", "");
+            if (!CanFrameIdentifier.TryParse(canId, extended, out _))
+                errors.Add($"{location}: 停止指定周期 CAN 需要合法 ID（标准帧最大 0x7FF，扩展帧最大 0x1FFFFFFF）。");
+        }
         return errors.ToImmutable();
     }
 
@@ -294,7 +318,12 @@ public sealed class StepDescriptorCatalog
             P("operator", "比较方式", StepParameterKind.Choice, "==", choices: comparisons),
             P("expected", "期望值", StepParameterKind.Expression, ""),
             P("timeoutMs", "判定时间窗（ms）", StepParameterKind.Integer, "5000", min: 1, max: 600000));
-        Node("CanStopPeriodic", StepExecutionCapability.Hardware, StepEditorKind.Scalar);
+        Node("CanStopPeriodic", StepExecutionCapability.Hardware, StepEditorKind.Scalar,
+            null, P("mode", "停止范围", StepParameterKind.Choice, "All",
+                required: false, choices: ImmutableArray.Create("All", "One")),
+            P("canId", "CAN ID", StepParameterKind.Text, "", required: false),
+            P("frameFormat", "帧格式", StepParameterKind.Choice, "Standard",
+                required: false, choices: ImmutableArray.Create("Standard", "Extended")));
         Node("WaveStart", StepExecutionCapability.Hardware, StepEditorKind.WaveCapture,
             null, P("target", "采集信号", StepParameterKind.Mapping, ""),
             P("captureKey", "采集组", StepParameterKind.Identifier, "capture1"),
@@ -323,6 +352,10 @@ public sealed class StepDescriptorCatalog
         Action("stop-can", "CanStopPeriodic", "CAN 与工位", "停止全部周期 CAN",
             "停止当前 TEST 项目运行作用域内的全部 ECU CAN 周期发送。",
             "", "", StepEditorKind.Scalar, true);
+        Action("stop-one-can", "CanStopPeriodic", "CAN 与工位", "停止指定周期 CAN",
+            "仅停止指定 CAN ID/帧格式的周期发送；其他任务继续。",
+            "", "", StepEditorKind.Scalar, false, false,
+            ("mode", "One"), ("canId", "0x123"), ("frameFormat", "Standard"));
         Action("key", "Write", "CAN 与工位", "按键动作",
             "选择 20 Key 组合并设置保持；保持时间结束后最后组合继续保持。",
             "button", "target", StepEditorKind.KeyAction, true, false,

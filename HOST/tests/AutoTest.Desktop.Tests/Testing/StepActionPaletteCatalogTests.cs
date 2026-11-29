@@ -22,6 +22,7 @@ public sealed class StepActionPaletteCatalogTests
         });
         var outside = StepActionPaletteCatalog.Filter(actions, "外部操作", "");
         Assert.Contains(outside, x => x.Key == "can");
+        Assert.Contains(outside, x => x.Key == "stop-one-can");
         Assert.Contains(outside, x => x.Key == "key");
         Assert.Contains(outside, x => x.Key == "ign");
         Assert.DoesNotContain(actions, x => x.Key is "flash" or "can-send" or "can-wait");

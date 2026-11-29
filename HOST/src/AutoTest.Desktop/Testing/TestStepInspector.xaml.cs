@@ -43,6 +43,11 @@ public sealed class TestStepInputField : BindableBase
         _value = value;
         Choices = customChoices ?? (key switch
         {
+            "frameFormat" when stepType == "CanStopPeriodic" =>
+            [
+                new("Standard", "标准帧（11 位）"),
+                new("Extended", "扩展帧（29 位）")
+            ],
             "mode" when value is "Latest" or "Next" =>
             [
                 new("Latest", "读取最近一次收到的信号"),
@@ -197,6 +202,9 @@ public partial class TestStepInspector : UserControl
         var chosen = Options.FirstOrDefault(x =>
             x.Key == initialActionKey && x.StepType == editing.Type) ??
             Options.FirstOrDefault(x => x.StepType == editing.Type &&
+                (editing.Type != "CanStopPeriodic" || x.Key ==
+                    (editing.Properties.GetValueOrDefault("mode", "All") == "One"
+                        ? "stop-one-can" : "stop-can")) &&
                 (editing.Type != "Write" || x.TargetCategory switch
                 {
                     "button" => targetKind is TestTargetKind.Button or TestTargetKind.RawKey,
@@ -295,6 +303,19 @@ public partial class TestStepInspector : UserControl
                     stepType: action.StepType));
             }
         if (action.Key == "can") ParameterFields.Clear();
+        if (action.StepType == "CanStopPeriodic")
+        {
+            ParameterFields.Clear();
+            if (action.Key == "stop-one-can")
+            {
+                ParameterFields.Add(new TestStepInputField("canId",
+                    node.Properties.GetValueOrDefault("canId", "0x123"),
+                    "CAN ID（例如 0x123）", "CanStopPeriodic"));
+                ParameterFields.Add(new TestStepInputField("frameFormat",
+                    node.Properties.GetValueOrDefault("frameFormat", "Standard"),
+                    "帧格式", "CanStopPeriodic"));
+            }
+        }
 
         if (action.StepType == "If")
         {
@@ -1347,6 +1368,20 @@ public partial class TestStepInspector : UserControl
             };
             foreach (var field in ParameterFields)
                 node = node.WithProperty(field.Key, field.Value.Trim());
+            if (_selected.StepType == "CanStopPeriodic")
+            {
+                var single = _selected.Key == "stop-one-can";
+                node = node.WithProperty("mode", single ? "One" : "All");
+                if (single)
+                {
+                    var text = node.Properties.GetValueOrDefault("canId", "");
+                    var extended = node.Properties.GetValueOrDefault("frameFormat", "Standard") == "Extended";
+                    if (!CanFrameIdentifier.TryParse(text, extended, out _))
+                        throw new ArgumentException("CAN ID 不合法：标准帧最大 0x7FF，扩展帧最大 0x1FFFFFFF。");
+                }
+                else
+                    node = node.WithProperty("canId", "").WithProperty("frameFormat", "Standard");
+            }
             if (IsCanSend)
             {
                 if (_canSignalError.Length > 0)

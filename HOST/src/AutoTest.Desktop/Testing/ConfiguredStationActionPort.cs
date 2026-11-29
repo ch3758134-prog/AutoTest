@@ -568,6 +568,35 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
         finally { _serial.Release(); }
     }
 
+    public async ValueTask StopPeriodicFrameAsync(bool extended, uint canId, CancellationToken ct)
+    {
+        await _serial.WaitAsync(ct);
+        try
+        {
+            if (_fingerprint is null)
+                throw new InvalidOperationException("真实自动测试尚未授权。");
+            if (!CanFrameIdentifier.TryParse("0x" + canId.ToString("X"),
+                    extended, out _))
+                throw new ArgumentOutOfRangeException(nameof(canId), "CAN ID 超出帧格式范围。");
+            var key = (BusRole.DutCan, extended, canId);
+            if (!_periodic.TryGetValue(key, out var sender) ||
+                sender.Meter.Snapshot().StoppedUtc is not null)
+                throw new InvalidOperationException("指定 CAN 报文当前没有活跃的周期发送：0x" +
+                    canId.ToString("X"));
+            sender.Meter.StopWith("EXPLICIT_STOP_ONE");
+            sender.Stop.Cancel();
+            try { await sender.Worker; }
+            finally
+            {
+                _periodic.Remove(key);
+                sender.Stop.Dispose();
+            }
+            if (_periodicErrors.TryDequeue(out var failure))
+                throw new IOException("停止指定周期 CAN 时发现设备通信错误。", failure);
+        }
+        finally { _serial.Release(); }
+    }
+
     private async Task StopPeriodicWorkersAsync(string reason)
     {
         foreach (var item in _periodic.Values)
