@@ -138,13 +138,37 @@
       <Button.Style>
        <Style TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
         <Style.Triggers>
-         <DataTrigger Binding="{Binding IsEngineerWorkspace}" Value="True">
+         <DataTrigger Binding="{Binding IsEngineeringHomeSpace}" Value="True">
           <Setter Property="Background" Value="#E6F1FD"/>
           <Setter Property="Foreground" Value="#185FAD"/>
          </DataTrigger>
         </Style.Triggers>
        </Style>
       </Button.Style>
+     </Button>
+     <Button Content="专业工具" Command="{Binding ShowSpecialistWorkspaceCommand}"
+      Padding="12,5" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold"
+      ToolTip="DBC、波形、UDS 和烧录">
+      <Button.Style><Style TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding IsSpecialistWorkspace}" Value="True">
+         <Setter Property="Background" Value="#E6F1FD"/>
+         <Setter Property="Foreground" Value="#185FAD"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style></Button.Style>
+     </Button>
+     <Button Content="设备调试" Command="{Binding ShowEquipmentWorkspaceCommand}"
+      Padding="12,5" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold"
+      ToolTip="USB、CAN、手动台架、扫码枪">
+      <Button.Style><Style TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding IsEquipmentWorkspace}" Value="True">
+         <Setter Property="Background" Value="#E6F1FD"/>
+         <Setter Property="Foreground" Value="#185FAD"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style></Button.Style>
      </Button>
      <Button Content="检测记录" Command="{Binding OpenRecordHistoryCommand}"
       Style="{StaticResource AtQuietButton}" FontSize="13"
@@ -182,29 +206,6 @@
      </MenuItem>
      
     </Menu>
-    <!-- Specialist and device workflows retain their own real tool windows. -->
-    <Menu Background="Transparent" VerticalAlignment="Center" FontSize="13"
-     chrome:WindowChrome.IsHitTestVisibleInChrome="True"
-     Visibility="{Binding IsEngineerWorkspace,Converter={StaticResource BoolToVisibility}}">
-     <MenuItem Header="专业工具">
-      <MenuItem Header="DBC 文件编辑" Command="{Binding OpenDbcToolCommand}"/>
-      <MenuItem Header="新建独立 DBC" Command="{Binding NewIndependentDbcCommand}"/>
-      <MenuItem Header="打开独立 DBC" Command="{Binding OpenIndependentDbcCommand}"/>
-      <MenuItem Header="波形采集与标准" Command="{Binding OpenWaveWorkbenchCommand}"/>
-      <MenuItem Header="UDS 诊断" Command="{Binding OpenUdsWorkbenchCommand}"/>
-      <MenuItem Header="烧录工具" Command="{Binding OpenFlashWorkbenchCommand}"/>
-     </MenuItem>
-    </Menu>
-    <Menu Background="Transparent" VerticalAlignment="Center" FontSize="13"
-     chrome:WindowChrome.IsHitTestVisibleInChrome="True"
-     Visibility="{Binding IsEngineerWorkspace,Converter={StaticResource BoolToVisibility}}">
-     <MenuItem Header="设备调试">
-      <MenuItem Header="手动台架" Command="{Binding OpenManualBenchCommand}"/>
-      <MenuItem Header="CAN 监视" Command="{Binding OpenCanMonitorCommand}"/>
-      <MenuItem Header="扫码枪通信" Command="{Binding OpenSerialScannerCommand}"/>
-      <MenuItem Header="型号标记与工程匹配" Command="{Binding OpenProductionProjectLibraryCommand}"/>
-     </MenuItem>
-    </Menu>
     <Menu Background="Transparent" VerticalAlignment="Center" FontSize="13"
      chrome:WindowChrome.IsHitTestVisibleInChrome="True">
      
@@ -215,7 +216,7 @@
 
   <Border Grid.Row="1" Height="49" Background="#FFFFFF"
    BorderBrush="#DFE7F1" BorderThickness="0,0,0,1"
-   Visibility="{Binding IsEngineerWorkspace,Converter={StaticResource BoolToVisibility}}">
+   Visibility="{Binding IsEngineeringHomeSpace,Converter={StaticResource BoolToVisibility}}">
    <DockPanel LastChildFill="False" Margin="12,0">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Button Content="整组调试" Command="{Binding EnterEngineeringVerificationCommand}"
