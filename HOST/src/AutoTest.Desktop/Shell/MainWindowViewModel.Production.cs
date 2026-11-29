@@ -430,6 +430,11 @@ public sealed partial class MainWindowViewModel
             (OpenEditors.Count == 0 ||
              ActiveEditorTab?.Key is "specialist-home" or "equipment-home"))
             ShowOverview();
+        else if (_workspace.Current is null &&
+            ActiveEditorTab?.Key is "specialist-home" or "equipment-home")
+            // Engineering without a project must display its native
+            // create/open entry, not leave the previous tool home active.
+            ClearEditor();
         // Mode switch must reload the one project under the correct policy:
         // engineering may inspect saved drafts, while production only reads
         // a verified station deployment. Never carry the previous mode's
