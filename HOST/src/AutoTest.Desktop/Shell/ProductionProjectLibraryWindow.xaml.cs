@@ -18,9 +18,11 @@ public partial class ProductionProjectLibraryWindow : Window
     private string? _preferredPackageSha;
     private IReadOnlyList<InstalledProductionPackage> _loadedPackages =
         Array.Empty<InstalledProductionPackage>();
+    private IReadOnlyList<BindingDisplay> _loadedBindings = Array.Empty<BindingDisplay>();
 
     public sealed record BindingDisplay(
-        string Marker, string ProjectName, int ProjectRevision, int Revision);
+        string Marker, string ProjectName, int ProjectRevision,
+        int Revision, string PackageSha256);
 
     public ProductionProjectLibraryWindow(ProductionProjectCatalog catalog,
         ProjectWorkspaceService workspace, Func<bool> canModify,
@@ -89,14 +91,17 @@ public partial class ProductionProjectLibraryWindow : Window
             InstallCurrentAdditionalButton.IsEnabled = engineering is not null && _canModify();
             InstallCurrentAdditionalButton.Visibility = engineering is null
                 ? Visibility.Collapsed : Visibility.Visible;
-            BindingsTable.ItemsSource = bindings.Select(binding =>
+            _loadedBindings = bindings.Select(binding =>
             {
                 var package = packages.FirstOrDefault(item =>
                     item.PackageSha256 == binding.PackageSha256);
                 return new BindingDisplay(binding.Marker,
                     package?.ProjectName ?? "已失效的工程",
-                    package?.ProjectRevision ?? 0, binding.Revision);
+                    package?.ProjectRevision ?? 0, binding.Revision,
+                    binding.PackageSha256);
             }).ToArray();
+            BindingsTable.ItemsSource = _loadedBindings;
+            UpdateSelectedProject();
             Say("本机有 " + packages.Count + " 份生产工程版本，" +
                 bindings.Count + " 个固定扫码标记。");
         }
@@ -123,12 +128,25 @@ public partial class ProductionProjectLibraryWindow : Window
                     StringComparison.OrdinalIgnoreCase)).ToArray();
     }
 
-    private void CatalogSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void CatalogSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        UpdateSelectedProject();
+
+    private void UpdateSelectedProject()
     {
-        if (SelectedSummary is null) return;
-        SelectedSummary.Text = Selection is { } p
-            ? "已选择 " + p.ProjectName + "。输入扫码识别标记，保存对应关系。"
-            : "选择一份生产工程版本。";
+        if (SelectedSummary is null || MarkerInput is null) return;
+        if (Selection is not { } selected)
+        {
+            SelectedSummary.Text = "请选择左侧 ECU 工程。";
+            MarkerInput.Text = "";
+            return;
+        }
+        var assigned = _loadedBindings.FirstOrDefault(b =>
+            string.Equals(b.PackageSha256, selected.PackageSha256,
+                StringComparison.OrdinalIgnoreCase));
+        MarkerInput.Text = assigned?.Marker ?? "";
+        SelectedSummary.Text = assigned is null
+            ? selected.ProjectName + " · 尚未关联扫码标记"
+            : selected.ProjectName + " · 扫码标记：" + assigned.Marker;
     }
 
     private async Task ModifyAsync(Func<Task> operation)
@@ -148,7 +166,7 @@ public partial class ProductionProjectLibraryWindow : Window
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            Say("操作未完成：" + error.Message);
+            Say("工程或扫码配置未保存：" + error.Message);
         }
         finally { _busy = false; }
     }
@@ -162,10 +180,10 @@ public partial class ProductionProjectLibraryWindow : Window
         }
         await ModifyAsync(async () =>
         {
-            // The installed version is an internal immutable snapshot of this
-            // exact ECU project. No second recipe, Test selector or publication
-            // approval is created. Real FLASH/TEST eligibility is checked when
-            // the operator actually starts a production inspection.
+            // Store the exact saved engineering project as the station's
+            // internal immutable snapshot, not an independent TEST recipe.
+            // Import checks may reject an incomplete project; the engineering
+            // source remains editable and untouched in that case.
             var installed = await _catalog.InstallEngineeringProjectAsync(
                 project.ManifestPath);
             _preferredPackageSha = installed.PackageSha256;
