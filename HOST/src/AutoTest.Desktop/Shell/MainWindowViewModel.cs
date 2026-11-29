@@ -154,7 +154,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         CreateFlashConfigCommand = new DelegateCommand(
             OpenNativeFlashProfile, () => HasProject && !IsBusy);
         CreateScanConfigCommand = new DelegateCommand(
-            ShowProjectConfiguration, () => HasProject && !IsBusy);
+            OpenProductionProjectLibrary, () => HasProject && !IsBusy);
         OpenConfigurationCommand = new DelegateCommand(async () => await OpenSelectedConfigurationAsync(),
             () => SelectedResourceIsConfiguration && !IsBusy);
         OpenDbcCommand = new DelegateCommand(async () => await OpenSelectedDbcAsync(),
@@ -205,7 +205,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             ProjectWorkspaceService.ControllerKind));
         OpenWaveConfigCommand = new DelegateCommand(async () => await OpenConfigurationKindAsync(
             ProjectWorkspaceService.WaveSettingsKind));
-        OpenScanConfigCommand = new DelegateCommand(ShowProjectConfiguration);
+        OpenScanConfigCommand = new DelegateCommand(OpenProductionProjectLibrary);
         OpenFlashConfigCommand = new DelegateCommand(OpenNativeFlashProfile);
         OpenWaveWorkbenchCommand = new DelegateCommand(async () => await OpenWaveWorkbenchAsync());
         OpenManualBenchCommand = new DelegateCommand(async () => await OpenManualBenchAsync());
@@ -522,18 +522,10 @@ public sealed partial class MainWindowViewModel : BindableBase
 
     public void ShowProjectConfiguration()
     {
-        if (_workspace.Current is null)
-        {
-            StatusMessage = "请先打开测试工程再编辑配置。";
-            return;
-        }
-        // Inspection setup is a first-class editor object with its own
-        // permanent navigation entry, not a hidden prerequisite for TEST.
-        var setupNode = ResourceNodes.FirstOrDefault(x => x.Role == "Setup");
-        if (setupNode is not null) SelectResource(setupNode);
-        if (IsAlreadyOpen("config-overview")) return;
-        var view = new ProjectConfigurationOverviewView(this, _workspace);
-        ActivateEditor("config-overview", view, "工程依赖审查 · " + CurrentProjectName, view.ConfirmClose);
+        // Keep the old command name as a private handler only. The user now
+        // navigates one ECU engineering resource workbench; a secondary
+        // config/inspection approval page is no longer an authoring task.
+        OpenEngineeringResources();
     }
 
     private bool _openingFlashLab;
@@ -1231,6 +1223,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         RaisePropertyChanged(nameof(IsSpecialistWorkspace));
         RaisePropertyChanged(nameof(IsEquipmentWorkspace));
         RaisePropertyChanged(nameof(IsEngineeringHomeSpace));
+        RaisePropertyChanged(nameof(WindowTitle));
         RaiseStartStateChanged();
     }
     public UserControl? ActiveEditorView => ActiveEditorTab?.View;
@@ -1763,7 +1756,6 @@ public sealed partial class MainWindowViewModel : BindableBase
     private void RebuildResourceTree()
     {
         var selectedId = _selectedResource?.Asset?.Id;
-        var wasSetupSelected = _selectedResource?.Role == "Setup";
         ResourceNodes.Clear();
         OrderedCaseNodes.Clear();
         PublicFlowNodes.Clear();
@@ -1813,10 +1805,6 @@ public sealed partial class MainWindowViewModel : BindableBase
             caseLibrary.Children.Add(new ResourceTreeNode(entry.Name, "",
                 entry.RelativePath, entry.Kind, entry, role: "Case"));
         ResourceNodes.Add(caseLibrary);
-        // Dependency review is secondary to the runnable project itself.
-        ResourceNodes.Add(new ResourceTreeNode("工程检查", "",
-            "检查测试用例、烧录、DBC 与波形资源",
-            role: "Setup"));
         // A public flow is a reusable step resource, never a production test case.
         ResourceNodes.Add(new ResourceTreeNode("公共流程", "", "同一工程可复用的连续步骤",
             ProjectWorkspaceService.PublicFlowKind, role: "Section"));
@@ -1828,10 +1816,8 @@ public sealed partial class MainWindowViewModel : BindableBase
 
         var categories = new[]
         {
-            (ProjectWorkspaceService.DbcKind, "DBC 报文"),
-            (ProjectWorkspaceService.WaveKind, "波形记录"),
-            (ProjectWorkspaceService.WaveSettingsKind, "波形判定配置"),
-            (ProjectWorkspaceService.FirmwareKind, "固件资源")
+            (ProjectWorkspaceService.DbcKind, "DBC 数据库"),
+            (ProjectWorkspaceService.WaveKind, "波形资源")
         };
         // Show meaningful resource categories rather than empty placeholder
         // folders. Station procedure is edited only in Detection Setup;
@@ -1859,8 +1845,8 @@ public sealed partial class MainWindowViewModel : BindableBase
 
         if (selectedId is { } id)
             _selectedResource = AllNodes(ResourceNodes).FirstOrDefault(x => x.Asset?.Id == id);
-        else if (wasSetupSelected)
-            _selectedResource = ResourceNodes.FirstOrDefault(x => x.Role == "Setup");
+        else if (_selectedResource is null)
+            _selectedResource = ResourceNodes.FirstOrDefault(x => x.Role == "Root");
         if (_selectedResource is not null) _selectedResource.IsSelected = true;
         ApplyResourceSearchHighlight();
         RefreshCaseNavigation();
