@@ -219,6 +219,12 @@ public sealed class StepDescriptorCatalog
                     break;
             }
         }
+        if (node.Type == "If" &&
+            node.Properties.GetValueOrDefault("sourceKind", "Variable") == "Variable" &&
+            string.IsNullOrWhiteSpace(node.Properties.GetValueOrDefault("variable", "")) &&
+            !allowIncompleteSteps)
+            errors.Add($"{location}: IF 必须选择一个已有变量，或改为直接读取 DBC 信号。");
+
         if (node.Type == "CanStopPeriodic" &&
             node.Properties.GetValueOrDefault("mode", "All") == "One")
         {
@@ -267,9 +273,16 @@ public sealed class StepDescriptorCatalog
             ["body"]);
         Node("If", StepExecutionCapability.Interpreter, StepEditorKind.FlowCondition,
             ["then", "else"],
-            P("variable", "条件来源变量", StepParameterKind.Identifier, "value"),
+            P("sourceKind", "条件来源", StepParameterKind.Choice, "Variable",
+                required: false, choices: ImmutableArray.Create("Variable", "Signal")),
+            P("variable", "条件来源变量", StepParameterKind.Identifier, "value", required: false),
+            P("target", "DBC 信号", StepParameterKind.Mapping, "", required: false),
             P("operator", "比较方式", StepParameterKind.Choice, "==", choices: comparisons),
-            P("equals", "比较值", StepParameterKind.Expression, "1"));
+            P("equals", "比较值", StepParameterKind.Expression, "1"),
+            P("timeoutMs", "读取超时（ms）", StepParameterKind.Integer, "1000",
+                required: false, min: 1, max: 600000),
+            P("maxAgeMs", "最大数据年龄（ms）", StepParameterKind.Integer, "500",
+                required: false, min: 0, max: 600000));
         Node("Switch", StepExecutionCapability.Interpreter, StepEditorKind.Switch,
             ["cases"], P("variable", "分支来源变量", StepParameterKind.Identifier, "value"));
         Node("Case", StepExecutionCapability.Interpreter, StepEditorKind.Switch,
@@ -383,8 +396,13 @@ public sealed class StepDescriptorCatalog
             "为后续条件、计算和判定设置明确的数据变量。",
             "", "", StepEditorKind.Scalar);
         Action("if", "If", "流程控制", "条件分支 IF / ELSE",
-            "根据有效数据选择成立或否则分支；无数据不进入 ELSE。",
-            "", "", StepEditorKind.FlowCondition, true);
+            "根据先前产生的有效变量选择分支；无效数据不进入 ELSE。",
+            "", "", StepEditorKind.FlowCondition, true, false,
+            ("sourceKind", "Variable"));
+        Action("if-signal", "If", "流程控制", "根据 CAN 信号分支",
+            "直接选择工程 DBC 信号，根据下一帧有效值选择 THEN/ELSE；无有效数据不进入 ELSE。",
+            "signal", "target", StepEditorKind.FlowCondition, true, false,
+            ("sourceKind", "Signal"), ("variable", ""));
         Action("switch", "Switch", "流程控制", "SWITCH 分支",
             "按有效变量选择唯一 CASE；默认分支可选，不会隐式贯穿。",
             "", "", StepEditorKind.Switch);

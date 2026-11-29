@@ -110,6 +110,61 @@ public sealed class RealExecutionTests
     }
 
     [Fact]
+    public async Task DirectDbcIfReadsPinnedSignalAndExecutesOnlySelectedArm()
+    {
+        var mapping = Target();
+        var doc = TestDocument.Create("DBC IF") with
+        {
+            Mappings = ImmutableArray.Create(mapping)
+        };
+        var tx = new StepEditTransaction(doc);
+        var branch = StepDescriptorCatalog.Builtins()
+            .CreateNodeForAction("if-signal")
+            .WithProperty("target", mapping.Name)
+            .WithProperty("equals", "2")
+            .WithSlot("then", StepNode.Create("Wait")
+                .WithProperty("milliseconds", "0"))
+            .WithSlot("else");
+        tx.Insert(TestPhase.Test, null, null, 0, branch);
+        var plan = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
+        Assert.Empty(plan.Diagnostics);
+        var actions = new ActuationPort();
+        var actual = await new RealRunCoordinator(
+            new SignalPort(Signal(mapping, 2)), actions, new WavePort())
+            .StartAsync(plan);
+        Assert.Equal(RealTestVerdict.CompletedNoAssertion, actual.Verdict);
+        Assert.Contains(actual.Facts, x => x.Step == branch.Id &&
+            x.Status == RealStepStatus.Completed);
+        Assert.Equal(0, actions.Written);
+    }
+
+    [Fact]
+    public async Task DirectDbcIfWithNoSignalNeverEntersElse()
+    {
+        var mapping = Target();
+        var tx = new StepEditTransaction(TestDocument.Create("No DBC frame") with
+        {
+            Mappings = ImmutableArray.Create(mapping)
+        });
+        var branch = StepDescriptorCatalog.Builtins()
+            .CreateNodeForAction("if-signal")
+            .WithProperty("target", mapping.Name)
+            .WithSlot("then")
+            .WithSlot("else", StepNode.Create("Wait")
+                .WithProperty("milliseconds", "0"));
+        tx.Insert(TestPhase.Test, null, null, 0, branch);
+        var plan = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
+        Assert.Empty(plan.Diagnostics);
+        var result = await new RealRunCoordinator(
+            new SignalPort(new TestSignalResult(TestSignalStatus.NoFrame, null, "none")),
+            new ActuationPort(), new WavePort()).StartAsync(plan);
+        Assert.Contains(result.Facts, x => x.Step == branch.Id &&
+            x.Status == RealStepStatus.NoData);
+        Assert.DoesNotContain(result.Facts, x => x.Type == "Wait");
+        Assert.NotEqual(RealTestVerdict.Passed, result.Verdict);
+    }
+
+    [Fact]
     public async Task RealReadIsDataAndOnlyExplicitExpectCreatesVerdict()
     {
         var mapping = Target();

@@ -34,7 +34,9 @@ public static class TestRunStepScope
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var node in EnabledSteps(document))
         {
-            if (node.Type is "Write" or "Read" or "WaitUntil" or "AssertSignal" or "WaveStart")
+            if (node.Type is "Write" or "Read" or "WaitUntil" or "AssertSignal" or "WaveStart" ||
+                node.Type == "If" &&
+                node.Properties.GetValueOrDefault("sourceKind", "Variable") == "Signal")
             {
                 var name = node.Properties.GetValueOrDefault("target", "");
                 if (!string.IsNullOrWhiteSpace(name)) names.Add(name);

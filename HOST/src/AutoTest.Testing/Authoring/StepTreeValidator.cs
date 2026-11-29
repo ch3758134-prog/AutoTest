@@ -125,6 +125,27 @@ public static class StepTreeValidator
                 }
             }
 
+            if (node.Type == "If" &&
+                node.Properties.GetValueOrDefault("sourceKind", "Variable") == "Signal")
+            {
+                var name = node.Properties.GetValueOrDefault("target", "");
+                var mapping = document.Mappings.FirstOrDefault(x =>
+                    string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (mapping is not null && mapping.Kind != TestTargetKind.Signal)
+                    errors.Add($"{location}: IF 直接条件必须选择 DBC 信号，不能选择 CAN 发送或其他资源。");
+                if (enabled && !allowIncompleteSteps)
+                {
+                    if (mapping is null)
+                        errors.Add($"{location}: IF 直接条件没有绑定工程 DBC 信号。");
+                    if (!node.Properties.TryGetValue("timeoutMs", out var timeoutText) ||
+                        !int.TryParse(timeoutText, out var timeout) || timeout is < 1 or > 600000)
+                        errors.Add($"{location}: IF 直接读取必须设置有效超时（1～600000ms）。");
+                    if (!node.Properties.TryGetValue("maxAgeMs", out var ageText) ||
+                        !int.TryParse(ageText, out var age) || age is < 0 or > 600000)
+                        errors.Add($"{location}: IF 信号数据有效年龄必须在 0～600000ms。");
+                }
+            }
+
             if (enabled && !allowIncompleteSteps &&
                 node.Type is "WaveAnalyze" or "WaveCompare")
             {

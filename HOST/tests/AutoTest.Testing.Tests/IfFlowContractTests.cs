@@ -1,3 +1,6 @@
+using System.Collections.Immutable;
+using AutoTest.Contracts;
+using AutoTest.Core;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Preparation;
 using Xunit;
@@ -6,6 +9,33 @@ namespace AutoTest.Testing.Tests;
 
 public sealed class IfFlowContractTests
 {
+    [Fact]
+    public void IfCanUseFreshDbcSignalWithoutAnArtificialPriorReadStep()
+    {
+        var mapping = new TestTargetMapping("ECU_STATE", TestTargetKind.Signal,
+            AssetId.New(), 1, new string('a', 64), BusRole.DutCan, 0x123,
+            SignalName: "Status", Unit: "count");
+        var document = TestDocument.Create("DBC 条件") with
+        {
+            Mappings = ImmutableArray.Create(mapping)
+        };
+        var tx = new StepEditTransaction(document);
+        var branch = StepDescriptorCatalog.Builtins()
+            .CreateNodeForAction("if-signal")
+            .WithProperty("target", "ECU_STATE")
+            .WithSlot("then", StepNode.Create("Wait")
+                .WithProperty("milliseconds", "1"));
+        tx.Insert(TestPhase.Test, null, null, 0, branch);
+        Assert.Empty(new PlanCompiler().Prepare(tx.Current, allowRealOperations: true).Diagnostics);
+        Assert.Contains(TestRunStepScope.RequiredMappings(tx.Current),
+            x => x.Name == mapping.Name);
+        Assert.Contains(new PlanCompiler().Prepare(tx.Current with
+        {
+            Mappings = ImmutableArray<TestTargetMapping>.Empty
+        }, allowRealOperations: true).Diagnostics,
+            x => x.Contains("IF 直接条件没有绑定"));
+    }
+
     [Fact]
     public void IfRequiresUpstreamVariableEvenWithTwoValidSlots()
     {

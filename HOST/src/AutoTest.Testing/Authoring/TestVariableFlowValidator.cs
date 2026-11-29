@@ -99,8 +99,9 @@ public static class TestVariableFlowValidator
             inspect?.Invoke(node, values);
             if (node.Type == "If")
             {
+                var useVariable = node.Properties.GetValueOrDefault("sourceKind", "Variable") == "Variable";
                 var variable = node.Properties.GetValueOrDefault("variable", "").Trim();
-                if (variable.Length > 0 && !values.ContainsKey(variable))
+                if (useVariable && variable.Length > 0 && !values.ContainsKey(variable))
                     issues?.Add(node.Name + " (" + node.Id + "): IF 变量 '" + variable +
                         "' 没有可保证先执行的赋值/读取步骤；请先建立变量来源。");
                 var equals = node.Properties.GetValueOrDefault("equals", "").Trim();

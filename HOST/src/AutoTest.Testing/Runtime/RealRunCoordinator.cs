@@ -301,9 +301,48 @@ public sealed class RealRunCoordinator
                         break;
                     case "If":
                     {
-                        var sourceName = Property(node, "variable");
-                        if (!variables.TryGetValue(sourceName, out var source) ||
-                            source.Value is null ||
+                        var sourceKind = node.Properties.GetValueOrDefault("sourceKind", "Variable");
+                        string sourceName;
+                        TestDatum? source;
+                        if (sourceKind == "Signal")
+                        {
+                            var signalTarget = Target(node);
+                            if (signalTarget.Kind != TestTargetKind.Signal)
+                                throw new InvalidOperationException("IF 直接条件必须绑定 DBC 信号。");
+                            sourceName = signalTarget.Name;
+                            var timeout = Milliseconds(node, "timeoutMs");
+                            var maxAge = Milliseconds(node, "maxAgeMs");
+                            var signalRead = await _signals.ReadAsync(signalTarget,
+                                TestReadMode.Next, TimeSpan.FromMilliseconds(timeout),
+                                TimeSpan.FromMilliseconds(maxAge), ct);
+                            if (signalRead.Observation is { } sample &&
+                                !MatchesFrozenSignal(signalTarget, sample))
+                            {
+                                bindingInvalid = true;
+                                signalRead = new TestSignalResult(TestSignalStatus.DecodeError,
+                                    sample, "DBC_SNAPSHOT_MISMATCH");
+                            }
+                            observationForStep = signalRead;
+                            if (signalRead.Status == TestSignalStatus.LostFrames)
+                            {
+                                incomplete = true;
+                                gapObserved = true;
+                            }
+                            source = signalRead.HasUsableValue
+                                ? new TestDatum(signalRead.Observation!.Value!.Value.ToString(
+                                        "R", CultureInfo.InvariantCulture),
+                                    signalRead.Status, signalRead.Observation.Time.Utc,
+                                    signalRead.Observation.Evidence.ToString())
+                                : null;
+                        }
+                        else if (sourceKind == "Variable")
+                        {
+                            sourceName = Property(node, "variable");
+                            variables.TryGetValue(sourceName, out source);
+                        }
+                        else
+                            throw new FormatException("IF 条件来源不合法。");
+                        if (source is null || source.Value is null ||
                             (source.Quality is not null and not TestSignalStatus.Valid))
                         {
                             incomplete = true;

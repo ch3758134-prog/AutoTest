@@ -202,6 +202,9 @@ public partial class TestStepInspector : UserControl
         var chosen = Options.FirstOrDefault(x =>
             x.Key == initialActionKey && x.StepType == editing.Type) ??
             Options.FirstOrDefault(x => x.StepType == editing.Type &&
+                (editing.Type != "If" || x.Key ==
+                    (editing.Properties.GetValueOrDefault("sourceKind", "Variable") == "Signal"
+                        ? "if-signal" : "if")) &&
                 (editing.Type != "CanStopPeriodic" || x.Key ==
                     (editing.Properties.GetValueOrDefault("mode", "All") == "One"
                         ? "stop-one-can" : "stop-can")) &&
@@ -319,24 +322,36 @@ public partial class TestStepInspector : UserControl
 
         if (action.StepType == "If")
         {
-            // A conditional has ONE recognizable left-to-right expression.
-            // Display only variables proven available before this StepId;
-            // retain an invalid saved value visibly so it can be corrected.
-            var variable = node.Properties.GetValueOrDefault("variable", "");
-            var choices = _ifVariables.ToList();
-            if (!string.IsNullOrWhiteSpace(variable) &&
-                !choices.Any(x => string.Equals(x.Value, variable,
-                    StringComparison.OrdinalIgnoreCase)))
-                choices.Add(new TestStepFieldChoice(variable,
-                    variable + "（未找到可保证的上游来源，运行前将阻断）"));
+            // Two ways of providing one typed condition: a previous variable,
+            // or a fresh pinned DBC signal. The user never needs an artificial
+            // Read step solely to select THEN/ELSE.
             ParameterFields.Clear();
-            ParameterFields.Add(new TestStepInputField("variable", variable,
-                "条件变量（由前面步骤产生）", "If", choices));
+            if (action.Key == "if-signal")
+            {
+                ParameterFields.Add(new TestStepInputField("timeoutMs",
+                    node.Properties.GetValueOrDefault("timeoutMs", "1000"),
+                    "等待下一帧有效信号（ms）", "If"));
+                ParameterFields.Add(new TestStepInputField("maxAgeMs",
+                    node.Properties.GetValueOrDefault("maxAgeMs", "500"),
+                    "最大数据年龄（ms）", "If"));
+            }
+            else
+            {
+                var variable = node.Properties.GetValueOrDefault("variable", "");
+                var choices = _ifVariables.ToList();
+                if (!string.IsNullOrWhiteSpace(variable) &&
+                    !choices.Any(x => string.Equals(x.Value, variable,
+                        StringComparison.OrdinalIgnoreCase)))
+                    choices.Add(new TestStepFieldChoice(variable,
+                        variable + "（没有可保证的上游来源）"));
+                ParameterFields.Add(new TestStepInputField("variable", variable,
+                    "条件变量（由前面步骤产生）", "If", choices));
+            }
             ParameterFields.Add(new TestStepInputField("operator",
                 node.Properties.GetValueOrDefault("operator", "=="),
                 "比较方式", "If"));
             ParameterFields.Add(new TestStepInputField("equals",
-                node.Properties.GetValueOrDefault("equals", ""),
+                node.Properties.GetValueOrDefault("equals", "1"),
                 "比较值（常量或 $其他变量）", "If"));
         }
         else if (action.StepType == "Switch")
@@ -1368,6 +1383,28 @@ public partial class TestStepInspector : UserControl
             };
             foreach (var field in ParameterFields)
                 node = node.WithProperty(field.Key, field.Value.Trim());
+            if (_selected.StepType == "If")
+            {
+                var useSignal = _selected.Key == "if-signal";
+                node = node.WithProperty("sourceKind", useSignal ? "Signal" : "Variable");
+                if (useSignal)
+                {
+                    node = node.WithProperty("variable", "");
+                    var timeout = node.Properties.GetValueOrDefault("timeoutMs", "");
+                    var maxAge = node.Properties.GetValueOrDefault("maxAgeMs", "");
+                    if (!int.TryParse(timeout, NumberStyles.None, CultureInfo.InvariantCulture,
+                            out var t) || t is < 1 or > 600000 ||
+                        !int.TryParse(maxAge, NumberStyles.None, CultureInfo.InvariantCulture,
+                            out var a) || a is < 0 or > 600000)
+                        throw new ArgumentException("DBC 条件必须设置合法的信号读取超时及数据年龄。");
+                }
+                else
+                {
+                    node = node.WithProperty("target", "");
+                    if (string.IsNullOrWhiteSpace(node.Properties.GetValueOrDefault("variable", "")))
+                        throw new ArgumentException("请选择前面的有效条件变量。");
+                }
+            }
             if (_selected.StepType == "CanStopPeriodic")
             {
                 var single = _selected.Key == "stop-one-can";
