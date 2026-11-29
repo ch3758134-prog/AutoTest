@@ -820,13 +820,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             // Only station-owned fixture plan may actuate clamps. A product
             // TEST may contain its own IGN steps, but no project-defined
             // station preparation or release script can run here.
-            // Persist an UNKNOWN station disposition BEFORE any energized
-            // output, so a crash/STOP cannot allow the next automatic scan to
-            // actuate a fixture still holding the previous ECU.
-            StationActuationRecoveryStore.Begin(_operatorRunId, scan.RawBarcode,
-                currentDraft.Fixture.StationSlotId,
-                "夹具压紧已请求；受控释放完成前物理状态须视为待核查。");
-            fixtureRecoveryArmed = true;
             stationOperationsMayHaveStarted = true;
             // Subscribe before pressing; accept only an ECU frame received after all clamp commands.
             using var fixtureCanFeedback = fixturePlan.Press.Count != 0
@@ -843,6 +836,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 foreach (var action in fixturePlan.Press)
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (!fixtureRecoveryArmed)
+                    {
+                        // Scope authorization is non-actuating. Persist UNKNOWN
+                        // immediately before the FIRST actual GPIO command,
+                        // not when a preflight or authorization was rejected.
+                        StationActuationRecoveryStore.Begin(_operatorRunId,
+                            scan.RawBarcode, currentDraft.Fixture.StationSlotId,
+                            "夹具首次压紧命令即将发送；受控释放前视为待核查。");
+                        fixtureRecoveryArmed = true;
+                    }
                     fixtureActuationAttempted = true;
                     using var movement = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     movement.CancelAfter(fixturePlan.MovementTimeoutMs);
@@ -1178,6 +1181,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 if (fixtureRecoveryArmed && fixtureReleaseComplete &&
                     fixtureScopeRevoked)
                 {
+                    if (!_hardware.IsConnected ||
+                        _hardware.CurrentStationEpoch != sessionEpoch ||
+                        (await _hardware.ReadClampLevelsAsync() & 0x03) != 0)
+                        throw new IOException("夹具释放后无法再次确认两路主控 GPIO 为 LOW；工位保持待核查。");
                     StationActuationRecoveryStore.CompleteNormalRelease(_operatorRunId);
                     fixtureRecoveryArmed = false;
                 }
