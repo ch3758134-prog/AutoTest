@@ -1925,13 +1925,13 @@ public sealed partial class MainWindowViewModel : BindableBase
         if (name is null) return;
         await RunOperationAsync(async () =>
         {
-            var caseAsset = await _workspace.CreateTestProgramAsync(name);
-            projectEditor.AddNewFormalPackage(caseAsset);
-            if (!await projectEditor.SaveForCloseAsync())
-            {
-                StatusMessage = "测试用例已创建，但尚未加入测试项目，请先检查项目设置。";
-                return;
-            }
+            // Finish any pending project edits before changing its saved
+            // invocation list. Case creation and order insertion must be a
+            // single workspace mutation; never create an orphan TEST asset.
+            if (!await projectEditor.SaveForCloseAsync()) return;
+            var caseAsset = await _workspace.CreateAndAppendTestProgramAsync(
+                projectEditor.ProjectAssetId, projectEditor.Revision, name);
+            await projectEditor.SynchronizeSavedRevisionAsync();
             var opened = await _workspace.OpenTestEditorAsync(caseAsset.Id);
             var editor = new TestEditorViewModel(_workspace, _testDialogs, opened, _realTest, _testAuthoring);
             ActivateEditor("test|" + caseAsset.Id, new TestEditorView(editor, this),

@@ -1,0 +1,129 @@
+using System.IO;
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
+using AutoTest.Core;
+using AutoTest.Projects.Project;
+using AutoTest.Projects.Resources;
+using AutoTest.Testing.Authoring;
+
+namespace AutoTest.Desktop.Projects;
+
+public sealed partial class ProjectWorkspaceService
+{
+    /// <summary>
+    /// One user operation creates a blank TEST definition AND appends its
+    /// invocation to the unique formal TEST project. A failed write never
+    /// commits a detached case to the project manifest.
+    /// </summary>
+    public async Task<AssetEntry> CreateAndAppendTestProgramAsync(
+        AssetId planId, int observedPlanRevision, string name,
+        CancellationToken ct = default)
+    {
+        ValidateResourceName(name);
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
+            await EnsureManifestUnchangedAsync(current, ct);
+            var planAsset = current.Definition.Assets.SingleOrDefault(a =>
+                a.Id == planId && a.Kind == TestProjectKind)
+                ?? throw new InvalidDataException("当前工程没有指定的 TEST 顺序。");
+            if (planAsset.Revision != observedPlanRevision)
+                throw new InvalidDataException("TEST 顺序刚刚发生修改，请重新载入后再新建用例。");
+            if (current.Definition.Assets.Any(a => a.Kind == TestProgramKind &&
+                a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("已有同名测试用例，请使用其它名称。");
+
+            var planPath = ProjectPathPolicy.Normalize(current.RootDirectory,
+                planAsset.RelativePath);
+            var planHash = await HashFileAsync(planPath, ct);
+            if (!planHash.Equals(planAsset.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("TEST 顺序已由外部修改，不能覆盖。");
+            var oldPlan = TestProjectCodec.Decode(await File.ReadAllBytesAsync(planPath, ct));
+            var caseDocument = TestDocument.Create(name);
+            var caseData = new UTF8Encoding(false).GetBytes(
+                TestDocumentCodec.Serialize(caseDocument));
+            var caseRelative = "assets/tests/" + Guid.NewGuid().ToString("N") + ".test.json";
+            var caseAsset = AssetEntry.Create(TestProgramKind, name, caseRelative, caseData);
+            var newPlan = oldPlan with
+            {
+                Packages = [.. oldPlan.Packages,
+                    new TestProjectEntry(Guid.NewGuid(), caseAsset.Id.Value, name)]
+            };
+            var nextPlanBytes = TestProjectCodec.Encode(newPlan);
+            var planSha = Convert.ToHexString(SHA256.HashData(nextPlanBytes)).ToLowerInvariant();
+            var nextPlanAsset = planAsset with
+            {
+                Sha256 = planSha,
+                Revision = checked(planAsset.Revision + 1)
+            };
+            var newDefinition = (current.Definition with
+            {
+                Assets = current.Definition.Assets
+                    .Select(a => a.Id == planId ? nextPlanAsset : a)
+                    .Append(caseAsset).ToImmutableArray()
+            }).WithRevision().Validate();
+            var casePath = ProjectPathPolicy.Normalize(current.RootDirectory, caseRelative);
+            Directory.CreateDirectory(Path.GetDirectoryName(casePath)!);
+            var tempPlan = planPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var planBackup = planPath + "." + Guid.NewGuid().ToString("N") + ".bak";
+            var replaced = false;
+            var manifestCommitted = false;
+            try
+            {
+                await File.WriteAllBytesAsync(tempPlan, nextPlanBytes, ct);
+                await using (var stream = new FileStream(casePath, FileMode.CreateNew,
+                    FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
+                {
+                    await stream.WriteAsync(caseData, ct);
+                    await stream.FlushAsync(ct);
+                }
+                await EnsureManifestUnchangedAsync(current, ct);
+                if (!(await HashFileAsync(planPath, ct)).Equals(planHash,
+                    StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("TEST 顺序被其它操作修改，无法加入新用例。");
+
+                await ProjectResourceRevisionArchive.PreserveCurrentAsync(
+                    current.RootDirectory, planAsset, planPath, ct);
+                ct.ThrowIfCancellationRequested();
+                File.Replace(tempPlan, planPath, planBackup);
+                replaced = true;
+                await ProjectRepository.SaveDefinitionAsync(
+                    newDefinition, current.ManifestPath, ct);
+                manifestCommitted = true;
+                var manifestHash = await HashFileAsync(
+                    current.ManifestPath, CancellationToken.None);
+                Current = new OpenProjectContext(
+                    newDefinition, current.ManifestPath, manifestHash);
+                NotifyCurrentChanged();
+                return caseAsset;
+            }
+            catch
+            {
+                if (!manifestCommitted)
+                {
+                    if (replaced && File.Exists(planBackup) &&
+                        (await HashFileAsync(planPath, CancellationToken.None))
+                            .Equals(planSha, StringComparison.OrdinalIgnoreCase))
+                        File.Replace(planBackup, planPath, null);
+                    // New case is not reachable from the committed manifest;
+                    // never leave a detached shadow case on failed creation.
+                    if (File.Exists(casePath)) File.Delete(casePath);
+                }
+                throw;
+            }
+            finally
+            {
+                if (File.Exists(tempPlan)) File.Delete(tempPlan);
+                if (manifestCommitted && File.Exists(planBackup))
+                {
+                    try { File.Delete(planBackup); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+        }
+        finally { _writeLock.Release(); }
+    }
+}

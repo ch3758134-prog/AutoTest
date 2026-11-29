@@ -42,6 +42,38 @@ public sealed class TestProjectPlanWorkflowTests
     }
 
     [Fact]
+    public async Task AddingCaseCommitsTheDefinitionAndItsUniqueProjectInvocationTogether()
+    {
+        var parent = Path.Combine(Path.GetTempPath(),
+            "at-atomic-case-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(parent);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var initial = await workspace.CreateReadyToEditAsync("ECU", parent);
+            var project = Assert.Single(initial.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+            var created = await workspace.CreateAndAppendTestProgramAsync(
+                project.Id, project.Revision, "功能测试");
+            Assert.Equal(ProjectWorkspaceService.TestProgramKind, created.Kind);
+            var reopened = new ProjectWorkspaceService();
+            await reopened.OpenAsync(initial.ManifestPath);
+            var loaded = await reopened.OpenTestProjectEditorAsync(project.Id);
+            Assert.Equal(2, loaded.Document.Packages.Count);
+            Assert.Contains(loaded.Document.Packages,
+                x => x.PackageAssetId == created.Id.Value);
+            Assert.Equal(2, reopened.Current!.Definition.Assets.Count(
+                x => x.Kind == ProjectWorkspaceService.TestProgramKind));
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                workspace.CreateAndAppendTestProgramAsync(
+                    project.Id, project.Revision, "不应创建"));
+            Assert.DoesNotContain(reopened.Current.Definition.Assets,
+                x => x.Name == "不应创建");
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
     public void ProjectContainsOnlyOrderedCasesAndCanInvokeSameDefinitionTwice()
     {
         var target = Guid.NewGuid();

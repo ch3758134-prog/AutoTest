@@ -175,6 +175,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     public string AssetName => _session.AssetName;
     public string FilePath => _session.FilePath;
     public int Revision => _session.AssetRevision;
+    public AssetId ProjectAssetId => _session.AssetId;
     public string StatusMessage { get => _status; private set => SetProperty(ref _status, value); }
     public bool IsBusy
     {
