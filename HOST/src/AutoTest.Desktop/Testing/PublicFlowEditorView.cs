@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using AutoTest.Core;
 using AutoTest.Desktop.Projects;
 using AutoTest.Testing.Authoring;
@@ -27,6 +28,17 @@ public sealed class PublicFlowEditorView : UserControl
     private readonly TextBlock _flowHeading = new();
     private TestStepInspector? _inspector;
     private bool _refreshing, _dirty, _busy;
+    private readonly DispatcherTimer _autoSaveTimer = new()
+    {
+        Interval = TimeSpan.FromMilliseconds(700)
+    };
+
+    private void QueueAutoSave()
+    {
+        if (!_dirty || _newStepId is not null || IsPropertyEditorOpen) return;
+        _autoSaveTimer.Stop();
+        _autoSaveTimer.Start();
+    }
     private StepId? _newStepId;
     private int _requestVersion;
     private readonly Grid _propertyOverlay = new() { Visibility = Visibility.Collapsed, Background = new SolidColorBrush(Color.FromArgb(64, 241, 245, 249)) };
@@ -66,7 +78,9 @@ public sealed class PublicFlowEditorView : UserControl
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var toolbar = new StackPanel { Orientation = Orientation.Horizontal,
+        // The shared flow editor must remain operable on narrow engineering
+        // workspaces and at high DPI; a fixed horizontal strip clips actions.
+        var toolbar = new WrapPanel { Orientation = Orientation.Horizontal,
             Margin = new Thickness(12, 10, 12, 10) };
         _flowHeading.Text = "公共流程 · " + session.AssetName;
         _flowHeading.FontSize = 15;
@@ -95,7 +109,7 @@ public sealed class PublicFlowEditorView : UserControl
         layout.Children.Add(_tree);
 
         Grid.SetRow(_status, 2);
-        _status.Text = "双击编辑步骤 · 公共流程使用与 TEST 相同的步骤定义和执行器。";
+        _status.Text = "双击编辑步骤";
         _status.Padding = new Thickness(14, 6, 14, 6);
         _status.Foreground = new SolidColorBrush(Color.FromRgb(86, 111, 143));
         layout.Children.Add(_status);
@@ -129,6 +143,19 @@ public sealed class PublicFlowEditorView : UserControl
             { CancelPropertyEditor(); args.Handled = true; }
         };
         Content = layout;
+        _autoSaveTimer.Tick += async (_, _) =>
+        {
+            _autoSaveTimer.Stop();
+            if (!IsLoaded) return;
+            if (_busy || IsPropertyEditorOpen || _newStepId is not null)
+            {
+                if (_dirty) _autoSaveTimer.Start();
+                return;
+            }
+            await SaveForCloseAsync(silent: true);
+        };
+        Loaded += (_, _) => { if (_dirty) QueueAutoSave(); };
+        Unloaded += (_, _) => _autoSaveTimer.Stop();
         RefreshTree(null);
     }
 
@@ -319,6 +346,7 @@ public sealed class PublicFlowEditorView : UserControl
         _propertyOverlay.Visibility = Visibility.Collapsed;
         InspectorHost.Content = null;
         _inspector = null;
+        QueueAutoSave();
         _tree.Focus();
     }
 
@@ -342,12 +370,33 @@ public sealed class PublicFlowEditorView : UserControl
         var chosenPlace = CurrentSelection();
         var caseOnly = chosenPlace.IsSlot && chosenPlace.Slot == "cases";
         var palette = new ContextMenu();
-        foreach (var action in TestStepInspector.PaletteActions(caseOnly))
+        var actions = TestStepInspector.PaletteActions(caseOnly);
+        if (caseOnly)
         {
-            var selectedAction = action;
-            var item = new MenuItem { Header = selectedAction.DisplayName };
-            item.Click += (_, _) => AddStep(selectedAction, chosenPlace);
-            palette.Items.Add(item);
+            foreach (var action in actions)
+            {
+                var selected = action;
+                var item = new MenuItem { Header = selected.DisplayName };
+                item.Click += (_, _) => AddStep(selected, chosenPlace);
+                palette.Items.Add(item);
+            }
+        }
+        else
+        {
+            // Reuse exactly the TEST action categories. A flat menu of every
+            // action is not a discoverable editor and quickly clips at 150% DPI.
+            foreach (var category in StepActionPaletteCatalog.Categories(actions))
+            {
+                var group = new MenuItem { Header = category };
+                foreach (var action in StepActionPaletteCatalog.Filter(actions, category, ""))
+                {
+                    var selected = action;
+                    var item = new MenuItem { Header = selected.DisplayName };
+                    item.Click += (_, _) => AddStep(selected, chosenPlace);
+                    group.Items.Add(item);
+                }
+                if (group.HasItems) palette.Items.Add(group);
+            }
         }
         palette.PlacementTarget = (UIElement?)owner ?? _tree;
         palette.IsOpen = true;
@@ -358,8 +407,10 @@ public sealed class PublicFlowEditorView : UserControl
         if (_busy || !TryFinishInspector()) return;
         try
         {
-            var node = StepUiCatalog.NewNode(action.StepType) with { Name = action.Title };
-            if (action.Key == "can") node = node.WithProperty("value", "HEX:0000000000000000");
+            // Exact action defaults from TEST authoring, not a second list
+            // of ad-hoc flow-editor defaults or raw StepNode factory.
+            var node = StepDescriptorCatalog.Builtins().CreateNodeForAction(action.Key)
+                with { Name = action.Title };
             var parent = place.IsSlot ? place.Parent : place.Parent;
             var slot = place.Slot;
             var index = place.IsSlot ? place.Index : place.Node is not null
@@ -371,7 +422,8 @@ public sealed class PublicFlowEditorView : UserControl
             _cancelledActionKey = null;
             _dirty = true;
             RefreshTree(node.Id);
-            _ = ShowInspectorAsync(node, action.Key);
+            _ = ShowInspectorAsync(node, action.Key); // incomplete draft is never auto-saved
+
         }
         catch (Exception error) { _status.Text = "添加步骤失败：" + error.Message; }
     }
@@ -389,7 +441,10 @@ public sealed class PublicFlowEditorView : UserControl
         var bound = _transaction.Current.Mappings.FirstOrDefault(mapping =>
             string.Equals(mapping.Name, namedTarget, StringComparison.OrdinalIgnoreCase));
         var needsCatalog = actionKey is "can" or "read" or "wait-signal" or
-            "wave-start" or "wave-analyze" or "assert-signal" ||
+            "wave-start" or "wave-analyze" or "wave-compare" or
+            "assert-signal" or "if-signal" ||
+            assetKind == "If" &&
+                node.Properties.GetValueOrDefault("sourceKind", "Variable") == "Signal" ||
             assetKind is "Read" or "WaitUntil" or "AssertSignal" or
                 "WaveStart" or "WaveAnalyze" or "CanWait" or "CanSend" ||
             assetKind == "Write" && actionKey is not ("ign" or "key") &&
@@ -423,7 +478,9 @@ public sealed class PublicFlowEditorView : UserControl
                 _newActionKey = null;
                 _dirty = true;
                 RefreshTree(node.Id);
-                _status.Text = "已更新当前流程步骤，修改将自动保存。";
+                // AppliedSuccessfully closes the Inspector and queues one
+                // debounced save of this same formal StepEditTransaction.
+                _status.Text = "已应用步骤修改";
                 return true;
             }
             catch (Exception error)
@@ -451,7 +508,7 @@ public sealed class PublicFlowEditorView : UserControl
         if (_busy || !TryFinishInspector()) return;
         var step = CurrentSelection().Node;
         if (step is null) return;
-        try { _transaction.Delete(step.Id); _dirty = true; RefreshTree(null); }
+        try { _transaction.Delete(step.Id); _dirty = true; RefreshTree(null); QueueAutoSave(); }
         catch (Exception ex) { _status.Text = ex.Message; }
     }
 
@@ -468,6 +525,7 @@ public sealed class PublicFlowEditorView : UserControl
                 place.Parent, place.Slot, offset > 0 ? target + 1 : target);
             _dirty = true;
             RefreshTree(place.Node.Id);
+            QueueAutoSave();
         }
         catch (Exception ex) { _status.Text = ex.Message; }
     }
@@ -475,7 +533,7 @@ public sealed class PublicFlowEditorView : UserControl
     private void Undo()
     {
         if (_busy || !TryFinishInspector() || !_transaction.CanUndo) return;
-        _transaction.Undo(); _newStepId = null; _dirty = true; RefreshTree(null);
+        _transaction.Undo(); _newStepId = null; _dirty = true; RefreshTree(null); QueueAutoSave();
     }
 
     private void Redo()
@@ -493,6 +551,7 @@ public sealed class PublicFlowEditorView : UserControl
             return;
         }
         RefreshTree(null);
+        QueueAutoSave();
     }
 
     public async Task SynchronizeSavedRevisionAsync()
@@ -532,7 +591,7 @@ public sealed class PublicFlowEditorView : UserControl
             MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     }
 
-    public async Task<bool> SaveForCloseAsync()
+    public async Task<bool> SaveForCloseAsync(bool silent = false)
     {
         if (_busy || !TryDismissPropertyEditor()) return false;
         if (!_dirty) return true;
@@ -559,6 +618,7 @@ public sealed class PublicFlowEditorView : UserControl
                 References = pins.ToImmutableArray()
             };
             _session = await _workspace.SavePublicFlowEditorAsync(_session, next);
+            _autoSaveTimer.Stop();
             _dirty = false;
             _status.Text = "公共流程已保存";
             return true;
@@ -566,8 +626,9 @@ public sealed class PublicFlowEditorView : UserControl
         catch (Exception ex)
         {
             _status.Text = "公共流程保存失败，修改仍保留：" + ex.Message;
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "保存未完成",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (!silent)
+                MessageBox.Show(Window.GetWindow(this), ex.Message, "保存未完成",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
         finally { _busy = false; }
