@@ -30,6 +30,7 @@
 | [12 R1 NO-GO 后持续整改与验收](12_R1_PRODUCTION_SOURCE_RECOVERY_AND_NEXT_GATES_20261129.md) | 524c0f2 的生产状态机/实体键/证据整改、遗留 P0 和现场准出 |
 | [13 TEST 目录树 / 工程导航 / WAVE 标准准入](13_R1_TEST_TREE_WAVE_GROUP_UI_REBUILD_20261129.md) | R1 3d6dda0d 的六次源码整改，严格区分模型实现、WPF 构建和 ECU 真机证据 |
 | [14 公共流程、工程资源引用与 WAVE 步骤证据](14_R1_FLOW_RESOURCE_WAVE_OCCURRENCE_20261129.md) | 公共流程复用接入真实 TEST、资源删除依赖核验、波形 StepOccurrence 同源，以及剩余准出阻断 |
+| [15 生产检测操作终端专项整改](15_R1_PRODUCTION_OPERATOR_UI_20261129.md) | 真实 FLASH 字节进度、夹具/START、测试树、扫码失败、事件、报告操作，源码与实测准出边界 |
 
 ## 必须遵守的管理纪律
 1. **USER_CONFIRMED、DESIGN_PROPOSED、SOURCE_EXISTS、BUILD_VERIFIED、FIELD_VERIFIED、PRODUCT_ACCEPTED 分开登记。**

@@ -7,6 +7,9 @@
 ## 2026-11-29 增量源码情况（不覆盖 11-21 历史快照）
 R1 `69b3e2dd49d11c1366b714d18c2f4e458af7a3e0` 对 [D19 工程结构唯一性](10_R1_CURRENT_SCHEMA_ONLY_20261129.md) 已进行破坏性源码整改：删除旧格式 TEST 重建入口与对应服务、统一新建 ECU 工程的业务构造、在打开前校验 TEST 资源及引用、去掉加载时隐式修改资源 SHA/修订号、收紧持久化格式解析，附有回归测试源代码。本轮仅有 SOURCE_EXISTS 和局部 XAML 标签静态校验；**没有相同提交的 Windows Debug/Release、单元测试运行、WPF 操作或 ECU 实测**。用户本地截图中的旧 EXE 是否更新也需在实际运行后核对。
 
+## 2026-11-29 生产检测终端 UI 增量
+见 [15 生产检测 UI 源码改造与验收边界](15_R1_PRODUCTION_OPERATOR_UI_20261129.md)。R1 已连续提交 `654e2e13`、`ecdae2a4`，主页面以实际 ECU 完整编号、匹配工程、左侧 TEST 步骤、右侧夹具/实体 START/FLASH/TEST/报告为唯一生产任务；接入 HardwareConnectionService 实际 FLASH_PROGRESS 传输/验证字节数和现场事件，显示单独 TEST 已完成数；公共流程步骤树与运行展开一致。扫码匹配失败不得借上一台 PASS 误导。**仍无当次 Windows Build、截图、GPIO/ECU/FLASH 真机日志和最终验收，RELEASE NO-GO。**
+
 ## 2026-11-29 公共流程与 WAVE 执行实例增量
 已追加 [14 公共流程运行、工程资源闭包与 WAVE StepOccurrence](14_R1_FLOW_RESOURCE_WAVE_OCCURRENCE_20261129.md)：R1 `dea877b6`、`3be3ea5a`、`3a35b255` 实际源码提交。无参数公共流程固定版本/SHA 后展开至唯一真实 TEST 解释器；配置中仍被调用的用例、流程、DBC、固件、波形资源在移除前拒绝；波形真实 Capture 与 Comparison 记录 RunId、StepId、StepOccurrenceId，RECORD 归档核对真实 StepFact。**这只是 SOURCE_COMMITTED，尚无 Windows Build 或 ECU/硬件 PASS。** 参数化公共流程、多信号联合判定、生产故障策略、端到端报告和现场验证仍阻断 RELEASE_GO。
 

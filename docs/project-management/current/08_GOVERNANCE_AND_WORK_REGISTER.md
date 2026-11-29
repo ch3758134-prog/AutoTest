@@ -52,6 +52,8 @@
 
 **2026-11-29 公共流程及波形 StepOccurrence 增量**：详见 [14](14_R1_FLOW_RESOURCE_WAVE_OCCURRENCE_20261129.md)。`R1@3a35b255` 已实现 parameterless FLOW 调用在运行前展开到同一 TEST 引擎、真实资源引用删除保护，以及 WAVE 采集/比较双端 StepOccurrence 证据关联。**R1 项目仍 SOURCE_COMMITTED / WINDOWS_UNVERIFIED / FIELD_UNVERIFIED / NO-GO**。参数化公共流程与多路联合判断未验收。
 
+**2026-11-29 生产操作终端 UI 整改**：新增 [15 生产检测界面专项](15_R1_PRODUCTION_OPERATOR_UI_20261129.md)。`R1@ecdae2a4` 显示真实扫码、夹具、实体 START、FLASH ACK/验证字节数、按正式树展开公共流程的用例步骤、实测用例进度与工位事件。已源码提交、静态检查 XAML 标签/主要绑定；**未在 Windows 当前 SHA 构建和实测，NO-GO**。
+
 **当前最大不确定项**：R1 首版准出具体是否包含完整生产工位，用户尚未批准新的里程碑。以上是一份连续任务矩阵，不擅自把它变成新的 R0/R1/R2 强制版本分工。
 
 ## 4. 管理系统本体与 AutoTest 产品必须隔离
