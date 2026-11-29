@@ -21,28 +21,43 @@ public sealed class StationFixtureExecutionPlanTests
     }
 
     [Fact]
-    public void HistoricalOptionalFlagsCannotSuppressActualFixture()
+    public void InvalidOptionalFlagsCannotSilentlyActuateFixture()
     {
-        var old = ProductionFixtureConfiguration.Draft with
+        var invalid = ProductionFixtureConfiguration.Draft with
         {
             AutoClampEnabled = false, UseClamp1 = false, UseClamp2 = false,
             FirstClamp = 0
         };
-        var plan = StationFixtureExecutionPlan.From(old);
-        Assert.Equal((byte)3, plan.AllowedOutputMask);
-        Assert.Equal(2, plan.Press.Count);
+        Assert.Throws<System.IO.InvalidDataException>(() =>
+            StationFixtureExecutionPlan.From(invalid));
     }
 
     [Fact]
-    public void FixedHardwarePolarityIsLogicalPressHighForBoth()
+    public void FixedHardwarePolarityMustAgreeWithStationContract()
     {
-        var plan = StationFixtureExecutionPlan.From(
-            ProductionFixtureConfiguration.Draft with
-            {
-                Clamp1PressHigh = false, Clamp2PressHigh = false
-            });
+        var invalid = ProductionFixtureConfiguration.Draft with
+        {
+            Clamp1PressHigh = false, Clamp2PressHigh = false
+        };
+        Assert.Throws<System.IO.InvalidDataException>(() =>
+            StationFixtureExecutionPlan.From(invalid));
+        var plan = StationFixtureExecutionPlan.From(ProductionFixtureConfiguration.Draft);
         Assert.All(plan.Press, x => Assert.True(plan.OutputLevelHigh(x)));
         Assert.All(plan.Release, x => Assert.False(plan.OutputLevelHigh(x)));
+    }
+
+    [Fact]
+    public void StartStopInputsRequireDistinctRealControllerKeys()
+    {
+        var configured = ProductionFixtureConfiguration.Draft with
+        {
+            StartInput = "MCU:KEY1", StopInput = "MCU:KEY2"
+        };
+        configured.Validate();
+        Assert.Throws<System.IO.InvalidDataException>(() =>
+            (configured with { StopInput = "MCU:KEY1" }).Validate());
+        Assert.Throws<System.IO.InvalidDataException>(() =>
+            (configured with { StartInput = "SCANNER_KEY" }).Validate());
     }
 
     [Fact]

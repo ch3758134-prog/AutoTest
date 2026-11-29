@@ -565,6 +565,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         // One real fixture/FLASH/TEST cycle; the selected scan source determines
         // whether its report belongs to production or engineering diagnostics.
         var formalProduction = _isProductionWorkspace();
+        ProductionFixtureConfiguration stationFixture;
         StationFixtureExecutionPlan fixturePlan;
         try
         {
@@ -573,6 +574,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     "本次扫码没有工程调试的工位设备快照，请重新扫码。");
             var draft = await StationDeviceConfigurationStore.LoadAsync();
             draft.Fixture.Validate();
+            stationFixture = draft.Fixture;
+            if (formalProduction &&
+                (stationFixture.StartInput == "NOT_WIRED" ||
+                 stationFixture.StopInput == "NOT_WIRED"))
+                throw new InvalidDataException("正式生产须先在工位设置中绑定真实实体 START 与 STOP 主控 KEY。未绑定前不允许装夹或烧录。");
             if (!string.Equals(FingerprintEngineeringFixture(draft.Fixture),
                     scan.EngineeringFixtureSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
@@ -643,6 +649,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         var flashState = "未执行";
         var stationOperationsMayHaveStarted = false;
         var fixtureScopeGranted = false;
+        ProductionPhysicalKeyGate? physicalInputs = null;
         var fixtureActuationAttempted = false;
         var fixturePressComplete = false;
         var flashAttemptStarted = false;
@@ -657,6 +664,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         string? productionOutcomeCandidate = null;
         string? failure = null;
         _operatorRunId = Guid.NewGuid();
+        _physicalStartConfirmed = false;
         _activeRunBarcode = scan.RawBarcode;
         RaisePropertyChanged(nameof(CurrentInspectionBarcode));
         _operatorStop = new CancellationTokenSource();
@@ -712,10 +720,28 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         {
             outcome = "执行中";
             Snapshot();
-            OperatorRecordState = "已创建工程验证过程记录";
-            AddOperatorEvent(formalProduction
-                ? "已接受本台 ECU 的软件 START，执行真实装夹、烧录及完整 TEST"
-                : "工程实测软件 START 已确认；本次不计入生产结果");
+            OperatorRecordState = "已创建本台 ECU 过程记录";
+            if (formalProduction)
+            {
+                // Subscribe to physical STOP before the first clamp command.
+                // The exact external KEY assignment is commissioned once in
+                // station settings; KEY_SIM bus traffic cannot trigger this.
+                physicalInputs = new ProductionPhysicalKeyGate(_hardware,
+                    stationFixture.StartInput, stationFixture.StopInput,
+                    sessionEpoch, reason =>
+                    {
+                        _operatorStop?.Cancel();
+                        _operatorEngine.RequestStop();
+                        OnUi(() =>
+                        {
+                            AddOperatorEvent(reason);
+                            OperatorRunState = "实体 STOP · 正在中断并受控收尾";
+                        });
+                    });
+                await physicalInputs.ArmAsync(ct);
+                AddOperatorEvent("已读取本次主控实体按键电平和序号；扫码核对成功，开始夹具准备。");
+            }
+            else AddOperatorEvent("工程实测软件 START 已确认；本次不计入生产结果");
             // Engineering verification is tied only to the actual physical
             // scanner observation and the station fixture snapshot. Product
             // matching belongs exclusively to the production catalog.
@@ -844,6 +870,20 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             else AddOperatorEvent("工位未选择夹具输出，本次不执行自动装夹。");
             OperatorRunState = "正在准备测试环境";
             RequireFrozenCanRate();
+            if (formalProduction)
+            {
+                // Approved station order: SCAN → CLAMP/CAN READY →
+                // PHYSICAL START → FLASH → TEST. A software button or a
+                // previously observed KEY level must not start FLASH.
+                OperatorRunState = "夹具通信就绪 · 等待实体 START";
+                AddOperatorEvent("工位已完成装夹请求和 ECU CAN 通信核对；等待实体 START 完整按下/松开事件。");
+                Snapshot();
+                await physicalInputs!.WaitForStartAsync(ct);
+                _physicalStartConfirmed = true;
+                AddOperatorEvent("实体 START 已确认；继续本次冻结的真实 FLASH、TEST。");
+                Notify();
+                RequireFrozenCanRate();
+            }
 
             OperatorRunState = "正在烧录 ECU";
             // Record possible destructive activity before issuing the real job.
@@ -1021,6 +1061,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         }
         finally
         {
+            // No late key event may start a completed run or cancel fixture
+            // disposition after the actual TEST/FLASH scope has terminated.
+            physicalInputs?.Dispose();
             if (stationOperationsMayHaveStarted && !periodicSessionClosed)
                 OperatorPeriodicStatus = "运行已中断 · 周期 CAN 及物理授权交由项目清理（详情见证据）";
             try
@@ -1154,6 +1197,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             }
             _operatorStop?.Dispose();
             _operatorStop = null;
+            _physicalStartConfirmed = false;
             _engineeringVerificationArmed = false;
             if (formalProduction)
                 InvalidateScan("本台 ECU 检测已完成；请扫描下一台。", requiresAttention: false);

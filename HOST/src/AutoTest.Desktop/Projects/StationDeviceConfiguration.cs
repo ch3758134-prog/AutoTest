@@ -30,9 +30,12 @@ public sealed record ProductionFixtureConfiguration(
             SettleDelayMs is < 0 or > 30000 ||
             ReleasePolicy != "AFTER_DURABLE_RECORD_AND_SAFE_RELEASE_CONFIRMATION")
             throw new InvalidDataException("工位槽位、夹具通道或安全释放合同无效。");
-        if (FirstClamp is < 0 or > 2 ||
-            (AutoClampEnabled && UseClamp1 && UseClamp2 && FirstClamp == 0))
-            throw new InvalidDataException("同时启用两路夹具时，必须明确选择先操作哪一路（1 或 2）。");
+        // This station has one physically wired two-output fixture, not a
+        // configurable per-product clamp program. Reject impossible settings
+        // instead of silently ignoring them when energized.
+        if (!AutoClampEnabled || !UseClamp1 || !UseClamp2 || FirstClamp != 1 ||
+            !Clamp1PressHigh || !Clamp2PressHigh)
+            throw new InvalidDataException("当前固定工位只能按夹具1→夹具2高电平压紧、反序低电平释放；不能保存无效的可选夹具参数。");
         if (StartInput is null || StopInput is null ||
             InterlockInput is null || ClampClosedFeedback is null ||
             ClampOpenFeedback is null)
@@ -41,6 +44,11 @@ public sealed record ProductionFixtureConfiguration(
             InterlockInput.Length > 128 || ClampClosedFeedback.Length > 128 ||
             ClampOpenFeedback.Length > 128)
             throw new InvalidDataException("工位输入来源标识长度无效。");
+        static bool ValidKey(string value) => value is
+            "NOT_WIRED" or "MCU:KEY1" or "MCU:KEY2" or "MCU:KEY3";
+        if (!ValidKey(StartInput) || !ValidKey(StopInput) ||
+            (StartInput != "NOT_WIRED" && StartInput == StopInput))
+            throw new InvalidDataException("实体 START/STOP 必须分别指定主控 KEY1～KEY3 的不同输入，或明确标记未接入。");
     }
 
     public IReadOnlyList<string> PhysicalBlockers()

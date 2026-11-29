@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using AutoTest.Desktop.Projects;
 
@@ -94,6 +95,8 @@ public partial class ProductionPreparationWindow : Window
             var fixture = _draft.Fixture;
             // One fixed two-actuator fixture; there is no user-created
             // clamp or mechanical-sensor admission configuration.
+            SelectPhysicalKey(StartKeyInput, fixture.StartInput);
+            SelectPhysicalKey(StopKeyInput, fixture.StopInput);
             _dirty = false;
             _ready = true;
             ResetOldConfig.Visibility = Visibility.Collapsed;
@@ -126,9 +129,24 @@ public partial class ProductionPreparationWindow : Window
         _autosave.Start();
     }
 
+    private static void SelectPhysicalKey(ComboBox box, string value)
+    {
+        box.SelectedItem = box.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(x => string.Equals(x.Tag as string, value,
+                StringComparison.Ordinal));
+    }
+
+    private static string SelectedPhysicalKey(ComboBox box) =>
+        (box.SelectedItem as ComboBoxItem)?.Tag as string ?? "NOT_WIRED";
+
+    private void PhysicalKeyChanged(object sender, SelectionChangedEventArgs e) =>
+        ConfigChanged(sender, e);
+
     private void RefreshFixture()
     {
-        FixtureSummary.Text = "固定工位 · 两路夹具输出 · ECU CAN 功能就绪反馈。";
+        FixtureSummary.Text = "固定两路夹具 · ECU CAN 通信反馈 · START " +
+            SelectedPhysicalKey(StartKeyInput) + " · STOP " +
+            SelectedPhysicalKey(StopKeyInput);
     }
 
     private StationDeviceConfiguration CaptureDraft()
@@ -138,7 +156,9 @@ public partial class ProductionPreparationWindow : Window
             AutoClampEnabled = true,
             UseClamp1 = true, UseClamp2 = true,
             FirstClamp = 1,
-            Clamp1PressHigh = true, Clamp2PressHigh = true
+            Clamp1PressHigh = true, Clamp2PressHigh = true,
+            StartInput = SelectedPhysicalKey(StartKeyInput),
+            StopInput = SelectedPhysicalKey(StopKeyInput)
         };
         var next = _draft with { Fixture = fixture, Revision = _draft.Revision + 1 };
         next.Validate();

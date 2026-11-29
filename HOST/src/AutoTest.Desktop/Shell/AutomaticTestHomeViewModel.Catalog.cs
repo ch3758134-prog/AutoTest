@@ -34,8 +34,8 @@ public sealed partial class AutomaticTestHomeViewModel
             if (!CurrentScan() || IsOperatorRunning) return;
             _prepared = null;
             _acceptedStationEpoch = 0;
-            _productionVerdict = "等待检测结果";
-            _activeRunBarcode = "";
+            // Preserve the previous terminal verdict while resolving a new
+            // scan. A rejected/unknown scan must not erase the last result.
             var routed = await _productionCatalog.ResolveAsync(raw);
             if (!CurrentScan()) return;
             if (!routed.Accepted || routed.Package is null)
@@ -145,9 +145,18 @@ public sealed partial class AutomaticTestHomeViewModel
                     device?.PnpInstanceId ?? "", FingerprintEngineeringFixture(station.Fixture))
             };
             _scanStatus = "ECU 编号：" + routed.FullBarcode + " · 工程：" +
-                routed.Package.ProjectName + "。可以开始检测。";
+                routed.Package.ProjectName + "。正在进入自动装夹流程。";
             _scanAlertRequired = false;
+            if (!CanStartOperatorVerification)
+            {
+                Reject("扫码核对完成，但工位连接或真实资源未就绪；未执行夹具动作。");
+                return;
+            }
+            _productionVerdict = "等待检测结果";
             Notify();
+            // A validated production scan starts one physical station cycle;
+            // only a fresh external START pulse permits FLASH after clamp readiness.
+            StartOperatorVerificationCommand.Execute();
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

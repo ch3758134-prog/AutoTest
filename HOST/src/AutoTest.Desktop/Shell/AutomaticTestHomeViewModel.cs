@@ -42,6 +42,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private string _draftIssue = "";
     private long _previewVersion;
     private string _startRequestStatus = "";
+    private bool _physicalStartConfirmed;
+    public System.Windows.Visibility SoftwareStartVisibility => _isProductionWorkspace()
+        ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
     private string _inspectedNode = "选择用例或步骤";
     private string _inspectedStatus = "";
     public string InspectedNode { get => _inspectedNode; private set => SetProperty(ref _inspectedNode, value); }
@@ -125,6 +128,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             ? _activeRunBarcode : LastObservedBarcode;
 
     public string ProductionHeadline =>
+        IsOperatorRunning && !_physicalStartConfirmed && _isProductionWorkspace()
+            ? "正在准备夹具 · 等待实体 START" :
         IsOperatorRunning ? "正在检测 ECU" :
         _productionVerdict == "PASS" ? "检测合格" :
         _productionVerdict == "FAIL" ? "检测不合格" :
@@ -143,11 +148,13 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _prepared is null ? "扫码识别" : "等待 START";
 
     public string ProductionGuidance =>
+        IsOperatorRunning && !_physicalStartConfirmed && _isProductionWorkspace()
+            ? "正在核对主控、资源和夹具；就绪后按工位实体 START。" :
         IsOperatorRunning ? OperatorCurrentCase + " · " + OperatorCurrentStep :
         _productionVerdict != "等待检测结果" ? "报告与详细证据请查看本次检测记录。" :
         _prepared is null ? _scanStatus :
         !CanBitrateReady ? _hardware.EcuCanBitrateStatus :
-        "点击“开始检测”或按实体 START，系统使用同一检测流程。";
+        "已完成扫码识别，夹具准备与实体 START 由工位自动流程负责。";
 
     public bool HasFormalExecutionFacts => _isProductionWorkspace() &&
         (IsOperatorRunning || _productionVerdict != "等待检测结果");
@@ -165,12 +172,18 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _productionVerdict is "检测未完成" or "记录失败" ? OperatorFailure : "";
     public string ProductionResultLabel => _productionVerdict;
     public string PhysicalStartStatus =>
-        IsOperatorRunning ? "本次检测已启动" :
-        _prepared is null ? "等待扫码" : "等待开始检测";
-    public string StartInputHint => "开始检测";
+        IsOperatorRunning ? (_physicalStartConfirmed
+            ? "本次实体 START 已确认" : "夹具准备中 / 等待实体 START") :
+        _prepared is null ? "等待扫码" : "正在准备夹具";
+    public string StartInputHint => "实体 START";
 
     private void RequestSoftwareStart()
     {
+        if (_isProductionWorkspace())
+        {
+            StartRequestStatus = "正式生产由扫码触发装夹、实体 START 触发烧录；不能用软件按钮代替。";
+            return;
+        }
         if (!CanStartOperatorVerification)
         {
             StartRequestStatus = _prepared is null
@@ -304,7 +317,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
               " 项运行资源问题；请进入开发与调试定位。"
             : _prepared is null
                 ? "当前工程已读取；需要实际扫码及工位预检。"
-                : "扫码已匹配工程；点击开始检测进入真实夹具、FLASH、TEST 和记录流程。";
+                : "扫码匹配后准备夹具，待实体 START 后执行 FLASH、TEST 和报告。";
 
     public async Task RestoreAsync()
     {
@@ -531,6 +544,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionTestState));
         RaisePropertyChanged(nameof(ProductionRecordState));
         RaisePropertyChanged(nameof(PhysicalStartStatus));
+        RaisePropertyChanged(nameof(SoftwareStartVisibility));
         RaisePropertyChanged(nameof(ProductionAlert));
         RaisePropertyChanged(nameof(StationReadiness));
         RaisePropertyChanged(nameof(EngineeringNextAction));

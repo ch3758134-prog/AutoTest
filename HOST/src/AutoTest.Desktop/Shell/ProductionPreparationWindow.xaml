@@ -78,6 +78,34 @@
     </Border>
     <Border Style="{StaticResource Panel}">
      <StackPanel>
+      <TextBlock Text="实体启动与停止" Style="{StaticResource Section}"/>
+      <TextBlock Text="启动、停止各绑定主控的一路实体 KEY；只在此工位设置一次。" Foreground="#547087" Margin="0,0,0,9"/>
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <StackPanel Grid.Column="0" Margin="0,0,12,0">
+        <TextBlock Text="START 按钮" Margin="0,0,0,4"/>
+        <ComboBox x:Name="StartKeyInput" Height="34" SelectionChanged="PhysicalKeyChanged">
+         <ComboBoxItem Content="未接入" Tag="NOT_WIRED"/>
+         <ComboBoxItem Content="KEY1" Tag="MCU:KEY1"/>
+         <ComboBoxItem Content="KEY2" Tag="MCU:KEY2"/>
+         <ComboBoxItem Content="KEY3" Tag="MCU:KEY3"/>
+        </ComboBox>
+       </StackPanel>
+       <StackPanel Grid.Column="1">
+        <TextBlock Text="STOP 按钮" Margin="0,0,0,4"/>
+        <ComboBox x:Name="StopKeyInput" Height="34" SelectionChanged="PhysicalKeyChanged">
+         <ComboBoxItem Content="未接入" Tag="NOT_WIRED"/>
+         <ComboBoxItem Content="KEY1" Tag="MCU:KEY1"/>
+         <ComboBoxItem Content="KEY2" Tag="MCU:KEY2"/>
+         <ComboBoxItem Content="KEY3" Tag="MCU:KEY3"/>
+        </ComboBox>
+       </StackPanel>
+      </Grid>
+      <TextBlock Text="以主控实际电平快照和完整按下/松开事件识别 START；未完成接线验证时不允许运行。" FontSize="12" Foreground="#647B8D" Margin="0,9,0,0" TextWrapping="Wrap"/>
+     </StackPanel>
+    </Border>
+    <Border Style="{StaticResource Panel}">
+     <StackPanel>
       <TextBlock Text="设置状态" Style="{StaticResource Section}"/>
       <TextBlock Text="本工位固定使用两路夹具；按键、CAN 与夹具的实际硬件状态可在设备调试中查看。"
        Foreground="#647B8D" TextWrapping="Wrap"/>
