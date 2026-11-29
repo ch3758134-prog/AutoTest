@@ -21,6 +21,8 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
     private readonly TaskCompletionSource<bool> _start =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ushort _sequence;
+    private readonly List<ExternalKeyInputEvent> _receivedDuringSnapshot = new();
+    private bool _snapshotOverflow;
     private byte _startBaseline;
     private byte _stopBaseline;
     private bool _armed;
@@ -57,18 +59,33 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         {
             // Read the MCU 0x45 sequence and debounced levels on this USB epoch.
             // Never infer a press from an uncalibrated absolute high/low level.
+            var first = await _hardware.ReadExternalKeyInputsAsync(ct);
+            await Task.Delay(80, ct);
             var snapshot = await _hardware.ReadExternalKeyInputsAsync(ct);
             ct.ThrowIfCancellationRequested();
+            if (snapshot.Levels != first.Levels ||
+                snapshot.Sequence != first.Sequence)
+                throw new IOException(
+                    "读取工位 START/STOP 初始电平时发现按键变化；请松开实体按键后重新扫码。");
+            string? abort = null;
             lock (_sync)
             {
                 if (_disposed || !_hardware.IsConnected ||
                     _hardware.CurrentStationEpoch != _stationEpoch)
                     throw new IOException("实体按键快照期间 USB 主控会话已改变。");
+                if (_snapshotOverflow)
+                    throw new IOException("实体按键初始化期间事件过多，无法证明 STOP 未丢失。");
                 _sequence = snapshot.Sequence;
                 _startBaseline = (byte)((snapshot.Levels >> (_startKey - 1)) & 1);
                 _stopBaseline = (byte)((snapshot.Levels >> (_stopKey - 1)) & 1);
                 _armed = true;
+                // Drain in sequence order WHILE holding the lock: otherwise a
+                // new IRQ could overtake a buffered STOP and hide it.
+                foreach (var observed in _receivedDuringSnapshot)
+                    abort ??= ProcessObservedLocked(observed);
+                _receivedDuringSnapshot.Clear();
             }
+            if (abort is not null) _requestStop(abort);
         }
         catch
         {
@@ -91,37 +108,50 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
 
     private void OnObserved(ExternalKeyInputEvent evt)
     {
-        string? abort = null;
+        string? abort;
         lock (_sync)
         {
-            if (_disposed || !_armed ||
-                _hardware.CurrentStationEpoch != _stationEpoch) return;
-            var forward = unchecked((ushort)(evt.Sequence - _sequence));
-            if (forward == 0 || forward >= 0x8000) return;
-            _sequence = evt.Sequence;
-            if (forward > 1)
+            if (_disposed || _hardware.CurrentStationEpoch != _stationEpoch) return;
+            if (!_armed)
             {
-                abort = "实体按键事件序号跳跃；不能确认是否丢失 STOP，已中断当前 ECU 检测。";
-                _start.TrySetException(new IOException(abort));
+                if (_receivedDuringSnapshot.Count >= 128)
+                    _snapshotOverflow = true;
+                else _receivedDuringSnapshot.Add(evt);
+                return;
             }
-            else if (evt.Key == _stopKey && evt.Level != _stopBaseline)
-            {
-                abort = "已收到实体 STOP 按下事件；取消正在执行的 FLASH/TEST，ECU 状态需要按实际阶段核查。";
-                _start.TrySetCanceled();
-            }
-            else if (_waiting && evt.Key == _startKey)
-            {
-                if (evt.Level != _startBaseline)
-                    _pressed = true;
-                else if (_pressed)
-                {
-                    _pressed = false;
-                    _waiting = false;
-                    _start.TrySetResult(true);
-                }
-            }
+            abort = ProcessObservedLocked(evt);
         }
         if (abort is not null) _requestStop(abort);
+    }
+
+    private string? ProcessObservedLocked(ExternalKeyInputEvent evt)
+    {
+        var forward = unchecked((ushort)(evt.Sequence - _sequence));
+        if (forward == 0 || forward >= 0x8000) return null;
+        _sequence = evt.Sequence;
+        if (forward > 1)
+        {
+            const string error = "实体按键事件序号跳跃；不能确认是否丢失 STOP，已中断当前 ECU 检测。";
+            _start.TrySetException(new IOException(error));
+            return error;
+        }
+        if (evt.Key == _stopKey && evt.Level != _stopBaseline)
+        {
+            _start.TrySetCanceled();
+            return "已收到实体 STOP 按下事件；取消正在执行的 FLASH/TEST，ECU 状态需要按实际阶段核查。";
+        }
+        if (_waiting && evt.Key == _startKey)
+        {
+            if (evt.Level != _startBaseline)
+                _pressed = true;
+            else if (_pressed)
+            {
+                _pressed = false;
+                _waiting = false;
+                _start.TrySetResult(true);
+            }
+        }
+        return null;
     }
 
     public void Dispose()
