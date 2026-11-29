@@ -7,6 +7,9 @@
 ## 2026-11-29 增量源码情况（不覆盖 11-21 历史快照）
 R1 `69b3e2dd49d11c1366b714d18c2f4e458af7a3e0` 对 [D19 工程结构唯一性](10_R1_CURRENT_SCHEMA_ONLY_20261129.md) 已进行破坏性源码整改：删除旧格式 TEST 重建入口与对应服务、统一新建 ECU 工程的业务构造、在打开前校验 TEST 资源及引用、去掉加载时隐式修改资源 SHA/修订号、收紧持久化格式解析，附有回归测试源代码。本轮仅有 SOURCE_EXISTS 和局部 XAML 标签静态校验；**没有相同提交的 Windows Debug/Release、单元测试运行、WPF 操作或 ECU 实测**。用户本地截图中的旧 EXE 是否更新也需在实际运行后核对。
 
+## 2026-11-29 开发→交付生产→扫码检测完整路径整改
+已提交 [16 全路径操作认知、实际 UI 与源码差异](16_R1_ENGINEERING_TO_PRODUCTION_JOURNEY_20261129.md)：`R1@95aae027` 纠正原设计中“单纯切换生产页就自动把开发工程安装为生产版本”的隐式副作用，删除 `ProductionProjectCatalog.ImportAsync` 从内部 `EcuModelCode` 自动生成生产扫码标记路线的错误；工程师通过独立“当前工程用于生产”一次输入固定标记并安装、绑定版本，后续同项目更新沿用此前明确配置的标记。产线未匹配的扫码清除旧案例树，不显示旧 PASS 属于本次扫码；TEST 开发调试直达可运行选中范围的真实编辑器，不走生产扫码/强制 FLASH；同机不要求导出/再导入。追加 `R1@bc72b8e2` 路由回归测试**源码**。当前 HEAD 未在 Windows 编译、没有现场验收，RELEASE 继续 NO-GO。
+
 ## 2026-11-29 生产检测终端 UI 增量
 见 [15 生产检测 UI 源码改造与验收边界](15_R1_PRODUCTION_OPERATOR_UI_20261129.md)。R1 已连续提交 `654e2e13`、`ecdae2a4`，主页面以实际 ECU 完整编号、匹配工程、左侧 TEST 步骤、右侧夹具/实体 START/FLASH/TEST/报告为唯一生产任务；接入 HardwareConnectionService 实际 FLASH_PROGRESS 传输/验证字节数和现场事件，显示单独 TEST 已完成数；公共流程步骤树与运行展开一致。扫码匹配失败不得借上一台 PASS 误导。**仍无当次 Windows Build、截图、GPIO/ECU/FLASH 真机日志和最终验收，RELEASE NO-GO。**
 
