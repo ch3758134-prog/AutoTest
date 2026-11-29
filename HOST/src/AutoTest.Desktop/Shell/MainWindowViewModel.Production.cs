@@ -423,7 +423,9 @@ public sealed partial class MainWindowViewModel
         }
         // Engineering is project-first: a valid recently opened TEST editor
         // is preserved; otherwise the project home owns the next actions.
-        if (_workspace.Current is not null && OpenEditors.Count == 0)
+        if (_workspace.Current is not null &&
+            (OpenEditors.Count == 0 ||
+             ActiveEditorTab?.Key is "specialist-home" or "equipment-home"))
             ShowOverview();
         // Mode switch must reload the one project under the correct policy:
         // engineering may inspect saved drafts, while production only reads
@@ -467,6 +469,9 @@ public sealed partial class MainWindowViewModel
         _productionWorkspace = automaticTest;
         RaisePropertyChanged(nameof(IsProductionWorkspace));
         RaisePropertyChanged(nameof(IsEngineerWorkspace));
+        RaisePropertyChanged(nameof(IsEngineeringHomeSpace));
+        RaisePropertyChanged(nameof(IsSpecialistWorkspace));
+        RaisePropertyChanged(nameof(IsEquipmentWorkspace));
         RaisePropertyChanged(nameof(WindowTitle));
         ArmEngineeringFullRunCommand?.RaiseCanExecuteChanged();
         EnterEngineeringVerificationCommand?.RaiseCanExecuteChanged();

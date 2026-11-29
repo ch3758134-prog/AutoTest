@@ -309,7 +309,8 @@ public partial class MainWindow : Window
         // They must not inherit an empty 410px inspector or an irrelevant CAN
         // observation tray from the last TEST editor.
         var isProjectLanding = content is ProjectOverviewView or
-            EngineeringResourcesView or ProjectConfigurationOverviewView;
+            EngineeringResourcesView or ProjectConfigurationOverviewView or
+            SpecialistToolsHomeView or EquipmentDebugHomeView;
         var showInspector = _inspectorVisible && !isProjectLanding &&
             (_viewModel.ActiveEditorTab?.Inspector is not null);
         InspectorColumn.Width = new GridLength(
