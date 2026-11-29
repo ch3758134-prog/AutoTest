@@ -74,6 +74,11 @@
        Foreground="#647B8D" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0"/>
       <TextBlock x:Name="FixtureSummary" Foreground="#547087"
        TextWrapping="Wrap" Margin="0,7,0,0"/>
+      <TextBlock x:Name="FixtureRecoveryStatus" Foreground="#9A4B29"
+       TextWrapping="Wrap" Margin="0,9,0,0" Visibility="Collapsed"/>
+      <Button x:Name="RecoverStationButton" Content="确认夹具已释放 · 恢复工位"
+       Click="RecoverStation_Click" Visibility="Collapsed"
+       HorizontalAlignment="Left" Margin="0,9,0,0"/>
      </StackPanel>
     </Border>
     <Border Style="{StaticResource Panel}">

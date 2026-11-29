@@ -649,9 +649,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         var flashState = "未执行";
         var stationOperationsMayHaveStarted = false;
         var fixtureScopeGranted = false;
+        var fixtureScopeRevoked = false;
         ProductionPhysicalKeyGate? physicalInputs = null;
         var fixtureActuationAttempted = false;
         var fixturePressComplete = false;
+        var fixtureReleaseComplete = false;
+        var fixtureRecoveryArmed = false;
         var flashAttemptStarted = false;
         // Execution facts are independent of localized display messages.
         // These flags preserve the existing release and cancellation gates.
@@ -817,6 +820,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             // Only station-owned fixture plan may actuate clamps. A product
             // TEST may contain its own IGN steps, but no project-defined
             // station preparation or release script can run here.
+            // Persist an UNKNOWN station disposition BEFORE any energized
+            // output, so a crash/STOP cannot allow the next automatic scan to
+            // actuate a fixture still holding the previous ECU.
+            StationActuationRecoveryStore.Begin(_operatorRunId, scan.RawBarcode,
+                currentDraft.Fixture.StationSlotId,
+                "夹具压紧已请求；受控释放完成前物理状态须视为待核查。");
+            fixtureRecoveryArmed = true;
             stationOperationsMayHaveStarted = true;
             // Subscribe before pressing; accept only an ECU frame received after all clamp commands.
             using var fixtureCanFeedback = fixturePlan.Press.Count != 0
@@ -1101,6 +1111,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                             if (fixturePlan.SettleDelayMs > 0)
                                 await Task.Delay(fixturePlan.SettleDelayMs); // GPIO timeout does not bound pneumatic settling
                         }
+                        fixtureReleaseComplete = true;
                         OperatorRunState += " · 已请求释放夹具";
                     }
                     else if (fixtureActuationAttempted)
@@ -1120,7 +1131,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             }
             if (fixtureScopeGranted)
             {
-                try { await _hardware.RevokeStationFixtureRunAsync(frozen.PreparationFingerprint); }
+                try
+                {
+                    await _hardware.RevokeStationFixtureRunAsync(frozen.PreparationFingerprint);
+                    fixtureScopeRevoked = true;
+                }
                 catch (Exception error)
                 {
                     outcome = "夹具授权撤销异常 · 工位状态待核查";
@@ -1157,6 +1172,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 // the candidate AFTER report creation and fixture cleanup.
                 outcome = reportOutcome;
                 Snapshot();
+                // All fixture outputs have returned to the checked release
+                // level and the USB scope has been revoked; only then may the
+                // next DUT be admitted. Faults leave persistent UNKNOWN.
+                if (fixtureRecoveryArmed && fixtureReleaseComplete &&
+                    fixtureScopeRevoked)
+                {
+                    StationActuationRecoveryStore.CompleteNormalRelease(_operatorRunId);
+                    fixtureRecoveryArmed = false;
+                }
                 // Publish the production verdict only when the final parent
                 // JSON and HTML are both verified by one durable terminal
                 // marker. A crash between writes can never count as PASS.

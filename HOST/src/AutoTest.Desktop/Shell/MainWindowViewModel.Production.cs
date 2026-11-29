@@ -172,6 +172,7 @@ public sealed partial class MainWindowViewModel
                     ? "主控已连接 · ECU CAN " +
                       _hardware.ConfirmedEcuCanBitrateKbps + " kbit/s"
                     : "主控已连接 · CAN 波特率尚未确认",
+            () => _hardware.ReadClampLevelsAsync(),
             () => _automaticTestHome.OnPublishedConfigurationChanged())
         { Owner = global::System.Windows.Application.Current?.MainWindow };
         _productionPreparationWindow = window;

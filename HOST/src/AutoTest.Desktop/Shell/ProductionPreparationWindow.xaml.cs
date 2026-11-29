@@ -18,6 +18,7 @@ public partial class ProductionPreparationWindow : Window
     private readonly Func<bool> _mayEdit;
     private readonly Action _openScannerSettings;
     private readonly Func<string> _hardwareStatus;
+    private readonly Func<Task<byte>> _readClampLevels;
     private readonly Action _configurationChanged;
     private readonly DispatcherTimer _autosave;
     private StationDeviceConfiguration _draft = StationDeviceConfiguration.New();
@@ -30,12 +31,13 @@ public partial class ProductionPreparationWindow : Window
     public ProductionPreparationWindow(
         SerialScannerWorkbenchViewModel scanner, Func<bool> mayEdit,
         Action openScannerSettings, Func<string> hardwareStatus,
-        Action configurationChanged)
+        Func<Task<byte>> readClampLevels, Action configurationChanged)
     {
         _scanner = scanner;
         _mayEdit = mayEdit;
         _openScannerSettings = openScannerSettings;
         _hardwareStatus = hardwareStatus;
+        _readClampLevels = readClampLevels;
         _configurationChanged = configurationChanged;
         InitializeComponent();
         _autosave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(550) };
@@ -147,6 +149,60 @@ public partial class ProductionPreparationWindow : Window
         FixtureSummary.Text = "固定两路夹具 · ECU CAN 通信反馈 · START " +
             SelectedPhysicalKey(StartKeyInput) + " · STOP " +
             SelectedPhysicalKey(StopKeyInput);
+        RefreshRecoveryStatus();
+    }
+
+    private void RefreshRecoveryStatus()
+    {
+        try
+        {
+            var pending = StationActuationRecoveryStore.ReadPending();
+            FixtureRecoveryStatus.Visibility = pending is null ? Visibility.Collapsed : Visibility.Visible;
+            RecoverStationButton.Visibility = FixtureRecoveryStatus.Visibility;
+            FixtureRecoveryStatus.Text = pending is null ? "" :
+                "上一台 ECU：" + pending.Dut + " · 夹具状态尚未确认；禁止继续自动检测。";
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+                                       UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            FixtureRecoveryStatus.Visibility = Visibility.Visible;
+            RecoverStationButton.Visibility = Visibility.Collapsed;
+            FixtureRecoveryStatus.Text = "工位状态文件异常，不能直接解除：" + error.Message;
+        }
+    }
+
+    private async void RecoverStation_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_mayEdit())
+        {
+            Say("设备仍被其他工位操作占用，不能恢复。");
+            return;
+        }
+        try
+        {
+            var pending = StationActuationRecoveryStore.ReadPending();
+            if (pending is null) { RefreshRecoveryStatus(); return; }
+            if (MessageBox.Show(this,
+                    "请现场核对上一台 ECU 和两路夹具均已真实松开，且运动区域无人。\\n" +
+                    "仅点击确认或读取 MCU GPIO 并不能证明机械状态。\\n\\n" +
+                    "已经人工检查机械释放，继续核对主控 GPIO 吗？",
+                    "异常工位恢复", MessageBoxButton.YesNo, MessageBoxImage.Warning)
+                != MessageBoxResult.Yes) return;
+            RecoverStationButton.IsEnabled = false;
+            // A connected physical 0x19 GPIO readback is required, not a
+            // remembered software state or user-controllable checkbox.
+            var gpio = await _readClampLevels();
+            StationActuationRecoveryStore.ConfirmManuallyRecovered(
+                pending.AttemptId, gpio, physicalReleaseConfirmed: true);
+            RefreshRecoveryStatus();
+            _configurationChanged();
+            Say("异常工位已恢复：实际机械释放经人工确认，主控两路 GPIO 回读均为 LOW。");
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Say("不能解除工位异常：" + error.Message);
+        }
+        finally { RecoverStationButton.IsEnabled = true; }
     }
 
     private StationDeviceConfiguration CaptureDraft()

@@ -43,6 +43,15 @@ public sealed partial class AutomaticTestHomeViewModel
                 Reject(routed.Message);
                 return;
             }
+            // A previous interrupted operation can leave the pneumatic
+            // position unknown even after USB reconnect or a PC restart.
+            // Never enter a fresh automatic clamp cycle in that state.
+            if (StationActuationRecoveryStore.ReadPending() is { } pending)
+            {
+                Reject("工位夹具状态待核查：上一台 " + pending.Dut +
+                    "。请在工位设备设置中确认实际释放并恢复。当前扫码已收到，但不能自动装夹。");
+                return;
+            }
             // Every scan rechecks the exact contents, including immutable
             // firmware/security files and TEST/DBC/WAVE resource closure.
             await _productionCatalog.VerifySelectionAsync(routed.Package);
