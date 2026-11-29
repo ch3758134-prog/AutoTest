@@ -732,12 +732,16 @@ public sealed class RealRunCoordinator
                         break;
                     }
                     case "WaveStart":
+                        if (_waves is ITestStepContextPort startContext)
+                            startContext.BindStep(document.Id, node.Id, occurrence);
                         await _waves.StartAsync(Target(node), Property(node, "captureKey"),
                             Milliseconds(node, "durationMs", 3600000), ct);
                         Fact(node, RealStepStatus.Completed, detail: "Capture started");
                         break;
                     case "WaveStop":
                     {
+                        if (_waves is ITestStepContextPort stopContext)
+                            stopContext.BindStep(document.Id, node.Id, occurrence);
                         var sample = await _waves.StopAsync(Property(node, "captureKey"), ct);
                         variables[Property(node, "variable")] = new TestDatum(sample.Value,
                             sample.Available ? TestSignalStatus.Valid : TestSignalStatus.NoFrame,
@@ -751,6 +755,8 @@ public sealed class RealRunCoordinator
                     case "WaveAnalyze":
                     case "WaveCompare":
                     {
+                        if (_waves is ITestStepContextPort compareContext)
+                            compareContext.BindStep(document.Id, node.Id, occurrence);
                         var profileName = Property(node, "profile");
                         TestWaveResult analysis;
                         if (!string.IsNullOrWhiteSpace(profileName))

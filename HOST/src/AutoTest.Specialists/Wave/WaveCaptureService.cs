@@ -114,6 +114,14 @@ public sealed class WaveCaptureService : IWaveformService
         RunId run, CancellationToken ct) =>
         FinishAsync(id, true, run, null, ct);
 
+    public ValueTask<WaveEvidenceRef> StopForRunAsync(WaveCaptureId id,
+        RunId run, StepId originatingStep, Guid stepOccurrenceId, CancellationToken ct)
+    {
+        if (originatingStep.Value == Guid.Empty || stepOccurrenceId == Guid.Empty)
+            throw new InvalidDataException("真实 TEST 波形采集必须具有有效 StepOccurrence。");
+        return FinishAsync(id, true, run, originatingStep, ct, stepOccurrenceId);
+    }
+
     public async ValueTask<WaveEvidenceRef> CaptureAsync(SignalRef signal,
         WaveCaptureConfig config, CancellationToken ct) =>
         await CaptureForRunAsync(signal, config, null, null, ct).ConfigureAwait(false);
@@ -126,7 +134,8 @@ public sealed class WaveCaptureService : IWaveformService
     }
 
     private async ValueTask<WaveEvidenceRef> FinishAsync(WaveCaptureId id,
-        bool stop, RunId? run, StepId? step, CancellationToken ct)
+        bool stop, RunId? run, StepId? step, CancellationToken ct,
+        Guid? stepOccurrenceId = null)
     {
         if (!_sessions.TryRemove(id, out var state))
             throw new KeyNotFoundException("Wave capture session no longer exists.");
@@ -139,7 +148,10 @@ public sealed class WaveCaptureService : IWaveformService
                 throw new WaveCaptureException("NO_SAMPLES", "Wave capture completed without valid samples.");
             var evidenceId = EvidenceRef.New();
             _evidence.Write(new WaveEvidenceDocument(evidenceId, "Capture", series,
-                null, null, null, null, null, null, run, step, DateTimeOffset.UtcNow));
+                null, null, null, null, null, null, run, step, DateTimeOffset.UtcNow)
+            {
+                StepOccurrenceId = stepOccurrenceId
+            });
             return new WaveEvidenceRef(evidenceId, series.SourceRevision, series.Signal.Unit,
                 series.Origin.Quality);
         }
@@ -169,7 +181,8 @@ public sealed class WaveCaptureService : IWaveformService
     /// The analysis and its criteria are persisted as separate evidence from the test verdict.
     /// </summary>
     public ValueTask<ComparisonResult> CompareWithConfigForRunAsync(WaveEvidenceRef evidence,
-        ReferenceRef reference, WaveComparisonConfig config, RunId? run = null, StepId? step = null)
+        ReferenceRef reference, WaveComparisonConfig config, RunId? run = null,
+        StepId? step = null, Guid? stepOccurrenceId = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         WaveEvidenceDocument captured;
@@ -182,9 +195,12 @@ public sealed class WaveCaptureService : IWaveformService
                 captured.Actual.Signal.Unit != evidence.Unit ||
                 captured.Actual.Origin.Quality != evidence.Quality)
                 throw new InvalidDataException("Pinned capture identity/version/unit differs.");
-            if ((run.HasValue && captured.Run != run) ||
-                (step.HasValue && captured.Step != step))
+            if (run.HasValue && captured.Run != run ||
+                step.HasValue && !run.HasValue && captured.Step != step)
                 throw new InvalidDataException("Run/step context differs from captured evidence.");
+            // The WaveStart and WaveCompare are distinct real TEST steps and
+            // have distinct StepOccurrence IDs. They must share the RunId
+            // and the same immutable capture, not pretend to be one step.
             expected = _references.LoadReference(reference);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException)
@@ -198,7 +214,10 @@ public sealed class WaveCaptureService : IWaveformService
         var comparisonId = EvidenceRef.New();
         _evidence.Write(new WaveEvidenceDocument(comparisonId, "Comparison", captured.Actual,
             expected.Series, reference, expected.Name, evidence.Evidence, config, evaluation,
-            run ?? captured.Run, step ?? captured.Step, DateTimeOffset.UtcNow));
+            run ?? captured.Run, step ?? captured.Step, DateTimeOffset.UtcNow)
+        {
+            StepOccurrenceId = stepOccurrenceId ?? captured.StepOccurrenceId
+        });
         return ValueTask.FromResult(new ComparisonResult(evaluation.Verdict, evaluation.Coverage,
             evaluation.Code + ": " + evaluation.Reason,
             ImmutableArray.Create(evidence.Evidence, comparisonId)));

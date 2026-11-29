@@ -404,6 +404,48 @@ public sealed class WaveComparatorTests
     }
 
     [Fact]
+    public async Task SeparateWaveStartAndCompareOccurrencesRemainVerifiable()
+    {
+        var wave = Series();
+        var (service, store, refs, path) = MakeService(wave);
+        try
+        {
+            var reference = refs.SaveReference(AssetId.New(), AssetRevision.Create(1),
+                "same-run-wave", wave);
+            var run = RunId.New();
+            var startStep = StepId.New();
+            var compareStep = StepId.New();
+            var firstOccurrence = Guid.NewGuid();
+            var compareOccurrence = Guid.NewGuid();
+            var session = await service.StartAsync(Signal,
+                new WaveCaptureConfig(TimeSpan.FromSeconds(1), 64), CancellationToken.None);
+            for (var retry = 0; retry < 100 &&
+                 service.Observe(session).Samples.Length < wave.Samples.Length; retry++)
+                await Task.Delay(5);
+
+            var capture = await service.StopForRunAsync(session, run, startStep,
+                firstOccurrence, CancellationToken.None);
+            var captureDocument = store.Read(capture.Evidence);
+            Assert.Equal(run, captureDocument.Run);
+            Assert.Equal(startStep, captureDocument.Step);
+            Assert.Equal(firstOccurrence, captureDocument.StepOccurrenceId);
+
+            var verdict = await service.CompareWithConfigForRunAsync(capture,
+                reference.Reference, Strict, run, compareStep, compareOccurrence);
+            Assert.Equal(Verdict.Pass, verdict.Verdict);
+            var comparisonDocument = store.Read(verdict.Evidence[^1]);
+            Assert.Equal(run, comparisonDocument.Run);
+            Assert.Equal(compareStep, comparisonDocument.Step);
+            Assert.Equal(compareOccurrence, comparisonDocument.StepOccurrenceId);
+            Assert.Equal(capture.Evidence, comparisonDocument.CaptureEvidence);
+            Assert.NotEqual(captureDocument.StepOccurrenceId,
+                comparisonDocument.StepOccurrenceId);
+            Assert.True(store.Verify(verdict.Evidence[^1]));
+        }
+        finally { Directory.Delete(path, true); }
+    }
+
+    [Fact]
     public async Task StepHandlerKeepsRunAndStepEvidenceLinks()
     {
         var source = Series();

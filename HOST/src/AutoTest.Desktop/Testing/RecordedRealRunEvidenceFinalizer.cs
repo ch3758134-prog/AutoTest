@@ -102,6 +102,14 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length != 2)
                 missing++;
         }
+        var realStartOccurrences = result.Facts.Where(f =>
+                f.Type == "WaveStart" && f.Status == RealStepStatus.Completed &&
+                f.StepOccurrenceId != Guid.Empty)
+            .Select(f => (f.Step, f.StepOccurrenceId)).ToHashSet();
+        var realAnalysisOccurrences = result.Facts.Where(f =>
+                (f.Type is "WaveAnalyze" or "WaveCompare") &&
+                f.StepOccurrenceId != Guid.Empty)
+            .Select(f => (f.Step, f.StepOccurrenceId)).ToHashSet();
         var waveDirectory = Path.Combine(_root, "wave-records", "evidence");
         var waveStore = new WaveEvidenceStore(waveDirectory);
         foreach (var waveId in waveIds)
@@ -113,6 +121,13 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                 verifiedWave = waveStore.Read(waveId);
                 if (verifiedWave.Run != run)
                     throw new InvalidDataException("WAVE evidence was captured for a different TEST RunId.");
+                if (verifiedWave.Step is not { } originStep ||
+                    verifiedWave.StepOccurrenceId is not { } originOccurrence ||
+                    !(verifiedWave.Kind == "Capture"
+                        ? realStartOccurrences.Contains((originStep, originOccurrence))
+                        : realAnalysisOccurrences.Contains((originStep, originOccurrence))))
+                    throw new InvalidDataException(
+                        "波形证据的步骤 ID 或 StepOccurrenceId 不属于当前真实 TEST 事实。");
                 var wavePath = Path.Combine(waveDirectory,
                     waveId.Value.ToString("N") + ".wave.json");
                 contents = await File.ReadAllBytesAsync(wavePath, ct);
@@ -165,6 +180,11 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                 var comparison = waveStore.Read(new EvidenceRef(comparisonId));
                 if (capture.Kind != "Capture" || comparison.Kind != "Comparison" ||
                     capture.Run != run || comparison.Run != run ||
+                    capture.Step is not { } captureStep ||
+                    capture.StepOccurrenceId is not { } captureOccurrence ||
+                    !realStartOccurrences.Contains((captureStep, captureOccurrence)) ||
+                    comparison.Step != fact.Step ||
+                    comparison.StepOccurrenceId != fact.StepOccurrenceId ||
                     comparison.CaptureEvidence?.Value != captureId ||
                     comparison.Result?.Verdict != Verdict.Pass)
                     missing++;

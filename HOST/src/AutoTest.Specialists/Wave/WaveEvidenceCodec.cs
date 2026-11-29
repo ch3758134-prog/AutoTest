@@ -11,12 +11,21 @@ public sealed record WaveEvidenceDocument(
     EvidenceRef Id, string Kind, WaveSeries Actual, WaveSeries? Reference,
     ReferenceRef? ReferenceAsset, string? ReferenceName, EvidenceRef? CaptureEvidence,
     WaveComparisonConfig? Configuration, WaveComparisonDetails? Result,
-    RunId? Run, StepId? Step, DateTimeOffset CreatedUtc);
+    RunId? Run, StepId? Step, DateTimeOffset CreatedUtc)
+{
+    /// <summary>The exact execution occurrence: repeated calls/loops have
+    /// the same StepId but MUST NOT reuse the same physical wave evidence.</summary>
+    public Guid? StepOccurrenceId { get; init; }
+}
 
 /// <summary>Explicit primitive JSON wire avoids silently deserializing invalid strong IDs.</summary>
 public static class WaveEvidenceCodec
 {
+    // Named reference-wave assets are a separate resource type from runtime
+    // evidence and retain their own fixed schema. This release has exactly
+    // one supported runtime evidence schema (no legacy file migration).
     public const int SchemaVersion = 1;
+    public const int EvidenceSchemaVersion = 2;
     public const string MediaType = "application/vnd.autotest.wave-evidence+json";
     private const int MaxEvidenceBytes = 64 * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new()
@@ -40,26 +49,28 @@ public static class WaveEvidenceCodec
         SeriesWire Actual, SeriesWire? Reference, Guid? ReferenceAssetId,
         int? ReferenceRevision, string? ReferenceFingerprint, string? ReferenceName, Guid? CaptureEvidence,
         WaveComparisonConfig? Configuration, WaveComparisonDetails? Result,
-        Guid? Run, Guid? Step, DateTimeOffset CreatedUtc);
+        Guid? Run, Guid? Step, DateTimeOffset CreatedUtc,
+        Guid? StepOccurrenceId);
 
     public static byte[] Write(WaveEvidenceDocument document)
     {
         ValidateDocument(document);
-        return JsonSerializer.SerializeToUtf8Bytes(new DocumentWire(SchemaVersion,
+        return JsonSerializer.SerializeToUtf8Bytes(new DocumentWire(EvidenceSchemaVersion,
             document.Id.Value, document.Kind, Encode(document.Actual),
             document.Reference is null ? null : Encode(document.Reference),
             document.ReferenceAsset?.Asset.Id.Value,
             document.ReferenceAsset?.Asset.Revision.Value,
             document.ReferenceAsset?.Asset.Fingerprint.Sha256, document.ReferenceName,
             document.CaptureEvidence?.Value, document.Configuration, document.Result,
-            document.Run?.Value, document.Step?.Value, document.CreatedUtc), Options);
+            document.Run?.Value, document.Step?.Value, document.CreatedUtc,
+            document.StepOccurrenceId), Options);
     }
 
     public static WaveEvidenceDocument Read(ReadOnlySpan<byte> bytes)
     {
         var wire = Deserialize<DocumentWire>(bytes);
-        if (wire.SchemaVersion != SchemaVersion || wire.Id == Guid.Empty)
-            throw new InvalidDataException("Unsupported or incomplete wave evidence schema.");
+        if (wire.SchemaVersion != EvidenceSchemaVersion || wire.Id == Guid.Empty)
+            throw new InvalidDataException("非本版本 WAVE 证据结构，拒绝用于正式 TEST 归档。");
         ReferenceRef? asset = null;
         if (wire.ReferenceAssetId.HasValue || wire.ReferenceRevision.HasValue ||
             wire.ReferenceFingerprint is not null)
@@ -75,7 +86,10 @@ public static class WaveEvidenceCodec
             wire.ReferenceName, wire.CaptureEvidence is null ? null : new EvidenceRef(wire.CaptureEvidence.Value),
             wire.Configuration, wire.Result,
             wire.Run is null ? null : RunId.Create(wire.Run.Value),
-            wire.Step is null ? null : StepId.Create(wire.Step.Value), wire.CreatedUtc);
+            wire.Step is null ? null : StepId.Create(wire.Step.Value), wire.CreatedUtc)
+        {
+            StepOccurrenceId = wire.StepOccurrenceId
+        };
         ValidateDocument(document);
         return document;
     }
@@ -139,6 +153,11 @@ public static class WaveEvidenceCodec
         if (document.Id.Value == Guid.Empty || document.Actual is null ||
             document.CreatedUtc == default)
             throw new InvalidDataException("Missing evidence identity/data/time.");
+        if (document.StepOccurrenceId is { } occurrence &&
+            (occurrence == Guid.Empty || document.Run is null ||
+             document.Step is null))
+            throw new InvalidDataException(
+                "WAVE StepOccurrence 仅允许绑定完整的真实 RunId 和 StepId。");
         if (document.Kind is not ("Capture" or "Comparison"))
             throw new InvalidDataException("Unsupported wave document type.");
         WaveTimeQuality.ValidateSignal(document.Actual.Signal);
@@ -245,8 +264,11 @@ public sealed class WaveEvidenceStore
             if (source.Kind != "Capture" ||
                 !WaveEvidenceCodec.FingerprintSeries(source.Actual).Matches(
                     WaveEvidenceCodec.FingerprintSeries(doc.Actual)) ||
-                source.Run != doc.Run || source.Step != doc.Step)
-                throw new InvalidDataException("Capture evidence fingerprint or run/step link differs.");
+                source.Run != doc.Run)
+                throw new InvalidDataException("Capture evidence fingerprint or RunId link differs.");
+            // WaveStart and WaveCompare are different execution occurrences.
+            // The per-step identities are checked against RECORD facts by the
+            // finalizer; they must not be forced to the SAME StepId here.
         }
         return doc;
     }

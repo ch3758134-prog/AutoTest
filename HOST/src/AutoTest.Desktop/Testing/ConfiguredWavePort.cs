@@ -15,14 +15,30 @@ namespace AutoTest.Desktop.Testing;
 /// Both Read and Wave use the same verified live DBC signal source.
 /// A comparison result is returned as data for an explicit TEST Expect step.
 /// </summary>
-public sealed class ConfiguredWavePort : ITestWavePort
+public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
 {
     private readonly ProjectWorkspaceService _projects;
     private readonly LiveDbcSignalService _signals;
     private readonly WaveCaptureService _capture;
     private readonly WaveReferenceCatalog _catalog;
     private readonly Dictionary<string, WaveCaptureId> _active = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (StepId StartStep, Guid StartOccurrence)> _captureOwner =
+        new(StringComparer.OrdinalIgnoreCase);
+    private StepId _currentStep;
+    private Guid _currentStepOccurrence;
     private RunId? _actualRun;
+
+    // Called from the actual TEST interpreter only after the durable
+    // StepOccurrenceId is allocated. A repeated StepId in a loop receives
+    // a fresh occurrence, never the previous iteration's evidence.
+    public void BindStep(TestDocumentId caseId, StepId stepId, Guid stepOccurrenceId)
+    {
+        if (caseId.Value == Guid.Empty || stepId.Value == Guid.Empty ||
+            stepOccurrenceId == Guid.Empty)
+            throw new InvalidDataException("TEST 波形步骤缺少合法 StepOccurrence 身份。");
+        _currentStep = stepId;
+        _currentStepOccurrence = stepOccurrenceId;
+    }
 
     public void BindActualRun(RunId run)
     {
@@ -106,20 +122,29 @@ public sealed class ConfiguredWavePort : ITestWavePort
             throw new InvalidOperationException("Wave capture key already used in this run.");
         if (durationMs <= 0 || durationMs > 3600000)
             throw new ArgumentOutOfRangeException(nameof(durationMs));
+        if (_currentStep.Value == Guid.Empty || _currentStepOccurrence == Guid.Empty)
+            throw new InvalidOperationException(
+                "波形采集必须从真实 TEST 步骤开始，不能缺失 StepOccurrence。");
+        var owner = (_currentStep, _currentStepOccurrence);
         var signal = _signals.ResolveSignal(target);
         var id = await _capture.StartAsync(signal,
             new WaveCaptureConfig(TimeSpan.FromMilliseconds(durationMs), 100000), ct);
         _active.Add(captureKey, id);
+        _captureOwner.Add(captureKey, owner);
     }
 
     public async Task<TestWaveResult> StopAsync(string captureKey, CancellationToken ct)
     {
         if (!_active.Remove(captureKey, out var id))
             return new(false, "CAPTURE_MISSING", null, null, "Wave capture has not started.");
+        if (!_captureOwner.Remove(captureKey, out var owner))
+            throw new InvalidDataException(
+                "波形采集没有所属的真实 WaveStart StepOccurrence，禁止归档。");
         try
         {
             var evidence = _actualRun is { } actualRun
-                ? await _capture.StopForRunAsync(id, actualRun, ct)
+                ? await _capture.StopForRunAsync(id, actualRun,
+                    owner.StartStep, owner.StartOccurrence, ct)
                 : await _capture.StopAsync(id, ct);
             _completed[captureKey] = evidence;
             var recorded = _capture.ReadEvidence(evidence.Evidence);
@@ -204,10 +229,13 @@ public sealed class ConfiguredWavePort : ITestWavePort
             return new(false, "REFERENCE_PIN_MISMATCH", null, evidence.Evidence.ToString(),
                 "运行中参考波形或信号与冻结的批准版本不一致。");
 
-        if (_actualRun is not { } actualRun)
-            throw new InvalidOperationException("正式 TEST 波形比较缺少真实 RunId。");
+        if (_actualRun is not { } actualRun ||
+            _currentStep.Value == Guid.Empty || _currentStepOccurrence == Guid.Empty)
+            throw new InvalidOperationException(
+                "正式 TEST 波形比较缺少 RunId、StepId 或 StepOccurrence 身份。");
         var evaluated = await _capture.CompareWithConfigForRunAsync(
-            evidence, pinned.Reference, settings.Comparison, actualRun);
+            evidence, pinned.Reference, settings.Comparison, actualRun,
+            _currentStep, _currentStepOccurrence);
         // Inconclusive is a quality/coverage/clock failure, NOT a valid
         // measurement value that TEST variables may promote to PASS.
         var usable = evaluated.Verdict is Verdict.Pass or Verdict.Fail;
