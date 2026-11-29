@@ -323,6 +323,8 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         {
             var definition = Compose();
             definition.Validate();
+            if (definition.AutomaticRunEntries().Count == 0)
+                throw new InvalidDataException("正式 TEST 没有任何参与的用例，不能作为生产检测工程。");
             var context = _workspace.Current ??
                 throw new InvalidOperationException("请先打开 ECU 工程。");
             var inherited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
