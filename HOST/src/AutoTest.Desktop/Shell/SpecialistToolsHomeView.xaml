@@ -10,16 +10,18 @@
     Margin="0,8,0,21" TextWrapping="Wrap"/>
 <Border Background="White" BorderBrush="#DCE4ED" BorderThickness="1"
     CornerRadius="9" Padding="18" Margin="0,0,0,12">
-    <DockPanel LastChildFill="True">
-     <Button DockPanel.Dock="Right" Content="打开" Command="{Binding OpenDbcToolCommand}"
-      Background="#E7F0FC" BorderBrush="#9FBFE6" Padding="16,8" MinHeight="38"
-      Margin="14,0,0,0"/>
-     <StackPanel>
-      <TextBlock Text="DBC 数据库" FontSize="17" FontWeight="SemiBold"/>
-      <TextBlock Text="新建、打开、编辑和导出标准 DBC 文件" Foreground="#526579" FontSize="14"
-       TextWrapping="Wrap" Margin="0,6,0,0"/>
-     </StackPanel>
-    </DockPanel>
+    <StackPanel>
+     <TextBlock Text="DBC 数据库" FontSize="17" FontWeight="SemiBold"/>
+     <WrapPanel Margin="0,12,0,0">
+      <Button Content="新建 DBC" Command="{Binding NewIndependentDbcCommand}"
+       Background="#E7F0FC" BorderBrush="#9FBFE6"
+       Padding="16,8" MinHeight="38" Margin="0,0,9,6"/>
+      <Button Content="打开 DBC 文件" Command="{Binding OpenIndependentDbcCommand}"
+       Padding="16,8" MinHeight="38" Margin="0,0,9,6"/>
+      <Button Content="编辑当前工程 DBC" Command="{Binding OpenDbcToolCommand}"
+       Padding="16,8" MinHeight="38" Margin="0,0,9,6"/>
+     </WrapPanel>
+    </StackPanel>
    </Border>
 <Border Background="White" BorderBrush="#DCE4ED" BorderThickness="1"
     CornerRadius="9" Padding="18" Margin="0,0,0,12">

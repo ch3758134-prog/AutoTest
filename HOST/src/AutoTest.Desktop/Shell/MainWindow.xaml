@@ -242,12 +242,13 @@
   <Grid Grid.Row="2" Background="#FFFFFF"
    Visibility="{Binding IsEngineerWorkspace,Converter={StaticResource BoolToVisibility}}">
    <Grid.ColumnDefinitions>
-    <ColumnDefinition x:Name="TreeColumn" Width="266" MinWidth="210" MaxWidth="365"/>
+    <ColumnDefinition x:Name="TreeColumn" Width="266" MinWidth="0" MaxWidth="365"/>
     <ColumnDefinition Width="4"/>
     <ColumnDefinition Width="*" MinWidth="460"/>
    </Grid.ColumnDefinitions>
-   <navigation:ProjectExplorerView Grid.Column="0"/>
-   <GridSplitter Grid.Column="1" Background="#EDF2F7" ResizeDirection="Columns"
+   <navigation:ProjectExplorerView x:Name="EngineeringExplorer" Grid.Column="0"/>
+   <GridSplitter x:Name="EngineeringExplorerSplitter" Grid.Column="1"
+    Background="#EDF2F7" ResizeDirection="Columns"
     HorizontalAlignment="Stretch" ShowsPreview="True"/>
    <Grid Grid.Column="2">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>

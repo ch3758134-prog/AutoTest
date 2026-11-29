@@ -308,9 +308,20 @@ public partial class MainWindow : Window
         // Project home/resources are full-width task surfaces, not step editors.
         // They must not inherit an empty 410px inspector or an irrelevant CAN
         // observation tray from the last TEST editor.
+        var isToolLanding = content is SpecialistToolsHomeView or EquipmentDebugHomeView;
+        EngineeringExplorer.Visibility = isToolLanding
+            ? Visibility.Collapsed : Visibility.Visible;
+        EngineeringExplorerSplitter.Visibility = isToolLanding
+            ? Visibility.Collapsed : Visibility.Visible;
+        // The case explorer belongs to ECU engineering, never to the
+        // standalone professional/equipment workspaces.
+        if (isToolLanding)
+            TreeColumn.Width = new GridLength(0);
+        else if (TreeColumn.Width.Value <= 0)
+            TreeColumn.Width = new GridLength(ActualWidth < 1050 ? 230 : 266);
         var isProjectLanding = content is ProjectOverviewView or
-            EngineeringResourcesView or ProjectConfigurationOverviewView or
-            SpecialistToolsHomeView or EquipmentDebugHomeView;
+            EngineeringResourcesView or ProjectConfigurationOverviewView ||
+            isToolLanding;
         var showInspector = _inspectorVisible && !isProjectLanding &&
             (_viewModel.ActiveEditorTab?.Inspector is not null);
         InspectorColumn.Width = new GridLength(
