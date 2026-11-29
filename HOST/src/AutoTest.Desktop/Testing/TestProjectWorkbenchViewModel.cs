@@ -20,11 +20,39 @@ public sealed record TestProjectPackageChoice(AssetEntry Asset)
     public string Label => Asset.Name;
 }
 
+public sealed class TestProjectFolderRow : BindableBase
+{
+    private string _name;
+    private Guid? _parentFolderId;
+    private int _position;
+    public Guid FolderId { get; }
+    public string Name { get => _name; set => SetProperty(ref _name, value); }
+    public Guid? ParentFolderId
+    {
+        get => _parentFolderId;
+        set => SetProperty(ref _parentFolderId, value);
+    }
+    public int Position { get => _position; set => SetProperty(ref _position, value); }
+    public ObservableCollection<object> Children { get; } = new();
+    public TestProjectFolderRow(TestProjectFolder folder)
+    {
+        FolderId = folder.FolderId;
+        _name = folder.Name;
+        _parentFolderId = folder.ParentFolderId;
+        _position = folder.Position;
+    }
+    public TestProjectFolder ToFolder() => new(FolderId, ParentFolderId, Name, Position);
+}
+
+public sealed record TestProjectFolderChoice(Guid? FolderId, string Label);
+
 public sealed class TestProjectPackageRow : BindableBase
 {
     private int _order;
     private bool _runSelected = true;
     private bool _enabled = true;
+    private Guid? _folderId;
+    private int _position;
     private bool _resourceAvailable = true;
     private string _stepCountLabel = "读取中";
     public Guid ItemId { get; }
@@ -46,6 +74,16 @@ public sealed class TestProjectPackageRow : BindableBase
         get => _enabled;
         set => SetProperty(ref _enabled, value);
     }
+    public Guid? FolderId
+    {
+        get => _folderId;
+        set => SetProperty(ref _folderId, value);
+    }
+    public int Position
+    {
+        get => _position;
+        set => SetProperty(ref _position, value);
+    }
     public bool ResourceAvailable
     {
         get => _resourceAvailable;
@@ -57,8 +95,11 @@ public sealed class TestProjectPackageRow : BindableBase
         AssetId = entry.PackageAssetId;
         Name = entry.DisplayName;
         _enabled = entry.Enabled;
+        _folderId = entry.FolderId;
+        _position = entry.Position;
     }
-    public TestProjectEntry ToEntry() => new(ItemId, AssetId, Name, Enabled);
+    public TestProjectEntry ToEntry() => new(ItemId, AssetId, Name, Enabled,
+        FolderId, Position);
     public void RefreshAvailableRevision(int? revision, string? sha256) =>
         ResourceAvailable = revision is > 0 && !string.IsNullOrWhiteSpace(sha256);
 }
@@ -88,7 +129,39 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     private TestProjectEditorSession _session;
     private bool _busy;
     private string _name;
-    private string _status = "从右侧选择测试用例并加入执行列表。";
+    private string _status = "选择目录或用例，编辑正式 TEST 顺序。";
+    private bool _rebuildingTree;
+    private TestProjectFolderRow? _selectedFolder;
+    private TestProjectFolderChoice? _targetFolder;
+    public ObservableCollection<TestProjectFolderRow> Folders { get; } = new();
+    public ObservableCollection<object> TreeRoots { get; } = new();
+    public ObservableCollection<TestProjectFolderChoice> FolderChoices { get; } = new();
+    public TestProjectFolderRow? SelectedFolder
+    {
+        get => _selectedFolder;
+        set
+        {
+            if (SetProperty(ref _selectedFolder, value))
+            {
+                RenameFolderCommand?.RaiseCanExecuteChanged();
+                DeleteFolderCommand?.RaiseCanExecuteChanged();
+                MoveFolderUpCommand?.RaiseCanExecuteChanged();
+                MoveFolderDownCommand?.RaiseCanExecuteChanged();
+            }
+        }
+    }
+    public TestProjectFolderChoice? TargetFolder
+    {
+        get => _targetFolder;
+        set
+        {
+            if (SetProperty(ref _targetFolder, value))
+            {
+                MoveCaseToFolderCommand?.RaiseCanExecuteChanged();
+                MoveFolderToParentCommand?.RaiseCanExecuteChanged();
+            }
+        }
+    }
     private TestProjectPackageChoice? _selectedAvailable;
     private TestProjectPackageRow? _selectedPackage;
     public Action<Guid>? OpenPackageRequested { get; set; }
@@ -167,6 +240,19 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             () => !IsBusy && Packages.Any(x => x.RunSelected));
         StopSelectedCommand = new DelegateCommand(StopSelected,
             () => _batchCancellation is not null);
+        AddFolderCommand = new DelegateCommand(AddFolder, () => !IsBusy);
+        DeleteFolderCommand = new DelegateCommand(DeleteFolder,
+            () => !IsBusy && SelectedFolder is not null);
+        RenameFolderCommand = new DelegateCommand(() => RefreshCommands(),
+            () => !IsBusy && SelectedFolder is not null);
+        MoveFolderUpCommand = new DelegateCommand(() => MoveFolder(-1),
+            () => !IsBusy && SelectedFolder is not null);
+        MoveFolderDownCommand = new DelegateCommand(() => MoveFolder(1),
+            () => !IsBusy && SelectedFolder is not null);
+        MoveCaseToFolderCommand = new DelegateCommand(MoveCaseToFolder,
+            () => !IsBusy && SelectedPackage is not null && TargetFolder is not null);
+        MoveFolderToParentCommand = new DelegateCommand(MoveFolderToParent,
+            () => !IsBusy && SelectedFolder is not null && TargetFolder is not null);
         LoadRows(session.Document);
         RefreshAvailable();
         RefreshReferences();
@@ -192,7 +278,8 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     // Dirty detection is valid even while the user is midway through typing a name.
     // Never serialize+validate on each TextBox keystroke.
     public bool IsDirty => !string.Equals(Name, _session.Document.Name, StringComparison.Ordinal) ||
-        !Packages.Select(x => x.ToEntry()).SequenceEqual(_session.Document.Packages);
+        !Packages.Select(x => x.ToEntry()).SequenceEqual(_session.Document.Packages) ||
+        !Folders.Select(x => x.ToFolder()).SequenceEqual(_session.Document.Folders);
     public TestProjectPackageChoice? SelectedAvailable
     {
         get => _selectedAvailable;
@@ -215,6 +302,13 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     public DelegateCommand ClearSelectionCommand { get; }
     public DelegateCommand RunSelectedCommand { get; }
     public DelegateCommand StopSelectedCommand { get; }
+    public DelegateCommand AddFolderCommand { get; }
+    public DelegateCommand DeleteFolderCommand { get; }
+    public DelegateCommand RenameFolderCommand { get; }
+    public DelegateCommand MoveFolderUpCommand { get; }
+    public DelegateCommand MoveFolderDownCommand { get; }
+    public DelegateCommand MoveCaseToFolderCommand { get; }
+    public DelegateCommand MoveFolderToParentCommand { get; }
 
     /// <summary>
     /// Checks the edited canonical TEST project and the resources actually
@@ -232,7 +326,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             var context = _workspace.Current ??
                 throw new InvalidOperationException("请先打开 ECU 工程。");
             var inherited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in definition.Packages)
+            foreach (var entry in definition.AutomaticRunEntries())
             {
                 var asset = context.Definition.Assets.FirstOrDefault(a =>
                     a.Id.Value == entry.PackageAssetId &&
@@ -255,8 +349,9 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             }
             if (!ReferenceEquals(context, _workspace.Current))
                 throw new IOException("检查期间工程已发生变化，请重试。");
-            StatusMessage = "TEST 项目定义及 " + definition.Packages.Count +
-                " 个有序用例检查完成；未启动设备或运行测试。";
+            StatusMessage = "TEST 目录结构和 " +
+                definition.AutomaticRunEntries().Count +
+                " 个正式启用用例检查完成；未启动设备或运行测试。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -267,7 +362,8 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
 
     public int SelectedCount => Packages.Count(x => x.RunSelected);
     public int TotalCount => Packages.Count;
-    public string SelectionSummary => SelectedCount + " / " + TotalCount + " 个用例（本次实际运行范围）";
+    public string SelectionSummary => "本次调试 " + SelectedCount + " / " + TotalCount +
+        " · 正式检测参与 " + Packages.Count(x => x.Enabled) + " 个";
 
     private void Renumber()
     {
@@ -285,19 +381,34 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
 
     private void LoadRows(TestProjectDocument doc)
     {
-        foreach (var row in Packages) row.PropertyChanged -= RowChanged;
-        Packages.Clear();
-        foreach (var item in doc.Packages)
+        _rebuildingTree = true;
+        try
         {
-            var row = new TestProjectPackageRow(item);
-            if (_selection is not null)
-                row.RunSelected = _selection.Get(_session.AssetId.Value, row.ItemId, true).IsSelected;
-            row.PropertyChanged += RowChanged;
-            Packages.Add(row);
+            foreach (var folder in Folders) folder.PropertyChanged -= FolderChanged;
+            foreach (var row in Packages) row.PropertyChanged -= RowChanged;
+            Folders.Clear();
+            Packages.Clear();
+            foreach (var folder in doc.Folders)
+            {
+                var row = new TestProjectFolderRow(folder);
+                row.PropertyChanged += FolderChanged;
+                Folders.Add(row);
+            }
+            foreach (var item in doc.Packages)
+            {
+                var row = new TestProjectPackageRow(item);
+                if (_selection is not null)
+                    row.RunSelected = _selection.Get(_session.AssetId.Value,
+                        row.ItemId, true).IsSelected;
+                row.PropertyChanged += RowChanged;
+                Packages.Add(row);
+            }
         }
-        Renumber();
-        ResetFrozenSelection();
+        finally { _rebuildingTree = false; }
+        SelectedFolder = null;
         SelectedPackage = null;
+        RebuildTree();
+        ResetFrozenSelection();
         RaisePropertyChanged(nameof(SelectedCount));
         RaisePropertyChanged(nameof(TotalCount));
         RaisePropertyChanged(nameof(SelectionSummary));
@@ -305,11 +416,13 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         PackageRowsChanged?.Invoke();
         RefreshReferences();
     }
+
     private void RowChanged(object? sender, PropertyChangedEventArgs e)
     {
-        // Step counts and derived labels are informational. A late asynchronous
-        // count refresh must NEVER clear a frozen test batch or disable Run.
-        if (e.PropertyName is nameof(TestProjectPackageRow.StepCountLabel))
+        // Step-count refresh and visual numbering are not authoring changes.
+        if (_rebuildingTree || e.PropertyName is
+            nameof(TestProjectPackageRow.StepCountLabel) or
+            nameof(TestProjectPackageRow.Order))
             return;
         if (!IsBusy) ResetFrozenSelection();
         if (e.PropertyName == nameof(TestProjectPackageRow.RunSelected))
@@ -317,10 +430,224 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             if (sender is TestProjectPackageRow row && _selection is not null)
                 _selection.Get(_session.AssetId.Value, row.ItemId, true).IsSelected = row.RunSelected;
             RaisePropertyChanged(nameof(SelectedCount));
-            RaisePropertyChanged(nameof(SelectionSummary));
         }
+        else if (e.PropertyName is nameof(TestProjectPackageRow.FolderId) or
+                 nameof(TestProjectPackageRow.Position))
+            RebuildTree();
+        RaisePropertyChanged(nameof(SelectionSummary));
         RefreshCommands();
         PackageRowsChanged?.Invoke();
+    }
+
+    private void FolderChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_rebuildingTree) return;
+        if (!IsBusy) ResetFrozenSelection();
+        if (e.PropertyName is nameof(TestProjectFolderRow.Position) or
+            nameof(TestProjectFolderRow.ParentFolderId))
+            RebuildTree();
+        RefreshCommands();
+        PackageRowsChanged?.Invoke();
+    }
+
+    // One navigation tree, one persisted folder hierarchy and one formal
+    // execution order. No second project plan or visual-only directory tree.
+    private IEnumerable<object> SortedSiblings(Guid? parent)
+    {
+        var folders = Folders.Where(x => x.ParentFolderId == parent)
+            .Select((x, i) => (position: x.Position, kind: 0, index: i, row: (object)x));
+        var cases = Packages.Where(x => x.FolderId == parent)
+            .Select((x, i) => (position: x.Position, kind: 1, index: i, row: (object)x));
+        return folders.Concat(cases).OrderBy(x => x.position)
+            .ThenBy(x => x.kind).ThenBy(x => x.index).Select(x => x.row);
+    }
+
+    private int NextPosition(Guid? parent) => SortedSiblings(parent)
+        .Select(x => x is TestProjectFolderRow f ? f.Position :
+            ((TestProjectPackageRow)x).Position)
+        .DefaultIfEmpty(-1).Max() + 1;
+
+    private void NormalizeSiblingPositions(Guid? parent)
+    {
+        var siblings = SortedSiblings(parent).ToArray();
+        _rebuildingTree = true;
+        try
+        {
+            for (var i = 0; i < siblings.Length; i++)
+            {
+                if (siblings[i] is TestProjectFolderRow f) f.Position = i;
+                else ((TestProjectPackageRow)siblings[i]).Position = i;
+            }
+        }
+        finally { _rebuildingTree = false; }
+    }
+
+    private void RebuildTree()
+    {
+        if (_rebuildingTree) return;
+        _rebuildingTree = true;
+        try
+        {
+            foreach (var folder in Folders) folder.Children.Clear();
+            TreeRoots.Clear();
+            var orderedCases = new List<TestProjectPackageRow>();
+            var visitedFolders = new HashSet<Guid>();
+            void Visit(Guid? parent, ICollection<object> children)
+            {
+                foreach (var node in SortedSiblings(parent))
+                {
+                    if (node is TestProjectFolderRow folder)
+                    {
+                        if (!visitedFolders.Add(folder.FolderId))
+                            continue; // Validate() rejects cyclic folders.
+                        children.Add(folder);
+                        Visit(folder.FolderId, folder.Children);
+                    }
+                    else if (node is TestProjectPackageRow row)
+                    {
+                        children.Add(row);
+                        orderedCases.Add(row);
+                    }
+                }
+            }
+            Visit(null, TreeRoots);
+            for (var i = 0; i < orderedCases.Count; i++)
+            {
+                var current = Packages.IndexOf(orderedCases[i]);
+                if (current != i) Packages.Move(current, i);
+            }
+            Renumber();
+            var targetId = TargetFolder?.FolderId;
+            FolderChoices.Clear();
+            FolderChoices.Add(new(null, "工程根目录"));
+            void AddChoices(Guid? parent, int depth)
+            {
+                foreach (var folder in SortedSiblings(parent).OfType<TestProjectFolderRow>())
+                {
+                    FolderChoices.Add(new(folder.FolderId,
+                        new string('　', Math.Min(depth, 12)) + folder.Name));
+                    AddChoices(folder.FolderId, depth + 1);
+                }
+            }
+            AddChoices(null, 0);
+            TargetFolder = FolderChoices.FirstOrDefault(x => x.FolderId == targetId)
+                ?? FolderChoices[0];
+            RaisePropertyChanged(nameof(SelectionSummary));
+            RaisePropertyChanged(nameof(TotalCount));
+        }
+        finally { _rebuildingTree = false; }
+    }
+
+    public void SelectTreeNode(object? selected)
+    {
+        if (selected is TestProjectFolderRow folder)
+        {
+            SelectedFolder = folder;
+            SelectedPackage = null;
+        }
+        else if (selected is TestProjectPackageRow row)
+        {
+            SelectedPackage = row;
+            SelectedFolder = Folders.FirstOrDefault(x => x.FolderId == row.FolderId);
+        }
+    }
+
+    private void AddFolder()
+    {
+        if (IsBusy) return;
+        var parent = SelectedFolder?.FolderId;
+        var name = "新建分类";
+        var suffix = 2;
+        while (Folders.Any(x => x.ParentFolderId == parent &&
+                x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            name = "新建分类 " + suffix++;
+        var folder = new TestProjectFolderRow(new TestProjectFolder(Guid.NewGuid(),
+            parent, name, NextPosition(parent)));
+        folder.PropertyChanged += FolderChanged;
+        Folders.Add(folder);
+        SelectedFolder = folder;
+        SelectedPackage = null;
+        RebuildTree();
+        RefreshCommands();
+        StatusMessage = "已新建分类。可直接修改目录名称，变更自动保存。";
+    }
+
+    private void DeleteFolder()
+    {
+        if (IsBusy || SelectedFolder is not { } folder) return;
+        if (Packages.Any(x => x.FolderId == folder.FolderId) ||
+            Folders.Any(x => x.ParentFolderId == folder.FolderId))
+        {
+            StatusMessage = "请先移走目录内的用例和子目录；不会自动删除测试用例。";
+            return;
+        }
+        folder.PropertyChanged -= FolderChanged;
+        Folders.Remove(folder);
+        SelectedFolder = Folders.FirstOrDefault(x => x.FolderId == folder.ParentFolderId);
+        RebuildTree();
+        RefreshCommands();
+    }
+
+    private void MoveFolder(int direction)
+    {
+        if (IsBusy || SelectedFolder is not { } folder) return;
+        var parent = folder.ParentFolderId;
+        NormalizeSiblingPositions(parent);
+        var siblings = SortedSiblings(parent).ToArray();
+        var index = Array.IndexOf(siblings, folder);
+        var target = index + direction;
+        if (target < 0 || target >= siblings.Length) return;
+        _rebuildingTree = true;
+        try
+        {
+            folder.Position = target;
+            if (siblings[target] is TestProjectFolderRow other) other.Position = index;
+            else ((TestProjectPackageRow)siblings[target]).Position = index;
+        }
+        finally { _rebuildingTree = false; }
+        RebuildTree();
+        RefreshCommands();
+    }
+
+    private void MoveCaseToFolder()
+    {
+        if (IsBusy || SelectedPackage is not { } row ||
+            TargetFolder is not { } target) return;
+        if (row.FolderId == target.FolderId) return;
+        var position = NextPosition(target.FolderId);
+        _rebuildingTree = true;
+        try { row.FolderId = target.FolderId; row.Position = position; }
+        finally { _rebuildingTree = false; }
+        SelectedFolder = Folders.FirstOrDefault(f => f.FolderId == target.FolderId);
+        RebuildTree();
+        RefreshCommands();
+        StatusMessage = "已将用例加入所选分类，正式检测顺序同步更新。";
+    }
+
+    private void MoveFolderToParent()
+    {
+        if (IsBusy || SelectedFolder is not { } folder ||
+            TargetFolder is not { } destination) return;
+        var target = destination.FolderId;
+        if (folder.ParentFolderId == target) return;
+        // Verify before reparenting: the authoring tree cannot contain a cycle.
+        var ancestor = target;
+        while (ancestor is { } id)
+        {
+            if (id == folder.FolderId)
+            {
+                StatusMessage = "不能把目录移入自己的子目录。";
+                return;
+            }
+            ancestor = Folders.FirstOrDefault(x => x.FolderId == id)?.ParentFolderId;
+        }
+        var pos = NextPosition(target);
+        _rebuildingTree = true;
+        try { folder.ParentFolderId = target; folder.Position = pos; }
+        finally { _rebuildingTree = false; }
+        RebuildTree();
+        RefreshCommands();
+        StatusMessage = "分类目录已移动；包含的所有测试用例随目录一起调整执行顺序。";
     }
     private void SetSelection(bool select)
     {
@@ -676,19 +1003,23 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
 
     private TestProjectDocument Compose() =>
         new(TestProjectDocument.CurrentSchema, _session.Document.Id, (Name ?? "").Trim(),
-            Packages.Select(x => x.ToEntry()).ToList());
+            Packages.Select(x => x.ToEntry()).ToList())
+        {
+            Folders = Folders.Select(x => x.ToFolder()).ToList()
+        };
 
     private void Add()
     {
         if (SelectedAvailable is not { } choice || IsBusy) return;
         var asset = choice.Asset;
+        var parent = SelectedFolder?.FolderId;
         var row = new TestProjectPackageRow(new TestProjectEntry(
-            Guid.NewGuid(), asset.Id.Value, asset.Name));
+            Guid.NewGuid(), asset.Id.Value, asset.Name, true, parent, NextPosition(parent)));
         if (_selection is not null)
             row.RunSelected = _selection.Get(_session.AssetId.Value, row.ItemId, true).IsSelected;
         row.PropertyChanged += RowChanged;
         Packages.Add(row);
-        Renumber();
+        RebuildTree();
         SelectedPackage = row;
         RaisePropertyChanged(nameof(SelectionSummary));
         RaisePropertyChanged(nameof(TotalCount));
@@ -725,7 +1056,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         row.PropertyChanged -= RowChanged;
         var index = Packages.IndexOf(row);
         Packages.Remove(row);
-        Renumber();
+        RebuildTree();
         RaisePropertyChanged(nameof(SelectedCount));
         RaisePropertyChanged(nameof(TotalCount));
         RaisePropertyChanged(nameof(SelectionSummary));
@@ -733,16 +1064,32 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         RefreshCommands();
         PackageRowsChanged?.Invoke();
     }
-    private bool CanMove(int direction) => !IsBusy && SelectedPackage is { } row &&
-        Packages.IndexOf(row) + direction >= 0 &&
-        Packages.IndexOf(row) + direction < Packages.Count;
+    private bool CanMove(int direction)
+    {
+        if (IsBusy || SelectedPackage is not { } row) return false;
+        var siblings = SortedSiblings(row.FolderId).ToArray();
+        var index = Array.IndexOf(siblings, row);
+        return index >= 0 && index + direction >= 0 &&
+            index + direction < siblings.Length;
+    }
     private void Move(int direction)
     {
         if (!CanMove(direction) || SelectedPackage is not { } row) return;
-        var index = Packages.IndexOf(row);
-        Packages.Move(index, index + direction);
-        Renumber();
+        NormalizeSiblingPositions(row.FolderId);
+        var siblings = SortedSiblings(row.FolderId).ToArray();
+        var index = Array.IndexOf(siblings, row);
+        var target = index + direction;
+        _rebuildingTree = true;
+        try
+        {
+            row.Position = target;
+            if (siblings[target] is TestProjectFolderRow folder) folder.Position = index;
+            else ((TestProjectPackageRow)siblings[target]).Position = index;
+        }
+        finally { _rebuildingTree = false; }
+        RebuildTree();
         SelectedPackage = row;
+        ResetFrozenSelection();
         RefreshCommands();
         PackageRowsChanged?.Invoke();
     }
@@ -757,6 +1104,13 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         SaveCommand?.RaiseCanExecuteChanged(); ReloadCommand?.RaiseCanExecuteChanged();
         RunSelectedCommand?.RaiseCanExecuteChanged();
         StopSelectedCommand?.RaiseCanExecuteChanged();
+        AddFolderCommand?.RaiseCanExecuteChanged();
+        DeleteFolderCommand?.RaiseCanExecuteChanged();
+        RenameFolderCommand?.RaiseCanExecuteChanged();
+        MoveFolderUpCommand?.RaiseCanExecuteChanged();
+        MoveFolderDownCommand?.RaiseCanExecuteChanged();
+        MoveCaseToFolderCommand?.RaiseCanExecuteChanged();
+        MoveFolderToParentCommand?.RaiseCanExecuteChanged();
         if (!IsBusy && IsDirty)
         {
             _autosaveTimer.Stop();
@@ -764,7 +1118,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         }
     }
     public bool ConfirmClose() =>
-        !IsBusy && (!IsDirty || _dialogs.Confirm("测试项目有未保存的用例顺序修改。确定放弃吗？"));
+        !IsBusy && (!IsDirty || _dialogs.Confirm("TEST 目录或顺序有未保存修改。确定放弃吗？"));
 
     public async Task<bool> SaveForCloseAsync()
     {

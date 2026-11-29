@@ -9,21 +9,53 @@ namespace AutoTest.Testing.Authoring;
 // its immutable content at the moment a real run is admitted.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TestProjectEntry(Guid ItemId, Guid PackageAssetId, string DisplayName,
-    bool Enabled = true);
+    bool Enabled = true, Guid? FolderId = null, int Position = 0);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TestProjectFolder(Guid FolderId, Guid? ParentFolderId,
+    string Name, int Position);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TestProjectDocument(int SchemaVersion, Guid Id, string Name,
     List<TestProjectEntry> Packages)
 {
-    public const int CurrentSchema = 4;
+    public const int CurrentSchema = 5;
+    // Folders and invocations are one authored hierarchy. A folder has no TEST
+    // program and is never an execution instance. Package entries keep their
+    // stable invocation ID, independently from the underlying TEST asset.
+    public List<TestProjectFolder> Folders { get; init; } = [];
+
     public static TestProjectDocument Create(string name) =>
         new(CurrentSchema, Guid.NewGuid(), name, []);
 
-    public IReadOnlyList<TestProjectEntry> OrderedExecutionEntries() => Packages.ToArray();
-    // Permanent authoring Enabled controls production; a development-only
-    // RunSelected checkbox does not mutate these persisted invocation facts.
+    public IReadOnlyList<TestProjectEntry> OrderedExecutionEntries()
+    {
+        var ordered = new List<TestProjectEntry>(Packages.Count);
+        void Visit(Guid? parent)
+        {
+            var siblingFolders = Folders.Select((f, index) => (f, index))
+                .Where(x => x.f.ParentFolderId == parent)
+                .Select(x => (position: x.f.Position, kind: 0, index: x.index,
+                    folder: x.f as TestProjectFolder, item: (TestProjectEntry?)null));
+            var siblingCases = Packages.Select((entry, index) => (entry, index))
+                .Where(x => x.entry.FolderId == parent)
+                .Select(x => (position: x.entry.Position, kind: 1, index: x.index,
+                    folder: (TestProjectFolder?)null, item: x.entry));
+            foreach (var node in siblingFolders.Concat(siblingCases)
+                .OrderBy(x => x.position).ThenBy(x => x.kind).ThenBy(x => x.index))
+            {
+                if (node.folder is { } folder) Visit(folder.FolderId);
+                else if (node.item is { } item) ordered.Add(item);
+            }
+        }
+        Visit(null);
+        return ordered;
+    }
+
+    // The production runner, engineering preview, preflight and debug batch
+    // must use this same tree walk; no parallel flat-order interpretation.
     public IReadOnlyList<TestProjectEntry> AutomaticRunEntries() =>
-        Packages.Where(x => x.Enabled).ToArray();
+        OrderedExecutionEntries().Where(x => x.Enabled).ToArray();
 
     public void Validate()
     {
@@ -31,16 +63,48 @@ public sealed record TestProjectDocument(int SchemaVersion, Guid Id, string Name
             throw new InvalidDataException($"不支持的 TEST 顺序结构：{SchemaVersion}；当前版本要求 {CurrentSchema}。");
         if (Id == Guid.Empty ||
             string.IsNullOrWhiteSpace(Name) || Name.Length > 120 ||
-            Packages is null || Packages.Count > 1000)
+            Packages is null || Packages.Count > 1000 ||
+            Folders is null || Folders.Count > 250)
             throw new InvalidDataException("TEST 项目格式、名称或用例数量无效。");
         var ids = new HashSet<Guid>();
         foreach (var entry in Packages)
         {
             if (entry is null || entry.ItemId == Guid.Empty ||
                 entry.PackageAssetId == Guid.Empty || !ids.Add(entry.ItemId) ||
-                string.IsNullOrWhiteSpace(entry.DisplayName) || entry.DisplayName.Length > 120)
+                string.IsNullOrWhiteSpace(entry.DisplayName) || entry.DisplayName.Length > 120 ||
+                entry.Position is < 0 or > 100000)
                 throw new InvalidDataException("TEST 项目包含无效或重复的用例调用。");
         }
+        var folderById = new Dictionary<Guid, TestProjectFolder>();
+        foreach (var folder in Folders)
+        {
+            if (folder is null || folder.FolderId == Guid.Empty ||
+                ids.Contains(folder.FolderId) ||
+                !folderById.TryAdd(folder.FolderId, folder) ||
+                string.IsNullOrWhiteSpace(folder.Name) || folder.Name.Length > 120 ||
+                folder.Position is < 0 or > 100000)
+                throw new InvalidDataException("TEST 分类目录 ID、名称或顺序无效。");
+        }
+        foreach (var entry in Packages)
+            if (entry.FolderId is { } parent && !folderById.ContainsKey(parent))
+                throw new InvalidDataException("TEST 用例引用了不存在的分类目录。");
+        // A malformed graph (or an orphan folder) must never be interpreted
+        // as fewer production steps, since silently skipping TEST is unsafe.
+        var visited = new HashSet<Guid>();
+        void ValidateFolder(TestProjectFolder folder, int depth)
+        {
+            if (depth > 12 || !visited.Add(folder.FolderId))
+                throw new InvalidDataException("TEST 分类目录存在循环引用或层级过深。");
+            foreach (var child in Folders.Where(x =>
+                x.ParentFolderId == folder.FolderId))
+                ValidateFolder(child, depth + 1);
+        }
+        foreach (var root in Folders.Where(x => x.ParentFolderId is null))
+            ValidateFolder(root, 1);
+        if (visited.Count != Folders.Count)
+            throw new InvalidDataException("TEST 分类目录存在断开的父目录或循环引用。");
+        if (OrderedExecutionEntries().Count != Packages.Count)
+            throw new InvalidDataException("TEST 分类目录不能导致任何测试用例遗漏。");
     }
 }
 

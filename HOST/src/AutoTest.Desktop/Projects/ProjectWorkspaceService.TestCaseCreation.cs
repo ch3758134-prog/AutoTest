@@ -46,10 +46,16 @@ public sealed partial class ProjectWorkspaceService
                 TestDocumentCodec.Serialize(caseDocument));
             var caseRelative = "assets/tests/" + Guid.NewGuid().ToString("N") + ".test.json";
             var caseAsset = AssetEntry.Create(TestProgramKind, name, caseRelative, caseData);
+            var nextRootPosition = Math.Max(
+                oldPlan.Folders.Where(f => f.ParentFolderId is null)
+                    .Select(f => f.Position).DefaultIfEmpty(-1).Max(),
+                oldPlan.Packages.Where(p => p.FolderId is null)
+                    .Select(p => p.Position).DefaultIfEmpty(-1).Max()) + 1;
             var newPlan = oldPlan with
             {
                 Packages = [.. oldPlan.Packages,
-                    new TestProjectEntry(Guid.NewGuid(), caseAsset.Id.Value, name)]
+                    new TestProjectEntry(Guid.NewGuid(), caseAsset.Id.Value, name,
+                        Enabled: true, FolderId: null, Position: nextRootPosition)]
             };
             var nextPlanBytes = TestProjectCodec.Encode(newPlan);
             var planSha = Convert.ToHexString(SHA256.HashData(nextPlanBytes)).ToLowerInvariant();

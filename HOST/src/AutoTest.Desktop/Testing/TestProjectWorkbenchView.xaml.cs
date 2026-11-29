@@ -27,6 +27,13 @@ public partial class TestProjectWorkbenchView : UserControl
         _openDependencyReview?.Invoke();
     }
 
+    private void TestTree_SelectedItemChanged(
+        object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (DataContext is TestProjectWorkbenchViewModel vm)
+            vm.SelectTreeNode(e.NewValue);
+    }
+
     private void PackagesGrid_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton == MouseButton.Left &&
