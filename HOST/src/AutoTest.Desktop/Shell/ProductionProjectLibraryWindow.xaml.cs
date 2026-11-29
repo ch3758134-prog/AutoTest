@@ -83,12 +83,19 @@ public partial class ProductionProjectLibraryWindow : Window
                 ? Visibility.Visible : Visibility.Collapsed;
             // The engineering project exists even before it has an installed
             // production snapshot. Never present it as if there were no project.
-            var engineering = _workspace.Current;
+            // In production mode _workspace.Current may be the activated,
+            // read-only installed snapshot, not the engineer's source project.
+            // Never offer an action that takes an already-installed snapshot
+            // and presents it as a newly authored ECU engineering project.
+            var engineering = _canExport() ? _workspace.Current : null;
             CurrentEngineeringSummary.Text = engineering is null
-                ? "没有打开的 ECU 工程。请在工程开发中创建或打开工程。"
+                ? "要添加新型号，请在“工程开发”中打开已保存的 ECU 工程。"
                 : "当前开发工程：" + engineering.Definition.Name;
-            InstallCurrentButton.IsEnabled = engineering is not null && _canModify();
-            InstallCurrentAdditionalButton.IsEnabled = engineering is not null && _canModify();
+            var canInstall = engineering is not null && _canModify();
+            InstallCurrentButton.IsEnabled = canInstall;
+            InstallCurrentAdditionalButton.IsEnabled = canInstall;
+            InstallCurrentButton.Visibility = engineering is null
+                ? Visibility.Collapsed : Visibility.Visible;
             InstallCurrentAdditionalButton.Visibility = engineering is null
                 ? Visibility.Collapsed : Visibility.Visible;
             _loadedBindings = bindings.Select(binding =>
@@ -173,9 +180,9 @@ public partial class ProductionProjectLibraryWindow : Window
 
     private async void InstallCurrent_Click(object sender, RoutedEventArgs e)
     {
-        if (_workspace.Current is not { } project)
+        if (!_canExport() || _workspace.Current is not { } project)
         {
-            Say("请先在工程开发中打开要使用的 ECU 工程。");
+            Say("请先在“工程开发”中打开要使用的 ECU 工程。");
             return;
         }
         await ModifyAsync(async () =>
