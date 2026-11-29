@@ -60,6 +60,12 @@ public sealed class ProjectCreationSmokeTests
             Assert.True(plan.VerifyHash(content));
             var testProject = TestProjectCodec.Decode(content);
             Assert.Equal(firstCase.Id.Value, Assert.Single(testProject.Packages).PackageAssetId);
+            // A second TEST creation request selects the sole project; it cannot
+            // add a new invocation structure or a second schema path.
+            var sameProject = await workspace.CreateTestProjectAsync("Duplicate TEST");
+            Assert.Equal(plan.Id, sameProject.Id);
+            Assert.Single(workspace.Current!.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProjectKind);
             var reopened = await workspace.OpenAsync(created.ManifestPath);
             Assert.Equal(2, reopened.Definition.Assets.Length);
             Assert.Equal(created.Definition.Id, reopened.Definition.Id);

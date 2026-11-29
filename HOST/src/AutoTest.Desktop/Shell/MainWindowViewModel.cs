@@ -137,8 +137,6 @@ public sealed partial class MainWindowViewModel : BindableBase
             () => HasProject && !IsBusy);
         NewTestProjectCommand = new DelegateCommand(async () => await CreateTestProjectAsync(),
             () => HasProject && !IsBusy);
-        CreateStarterProjectCommand = new DelegateCommand(async () => await CreateTestProjectAsync(),
-            () => HasProject && !IsBusy);
         ImportDbcCommand = new DelegateCommand(async () => await ImportDbcAsync(),
             () => HasProject && !IsBusy);
         ImportFirmwareCommand = new DelegateCommand(async () => await ImportFirmwareAsync(),
@@ -395,7 +393,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     public DelegateCommand OpenRecordHistoryCommand { get; }
     public DelegateCommand HelpCommand { get; }
     public DelegateCommand OpenFirstTestProjectCommand { get; }
-    public DelegateCommand CreateStarterProjectCommand { get; }
+
     public DelegateCommand NewPublicFlowCommand { get; }
     public DelegateCommand ReturnToTestCommand { get; }
     public DelegateCommand OpenFirstTestProgramCommand { get; }
@@ -423,7 +421,16 @@ public sealed partial class MainWindowViewModel : BindableBase
     {
         if (_workspace.Current is null) return;
         var first = _workspace.Current.Definition.Assets.FirstOrDefault(a => a.Kind == kind);
-        if (first is null) { await create(); return; }
+        if (first is null)
+        {
+            if (kind == ProjectWorkspaceService.TestProjectKind)
+            {
+                StatusMessage = "当前工程缺少必要的 TEST 顺序，无法打开。";
+                return;
+            }
+            await create();
+            return;
+        }
         SelectAsset(first.Id);
         if (kind == ProjectWorkspaceService.TestProjectKind) await OpenSelectedTestProjectAsync();
         else await OpenSelectedTestProgramAsync();
@@ -762,7 +769,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     public string StartPrimaryLabel => StartMode switch
     {
         "none" => "打开工程",
-        "project" => "新建测试项目",
+        "project" => "TEST 不可用",
         "case" => "进入项目 · 新建或加入用例",
         _ => "打开测试用例"
     };
@@ -881,11 +888,6 @@ public sealed partial class MainWindowViewModel : BindableBase
         }
         var databases = _workspace.Current.Definition.Assets
             .Where(a => a.Kind == ProjectWorkspaceService.DbcKind).ToArray();
-        if (databases.Length > 1)
-        {
-            StatusMessage = "旧工程有多份 DBC，请明确保留哪一份后再继续。";
-            return;
-        }
         if (databases.Length == 0)
         {
             var choice = MessageBox.Show(
@@ -1964,27 +1966,15 @@ public sealed partial class MainWindowViewModel : BindableBase
     private async Task CreateTestProjectAsync()
     {
         if (!HasProject) return;
-        if (TestProjectCount != 0)
+        if (TestProjectCount != 1)
         {
-            // The sole formal execution list is part of the ECU project.
-            await OpenFirstAssetAsync(ProjectWorkspaceService.TestProjectKind,
-                CreateTestProjectAsync);
+            StatusMessage = "当前工程缺少有效 TEST 顺序，不能进入测试编辑。";
             return;
         }
-        var name = _workspace.Current?.Definition.Name ?? "当前 ECU 检测工程";
-        name += " · 用例顺序";
-        if (name is null) return;
-        await RunOperationAsync(async () =>
-        {
-            var entry = await _workspace.CreateTestProjectAsync(name);
-            SelectAsset(entry.Id);
-            var session = await _workspace.OpenTestProjectEditorAsync(entry.Id);
-            var editor = new TestProjectWorkbenchViewModel(_workspace, _testDialogs, session, _runSelections, _realTest, _hardware);
-            BindProjectNavigation(entry, editor);
-            ActivateEditor("project|" + entry.Id, new TestProjectWorkbenchView(editor, ShowProjectConfiguration),
-                "测试项目 · " + entry.Name, editor.ConfirmClose);
-            StatusMessage = "测试项目已创建，请添加测试用例并设置顺序：" + entry.Name;
-        });
+        // Open the model born together with this ECU project, never create
+        // a second plan or silently repair a missing one.
+        await OpenFirstAssetAsync(ProjectWorkspaceService.TestProjectKind,
+            CreateTestProjectAsync);
     }
 
     private async Task ImportDbcAsync()
@@ -1992,11 +1982,6 @@ public sealed partial class MainWindowViewModel : BindableBase
         if (!HasProject) return;
         var currentDbcs = _workspace.Current!.Definition.Assets
             .Where(a => a.Kind == ProjectWorkspaceService.DbcKind).ToArray();
-        if (currentDbcs.Length > 1)
-        {
-            StatusMessage = "旧工程存在多份 DBC，必须先明确保留哪一份；不能自动替换。";
-            return;
-        }
         if (currentDbcs.Length == 1)
         {
             if (_dbcToolWindows.TryGetValue(currentDbcs[0].Id.Value, out var active) &&

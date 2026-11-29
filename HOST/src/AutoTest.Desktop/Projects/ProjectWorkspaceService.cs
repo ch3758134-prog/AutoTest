@@ -374,17 +374,17 @@ public sealed partial class ProjectWorkspaceService
         finally { _writeLock.Release(); }
     }
 
-    /// <summary>New formal execution Project, holding references to existing Packages only.</summary>
+    /// <summary>
+    /// Select the sole TEST already created with the ECU project. It is never
+    /// recreated as an editor side-effect or used to repair an incomplete project.
+    /// </summary>
     public Task<AssetEntry> CreateTestProjectAsync(string name, CancellationToken ct = default)
     {
-        ValidateResourceName(name);
-        // Creating a TEST project means opening the single TEST object if it
-        // already exists; a second TEST is not a meaningful user operation.
-        var existing = Current?.Definition.Assets.SingleOrDefault(
-            a => a.Kind == TestProjectKind);
-        if (existing is not null) return Task.FromResult(existing);
-        return AddAssetAsync(TestProjectKind, name, ".prj.json",
-            TestProjectCodec.Encode(TestProjectDocument.Create(name)), ct);
+        var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
+        var existing = current.Definition.Assets.SingleOrDefault(a => a.Kind == TestProjectKind)
+            ?? throw new ProjectDataException("ECU_TEST_MISSING",
+                "当前工程没有完整 TEST 顺序。请重新建立有效的 ECU 工程。");
+        return Task.FromResult(existing);
     }
 
     public async Task<TestProjectEditorSession> OpenTestProjectEditorAsync(
