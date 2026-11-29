@@ -173,9 +173,28 @@ public partial class ProductionProjectLibraryWindow : Window
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            Say("工程或扫码配置未保存：" + error.Message);
+            Say("未能完成此操作：" + error.Message +
+                "。如果工程尚未完成 TEST 或原生 FLASH 配置，请回工程开发继续编辑；" +
+                "这里不会改变原工程。");
         }
         finally { _busy = false; }
+    }
+
+    private async void OpenEngineeringProject_Click(object sender, RoutedEventArgs e)
+    {
+        var chooser = new OpenFileDialog
+        {
+            Title = "选择已保存的 ECU 工程",
+            Filter = "AutoTest ECU 工程 (project.autotest-project.json)|project.autotest-project.json",
+            Multiselect = false
+        };
+        if (chooser.ShowDialog(this) != true) return;
+        await ModifyAsync(async () =>
+        {
+            var installed = await _catalog.InstallEngineeringProjectAsync(
+                chooser.FileName);
+            _preferredPackageSha = installed.PackageSha256;
+        });
     }
 
     private async void InstallCurrent_Click(object sender, RoutedEventArgs e)
