@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 using System.Globalization;
 
 namespace AutoTest.Desktop.Shell;
@@ -72,14 +73,31 @@ public partial class AutomaticTestHomeView : UserControl
         DetachCaseChanges();
         _observedModel = next;
         if (_observedModel is not null)
+        {
             _observedModel.Cases.CollectionChanged += OnCasePresentationChanged;
+            _observedModel.OperatorEvents.CollectionChanged += OnOperatorEventAppended;
+        }
     }
 
     private void DetachCaseChanges()
     {
         if (_observedModel is not null)
+        {
             _observedModel.Cases.CollectionChanged -= OnCasePresentationChanged;
+            _observedModel.OperatorEvents.CollectionChanged -= OnOperatorEventAppended;
+        }
         _observedModel = null;
+    }
+
+    private void OnOperatorEventAppended(object? sender,
+        NotifyCollectionChangedEventArgs e)
+    {
+        if (!IsLoaded || e.Action is not NotifyCollectionChangedAction.Add) return;
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (OperatorTrace.Items.Count > 0)
+                OperatorTrace.ScrollIntoView(OperatorTrace.Items[OperatorTrace.Items.Count - 1]);
+        }), DispatcherPriority.Loaded);
     }
 
     private void OnCasePresentationChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -175,13 +193,35 @@ public sealed class OperatorStateTextConverter : IValueConverter
         "未执行" => "未开始",
         "执行中" => "进行中",
         "实测通过" => "通过",
-        "实测失败" => "失败",
+        "实测失败" or "功能判定失败" => "失败",
+        "数据不足 · 未得结论" => "未判定",
+        "动作完成 · 无功能判定" => "动作完成（无判定）",
         "引用需修复" => "资源需检查",
         "已停止" => "已停止",
         "执行异常" => "执行异常",
         _ => state
     } : "—";
 
+    public object ConvertBack(object value, Type targetType, object parameter,
+        CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>Only an archived terminal verdict can be green. Pending, scanner
+/// rejection and incomplete runs must not inherit the prior ECU's PASS color.</summary>
+public sealed class OperatorVerdictColorConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter,
+        CultureInfo culture)
+    {
+        var text = value as string ?? "";
+        return text switch
+        {
+            "PASS" => Brushes.ForestGreen,
+            "FAIL" => Brushes.Firebrick,
+            "当前扫码未检测" or "记录失败" or "检测未完成" => Brushes.Firebrick,
+            _ => Brushes.DarkSlateGray
+        };
+    }
     public object ConvertBack(object value, Type targetType, object parameter,
         CultureInfo culture) => Binding.DoNothing;
 }

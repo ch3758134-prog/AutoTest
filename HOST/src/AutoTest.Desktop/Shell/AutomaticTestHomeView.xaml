@@ -7,6 +7,7 @@
  <UserControl.Resources>
   <local:OperatorRowWidthConverter x:Key="OperatorRowWidthConverter"/>
   <local:OperatorStateTextConverter x:Key="OperatorStateTextConverter"/>
+  <local:OperatorVerdictColorConverter x:Key="OperatorVerdictColorConverter"/>
   <Style x:Key="OperatorCaption" TargetType="TextBlock">
    <Setter Property="FontSize" Value="12"/>
    <Setter Property="Foreground" Value="#62758A"/>
@@ -66,7 +67,7 @@
           fails; a match is never substituted for what the scanner observed. -->
      <TextBlock Text="本次 ECU 完整编号" Style="{StaticResource OperatorCaption}"
       Margin="0,0,0,5"/>
-     <TextBlock Text="{Binding CurrentInspectionBarcode}" FontSize="21"
+     <TextBlock Text="{Binding CurrentInspectionBarcode}" FontSize="24"
       FontFamily="Consolas,Microsoft YaHei" FontWeight="SemiBold"
       Foreground="#1F4368" TextWrapping="Wrap"
       ToolTip="{Binding CurrentInspectionBarcode}" Margin="0,0,0,7"/>
@@ -75,8 +76,13 @@
       ToolTip="{Binding ProjectName}"/>
      <TextBlock Text="{Binding LastObservedBarcode,StringFormat='最新扫码：{0}'}"
       Foreground="#65788B" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
+     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+      <TextBlock Text="{Binding ControllerLabel}" Foreground="#526C83" FontSize="12" Margin="0,0,13,0"/>
+      <TextBlock Text="{Binding ScannerLabel}" Foreground="#526C83" FontSize="12" Margin="0,0,13,0"/>
+      <TextBlock Text="{Binding CanLabel}" Foreground="#526C83" FontSize="12"/>
+     </StackPanel>
      <TextBlock Text="{Binding ProductionBatchToday}"
-      Foreground="#52677D" FontSize="12" Margin="0,9,0,0"/>
+      Foreground="#52677D" FontSize="12" Margin="0,6,0,0"/>
     </StackPanel>
     <StackPanel Grid.Column="1" VerticalAlignment="Center">
      <Border Background="#F4F8FC" CornerRadius="6" Padding="13,10">
@@ -84,7 +90,8 @@
        <TextBlock Text="{Binding ProductionDisplayStage}" FontSize="12"
         Foreground="#496C91" FontWeight="SemiBold" Margin="0,0,0,3"/>
        <TextBlock Text="{Binding ProductionHeadline}" FontSize="20"
-        FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#1F3449"/>
+        FontWeight="SemiBold" TextWrapping="Wrap"
+        Foreground="{Binding ProductionResultLabel,Converter={StaticResource OperatorVerdictColorConverter}}"/>
        <TextBlock Text="{Binding ProductionGuidance}" FontSize="12"
         Foreground="#60738A" TextWrapping="Wrap" Margin="0,5,0,0"/>
       </StackPanel>
@@ -125,11 +132,12 @@
      <Grid.RowDefinitions>
       <RowDefinition Height="43"/>
       <RowDefinition Height="35"/>
+      <RowDefinition Height="8"/>
       <RowDefinition Height="*"/>
      </Grid.RowDefinitions>
      <DockPanel Margin="14,0" LastChildFill="True">
       <TextBlock DockPanel.Dock="Right"
-       Text="{Binding CaseCount,StringFormat='{}{0} 个用例'}"
+       Text="{Binding ProductionCaseProgressLabel}"
        VerticalAlignment="Center" Foreground="#61758A" FontSize="12"/>
       <CheckBox x:Name="OperatorFollowExecution" DockPanel.Dock="Right"
        Content="跟随执行" IsChecked="True" VerticalAlignment="Center"
@@ -154,7 +162,12 @@
         Style="{StaticResource OperatorCaption}"/>
       </Grid>
      </Border>
-     <TreeView x:Name="CasesTree" Grid.Row="2" ItemsSource="{Binding Cases}"
+     <ProgressBar Grid.Row="2" Minimum="0" Maximum="100"
+      Value="{Binding ProductionCaseProgressValue}"
+      Foreground="#2B81C6" Background="#EDF2F7" BorderThickness="0"
+      Height="5" VerticalAlignment="Center"
+      ToolTip="仅统计实际执行完成的 TEST 用例；不代表 FLASH 或整台检测进度"/>
+     <TreeView x:Name="CasesTree" Grid.Row="3" ItemsSource="{Binding Cases}"
       SelectedItemChanged="CasesTree_SelectedItemChanged"
       BorderThickness="0" Padding="5,4" Background="White"
       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -245,7 +258,7 @@
        </HierarchicalDataTemplate>
       </TreeView.Resources>
      </TreeView>
-     <Border Grid.Row="2" Background="#FAFCFE"
+     <Border Grid.Row="3" Background="#FAFCFE"
       Visibility="{Binding NeedsSetup,Converter={StaticResource BoolToVisibility}}">
       <StackPanel MaxWidth="430" VerticalAlignment="Center"
        HorizontalAlignment="Center" Margin="18">
@@ -300,13 +313,14 @@
        TextWrapping="Wrap" FontSize="13" Margin="0,0,0,9"/>
       <Border Height="1" Background="#E5EBF1" Margin="0,4,0,11"/>
       </StackPanel>
-      <TextBlock Text="检测进度" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,9"/>
+      <TextBlock Text="工位检测过程" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,9"/>
       <Grid>
        <Grid.ColumnDefinitions><ColumnDefinition Width="92"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
        <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
        </Grid.RowDefinitions>
        <TextBlock Grid.Row="0" Text="扫码" Style="{StaticResource OperatorCaption}" Margin="0,0,0,7"/>
        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding IdentityLabel}"
@@ -314,25 +328,60 @@
        <TextBlock Grid.Row="1" Text="设备" Style="{StaticResource OperatorCaption}" Margin="0,0,0,7"/>
        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding StationReadiness}"
         Style="{StaticResource OperatorFact}" FontSize="12" Margin="0,0,0,7"/>
-       <TextBlock Grid.Row="2" Text="启动方式" Style="{StaticResource OperatorCaption}" Margin="0,0,0,7"/>
-       <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PhysicalStartStatus}"
+       <TextBlock Grid.Row="2" Text="夹具" Style="{StaticResource OperatorCaption}" Margin="0,0,0,7"/>
+       <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ProductionFixtureState}"
+        Foreground="#35677F" TextWrapping="Wrap" Margin="0,0,0,7"/>
+       <TextBlock Grid.Row="3" Text="START" Style="{StaticResource OperatorCaption}" Margin="0,0,0,7"/>
+       <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PhysicalStartStatus}"
         Foreground="#A3651D" TextWrapping="Wrap" Margin="0,0,0,7"/>
-       <TextBlock Grid.Row="3" Text="烧录" Style="{StaticResource OperatorCaption}" Margin="0,0,0,7"/>
-       <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ProductionFlashState}"
+       <TextBlock Grid.Row="4" Text="FLASH" Style="{StaticResource OperatorCaption}" Margin="0,0,0,7"/>
+       <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ProductionFlashState}"
         Foreground="#53687B" TextWrapping="Wrap" Margin="0,0,0,7"/>
-       <TextBlock Grid.Row="4" Text="测试" Style="{StaticResource OperatorCaption}" Margin="0,0,0,7"/>
-       <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ProductionTestState}"
+       <TextBlock Grid.Row="5" Text="TEST" Style="{StaticResource OperatorCaption}" Margin="0,0,0,7"/>
+       <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding ProductionTestState}"
         Foreground="#53687B" TextWrapping="Wrap" Margin="0,0,0,7"/>
-       <TextBlock Grid.Row="5" Text="记录" Style="{StaticResource OperatorCaption}"/>
-       <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding ProductionRecordState}"
+       <TextBlock Grid.Row="6" Text="报告" Style="{StaticResource OperatorCaption}"/>
+       <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding ProductionRecordState}"
         Foreground="#53687B" TextWrapping="Wrap"/>
       </Grid>
+      <StackPanel Visibility="{Binding HasRealFlashProgress,Converter={StaticResource BoolToVisibility}}"
+       Margin="0,11,0,2">
+       <TextBlock Text="FLASH 实际传输" FontSize="12" FontWeight="SemiBold"
+        Foreground="#48667F" Margin="0,0,0,5"/>
+       <ProgressBar Minimum="0" Maximum="100" Height="9"
+        Foreground="#2382B2" Background="#E7EEF5"
+        Value="{Binding ProductionFlashProgressValue}"
+        ToolTip="仅表示已得到 ACK 的传输字节比例；不能代替固件校验通过"/>
+       <TextBlock Text="{Binding ProductionFlashTransferLabel}"
+        FontSize="11" Foreground="#536D81" TextWrapping="Wrap" Margin="0,6,0,0"/>
+      </StackPanel>
       <Border Height="1" Background="#E5EBF1" Margin="0,13,0,10"/>
-      <TextBlock Text="{Binding ProductionResultLabel}" FontSize="14"
-       FontWeight="SemiBold" Foreground="#A3651D"/>
+      <TextBlock Text="本台检测结果" Style="{StaticResource OperatorCaption}" Margin="0,0,0,4"/>
+      <TextBlock Text="{Binding ProductionResultLabel}" FontSize="20"
+       FontWeight="Bold"
+       Foreground="{Binding ProductionResultLabel,Converter={StaticResource OperatorVerdictColorConverter}}"/>
       <TextBlock Text="{Binding ProductionAlert}" Foreground="#A12D27"
        FontSize="12" FontWeight="SemiBold"
        TextWrapping="Wrap" Margin="0,7,0,2"/>
+      <Border Height="1" Background="#E5EBF1" Margin="0,13,0,9"/>
+      <DockPanel Margin="0,0,0,6">
+       <TextBlock Text="工位执行事件" FontSize="14" FontWeight="SemiBold"
+        Foreground="#2B465E" VerticalAlignment="Center"/>
+       <TextBlock Text="真实设备 / TEST" DockPanel.Dock="Right" FontSize="11"
+        Foreground="#72869A" VerticalAlignment="Center" Margin="5,0,0,0"/>
+      </DockPanel>
+      <ListBox x:Name="OperatorTrace" ItemsSource="{Binding OperatorEvents}"
+       Background="#F8FAFC" BorderBrush="#E0E8EF" BorderThickness="1"
+       MaxHeight="210" MinHeight="85" FontSize="11"
+       Padding="6" SelectionMode="Single"
+       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <TextBlock Text="{Binding}" TextWrapping="Wrap"
+          Foreground="#465F75" Margin="1,3,1,3"/>
+        </DataTemplate>
+       </ListBox.ItemTemplate>
+      </ListBox>
      </StackPanel>
     </ScrollViewer>
    </Border>

@@ -122,15 +122,18 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         private set => SetProperty(ref _startRequestStatus, value);
     }
 
+    // A rejected new scan is the current operator task. Do not present the
+    // PREVIOUS successful ECU barcode as if it were this rejected observation.
     public string CurrentInspectionBarcode =>
-        !string.IsNullOrEmpty(_activeRunBarcode) &&
-        (IsOperatorRunning || _productionVerdict != "等待检测结果")
-            ? _activeRunBarcode : LastObservedBarcode;
+        _scanAlertRequired && !IsOperatorRunning
+            ? LastObservedBarcode
+            : !string.IsNullOrEmpty(_activeRunBarcode) &&
+              (IsOperatorRunning || _productionVerdict != "等待检测结果")
+                ? _activeRunBarcode : LastObservedBarcode;
 
     public string ProductionHeadline =>
-        IsOperatorRunning && !_physicalStartConfirmed && _isProductionWorkspace()
-            ? "正在准备夹具 · 等待实体 START" :
         IsOperatorRunning ? "正在检测 ECU" :
+        _scanAlertRequired ? "扫码未匹配 · 当前 ECU 未开始检测" :
         _productionVerdict == "PASS" ? "检测合格" :
         _productionVerdict == "FAIL" ? "检测不合格" :
         _productionVerdict is "记录失败" or "检测未完成" ? "本次检测未完成" :
@@ -144,13 +147,15 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     public string ProductionDisplayStage =>
         IsOperatorRunning ? OperatorRunState :
+        _scanAlertRequired ? "扫码核对失败" :
         _productionVerdict != "等待检测结果" ? "检测结果" :
         _prepared is null ? "扫码识别" : "等待 START";
 
     public string ProductionGuidance =>
         IsOperatorRunning && !_physicalStartConfirmed && _isProductionWorkspace()
-            ? "正在核对主控、资源和夹具；就绪后按工位实体 START。" :
+            ? OperatorRunState + " · 就绪后按实体 START" :
         IsOperatorRunning ? OperatorCurrentCase + " · " + OperatorCurrentStep :
+        _scanAlertRequired ? _scanStatus :
         _productionVerdict != "等待检测结果" ? "报告与详细证据请查看本次检测记录。" :
         _prepared is null ? _scanStatus :
         !CanBitrateReady ? _hardware.EcuCanBitrateStatus :
@@ -170,11 +175,13 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public string ProductionAlert =>
         _scanAlertRequired ? _scanStatus :
         _productionVerdict is "检测未完成" or "记录失败" ? OperatorFailure : "";
-    public string ProductionResultLabel => _productionVerdict;
+    public string ProductionResultLabel => _scanAlertRequired && !IsOperatorRunning
+        ? "当前扫码未检测" : _productionVerdict;
     public string PhysicalStartStatus =>
         IsOperatorRunning ? (_physicalStartConfirmed
-            ? "本次实体 START 已确认" : "夹具准备中 / 等待实体 START") :
-        _prepared is null ? "等待扫码" : "正在准备夹具";
+            ? "实体 START 已确认" : "夹具准备 / 待实体 START") :
+        _productionVerdict != "等待检测结果" ? "本台执行已结束" :
+        _prepared is null ? "等待扫码" : "准备启动夹具流程";
     public string StartInputHint => "实体 START";
 
     private void RequestSoftwareStart()
@@ -453,6 +460,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     item.Included ? "未执行" : "未纳入正式检测"));
             }
         }
+        RefreshCaseProgress();
     }
 
     private void OnKeyRequestStateChanged() => OnUi(() =>
@@ -541,6 +549,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionExpectedValue));
         RaisePropertyChanged(nameof(ProductionFailure));
         RaisePropertyChanged(nameof(ProductionFlashState));
+        RaisePropertyChanged(nameof(ProductionFixtureState));
         RaisePropertyChanged(nameof(ProductionTestState));
         RaisePropertyChanged(nameof(ProductionRecordState));
         RaisePropertyChanged(nameof(PhysicalStartStatus));
@@ -564,6 +573,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(DeploymentStatus));
         RaisePropertyChanged(nameof(DeviceStatus));
         RaisePropertyChanged(nameof(CaseCount));
+        RefreshCaseProgress();
         RaisePropertyChanged(nameof(CurrentCase));
         RaisePropertyChanged(nameof(CurrentStep));
         RaisePropertyChanged(nameof(ActualValue));

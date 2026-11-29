@@ -67,6 +67,88 @@ public sealed partial class AutomaticTestHomeViewModel
         }
     }
     private string _operatorFlashState = "尚未开始";
+    private string _operatorFixtureState = "等待扫码";
+    private bool _flashTelemetryOpen;
+    private long _flashAckedBytes;
+    private long _flashVerifiedBytes;
+    private long _flashTotalBytes;
+    public string ProductionFixtureState
+    {
+        get => _operatorFixtureState;
+        private set => SetProperty(ref _operatorFixtureState, value);
+    }
+    public int ProductionCompletedCaseCount => Cases.Count(item =>
+        item.State is "实测通过" or "功能判定失败" or
+            "动作完成 · 无功能判定" or "数据不足 · 未得结论" or
+            "已停止" or "执行异常");
+    public string ProductionCaseProgressLabel =>
+        "已完成用例 " + ProductionCompletedCaseCount + " / " + Cases.Count;
+    public double ProductionCaseProgressValue =>
+        Cases.Count == 0 ? 0 : 100d * ProductionCompletedCaseCount / Cases.Count;
+    public bool HasRealFlashProgress => _flashTotalBytes > 0;
+    public double ProductionFlashProgressValue =>
+        _flashTotalBytes > 0 ? 100d * Math.Clamp(_flashAckedBytes, 0, _flashTotalBytes) /
+            _flashTotalBytes : 0;
+    public string ProductionFlashTransferLabel => _flashTotalBytes > 0
+        ? "传输 ACK " + _flashAckedBytes.ToString("N0") + " / " +
+          _flashTotalBytes.ToString("N0") + " 字节 · 已验证 " +
+          _flashVerifiedBytes.ToString("N0") + " 字节"
+        : "等待主控真实 FLASH 传输反馈";
+
+    private void RefreshCaseProgress()
+    {
+        RaisePropertyChanged(nameof(ProductionCompletedCaseCount));
+        RaisePropertyChanged(nameof(ProductionCaseProgressLabel));
+        RaisePropertyChanged(nameof(ProductionCaseProgressValue));
+    }
+
+    private void RefreshFlashProgress()
+    {
+        RaisePropertyChanged(nameof(HasRealFlashProgress));
+        RaisePropertyChanged(nameof(ProductionFlashProgressValue));
+        RaisePropertyChanged(nameof(ProductionFlashTransferLabel));
+    }
+
+    /// <summary>
+    /// Actual CanTool FLASH progress is surfaced by the existing physical
+    /// HardwareConnectionService. Never synthesize progress from elapsed
+    /// time or the number of TEST cases.
+    /// </summary>
+    private void OnHardwareExecutionEvidence(string line)
+    {
+        const string prefix = "FLASH_PROGRESS ";
+        var at = line.IndexOf(prefix, StringComparison.Ordinal);
+        if (at < 0) return;
+        var fields = line[(at + prefix.Length)..].Split(' ',
+            StringSplitOptions.RemoveEmptyEntries);
+        static bool ReadField(string[] fields, string key, out long number)
+        {
+            number = 0;
+            var item = fields.FirstOrDefault(x => x.StartsWith(key,
+                StringComparison.Ordinal));
+            return item is not null && long.TryParse(item[key.Length..],
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out number);
+        }
+        if (!ReadField(fields, "ACK=", out var ack) ||
+            !ReadField(fields, "CHECKSUM_OK=", out var verified) ||
+            !ReadField(fields, "TOTAL=", out var total) ||
+            total <= 0 || ack < 0 || verified < 0 ||
+            ack > total || verified > total) return;
+        OnUi(() =>
+        {
+            if (!_flashTelemetryOpen || !IsOperatorRunning) return;
+            // Ignore backwards/replayed transport counts for this attempt.
+            if (_flashTotalBytes != 0 && _flashTotalBytes != total ||
+                ack < _flashAckedBytes || verified < _flashVerifiedBytes)
+                return;
+            _flashAckedBytes = ack;
+            _flashVerifiedBytes = verified;
+            _flashTotalBytes = total;
+            RefreshFlashProgress();
+        });
+    }
+
     private string _operatorRecordState = "尚无工程验证记录";
     private string _operatorStepStatus = "未执行";
     private string _operatorPeriodicStatus = "当前没有已确认的项目周期 CAN 任务";
@@ -287,6 +369,7 @@ public sealed partial class AutomaticTestHomeViewModel
         }, () => _operatorRunning);
         _operatorEngine.StepBegan += OnOperatorStepBegan;
         _operatorEngine.StepReported += OnOperatorStepCompleted;
+        _hardware.EvidenceRecorded += OnHardwareExecutionEvidence;
     }
 
     private void RefreshOperatorCommands()
@@ -357,6 +440,7 @@ public sealed partial class AutomaticTestHomeViewModel
     {
         if (index < 0 || index >= Cases.Count) return;
         Cases[index] = Cases[index] with { State = status };
+        RefreshCaseProgress();
     }
 
     private static AutomaticTestStep ResetStepProjection(AutomaticTestStep step) =>
@@ -677,6 +761,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         OperatorHtmlReportPath = "";
         OperatorRunEvidence = "记录号 " + _operatorRunId.ToString("N");
         OperatorFlashState = "尚未开始";
+        ProductionFixtureState = "等待工位预检";
+        _flashTelemetryOpen = false;
+        _flashAckedBytes = _flashVerifiedBytes = _flashTotalBytes = 0;
+        RefreshFlashProgress();
         OperatorPeriodicStatus = "准备整组共享 CAN 发送会话";
         OperatorRecordState = formalProduction
             ? "正在建立生产检测记录" : "准备记录工程验证事实";
@@ -694,6 +782,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 State = "未执行",
                 Children = Cases[i].Children.Select(ResetStepProjection).ToArray()
             };
+        RefreshCaseProgress();
         int activeCaseIndex = -1;
 
         RealOperatorRunReceipt CurrentReceipt() => new(
@@ -833,6 +922,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     false, ct);
                 fixtureScopeGranted = true;
                 OperatorRunState = "正在压紧夹具";
+                ProductionFixtureState = "正在请求夹具 1、2 压紧";
                 foreach (var action in fixturePlan.Press)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -868,19 +958,25 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     }
                 }
                 fixturePressComplete = true;
+                ProductionFixtureState = "压紧 GPIO 已回读 · 等待 ECU CAN 响应";
                 fixtureCanFeedback!.ArmAfterPress();
                 OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
                 AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
                 var verifiedFrame = await fixtureCanFeedback.WaitAsync(
                     TimeSpan.FromSeconds(10), ct);
                 RequireFrozenCanRate();
+                ProductionFixtureState = "ECU CAN 已响应 · 夹具通信就绪";
                 AddOperatorEvent("夹具功能就绪 · ECU CAN 0x" +
                     verifiedFrame.Frame.Id.ToString("X") +
                     " · " + verifiedFrame.Time.Utc.ToString("O") +
                     " · 这是通信反馈，不是机械传感器或防护联锁");
                 Snapshot();
             }
-            else AddOperatorEvent("工位未选择夹具输出，本次不执行自动装夹。");
+            else
+            {
+                ProductionFixtureState = "本次未执行夹具动作";
+                AddOperatorEvent("工位未选择夹具输出，本次不执行自动装夹。");
+            }
             OperatorRunState = "正在准备测试环境";
             RequireFrozenCanRate();
             if (formalProduction)
@@ -899,6 +995,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             }
 
             OperatorRunState = "正在烧录 ECU";
+            _flashTelemetryOpen = true;
             // Record possible destructive activity before issuing the real job.
             flashAttemptStarted = true;
             flashState = "烧录已启动 · 后续若中断 ECU 状态可能未知";
@@ -907,6 +1004,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             AddOperatorEvent("FLASH 开始 · HEX/S19=" + frozen.FirmwareSha256[..12]);
             var flash = await _hardware.ProgramTestFlashAsync(frozen.Job,
                 frozen.Job.Consent, ct);
+            // The returned FLASH result is the authoritative final counter,
+            // including callbacks that were queued behind WPF dispatcher.
+            _flashAckedBytes = flash.TransferAcknowledged;
+            _flashVerifiedBytes = flash.VerifiedBytes;
+            _flashTotalBytes = frozen.Job.PlannedBytes;
+            _flashTelemetryOpen = false;
+            RefreshFlashProgress();
             if (!flash.ResetAcknowledged || !flash.AppSessionObserved ||
                 flash.TransferAcknowledged != frozen.Job.PlannedBytes ||
                 flash.VerifiedBytes != frozen.Job.PlannedBytes)
@@ -1094,6 +1198,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                         // ReleasePolicy requires durable evidence BEFORE
                         // releasing an actuator. This is an engineer-approved
                         // verification, not a claim of sensor-observed safety.
+                        ProductionFixtureState = "正在请求夹具释放";
                         Snapshot();
                         AddOperatorEvent("完整工程实测已归档；无活动 TEST/FLASH 授权，" +
                             "按工程师本次授权执行受控夹具释放。");
@@ -1115,17 +1220,22 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                                 await Task.Delay(fixturePlan.SettleDelayMs); // GPIO timeout does not bound pneumatic settling
                         }
                         fixtureReleaseComplete = true;
+                        ProductionFixtureState = "夹具释放指令完成 · GPIO 已回读";
                         OperatorRunState += " · 已请求释放夹具";
                     }
                     else if (fixtureActuationAttempted)
+                    {
+                        ProductionFixtureState = "夹具状态未知 · 需要现场核查";
                         AddOperatorEvent("本次装夹/FLASH/TEST/记录未满足自动释放条件，" +
                             "不擅自松夹；机械状态 UNKNOWN，须现场核查并受控处置。");
+                    }
                 }
                 else
                     AddOperatorEvent("预检失败发生在物理动作之前；未向夹具/IGN 发送收尾指令");
             }
             catch (Exception error)
             {
+                ProductionFixtureState = "夹具收尾异常 · 需要现场核查";
                 outcome = "收尾异常 · 不可作为合格结果";
                 failure = (failure is null ? "" : failure + "；") +
                     "收尾动作失败：" + error.Message;
@@ -1232,6 +1342,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     AddOperatorEvent("本次真实运行汇总未能归档：" + error.Message);
                 }
             }
+            _flashTelemetryOpen = false;
             _operatorStop?.Dispose();
             _operatorStop = null;
             _physicalStartConfirmed = false;
@@ -1263,5 +1374,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         _operatorEngine.RequestStop();
         _operatorEngine.StepBegan -= OnOperatorStepBegan;
         _operatorEngine.StepReported -= OnOperatorStepCompleted;
+        _hardware.EvidenceRecorded -= OnHardwareExecutionEvidence;
     }
 }

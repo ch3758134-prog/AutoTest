@@ -117,7 +117,12 @@ public sealed class AutomaticTestPlanService
             new AutomaticTestCase((i + 1).ToString("D2"),
                 item.Entry.DisplayName, item.Program.Id)
             {
-                Children = BuildCaseSteps(item.Program)
+                // The operator must see exactly the effective steps that
+                // the real TEST compiler and execution engine will use,
+                // including expanded, SHA-pinned public flows. Do not show
+                // an opaque CallPublicFlow row while executing child steps.
+                Children = BuildCaseSteps(
+                    PublicFlowRuntimeExpander.Expand(project, item.Program))
             }).ToArray();
         return new(project, cases) { ResourceIssues = test.Issues };
     }
