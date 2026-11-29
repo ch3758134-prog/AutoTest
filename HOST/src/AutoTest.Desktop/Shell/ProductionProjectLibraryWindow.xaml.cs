@@ -72,9 +72,23 @@ public partial class ProductionProjectLibraryWindow : Window
                 CatalogTable.SelectedItem = preferred;
                 CatalogTable.ScrollIntoView(preferred);
             }
+            else if (CatalogTable.SelectedItem is null && packages.Count == 1)
+            {
+                CatalogTable.SelectedItem = packages[0];
+            }
             _preferredPackageSha = null;
-            EmptyCatalogHint.Visibility = packages.Count == 0
+            EmptyCatalogPanel.Visibility = packages.Count == 0
                 ? Visibility.Visible : Visibility.Collapsed;
+            // The engineering project exists even before it has an installed
+            // production snapshot. Never present it as if there were no project.
+            var engineering = _workspace.Current;
+            CurrentEngineeringSummary.Text = engineering is null
+                ? "没有打开的 ECU 工程。请在工程开发中创建或打开工程。"
+                : "当前开发工程：" + engineering.Definition.Name;
+            InstallCurrentButton.IsEnabled = engineering is not null && _canModify();
+            InstallCurrentAdditionalButton.IsEnabled = engineering is not null && _canModify();
+            InstallCurrentAdditionalButton.Visibility = engineering is null
+                ? Visibility.Collapsed : Visibility.Visible;
             BindingsTable.ItemsSource = bindings.Select(binding =>
             {
                 var package = packages.FirstOrDefault(item =>
@@ -137,6 +151,26 @@ public partial class ProductionProjectLibraryWindow : Window
             Say("操作未完成：" + error.Message);
         }
         finally { _busy = false; }
+    }
+
+    private async void InstallCurrent_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace.Current is not { } project)
+        {
+            Say("请先在工程开发中打开要使用的 ECU 工程。");
+            return;
+        }
+        await ModifyAsync(async () =>
+        {
+            // The installed version is an internal immutable snapshot of this
+            // exact ECU project. No second recipe, Test selector or publication
+            // approval is created. Real FLASH/TEST eligibility is checked when
+            // the operator actually starts a production inspection.
+            var installed = await _catalog.InstallEngineeringProjectAsync(
+                project.ManifestPath);
+            _preferredPackageSha = installed.PackageSha256;
+            Say("当前 ECU 工程已可在本机选择：" + installed.ProjectName);
+        });
     }
 
     private async void Import_Click(object sender, RoutedEventArgs e)
