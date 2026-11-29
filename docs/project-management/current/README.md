@@ -29,6 +29,7 @@
 | [11 R1 正式生产 + WAVE 全功能审查](11_R1_PRODUCTION_WAVE_SYSTEM_RELEASE_AUDIT_20261129.md) | f390c9bf 原始全链审查、P0/P1、算法与证据、准出门槛 |
 | [12 R1 NO-GO 后持续整改与验收](12_R1_PRODUCTION_SOURCE_RECOVERY_AND_NEXT_GATES_20261129.md) | 524c0f2 的生产状态机/实体键/证据整改、遗留 P0 和现场准出 |
 | [13 TEST 目录树 / 工程导航 / WAVE 标准准入](13_R1_TEST_TREE_WAVE_GROUP_UI_REBUILD_20261129.md) | R1 3d6dda0d 的六次源码整改，严格区分模型实现、WPF 构建和 ECU 真机证据 |
+| [14 公共流程、工程资源引用与 WAVE 步骤证据](14_R1_FLOW_RESOURCE_WAVE_OCCURRENCE_20261129.md) | 公共流程复用接入真实 TEST、资源删除依赖核验、波形 StepOccurrence 同源，以及剩余准出阻断 |
 
 ## 必须遵守的管理纪律
 1. **USER_CONFIRMED、DESIGN_PROPOSED、SOURCE_EXISTS、BUILD_VERIFIED、FIELD_VERIFIED、PRODUCT_ACCEPTED 分开登记。**

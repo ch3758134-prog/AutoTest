@@ -50,6 +50,8 @@
 
 **2026-11-29 TEST/WAVE 增量源码审查**：R1 `3d6dda0d` 后续六次提交见 [13 TEST 树、真实工程导航、外部 KEY 和 WAVE 标准准入](13_R1_TEST_TREE_WAVE_GROUP_UI_REBUILD_20261129.md)。TS-01 目录树/Enabled 有 SOURCE_EXISTS 候选，不等于流程控制/公共流程执行通过。WV-01 多路参考准入有新质量检查，不等于跨信号联合判定完成。UI 实际侧栏树替代平面 ListBox、搜索不再 Filter；本 SHA 没有 Windows 操作 PASS。整体继续 NO-GO。
 
+**2026-11-29 公共流程及波形 StepOccurrence 增量**：详见 [14](14_R1_FLOW_RESOURCE_WAVE_OCCURRENCE_20261129.md)。`R1@3a35b255` 已实现 parameterless FLOW 调用在运行前展开到同一 TEST 引擎、真实资源引用删除保护，以及 WAVE 采集/比较双端 StepOccurrence 证据关联。**R1 项目仍 SOURCE_COMMITTED / WINDOWS_UNVERIFIED / FIELD_UNVERIFIED / NO-GO**。参数化公共流程与多路联合判断未验收。
+
 **当前最大不确定项**：R1 首版准出具体是否包含完整生产工位，用户尚未批准新的里程碑。以上是一份连续任务矩阵，不擅自把它变成新的 R0/R1/R2 强制版本分工。
 
 ## 4. 管理系统本体与 AutoTest 产品必须隔离
