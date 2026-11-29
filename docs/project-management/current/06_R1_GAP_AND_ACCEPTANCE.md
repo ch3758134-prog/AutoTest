@@ -7,6 +7,9 @@
 ## 2026-11-29 增量源码情况（不覆盖 11-21 历史快照）
 R1 `69b3e2dd49d11c1366b714d18c2f4e458af7a3e0` 对 [D19 工程结构唯一性](10_R1_CURRENT_SCHEMA_ONLY_20261129.md) 已进行破坏性源码整改：删除旧格式 TEST 重建入口与对应服务、统一新建 ECU 工程的业务构造、在打开前校验 TEST 资源及引用、去掉加载时隐式修改资源 SHA/修订号、收紧持久化格式解析，附有回归测试源代码。本轮仅有 SOURCE_EXISTS 和局部 XAML 标签静态校验；**没有相同提交的 Windows Debug/Release、单元测试运行、WPF 操作或 ECU 实测**。用户本地截图中的旧 EXE 是否更新也需在实际运行后核对。
 
+## 2026-11-29 后续源码整改（最新动态源代码基线仍须实时读取）
+[12 生产与 WAVE 持续整改记录](12_R1_PRODUCTION_SOURCE_RECOVERY_AND_NEXT_GATES_20261129.md) 已记录从 `R1@f390c9bf` 到 `R1@524c0f2` 六次源码提交：扫码后进入装夹、实体 START/STOP 门禁、夹具配置不可静默失配、父 JSON/HTML 双文件终态 marker、WAVE TEST RunId 绑定、TEST 永久 Enabled 与临时 RunSelected 分离、异常夹具跨重启锁定及工位实际核查恢复。**这些是 SOURCE_COMMITTED，而非 BUILD_PASS 或 FIELD_PASS；TEST 分类目录树、真实波形时序/多信号联合判据、整机运行实证仍阻断准出，最新裁决 NO-GO。**
+
 ## 2026-11-29 最新正式生产/WAVE 全链结论
 参见 [11 全功能审查](11_R1_PRODUCTION_WAVE_SYSTEM_RELEASE_AUDIT_20261129.md)，基线 `R1@f390c9bfa943d208593a073f83149e5efb8b77bc`：**NO-GO**。P0：扫码→夹具→实体 START 顺序尚未接好，实体 STOP 未进入生产，夹具固定真实计划忽略部分公开配置字段，TEST 唯一有序 Packages 缺目录/永久 Enabled，最终生产 HTML/JSON 提交次序存在孤儿 PASS 报告风险。WAVE 具备真实 DBC 多路采集、分路比较器、质量门禁、参考 SHA 和记录验证源码，但 HostArrival 不能证明精密时间、正式多路联合判定与真实 ECU 正反例仍待证明。已明确区分代码事实与 Windows/ECU 验收；不得将此前源码提交自动写成 BUILD/FIELD PASS。
 
