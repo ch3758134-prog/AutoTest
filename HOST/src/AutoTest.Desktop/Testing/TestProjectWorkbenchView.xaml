@@ -75,6 +75,15 @@
         </Style>
        </DataGrid.RowStyle>
        <DataGrid.Columns>
+        <DataGridTemplateColumn Header="正式检测" Width="105">
+         <DataGridTemplateColumn.CellTemplate>
+          <DataTemplate>
+           <CheckBox IsChecked="{Binding Enabled,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+            Content="参与" Foreground="#285572" HorizontalAlignment="Center"
+            VerticalAlignment="Center" ToolTip="保存到工程；正式生产只执行参与的用例"/>
+          </DataTemplate>
+         </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
         <DataGridTemplateColumn Header="本次调试" Width="106">
          <DataGridTemplateColumn.CellTemplate>
           <DataTemplate>

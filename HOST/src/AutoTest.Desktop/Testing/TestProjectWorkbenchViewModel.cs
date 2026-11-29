@@ -24,6 +24,7 @@ public sealed class TestProjectPackageRow : BindableBase
 {
     private int _order;
     private bool _runSelected = true;
+    private bool _enabled = true;
     private bool _resourceAvailable = true;
     private string _stepCountLabel = "读取中";
     public Guid ItemId { get; }
@@ -40,6 +41,11 @@ public sealed class TestProjectPackageRow : BindableBase
         get => _runSelected;
         set => SetProperty(ref _runSelected, value);
     }
+    public bool Enabled
+    {
+        get => _enabled;
+        set => SetProperty(ref _enabled, value);
+    }
     public bool ResourceAvailable
     {
         get => _resourceAvailable;
@@ -50,8 +56,9 @@ public sealed class TestProjectPackageRow : BindableBase
         ItemId = entry.ItemId;
         AssetId = entry.PackageAssetId;
         Name = entry.DisplayName;
+        _enabled = entry.Enabled;
     }
-    public TestProjectEntry ToEntry() => new(ItemId, AssetId, Name);
+    public TestProjectEntry ToEntry() => new(ItemId, AssetId, Name, Enabled);
     public void RefreshAvailableRevision(int? revision, string? sha256) =>
         ResourceAvailable = revision is > 0 && !string.IsNullOrWhiteSpace(sha256);
 }
@@ -668,7 +675,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     }
 
     private TestProjectDocument Compose() =>
-        new(3, _session.Document.Id, (Name ?? "").Trim(),
+        new(TestProjectDocument.CurrentSchema, _session.Document.Id, (Name ?? "").Trim(),
             Packages.Select(x => x.ToEntry()).ToList());
 
     private void Add()

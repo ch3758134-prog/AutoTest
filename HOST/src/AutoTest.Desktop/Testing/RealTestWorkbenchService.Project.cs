@@ -266,7 +266,8 @@ public sealed partial class RealTestWorkbenchService
             if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),
                 _project.ManifestSha256, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("整组运行期间工程清单被外部修改。");
-            var actual = await AutomaticTestResourceContract.ResolveAsync(_project, ct);
+            var actual = await AutomaticTestResourceContract.ResolveAsync(
+                _project, ct, includeDisabledForDebug: _allowOrderedSubset);
             if (!_allowOrderedSubset)
             {
                 // Production/full project must match the entire ordered tree.

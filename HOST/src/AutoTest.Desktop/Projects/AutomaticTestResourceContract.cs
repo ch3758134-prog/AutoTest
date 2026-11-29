@@ -47,7 +47,8 @@ public sealed record AutomaticTestResourceSnapshot(
 public static class AutomaticTestResourceContract
 {
     public static async Task<AutomaticTestResourceSnapshot> ResolveAsync(
-        OpenProjectContext project, CancellationToken ct = default)
+        OpenProjectContext project, CancellationToken ct = default,
+        bool includeDisabledForDebug = false)
     {
         var assets = project.Definition.Assets;
         // No second "active DBC" switch exists in AutoTest. Detect legacy
@@ -64,7 +65,8 @@ public static class AutomaticTestResourceContract
         var projectAsset = testProjects[0];
         var bytes = await ReadPinnedAsync(project, projectAsset, ct);
         var tree = TestProjectCodec.Decode(bytes);
-        var included = tree.AutomaticRunEntries();
+        var included = includeDisabledForDebug
+            ? tree.OrderedExecutionEntries() : tree.AutomaticRunEntries();
         var issues = new List<string>();
         var details = new List<ResourceDependencyIssue>();
         void Flag(string original, string key, string category, string title,
@@ -79,8 +81,8 @@ public static class AutomaticTestResourceContract
         // ProjectExecutionSession, or the UI will reject a valid project that
         // the real shared executor is designed to run.
         var inheritedVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (tree.Packages.Count == 0)
-            Flag("自动测试项目尚未添加测试用例。", "PROJECT:EMPTY",
+        if (included.Count == 0)
+            Flag("自动测试项目没有参与本次执行的用例。", "PROJECT:EMPTY",
                 "项目结构", "缺少有序测试用例", tree.Name,
                 "在 TEST 项目中添加正式用例实例。", projectAsset.Id.Value);
 

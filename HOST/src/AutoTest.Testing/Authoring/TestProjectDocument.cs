@@ -8,18 +8,22 @@ namespace AutoTest.Testing.Authoring;
 // The editor always uses the current saved definition; execution captures
 // its immutable content at the moment a real run is admitted.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record TestProjectEntry(Guid ItemId, Guid PackageAssetId, string DisplayName);
+public sealed record TestProjectEntry(Guid ItemId, Guid PackageAssetId, string DisplayName,
+    bool Enabled = true);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TestProjectDocument(int SchemaVersion, Guid Id, string Name,
     List<TestProjectEntry> Packages)
 {
-    public const int CurrentSchema = 3;
+    public const int CurrentSchema = 4;
     public static TestProjectDocument Create(string name) =>
         new(CurrentSchema, Guid.NewGuid(), name, []);
 
     public IReadOnlyList<TestProjectEntry> OrderedExecutionEntries() => Packages.ToArray();
-    public IReadOnlyList<TestProjectEntry> AutomaticRunEntries() => Packages.ToArray();
+    // Permanent authoring Enabled controls production; a development-only
+    // RunSelected checkbox does not mutate these persisted invocation facts.
+    public IReadOnlyList<TestProjectEntry> AutomaticRunEntries() =>
+        Packages.Where(x => x.Enabled).ToArray();
 
     public void Validate()
     {
