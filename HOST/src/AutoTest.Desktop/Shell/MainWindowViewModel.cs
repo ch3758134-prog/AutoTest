@@ -296,7 +296,8 @@ public sealed partial class MainWindowViewModel : BindableBase
         var currentProject = ResourceNodes.FirstOrDefault(n => n.Role == "Project");
         OrderedCaseNodes.Clear();
         if (currentProject is not null)
-            foreach (var node in currentProject.Children.Where(n => n.Role == "Case" && n.Asset is not null))
+            foreach (var node in AllNodes(currentProject.Children)
+                .Where(n => n.Role == "Case" && n.Asset is not null))
                 OrderedCaseNodes.Add(node);
         PublicFlowNodes.Clear();
         foreach (var flow in ResourceNodes.Where(n => n.Asset?.Kind ==
@@ -1601,7 +1602,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             return;
         }
         var assigned = ResourceNodes.Where(x => x.Role == "Project")
-            .SelectMany(x => x.Children)
+            .SelectMany(x => AllNodes(x.Children))
             .Where(x => x.Asset is not null).Select(x => x.Asset!.Id)
             .ToHashSet();
         var missing = current.Definition.Assets
@@ -1631,18 +1632,63 @@ public sealed partial class MainWindowViewModel : BindableBase
 
     private static void UpdateProjectCount(ResourceTreeNode node)
     {
-        var rows = node.Children.Where(n => n.IsRunSelectable).ToArray();
+        var rows = AllNodes(node.Children).Where(n => n.IsRunSelectable).ToArray();
         node.CountLabel = rows.Count(n => n.RunSelection?.IsSelected == true) +
             "/" + rows.Length;
     }
 
     private ResourceTreeNode CreateCaseLink(AssetEntry project, Guid itemId, AssetEntry? asset,
-        string name, bool enabled, int order)
+        string name, bool debugSelectedByDefault, int order, bool formalEnabled = true)
     {
-        var choice = _runSelections.Get(project.Id.Value, itemId, enabled);
-        return new ResourceTreeNode(name, "", "项目中的第 " + order + " 条执行引用 · 临时勾选",
+        var choice = _runSelections.Get(project.Id.Value, itemId, debugSelectedByDefault);
+        return new ResourceTreeNode(name, "",
+            "第 " + order + " 条 TEST 调用 · " +
+            (formalEnabled ? "参与正式检测" : "仅供开发调试（正式检测不执行）") +
+            " · 本次勾选独立于正式启用",
             ProjectWorkspaceService.TestProgramKind, asset, asset is null, "Case",
             order.ToString("D2"), choice);
+    }
+
+    private void PopulateTestProjectTree(ResourceTreeNode root, AssetEntry project,
+        IReadOnlyList<TestProjectFolder> folders, IReadOnlyList<TestProjectEntry> entries)
+    {
+        root.Children.Clear();
+        var position = 0;
+        var visited = new HashSet<Guid>();
+        void Visit(Guid? parent, ResourceTreeNode target)
+        {
+            var groups = folders.Where(f => f.ParentFolderId == parent)
+                .Select((x, i) => (order: x.Position, kind: 0, index: i,
+                    folder: x as TestProjectFolder, entry: (TestProjectEntry?)null));
+            var cases = entries.Where(x => x.FolderId == parent)
+                .Select((x, i) => (order: x.Position, kind: 1, index: i,
+                    folder: (TestProjectFolder?)null, entry: x));
+            foreach (var item in groups.Concat(cases)
+                .OrderBy(x => x.order).ThenBy(x => x.kind).ThenBy(x => x.index))
+            {
+                if (item.folder is { } group)
+                {
+                    if (!visited.Add(group.FolderId))
+                        throw new InvalidDataException("TEST 分类目录存在重复或循环引用。");
+                    var node = new ResourceTreeNode(group.Name, "",
+                        "TEST 分类目录；不属于可执行步骤", role: "Folder");
+                    target.Children.Add(node);
+                    Visit(group.FolderId, node);
+                }
+                else if (item.entry is { } entry)
+                {
+                    var asset = _workspace.Current?.Definition.Assets.FirstOrDefault(x =>
+                        x.Id.Value == entry.PackageAssetId &&
+                        x.Kind == ProjectWorkspaceService.TestProgramKind);
+                    target.Children.Add(CreateCaseLink(project, entry.ItemId, asset,
+                        entry.DisplayName, true, ++position, entry.Enabled));
+                }
+            }
+        }
+        Visit(null, root);
+        if (visited.Count != folders.Count ||
+            AllNodes(root.Children).Count(n => n.Role == "Case") != entries.Count)
+            throw new InvalidDataException("TEST 分类目录包含孤立目录或未显示的测试用例。");
     }
 
     private void BindProjectNavigation(AssetEntry projectAsset, TestProjectWorkbenchViewModel editor)
@@ -1652,14 +1698,9 @@ public sealed partial class MainWindowViewModel : BindableBase
             var node = AllNodes(ResourceNodes).FirstOrDefault(x =>
                 x.Role == "Project" && x.Asset?.Id == projectAsset.Id);
             if (node is null) return;
-            node.Children.Clear();
-            foreach (var row in editor.Packages)
-            {
-                var asset = _workspace.Current?.Definition.Assets.FirstOrDefault(x =>
-                    x.Id.Value == row.AssetId && x.Kind == ProjectWorkspaceService.TestProgramKind);
-                node.Children.Add(CreateCaseLink(projectAsset, row.ItemId, asset,
-                    row.Name, true, row.Order));
-            }
+            PopulateTestProjectTree(node, projectAsset,
+                editor.Folders.Select(x => x.ToFolder()).ToArray(),
+                editor.Packages.Select(x => x.ToEntry()).ToArray());
             UpdateProjectCount(node);
             RefreshCaseNavigation();
             RefreshUnassignedCases();
@@ -1695,16 +1736,8 @@ public sealed partial class MainWindowViewModel : BindableBase
             var session = await _workspace.OpenTestProjectEditorAsync(project.Id);
             if (!ReferenceEquals(snapshot, _workspace.Current) ||
                 !AllNodes(ResourceNodes).Contains(node)) return;
-            node.Children.Clear();
-            var order = 0;
-            foreach (var entry in session.Document.Packages)
-            {
-                var asset = snapshot.Definition.Assets.FirstOrDefault(x =>
-                    x.Id.Value == entry.PackageAssetId &&
-                    x.Kind == ProjectWorkspaceService.TestProgramKind);
-                node.Children.Add(CreateCaseLink(project, entry.ItemId, asset,
-                    asset?.Name ?? entry.DisplayName, true, ++order));
-            }
+            PopulateTestProjectTree(node, project,
+                session.Document.Folders, session.Document.Packages);
             UpdateProjectCount(node);
             RefreshCaseNavigation();
             RefreshUnassignedCases();
