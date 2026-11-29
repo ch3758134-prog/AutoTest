@@ -19,7 +19,9 @@ public sealed class ProjectResourceManagementTests
             var opened = await second.OpenAsync(created.ManifestPath);
             Assert.Equal(created.Definition.Id, opened.Definition.Id);
             Assert.Equal("EPB_Test", opened.Definition.Name);
-            Assert.Empty(opened.Definition.Assets);
+            Assert.Equal(2, opened.Definition.Assets.Length);
+            Assert.Single(opened.Definition.Assets, a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+            Assert.Single(opened.Definition.Assets, a => a.Kind == ProjectWorkspaceService.TestProgramKind);
         }
         finally { Directory.Delete(parent, true); }
     }
@@ -48,8 +50,8 @@ public sealed class ProjectResourceManagementTests
             Assert.True(File.Exists(copied));
 
             var reopened = await new ProjectWorkspaceService().OpenAsync(created.ManifestPath);
-            Assert.Equal(2, reopened.Definition.Assets.Length);
-            Assert.Equal(3, reopened.Definition.Revision);
+            Assert.Equal(4, reopened.Definition.Assets.Length);
+            Assert.Equal(4, reopened.Definition.Revision);
             Assert.Contains(reopened.Definition.Assets, a => a.Id == test.Id);
             Assert.Contains(reopened.Definition.Assets, a => a.Id == dbc.Id);
         }
@@ -70,10 +72,12 @@ public sealed class ProjectResourceManagementTests
             Assert.Contains(workspace.Current!.Definition.Assets, x =>
                 x.Id == test.Id && x.Name == "新名称");
             await workspace.RemoveAssetReferenceAsync(test.Id);
-            Assert.Empty(workspace.Current!.Definition.Assets);
+            Assert.Equal(2, workspace.Current!.Definition.Assets.Length);
             Assert.True(File.Exists(target));
+            Assert.DoesNotContain(workspace.Current.Definition.Assets, x => x.Id == test.Id);
             var reopened = await ProjectRepository.OpenDefinitionAsync(workspace.Current.ManifestPath);
-            Assert.Empty(reopened.Assets);
+            Assert.Equal(2, reopened.Assets.Length);
+            Assert.DoesNotContain(reopened.Assets, x => x.Id == test.Id);
         }
         finally { Directory.Delete(parent, true); }
     }
@@ -89,8 +93,10 @@ public sealed class ProjectResourceManagementTests
             await File.AppendAllTextAsync(created.ManifestPath, "\n ");
             await Assert.ThrowsAsync<IOException>(
                 () => workspace.CreateTestProgramAsync("不得覆盖旧文件"));
-            Assert.Empty(workspace.Current!.Definition.Assets);
-            Assert.False(Directory.Exists(Path.Combine(created.RootDirectory, "assets")));
+            Assert.Equal(2, workspace.Current!.Definition.Assets.Length);
+            Assert.True(Directory.Exists(Path.Combine(created.RootDirectory, "assets")));
+            Assert.DoesNotContain(workspace.Current.Definition.Assets,
+                x => x.Name == "不得覆盖旧文件");
         }
         finally { Directory.Delete(parent, true); }
     }
@@ -107,8 +113,9 @@ public sealed class ProjectResourceManagementTests
             var resourcePath = Path.Combine(workspace.Current!.RootDirectory, asset.RelativePath);
             await File.AppendAllTextAsync(resourcePath, " ");
             var target = new ProjectWorkspaceService();
-            var error = await Assert.ThrowsAsync<InvalidDataException>(
+            var error = await Assert.ThrowsAsync<ProjectDataException>(
                 () => target.OpenAsync(project.ManifestPath));
+            Assert.Equal("ECU_ASSET_CHANGED", error.Code);
             Assert.Contains(asset.Name, error.Message);
             Assert.Null(target.Current);
         }

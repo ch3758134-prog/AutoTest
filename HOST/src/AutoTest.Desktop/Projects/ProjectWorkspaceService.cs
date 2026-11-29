@@ -105,12 +105,6 @@ public sealed partial class ProjectWorkspaceService
         string name, string parentDirectory, CancellationToken cancellationToken = default) =>
         CreateCoreAsync(name, parentDirectory, cancellationToken);
 
-    // The dialogue and existing integration callers share the same constructor.
-    // This name is not another schema, workflow or compatibility path.
-    public Task<OpenProjectContext> CreateReadyToEditAsync(
-        string name, string parentDirectory, CancellationToken cancellationToken = default) =>
-        CreateAsync(name, parentDirectory, cancellationToken);
-
     private async Task<OpenProjectContext> CreateCoreAsync(
         string name, string parentDirectory, CancellationToken cancellationToken)
     {

@@ -141,7 +141,9 @@ public sealed class DbcEditorWorkflowTests
             await workspace.CreateAsync("ECU", parent);
             var error = await Assert.ThrowsAsync<ProjectDataException>(() => workspace.ImportDbcAsync(source));
             Assert.Equal("DBC_PARSE", error.Code);
-            Assert.Empty(workspace.Current!.Definition.Assets);
+            Assert.Equal(2, workspace.Current!.Definition.Assets.Length);
+            Assert.DoesNotContain(workspace.Current.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.DbcKind);
         }
         finally { Directory.Delete(parent, recursive: true); }
     }
@@ -185,8 +187,9 @@ public sealed class DbcEditorWorkflowTests
             Assert.Equal(0.25, saved.Document.Model.FindSignal(291, "Speed").Factor);
 
             var current = await ProjectRepository.OpenDefinitionAsync(project.ManifestPath);
-            Assert.Equal(3, current.Revision);
-            var updatedAsset = Assert.Single(current.Assets);
+            Assert.Equal(4, current.Revision);
+            var updatedAsset = Assert.Single(current.Assets,
+                a => a.Kind == ProjectWorkspaceService.DbcKind);
             Assert.Equal(2, updatedAsset.Revision);
             Assert.Equal(saved.FileReceipt.Sha256, updatedAsset.Sha256);
 
@@ -316,7 +319,9 @@ public sealed class DbcEditorWorkflowTests
             var workspace = new ProjectWorkspaceService();
             await workspace.CreateAsync("ECU", parent);
             await Assert.ThrowsAsync<InvalidDataException>(() => workspace.ImportDbcAsync(source));
-            Assert.Empty(workspace.Current!.Definition.Assets);
+            Assert.Equal(2, workspace.Current!.Definition.Assets.Length);
+            Assert.DoesNotContain(workspace.Current.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.DbcKind);
         }
         finally { Directory.Delete(parent, recursive: true); }
     }

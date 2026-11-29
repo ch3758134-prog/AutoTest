@@ -18,7 +18,7 @@ public sealed class TestProjectPlanWorkflowTests
         try
         {
             var workspace = new ProjectWorkspaceService();
-            var project = await workspace.CreateReadyToEditAsync("ECU Engineer", parent);
+            var project = await workspace.CreateAsync("ECU Engineer", parent);
             Assert.Equal(2, project.Definition.Assets.Length);
             var ordered = Assert.Single(project.Definition.Assets,
                 asset => asset.Kind == ProjectWorkspaceService.TestProjectKind);
@@ -50,7 +50,7 @@ public sealed class TestProjectPlanWorkflowTests
         try
         {
             var workspace = new ProjectWorkspaceService();
-            var initial = await workspace.CreateReadyToEditAsync("ECU", parent);
+            var initial = await workspace.CreateAsync("ECU", parent);
             var project = Assert.Single(initial.Definition.Assets,
                 a => a.Kind == ProjectWorkspaceService.TestProjectKind);
             var created = await workspace.CreateAndAppendTestProgramAsync(

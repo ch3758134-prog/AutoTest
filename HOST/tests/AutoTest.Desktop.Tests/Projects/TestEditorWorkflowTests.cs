@@ -54,7 +54,7 @@ public sealed class TestEditorWorkflowTests
             Assert.Equal(expected.Id, saved.Document.Id);
 
             var checkProject = await ProjectRepository.OpenDefinitionAsync(project.ManifestPath);
-            var updatedAsset = Assert.Single(checkProject.Assets);
+            var updatedAsset = Assert.Single(checkProject.Assets, a => a.Id == asset.Id);
             Assert.Equal(2, updatedAsset.Revision);
             Assert.Equal(saved.FileHash, updatedAsset.Sha256, ignoreCase: true);
 

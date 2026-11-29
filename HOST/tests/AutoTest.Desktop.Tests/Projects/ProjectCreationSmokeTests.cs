@@ -49,7 +49,7 @@ public sealed class ProjectCreationSmokeTests
         try
         {
             var workspace = new ProjectWorkspaceService();
-            var created = await workspace.CreateReadyToEditAsync("HydEPB", parent);
+            var created = await workspace.CreateAsync("HydEPB", parent);
             Assert.Null(created.Definition.EcuModelCode);
             var firstCase = Assert.Single(created.Definition.Assets.Where(x =>
                 x.Kind == ProjectWorkspaceService.TestProgramKind));
