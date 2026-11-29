@@ -115,6 +115,12 @@ public sealed partial class ProjectWorkspaceService
     {
         var error = ValidateInput(name, parentDirectory);
         if (error.Length > 0) throw new ArgumentException(error);
+        // Opening/creating a project changes the very same Current context
+        // that resource writes use. Serialize navigation with writes so an
+        // in-flight save cannot silently switch to an unrelated ECU project.
+        await _writeLock.WaitAsync(cancellationToken);
+        try
+        {
 
         // ProjectRepository has an atomic FILE replace API. New PROJECT creation
         // must instead be non-overwriting. Build in a sibling staging directory,
@@ -210,12 +216,17 @@ public sealed partial class ProjectWorkspaceService
         Current = result;
         NotifyCurrentChanged();
         return result;
+        }
+        finally { _writeLock.Release(); }
     }
     /// <summary>Open any formal project manifest without scanning every asset on the UI thread.</summary>
     public async Task<OpenProjectContext> OpenAsync(string manifestPath, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(manifestPath))
             throw new ArgumentException("请选择一个工程文件。", nameof(manifestPath));
+        await _writeLock.WaitAsync(ct);
+        try
+        {
         var result = await Task.Run(async () =>
         {
             var full = Path.GetFullPath(manifestPath);
@@ -227,6 +238,8 @@ public sealed partial class ProjectWorkspaceService
         Current = result;
         NotifyCurrentChanged();
         return result;
+        }
+        finally { _writeLock.Release(); }
     }
 
     /// <summary>Open a DBC asset through the existing, fail-closed Projects workbench.</summary>
