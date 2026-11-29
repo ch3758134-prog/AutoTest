@@ -99,19 +99,20 @@ public sealed partial class ProjectWorkspaceService
         catch (Exception) { return "工程路径暂不可用"; }
     }
 
-    // Desktop New Project creates one empty TEST project; no fabricated cases,
-    // model field, or legacy scanner matching configuration.
+    // One constructor for every ECU engineering project: an ordered TEST and
+    // an actual editable initial case are created as one atomic operation.
     public Task<OpenProjectContext> CreateAsync(
         string name, string parentDirectory, CancellationToken cancellationToken = default) =>
-        CreateCoreAsync(name, parentDirectory, false, cancellationToken);
+        CreateCoreAsync(name, parentDirectory, cancellationToken);
 
+    // The dialogue and existing integration callers share the same constructor.
+    // This name is not another schema, workflow or compatibility path.
     public Task<OpenProjectContext> CreateReadyToEditAsync(
         string name, string parentDirectory, CancellationToken cancellationToken = default) =>
-        CreateCoreAsync(name, parentDirectory, true, cancellationToken);
+        CreateAsync(name, parentDirectory, cancellationToken);
 
     private async Task<OpenProjectContext> CreateCoreAsync(
-        string name, string parentDirectory, bool withInitialTest,
-        CancellationToken cancellationToken)
+        string name, string parentDirectory, CancellationToken cancellationToken)
     {
         var error = ValidateInput(name, parentDirectory);
         if (error.Length > 0) throw new ArgumentException(error);
@@ -140,7 +141,6 @@ public sealed partial class ProjectWorkspaceService
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var definition = ProjectDefinition.Create(name);
-                if (withInitialTest)
                 {
                     // One operation creates the complete *editable* object
                     // relationship: ECU engineering project -> unique ordered
@@ -191,10 +191,12 @@ public sealed partial class ProjectWorkspaceService
                 var verified = await ProjectRepository.OpenDefinitionAsync(stagedManifest,
                     cancellationToken).ConfigureAwait(false);
                 if (verified.Id != definition.Id || verified.Name != name ||
-                    (withInitialTest && (verified.Assets.Length != 2 ||
+                    (verified.Assets.Length != 2 ||
                         verified.Assets.Count(a => a.Kind == TestProjectKind) != 1 ||
-                        verified.Assets.Count(a => a.Kind == TestProgramKind) != 1)))
+                        verified.Assets.Count(a => a.Kind == TestProgramKind) != 1))
                     throw new InvalidDataException("新建 ECU 工程的用例资源未通过保存检查。");
+                await ValidateEngineeringProjectAsync(verified, staging, cancellationToken)
+                    .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 Directory.Move(staging, target); // refuses a pre-existing target
                 var finalManifest = Path.Combine(target, ManifestFileName);
@@ -219,7 +221,7 @@ public sealed partial class ProjectWorkspaceService
         }
         finally { _writeLock.Release(); }
     }
-    /// <summary>Open any formal project manifest without scanning every asset on the UI thread.</summary>
+    /// <summary>Admit only a fully current ECU project before switching the active workspace.</summary>
     public async Task<OpenProjectContext> OpenAsync(string manifestPath, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(manifestPath))
@@ -231,7 +233,8 @@ public sealed partial class ProjectWorkspaceService
         {
             var full = Path.GetFullPath(manifestPath);
             var definition = await ProjectRepository.OpenDefinitionAsync(full, ct).ConfigureAwait(false);
-            definition = await ReadCurrentResourceMetadataAsync(definition, Path.GetDirectoryName(full)!, ct).ConfigureAwait(false);
+            await ValidateEngineeringProjectAsync(definition, Path.GetDirectoryName(full)!, ct)
+                .ConfigureAwait(false);
             var hash = await HashFileAsync(full, ct).ConfigureAwait(false);
             return new OpenProjectContext(definition, full, hash);
         }, ct);
@@ -396,44 +399,6 @@ public sealed partial class ProjectWorkspaceService
         var hash = Convert.ToHexString(SHA256.HashData(bytes));
         return new TestProjectEditorSession(current.Definition.Id, current.ManifestPath,
             asset.Id, asset.Revision, asset.Name, path, hash, TestProjectCodec.Decode(bytes));
-    }
-
-    /// <summary>
-    /// Explicitly recreate ONLY an unreadable TEST project definition using
-    /// the current schema. This is not compatibility or a silent migration:
-    /// existing independent TEST case resources remain untouched and the
-    /// invalid invocation list is preserved by the revision archive.
-    /// </summary>
-    public async Task ResetUnreadableTestProjectAsync(CancellationToken ct = default)
-    {
-        await _writeLock.WaitAsync(ct);
-        try
-        {
-            var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
-            var asset = current.Definition.Assets.Single(a => a.Kind == TestProjectKind);
-            var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
-            var previous = await File.ReadAllBytesAsync(path, ct);
-            if (!asset.VerifyHash(previous))
-                throw new InvalidDataException(
-                    "TEST 文件与工程记录不一致，请先检查文件完整性，不能覆盖未知外部修改。");
-            try
-            {
-                _ = TestProjectCodec.Decode(previous);
-            }
-            catch (InvalidDataException)
-            {
-                // Deliberately replace unreadable structure, not interpret it.
-                var replacement = TestProjectCodec.Encode(
-                    TestProjectDocument.Create("TEST 项目"));
-                var next = await SaveEditedResourceAsync(current, asset,
-                    replacement, asset.Sha256, ct);
-                Current = next;
-                NotifyCurrentChanged();
-                return;
-            }
-            throw new InvalidOperationException("TEST 项目已是有效格式，不需要重建。");
-        }
-        finally { _writeLock.Release(); }
     }
 
     /// <summary>Transactional, content-hashed project-plan save without executing packages.</summary>

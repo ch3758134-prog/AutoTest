@@ -8,7 +8,12 @@ namespace AutoTest.Projects.Project;
 
 public sealed class ProjectRepository : IProjectService
 {
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = false };
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+    };
     private sealed record StoredProject(int SchemaVersion, string Id, int Revision, string Name,
         StoredAsset[] Assets, StoredDependency[] Dependencies, string? EcuModelCode = null, ProjectBarcodeExpectation? BarcodeExpectation = null);
     private sealed record StoredAsset(string Id, int Revision, string Kind, string Name, string RelativePath, string Sha256);

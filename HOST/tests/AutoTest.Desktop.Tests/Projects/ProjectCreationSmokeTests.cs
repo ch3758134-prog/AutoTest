@@ -1,4 +1,7 @@
 using System.IO;
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
@@ -27,7 +30,9 @@ public sealed class ProjectCreationSmokeTests
             var reopened = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath);
             Assert.Equal(current.Definition.Id, reopened.Id);
             Assert.Equal(current.Definition.Revision, reopened.Revision);
-            Assert.Empty(reopened.Assets);
+            Assert.Equal(2, reopened.Assets.Length);
+            Assert.Single(reopened.Assets, a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+            Assert.Single(reopened.Assets, a => a.Kind == ProjectWorkspaceService.TestProgramKind);
         }
         finally
         {
@@ -36,7 +41,7 @@ public sealed class ProjectCreationSmokeTests
     }
 
     [Fact]
-    public async Task DesktopNewProject_CreatesOnlyOneEmptyOrderedTestProject()
+    public async Task DesktopNewProject_CreatesOneOrderedTestAndOneLinkedEditableCase()
     {
         var parent = Path.Combine(Path.GetTempPath(),
             "at-ready-to-edit-" + Guid.NewGuid().ToString("N"));
@@ -46,7 +51,7 @@ public sealed class ProjectCreationSmokeTests
             var workspace = new ProjectWorkspaceService();
             var created = await workspace.CreateReadyToEditAsync("HydEPB", parent);
             Assert.Null(created.Definition.EcuModelCode);
-            Assert.Empty(created.Definition.Assets.Where(x =>
+            var firstCase = Assert.Single(created.Definition.Assets.Where(x =>
                 x.Kind == ProjectWorkspaceService.TestProgramKind));
             var plan = Assert.Single(created.Definition.Assets.Where(x =>
                 x.Kind == ProjectWorkspaceService.TestProjectKind));
@@ -54,9 +59,9 @@ public sealed class ProjectCreationSmokeTests
             var content = await File.ReadAllBytesAsync(path);
             Assert.True(plan.VerifyHash(content));
             var testProject = TestProjectCodec.Decode(content);
-            Assert.Empty(testProject.Packages);
+            Assert.Equal(firstCase.Id.Value, Assert.Single(testProject.Packages).PackageAssetId);
             var reopened = await workspace.OpenAsync(created.ManifestPath);
-            Assert.Single(reopened.Definition.Assets);
+            Assert.Equal(2, reopened.Definition.Assets.Length);
             Assert.Equal(created.Definition.Id, reopened.Definition.Id);
         }
         finally { Directory.Delete(parent, recursive: true); }
@@ -83,6 +88,73 @@ public sealed class ProjectCreationSmokeTests
         {
             Directory.Delete(parent, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task OlderTestFormatIsRejectedBeforeProjectSwitchWithoutReplacingAnyFile()
+    {
+        var parent = Path.Combine(Path.GetTempPath(),
+            "at-strict-format-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(parent);
+        try
+        {
+            var setup = new ProjectWorkspaceService();
+            var valid = await setup.CreateAsync("Current", parent);
+            var invalid = await setup.CreateAsync("Invalid", parent);
+            var project = Assert.Single(invalid.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+            var path = ProjectPathPolicy.Normalize(invalid.RootDirectory, project.RelativePath);
+            var bytes = await File.ReadAllBytesAsync(path);
+            var current = "\"SchemaVersion\": " + TestProjectDocument.CurrentSchema;
+            var older = "\"SchemaVersion\": " + (TestProjectDocument.CurrentSchema - 1);
+            var text = Encoding.UTF8.GetString(bytes);
+            Assert.Contains(current, text);
+            var changed = Encoding.UTF8.GetBytes(text.Replace(current, older));
+            await File.WriteAllBytesAsync(path, changed);
+            var indexed = project with
+            {
+                Sha256 = Convert.ToHexString(SHA256.HashData(changed)).ToLowerInvariant(),
+                Revision = project.Revision + 1
+            };
+            var definition = (invalid.Definition with
+            {
+                Assets = invalid.Definition.Assets
+                    .Select(a => a.Id == project.Id ? indexed : a).ToImmutableArray()
+            }).WithRevision().Validate();
+            await ProjectRepository.SaveDefinitionAsync(definition, invalid.ManifestPath);
+
+            var open = new ProjectWorkspaceService();
+            await open.OpenAsync(valid.ManifestPath);
+            await Assert.ThrowsAsync<ProjectDataException>(
+                () => open.OpenAsync(invalid.ManifestPath));
+            Assert.Equal(valid.Definition.Id, open.Current!.Definition.Id);
+            Assert.Equal(changed, await File.ReadAllBytesAsync(path));
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
+    public async Task MutatedResourceCannotBeSilentlyReidentifiedDuringProjectOpen()
+    {
+        var parent = Path.Combine(Path.GetTempPath(),
+            "at-no-auto-hash-rebind-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(parent);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var project = await workspace.CreateAsync("ECU", parent);
+            var plan = Assert.Single(project.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+            var path = ProjectPathPolicy.Normalize(project.RootDirectory, plan.RelativePath);
+            await File.AppendAllTextAsync(path, " ");
+            var opener = new ProjectWorkspaceService();
+            await Assert.ThrowsAsync<ProjectDataException>(
+                () => opener.OpenAsync(project.ManifestPath));
+            Assert.Null(opener.Current);
+            Assert.Equal(plan.Sha256, project.Definition.Assets
+                .Single(a => a.Id == plan.Id).Sha256);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
     }
 
     [Theory]

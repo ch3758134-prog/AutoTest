@@ -10,29 +10,6 @@ namespace AutoTest.Desktop.Projects;
 
 public sealed partial class ProjectWorkspaceService
 {
-    // Current files are authoritative. Runtime/RECORD receipts are computed
-    // internally; missing resources never prevent opening the engineering tree.
-    internal static async Task<ProjectDefinition> ReadCurrentResourceMetadataAsync(
-        ProjectDefinition definition, string root, CancellationToken ct)
-    {
-        var assets = definition.Assets.ToBuilder();
-        for (var i = 0; i < assets.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            var asset = assets[i];
-            var path = ProjectPathPolicy.Normalize(root, asset.RelativePath);
-            try
-            {
-                var hash = await HashFileAsync(path, ct).ConfigureAwait(false);
-                if (!hash.Equals(asset.Sha256, StringComparison.OrdinalIgnoreCase))
-                    assets[i] = asset with { Sha256 = hash.ToLowerInvariant(), Revision = checked(asset.Revision + 1) };
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-        return definition with { Assets = assets.ToImmutable() };
-    }
-
     // Resolve only the actual run scope. Never modify authored signal identity,
     // unit, step parameters, or historical evidence.
     internal static TestDocument BindCurrentRunResources(TestDocument document, OpenProjectContext? project)

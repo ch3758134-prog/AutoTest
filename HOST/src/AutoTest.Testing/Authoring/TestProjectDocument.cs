@@ -23,7 +23,9 @@ public sealed record TestProjectDocument(int SchemaVersion, Guid Id, string Name
 
     public void Validate()
     {
-        if (SchemaVersion != CurrentSchema || Id == Guid.Empty ||
+        if (SchemaVersion != CurrentSchema)
+            throw new InvalidDataException($"不支持的 TEST 顺序结构：{SchemaVersion}；当前版本要求 {CurrentSchema}。");
+        if (Id == Guid.Empty ||
             string.IsNullOrWhiteSpace(Name) || Name.Length > 120 ||
             Packages is null || Packages.Count > 1000)
             throw new InvalidDataException("TEST 项目格式、名称或用例数量无效。");
@@ -70,7 +72,7 @@ public static class TestProjectCodec
         }
         catch (JsonException error)
         {
-            throw new InvalidDataException("TEST 项目不是当前版本的有效数据。", error);
+            throw new InvalidDataException("TEST 顺序文件的 JSON 结构无效：" + error.Message, error);
         }
     }
 }

@@ -64,7 +64,9 @@ public static class TestDocumentCodec
     }
     public static TestDocument Deserialize(string json)
     {
-        var data = JsonSerializer.Deserialize<DocumentData>(json) ?? throw new FormatException("Empty document");
+        var data = JsonSerializer.Deserialize<DocumentData>(json,
+            new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow })
+            ?? throw new FormatException("Empty document");
         if (data.FormatVersion != TestDocument.CurrentFormat)
             throw new NotSupportedException($"Format {data.FormatVersion} requires explicit migration");
         if (!TestDocumentId.TryParse(data.Id, out var id)) throw new FormatException("Invalid document ID");

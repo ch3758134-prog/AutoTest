@@ -38,19 +38,6 @@
     TextWrapping="Wrap"/>
    <TextBlock Text="一个 ECU 工程 · 一套有序 TEST · 一组专业资源"
     Foreground="#718699" FontSize="13" Margin="0,0,0,20"/>
-   <Border Background="#FFF8ED" BorderBrush="#F0D5A3"
-    BorderThickness="1" CornerRadius="8" Padding="16,14"
-    Margin="0,0,0,16"
-    Visibility="{Binding TestProjectRecoveryAvailable,Converter={StaticResource BoolToVisibility}}">
-    <StackPanel>
-     <TextBlock Text="当前 TEST 顺序无法读取" FontWeight="SemiBold"
-      FontSize="15" Foreground="#8B521B"/>
-     <TextBlock Text="工程文件和其他资源仍保留。可重建一份空白 TEST 顺序，再把已有用例添加进去。"
-      TextWrapping="Wrap" Foreground="#7A6041" Margin="0,6,0,12"/>
-     <Button Content="重建当前 TEST 项目" Command="{Binding RebuildTestProjectCommand}"
-      Style="{StaticResource WorkAction}" HorizontalAlignment="Left"/>
-    </StackPanel>
-   </Border>
    <Border Style="{StaticResource WorkCard}">
     <StackPanel>
      <DockPanel Margin="0,0,0,8">

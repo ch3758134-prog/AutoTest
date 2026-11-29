@@ -137,7 +137,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             () => HasProject && !IsBusy);
         NewTestProjectCommand = new DelegateCommand(async () => await CreateTestProjectAsync(),
             () => HasProject && !IsBusy);
-        CreateStarterProjectCommand = new DelegateCommand(async () => await CreateStarterProjectAsync(),
+        CreateStarterProjectCommand = new DelegateCommand(async () => await CreateTestProjectAsync(),
             () => HasProject && !IsBusy);
         ImportDbcCommand = new DelegateCommand(async () => await ImportDbcAsync(),
             () => HasProject && !IsBusy);
@@ -213,7 +213,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             () => !_openingFlashLab && !_hardwareBusy);
         OpenNativeFlashProfileCommand = new DelegateCommand(OpenNativeFlashProfile);
         InitializeEngineeringResourceWorkbench();
-        InitializeEngineeringRecovery();
+        InitializeEngineeringHomeNavigation();
         InitializeToolWorkspaces();
         // The ECU project itself is the authoring scope; no TCF/TBC
         // selection is required to begin configuring this fixed station.
@@ -450,9 +450,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         {
             // Legacy or damaged projects are repairable, never guessed from a
             // second TEST project and never allowed to throw on window startup.
-            StatusMessage = TestProjectCount == 0
-                ? "工程没有正式 TEST 项目，请先建立测试程序。"
-                : "旧工程有多份 TEST 项目，必须先整理为唯一执行顺序。";
+            StatusMessage = "当前工程不具备完整的 TEST 结构，无法打开测试程序。";
             ShowOverview();
             return;
         }
@@ -493,9 +491,6 @@ public sealed partial class MainWindowViewModel : BindableBase
             // problem, not escape through startup's async void UI event.
             StatusMessage = "当前 TEST 项目无法打开：" + error.Message +
                 "。工程内其他资源仍可在工程首页使用。";
-            if (error is InvalidDataException &&
-                error.Message.Contains("TEST 项目不是当前版本", StringComparison.Ordinal))
-                TestProjectRecoveryAvailable = true;
             System.Diagnostics.Trace.TraceWarning("Default TEST editor failed: " + error);
             ShowOverview();
         }
@@ -1719,9 +1714,6 @@ public sealed partial class MainWindowViewModel : BindableBase
         {
             if (!ReferenceEquals(snapshot, _workspace.Current)) return;
             node.Children.Clear();
-            if (error is InvalidDataException &&
-                error.Message.Contains("TEST 项目不是当前版本", StringComparison.Ordinal))
-                TestProjectRecoveryAvailable = true;
             node.Children.Add(new ResourceTreeNode("TEST 顺序无法读取", "", error.Message,
                 role: "Placeholder", isPlaceholder: true));
             node.CountLabel = "!";
@@ -1869,13 +1861,9 @@ public sealed partial class MainWindowViewModel : BindableBase
         if (created && _workspace.Current is not null)
         {
             await SynchronizeProjectEcuCanAsync();
-            // First-class setup stays available in a document tab. When no TEST
-            // project exists create ONE formal order and its first linked case:
-            // never leave a loose TEST asset outside the order by default.
-            if (TestProjectCount == 0)
-                await CreateStarterProjectAsync(useDefaultName: true);
-            else
-                await OpenDefaultEngineeringDocumentAsync();
+            // One current-model constructor lives in ProjectWorkspaceService.
+            // The shell opens the completed engineering object, never re-creates TEST.
+            await OpenDefaultEngineeringDocumentAsync();
         }
     }
 
@@ -1943,7 +1931,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             a.Kind == ProjectWorkspaceService.TestProjectKind);
         if (project is null)
         {
-            await CreateStarterProjectAsync(useDefaultName: true);
+            StatusMessage = "当前工程没有有效的 TEST 结构，不能新增测试用例。";
             return;
         }
 
@@ -1971,54 +1959,6 @@ public sealed partial class MainWindowViewModel : BindableBase
         var createdTab = OpenEditors.FirstOrDefault(t => t.Key == key);
         if (createdTab?.Editor is TestProjectWorkbenchViewModel created)
             await CreateCaseInsideProjectAsync(created);
-    }
-
-    /// <summary>
-    /// Explicit one-click creation of a genuine, blank first test project and
-    /// first TEST document; never seeds fake ECU instructions or run results.
-    /// Each resource and the project entry use the existing formal codecs and
-    /// version-pinned project workspace service.
-    /// </summary>
-    private async Task CreateStarterProjectAsync(bool useDefaultName = false)
-    {
-        if (!HasProject) return;
-        if (TestProjectCount > 0)
-        {
-            await OpenFirstAssetAsync(ProjectWorkspaceService.TestProjectKind, CreateTestProjectAsync);
-            return;
-        }
-        var name = useDefaultName
-            ? CurrentProjectName + " · 用例顺序"
-            : _fileDialogs.AskResourceName("建立首个测试项目和空白用例", "自动测试项目");
-        if (name is null) return;
-        await RunOperationAsync(async () =>
-        {
-            var projectAsset = await _workspace.CreateTestProjectAsync(name);
-            var names = _workspace.Current?.Definition.Assets.Select(x => x.Name)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var number = 1;
-            while (names.Contains("测试用例 " + number.ToString("D2"))) number++;
-            var caseAsset = await _workspace.CreateTestProgramAsync("测试用例 " + number.ToString("D2"));
-            var projectSession = await _workspace.OpenTestProjectEditorAsync(projectAsset.Id);
-            var entry = new TestProjectEntry(Guid.NewGuid(), caseAsset.Id.Value,
-                caseAsset.Name);
-            var linked = new TestProjectDocument(projectSession.Document.SchemaVersion,
-                projectSession.Document.Id, projectSession.Document.Name, [entry]);
-            projectSession = await _workspace.SaveTestProjectEditorAsync(projectSession, linked);
-
-            var projectEditor = new TestProjectWorkbenchViewModel(_workspace, _testDialogs,
-                projectSession, _runSelections, _realTest, _hardware);
-            BindProjectNavigation(projectAsset, projectEditor);
-            ActivateEditor("project|" + projectAsset.Id, new TestProjectWorkbenchView(projectEditor, ShowProjectConfiguration),
-                "测试项目 · " + projectAsset.Name, projectEditor.ConfirmClose);
-
-            var opened = await _workspace.OpenTestEditorAsync(caseAsset.Id);
-            var editor = new TestEditorViewModel(_workspace, _testDialogs, opened, _realTest, _testAuthoring);
-            ActivateEditor("test|" + caseAsset.Id, new TestEditorView(editor, this),
-                "测试用例 · " + caseAsset.Name, editor.ConfirmClose);
-            SelectAsset(caseAsset.Id);
-            StatusMessage = "测试项目已创建，已添加第一条用例，可以开始编辑步骤。";
-        });
     }
 
     private async Task CreateTestProjectAsync()
@@ -2182,17 +2122,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         if (IsAlreadyOpen("project|" + asset.Id)) return;
         await RunOperationAsync(async () =>
         {
-            TestProjectEditorSession session;
-            try { session = await _workspace.OpenTestProjectEditorAsync(asset.Id); }
-            catch (InvalidDataException error) when
-                (error.Message.Contains("TEST 项目不是当前版本", StringComparison.Ordinal))
-            {
-                TestProjectRecoveryAvailable = true;
-                StatusMessage = "当前 TEST 顺序格式无法读取。请在工程首页重建空白 TEST 项目，" +
-                    "已保存的独立用例与其他资源不会被删除。";
-                ShowOverview();
-                return;
-            }
+            var session = await _workspace.OpenTestProjectEditorAsync(asset.Id);
             var editor = new TestProjectWorkbenchViewModel(_workspace, _testDialogs, session, _runSelections, _realTest, _hardware);
             BindProjectNavigation(asset, editor);
             ActivateEditor("project|" + asset.Id, new TestProjectWorkbenchView(editor, ShowProjectConfiguration),
