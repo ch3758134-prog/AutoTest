@@ -48,6 +48,8 @@
 
 **2026-11-29 项目准出专项**：已对 R1 `f390c9bf` 做 [正式生产与 WAVE 全功能静态审查](11_R1_PRODUCTION_WAVE_SYSTEM_RELEASE_AUDIT_20261129.md)，裁决 NO-GO。新增重点整改：生产状态机先夹具后实体 START，实体 STOP、夹具真实计划、TEST 目录/Enabled、单台父报告终态原子化；WAVE 时钟/联合判据、真实正反例及记录追溯独立验收。此项仅 SOURCE_REVIEWED，BUILD/FIELD 均未验收。
 
+**2026-11-29 TEST/WAVE 增量源码审查**：R1 `3d6dda0d` 后续六次提交见 [13 TEST 树、真实工程导航、外部 KEY 和 WAVE 标准准入](13_R1_TEST_TREE_WAVE_GROUP_UI_REBUILD_20261129.md)。TS-01 目录树/Enabled 有 SOURCE_EXISTS 候选，不等于流程控制/公共流程执行通过。WV-01 多路参考准入有新质量检查，不等于跨信号联合判定完成。UI 实际侧栏树替代平面 ListBox、搜索不再 Filter；本 SHA 没有 Windows 操作 PASS。整体继续 NO-GO。
+
 **当前最大不确定项**：R1 首版准出具体是否包含完整生产工位，用户尚未批准新的里程碑。以上是一份连续任务矩阵，不擅自把它变成新的 R0/R1/R2 强制版本分工。
 
 ## 4. 管理系统本体与 AutoTest 产品必须隔离

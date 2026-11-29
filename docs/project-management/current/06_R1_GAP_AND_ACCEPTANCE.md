@@ -7,6 +7,9 @@
 ## 2026-11-29 增量源码情况（不覆盖 11-21 历史快照）
 R1 `69b3e2dd49d11c1366b714d18c2f4e458af7a3e0` 对 [D19 工程结构唯一性](10_R1_CURRENT_SCHEMA_ONLY_20261129.md) 已进行破坏性源码整改：删除旧格式 TEST 重建入口与对应服务、统一新建 ECU 工程的业务构造、在打开前校验 TEST 资源及引用、去掉加载时隐式修改资源 SHA/修订号、收紧持久化格式解析，附有回归测试源代码。本轮仅有 SOURCE_EXISTS 和局部 XAML 标签静态校验；**没有相同提交的 Windows Debug/Release、单元测试运行、WPF 操作或 ECU 实测**。用户本地截图中的旧 EXE 是否更新也需在实际运行后核对。
 
+## 2026-11-29 TEST 树与 WAVE 继续整改
+已增加 [13 TEST、工程树、实体键快照与 WAVE 多路标准后续源码审查](13_R1_TEST_TREE_WAVE_GROUP_UI_REBUILD_20261129.md)。最新静态读取 R1 `3d6dda0df8ce3fd18f8ffe656da55393713a4e46`：TEST Schema 5 实现真实多级目录/正式顺序与永久 Enabled、工程主导航与用户实际的 ProjectExplorer 使用同一树（搜索高亮而非过滤），波形多路标准要求共同真实观测区间，外部 KEY 初始化竞态收敛。**无同 HEAD Windows BUILD/单测执行/真机证明，仍 NO-GO。** WAVE 跨信号联合时间判定和公共流程真实调用尚未完成。
+
 ## 2026-11-29 后续源码整改（最新动态源代码基线仍须实时读取）
 [12 生产与 WAVE 持续整改记录](12_R1_PRODUCTION_SOURCE_RECOVERY_AND_NEXT_GATES_20261129.md) 已记录从 `R1@f390c9bf` 到 `R1@524c0f2` 六次源码提交：扫码后进入装夹、实体 START/STOP 门禁、夹具配置不可静默失配、父 JSON/HTML 双文件终态 marker、WAVE TEST RunId 绑定、TEST 永久 Enabled 与临时 RunSelected 分离、异常夹具跨重启锁定及工位实际核查恢复。**这些是 SOURCE_COMMITTED，而非 BUILD_PASS 或 FIELD_PASS；TEST 分类目录树、真实波形时序/多信号联合判据、整机运行实证仍阻断准出，最新裁决 NO-GO。**
 

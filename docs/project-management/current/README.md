@@ -27,7 +27,8 @@
 | [09 来源与未决问题](09_SOURCE_TRACEABILITY_AND_OPEN_DECISIONS.md) | 原历史来源、精确 HEAD 快照、仍需真实研究/用户决定的事项 |
 | [10 工程结构唯一性与废止旧格式恢复](10_R1_CURRENT_SCHEMA_ONLY_20261129.md) | 2026-11-29 负责人要求的破坏性重构边界、R1 实施证据与后续管理禁令 |
 | [11 R1 正式生产 + WAVE 全功能审查](11_R1_PRODUCTION_WAVE_SYSTEM_RELEASE_AUDIT_20261129.md) | f390c9bf 原始全链审查、P0/P1、算法与证据、准出门槛 |
-| [12 R1 NO-GO 后持续整改与验收](12_R1_PRODUCTION_SOURCE_RECOVERY_AND_NEXT_GATES_20261129.md) | 最新 R1 524c0f2 源码提交、生产状态机/实体键/证据、遗留 P0 和现场准出 |
+| [12 R1 NO-GO 后持续整改与验收](12_R1_PRODUCTION_SOURCE_RECOVERY_AND_NEXT_GATES_20261129.md) | 524c0f2 的生产状态机/实体键/证据整改、遗留 P0 和现场准出 |
+| [13 TEST 目录树 / 工程导航 / WAVE 标准准入](13_R1_TEST_TREE_WAVE_GROUP_UI_REBUILD_20261129.md) | R1 3d6dda0d 的六次源码整改，严格区分模型实现、WPF 构建和 ECU 真机证据 |
 
 ## 必须遵守的管理纪律
 1. **USER_CONFIRMED、DESIGN_PROPOSED、SOURCE_EXISTS、BUILD_VERIFIED、FIELD_VERIFIED、PRODUCT_ACCEPTED 分开登记。**
