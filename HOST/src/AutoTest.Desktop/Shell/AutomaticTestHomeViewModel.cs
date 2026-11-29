@@ -177,11 +177,20 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _productionVerdict is "检测未完成" or "记录失败" ? OperatorFailure : "";
     public string ProductionResultLabel => _scanAlertRequired && !IsOperatorRunning
         ? "当前扫码未检测" : _productionVerdict;
+    public string ProductionReportButtonText =>
+        _scanAlertRequired && !string.IsNullOrWhiteSpace(OperatorHtmlReportPath)
+            ? "上一台报告" : "查看报告";
+    public Visibility ProductionStopVisibility =>
+        IsOperatorRunning ? Visibility.Visible : Visibility.Collapsed;
     public string PhysicalStartStatus =>
-        IsOperatorRunning ? (_physicalStartConfirmed
-            ? "实体 START 已确认" : "夹具准备 / 待实体 START") :
-        _productionVerdict != "等待检测结果" ? "本台执行已结束" :
-        _prepared is null ? "等待扫码" : "准备启动夹具流程";
+        IsOperatorRunning
+            ? _physicalStartConfirmed
+                ? "实体 START 已确认"
+                : OperatorRunState.Contains("等待实体 START", StringComparison.Ordinal)
+                    ? "请按工位实体 START"
+                    : "正在准备夹具和工位"
+            : _productionVerdict != "等待检测结果" ? "本台执行已结束" :
+            _prepared is null ? "等待扫码" : "准备启动夹具流程";
     public string StartInputHint => "实体 START";
 
     private void RequestSoftwareStart()
@@ -541,6 +550,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionDisplayStage));
         RaisePropertyChanged(nameof(ProductionGuidance));
         RaisePropertyChanged(nameof(ProductionResultLabel));
+        RaisePropertyChanged(nameof(ProductionReportButtonText));
+        RaisePropertyChanged(nameof(ProductionStopVisibility));
         RaisePropertyChanged(nameof(HasFormalExecutionFacts));
         RaisePropertyChanged(nameof(ProductionCurrentCase));
         RaisePropertyChanged(nameof(ProductionCurrentStep));

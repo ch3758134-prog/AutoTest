@@ -103,9 +103,10 @@
        FontWeight="SemiBold" BorderThickness="0" Margin="0,0,8,0"
        IsEnabled="{Binding CanStartOperatorVerification}"/>
       <Button Content="停止" Command="{Binding StopOperatorVerificationCommand}"
+       Visibility="{Binding ProductionStopVisibility}"
        MinWidth="72" Height="34" Background="White" BorderBrush="#C7D4DF"
        Foreground="#A1382B" Margin="0,0,8,0"/>
-      <Button Content="查看报告" Command="{Binding OpenCurrentReportCommand}"
+      <Button Content="{Binding ProductionReportButtonText}" Command="{Binding OpenCurrentReportCommand}"
        MinWidth="88" Height="34" Background="White" BorderBrush="#C7D4DF"
        Foreground="#31516C"/>
      </StackPanel>

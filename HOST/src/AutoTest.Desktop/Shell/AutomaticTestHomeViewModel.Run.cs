@@ -63,7 +63,10 @@ public sealed partial class AutomaticTestHomeViewModel
         private set
         {
             if (SetProperty(ref _operatorHtmlReportPath, value))
+            {
                 OpenCurrentReportCommand?.RaiseCanExecuteChanged();
+                RaisePropertyChanged(nameof(ProductionReportButtonText));
+            }
         }
     }
     private string _operatorFlashState = "尚未开始";
@@ -188,6 +191,8 @@ public sealed partial class AutomaticTestHomeViewModel
             RaisePropertyChanged(nameof(ProductionDisplayStage));
             RaisePropertyChanged(nameof(HasFormalExecutionFacts));
             RaisePropertyChanged(nameof(ProductionResultLabel));
+            RaisePropertyChanged(nameof(ProductionStopVisibility));
+            RaisePropertyChanged(nameof(ProductionReportButtonText));
             RefreshOperatorCommands();
             RaisePropertyChanged(nameof(EngineeringNextAction));
         }
@@ -202,6 +207,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 RaisePropertyChanged(nameof(ProductionDisplayStage));
                 RaisePropertyChanged(nameof(ProductionTestState));
                 RaisePropertyChanged(nameof(ProductionGuidance));
+                RaisePropertyChanged(nameof(PhysicalStartStatus));
             }
         }
     }
