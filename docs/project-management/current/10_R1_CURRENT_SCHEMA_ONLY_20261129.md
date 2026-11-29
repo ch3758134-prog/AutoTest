@@ -26,11 +26,12 @@
 
 ## 3. 本次源码实施与证据
 
-R1 commit [`69b3e2dd`](https://github.com/ch3758134-prog/AutoTest/commit/69b3e2dd49d11c1366b714d18c2f4e458af7a3e0)：
+R1 commit [`69b3e2dd`](https://github.com/ch3758134-prog/AutoTest/commit/69b3e2dd49d11c1366b714d18c2f4e458af7a3e0) 与后续 [`16076f3f`](https://github.com/ch3758134-prog/AutoTest/commit/16076f3f01a0eb5089ab964630b0b4646e0f0810)：
 - 删除 `MainWindowViewModel.EngineeringRecovery.cs`，加入纯工程首页导航；删除工程首页恢复区和 TEST 重置服务方法。
 - 新建工程统一经 `ProjectWorkspaceService.CreateAsync` 的同一个当前对象构造，Shell 不再二次创建初始 TEST。
 - `OpenAsync` 在激活之前校验唯一 TEST、所有资源 SHA、当前 TEST 文档及有序引用；删除打开资源时隐式改 SHA/Revision 的分支。
 - 收紧 `ProjectRepository` / `TestProjectCodec` / `TestDocumentCodec` 的当前 JSON 结构约束；增加旧结构与外部改动拒绝、当前切换不发生的测试源代码。
+- 后续 `16076f3f` 删除 Shell 中在 TEST 缺失时再次创建 TEST 的实际分支，并将工作区 `CreateTestProjectAsync` 改为只返回当前唯一 TEST，找不到直接拒绝；不再创建第二个空白 TEST。相关回归断言已补。
 
 **未验证**：没有同一 HEAD 下的 Windows .NET Debug/Release Build、WPF 动态布局、测试执行记录。代码提交不能代替正式用户操作或生产字段验收。
 

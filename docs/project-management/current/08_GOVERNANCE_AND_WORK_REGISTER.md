@@ -35,7 +35,7 @@
 |---|---|---|---|---|
 | PM-01 | 新业务基线和旧 Issue 指向更新 | 已确认需求不能被旧 Issue #70/#72 覆盖 | PM | 本次正式落档，后续 GitHub 回读 |
 | PJ-01 | 单型号一套资源/TEST 目录树、模板/自动保存 | 树形编译、版本引用、真实编辑/恢复 | PROJECT/TEST/UI | Windows+保存/重启 |
-| PJ-02（2026-11-29） | **消除研发历史造成的产品流程**：一个当前 ECU 工程模型、打开前校验、废除旧格式恢复入口 | [D19](00_DECISIONS_AND_SUPERSESSION.md)；R1 `69b3e2dd` 已删除旧恢复路径和隐式哈希重绑定、提交回归测试源代码，尚未 Windows Build/WPF PASS。继续检查其他过时的兼容/双模型/多入口 | PM/PROJECT/UI/TEST | SOURCE_EXISTS；BUILD_PENDING；FIELD_NOT_APPLICABLE |
+| PJ-02（2026-11-29） | **消除研发历史造成的产品流程**：一个当前 ECU 工程模型、打开前校验、废除旧格式恢复入口 | [D19](00_DECISIONS_AND_SUPERSESSION.md)；R1 `69b3e2dd`、`16076f3f` 已删除旧恢复路径、隐式哈希重绑定及 TEST 二次创建后门，并提交回归测试源代码，尚未 Windows Build/WPF PASS。继续检查其他过时的兼容/双模型/多入口 | PM/PROJECT/UI/TEST | SOURCE_EXISTS；BUILD_PENDING；FIELD_NOT_APPLICABLE |
 | TS-01 | TEST 用例失败后按编辑逻辑继续/终止 | R1 外层任意非 PASS 停止 | TEST/R1 | 真实 FAIL 仍保留最终 FAIL |
 | FL-01 | 原生 Flash Profile、当前唯一固件、独立工具与生产配置边界 | XML 运行依赖、TEST Flash Step 绑定 | FLASH/PROJECT/R1 | Windows+真实烧录 |
 | SC-01 | 型号+SN、跨工程匹配、扫码后夹具 | 真枪输入、Recipe 过度设计、跨工程未接 | SCAN/PROJECT/DEVICE | 扫码枪+真实工位 |
