@@ -32,6 +32,7 @@ R1 commit [`69b3e2dd`](https://github.com/ch3758134-prog/AutoTest/commit/69b3e2d
 - `OpenAsync` 在激活之前校验唯一 TEST、所有资源 SHA、当前 TEST 文档及有序引用；删除打开资源时隐式改 SHA/Revision 的分支。
 - 收紧 `ProjectRepository` / `TestProjectCodec` / `TestDocumentCodec` 的当前 JSON 结构约束；增加旧结构与外部改动拒绝、当前切换不发生的测试源代码。
 - 后续 `16076f3f` 删除 Shell 中在 TEST 缺失时再次创建 TEST 的实际分支，并将工作区 `CreateTestProjectAsync` 改为只返回当前唯一 TEST，找不到直接拒绝；不再创建第二个空白 TEST。相关回归断言已补。
+- `f390c9bf` 删除重复的 `CreateReadyToEditAsync` 入口，并将创建、资源管理、DBC、TEST 编辑和有序执行测试中的历史“空工程资源库”假设同步调整为当前模型。测试源文件变更不等于测试运行通过。
 
 **未验证**：没有同一 HEAD 下的 Windows .NET Debug/Release Build、WPF 动态布局、测试执行记录。代码提交不能代替正式用户操作或生产字段验收。
 
