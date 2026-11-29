@@ -63,6 +63,48 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task MerelyAddingAnotherProjectVersionNeverChangesAnExistingBarcodeRoute()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var catalog = new ProductionProjectCatalog(root);
+            await catalog.ListAsync();
+            var firstVersion = new string('A', 64);
+            var secondVersion = new string('B', 64);
+            await AddRoutingOnlyPackageAsync(root, firstVersion, "ECU-first");
+            await catalog.BindMarkerAsync("EPB", firstVersion);
+
+            // The second immutable version is now visible in the catalog,
+            // but cannot silently take over production's existing marker.
+            // Only an explicit BindMarkerAsync may change the station route.
+            await AddRoutingOnlyPackageAsync(root, secondVersion, "ECU-next");
+            Assert.Equal(2, (await catalog.ListAsync()).Count);
+            var routed = await catalog.ResolveAsync("EPB-00012345");
+            Assert.True(routed.Accepted);
+            Assert.Equal(firstVersion, routed.Package!.PackageSha256);
+            Assert.Equal(1, routed.RuleRevision);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task UnboundInstalledProjectHasNoImplicitBarcodeIdentity()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var catalog = new ProductionProjectCatalog(root);
+            await catalog.ListAsync();
+            await AddRoutingOnlyPackageAsync(root, new string('C', 64), "EPB");
+            var route = await catalog.ResolveAsync("EPB-00012345");
+            Assert.Equal("MARKER_UNBOUND", route.Code);
+            Assert.Null(route.Package);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task RemovingMarkerBlocksFutureScansButKeepsInstalledPackages()
     {
         var root = TempDirectory();
