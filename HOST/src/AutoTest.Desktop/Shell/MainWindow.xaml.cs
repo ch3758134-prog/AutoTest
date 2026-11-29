@@ -315,6 +315,7 @@ public partial class MainWindow : Window
             ? Visibility.Collapsed : Visibility.Visible;
         // The case explorer belongs to ECU engineering, never to the
         // standalone professional/equipment workspaces.
+        EngineeringExplorerSplitterColumn.Width = new GridLength(isToolLanding ? 0 : 4);
         if (isToolLanding)
             TreeColumn.Width = new GridLength(0);
         else if (TreeColumn.Width.Value <= 0)

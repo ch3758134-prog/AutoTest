@@ -175,7 +175,7 @@
       Padding="15,5" ToolTip="按完整扫码编号查询历次检测、证据和报告"/>
     </StackPanel>
     <Menu Background="Transparent" VerticalAlignment="Center" FontSize="13"
-     Visibility="{Binding IsEngineerWorkspace,Converter={StaticResource BoolToVisibility}}"
+     Visibility="{Binding IsEngineeringHomeSpace,Converter={StaticResource BoolToVisibility}}"
      chrome:WindowChrome.IsHitTestVisibleInChrome="True">
      <MenuItem Header="文件">
       <MenuItem Header="新建工程" Command="{Binding NewProjectCommand}" InputGestureText="Ctrl+N"/>
@@ -243,7 +243,7 @@
    Visibility="{Binding IsEngineerWorkspace,Converter={StaticResource BoolToVisibility}}">
    <Grid.ColumnDefinitions>
     <ColumnDefinition x:Name="TreeColumn" Width="266" MinWidth="0" MaxWidth="365"/>
-    <ColumnDefinition Width="4"/>
+    <ColumnDefinition x:Name="EngineeringExplorerSplitterColumn" Width="4"/>
     <ColumnDefinition Width="*" MinWidth="460"/>
    </Grid.ColumnDefinitions>
    <navigation:ProjectExplorerView x:Name="EngineeringExplorer" Grid.Column="0"/>
