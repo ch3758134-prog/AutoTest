@@ -848,9 +848,12 @@ public sealed partial class ProjectWorkspaceService
 
     /// <summary>Removes the manifest reference, NEVER deletes the underlying file.</summary>
     public Task RemoveAssetReferenceAsync(AssetId id, CancellationToken ct = default) =>
-        EditDefinitionAsync(editor => editor.Remove(id), ct);
+        EditDefinitionAsync(editor => editor.Remove(id), ct,
+            (current, token) => EnsureAssetNotReferencedAsync(current, id, token));
 
-    private async Task EditDefinitionAsync(Action<ResourceEditService> change, CancellationToken ct)
+    private async Task EditDefinitionAsync(Action<ResourceEditService> change,
+        CancellationToken ct,
+        Func<OpenProjectContext, CancellationToken, Task>? preflight = null)
     {
         await _writeLock.WaitAsync(ct);
         try
@@ -859,6 +862,8 @@ public sealed partial class ProjectWorkspaceService
             var updated = await Task.Run(async () =>
             {
                 await EnsureManifestUnchangedAsync(current, ct).ConfigureAwait(false);
+                if (preflight is not null)
+                    await preflight(current, ct).ConfigureAwait(false);
                 var editor = new ResourceEditService(current.Definition);
                 change(editor);
                 await EnsureManifestUnchangedAsync(current, ct).ConfigureAwait(false);
