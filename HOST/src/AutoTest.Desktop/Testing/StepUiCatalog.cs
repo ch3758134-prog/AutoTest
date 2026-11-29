@@ -24,6 +24,12 @@ public static class StepUiCatalog
 
     public static string Label(StepNode node, IReadOnlyList<TestTargetMapping>? mappings = null)
     {
+        if (node.Type == "If" &&
+            node.Properties.GetValueOrDefault("sourceKind", "Variable") == "Signal")
+            return "CAN 信号条件";
+        if (node.Type == "CanStopPeriodic" &&
+            node.Properties.GetValueOrDefault("mode", "All") == "One")
+            return "停止指定周期 CAN";
         if (node.Type != "Write") return Label(node.Type);
         var targetName = node.Properties.GetValueOrDefault("target", "");
         var target = mappings?.FirstOrDefault(x =>

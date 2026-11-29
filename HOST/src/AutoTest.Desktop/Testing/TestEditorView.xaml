@@ -37,13 +37,15 @@
        ToolTip="先选阶段或明确的子分支，再直接选择步骤类型">
        <MenuItem Header="发送 CAN 报文" Command="{Binding QuickAddCommand}" CommandParameter="can"/>
        <MenuItem Header="停止全部周期 CAN" Command="{Binding QuickAddCommand}" CommandParameter="stop-can"/>
+       <MenuItem Header="停止指定周期 CAN" Command="{Binding QuickAddCommand}" CommandParameter="stop-one-can"/>
        <MenuItem Header="按键动作" Command="{Binding QuickAddCommand}" CommandParameter="key"/>
        <MenuItem Header="切换 IGN" Command="{Binding QuickAddCommand}" CommandParameter="ign"/>
        <MenuItem Header="读取 CAN 信号" Command="{Binding QuickAddCommand}" CommandParameter="read"/>
           <MenuItem Header="CAN 信号判定" Command="{Binding QuickAddCommand}" CommandParameter="assert-signal"/>
        <MenuItem Header="固定等待" Command="{Binding QuickAddCommand}" CommandParameter="wait"/>
        <Separator/>
-       <MenuItem Header="IF / ELSE" Command="{Binding QuickAddCommand}" CommandParameter="if"/>
+       <MenuItem Header="IF / ELSE（变量）" Command="{Binding QuickAddCommand}" CommandParameter="if"/>
+       <MenuItem Header="IF / ELSE（DBC 信号）" Command="{Binding QuickAddCommand}" CommandParameter="if-signal"/>
        <MenuItem Header="循环" Command="{Binding QuickAddCommand}" CommandParameter="loop"/>
        <MenuItem Header="期望判定" Command="{Binding QuickAddCommand}" CommandParameter="expect"/>
       </MenuItem>
@@ -494,18 +496,7 @@
     </DockPanel>
    </Border>
   </Popup>
-  <!-- A single explicit step transaction; no second shell inspector. -->
-  <Grid x:Name="StepPropertyOverlay" Grid.RowSpan="5" Panel.ZIndex="100" Visibility="Collapsed" Background="#40F1F5F9" Focusable="True" MouseLeftButtonDown="StepPropertyOverlay_MouseLeftButtonDown">
-   <Border x:Name="StepPropertyCard" MaxWidth="1120" MaxHeight="760" Margin="18" Background="#FAFBFC" BorderBrush="#DDE6ED" BorderThickness="1" CornerRadius="9" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <DockPanel Margin="14,10,14,6">
-      <TextBlock DockPanel.Dock="Right" Text="在步骤窗口点击“完成”保存或“取消”返回；点击外部不会关闭" Foreground="#687680" FontSize="12" VerticalAlignment="Center"/>
-      <TextBlock Text="步骤属性" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#34475C"/>
-     </DockPanel>
-     <ContentControl x:Name="StepPropertyHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-    </Grid>
-   </Border>
-  </Grid>
+
  </Grid>
  <GridSplitter x:Name="MonitorDivider" Grid.Column="1" Width="5"
   HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#D6E1ED"
@@ -556,5 +547,16 @@
     TextWrapping="Wrap" Text="RX：收到的 CAN 帧。发送确认不代表 ECU 收到，丢帧可能影响测试结论。"/>
   </Grid>
  </Border>
+  <!-- A single explicit step transaction; no second shell inspector. -->
+  <Grid x:Name="StepPropertyOverlay" Grid.ColumnSpan="3" Panel.ZIndex="200" Visibility="Collapsed" Background="#40F1F5F9" Focusable="True" MouseLeftButtonDown="StepPropertyOverlay_MouseLeftButtonDown">
+   <Border x:Name="StepPropertyCard" MaxWidth="1120" MaxHeight="760" Margin="18" Background="#FAFBFC" BorderBrush="#DDE6ED" BorderThickness="1" CornerRadius="9" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <DockPanel Margin="14,10,14,6">
+      <TextBlock Text="步骤属性" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#34475C"/>
+     </DockPanel>
+     <ContentControl x:Name="StepPropertyHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+    </Grid>
+   </Border>
+  </Grid>
  </Grid>
 </UserControl>

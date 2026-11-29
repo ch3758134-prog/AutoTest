@@ -117,6 +117,37 @@ public partial class TestStepInspector : UserControl
     private readonly List<MappingChoice> _allTargets = [];
     private string _targetRevisionWarning = "";
     private bool _loadingCanData;
+    private bool? _canStacked;
+    private void CanSendPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width <= 0 || CanDbcCard is null ||
+            CanLeftColumn is null || CanGapColumn is null || CanRightColumn is null)
+            return;
+        // The full editor is now over both the TEST grid and CAN monitor.
+        // On narrow windows, data and the optional DBC assistant stack instead
+        // of forcing the 2-column minimum width beyond the visible viewport.
+        var stack = e.NewSize.Width < 720;
+        if (_canStacked == stack) return;
+        _canStacked = stack;
+        if (stack)
+        {
+            Grid.SetRow(CanDbcCard, 1);
+            Grid.SetColumn(CanDbcCard, 0);
+            CanLeftColumn.Width = new GridLength(1, GridUnitType.Star);
+            CanGapColumn.Width = new GridLength(0);
+            CanRightColumn.Width = new GridLength(0);
+            CanDbcCard.Margin = new Thickness(0, 3, 0, 8);
+        }
+        else
+        {
+            Grid.SetRow(CanDbcCard, 0);
+            Grid.SetColumn(CanDbcCard, 2);
+            CanLeftColumn.Width = new GridLength(1, GridUnitType.Star);
+            CanGapColumn.Width = new GridLength(12);
+            CanRightColumn.Width = new GridLength(1.15, GridUnitType.Star);
+            CanDbcCard.Margin = new Thickness(0);
+        }
+    }
     private bool _explicitRawCan;
     private uint? _rawFormatId;
     private bool _rawFormatExtended;

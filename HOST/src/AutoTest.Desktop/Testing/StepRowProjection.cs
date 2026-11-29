@@ -170,6 +170,9 @@ public sealed class StepRowProjection : BindableBase
         {
             "Wait" => Prop("milliseconds") + " ms",
             "Loop" => "重复 " + Prop("count") + " 次",
+            "If" when Prop("sourceKind") == "Signal" =>
+                "IF " + displayTarget + " " + Prop("operator") + " " +
+                Prop("equals") + " · 等待新帧 " + Prop("timeoutMs") + " ms",
             "If" => "IF " + Prop("variable") + " " +
                 Prop("operator") + " " + Prop("equals"),
                         "Switch" => "按变量 " + Prop("variable") + " 分派",
@@ -179,7 +182,12 @@ public sealed class StepRowProjection : BindableBase
                 " · " + (Prop("mode") == "Latest" ? "最新有效值" : "等待新数据"),
             "WaitUntil" => "等待 " + displayTarget + " " + Prop("operator") + " " +
                 Prop("expected") + " · 超时 " + Prop("timeoutMs") + " ms",
-            "CanStopPeriodic" => "停止本次测试的全部 ECU CAN 周期发送",
+            "CanStopPeriodic" when Prop("mode") == "One" =>
+                "停止 ECU CAN 0x" + (CanFrameIdentifier.TryParse(
+                    Prop("canId"), Prop("frameFormat") == "Extended", out var stopId)
+                    ? stopId.ToString("X") : Prop("canId")) +
+                (Prop("frameFormat") == "Extended" ? " · 扩展帧" : " · 标准帧"),
+            "CanStopPeriodic" => "停止全部 ECU CAN 周期发送",
             "AssertSignal" => "判定 " + displayTarget + " " +
                 Prop("operator") + " " + Prop("expected") + " · " +
                 Prop("timeoutMs") + " 毫秒",

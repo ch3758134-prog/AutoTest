@@ -120,9 +120,15 @@
 
     <!-- CAN remains an exact byte editor; DBC is an automatically attached
          helper, with a compact optional picker for changing definitions. -->
-    <Grid x:Name="CanSendPanel" Visibility="Collapsed" Margin="0,0,0,12">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="1*" MinWidth="335"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.15*" MinWidth="330"/></Grid.ColumnDefinitions>
-     <StackPanel Grid.Column="0">
+    <Grid x:Name="CanSendPanel" Visibility="Collapsed" Margin="0,0,0,12"
+     SizeChanged="CanSendPanel_SizeChanged">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid.ColumnDefinitions>
+      <ColumnDefinition x:Name="CanLeftColumn" Width="1*" MinWidth="0"/>
+      <ColumnDefinition x:Name="CanGapColumn" Width="12"/>
+      <ColumnDefinition x:Name="CanRightColumn" Width="1.15*" MinWidth="0"/>
+     </Grid.ColumnDefinitions>
+     <StackPanel Grid.Row="0" Grid.Column="0">
      <Border x:Name="CanDataCard" Background="White" BorderBrush="#E2E8E5"
       BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,11">
       <StackPanel>
@@ -197,7 +203,7 @@
       </StackPanel>
      </Border>
      </StackPanel>
-     <Border Grid.Column="2" Background="White" BorderBrush="#E2E8E5" BorderThickness="1" CornerRadius="6" Padding="12">
+     <Border x:Name="CanDbcCard" Grid.Row="0" Grid.Column="2" Background="White" BorderBrush="#E2E8E5" BorderThickness="1" CornerRadius="6" Padding="12">
      <StackPanel Margin="0,0,0,0">
       <DockPanel Margin="0,0,0,7">
         <Button DockPanel.Dock="Right" Content="清除辅助" Click="ClearCanDbc_Click"
@@ -286,7 +292,7 @@
      <Button x:Name="ConfirmButton" Content="完成"
       Style="{StaticResource AtPrimaryButton}" Click="Confirm_Click" MinWidth="92"/>
      </StackPanel>
-     <TextBlock Text="修改完成点击“完成”；“取消”放弃本次编辑。外部点击不会关闭窗口" Foreground="#43566B" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+     
     </DockPanel>
    </StackPanel>
   </Border>
