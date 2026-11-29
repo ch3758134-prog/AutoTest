@@ -6,8 +6,30 @@ namespace AutoTest.Desktop.Tests.Projects;
 
 public sealed class ProductionInspectionArchiveTests
 {
+    private static Guid Save(string folder, DateTimeOffset startedAt,
+        string outcome, DateTimeOffset? endedAt, string dut, bool commit)
+    {
+        var id = Guid.NewGuid();
+        File.WriteAllText(Path.Combine(folder, id.ToString("N") + ".json"),
+            JsonSerializer.Serialize(new
+            {
+                Mode = "PRODUCTION", VerificationId = id,
+                StartedUtc = startedAt, EndedUtc = endedAt,
+                DutSerial = dut, Outcome = outcome,
+                Cases = new[] { "case1", "case2", "case3" }
+            }));
+        if (endedAt.HasValue)
+        {
+            File.WriteAllText(Path.Combine(folder, id.ToString("N") + ".html"),
+                "<html lang=\"zh-CN\"><body>Inspection " + outcome + "</body></html>");
+            if (commit) ProductionInspectionArchive.CommitTerminal(startedAt, id, outcome,
+                Path.GetDirectoryName(folder));
+        }
+        return id;
+    }
+
     [Fact]
-    public void OneInspectionCountsAsOneUnitRegardlessOfNumberOfCases()
+    public void TerminalCommitCountsAttemptsNotCasesAndDistinctDutsSeparately()
     {
         var root = Path.Combine(Path.GetTempPath(),
             "autotest-inspections-" + Guid.NewGuid().ToString("N"));
@@ -16,35 +38,45 @@ public sealed class ProductionInspectionArchiveTests
         Directory.CreateDirectory(folder);
         try
         {
-            static void Save(string dir, DateTimeOffset startedAt,
-                string outcome, DateTimeOffset? endedAt)
-            {
-                var id = Guid.NewGuid();
-                File.WriteAllText(Path.Combine(dir, id.ToString("N") + ".json"),
-                    JsonSerializer.Serialize(new
-                    {
-                        Mode = "PRODUCTION", VerificationId = id,
-                        StartedUtc = startedAt, EndedUtc = endedAt,
-                        Outcome = outcome,
-                        Cases = new[] { "case1", "case2", "case3" }
-                    }));
-            }
-            Save(folder, started, "生产检测 PASS", started.AddSeconds(12));
-            Save(folder, started, "生产检测 FAIL", started.AddSeconds(12));
-            Save(folder, started, "测试已完成，正在收尾并归档正式检测",
-                started.AddSeconds(12));
-            Save(folder, started, "执行中", null);
-            var summary = ProductionInspectionArchive.ReadDay(started.LocalDateTime.Date,
-                root);
+            Save(folder, started, "生产检测 PASS", started.AddSeconds(12), "ECU-001", true);
+            Save(folder, started, "生产检测 FAIL", started.AddSeconds(12), "ECU-001", true);
+            Save(folder, started, "检测未完成", started.AddSeconds(12), "ECU-002", true);
+            Save(folder, started, "执行中", null, "ECU-003", false);
+            var summary = ProductionInspectionArchive.ReadDay(started.LocalDateTime.Date, root);
             Assert.Equal(1, summary.Passed);
             Assert.Equal(1, summary.Failed);
             Assert.Equal(1, summary.Incomplete);
             Assert.Equal(1, summary.Active);
             Assert.Equal(3, summary.Finished);
+            Assert.Equal(2, summary.DistinctDutCount);
+            Assert.Contains("检测 3 次", summary.Display);
         }
-        finally
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void CandidatePassWithoutMarkerMustNeverCountAsPass()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-inspections-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
         {
-            Directory.Delete(root, recursive: true);
+            var id = Save(folder, started, "生产检测 PASS", started.AddSeconds(6),
+                "ECU-010", false);
+            var before = ProductionInspectionArchive.ReadDay(started.LocalDateTime.Date, root);
+            Assert.Equal(0, before.Passed);
+            Assert.Equal(1, before.Incomplete);
+            ProductionInspectionArchive.CommitTerminal(started, id, "生产检测 PASS", root);
+            Assert.Equal(1, ProductionInspectionArchive
+                .ReadDay(started.LocalDateTime.Date, root).Passed);
+            File.AppendAllText(Path.Combine(folder, id.ToString("N") + ".html"), "tamper");
+            var corrupted = ProductionInspectionArchive.ReadDay(started.LocalDateTime.Date, root);
+            Assert.Equal(0, corrupted.Passed);
+            Assert.Equal(1, corrupted.Corrupt);
         }
+        finally { Directory.Delete(root, recursive: true); }
     }
 }

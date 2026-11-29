@@ -1157,6 +1157,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 // the candidate AFTER report creation and fixture cleanup.
                 outcome = reportOutcome;
                 Snapshot();
+                // Publish the production verdict only when the final parent
+                // JSON and HTML are both verified by one durable terminal
+                // marker. A crash between writes can never count as PASS.
+                if (formalProduction)
+                    ProductionInspectionArchive.CommitTerminal(
+                        started, _operatorRunId, outcome);
                 OperatorHtmlReportPath = htmlReport;
                 OperatorRecordState = formalProduction
                     ? "生产检测记录与报告已保存" : "工程测试记录与报告已保存";
