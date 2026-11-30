@@ -882,7 +882,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         StatusMessage = "UDS 工具支持真实单次只读 DID 0x22 与独立序列/离线回放；其他状态修改服务尚不允许实体发送。";
     }
 
-    private RecordHistoryWindow? _recordHistoryWindow;
+    private ProductionInspectionHistoryWindow? _recordHistoryWindow;
     private void OpenRecordHistory()
     {
         if (_recordHistoryWindow is { IsVisible: true })
@@ -890,7 +890,10 @@ public sealed partial class MainWindowViewModel : BindableBase
             _recordHistoryWindow.Activate();
             return;
         }
-        var window = new RecordHistoryWindow(_workspace.Current?.RootDirectory)
+        // One parent Inspection per physical attempt is the default operator
+        // history. The specialist TEST SQLite explorer remains a child-evidence
+        // drill-down instead of the only entry to production records.
+        var window = new ProductionInspectionHistoryWindow
         {
             Owner = global::System.Windows.Application.Current.MainWindow
         };
