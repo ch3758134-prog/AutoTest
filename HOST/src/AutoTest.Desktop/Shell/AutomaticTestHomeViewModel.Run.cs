@@ -1005,16 +1005,58 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             RequireFrozenCanRate();
             if (formalProduction)
             {
-                // Approved station order: SCAN → CLAMP/CAN READY →
-                // PHYSICAL START → FLASH → TEST. A software button or a
-                // previously observed KEY level must not start FLASH.
-                OperatorRunState = "夹具通信就绪 · 等待实体 START";
-                AddOperatorEvent("工位已完成装夹请求和 ECU CAN 通信核对；等待实体 START 完整按下/松开事件。");
+                // Both real external START and explicit UI START enter the
+                // same already-frozen production cycle. The scan alone never
+                // erases ECU flash. START can only be accepted AFTER the clamp
+                // and ECU CAN readiness facts, on this exact USB/DUT identity.
+                OperatorRunState = "夹具通信就绪 · 等待 START（实体或界面）";
+                AddOperatorEvent("工位夹具与 ECU CAN 功能就绪；等待本次实体或界面 START。");
+                _productionSoftwareStart = new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+                _productionWaitingForStart = true;
                 Snapshot();
-                await physicalInputs!.WaitForStartAsync(ct);
-                _physicalStartConfirmed = true;
-                AddOperatorEvent("实体 START 已确认；继续本次冻结的真实 FLASH、TEST。");
                 Notify();
+                try
+                {
+                    using var startWait =
+                        CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    var softwareTask =
+                        _productionSoftwareStart.Task.WaitAsync(startWait.Token);
+                    if (physicalInputs is { HasPhysicalStart: true })
+                    {
+                        var realKeyTask =
+                            physicalInputs.WaitForStartAsync(startWait.Token);
+                        var winner = await Task.WhenAny(realKeyTask, softwareTask);
+                        await winner;
+                        if (ReferenceEquals(winner, realKeyTask))
+                        {
+                            _physicalStartConfirmed = true;
+                            startSource = "PHYSICAL_START";
+                            AddOperatorEvent("真实实体 START 完整按下/松开已确认；继续 FLASH 与 TEST。");
+                        }
+                        else
+                        {
+                            _softwareStartConfirmed = true;
+                            startSource = "SOFTWARE_START";
+                            AddOperatorEvent("操作员界面 START 已确认；未冒充实体 KEY 事件。");
+                        }
+                    }
+                    else
+                    {
+                        await softwareTask;
+                        _softwareStartConfirmed = true;
+                        startSource = "SOFTWARE_START";
+                        AddOperatorEvent("操作员界面 START 已确认；本工位未配置实体 START。");
+                    }
+                    startWait.Cancel();
+                }
+                finally
+                {
+                    _productionWaitingForStart = false;
+                    _productionSoftwareStart = null;
+                    Notify();
+                }
+                Snapshot();
                 RequireFrozenCanRate();
             }
 
