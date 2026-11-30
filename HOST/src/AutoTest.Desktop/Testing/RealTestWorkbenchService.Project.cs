@@ -441,41 +441,65 @@ public sealed partial class RealTestWorkbenchService
             if (_disposed) return;
             _disposed = true;
             Exception? cleanupError = null;
+            // One physical station grant spans its entire terminal lifecycle:
+            // CAN/KEY/IGN cleanup, full evidence archive and durable TEST
+            // result. Releasing it before writing the terminal record lets a
+            // second DUT overtake the first run's final evidence.
             try
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                await Actions.CleanupAsync(deadline.Token);
+                try
+                {
+                    using var deadline =
+                        new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    await Actions.CleanupAsync(deadline.Token);
+                }
+                catch (Exception error) { cleanupError = error; }
+                finally
+                {
+                    // Stop observing real bus traffic at the exact cleanup
+                    // boundary before snapshotting the final CAN timeline.
+                    _projectTimeline.Dispose();
+                }
+
+                try
+                {
+                    _timelineDropped = _projectTimeline.CaptureHealth().DroppedEvents;
+                    _projectTimelinePath = await _projectTimeline.SaveProjectTimelineAsync(
+                        _project.RootDirectory, ProjectRunId, CancellationToken.None);
+                    if (_timelineDropped != 0 && cleanupError is null)
+                        cleanupError = new IOException(
+                            "整组连续 CAN 时间线存在记录溢出或接收丢帧。");
+                }
+                catch (Exception error) { cleanupError ??= error; }
+
+                try
+                {
+                    await PersistAsync(cleanupError is not null
+                            ? "CLEANUP_OR_EVIDENCE_ERROR"
+                            : _markedComplete
+                                ? _cases.Any(x =>
+                                    x.Verdict == nameof(RealTestVerdict.Failed))
+                                    ? "FINISHED_WITH_FUNCTIONAL_FAILURE"
+                                    : IsProduction
+                                        ? "PRODUCTION_TEST_EXECUTED"
+                                        : "ENGINEERING_TEST_EXECUTED"
+                                : "INTERRUPTED",
+                        CancellationToken.None);
+                }
+                catch (Exception error) { cleanupError ??= error; }
+
+                if (cleanupError is not null)
+                    throw new IOException(
+                        "整组运行清理或记录归档未完成，不能放行本台 ECU。",
+                        cleanupError);
             }
-            catch (Exception error) { cleanupError = error; }
             finally
             {
                 _owner._projectSession = null;
                 if (_independentProject)
                     _owner._signals.ReleaseIndependentRun(_project);
                 _owner._station.Release();
-                _projectTimeline.Dispose();
             }
-            try
-            {
-                _timelineDropped = _projectTimeline.CaptureHealth().DroppedEvents;
-                _projectTimelinePath = await _projectTimeline.SaveProjectTimelineAsync(
-                    _project.RootDirectory, ProjectRunId, CancellationToken.None);
-                if (_timelineDropped != 0 && cleanupError is null)
-                    cleanupError = new IOException("整组连续 CAN 时间线存在记录溢出或接收丢帧。");
-            }
-            catch (Exception error) { cleanupError ??= error; }
-            await PersistAsync(cleanupError is not null ? "CLEANUP_OR_EVIDENCE_ERROR" :
-                _markedComplete
-                    ? _cases.Any(x => x.Verdict == nameof(RealTestVerdict.Failed))
-                        ? "FINISHED_WITH_FUNCTIONAL_FAILURE"
-                        : IsProduction
-                            ? "PRODUCTION_TEST_EXECUTED"
-                            : "ENGINEERING_TEST_EXECUTED"
-                    : "INTERRUPTED",
-                CancellationToken.None);
-            if (cleanupError is not null)
-                throw new IOException("整组运行授权撤销或周期 CAN 清理失败；实体状态未知。",
-                    cleanupError);
         }
     }
 }
