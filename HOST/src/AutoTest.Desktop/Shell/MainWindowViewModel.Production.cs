@@ -107,10 +107,11 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// Authoring and production are different meanings: first settle and
-    /// persist all currently editable TEST/FLASH content; only then present
-    /// the explicit "用于生产" action and scanner marker. Merely switching
-    /// to the production workspace never calls this method.
+    /// The engineering handoff is now one natural operation, not the old
+    /// deployment-library administration journey. Settle the saved project,
+    /// install its complete real resource closure, select it for the station
+    /// and open production. No TEST/FLASH plan selection or barcode rule wizard.
+    /// Production's own direct-import path remains equally available.
     /// </summary>
     private async Task PrepareAndOpenProductionLibraryAsync()
     {
@@ -126,10 +127,27 @@ public sealed partial class MainWindowViewModel
         if (_nativeFlashProfileWindow is { IsVisible: true } profile &&
             !await profile.PrepareForParentShutdownAsync())
         {
-            StatusMessage = "FLASH 参数仍有未完成的编辑，请先保存后再用于生产。";
+            StatusMessage = "FLASH 参数编辑尚未完成，请先保存。";
             return;
         }
-        OpenProductionProjectLibrary();
+        try
+        {
+            var source = _workspace.Current ??
+                throw new InvalidOperationException("当前 ECU 工程已关闭。");
+            var selected = await _productionCatalog.InstallEngineeringProjectAsync(
+                source.ManifestPath);
+            await _productionCatalog.VerifySelectionAsync(selected);
+            await _productionCatalog.SetStationSelectionAsync(selected);
+            await ShowAutomaticTestAsync();
+            if (!IsProductionWorkspace) return;
+            _automaticTestHome.SelectProductionProjectAfterImport(selected);
+            StatusMessage = "当前工程已交给生产检测：" + selected.ProjectName +
+                "。直接扫描本台 ECU；未关联的型号标记首次确认一次。";
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StatusMessage = "当前 ECU 工程尚不能用于生产：" + error.Message;
+        }
     }
 
     /// <summary>
