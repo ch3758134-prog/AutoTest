@@ -137,6 +137,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             InvalidateScan("正在导入检测工程，请完成选择后重新扫码。", requiresAttention: false);
             ProductionImportStatus = "正在导入 ECU 工程…";
         }
+        if (!inProgress && ProductionImportStatus == "正在导入 ECU 工程…")
+            ProductionImportStatus = "可以直接扫码匹配已有工程，也可以重新选择导入文件。";
         ImportProductionProjectCommand.RaiseCanExecuteChanged();
         Notify();
     }
