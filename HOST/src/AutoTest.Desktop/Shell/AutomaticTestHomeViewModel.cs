@@ -403,9 +403,41 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         {
             if (_isProductionWorkspace())
             {
-                // Production has no dependence on the engineer's recent file.
-                // A physical barcode is the only way to select a package.
-                _plans.ClearForProductionScan();
+                // The station's last explicitly selected project is a persistent
+                // production context, not the editor's most recent document.
+                // A scan can still route a different model, but no scan is
+                // necessary to inspect the current project's real TEST tree.
+                try
+                {
+                    var selected = await _productionCatalog.GetStationSelectionAsync();
+                    if (selected is null)
+                    {
+                        _directProductionSelection = null;
+                        _plans.ClearForProductionScan();
+                        ProductionImportStatus = "导入完整 ECU 工程，或直接扫描已匹配型号的 ECU。";
+                    }
+                    else
+                    {
+                        if (!await _activateCatalogPackage(selected))
+                            throw new InvalidOperationException("工位忙碌，暂时不能恢复选中的工程。");
+                        var bindings = await _productionCatalog.ListBindingsAsync();
+                        _directProductionSelection = bindings.Any(x =>
+                            string.Equals(x.PackageSha256, selected.PackageSha256,
+                                StringComparison.OrdinalIgnoreCase))
+                            ? null : selected;
+                        ProductionImportStatus = "当前工程：" + selected.ProjectName +
+                            "。扫码后使用当前 TEST 和前置 FLASH。";
+                    }
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or
+                    UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+                {
+                    _directProductionSelection = null;
+                    _plans.ClearForProductionScan();
+                    ProductionImportStatus = "生产工程无法恢复：" + error.Message +
+                        "。请直接重新导入完整工程。";
+                }
+                RaisePropertyChanged(nameof(ProductionImportStatus));
             }
             else
                 await _plans.RestoreAsync(_engineering.Current);
