@@ -667,6 +667,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         // from production to engineering or turn its records into PASS.
         var opened = plan.Project;
         var formalProduction = scan.Source == FrozenScanSource.ProductionFixedMarker;
+        var requestedStart = _requestedProductionStartSource;
+        if (formalProduction &&
+            requestedStart is not ("PHYSICAL_START" or "SOFTWARE_START"))
+        {
+            StartRequestStatus = "本台 ECU 已识别，必须先按 START 才能操作夹具和 IGN。";
+            return;
+        }
+        _requestedProductionStartSource = null;
         if (formalProduction != _isProductionWorkspace())
         {
             StartRequestStatus = "本次扫码的运行类型与当前工作区不符，请重新扫码。";
@@ -750,11 +758,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         var started = DateTimeOffset.UtcNow;
         var results = new List<RealOperatorCaseEvidence>();
         var flashState = "未执行";
-        var startSource = formalProduction ? "等待 START" : "工程软件确认";
+        var startSource = formalProduction ? requestedStart! : "工程软件确认";
         var stationOperationsMayHaveStarted = false;
         var fixtureScopeGranted = false;
         var fixtureScopeRevoked = false;
-        ProductionPhysicalKeyGate? physicalInputs = null;
+        ProductionPhysicalKeyGate? physicalInputs =
+            formalProduction ? TakePhysicalGateForRun() : null;
+        var ignOnAttempted = false;
+        var ignOffConfirmed = !formalProduction;
         var fixtureActuationAttempted = false;
         var fixturePressComplete = false;
         var fixtureReleaseComplete = false;
@@ -771,10 +782,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         string? productionOutcomeCandidate = null;
         string? failure = null;
         _operatorRunId = Guid.NewGuid();
-        _physicalStartConfirmed = false;
-        _softwareStartConfirmed = false;
-        _productionWaitingForStart = false;
-        _productionSoftwareStart = null;
+        _physicalStartConfirmed = startSource == "PHYSICAL_START";
+        _softwareStartConfirmed = startSource == "SOFTWARE_START";
         _activeRunBarcode = scan.RawBarcode;
         RaisePropertyChanged(nameof(CurrentInspectionBarcode));
         _operatorStop = new CancellationTokenSource();
@@ -846,20 +855,23 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 if (stationFixture.StartInput != "NOT_WIRED" ||
                     stationFixture.StopInput != "NOT_WIRED")
                 {
-                    physicalInputs = new ProductionPhysicalKeyGate(_hardware,
-                        stationFixture.StartInput, stationFixture.StopInput,
-                        sessionEpoch, reason =>
-                        {
-                            _operatorStop?.Cancel();
-                            _operatorEngine.RequestStop();
-                            OnUi(() =>
+                    if (physicalInputs is null)
+                    {
+                        physicalInputs = new ProductionPhysicalKeyGate(_hardware,
+                            stationFixture.StartInput, stationFixture.StopInput,
+                            sessionEpoch, reason =>
                             {
-                                AddOperatorEvent(reason);
-                                OperatorRunState = "实体 STOP · 正在中断并受控收尾";
+                                _operatorStop?.Cancel();
+                                _operatorEngine.RequestStop();
+                                OnUi(() =>
+                                {
+                                    AddOperatorEvent(reason);
+                                    OperatorRunState = "实体 STOP · 正在中断并受控收尾";
+                                });
                             });
-                        });
-                    await physicalInputs.ArmAsync(ct);
-                    AddOperatorEvent("真实主控实体按键输入已记录；已接线的 STOP 在本台全程有效。");
+                        await physicalInputs.ArmAsync(ct);
+                    }
+                    AddOperatorEvent("实体按键已连接；已接线的 STOP 在本次运行中有效。");
                 }
                 else
                 {
@@ -868,6 +880,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 }
             }
             else AddOperatorEvent("工程实测软件 START 已确认；本次不计入生产结果");
+            if (formalProduction)
+                AddOperatorEvent(startSource == "PHYSICAL_START"
+                    ? "已收到真实实体 START；现在开始压紧夹具，随后 IGN ON。"
+                    : "已收到界面 START；现在开始压紧夹具，随后 IGN ON。");
             // Engineering verification is tied only to the actual physical
             // scanner observation and the station fixture snapshot. Product
             // matching belongs exclusively to the production catalog.
@@ -954,7 +970,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 RequireFrozenCanRate();
                 await _hardware.AuthorizeStationFixtureRunAsync(
                     frozen.PreparationFingerprint, fixturePlan.AllowedOutputMask,
-                    false, ct);
+                    formalProduction, ct);
                 fixtureScopeGranted = true;
                 OperatorRunState = "正在压紧夹具";
                 ProductionFixtureState = "正在请求夹具 1、2 压紧";
@@ -993,7 +1009,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     }
                 }
                 fixturePressComplete = true;
-                ProductionFixtureState = "压紧 GPIO 已回读 · 等待 ECU CAN 响应";
+                if (formalProduction)
+                {
+                    // On the actual bench, ECU CAN appears only after clamp
+                    // outputs have been requested AND IGN is ON. Arm for a
+                    // freshly received ECU frame after this specific write.
+                    ignOnAttempted = true;
+                    OperatorRunState = "夹具压紧完成 · 正在打开 IGN";
+                    AddOperatorEvent("准备向本次工位发送 IGN ON；实际电气状态由硬件观测。");
+                    Snapshot();
+                    await _hardware.SendStationIgnAsync(
+                        true, frozen.PreparationFingerprint, ct);
+                    AddOperatorEvent("IGN ON 已收到 USB ACK 及 MCU GPIO 回读。");
+                    Snapshot();
+                }
+                ProductionFixtureState = "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应";
                 fixtureCanFeedback!.ArmAfterPress();
                 OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
                 AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
@@ -1014,62 +1044,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             }
             OperatorRunState = "正在准备测试环境";
             RequireFrozenCanRate();
-            if (formalProduction)
-            {
-                // Both real external START and explicit UI START enter the
-                // same already-frozen production cycle. The scan alone never
-                // erases ECU flash. START can only be accepted AFTER the clamp
-                // and ECU CAN readiness facts, on this exact USB/DUT identity.
-                OperatorRunState = "夹具通信就绪 · 等待 START（实体或界面）";
-                AddOperatorEvent("工位夹具与 ECU CAN 功能就绪；等待本次实体或界面 START。");
-                _productionSoftwareStart = new TaskCompletionSource<bool>(
-                    TaskCreationOptions.RunContinuationsAsynchronously);
-                _productionWaitingForStart = true;
-                Snapshot();
-                Notify();
-                try
-                {
-                    using var startWait =
-                        CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    var softwareTask =
-                        _productionSoftwareStart.Task.WaitAsync(startWait.Token);
-                    if (physicalInputs is { HasPhysicalStart: true })
-                    {
-                        var realKeyTask =
-                            physicalInputs.WaitForStartAsync(startWait.Token);
-                        var winner = await Task.WhenAny(realKeyTask, softwareTask);
-                        await winner;
-                        if (ReferenceEquals(winner, realKeyTask))
-                        {
-                            _physicalStartConfirmed = true;
-                            startSource = "PHYSICAL_START";
-                            AddOperatorEvent("真实实体 START 完整按下/松开已确认；继续 FLASH 与 TEST。");
-                        }
-                        else
-                        {
-                            _softwareStartConfirmed = true;
-                            startSource = "SOFTWARE_START";
-                            AddOperatorEvent("操作员界面 START 已确认；未冒充实体 KEY 事件。");
-                        }
-                    }
-                    else
-                    {
-                        await softwareTask;
-                        _softwareStartConfirmed = true;
-                        startSource = "SOFTWARE_START";
-                        AddOperatorEvent("操作员界面 START 已确认；本工位未配置实体 START。");
-                    }
-                    startWait.Cancel();
-                }
-                finally
-                {
-                    _productionWaitingForStart = false;
-                    _productionSoftwareStart = null;
-                    Notify();
-                }
-                Snapshot();
-                RequireFrozenCanRate();
-            }
+            // START was accepted before the FIRST fixture command.
+            // Never wait for a second START after clamp and CAN feedback.
+            RequireFrozenCanRate();
+            Snapshot();
 
             OperatorRunState = "正在烧录 ECU";
             _flashTelemetryOpen = true;
@@ -1425,8 +1403,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             _operatorStop = null;
             _physicalStartConfirmed = false;
             _softwareStartConfirmed = false;
-            _productionWaitingForStart = false;
-            _productionSoftwareStart = null;
+            _requestedProductionStartSource = null;
             _engineeringVerificationArmed = false;
             if (formalProduction)
                 InvalidateScan("本台 ECU 检测已完成；请扫描下一台。", requiresAttention: false);
