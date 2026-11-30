@@ -675,11 +675,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             var draft = await StationDeviceConfigurationStore.LoadAsync();
             draft.Fixture.Validate();
             stationFixture = draft.Fixture;
-            if (formalProduction &&
-                (stationFixture.StartInput == "NOT_WIRED" ||
-                 stationFixture.StopInput == "NOT_WIRED"))
-                throw new InvalidDataException("正式生产须先在工位设置中绑定真实实体 START 与 STOP 主控 KEY。未绑定前不允许装夹或烧录。");
-            if (!string.Equals(FingerprintEngineeringFixture(draft.Fixture),
+                if (!string.Equals(FingerprintEngineeringFixture(draft.Fixture),
                     scan.EngineeringFixtureSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
                     "扫码后工位夹具设置已变化，请重新扫码。");
@@ -832,23 +828,33 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             OperatorRecordState = "已创建本台 ECU 过程记录";
             if (formalProduction)
             {
-                // Subscribe to physical STOP before the first clamp command.
-                // The exact external KEY assignment is commissioned once in
-                // station settings; KEY_SIM bus traffic cannot trigger this.
-                physicalInputs = new ProductionPhysicalKeyGate(_hardware,
-                    stationFixture.StartInput, stationFixture.StopInput,
-                    sessionEpoch, reason =>
-                    {
-                        _operatorStop?.Cancel();
-                        _operatorEngine.RequestStop();
-                        OnUi(() =>
+                // Physical START/STOP are independent optional station inputs.
+                // When wired, keep real debounced input observation and STOP
+                // cancellation; software START is a separate explicit event,
+                // never a made-up external interrupt or recorded physical key.
+                if (stationFixture.StartInput != "NOT_WIRED" ||
+                    stationFixture.StopInput != "NOT_WIRED")
+                {
+                    physicalInputs = new ProductionPhysicalKeyGate(_hardware,
+                        stationFixture.StartInput, stationFixture.StopInput,
+                        sessionEpoch, reason =>
                         {
-                            AddOperatorEvent(reason);
-                            OperatorRunState = "实体 STOP · 正在中断并受控收尾";
+                            _operatorStop?.Cancel();
+                            _operatorEngine.RequestStop();
+                            OnUi(() =>
+                            {
+                                AddOperatorEvent(reason);
+                                OperatorRunState = "实体 STOP · 正在中断并受控收尾";
+                            });
                         });
-                    });
-                await physicalInputs.ArmAsync(ct);
-                AddOperatorEvent("已读取本次主控实体按键电平和序号；扫码核对成功，开始夹具准备。");
+                    await physicalInputs.ArmAsync(ct);
+                    AddOperatorEvent("真实主控实体按键输入已记录；已接线的 STOP 在本台全程有效。");
+                }
+                else
+                {
+                    AddOperatorEvent("工位未接实体 START/STOP；本次只能由界面 START/STOP 控制。"
+                        + " 软件不会假称接收了实体按键，独立机械安全由实际工位设施保证。");
+                }
             }
             else AddOperatorEvent("工程实测软件 START 已确认；本次不计入生产结果");
             // Engineering verification is tied only to the actual physical
