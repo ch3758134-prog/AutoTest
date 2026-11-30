@@ -138,7 +138,10 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             ProductionImportStatus = "正在导入 ECU 工程…";
         }
         if (!inProgress && ProductionImportStatus == "正在导入 ECU 工程…")
+        {
             ProductionImportStatus = "可以直接扫码匹配已有工程，也可以重新选择导入文件。";
+            InvalidateScan("工程选择已取消，重新扫描本台 ECU 即可继续。", requiresAttention: false);
+        }
         ImportProductionProjectCommand.RaiseCanExecuteChanged();
         Notify();
     }
@@ -157,6 +160,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     internal void ReportProductionImportError(string error)
     {
+        InvalidateScan("ECU 工程导入未完成：" + error, requiresAttention: false);
         ProductionImportStatus = "导入未完成：" + error;
         Notify();
     }
