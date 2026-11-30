@@ -145,6 +145,29 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         }
     }
 
+    /// <summary>
+    /// Release the production run's DBC observation lease at its real project
+    /// boundary. Never leave a stale ECU-A decoder visible to a later engineer
+    /// session editing ECU-B or a new DUT. The hardware CAN connection remains
+    /// shared; only these run-scoped signal subscriptions are retired.
+    /// </summary>
+    public void ReleaseIndependentRun(OpenProjectContext project)
+    {
+        lock (_gate)
+        {
+            if (!_boundToIndependentRun ||
+                !string.Equals(_boundProjectManifest, project.ManifestPath,
+                    StringComparison.OrdinalIgnoreCase))
+                return;
+            _boundToIndependentRun = false;
+            _boundProjectManifest = null;
+            _bindings.Clear();
+            _latest.Clear();
+            foreach (var sink in _sinks) sink.Channel.Writer.TryComplete();
+            _sinks.Clear();
+        }
+    }
+
     public SignalRef ResolveSignal(TestTargetMapping mapping)
     {
         lock (_gate)
