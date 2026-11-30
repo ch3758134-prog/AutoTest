@@ -77,6 +77,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 if (!ReferenceEquals(_pendingPhysicalStart, gate)) return;
                 // A failed external key reader never blocks the independent
                 // visible software START. It is NOT reported as a pressed key.
+                CancelPendingPhysicalStart();
                 StartRequestStatus = "实体 START 不可用：" + error.Message +
                     "。可使用界面开始检测。";
             });
