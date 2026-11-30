@@ -724,10 +724,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         // An asynchronous scanner observation or project switch must not
         // replace the frozen DUT/fixture identity while that dialog is open.
         if (_prepared?.AcceptedScannerObservation?.ObservationId != scan.ObservationId ||
-            _plans.Current?.Project.ManifestSha256 != plan.Project.ManifestSha256 ||
-            !_scanner.IsConnected ||
-            !string.Equals(_scanner.ConnectedPort, scan.ScannerPort,
-                StringComparison.OrdinalIgnoreCase))
+            _plans.Current?.Project.ManifestSha256 != plan.Project.ManifestSha256)
         {
             StartRequestStatus = "确认过程中扫码身份、工程或设备发生变化；" +
                 "操作已取消，请重新扫码。";
@@ -893,7 +890,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     scan.EngineeringFixtureSha256, StringComparison.OrdinalIgnoreCase) ||
                 scan.Source != (formalProduction
                     ? FrozenScanSource.ProductionFixedMarker : FrozenScanSource.EngineeringRaw) ||
-                !string.Equals(scan.RawBarcode, _lastObservedBarcode,
+                !string.Equals(scan.RawBarcode, _activeRunBarcode,
                     StringComparison.Ordinal) ||
                 frozen.ProjectId != plan.Project.Definition.Id.Value)
                 throw new InvalidDataException(
@@ -923,9 +920,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 validated.Preparation?.PreparationFingerprint != frozen.PreparationFingerprint)
                 throw new InvalidDataException(
                     "真实运行前工程或烧录资源已变化：" + validated.Explanation);
-            if (!_scanner.IsConnected ||
-                _scanner.ConnectedPort != scan.ScannerPort ||
-                !_hardware.IsConnected || _hardware.CurrentStationEpoch != sessionEpoch ||
+            if (!_hardware.IsConnected || _hardware.CurrentStationEpoch != sessionEpoch ||
                 _hardware.ConfirmedEcuCanBitrateKbps != frozen.EcuCanKbps)
                 throw new InvalidOperationException(
                     "扫描设备、主控连接或 ECU CAN 波特率在预检后发生变化。");
