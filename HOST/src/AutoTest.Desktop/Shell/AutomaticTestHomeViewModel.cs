@@ -151,6 +151,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _directProductionSelection = package;
         _productionVerdict = "等待检测结果";
         _activeRunBarcode = "";
+        _lastObservedBarcode = "";
+        _lastObservedAt = "";
         OperatorHtmlReportPath = "";
         InvalidateScan("检测工程已导入，请扫描本台 ECU 编号。", requiresAttention: false);
         ProductionImportStatus = "已导入：" + package.ProjectName +
