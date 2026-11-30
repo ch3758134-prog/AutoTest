@@ -315,7 +315,9 @@ public sealed partial class AutomaticTestHomeViewModel
         _scanner.IsConnected && _hardware.IsConnected &&
         _hardware.IsEcuCanBitrateApplied &&
         _hardware.ConfirmedEcuCanBitrateKbps == _prepared.EcuCanKbps &&
-        _engineering.Current?.ManifestPath == _plans.Current.Project.ManifestPath &&
+        (_isProductionWorkspace() ||
+         string.Equals(_engineering.Current?.ManifestPath,
+             _plans.Current.Project.ManifestPath, StringComparison.OrdinalIgnoreCase)) &&
         _acceptedStationEpoch == _hardware.CurrentStationEpoch &&
         !_operatorEngine.IsRunning;
 
@@ -644,17 +646,25 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
 
     private async Task StartOperatorVerificationAsync()
     {
-        if (!CanStartOperatorVerification || _prepared?.AcceptedScannerObservation is not { } scan ||
-            _plans.Current is not { } plan || _engineering.Current is not { } opened ||
-            !string.Equals(opened.ManifestPath, plan.Project.ManifestPath,
-                StringComparison.OrdinalIgnoreCase))
+        if (!CanStartOperatorVerification ||
+            _prepared?.AcceptedScannerObservation is not { } scan ||
+            _plans.Current is not { } plan)
         {
             StartRequestStatus = "暂不能开始测试，请检查工程、设备连接和 ECU 编号。";
             return;
         }
-        // One real fixture/FLASH/TEST cycle; the selected scan source determines
-        // whether its report belongs to production or engineering diagnostics.
-        var formalProduction = _isProductionWorkspace();
+        // The saved, verified run project belongs to this execution request,
+        // NOT to the engineering editor's Current document. The production
+        // station can inspect ECU-A while an engineer independently edits ECU-B.
+        // Freeze run kind once: later UI navigation must never recast a run
+        // from production to engineering or turn its records into PASS.
+        var opened = plan.Project;
+        var formalProduction = scan.Source == FrozenScanSource.ProductionFixedMarker;
+        if (formalProduction != _isProductionWorkspace())
+        {
+            StartRequestStatus = "本次扫码的运行类型与当前工作区不符，请重新扫码。";
+            return;
+        }
         ProductionFixtureConfiguration stationFixture;
         StationFixtureExecutionPlan fixturePlan;
         try
