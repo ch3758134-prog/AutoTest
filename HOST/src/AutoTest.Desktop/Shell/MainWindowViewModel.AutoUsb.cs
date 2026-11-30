@@ -66,6 +66,7 @@ public sealed partial class MainWindowViewModel
     private async Task MaintainAutomaticUsbAsync()
     {
         if (!_automaticUsbEnabled || _applicationClosing || _usbClosingPreparation ||
+            _operatorProjectImportBusy ||
             _exclusiveUsbTool is not null ||
             _hardwareBusy || _openingFlashLab || _realTest.IsRunning ||
             _automaticTestHome.IsOperatorRunning ||
@@ -76,6 +77,7 @@ public sealed partial class MainWindowViewModel
         try
         {
             if (_exclusiveUsbTool is not null || _hardwareBusy || _applicationClosing ||
+                _operatorProjectImportBusy ||
                 _usbClosingPreparation ||
                 (_hardware.IsConnected && _hardware.IsEcuCanBitrateApplied)) return;
             if (_hardware.HasSession && !_hardware.IsConnected)
