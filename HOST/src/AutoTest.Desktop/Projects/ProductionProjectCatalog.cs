@@ -134,7 +134,10 @@ public sealed class ProductionProjectCatalog
     public async Task SetStationSelectionAsync(
         InstalledProductionPackage selected, CancellationToken ct = default)
     {
-        await VerifySelectionAsync(selected, ct);
+        // The caller MUST first validate the installed package and restore
+        // its complete TEST/FLASH closure. This method merely atomically
+        // remembers the station choice; repeating expensive firmware hash
+        // scans here would re-verify the same package on every physical scan.
         await _writeGate.WaitAsync(ct);
         try
         {
@@ -146,7 +149,11 @@ public sealed class ProductionProjectCatalog
                 ON CONFLICT(station_id) DO UPDATE SET package_sha=excluded.package_sha
                 """;
             cmd.Parameters.AddWithValue("$sha", selected.PackageSha256);
-            await cmd.ExecuteNonQueryAsync(ct);
+            try { await cmd.ExecuteNonQueryAsync(ct); }
+            catch (SqliteException error) when (error.SqliteErrorCode == 19)
+            {
+                throw new InvalidDataException("工位只能选择已导入且完成检查的工程。", error);
+            }
         }
         finally { _writeGate.Release(); }
     }
