@@ -47,8 +47,7 @@ public sealed record AutomaticTestResourceSnapshot(
 public static class AutomaticTestResourceContract
 {
     public static async Task<AutomaticTestResourceSnapshot> ResolveAsync(
-        OpenProjectContext project, CancellationToken ct = default,
-        bool includeDisabledForDebug = false)
+        OpenProjectContext project, CancellationToken ct = default)
     {
         var assets = project.Definition.Assets;
         // No second "active DBC" switch exists in AutoTest. Detect legacy
@@ -65,8 +64,7 @@ public static class AutomaticTestResourceContract
         var projectAsset = testProjects[0];
         var bytes = await ReadPinnedAsync(project, projectAsset, ct);
         var tree = TestProjectCodec.Decode(bytes);
-        var included = includeDisabledForDebug
-            ? tree.OrderedExecutionEntries() : tree.AutomaticRunEntries();
+        var included = tree.AutomaticRunEntries();
         var issues = new List<string>();
         var details = new List<ResourceDependencyIssue>();
         void Flag(string original, string key, string category, string title,
