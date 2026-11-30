@@ -220,7 +220,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     device?.PnpInstanceId ?? "", FingerprintEngineeringFixture(station.Fixture))
             };
             _scanStatus = "ECU 编号：" + routed.FullBarcode + " · 工程：" +
-                routed.Package.ProjectName + "。正在进入自动装夹流程。";
+                routed.Package.ProjectName + "。资源已匹配，等待 START。";
             _scanAlertRequired = false;
             if (!CanStartOperatorVerification)
             {
@@ -229,9 +229,11 @@ public sealed partial class AutomaticTestHomeViewModel
             }
             _productionVerdict = "等待检测结果";
             Notify();
-            // A validated production scan starts one physical station cycle;
-            // only a fresh external START pulse permits FLASH after clamp readiness.
-            StartOperatorVerificationCommand.Execute();
+            // Scanning only selects a DUT and the project's real resources.
+            // Do NOT create a run, clamp or set IGN before physical/UI START.
+            // When wired, listen for a fresh physical START pulse in parallel
+            // with the visible software START button.
+            _ = AwaitPhysicalStartAfterScanAsync();
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -242,6 +244,7 @@ public sealed partial class AutomaticTestHomeViewModel
 
         void Reject(string reason)
         {
+            CancelPendingPhysicalStart();
             _prepared = null;
             _acceptedStationEpoch = 0;
             // A failed new scan is not allowed to display the previous ECU's
