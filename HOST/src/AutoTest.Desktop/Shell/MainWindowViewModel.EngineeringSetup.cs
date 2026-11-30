@@ -240,7 +240,7 @@ public sealed partial class MainWindowViewModel
         var station = _hardware.IsConnected
             ? "主控 USB 已连接；夹具机械状态和 START 尚未现场验证"
             : "主控未连接；可先编辑配置与测试用例";
-        var productionPin = "正在读取本机生产工程库";
+        var productionPin = "当前保存的 ECU 工程可以直接用于生产检测";
         UpdateSetupStatuses(model, test, scan, flash, station,
             "读取正式工程与工位配置中；不会触发任何实体动作。");
 
@@ -274,12 +274,10 @@ public sealed partial class MainWindowViewModel
 
             try
             {
-                // Production routing is independent of the opened engineering
-                // project. No station barcode release/configuration in PROJECT.
-                var installed = await _productionCatalog.ListAsync();
-                var routes = await _productionCatalog.ListBindingsAsync();
-                scan = installed.Count + " 个已安装生产工程版本、" +
-                    routes.Count + " 条固定标记关联；" +
+                // Scanner markers point to saved ECU engineering projects,
+                // never to installed versions or firmware hashes.
+                var routes = await _stationProjects.ListAsync();
+                scan = routes.Count + " 个 ECU 型号标记已关联工程；" +
                     (_scannerWorkbench.IsConnected ? "扫码枪 COM 已连接。" :
                         "扫码枪 COM 未连接。");
             }
@@ -287,7 +285,7 @@ public sealed partial class MainWindowViewModel
                 UnauthorizedAccessException or ArgumentException or FormatException or
                 System.Text.Json.JsonException)
             {
-                scan = "生产工程库需要检查：" + error.Message;
+                scan = "工位扫码对应关系无法读取：" + error.Message;
             }
 
             try
@@ -315,17 +313,20 @@ public sealed partial class MainWindowViewModel
 
             try
             {
-                var installed = await _productionCatalog.ListAsync();
-                productionPin = installed.Any(x =>
-                    x.ProjectId == project.Definition.Id.Value)
-                    ? "本型号工程已在本机生产工程库中；切换到生产检测可直接扫码匹配。"
-                    : "当前工程已保存；进入生产检测时自动复制到本机工程库。";
+                var routes = await _stationProjects.ListAsync();
+                var related = routes.Where(x =>
+                    x.Project.ProjectId == project.Definition.Id.Value)
+                    .Select(x => x.Marker).ToArray();
+                productionPin = related.Length > 0
+                    ? "本工程对应扫码标记：" + string.Join("、", related) +
+                      "。工程修改并保存后不需要重新关联。"
+                    : "当前工程已保存，可直接在生产检测使用；首次扫码时关联型号。";
             }
             catch (Exception error) when (error is IOException or InvalidDataException or
                 UnauthorizedAccessException or ArgumentException or NotSupportedException or
                 ProjectDataException or FormatException or System.Text.Json.JsonException)
             {
-                productionPin = "本机生产工程库需要检查：" + error.Message;
+                productionPin = "工位扫码关系暂时无法读取：" + error.Message;
             }
         }
         finally
