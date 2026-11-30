@@ -45,6 +45,33 @@ public sealed class RecordHistoryToolSource : IRecordHistoryToolSource
             x.StepFactCount, x.FailureReason, x.SnapshotJson)).ToArray();
     }
 
+    /// <summary>
+    /// Drill into the specific TEST RunIds recorded by one parent Inspection.
+    /// Exact primary-key lookup is required: a historical ECU may have been
+    /// retested hundreds of times and must not disappear behind the 500-row
+    /// general query limit.
+    /// </summary>
+    public async Task<IReadOnlyList<RecordHistoryToolRow>> FindByRunIdsAsync(
+        IEnumerable<string> runIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(runIds);
+        var rows = new List<RecordHistoryToolRow>();
+        foreach (var id in runIds.Where(x => !string.IsNullOrWhiteSpace(x))
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            ct.ThrowIfCancellationRequested();
+            var found = await _history.FindByRunAsync(ParseRun(id), ct)
+                .ConfigureAwait(false);
+            if (found is null) continue;
+            rows.Add(new RecordHistoryToolRow(found.Run.ToString(), found.DutId,
+                found.Mode.ToString(), found.StartedUtc,
+                found.Persistence.ToString(), found.Verdict?.ToString() ?? "Unknown",
+                found.FactCount, found.StepFactCount, found.FailureReason,
+                found.SnapshotJson));
+        }
+        return rows;
+    }
+
     public Task<string> ExportFullReportJsonAsync(string runId, CancellationToken ct = default) =>
         _reports.ExportJsonAsync(ParseRun(runId), ct);
 
