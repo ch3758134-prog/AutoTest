@@ -14,13 +14,13 @@ public sealed class TestProjectTreeContractTests
         var fault = Guid.NewGuid();
         var nested = Guid.NewGuid();
         var a = new TestProjectEntry(Guid.NewGuid(), Guid.NewGuid(),
-            "准备功能测试", true, functions, 1);
+            "准备功能测试", functions, 1);
         var b = new TestProjectEntry(Guid.NewGuid(), Guid.NewGuid(),
-            "故障诊断", true, nested, 0);
+            "故障诊断", nested, 0);
         var c = new TestProjectEntry(Guid.NewGuid(), Guid.NewGuid(),
-            "暂不生产", false, functions, 2);
+            "中间用例", functions, 2);
         var d = new TestProjectEntry(Guid.NewGuid(), Guid.NewGuid(),
-            "末尾清理", true, null, 50);
+            "末尾清理", null, 50);
         var project = TestProjectDocument.Create("功能/故障 TEST") with
         {
             Folders =
@@ -35,7 +35,7 @@ public sealed class TestProjectTreeContractTests
         project.Validate();
         Assert.Equal(new[] { a.ItemId, c.ItemId, b.ItemId, d.ItemId },
             project.OrderedExecutionEntries().Select(x => x.ItemId).ToArray());
-        Assert.Equal(new[] { a.ItemId, b.ItemId, d.ItemId },
+        Assert.Equal(new[] { a.ItemId, c.ItemId, b.ItemId, d.ItemId },
             project.AutomaticRunEntries().Select(x => x.ItemId).ToArray());
         var roundTrip = TestProjectCodec.Decode(TestProjectCodec.Encode(project));
         Assert.Equal(3, roundTrip.Folders.Count);
