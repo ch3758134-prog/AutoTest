@@ -518,7 +518,7 @@ public sealed partial class AutomaticTestHomeViewModel
         string FirmwareSha256, string UsbIdentity, long UsbEpoch,
         string FlashState, IReadOnlyList<RealOperatorCaseEvidence> Cases,
         string Outcome, string? Error, IReadOnlyList<string> ObservedEvents,
-        long EventCount, long EventsEvictedFromLiveView);
+        long EventCount, long EventsEvictedFromLiveView, string ProjectName);
 
     private static void SaveOperatorReceipt(string root, RealOperatorRunReceipt receipt)
     {
@@ -809,7 +809,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 frozen.FirmwareSha256, _hardware.ConnectedDeviceIdentity ?? "UNKNOWN",
                 sessionEpoch, flashState, results.ToArray(), outcome, failure,
                 OperatorEvents.ToArray(), _operatorEventTotal,
-                Math.Max(0, _operatorEventTotal - OperatorEvents.Count));
+                Math.Max(0, _operatorEventTotal - OperatorEvents.Count),
+                opened.Definition.Name);
         void Snapshot() => SaveOperatorReceipt(opened.RootDirectory, CurrentReceipt());
 
         void RequireFrozenCanRate()
