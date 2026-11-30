@@ -114,7 +114,7 @@
        MinWidth="116" Height="34" Background="#196DB0" Foreground="White"
        FontWeight="SemiBold" BorderThickness="0" Margin="0,0,8,0"
        IsEnabled="{Binding CanRequestSoftwareStart}"
-        ToolTip="正式生产在装夹与 ECU CAN 通信就绪后，可以点击开始检测；亦可使用真实实体 START"/>
+        ToolTip="扫码匹配资源后，点击 START，随后自动夹紧、IGN ON、确认 ECU CAN、烧录和完整 TEST；也支持实体 START"/>
       <Button Content="停止" Command="{Binding StopOperatorVerificationCommand}"
        Visibility="{Binding ProductionStopVisibility}"
        MinWidth="72" Height="34" Background="White" BorderBrush="#C7D4DF"
