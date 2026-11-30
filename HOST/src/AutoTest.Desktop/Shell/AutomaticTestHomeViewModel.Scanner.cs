@@ -109,6 +109,13 @@ public sealed partial class AutomaticTestHomeViewModel
         }
         if (_isProductionWorkspace())
         {
+            if (_productionImportInProgress)
+            {
+                _scanAlertRequired = false;
+                _scanStatus = "已收到扫码原文。工程正在导入，完成后请重新扫描本台 ECU。";
+                Notify();
+                return;
+            }
             // Production resolves the ECU to a verified installed package.
             // It must not depend on an engineer having opened that project.
             _scanAlertRequired = false;
