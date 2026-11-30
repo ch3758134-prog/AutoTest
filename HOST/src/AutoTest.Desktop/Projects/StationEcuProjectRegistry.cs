@@ -1,0 +1,209 @@
+using System.IO;
+using System.Text.Json;
+using AutoTest.Application.Production;
+using AutoTest.Projects.Project;
+
+namespace AutoTest.Desktop.Projects;
+
+/// <summary>
+/// Station responsibilities are intentionally small: remember which saved
+/// ECU engineering project belongs to each scanner marker, and the last
+/// project the operator selected. A DUT never selects a firmware hash,
+/// published package, TEST recipe or second production configuration.
+/// </summary>
+public sealed record StationEcuProject(Guid ProjectId, string ProjectName,
+    string ManifestPath);
+
+public sealed record StationEcuRoute(string Marker, StationEcuProject Project);
+
+public sealed record StationEcuMatch(bool Accepted, string Code, string Message,
+    string FullBarcode, string Marker, StationEcuProject? Project);
+
+public sealed class StationEcuProjectRegistry
+{
+    private sealed record Document(int Schema, StationEcuProject? Selected,
+        IReadOnlyList<StationEcuRoute> Routes)
+    {
+        public static Document Empty => new(1, null, []);
+    }
+
+    private readonly string _file;
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly JsonSerializerOptions _json = new() { WriteIndented = true };
+
+    public StationEcuProjectRegistry(string? filePath = null)
+    {
+        _file = filePath ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "AutoTest", "station-ecu-projects.json");
+    }
+
+    /// <summary>
+    /// Resolve the current saved engineering project at its actual file
+    /// location, independent of ProjectWorkspaceService.Current (the editor).
+    /// Does not infer "ready for production" or create a publishing object.
+    /// </summary>
+    public static async Task<StationEcuProject> OpenProjectAsync(string manifest,
+        CancellationToken ct = default)
+    {
+        var full = Path.GetFullPath(manifest);
+        if (!File.Exists(full))
+            throw new FileNotFoundException("ECU 工程文件不存在，请重新选择工程。", full);
+        var definition = await ProjectRepository.OpenDefinitionAsync(full, ct);
+        return new StationEcuProject(definition.Id.Value, definition.Name, full);
+    }
+
+    /// <summary>External .atpkg is an optional file-transfer format only,
+    /// never a mandatory production publishing step or scanner route key.</summary>
+    public async Task<StationEcuProject> ImportFileAsync(string selectedPath,
+        CancellationToken ct = default)
+    {
+        if (!string.Equals(Path.GetExtension(selectedPath), ".atpkg",
+            StringComparison.OrdinalIgnoreCase))
+            return await OpenProjectAsync(selectedPath, ct);
+        var destination = Path.Combine(Path.GetDirectoryName(_file)!,
+            "imported-ecu-projects");
+        var imported = await ProductionProjectPackageService.InstallAsync(
+            selectedPath, destination, ct);
+        return await OpenProjectAsync(imported.ManifestPath, ct);
+    }
+
+    public async Task<StationEcuProject?> GetSelectedAsync(CancellationToken ct = default)
+    {
+        var value = (await ReadAsync(ct)).Selected;
+        return value is null ? null : await OpenSameProjectAsync(value, ct);
+    }
+
+    /// <summary>
+    /// Re-selecting an engineering project updates the saved path/name for
+    /// any barcode marker linked to that SAME stable ProjectId. It can never
+    /// reassign an unrelated model because somebody opened another project.
+    /// </summary>
+    public async Task SelectAsync(StationEcuProject project,
+        CancellationToken ct = default)
+    {
+        project = await OpenSameProjectAsync(project, ct);
+        await MutateAsync(d => d with
+        {
+            Selected = project,
+            Routes = d.Routes.Select(route =>
+                route.Project.ProjectId == project.ProjectId
+                    ? route with { Project = project } : route).ToArray()
+        }, ct);
+    }
+
+    public async Task<IReadOnlyList<StationEcuRoute>> ListAsync(
+        CancellationToken ct = default) => (await ReadAsync(ct)).Routes;
+
+    /// <summary>
+    /// A marker can be assigned once to a stable ECU project. Reassigning
+    /// an existing marker to a different project is a distinct, explicit
+    /// station-maintenance action, never part of ordinary production scanning.
+    /// </summary>
+    public async Task BindAsync(string marker, StationEcuProject project,
+        CancellationToken ct = default)
+    {
+        marker = FixedMarkerBarcode.NormalizeMarker(marker);
+        project = await OpenSameProjectAsync(project, ct);
+        await MutateAsync(d =>
+        {
+            var old = d.Routes.FirstOrDefault(x => x.Marker == marker);
+            if (old is not null && old.Project.ProjectId != project.ProjectId)
+                throw new InvalidDataException("识别标记 " + marker +
+                    " 已对应其他 ECU 工程；生产扫码不能覆盖原有型号关系。");
+            return d with
+            {
+                Selected = project,
+                Routes = d.Routes.Where(x => x.Marker != marker)
+                    .Append(new StationEcuRoute(marker, project))
+                    .OrderBy(x => x.Marker, StringComparer.Ordinal).ToArray()
+            };
+        }, ct);
+    }
+
+    public async Task UnbindAsync(string marker, CancellationToken ct = default)
+    {
+        marker = FixedMarkerBarcode.NormalizeMarker(marker);
+        await MutateAsync(d => d with
+        {
+            Routes = d.Routes.Where(x => x.Marker != marker).ToArray()
+        }, ct);
+    }
+
+    public async Task<StationEcuMatch> ResolveAsync(string raw,
+        CancellationToken ct = default)
+    {
+        StationEcuMatch Reject(string code, string why, string marker = "") =>
+            new(false, code, why, raw, marker, null);
+        if (!FixedMarkerBarcode.TryParse(raw, out var parsed, out var reason) ||
+            parsed is null)
+            return Reject("BARCODE_INVALID", reason);
+        var document = await ReadAsync(ct);
+        var linked = document.Routes.FirstOrDefault(x =>
+            string.Equals(x.Marker, parsed.Marker, StringComparison.Ordinal));
+        if (linked is null)
+            return Reject("MARKER_UNBOUND",
+                "识别标记 " + parsed.Marker + " 尚未关联 ECU 工程。",
+                parsed.Marker);
+        StationEcuProject current;
+        try { current = await OpenSameProjectAsync(linked.Project, ct); }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            return Reject("PROJECT_UNAVAILABLE",
+                "型号 " + parsed.Marker + " 的 ECU 工程无法读取：" +
+                error.Message + "。请重新定位工程。", parsed.Marker);
+        }
+        return new(true, "MATCHED", "已匹配 ECU 工程。",
+            parsed.FullBarcode, parsed.Marker, current);
+    }
+
+    private static async Task<StationEcuProject> OpenSameProjectAsync(
+        StationEcuProject original, CancellationToken ct)
+    {
+        var current = await OpenProjectAsync(original.ManifestPath, ct);
+        if (original.ProjectId != current.ProjectId)
+            throw new InvalidDataException(
+                "工程路径已指向另一款 ECU 工程，请重新定位原工程。");
+        return current;
+    }
+
+    private async Task<Document> ReadAsync(CancellationToken ct)
+    {
+        if (!File.Exists(_file)) return Document.Empty;
+        var content = await File.ReadAllBytesAsync(_file, ct);
+        if (content.Length is < 2 or > 1_000_000)
+            throw new InvalidDataException("工位 ECU 对应关系文件长度无效。");
+        var doc = JsonSerializer.Deserialize<Document>(content)
+            ?? throw new InvalidDataException("工位 ECU 对应关系为空。");
+        if (doc.Schema != 1 || doc.Routes is null ||
+            doc.Routes.Any(x => x.Project is null ||
+                FixedMarkerBarcode.NormalizeMarker(x.Marker) != x.Marker) ||
+            doc.Routes.Select(x => x.Marker).Distinct(StringComparer.Ordinal)
+                .Count() != doc.Routes.Count)
+            throw new InvalidDataException(
+                "工位 ECU 对应关系内容不合法；请检查当前文件。");
+        return doc;
+    }
+
+    private async Task MutateAsync(Func<Document, Document> change,
+        CancellationToken ct)
+    {
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            var next = change(await ReadAsync(ct));
+            var dir = Path.GetDirectoryName(_file)!;
+            Directory.CreateDirectory(dir);
+            var tmp = _file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(tmp,
+                    JsonSerializer.SerializeToUtf8Bytes(next, _json), ct);
+                File.Move(tmp, _file, overwrite: true);
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        }
+        finally { _writeGate.Release(); }
+    }
+}
