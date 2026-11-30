@@ -225,10 +225,6 @@ public sealed partial class AutomaticTestHomeViewModel
                 Reject("扫码期间主控 USB/CAN 配置变化；请重新扫码。");
                 return;
             }
-            const string engineeringRuleJson = "ENGINEERING_RAW_SERIAL_V1";
-            var engineeringRuleSha = Convert.ToHexString(
-                System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes(engineeringRuleJson)));
             var engineeringRepeated = string.Equals(_lastIdentity, raw,
                 StringComparison.Ordinal);
             _lastIdentity = raw;
@@ -238,8 +234,7 @@ public sealed partial class AutomaticTestHomeViewModel
             {
                 AcceptedScannerObservation = new FrozenScanIdentity(
                     Guid.NewGuid(), scannedAt, scannerPort, raw,
-                    FrozenScanSource.EngineeringRaw, engineeringRuleJson,
-                    engineeringRuleSha, "", 1, "",
+                    FrozenScanSource.EngineeringRaw, "",
                     stationDraft.Fixture.StationSlotId, "", fixtureSha)
             };
             _scanAlertRequired = false;
