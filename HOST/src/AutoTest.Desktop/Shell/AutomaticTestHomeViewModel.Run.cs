@@ -594,7 +594,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         Pair("开始 UTC", receipt.StartedUtc.ToString("O"));
         Pair("结束 UTC", receipt.EndedUtc?.ToString("O") ?? "尚未结束");
         Pair("整组执行结果", receipt.Outcome);
-        Pair("实际 START 来源", receipt.StartSource);
+        Pair("实际 START 来源", receipt.StartSource switch
+        {
+            "PHYSICAL_START" => "主控实体 START 真实事件",
+            "SOFTWARE_START" => "操作员界面 START",
+            _ => receipt.StartSource
+        });
         Pair("前置 FLASH", receipt.FlashState);
         Pair("固件 SHA256", receipt.FirmwareSha256);
         Pair("工程清单", receipt.ProjectPath);
