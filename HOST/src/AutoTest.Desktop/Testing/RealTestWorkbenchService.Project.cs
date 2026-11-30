@@ -165,6 +165,8 @@ public sealed partial class RealTestWorkbenchService
                 catch { /* Failure is still raised; no success may be claimed. */ }
             }
             _projectSession = null;
+            if (runProject is not null)
+                _signals.ReleaseIndependentRun(runProject);
             _station.Release();
             throw;
         }
@@ -448,6 +450,8 @@ public sealed partial class RealTestWorkbenchService
             finally
             {
                 _owner._projectSession = null;
+                if (_independentProject)
+                    _owner._signals.ReleaseIndependentRun(_project);
                 _owner._station.Release();
                 _projectTimeline.Dispose();
             }
