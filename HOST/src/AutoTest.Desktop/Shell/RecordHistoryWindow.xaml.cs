@@ -89,6 +89,7 @@ public partial class RecordHistoryWindow : Window
     // aggregate database, silently migrating records, or modifying run facts.
     private readonly Dictionary<string, IRecordHistoryToolSource> _sources =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string>? _specificCaseRunIds;
     private bool _busy;
     private int _detailRequestRevision;
     private CancellationTokenSource? _detailCancellation;
@@ -96,8 +97,11 @@ public partial class RecordHistoryWindow : Window
     private bool _batchRunning;
  
 
-    public RecordHistoryWindow(string? projectRoot, string? productionDut = null)
+    public RecordHistoryWindow(string? projectRoot, string? productionDut = null,
+        IReadOnlyCollection<string>? specificCaseRunIds = null)
     {
+        _specificCaseRunIds = specificCaseRunIds is null ? null :
+            new HashSet<string>(specificCaseRunIds, StringComparer.OrdinalIgnoreCase);
         InitializeComponent();
         if (!string.IsNullOrWhiteSpace(productionDut))
         {
@@ -259,8 +263,11 @@ public partial class RecordHistoryWindow : Window
                     var dut = DutSearch.Text;
                     var found = await Task.Run(
                         async () => await source.QueryAsync(dut, mode, 500));
-                    rows.AddRange(found.Select(row =>
-                        new RecordHistoryDisplayRow(row, ProjectLabel(path), source)));
+                    rows.AddRange(found
+                        .Where(row => _specificCaseRunIds is null ||
+                            _specificCaseRunIds.Contains(row.RunId))
+                        .Select(row => new RecordHistoryDisplayRow(
+                            row, ProjectLabel(path), source)));
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                     InvalidDataException or ArgumentException or InvalidOperationException or
