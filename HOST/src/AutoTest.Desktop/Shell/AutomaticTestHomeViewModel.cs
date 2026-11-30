@@ -49,8 +49,17 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private long _previewVersion;
     private string _startRequestStatus = "";
     private bool _physicalStartConfirmed;
-    public System.Windows.Visibility SoftwareStartVisibility => _isProductionWorkspace()
-        ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+    private bool _softwareStartConfirmed;
+    private TaskCompletionSource<bool>? _productionSoftwareStart;
+    private bool _productionWaitingForStart;
+    public System.Windows.Visibility SoftwareStartVisibility => System.Windows.Visibility.Visible;
+    public string SoftwareStartButtonText => _isProductionWorkspace()
+        ? "开始检测" : "开始工程测试";
+    public bool CanRequestSoftwareStart => _isProductionWorkspace()
+        ? IsOperatorRunning && _productionWaitingForStart &&
+          _productionSoftwareStart is { Task.IsCompleted: false } &&
+          _operatorStop is { IsCancellationRequested: false }
+        : CanStartOperatorVerification;
     private string _inspectedNode = "选择用例或步骤";
     private string _inspectedStatus = "";
     public string InspectedNode { get => _inspectedNode; private set => SetProperty(ref _inspectedNode, value); }
@@ -243,9 +252,11 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         IsOperatorRunning
             ? _physicalStartConfirmed
                 ? "实体 START 已确认"
-                : OperatorRunState.Contains("等待实体 START", StringComparison.Ordinal)
-                    ? "请按工位实体 START"
-                    : "正在准备夹具和工位"
+                : _softwareStartConfirmed
+                    ? "界面 START 已确认"
+                    : _productionWaitingForStart
+                        ? "可按实体 START 或点击开始检测"
+                        : "正在准备夹具和工位"
             : _productionVerdict != "等待检测结果" ? "本台执行已结束" :
             _prepared is null ? "等待扫码" : "准备启动夹具流程";
     public string StartInputHint => "实体 START";
@@ -254,7 +265,19 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     {
         if (_isProductionWorkspace())
         {
-            StartRequestStatus = "正式生产由扫码触发装夹、实体 START 触发烧录；不能用软件按钮代替。";
+            if (!CanRequestSoftwareStart)
+            {
+                StartRequestStatus = IsOperatorRunning
+                    ? "请先完成夹具和 ECU CAN 就绪确认，随后可点击开始检测。"
+                    : "请先扫描本台 ECU 完整编号并确认匹配工程。";
+                return;
+            }
+            // Software START is an explicit real physical-operation request,
+            // never a forged external key event. The same frozen production
+            // run still requires FLASH, full TEST and terminal evidence.
+            if (_productionSoftwareStart?.TrySetResult(true) == true)
+                StartRequestStatus = "已接收界面 START，正在执行本台真实检测。";
+            Notify();
             return;
         }
         if (!CanStartOperatorVerification)
@@ -662,6 +685,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionRecordState));
         RaisePropertyChanged(nameof(PhysicalStartStatus));
         RaisePropertyChanged(nameof(SoftwareStartVisibility));
+        RaisePropertyChanged(nameof(SoftwareStartButtonText));
+        RaisePropertyChanged(nameof(CanRequestSoftwareStart));
         RaisePropertyChanged(nameof(ProductionAlert));
         RaisePropertyChanged(nameof(StationReadiness));
         RaisePropertyChanged(nameof(EngineeringNextAction));
