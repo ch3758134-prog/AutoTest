@@ -106,11 +106,9 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// The engineering handoff is now one natural operation, not the old
-    /// deployment-library administration journey. Settle the saved project,
-    /// install its complete real resource closure, select it for the station
-    /// and open production. No TEST/FLASH plan selection or barcode rule wizard.
-    /// Production's own direct-import path remains equally available.
+    /// A saved ECU engineering project is immediately usable in production.
+    /// Selecting it never creates, approves, publishes or installs a second
+    /// test project or firmware profile. Only a new START may act on hardware.
     /// </summary>
     private async Task PrepareAndOpenProductionLibraryAsync()
     {
@@ -138,11 +136,14 @@ public sealed partial class MainWindowViewModel
             await _stationProjects.SelectAsync(selected);
             await ShowAutomaticTestAsync();
             if (!IsProductionWorkspace) return;
-            if (_automaticTestPlans.Current is not { ResourceReady: true } loaded ||
+            if (_automaticTestPlans.Current is not { } loaded ||
                 !string.Equals(loaded.Project.ManifestPath, selected.ManifestPath,
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
-                    "生产工位未能实际加载刚才保存的完整 TEST/FLASH 工程。");
+                    "生产工位未能读取刚才保存的 ECU 工程。");
+            // Engineers decide when their FLASH/TEST is ready. Entering the
+            // production view is not a formal test, so missing resources are
+            // reported on scan/START rather than inventing an approval gate.
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
             StatusMessage = "当前工程已交给生产检测：" + selected.ProjectName +
                 "。直接扫描本台 ECU；未关联的型号标记首次确认一次。";
@@ -154,12 +155,9 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// Normal production workflow: choose a complete saved ECU project right
-    /// here, without first entering the engineering editor or opening the
-    /// production-library administration window. Installing copies immutable
-    /// resources; it never actuates the fixture, START, CAN or FLASH.
-    /// The first physical scan confirms the model marker once and thereafter
-    /// uses the regular unambiguous marker routing.
+    /// Choose the actual saved ECU project here without opening an editor.
+    /// An external .atpkg is only file transfer between PCs, not a publishing
+    /// or production-enablement operation. No physical outputs change here.
     /// </summary>
     private async Task ImportProductionProjectFromOperatorAsync()
     {
@@ -339,17 +337,9 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// One explicit acceptance of THIS saved ECU project and its immutable
-    /// FLASH release. Not another test plan and never a physical START.
-    /// Edits after confirmation invalidate the deployment automatically.
-    /// </summary>
-    /// <summary>
-    /// A test operator should not need to navigate production preparation,
-    /// engineering menus, and a second "arm scan" step merely to inspect
-    /// one real ECU. Switching here only changes UI context, refreshes the
-    /// existing pinned resource snapshot, and arms real COM barcode reception.
-    /// USB clamp/CAN/FLASH writes still require the existing explicit physical
-    /// action consent and the full preflight inside StartOperatorVerificationAsync.
+    /// The optional engineering whole-group verification is a direct tool
+    /// action, not a required "debug completion" phase. Normal step/case
+    /// debugging remains in TEST editor without any scanner prerequisite.
     /// </summary>
     private async Task EnterEngineeringVerificationAsync()
     {
@@ -455,10 +445,8 @@ public sealed partial class MainWindowViewModel
             // Engineering without a project must display its native
             // create/open entry, not leave the previous tool home active.
             ClearEditor();
-        // Mode switch must reload the one project under the correct policy:
-        // engineering may inspect saved drafts, while production only reads
-        // a verified station deployment. Never carry the previous mode's
-        // loaded plan into engineer-run preflight.
+        // Engineering and production each reopen their own saved ECU project
+        // context. The selected station project never changes the editor.
         await _automaticTestHome.RestoreAsync();
     }
 
@@ -470,17 +458,14 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (!await PrepareEditorsForCloseAsync()) return;
-        // Navigation MUST NOT install a draft as a new production version.
-        // Only "用于生产" in the engineering journey explicitly saves an
-        // immutable production copy and binds the physical barcode marker.
-        // Simply viewing the production screen changes no scan route.
+        // Navigation does not install, publish or bind any marker.
+        // The operator explicitly scans the ECU identity or selects a project.
         _automaticTestHome.DisarmEngineeringVerification();
         CloseEngineeringVerificationMonitor();
         SetWorkspaceMode(true);
-        // The production runner reopens only verified installed resources.
+        // Production restores its chosen real project, independently of the
+        // engineering editor. Unknown barcode markers remain visible.
         await _automaticTestHome.RestoreAsync();
-        // Unmatched real scans remain visible even if no production package
-        // is installed yet. Operators never inherit the engineering draft.
     }
 
     private void SetWorkspaceMode(bool automaticTest) =>
