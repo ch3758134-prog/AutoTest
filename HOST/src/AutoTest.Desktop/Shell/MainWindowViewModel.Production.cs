@@ -4,6 +4,7 @@ using System.Windows;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using Prism.Commands;
+using Microsoft.Win32;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -74,7 +75,7 @@ public sealed partial class MainWindowViewModel
             () => { _ = ShowDeveloperAsync(); },
             OpenSerialScannerWindow, () => IsProductionWorkspace,
             _productionCatalog, ActivateCatalogPackageAsync,
-            OpenProductionProjectLibrary);
+            OpenProductionProjectLibrary, ImportProductionProjectFromOperatorAsync);
         AutomaticTestView = new AutomaticTestHomeView { DataContext = _automaticTestHome };
         EnterEngineeringVerificationCommand = new DelegateCommand(
             async () => await EnterEngineeringVerificationAsync(),
@@ -128,6 +129,61 @@ public sealed partial class MainWindowViewModel
             return;
         }
         OpenProductionProjectLibrary();
+    }
+
+    /// <summary>
+    /// Normal production workflow: choose a complete saved ECU project right
+    /// here, without first entering the engineering editor or opening the
+    /// production-library administration window. Installing copies immutable
+    /// resources; it never actuates the fixture, START, CAN or FLASH.
+    /// The first physical scan confirms the model marker once and thereafter
+    /// uses the regular unambiguous marker routing.
+    /// </summary>
+    private async Task ImportProductionProjectFromOperatorAsync()
+    {
+        if (!IsProductionWorkspace || _realTest.IsRunning ||
+            _automaticTestHome.IsOperatorRunning ||
+            _hardwareBusy || _ecuCanBaudApplying ||
+            _hardware.IsTestRunApproved || _hardware.HasManualCanRowLeases ||
+            _hardware.IsFlashSecuritySensitive ||
+            _hardware.IsManualCanBatchApproved ||
+            _hardware.IsManualKeyActionApproved)
+        {
+            _automaticTestHome.ReportProductionImportError(
+                "工位正在执行真实操作。请先完成本台检测后再切换工程。");
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "导入 ECU 检测工程",
+            Filter = "ECU 工程 (project.autotest-project.json)|project.autotest-project.json|" +
+                     "完整 ECU 工程包 (*.atpkg)|*.atpkg",
+            Multiselect = false,
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true)
+            return;
+
+        try
+        {
+            var selected = string.Equals(Path.GetExtension(dialog.FileName), ".atpkg",
+                StringComparison.OrdinalIgnoreCase)
+                ? await _productionCatalog.ImportAsync(dialog.FileName)
+                : await _productionCatalog.InstallEngineeringProjectAsync(dialog.FileName);
+            await _productionCatalog.VerifySelectionAsync(selected);
+            if (!await ActivateCatalogPackageAsync(selected))
+                throw new InvalidOperationException("工位尚不能切换到导入的工程。");
+
+            _automaticTestHome.SelectProductionProjectAfterImport(selected);
+            StatusMessage = "已导入检测工程：" + selected.ProjectName +
+                "。现在直接扫描本台 ECU；首次扫描会确认型号标记。";
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _automaticTestHome.ReportProductionImportError(error.Message);
+            StatusMessage = "导入检测工程失败：" + error.Message;
+        }
     }
 
     private void OpenProductionProjectLibrary()
