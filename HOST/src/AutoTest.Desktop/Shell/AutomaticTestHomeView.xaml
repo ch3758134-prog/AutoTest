@@ -90,6 +90,10 @@
        Height="34" Padding="14,5" Background="#196DB0" Foreground="White"
        FontWeight="SemiBold" BorderThickness="0"
        ToolTip="在生产检测界面直接选择完整 ECU 工程或工程包，无需先进入工程开发"/>
+      <Button Content="扫码枪设置" Command="{Binding OpenScannerSettingsCommand}"
+       Height="34" Padding="10,5" Margin="9,0,0,0"
+       Background="White" Foreground="#31516C" BorderBrush="#CBD7E3"
+       ToolTip="首次连接扫码枪或 COM 端口故障时，在这里直接设置"/>
      </StackPanel>
      <TextBlock Text="{Binding ProductionImportStatus}" FontSize="11"
       Foreground="#55718A" TextWrapping="Wrap" Margin="0,0,0,8"/>
