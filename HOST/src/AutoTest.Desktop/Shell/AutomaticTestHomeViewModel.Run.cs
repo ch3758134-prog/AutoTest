@@ -601,13 +601,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             _ => receipt.StartSource
         });
         Pair("前置 FLASH", receipt.FlashState);
-        Pair("固件 SHA256", receipt.FirmwareSha256);
         Pair("工程清单", receipt.ProjectPath);
         Pair("真实 USB 设备", receipt.UsbIdentity);
         Pair("USB 会话代次", receipt.UsbEpoch.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Pair("扫码端口", receipt.ScannerPort);
         Pair("扫码观察 ID", receipt.ScanObservation.ToString("D"));
-        Pair("冻结资源指纹", receipt.PreparationFingerprint);
         html.Append("</dl>");
         if (!string.IsNullOrWhiteSpace(receipt.Error))
             html.Append("<div class=\"note\"><strong>异常/失败：</strong>")
