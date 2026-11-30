@@ -83,12 +83,21 @@ public sealed class StationEcuProjectRegistry
         CancellationToken ct = default)
     {
         project = await OpenSameProjectAsync(project, ct);
-        await MutateAsync(d => d with
+        await MutateAsync(d =>
         {
-            Selected = project,
-            Routes = d.Routes.Select(route =>
-                route.Project.ProjectId == project.ProjectId
-                    ? route with { Project = project } : route).ToArray()
+            // A normal barcode scan often selects the same model hundreds of
+            // times. It must not rewrite a station file merely for reading.
+            if (d.Selected == project &&
+                d.Routes.Where(x => x.Project.ProjectId == project.ProjectId)
+                    .All(x => x.Project == project))
+                return d;
+            return d with
+            {
+                Selected = project,
+                Routes = d.Routes.Select(route =>
+                    route.Project.ProjectId == project.ProjectId
+                        ? route with { Project = project } : route).ToArray()
+            };
         }, ct);
     }
 
@@ -192,7 +201,9 @@ public sealed class StationEcuProjectRegistry
         await _writeGate.WaitAsync(ct);
         try
         {
-            var next = change(await ReadAsync(ct));
+            var current = await ReadAsync(ct);
+            var next = change(current);
+            if (ReferenceEquals(next, current)) return; // No normal-scan write.
             var dir = Path.GetDirectoryName(_file)!;
             Directory.CreateDirectory(dir);
             var tmp = _file + "." + Guid.NewGuid().ToString("N") + ".tmp";
