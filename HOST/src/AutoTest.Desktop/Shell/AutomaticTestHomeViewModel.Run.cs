@@ -913,7 +913,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             // must fail BEFORE ANY clamp/IGN/FLASH physical write, not when
             // the first WaveCompare step happens after ECU erasure.
             await _operatorEngine.VerifyProjectWaveProfilesBeforeHardwareAsync(
-                programs.OrderedExecutions().Select(x => x.Program).ToArray(), ct);
+                programs.OrderedExecutions().Select(x => x.Program).ToArray(), ct,
+                runProject: opened);
             AddOperatorEvent("WAVE 前置核验完成：所调用用例的比较算法、已批准参数及参考波形可用");
 
             if (_hardware.IsManualCanBatchApproved || _hardware.IsManualKeyActionApproved)
@@ -1046,7 +1047,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 programs.OrderedExecutions().Select(x => x.Program).ToArray(),
                 _operatorRunId, scan.RawBarcode, ct,
                 productionRun: formalProduction,
-                scannerRuleSha256: formalProduction ? scan.RuleSha256 : null))
+                scannerRuleSha256: formalProduction ? scan.RuleSha256 : null,
+                runProject: opened))
             {
             AddOperatorEvent("连续整组 TEST 会话：按工程顺序执行全部用例，周期 CAN 跨用例保持。");
             for (var i = 0; i < programs.Cases.Count; i++)
