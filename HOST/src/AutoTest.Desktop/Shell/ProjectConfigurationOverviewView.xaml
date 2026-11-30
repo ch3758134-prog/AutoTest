@@ -13,7 +13,7 @@
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Button Content="重新核对" Command="{Binding RefreshEngineeringSetupCommand}"
       Padding="12,7" Margin="0,0,8,0"/>
-     <Button Content="用于生产…" Command="{Binding ConfirmProductionConfigurationCommand}"
+     <Button Content="到生产检测使用" Command="{Binding ConfirmProductionConfigurationCommand}"
       Padding="13,7" Margin="0,0,8,0"
       ToolTip="工程调试完成后固定一个生产版本并设置扫码标记；不启动设备"
       Style="{StaticResource AtPrimaryButton}"/>
