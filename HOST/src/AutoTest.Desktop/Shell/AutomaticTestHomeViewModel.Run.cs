@@ -518,7 +518,8 @@ public sealed partial class AutomaticTestHomeViewModel
         string FirmwareSha256, string UsbIdentity, long UsbEpoch,
         string FlashState, IReadOnlyList<RealOperatorCaseEvidence> Cases,
         string Outcome, string? Error, IReadOnlyList<string> ObservedEvents,
-        long EventCount, long EventsEvictedFromLiveView, string ProjectName);
+        long EventCount, long EventsEvictedFromLiveView, string ProjectName,
+        string StartSource);
 
     private static void SaveOperatorReceipt(string root, RealOperatorRunReceipt receipt)
     {
@@ -593,6 +594,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         Pair("开始 UTC", receipt.StartedUtc.ToString("O"));
         Pair("结束 UTC", receipt.EndedUtc?.ToString("O") ?? "尚未结束");
         Pair("整组执行结果", receipt.Outcome);
+        Pair("实际 START 来源", receipt.StartSource);
         Pair("前置 FLASH", receipt.FlashState);
         Pair("固件 SHA256", receipt.FirmwareSha256);
         Pair("工程清单", receipt.ProjectPath);
@@ -743,6 +745,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         var started = DateTimeOffset.UtcNow;
         var results = new List<RealOperatorCaseEvidence>();
         var flashState = "未执行";
+        var startSource = formalProduction ? "等待 START" : "工程软件确认";
         var stationOperationsMayHaveStarted = false;
         var fixtureScopeGranted = false;
         var fixtureScopeRevoked = false;
@@ -764,6 +767,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         string? failure = null;
         _operatorRunId = Guid.NewGuid();
         _physicalStartConfirmed = false;
+        _softwareStartConfirmed = false;
+        _productionWaitingForStart = false;
+        _productionSoftwareStart = null;
         _activeRunBarcode = scan.RawBarcode;
         RaisePropertyChanged(nameof(CurrentInspectionBarcode));
         _operatorStop = new CancellationTokenSource();
@@ -806,7 +812,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 sessionEpoch, flashState, results.ToArray(), outcome, failure,
                 OperatorEvents.ToArray(), _operatorEventTotal,
                 Math.Max(0, _operatorEventTotal - OperatorEvents.Count),
-                opened.Definition.Name);
+                opened.Definition.Name, startSource);
         void Snapshot() => SaveOperatorReceipt(opened.RootDirectory, CurrentReceipt());
 
         void RequireFrozenCanRate()
@@ -1413,6 +1419,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             _operatorStop?.Dispose();
             _operatorStop = null;
             _physicalStartConfirmed = false;
+            _softwareStartConfirmed = false;
+            _productionWaitingForStart = false;
+            _productionSoftwareStart = null;
             _engineeringVerificationArmed = false;
             if (formalProduction)
                 InvalidateScan("本台 ECU 检测已完成；请扫描下一台。", requiresAttention: false);
