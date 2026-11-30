@@ -79,4 +79,41 @@ public sealed class ProductionInspectionArchiveTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void HistoryUsesOneParentAttemptAndNeverPromotesTamperedOrUncommittedPass()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-inspection-history-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var pass = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(12), "EPB-101", true);
+            var uncommitted = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(14), "EPB-101", false);
+            var fail = Save(folder, started, "生产检测 FAIL",
+                started.AddSeconds(16), "EPB-102", true);
+            var history = ProductionInspectionArchive.ReadHistory(
+                "EPB-10", 100, root);
+            Assert.Equal(3, history.Count);
+            Assert.Equal("PASS", history.Single(x => x.InspectionId == pass).Result);
+            Assert.Equal("FAIL", history.Single(x => x.InspectionId == fail).Result);
+            var pending = history.Single(x => x.InspectionId == uncommitted);
+            Assert.Equal("未结案", pending.Result);
+            Assert.Null(pending.ReportPath);
+            Assert.Equal(2, ProductionInspectionArchive
+                .ReadHistory("EPB-101", 100, root).Count);
+
+            File.AppendAllText(Path.Combine(folder, pass.ToString("N") + ".html"),
+                "external modification");
+            var tampered = ProductionInspectionArchive.ReadHistory(
+                "EPB-101", 100, root).Single(x => x.InspectionId == pass);
+            Assert.Equal("记录异常", tampered.Result);
+            Assert.False(tampered.HasCertifiedReport);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }
