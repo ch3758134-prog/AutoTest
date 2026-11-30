@@ -1,0 +1,104 @@
+using AutoTest.Desktop.Projects;
+
+namespace AutoTest.Desktop.Shell;
+
+/// <summary>
+/// A barcode only identifies a DUT and loads its saved ECU project. A fresh
+/// software START or a real MCU external KEY pulse initiates physical work.
+/// This observer does not clamp, set IGN, burn flash or create an Inspection.
+/// </summary>
+public sealed partial class AutomaticTestHomeViewModel
+{
+    private ProductionPhysicalKeyGate? _pendingPhysicalStart;
+    private CancellationTokenSource? _pendingPhysicalCancellation;
+    private string? _requestedProductionStartSource;
+
+    private void CancelPendingPhysicalStart()
+    {
+        var cancellation = _pendingPhysicalCancellation;
+        _pendingPhysicalCancellation = null;
+        var gate = _pendingPhysicalStart;
+        _pendingPhysicalStart = null;
+        cancellation?.Cancel();
+        gate?.Dispose();
+        cancellation?.Dispose();
+    }
+
+    private async Task AwaitPhysicalStartAfterScanAsync()
+    {
+        CancelPendingPhysicalStart();
+        if (!_isProductionWorkspace() || !CanStartOperatorVerification ||
+            _prepared?.AcceptedScannerObservation is not { } accepted)
+            return;
+        ProductionPhysicalKeyGate? gate = null;
+        CancellationTokenSource? cancellation = null;
+        try
+        {
+            var station = await StationDeviceConfigurationStore.LoadAsync();
+            if (station.Fixture.StartInput == "NOT_WIRED") return;
+            if (_prepared?.AcceptedScannerObservation?.ObservationId != accepted.ObservationId ||
+                IsOperatorRunning) return;
+
+            cancellation = new CancellationTokenSource();
+            gate = new ProductionPhysicalKeyGate(_hardware,
+                station.Fixture.StartInput, station.Fixture.StopInput,
+                _hardware.CurrentStationEpoch, message => OnUi(() =>
+                {
+                    if (IsOperatorRunning)
+                    {
+                        _operatorStop?.Cancel();
+                        _operatorEngine.RequestStop();
+                        AddOperatorEvent(message);
+                    }
+                    else
+                        InvalidateScan("收到实体 STOP；本台尚未开始，已取消待检测身份。");
+                }));
+            _pendingPhysicalStart = gate;
+            _pendingPhysicalCancellation = cancellation;
+            await gate.ArmAsync(cancellation.Token);
+            if (!ReferenceEquals(_pendingPhysicalStart, gate)) return;
+            await gate.WaitForStartAsync(cancellation.Token);
+            OnUi(() =>
+            {
+                if (!ReferenceEquals(_pendingPhysicalStart, gate) ||
+                    _prepared?.AcceptedScannerObservation?.ObservationId != accepted.ObservationId ||
+                    !CanStartOperatorVerification)
+                    return;
+                _requestedProductionStartSource = "PHYSICAL_START";
+                StartOperatorVerificationCommand.Execute();
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            InvalidOperationException or UnauthorizedAccessException)
+        {
+            OnUi(() =>
+            {
+                if (!ReferenceEquals(_pendingPhysicalStart, gate)) return;
+                // A failed external key reader never blocks the independent
+                // visible software START. It is NOT reported as a pressed key.
+                StartRequestStatus = "实体 START 不可用：" + error.Message +
+                    "。可使用界面开始检测。";
+            });
+        }
+        finally
+        {
+            // The run takes ownership of the armed gate once START is
+            // accepted. Never dispose an observer already owned by the run.
+            if (ReferenceEquals(_pendingPhysicalStart, gate) &&
+                cancellation is { IsCancellationRequested: true })
+                CancelPendingPhysicalStart();
+        }
+    }
+
+    private ProductionPhysicalKeyGate? TakePhysicalGateForRun()
+    {
+        var gate = _pendingPhysicalStart;
+        _pendingPhysicalStart = null;
+        var cancellation = _pendingPhysicalCancellation;
+        _pendingPhysicalCancellation = null;
+        cancellation?.Cancel();
+        cancellation?.Dispose();
+        return gate;
+    }
+}
