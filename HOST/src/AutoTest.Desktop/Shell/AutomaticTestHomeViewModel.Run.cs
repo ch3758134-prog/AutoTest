@@ -305,7 +305,7 @@ public sealed partial class AutomaticTestHomeViewModel
     }
 
     public bool CanStartOperatorVerification =>
-        !_operatorRunning && !_busy &&
+        !_operatorRunning && !_busy && !_productionImportInProgress &&
         (_isProductionWorkspace() || _engineeringVerificationArmed) &&
         _plans.Current is { ResourceReady: true } &&
         _prepared?.AcceptedScannerObservation is { } scan &&
