@@ -85,6 +85,14 @@
       Foreground="#52677D" FontSize="12" Margin="0,6,0,0"/>
     </StackPanel>
     <StackPanel Grid.Column="1" VerticalAlignment="Center">
+     <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
+      <Button Content="导入 ECU 工程…" Command="{Binding ImportProductionProjectCommand}"
+       Height="34" Padding="14,5" Background="#196DB0" Foreground="White"
+       FontWeight="SemiBold" BorderThickness="0"
+       ToolTip="在生产检测界面直接选择完整 ECU 工程或工程包，无需先进入工程开发"/>
+     </StackPanel>
+     <TextBlock Text="{Binding ProductionImportStatus}" FontSize="11"
+      Foreground="#55718A" TextWrapping="Wrap" Margin="0,0,0,8"/>
      <Border Background="#F4F8FC" CornerRadius="6" Padding="13,10">
       <StackPanel>
        <TextBlock Text="{Binding ProductionDisplayStage}" FontSize="12"
@@ -263,15 +271,13 @@
       Visibility="{Binding NeedsSetup,Converter={StaticResource BoolToVisibility}}">
       <StackPanel MaxWidth="430" VerticalAlignment="Center"
        HorizontalAlignment="Center" Margin="18">
-       <TextBlock Text="扫描 ECU 完整编号开始检测" FontWeight="SemiBold"
+       <TextBlock Text="导入工程或直接扫描 ECU 编号" FontWeight="SemiBold"
         FontSize="16" TextAlignment="Center"/>
        <TextBlock Text="{Binding SetupIssue}" Margin="0,9,0,0"
         TextWrapping="Wrap" Foreground="#66798E" TextAlignment="Center"/>
-       <Button Content="工程管理 · 首次设置…" Command="{Binding OpenProductionLibraryCommand}"
-        HorizontalAlignment="Center" Margin="0,18,0,0" Padding="12,6"
-        Background="White" BorderBrush="#D3DFEB" Foreground="#69839A"
-        FontSize="12"
-        ToolTip="工程师首次添加工程与扫码匹配时使用；正常产线只需扫码"/>
+       <TextBlock Text="点击上方“导入 ECU 工程”即可直接使用完整工程，不需要先进入工程开发。"
+        FontSize="12" TextAlignment="Center" TextWrapping="Wrap"
+        Foreground="#607C94" Margin="0,15,0,0"/>
       </StackPanel>
      </Border>
     </Grid>
