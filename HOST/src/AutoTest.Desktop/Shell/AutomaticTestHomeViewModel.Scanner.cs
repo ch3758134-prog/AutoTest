@@ -96,7 +96,22 @@ public sealed partial class AutomaticTestHomeViewModel
         if (IsOperatorRunning)
         {
             _scanAlertRequired = false;
-            _scanStatus = "已收到扫码原文；工位正在执行，不能替换本次 ECU 身份。";
+            if (_isProductionWorkspace() && _productionWaitingForStart &&
+                !string.Equals(raw, _activeRunBarcode, StringComparison.Ordinal))
+            {
+                // Between clamp and START the ECU can physically be changed.
+                // A second, different scan therefore invalidates the first
+                // identity before FLASH. Do not leave a stale START button
+                // capable of programming the wrong ECU under the prior SN.
+                _scanStatus = "等待 START 时扫描了不同 ECU；本台已取消，" +
+                    "请完成夹具受控释放后重新扫描当前 ECU。";
+                AddOperatorEvent(_scanStatus);
+                _operatorStop?.Cancel();
+                _operatorEngine.RequestStop();
+                OperatorRunState = "不同 ECU 扫码 · 已停止，等待工位收尾";
+            }
+            else
+                _scanStatus = "已收到扫码原文；工位正在执行，不能替换本次 ECU 身份。";
             Notify();
             return;
         }
