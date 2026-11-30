@@ -1664,13 +1664,11 @@ public sealed partial class MainWindowViewModel : BindableBase
     }
 
     private ResourceTreeNode CreateCaseLink(AssetEntry project, Guid itemId, AssetEntry? asset,
-        string name, bool debugSelectedByDefault, int order, bool formalEnabled = true)
+        string name, bool debugSelectedByDefault, int order)
     {
         var choice = _runSelections.Get(project.Id.Value, itemId, debugSelectedByDefault);
         return new ResourceTreeNode(name, "",
-            "第 " + order + " 条 TEST 调用 · " +
-            (formalEnabled ? "参与正式检测" : "仅供开发调试（正式检测不执行）") +
-            " · 本次勾选独立于正式启用",
+            "第 " + order + " 条正式 TEST 调用 · 本次勾选仅影响调试范围",
             ProjectWorkspaceService.TestProgramKind, asset, asset is null, "Case",
             order.ToString("D2"), choice);
     }
@@ -1707,7 +1705,7 @@ public sealed partial class MainWindowViewModel : BindableBase
                         x.Id.Value == entry.PackageAssetId &&
                         x.Kind == ProjectWorkspaceService.TestProgramKind);
                     target.Children.Add(CreateCaseLink(project, entry.ItemId, asset,
-                        entry.DisplayName, true, ++position, true));
+                        entry.DisplayName, true, ++position));
                 }
             }
         }
