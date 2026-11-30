@@ -261,11 +261,17 @@ public partial class RecordHistoryWindow : Window
                     // The underlying SQLite reader uses short-lived connections.
                     // Keep all disk/query processing off the WPF dispatcher.
                     var dut = DutSearch.Text;
-                    var found = await Task.Run(
-                        async () => await source.QueryAsync(dut, mode, 500));
+                    var found = await Task.Run(async () =>
+                        _specificCaseRunIds is { Count: > 0 } &&
+                        source is RecordHistoryToolSource actual
+                            ? await actual.FindByRunIdsAsync(_specificCaseRunIds)
+                            : await source.QueryAsync(dut, mode, 500));
                     rows.AddRange(found
-                        .Where(row => _specificCaseRunIds is null ||
-                            _specificCaseRunIds.Contains(row.RunId))
+                        .Where(row => (_specificCaseRunIds is null ||
+                                _specificCaseRunIds.Contains(row.RunId)) &&
+                            (string.IsNullOrWhiteSpace(dut) ||
+                                string.Equals(row.DutId, dut,
+                                    StringComparison.OrdinalIgnoreCase)))
                         .Select(row => new RecordHistoryDisplayRow(
                             row, ProjectLabel(path), source)));
                 }
