@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AutoTest.Desktop.Projects;
+using AutoTest.Application.Production;
+using System.Windows;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -38,6 +40,64 @@ public sealed partial class AutomaticTestHomeViewModel
             // scan. A rejected/unknown scan must not erase the last result.
             var routed = await _productionCatalog.ResolveAsync(raw);
             if (!CurrentScan()) return;
+
+            // An explicit import on THIS production screen is the operator's
+            // choice of a complete ECU project. The first real barcode supplies
+            // its actual marker. Confirm this one relationship in place; never
+            // guess it from filenames, FLASH model codes or installed versions.
+            if (_directProductionSelection is { } imported)
+            {
+                if (routed.Accepted && routed.Package?.PackageSha256 ==
+                    imported.PackageSha256)
+                {
+                    _directProductionSelection = null;
+                    ProductionImportStatus = "当前工程：" + imported.ProjectName +
+                        "。扫码标记已经对应，后续 ECU 可直接扫描。";
+                }
+                else
+                {
+                    if (!FixedMarkerBarcode.TryParse(raw, out var identity, out var reason) ||
+                        identity is null)
+                    {
+                        Reject("已导入“" + imported.ProjectName +
+                            "”，但本次条码不能识别型号：" + reason);
+                        return;
+                    }
+
+                    // The import itself is not a license to redirect other
+                    // model identities. A different existing route is visible
+                    // to the operator before any firmware/fixture operation.
+                    await _productionCatalog.VerifySelectionAsync(imported);
+                    if (!CurrentScan()) return;
+                    var existing = routed.Package;
+                    var description = existing is null
+                        ? "首次使用扫码标记 " + identity.Marker + "。"
+                        : "扫码标记 " + identity.Marker + " 目前属于工程“" +
+                          existing.ProjectName + "”。";
+                    if (MessageBox.Show(
+                        global::System.Windows.Application.Current?.MainWindow,
+                        "已导入工程：“" + imported.ProjectName + "”。\n" +
+                        "扫描编号：" + identity.FullBarcode + "\n" +
+                        description + "\n\n" +
+                        "是否将该标记匹配到本次导入的工程，并继续检测当前 ECU？" +
+                        "\n同型号后续扫码不再询问。",
+                        "确认首次扫码工程匹配", MessageBoxButton.YesNo,
+                        MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    {
+                        Reject("未确认扫码标记与当前工程的对应关系；未执行硬件动作。");
+                        return;
+                    }
+                    if (!CurrentScan()) return;
+                    await _productionCatalog.BindMarkerAsync(
+                        identity.Marker, imported.PackageSha256);
+                    _directProductionSelection = null;
+                    ProductionImportStatus = "当前工程：" + imported.ProjectName +
+                        " · 标记：" + identity.Marker + "。后续直接扫码。";
+                    routed = await _productionCatalog.ResolveAsync(raw);
+                    if (!CurrentScan()) return;
+                    Notify();
+                }
+            }
             if (!routed.Accepted || routed.Package is null)
             {
                 Reject(routed.Message);
