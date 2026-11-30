@@ -16,14 +16,12 @@ public sealed class TestProjectCurrentDefinitionTests
         Assert.False(row.RunSelected);
         row.RunSelected = true;
         Assert.Equal(entry, row.ToEntry());
-        // Permanent production Enabled and one-time debugging selection
-        // are distinct and must never overwrite one another.
-        row.Enabled = false;
-        Assert.False(row.ToEntry().Enabled);
-        Assert.True(row.RunSelected);
+        // A temporary debug selection may change freely; the saved formal
+        // project definition and all its cases are never disabled by it.
         row.RunSelected = false;
-        Assert.False(row.ToEntry().Enabled);
-        row.Enabled = true;
+        Assert.Equal(entry, row.ToEntry());
+        Assert.False(row.RunSelected);
+        row.RunSelected = true;
         Assert.Equal(entry, row.ToEntry());
     }
 
