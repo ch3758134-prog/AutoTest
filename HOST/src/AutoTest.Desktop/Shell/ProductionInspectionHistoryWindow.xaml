@@ -68,6 +68,8 @@
       <TextBlock x:Name="SelectedProject" Text="工程：—"
        Foreground="#567087" TextWrapping="Wrap" Margin="0,0,0,4"/>
       <TextBlock x:Name="SelectedFlash" Text="FLASH：—"
+       Foreground="#567087" TextWrapping="Wrap" Margin="0,0,0,4"/>
+      <TextBlock x:Name="SelectedStart" Text="START：—"
        Foreground="#567087" TextWrapping="Wrap" Margin="0,0,0,9"/>
       <TextBlock Text="失败与异常" Foreground="#61788F" FontSize="12"
        Margin="0,0,0,4"/>
