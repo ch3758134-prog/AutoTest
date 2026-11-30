@@ -513,7 +513,7 @@ public sealed partial class AutomaticTestHomeViewModel
         string Verdict, string ReportFile);
     private sealed record RealOperatorRunReceipt(Guid VerificationId, string Mode,
         DateTimeOffset StartedUtc, DateTimeOffset? EndedUtc,
-        string DutSerial, Guid ScanObservation, string ScanRuleSha256,
+        string DutSerial, Guid ScanObservation,
         string ScannerPort, string ProjectPath, string PreparationFingerprint,
         string FirmwareSha256, string UsbIdentity, long UsbEpoch,
         string FlashState, IReadOnlyList<RealOperatorCaseEvidence> Cases,
@@ -820,7 +820,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         RealOperatorRunReceipt CurrentReceipt() => new(
                 _operatorRunId, formalProduction ? "PRODUCTION" : "ENGINEERING_VERIFICATION",
                 started, outcome == "执行中" ? null : DateTimeOffset.UtcNow,
-                scan.RawBarcode, scan.ObservationId, scan.RuleSha256,
+                scan.RawBarcode, scan.ObservationId,
                 scan.ScannerPort, opened.ManifestPath, frozen.PreparationFingerprint,
                 frozen.FirmwareSha256, _hardware.ConnectedDeviceIdentity ?? "UNKNOWN",
                 sessionEpoch, flashState, results.ToArray(), outcome, failure,
@@ -1085,7 +1085,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 programs.OrderedExecutions().Select(x => x.Program).ToArray(),
                 _operatorRunId, scan.RawBarcode, ct,
                 productionRun: formalProduction,
-                scannerRuleSha256: formalProduction ? scan.RuleSha256 : null,
+                scannerRuleSha256: null,
                 runProject: opened))
             {
             AddOperatorEvent("连续整组 TEST 会话：按工程顺序执行全部用例，周期 CAN 跨用例保持。");
