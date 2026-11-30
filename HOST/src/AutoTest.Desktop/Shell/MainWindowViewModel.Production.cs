@@ -423,23 +423,10 @@ public sealed partial class MainWindowViewModel
     /// </summary>
     public async Task RestoreAutomaticTestAtStartupAsync()
     {
-        if (_workspace.Current is null)
-        {
-            try
-            {
-                var path = _recentProjects.GetLastProjectManifest();
-                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                    await _workspace.OpenAsync(path);
-                else
-                    StatusMessage = "自动测试尚未选择 ECU 工程；进入开发与调试完成工程设置。";
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-                InvalidDataException or ArgumentException or ProjectDataException or
-                System.Text.Json.JsonException)
-            {
-                StatusMessage = "自动测试恢复上次工程失败：" + error.Message;
-            }
-        }
+        // A station must be capable of starting production with NO engineering
+        // project open. Only the station's own saved selection is restored.
+        // The engineer's recent project is restored by ShowDeveloperAsync
+        // when and only when the user enters engineering.
         await _automaticTestHome.RestoreAsync();
     }
 
