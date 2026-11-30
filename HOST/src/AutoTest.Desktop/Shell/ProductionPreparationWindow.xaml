@@ -68,7 +68,7 @@
       <TextBlock Text="夹具动作" Style="{StaticResource Section}"/>
       <TextBlock Text="夹具 1 → 夹具 2 自动压紧；检测完成后按相反顺序释放。"
        Foreground="#263D52" FontSize="14" TextWrapping="Wrap"/>
-      <TextBlock Text="压紧后以本台 ECU CAN 新收到的报文确认通信就绪。"
+      <TextBlock Text="收到 START 后夹紧两路夹具、IGN ON，再以新收到的 ECU CAN 报文确认通信就绪。"
        Foreground="#547087" TextWrapping="Wrap" Margin="0,9,0,0"/>
       <TextBlock Text="ECU 通信确认不是机械位置传感器，也不替代独立的人员安全防护。"
        Foreground="#647B8D" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0"/>
