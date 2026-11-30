@@ -1003,7 +1003,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     AddOperatorEvent("IGN ON 已收到 USB ACK 及 MCU GPIO 回读。");
                     Snapshot();
                 }
-                ProductionFixtureState = "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应";
+                ProductionFixtureState = formalProduction
+                    ? "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应"
+                    : "夹具 GPIO 已回读 · 等待 ECU CAN 响应";
                 fixtureCanFeedback!.ArmAfterPress();
                 OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
                 AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
