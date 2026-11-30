@@ -91,6 +91,12 @@ public sealed class ProductionProjectCatalog
                     package_sha TEXT NOT NULL REFERENCES packages(package_sha),
                     revision INTEGER NOT NULL CHECK(revision > 0)
                 );
+                -- The station's last explicitly selected project is neither
+                -- the engineer's open editor nor a barcode identity.
+                CREATE TABLE IF NOT EXISTS station_selection(
+                    station_id INTEGER PRIMARY KEY CHECK(station_id = 1),
+                    package_sha TEXT NOT NULL REFERENCES packages(package_sha)
+                );
                 -- Remove discarded R1 identity schemes. Old mappings cannot
                 -- silently select an ECU programming package.
                 DROP TABLE IF EXISTS routes;
@@ -117,6 +123,48 @@ public sealed class ProductionProjectCatalog
         await using var rd = await cmd.ExecuteReaderAsync(ct);
         while (await rd.ReadAsync(ct)) items.Add(ReadPackage(rd));
         return items;
+    }
+
+    /// <summary>
+    /// Persist only the operator's selected installed project. Editing another
+    /// project and scanning a barcode cannot silently mutate the engineer's
+    /// active project. The station selection is not a TEST recipe or barcode
+    /// authorization; real scanning still resolves a unique marker route.
+    /// </summary>
+    public async Task SetStationSelectionAsync(
+        InstalledProductionPackage selected, CancellationToken ct = default)
+    {
+        await VerifySelectionAsync(selected, ct);
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            await using var db = await ConnectAsync(ct);
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO station_selection(station_id,package_sha)
+                VALUES(1,$sha)
+                ON CONFLICT(station_id) DO UPDATE SET package_sha=excluded.package_sha
+                """;
+            cmd.Parameters.AddWithValue("$sha", selected.PackageSha256);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    public async Task<InstalledProductionPackage?> GetStationSelectionAsync(
+        CancellationToken ct = default)
+    {
+        await using var db = await ConnectAsync(ct);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT p.package_sha,p.project_id,p.project_name,p.revision,
+                   p.manifest_path,p.installed_at
+            FROM station_selection s
+            INNER JOIN packages p ON s.package_sha=p.package_sha
+            WHERE s.station_id=1
+            """;
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadPackage(reader) : null;
     }
 
     public async Task<InstalledProductionPackage> ImportAsync(
