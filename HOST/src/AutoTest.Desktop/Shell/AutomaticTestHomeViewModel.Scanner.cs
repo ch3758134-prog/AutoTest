@@ -39,13 +39,22 @@ public sealed partial class AutomaticTestHomeViewModel
     {
         if (e.PropertyName == nameof(SerialScannerWorkbenchViewModel.IsConnected) &&
             !_scanner.IsConnected)
-            OnUi(() => InvalidateScan("扫码枪断开，本次扫码身份失效；恢复后请重新扫码。"));
+            OnUi(() =>
+            {
+                if (IsOperatorRunning)
+                {
+                    _scanStatus = "扫码枪断开；本次 ECU 身份已经在 START 时固定，不影响正在执行的检测。";
+                    Notify();
+                }
+                else InvalidateScan("扫码枪断开，待检测 ECU 需要重新扫码。");
+            });
         else if (e.PropertyName == nameof(SerialScannerWorkbenchViewModel.ConnectedPort))
             OnUi(() =>
             {
                 // Scanner COM may be re-bound without an observable period of
                 // IsConnected=false. The accepted observation is device-scoped.
-                if ((_prepared?.AcceptedScannerObservation is { } scan &&
+                if (!IsOperatorRunning &&
+                    (_prepared?.AcceptedScannerObservation is { } scan &&
                      !string.Equals(scan.ScannerPort, _scanner.ConnectedPort,
                          StringComparison.OrdinalIgnoreCase)) ||
                     _dutSerial == "正在核对")
@@ -63,8 +72,8 @@ public sealed partial class AutomaticTestHomeViewModel
         // Never treat an unterminated serial packet as an accepted DUT.
         // Showing its bytes is diagnostics only, so invalidate any prior
         // accepted identity rather than leaving a stale Start enabled.
-        InvalidateScan("串口已收到内容，但未检测到 CR/LF 结束符；" +
-            "请检查扫码枪串口结束符设置。本次还不能开始测试。");
+        if (!IsOperatorRunning)
+            InvalidateScan("扫码原文没有 CR/LF 结束符，尚不能作为待检测 ECU。");
         _lastObservedBarcode = raw;
         _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss") + " · 未完整";
         Notify();
