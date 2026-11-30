@@ -40,6 +40,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
     private bool _disposed;
     private long _generation;
     private string? _boundProjectManifest;
+    private bool _boundToIndependentRun;
     public event Action<string, TestSignalResult>? SignalReceived;
 
     public LiveDbcSignalService(HardwareConnectionService hardware,
@@ -68,6 +69,10 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         var current = _projects.Current;
         lock (_gate)
         {
+            // A real station run has an immutable, independently selected ECU
+            // project. Editing an unrelated document cannot invalidate its
+            // active CAN observations or disturb its physical test scope.
+            if (_boundToIndependentRun) return;
             // Autosaving an unrelated TEST, configuration or project file must
             // not tear down the shared, live CAN/DBC subscriptions.
             if (current is not null && _bindings.Count > 0 &&
@@ -87,9 +92,11 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         }
     }
 
-    public async Task BindAsync(IEnumerable<TestTargetMapping> mappings, CancellationToken ct = default)
+    public async Task BindAsync(IEnumerable<TestTargetMapping> mappings,
+        CancellationToken ct = default, OpenProjectContext? runProject = null)
     {
-        var project = _projects.Current ?? throw new InvalidOperationException("请先加载工程。");
+        var project = runProject ?? _projects.Current ??
+            throw new InvalidOperationException("请先加载工程。");
         var next = new Dictionary<TestTargetMapping, Bound>();
         var dbcs = new Dictionary<AssetId, (AssetEntry Asset, DbcDatabase Dbc)>();
         foreach (var mapping in mappings)
@@ -122,13 +129,15 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
                     new DbcLiveSignalDecoder(asset, entry.Dbc))))
                 throw new ProjectDataException("MAPPING_DUPLICATE", mapping.Name);
         }
-        if (_projects.Current?.ManifestPath != project.ManifestPath)
+        if (runProject is null &&
+            _projects.Current?.ManifestPath != project.ManifestPath)
             throw new ProjectDataException("PROJECT_CHANGED", "工程已切换，放弃信号绑定。");
         lock (_gate)
         {
             _bindings.Clear();
             foreach (var item in next) _bindings.Add(item.Key, item.Value);
             _boundProjectManifest = project.ManifestPath;
+            _boundToIndependentRun = runProject is not null;
             _latest.Clear();
             foreach (var sink in _sinks) sink.Channel.Writer.TryComplete();
             _sinks.Clear();
