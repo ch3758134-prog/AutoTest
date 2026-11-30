@@ -103,7 +103,9 @@ public partial class ProductionInspectionHistoryWindow : Window
         OpenReportButton.IsEnabled = row is { HasCertifiedReport: true } &&
             File.Exists(row.ReportPath);
         var projectRoot = row is null ? null : Path.GetDirectoryName(row.ProjectPath);
-        OpenEvidenceButton.IsEnabled = !string.IsNullOrWhiteSpace(projectRoot) &&
+        OpenEvidenceButton.IsEnabled = row?.Cases.Any(x =>
+            !string.IsNullOrWhiteSpace(x.RunId)) == true &&
+            !string.IsNullOrWhiteSpace(projectRoot) &&
             File.Exists(Path.Combine(projectRoot, "test-records", "r1-records.sqlite"));
     }
 
@@ -165,6 +167,9 @@ public partial class ProductionInspectionHistoryWindow : Window
                 "步骤证据", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        new RecordHistoryWindow(projectRoot, selected.DutSerial) { Owner = this }.Show();
+        new RecordHistoryWindow(projectRoot, selected.DutSerial,
+            selected.Cases.Select(x => x.RunId)
+                .Where(x => !string.IsNullOrWhiteSpace(x)).ToArray())
+        { Owner = this }.Show();
     }
 }
