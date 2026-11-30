@@ -165,7 +165,7 @@ public sealed partial class RealTestWorkbenchService
             var reports = new RunReportExporter(db, artifacts);
             var record = FreezeActualRunIdentity(project, plan.Fingerprint, dutIdentity,
                 isolatedStep, projectSession?.IsProduction == true,
-                projectSession?.ScannerRuleSha256);
+                projectSession?.ScannerMarker);
             // The actual immutable wave capture/comparison bytes must carry
             // the same RunId as the authoritative RECORD, not just a later
             // StepFact reference that might be mis-associated during export.
@@ -236,7 +236,7 @@ public sealed partial class RealTestWorkbenchService
 
     private RunRecord FreezeActualRunIdentity(OpenProjectContext project,
         string planFingerprint, string dutIdentity, bool isolatedStep,
-        bool productionRun, string? scannerRuleSha256)
+        bool productionRun, string? scannerMarker)
     {
         var assets = project.Definition.Assets.Select(a => a.ToReference())
             .ToImmutableArray();
@@ -269,8 +269,12 @@ public sealed partial class RealTestWorkbenchService
                 RevisionFingerprint.FromBytes("R1_DIAGNOSTIC_NO_DUT_BINDING"u8).Sha256,
                 "UNBOUND_DIAGNOSTIC_NOT_A_REAL_DUT_ID")
             : new SessionIdentity(dutIdentity,
-                productionRun && scannerRuleSha256 is not null
-                    ? scannerRuleSha256
+                productionRun && scannerMarker is not null
+                    // RECORD stores an interpretation fingerprint as internal
+                    // evidence; it is derived ONLY from the stable marker, not
+                    // a package, firmware version or external approval rule.
+                    ? RevisionFingerprint.FromBytes(
+                        Encoding.UTF8.GetBytes("R1_FIXED_MARKER:" + scannerMarker)).Sha256
                     : RevisionFingerprint.FromBytes("R1_DEV_TYPED_IDENTITY_RULE_V1"u8).Sha256,
                 productionRun ? "REAL_SERIAL_SCANNER_PROJECT_MATCH"
                     : "OPERATOR_OR_KEYBOARD_WEDGE_UNVERIFIED");
