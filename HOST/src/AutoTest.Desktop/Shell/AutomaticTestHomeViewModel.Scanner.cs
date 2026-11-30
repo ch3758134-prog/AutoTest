@@ -96,22 +96,20 @@ public sealed partial class AutomaticTestHomeViewModel
         if (IsOperatorRunning)
         {
             _scanAlertRequired = false;
-            if (_isProductionWorkspace() && _productionWaitingForStart &&
-                !string.Equals(raw, _activeRunBarcode, StringComparison.Ordinal))
-            {
-                // Between clamp and START the ECU can physically be changed.
-                // A second, different scan therefore invalidates the first
-                // identity before FLASH. Do not leave a stale START button
-                // capable of programming the wrong ECU under the prior SN.
-                _scanStatus = "等待 START 时扫描了不同 ECU；本台已取消，" +
-                    "请完成夹具受控释放后重新扫描当前 ECU。";
-                AddOperatorEvent(_scanStatus);
-                _operatorStop?.Cancel();
-                _operatorEngine.RequestStop();
-                OperatorRunState = "不同 ECU 扫码 · 已停止，等待工位收尾";
-            }
-            else
-                _scanStatus = "已收到扫码原文；工位正在执行，不能替换本次 ECU 身份。";
+            // A barcode while the fixture is active cannot steal the DUT
+            // identity. It is neither a new START nor a STOP command.
+            _scanStatus = "收到扫码原文，但本台正在运行；请完成本次检测后再扫下一台。";
+            AddOperatorEvent("运行期间额外扫码（未替换本次 ECU）：" + raw);
+            Notify();
+            return;
+        }
+        if (_isProductionWorkspace() &&
+            string.Equals(_prepared?.AcceptedScannerObservation?.RawBarcode,
+                raw, StringComparison.Ordinal))
+        {
+            // A second scan of the same DUT before START is the SAME pending
+            // identity. Preserve its one armed physical START listener.
+            _scanStatus = "ECU " + raw + " 已匹配，等待 START。";
             Notify();
             return;
         }
@@ -165,6 +163,8 @@ public sealed partial class AutomaticTestHomeViewModel
     private void InvalidateScan(string reason, bool requiresAttention = true)
     {
         Interlocked.Increment(ref _scanRevision);
+        CancelPendingPhysicalStart();
+        _requestedProductionStartSource = null;
         _prepared = null;
         _acceptedStationEpoch = 0;
         _dutSerial = "等待扫码";
