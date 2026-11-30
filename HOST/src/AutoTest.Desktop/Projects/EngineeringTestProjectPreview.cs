@@ -12,7 +12,7 @@ namespace AutoTest.Desktop.Projects;
 /// setup or authorize any physical output.
 /// </summary>
 public sealed record EngineeringTestCasePreview(
-    Guid PackageAssetId, string Name, bool Included, bool ReferenceCurrent);
+    Guid PackageAssetId, string Name, bool ReferenceCurrent);
 
 public sealed record EngineeringTestProjectPreview(
     OpenProjectContext Project,
@@ -49,7 +49,7 @@ public static class EngineeringTestProjectPreviewReader
                 x.Id.Value == entry.PackageAssetId);
             var referenceCurrent = actual is not null;
             return new EngineeringTestCasePreview(entry.PackageAssetId,
-                entry.DisplayName, entry.Enabled, referenceCurrent);
+                entry.DisplayName, referenceCurrent);
         }).ToArray();
 
         try
