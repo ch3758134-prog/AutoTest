@@ -1704,7 +1704,7 @@ public sealed partial class MainWindowViewModel : BindableBase
                         x.Id.Value == entry.PackageAssetId &&
                         x.Kind == ProjectWorkspaceService.TestProgramKind);
                     target.Children.Add(CreateCaseLink(project, entry.ItemId, asset,
-                        entry.DisplayName, true, ++position, entry.Enabled));
+                        entry.DisplayName, true, ++position, true));
                 }
             }
         }
