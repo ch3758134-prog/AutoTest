@@ -12,6 +12,8 @@
 
 ## 唯一产品与用户模型
 
+**2026-11-30 最新跨模块架构复审裁决（优先执行）**：[`R1_USER_TASK_SYSTEM_ARCHITECTURE_REVIEW_20261130.md`](HOST/docs/r1-ui-workbench/R1_USER_TASK_SYSTEM_ARCHITECTURE_REVIEW_20261130.md)。该审查确认：2026-11-29 新增的“生产首页导入”只是局部入口，不代表工程/工位上下文隔离、唯一 RunController、父级 Inspection 查询等完整闭环完成。任何后续实现必须按该审查的用户任务切片处理跨层状态和行为，不能再按反馈逐点叠加按钮、检查或发布步骤。对于早期文档的 START/夹具时序矛盾，必须以用户最新确定的工位真实流程和现场证据收敛，不得凭旧文档擅改真实物理动作。
+
 完整基准：[`HOST/docs/r1-ui-workbench/AUTOTEST_PRODUCT_ARCHITECTURE_RESET_20261127.md`](HOST/docs/r1-ui-workbench/AUTOTEST_PRODUCT_ARCHITECTURE_RESET_20261127.md)。
 
 **所有 UI/业务修改必须遵守完整用户任务合同**：[`HOST/docs/r1-ui-workbench/R1_USER_JOURNEYS_AND_SYSTEM_REBUILD_CONTRACT_20261127.md`](HOST/docs/r1-ui-workbench/R1_USER_JOURNEYS_AND_SYSTEM_REBUILD_CONTRACT_20261127.md)。不得因截图反馈仅逐点打补丁或复活已废弃的二级业务模型。
