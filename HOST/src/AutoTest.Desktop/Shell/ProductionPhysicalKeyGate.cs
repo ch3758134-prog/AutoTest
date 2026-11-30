@@ -39,18 +39,21 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
             throw new InvalidOperationException("未建立主控实体按键的有效 USB 会话。");
         _startKey = ParseInput(startInput);
         _stopKey = ParseInput(stopInput);
-        if (_startKey == _stopKey)
+        if (_startKey != 0 && _startKey == _stopKey)
             throw new InvalidDataException("实体 START 与 STOP 不得绑定同一主控 KEY。");
     }
 
     internal static byte ParseInput(string name) => name switch
     {
+        "NOT_WIRED" => 0,
         "MCU:KEY1" => 1,
         "MCU:KEY2" => 2,
         "MCU:KEY3" => 3,
         _ => throw new InvalidDataException(
-            "正式生产前须在工位设备设置中分别绑定实体 START、STOP；未接线不允许执行夹具或 FLASH。")
+            "实体按键必须是 MCU:KEY1/KEY2/KEY3，未接线选择 NOT_WIRED。")
     };
+
+    public bool HasPhysicalStart => _startKey != 0;
 
     public async Task ArmAsync(CancellationToken ct)
     {
@@ -76,8 +79,10 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
                 if (_snapshotOverflow)
                     throw new IOException("实体按键初始化期间事件过多，无法证明 STOP 未丢失。");
                 _sequence = snapshot.Sequence;
-                _startBaseline = (byte)((snapshot.Levels >> (_startKey - 1)) & 1);
-                _stopBaseline = (byte)((snapshot.Levels >> (_stopKey - 1)) & 1);
+                _startBaseline = _startKey == 0 ? (byte)0 :
+                    (byte)((snapshot.Levels >> (_startKey - 1)) & 1);
+                _stopBaseline = _stopKey == 0 ? (byte)0 :
+                    (byte)((snapshot.Levels >> (_stopKey - 1)) & 1);
                 _armed = true;
                 // Drain in sequence order WHILE holding the lock: otherwise a
                 // new IRQ could overtake a buffered STOP and hide it.
@@ -96,6 +101,8 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
 
     public async Task WaitForStartAsync(CancellationToken ct)
     {
+        if (!HasPhysicalStart)
+            throw new InvalidOperationException("工位未配置实体 START，请使用界面开始检测。");
         lock (_sync)
         {
             if (!_armed || _disposed || _hardware.CurrentStationEpoch != _stationEpoch)
