@@ -55,7 +55,7 @@ public sealed partial class ProjectWorkspaceService
             {
                 Packages = [.. oldPlan.Packages,
                     new TestProjectEntry(Guid.NewGuid(), caseAsset.Id.Value, name,
-                        Enabled: true, FolderId: null, Position: nextRootPosition)]
+                        FolderId: null, Position: nextRootPosition)]
             };
             var nextPlanBytes = TestProjectCodec.Encode(newPlan);
             var planSha = Convert.ToHexString(SHA256.HashData(nextPlanBytes)).ToLowerInvariant();
