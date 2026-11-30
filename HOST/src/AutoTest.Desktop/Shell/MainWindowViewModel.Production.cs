@@ -58,7 +58,6 @@ public sealed partial class MainWindowViewModel
     private ProductionProjectLibraryWindow? _productionLibraryWindow;
     private string? _preferredProductionVersionSha;
     private readonly ProductionProjectCatalog _productionCatalog = new();
-    private string? _engineeringProjectBeforeProduction;
     private bool _operatorProjectImportBusy;
     public DelegateCommand OpenProductionProjectLibraryCommand { get; private set; } = null!;
 
@@ -179,10 +178,6 @@ public sealed partial class MainWindowViewModel
             if (!await ActivateCatalogPackageAsync(selected))
                 throw new InvalidOperationException("工位尚不能切换到导入的工程。");
 
-            // If the operator later chooses engineering, reopen the editable
-            // source rather than accidentally editing the frozen station copy.
-            if (!isArchive && _engineeringProjectBeforeProduction is null)
-                _engineeringProjectBeforeProduction = Path.GetFullPath(dialog.FileName);
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
             StatusMessage = "已导入检测工程：" + selected.ProjectName +
                 "。现在直接扫描本台 ECU；首次扫描会确认型号标记。";
@@ -317,23 +312,23 @@ public sealed partial class MainWindowViewModel
             if (confirmed != native.Profile.EcuCanKbps)
                 throw new IOException("主控 ECU CAN 波特率未确认，请检查连接。");
         }
+        // Production has its own read-only project selection. Never call
+        // ProjectWorkspaceService.OpenAsync here: that is the engineering
+        // editor's live document and would silently replace a user's draft.
         var previousPlan = _automaticTestPlans.Current?.Project;
-        var previousProject = _workspace.Current;
         try
         {
             await _automaticTestPlans.RestoreAsync(context);
-            if (_automaticTestPlans.Current is null)
+            if (_automaticTestPlans.Current is not { ResourceReady: true })
                 throw new InvalidDataException(_automaticTestPlans.Issue);
-            // Scanner routing selects one active project context for DBC,
-            // wave and actual TEST; no secondary deployed recipe is installed.
-            await _workspace.OpenAsync(context.ManifestPath);
+            await _productionCatalog.SetStationSelectionAsync(selected);
         }
         catch
         {
             if (previousPlan is not null)
                 await _automaticTestPlans.RestoreAsync(previousPlan);
-            if (previousProject is not null)
-                await _workspace.OpenAsync(previousProject.ManifestPath);
+            else
+                _automaticTestPlans.ClearForProductionScan();
             throw;
         }
         StatusMessage = "已选择检测工程：" + project.Name +
@@ -455,12 +450,6 @@ public sealed partial class MainWindowViewModel
             return;
         }
         SetWorkspaceMode(false);
-        if (!string.IsNullOrWhiteSpace(_engineeringProjectBeforeProduction) &&
-            File.Exists(_engineeringProjectBeforeProduction) &&
-            !string.Equals(_workspace.Current?.ManifestPath,
-                _engineeringProjectBeforeProduction, StringComparison.OrdinalIgnoreCase))
-            await _workspace.OpenAsync(_engineeringProjectBeforeProduction);
-        _engineeringProjectBeforeProduction = null;
         if (!_developerRestored)
         {
             _developerRestored = true;
@@ -496,8 +485,6 @@ public sealed partial class MainWindowViewModel
         // Only "用于生产" in the engineering journey explicitly saves an
         // immutable production copy and binds the physical barcode marker.
         // Simply viewing the production screen changes no scan route.
-        if (IsEngineerWorkspace && _workspace.Current is { } engineeringProject)
-            _engineeringProjectBeforeProduction = engineeringProject.ManifestPath;
         _automaticTestHome.DisarmEngineeringVerification();
         CloseEngineeringVerificationMonitor();
         SetWorkspaceMode(true);
