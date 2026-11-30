@@ -50,7 +50,6 @@ public sealed class TestProjectPackageRow : BindableBase
 {
     private int _order;
     private bool _runSelected = true;
-    private bool _enabled = true;
     private Guid? _folderId;
     private int _position;
     private bool _resourceAvailable = true;
@@ -68,11 +67,6 @@ public sealed class TestProjectPackageRow : BindableBase
     {
         get => _runSelected;
         set => SetProperty(ref _runSelected, value);
-    }
-    public bool Enabled
-    {
-        get => _enabled;
-        set => SetProperty(ref _enabled, value);
     }
     public Guid? FolderId
     {
@@ -94,11 +88,10 @@ public sealed class TestProjectPackageRow : BindableBase
         ItemId = entry.ItemId;
         AssetId = entry.PackageAssetId;
         Name = entry.DisplayName;
-        _enabled = entry.Enabled;
         _folderId = entry.FolderId;
         _position = entry.Position;
     }
-    public TestProjectEntry ToEntry() => new(ItemId, AssetId, Name, Enabled,
+    public TestProjectEntry ToEntry() => new(ItemId, AssetId, Name,
         FolderId, Position);
     public void RefreshAvailableRevision(int? revision, string? sha256) =>
         ResourceAvailable = revision is > 0 && !string.IsNullOrWhiteSpace(sha256);
@@ -354,7 +347,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                 throw new IOException("检查期间工程已发生变化，请重试。");
             StatusMessage = "TEST 目录结构和 " +
                 definition.AutomaticRunEntries().Count +
-                " 个正式启用用例检查完成；未启动设备或运行测试。";
+                " 个有序用例检查完成；未启动设备或运行测试。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -366,7 +359,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     public int SelectedCount => Packages.Count(x => x.RunSelected);
     public int TotalCount => Packages.Count;
     public string SelectionSummary => "本次调试 " + SelectedCount + " / " + TotalCount +
-        " · 正式检测参与 " + Packages.Count(x => x.Enabled) + " 个";
+        " · 正式检测 " + TotalCount + " 个有序用例";
 
     private void Renumber()
     {
@@ -1017,7 +1010,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         var asset = choice.Asset;
         var parent = SelectedFolder?.FolderId;
         var row = new TestProjectPackageRow(new TestProjectEntry(
-            Guid.NewGuid(), asset.Id.Value, asset.Name, true, parent, NextPosition(parent)));
+            Guid.NewGuid(), asset.Id.Value, asset.Name, parent, NextPosition(parent)));
         if (_selection is not null)
             row.RunSelected = _selection.Get(_session.AssetId.Value, row.ItemId, true).IsSelected;
         row.PropertyChanged += RowChanged;
