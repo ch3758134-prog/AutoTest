@@ -47,12 +47,17 @@ public sealed partial class AutomaticTestHomeViewModel
             // guess it from filenames, FLASH model codes or installed versions.
             if (_directProductionSelection is { } imported)
             {
-                if (routed.Accepted && routed.Package?.PackageSha256 ==
-                    imported.PackageSha256)
+                if (routed.Accepted && routed.Package is { } matched)
                 {
+                    // Scanner identity is authoritative for an EXISTING
+                    // marker route. Merely importing ECU-A must never offer
+                    // to reprogram an ECU-B barcode as A. Switch the station
+                    // to the matched complete project without rewriting the
+                    // routing rule; re-assignment belongs to explicit station
+                    // maintenance, not the normal inspection gesture.
                     _directProductionSelection = null;
-                    ProductionImportStatus = "当前工程：" + imported.ProjectName +
-                        "。扫码标记已经对应，后续 ECU 可直接扫描。";
+                    ProductionImportStatus = "扫码型号匹配工程：" +
+                        matched.ProjectName + "。已按真实编号选择整套 TEST/FLASH。";
                 }
                 else
                 {
@@ -69,11 +74,12 @@ public sealed partial class AutomaticTestHomeViewModel
                     // to the operator before any firmware/fixture operation.
                     await _productionCatalog.VerifySelectionAsync(imported);
                     if (!CurrentScan()) return;
-                    var existing = routed.Package;
-                    var description = existing is null
-                        ? "首次使用扫码标记 " + identity.Marker + "。"
-                        : "扫码标记 " + identity.Marker + " 目前属于工程“" +
-                          existing.ProjectName + "”。";
+                    if (routed.Code != "MARKER_UNBOUND")
+                    {
+                        Reject("本次条码无法关联工程：" + routed.Message);
+                        return;
+                    }
+                    var description = "首次使用扫码标记 " + identity.Marker + "。";
                     if (MessageBox.Show(
                         global::System.Windows.Application.Current?.MainWindow,
                         "已导入工程：“" + imported.ProjectName + "”。\n" +
