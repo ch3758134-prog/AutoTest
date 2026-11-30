@@ -439,8 +439,14 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             return;
         }
         _engineeringVerificationArmed = false;
-        InvalidateScan("正式工程加载或更新后，需要重新核对本次 ECU 的真实扫码身份。");
-        StartRequestStatus = "检测工程已更新，请扫描当前 ECU 编号后开始检测。";
+        var waitingForProductionProject = _isProductionWorkspace() && _plans.Current is null;
+        InvalidateScan(waitingForProductionProject
+                ? "请导入完整 ECU 工程，或直接扫码匹配已关联的工程。"
+                : "检测工程已经切换，请重新扫描本台 ECU 编号。",
+            requiresAttention: false);
+        StartRequestStatus = waitingForProductionProject
+            ? "可以在生产检测直接导入工程，不需要先进入工程开发。"
+            : "已加载检测工程，扫码后使用当前 TEST 与前置 FLASH。";
         RebuildCases();
         UpdateConnection();
     });
