@@ -204,4 +204,143 @@ public static class ProductionInspectionArchive
             DistinctDutCount = uniqueDuts.Count
         };
     }
+
+    /// <summary>
+    /// Canonical history source: one row per physical production attempt.
+    /// Only a matching terminal marker + report bytes may display PASS/FAIL.
+    /// SQLite TEST case runs remain child evidence, not additional DUTs.
+    /// </summary>
+    public sealed record InspectionCaseSummary(string Name, string Verdict,
+        string RunId, string ReportFile)
+    {
+        public string Label => Name + " · " + Verdict;
+    }
+
+    public sealed record InspectionHistoryEntry(
+        Guid InspectionId, string DutSerial, DateTimeOffset StartedUtc,
+        DateTimeOffset? EndedUtc, string Result, string ProjectName,
+        string ProjectPath, string FlashState, string Error,
+        IReadOnlyList<InspectionCaseSummary> Cases,
+        IReadOnlyList<string> Events, string ReceiptPath, string? ReportPath)
+    {
+        public string StartedLabel => StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+        public string CaseCountLabel => Cases.Count + " 个用例";
+        public string ErrorLabel => string.IsNullOrWhiteSpace(Error) ? "无失败说明" : Error;
+        public bool HasCertifiedReport => ReportPath is not null;
+        public string InspectionNumber => InspectionId.ToString("N");
+    }
+
+    private static string Field(JsonElement value, string name)
+    {
+        if (value.ValueKind != JsonValueKind.Object ||
+            !value.TryGetProperty(name, out var child) ||
+            child.ValueKind != JsonValueKind.String)
+            return "";
+        return child.GetString() ?? "";
+    }
+
+    /// <summary>
+    /// Read actual parent Inspection receipts, not case-level SQLite rows.
+    /// This query never repairs or promotes an incomplete attempt.
+    /// </summary>
+    public static IReadOnlyList<InspectionHistoryEntry> ReadHistory(
+        string? dutSearch = null, int maxResults = 500, string? archiveRoot = null)
+    {
+        if (maxResults is < 1 or > 5000)
+            throw new ArgumentOutOfRangeException(nameof(maxResults));
+        var root = archiveRoot ?? Root;
+        if (!Directory.Exists(root)) return [];
+        var result = new List<InspectionHistoryEntry>();
+        var filter = (dutSearch ?? "").Trim();
+        foreach (var day in Directory.EnumerateDirectories(root)
+            .OrderByDescending(x => Path.GetFileName(x), StringComparer.Ordinal))
+        {
+            if (!DateTime.TryParseExact(Path.GetFileName(day), "yyyyMMdd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out _))
+                continue;
+            foreach (var file in Directory.EnumerateFiles(day, "*.json",
+                SearchOption.TopDirectoryOnly).Where(x =>
+                    !x.EndsWith(".committed.json", StringComparison.OrdinalIgnoreCase)))
+            {
+                try
+                {
+                    var info = new FileInfo(file);
+                    if (info.Length is < 2 or > 8_000_000) continue;
+                    var receipt = File.ReadAllBytes(file);
+                    using var doc = JsonDocument.Parse(receipt,
+                        new JsonDocumentOptions { MaxDepth = 32 });
+                    var row = doc.RootElement;
+                    if (Field(row, "Mode") != "PRODUCTION") continue;
+                    if (!row.TryGetProperty("VerificationId", out var idField) ||
+                        !idField.TryGetGuid(out var id) || id == Guid.Empty ||
+                        !string.Equals(Path.GetFileNameWithoutExtension(file),
+                            id.ToString("N"), StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var dut = Field(row, "DutSerial");
+                    if (string.IsNullOrWhiteSpace(dut) ||
+                        filter.Length > 0 &&
+                        !dut.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var started = row.GetProperty("StartedUtc").GetDateTimeOffset();
+                    if (started.ToLocalTime().ToString("yyyyMMdd",
+                        System.Globalization.CultureInfo.InvariantCulture) !=
+                        Path.GetFileName(day))
+                        continue;
+                    DateTimeOffset? ended = null;
+                    if (row.TryGetProperty("EndedUtc", out var endField) &&
+                        endField.ValueKind == JsonValueKind.String)
+                        ended = endField.GetDateTimeOffset();
+                    var outcome = Field(row, "Outcome");
+                    var html = Path.Combine(day, id.ToString("N") + ".html");
+                    var marker = MarkerPath(day, id);
+                    var hasMarker = File.Exists(marker);
+                    var certified = ended.HasValue && hasMarker && File.Exists(html) &&
+                        VerifyTerminal(day, id, outcome, Sha(receipt), Sha(File.ReadAllBytes(html)));
+                    // Never derive a release verdict from the uncommitted JSON.
+                    var verdict = certified ? outcome switch
+                    {
+                        "生产检测 PASS" => "PASS",
+                        "生产检测 FAIL" => "FAIL",
+                        _ => "未完成"
+                    } : hasMarker ? "记录异常" : "未结案";
+                    var cases = new List<InspectionCaseSummary>();
+                    if (row.TryGetProperty("Cases", out var caseArray) &&
+                        caseArray.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in caseArray.EnumerateArray())
+                        {
+                            if (item.ValueKind != JsonValueKind.Object) continue;
+                            cases.Add(new(Field(item, "Name"), Field(item, "Verdict"),
+                                Field(item, "RunId"), Field(item, "ReportFile")));
+                        }
+                    }
+                    var events = new List<string>();
+                    if (row.TryGetProperty("ObservedEvents", out var eventArray) &&
+                        eventArray.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in eventArray.EnumerateArray())
+                            if (item.ValueKind == JsonValueKind.String)
+                                events.Add(item.GetString() ?? "");
+                    }
+                    result.Add(new(id, dut, started, ended, verdict,
+                        Field(row, "ProjectName"), Field(row, "ProjectPath"),
+                        Field(row, "FlashState"), Field(row, "Error"),
+                        cases, events, file, certified ? html : null));
+                }
+                catch (Exception error) when (error is IOException or
+                    UnauthorizedAccessException or JsonException or
+                    FormatException or InvalidOperationException or
+                    KeyNotFoundException)
+                {
+                    // A broken receipt must never be promoted to a finished
+                    // production result; daily aggregate already counts anomalies.
+                    System.Diagnostics.Trace.TraceWarning(
+                        "Inspection history omitted unreadable file: " + error.Message);
+                }
+            }
+        }
+        return result.OrderByDescending(x => x.StartedUtc)
+            .Take(maxResults).ToArray();
+    }
 }
