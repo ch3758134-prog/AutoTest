@@ -9,7 +9,7 @@ namespace AutoTest.Testing.Authoring;
 // its immutable content at the moment a real run is admitted.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TestProjectEntry(Guid ItemId, Guid PackageAssetId, string DisplayName,
-    bool Enabled = true, Guid? FolderId = null, int Position = 0);
+    Guid? FolderId = null, int Position = 0);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TestProjectFolder(Guid FolderId, Guid? ParentFolderId,
@@ -19,7 +19,7 @@ public sealed record TestProjectFolder(Guid FolderId, Guid? ParentFolderId,
 public sealed record TestProjectDocument(int SchemaVersion, Guid Id, string Name,
     List<TestProjectEntry> Packages)
 {
-    public const int CurrentSchema = 5;
+    public const int CurrentSchema = 6;
     // Folders and invocations are one authored hierarchy. A folder has no TEST
     // program and is never an execution instance. Package entries keep their
     // stable invocation ID, independently from the underlying TEST asset.
@@ -52,10 +52,11 @@ public sealed record TestProjectDocument(int SchemaVersion, Guid Id, string Name
         return ordered;
     }
 
-    // The production runner, engineering preview, preflight and debug batch
-    // must use this same tree walk; no parallel flat-order interpretation.
+    // Inclusion in the one saved TEST tree IS participation in formal
+    // production. A separate persisted Enabled bit can never silently omit a
+    // visible case. Debug selection lives only in temporary editor state.
     public IReadOnlyList<TestProjectEntry> AutomaticRunEntries() =>
-        OrderedExecutionEntries().Where(x => x.Enabled).ToArray();
+        OrderedExecutionEntries();
 
     public void Validate()
     {
