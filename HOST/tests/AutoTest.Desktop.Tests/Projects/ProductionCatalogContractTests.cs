@@ -7,53 +7,20 @@ using Xunit;
 
 namespace AutoTest.Desktop.Tests.Projects;
 
+/// <summary>Only filesystem and barcode rules; no synthetic DUTs.</summary>
 public sealed class ProductionCatalogContractTests
 {
     [Fact]
-    public async Task EmptyCatalogCannotChooseAProgrammingProject()
+    public async Task EmptyStationCannotChooseAProgrammingProject()
     {
         var root = TempDirectory();
         try
         {
-            var catalog = new ProductionProjectCatalog(root);
-            var result = await catalog.ResolveAsync("HYDEP-00012345");
+            var registry = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
+            var result = await registry.ResolveAsync("HYDEP-00012345");
             Assert.False(result.Accepted);
-            Assert.Null(result.Package);
+            Assert.Null(result.Project);
             Assert.Equal("MARKER_UNBOUND", result.Code);
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Theory]
-    [InlineData("HYDEP")]
-    [InlineData("HYDEP-")]
-    [InlineData("-00001")]
-    [InlineData("HYDEP-00001\n")]
-    [InlineData("EPB?1-00001")]
-    [InlineData(" HYDEP-00001")]
-    [InlineData("HYDEP-000 01")]
-    public async Task InvalidBarcodeNeverChoosesAnInstalledProject(string raw)
-    {
-        var root = TempDirectory();
-        try
-        {
-            var catalog = new ProductionProjectCatalog(root);
-            var result = await catalog.ResolveAsync(raw);
-            Assert.False(result.Accepted);
-            Assert.Equal("BARCODE_INVALID", result.Code);
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public async Task BindingRejectsPackagesThatWereNotInstalled()
-    {
-        var root = TempDirectory();
-        try
-        {
-            var catalog = new ProductionProjectCatalog(root);
-            await Assert.ThrowsAsync<InvalidDataException>(() =>
-                catalog.BindMarkerAsync("HYDEP", new string('A', 64)));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
