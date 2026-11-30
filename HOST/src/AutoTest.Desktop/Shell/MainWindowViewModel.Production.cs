@@ -56,9 +56,8 @@ public sealed partial class MainWindowViewModel
     /// then opens the single preparation workbench; it never creates a recipe.</summary>
     public DelegateCommand NavigateProductionPreparationCommand { get; private set; } = null!;
     private ProductionPreparationWindow? _productionPreparationWindow;
-    private ProductionProjectLibraryWindow? _productionLibraryWindow;
-    private string? _preferredProductionVersionSha;
-    private readonly ProductionProjectCatalog _productionCatalog = new();
+    private StationBarcodeBindingsWindow? _barcodeBindingsWindow;
+    private readonly StationEcuProjectRegistry _stationProjects = new();
     private bool _operatorProjectImportBusy;
     public DelegateCommand OpenProductionProjectLibraryCommand { get; private set; } = null!;
 
@@ -75,7 +74,7 @@ public sealed partial class MainWindowViewModel
             _scannerWorkbench, _workspace, _realTest,
             () => { _ = ShowDeveloperAsync(); },
             OpenSerialScannerWindow, () => IsProductionWorkspace,
-            _productionCatalog, ActivateCatalogPackageAsync,
+            _stationProjects, ActivateStationEcuProjectAsync,
             OpenProductionProjectLibrary, ImportProductionProjectFromOperatorAsync);
         AutomaticTestView = new AutomaticTestHomeView { DataContext = _automaticTestHome };
         EnterEngineeringVerificationCommand = new DelegateCommand(
@@ -134,10 +133,9 @@ public sealed partial class MainWindowViewModel
         {
             var source = _workspace.Current ??
                 throw new InvalidOperationException("当前 ECU 工程已关闭。");
-            var selected = await _productionCatalog.InstallEngineeringProjectAsync(
+            var selected = await StationEcuProjectRegistry.OpenProjectAsync(
                 source.ManifestPath);
-            await _productionCatalog.VerifySelectionAsync(selected);
-            await _productionCatalog.SetStationSelectionAsync(selected);
+            await _stationProjects.SelectAsync(selected);
             await ShowAutomaticTestAsync();
             if (!IsProductionWorkspace) return;
             if (_automaticTestPlans.Current is not { ResourceReady: true } loaded ||
@@ -195,11 +193,8 @@ public sealed partial class MainWindowViewModel
 
             var isArchive = string.Equals(Path.GetExtension(dialog.FileName), ".atpkg",
                 StringComparison.OrdinalIgnoreCase);
-            var selected = isArchive
-                ? await _productionCatalog.ImportAsync(dialog.FileName)
-                : await _productionCatalog.InstallEngineeringProjectAsync(dialog.FileName);
-            await _productionCatalog.VerifySelectionAsync(selected);
-            if (!await ActivateCatalogPackageAsync(selected))
+            var selected = await _stationProjects.ImportFileAsync(dialog.FileName);
+            if (!await ActivateStationEcuProjectAsync(selected))
                 throw new InvalidOperationException("工位尚不能切换到导入的工程。");
 
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
@@ -218,42 +213,26 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    /// <summary>One occasional station setting: marker → ECU project.</summary>
     private void OpenProductionProjectLibrary()
     {
-        if (_productionLibraryWindow is { IsVisible: true } opened)
+        if (_barcodeBindingsWindow is { IsVisible: true } existing)
         {
-            if (_preferredProductionVersionSha is { } preferred)
-            {
-                opened.PreferPackage(preferred);
-                _preferredProductionVersionSha = null;
-            }
-            if (opened.WindowState == WindowState.Minimized)
-                opened.WindowState = WindowState.Normal;
-            opened.Activate();
+            existing.Activate();
             return;
         }
-        var window = new ProductionProjectLibraryWindow(
-            _productionCatalog, _workspace,
+        var window = new StationBarcodeBindingsWindow(_stationProjects,
             () => !_realTest.IsRunning &&
-                  !_automaticTestHome.IsOperatorRunning &&
-                  !_hardware.IsTestRunApproved &&
-                  !_hardware.IsFlashSecuritySensitive &&
-                  !_hardware.HasManualCanRowLeases &&
-                  !_hardware.IsManualCanBatchApproved &&
-                  !_hardware.IsManualKeyActionApproved,
-            () => IsEngineerWorkspace,
-            () => _automaticTestHome.OnPublishedConfigurationChanged(),
-            _preferredProductionVersionSha)
+                !_automaticTestHome.IsOperatorRunning,
+            () => _automaticTestHome.OnPublishedConfigurationChanged())
         { Owner = global::System.Windows.Application.Current?.MainWindow };
-        _preferredProductionVersionSha = null;
-        _productionLibraryWindow = window;
+        _barcodeBindingsWindow = window;
         window.Closed += (_, _) =>
         {
-            if (ReferenceEquals(_productionLibraryWindow, window))
-                _productionLibraryWindow = null;
+            if (ReferenceEquals(_barcodeBindingsWindow, window))
+                _barcodeBindingsWindow = null;
         };
         window.Show();
-        window.Activate();
     }
 
     private void OpenProductionPreparationWindow()
@@ -301,12 +280,13 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// Loads a verified library package into the production plan without
-    /// touching the engineering editor's open project. This is metadata and
-    /// CAN bitrate selection only: no fixture, START or FLASH authorization.
+    /// Use the actual saved ECU project, not an installed/published package.
+    /// Never change the engineering editor's Current. Production reads this
+    /// exact saved project on each scan, including later engineering edits.
+    /// This operation has no clamp, IGN or FLASH side effects.
     /// </summary>
-    private async Task<bool> ActivateCatalogPackageAsync(
-        InstalledProductionPackage selected)
+    private async Task<bool> ActivateStationEcuProjectAsync(
+        StationEcuProject selected)
     {
         if (!IsProductionWorkspace ||
             _hardwareBusy || _ecuCanBaudApplying ||
@@ -316,47 +296,45 @@ public sealed partial class MainWindowViewModel
             _hardware.IsManualCanBatchApproved ||
             _hardware.IsManualKeyActionApproved)
             throw new InvalidOperationException(
-                "工位正在运行或设备被占用，请先完成当前检测。");
-        await _productionCatalog.VerifySelectionAsync(selected);
-        var path = Path.GetFullPath(selected.ManifestPath);
+                "工位正在执行任务，请结束当前 ECU 后再切换工程。");
+        var projectRef = await StationEcuProjectRegistry.OpenProjectAsync(
+            selected.ManifestPath);
+        if (projectRef.ProjectId != selected.ProjectId)
+            throw new InvalidDataException("此路径对应的 ECU 工程已改变，请重新定位工程。");
+        var path = projectRef.ManifestPath;
         var bytes = await File.ReadAllBytesAsync(path);
-        var project = await ProjectRepository.OpenDefinitionAsync(path);
-        if (project.Id.Value != selected.ProjectId ||
-            project.Revision != selected.ProjectRevision)
-            throw new InvalidDataException("已安装工程版本与工程库记录不一致。");
-        var context = new OpenProjectContext(project, path,
+        var definition = await ProjectRepository.OpenDefinitionAsync(path);
+        var context = new OpenProjectContext(definition, path,
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
-        var native = await NativeFlashProfileStore.LoadAsync(context.RootDirectory)
-            ?? throw new InvalidDataException("检测工程缺少原生 FLASH 参数。");
-        _ = NativeFlashJobBuilder.Freeze(native.Profile, context.RootDirectory);
-        if (_hardware.IsConnected)
+        var native = await NativeFlashProfileStore.LoadAsync(context.RootDirectory);
+        // An engineer may open a work-in-progress project. Absence of FLASH
+        // is reported as the specific missing resource on scanning, rather
+        // than creating a fake "production approval" workflow.
+        if (native is not null && _hardware.IsConnected)
         {
             _hardware.SelectRequestedEcuCanBitrate(native.Profile.EcuCanKbps);
-            var confirmed = await _hardware.ApplyRequestedEcuCanBitrateAsync();
-            if (confirmed != native.Profile.EcuCanKbps)
-                throw new IOException("主控 ECU CAN 波特率未确认，请检查连接。");
+            var applied = await _hardware.ApplyRequestedEcuCanBitrateAsync();
+            if (applied != native.Profile.EcuCanKbps)
+                throw new IOException("ECU CAN 波特率设置失败，当前不能开始真实检测。");
         }
-        // Production has its own read-only project selection. Never call
-        // ProjectWorkspaceService.OpenAsync here: that is the engineering
-        // editor's live document and would silently replace a user's draft.
-        var previousPlan = _automaticTestPlans.Current?.Project;
+        var prior = _automaticTestPlans.Current?.Project;
         try
         {
             await _automaticTestPlans.RestoreAsync(context);
-            if (_automaticTestPlans.Current is not { ResourceReady: true })
-                throw new InvalidDataException(_automaticTestPlans.Issue);
-            await _productionCatalog.SetStationSelectionAsync(selected);
+            if (_automaticTestPlans.Current?.Project.Definition.Id.Value !=
+                selected.ProjectId)
+                throw new InvalidDataException(
+                    "工程 TEST 无法读取：" + _automaticTestPlans.Issue);
+            await _stationProjects.SelectAsync(projectRef);
         }
         catch
         {
-            if (previousPlan is not null)
-                await _automaticTestPlans.RestoreAsync(previousPlan);
-            else
-                _automaticTestPlans.ClearForProductionScan();
+            if (prior is not null) await _automaticTestPlans.RestoreAsync(prior);
+            else _automaticTestPlans.ClearForProductionScan();
             throw;
         }
-        StatusMessage = "已选择检测工程：" + project.Name +
-            "。等待本台 ECU 的启动条件。";
+        StatusMessage = "当前 ECU 工程：" + projectRef.ProjectName +
+            "。扫码后匹配完整资源，等待 START。";
         return true;
     }
 
