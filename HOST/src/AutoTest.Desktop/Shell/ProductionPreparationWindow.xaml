@@ -106,7 +106,7 @@
         </ComboBox>
        </StackPanel>
       </Grid>
-      <TextBlock Text="以主控实际电平快照和完整按下/松开事件识别 START；未完成接线验证时不允许运行。" FontSize="12" Foreground="#647B8D" Margin="0,9,0,0" TextWrapping="Wrap"/>
+      <TextBlock Text="接线的 START 按主控真实按下/松开事件识别；未接实体按钮时可使用界面 START。" FontSize="12" Foreground="#647B8D" Margin="0,9,0,0" TextWrapping="Wrap"/>
      </StackPanel>
     </Border>
     <Border Style="{StaticResource Panel}">
