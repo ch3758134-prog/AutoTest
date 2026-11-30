@@ -26,6 +26,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private readonly Action _openProductionLibrary;
     private readonly Func<Task> _importProductionProject;
     private InstalledProductionPackage? _directProductionSelection;
+    private bool _productionImportInProgress;
+    internal bool IsProductionImportInProgress => _productionImportInProgress;
     public string ProductionImportStatus { get; private set; } = "可以直接扫码匹配已有工程，也可以导入完整 ECU 工程。";
     private readonly Func<bool> _isProductionWorkspace;
     private readonly ProductionProjectCatalog _productionCatalog;
@@ -101,7 +103,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         OpenScannerSettingsCommand = new DelegateCommand(() => _openScannerSettings());
         OpenProductionLibraryCommand = new DelegateCommand(() => _openProductionLibrary());
         ImportProductionProjectCommand = new DelegateCommand(async () =>
-            await _importProductionProject(), () => !IsOperatorRunning);
+            await _importProductionProject(), () => !IsOperatorRunning && !_productionImportInProgress);
         RefreshStationCommand = new DelegateCommand(() => UpdateConnection());
         InitializeOperatorExecution(realTest);
         RequestSoftwareStartCommand = new DelegateCommand(RequestSoftwareStart);
@@ -126,6 +128,18 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     /// <summary>Only an explicitly chosen import may offer one-time marker binding
     /// on the next physical barcode. An installed version alone never creates a route.</summary>
     internal InstalledProductionPackage? DirectProductionSelection => _directProductionSelection;
+
+    internal void SetProductionImportInProgress(bool inProgress)
+    {
+        _productionImportInProgress = inProgress;
+        if (inProgress)
+        {
+            InvalidateScan("正在导入检测工程，请完成选择后重新扫码。", requiresAttention: false);
+            ProductionImportStatus = "正在导入 ECU 工程…";
+        }
+        ImportProductionProjectCommand.RaiseCanExecuteChanged();
+        Notify();
+    }
 
     internal void SelectProductionProjectAfterImport(InstalledProductionPackage package)
     {
