@@ -1065,7 +1065,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 programs.OrderedExecutions().Select(x => x.Program).ToArray(),
                 _operatorRunId, scan.RawBarcode, ct,
                 productionRun: formalProduction,
-                scannerRuleSha256: null,
+                scannerMarker: formalProduction ? scan.RecognitionMarker : null,
                 runProject: opened))
             {
             AddOperatorEvent("连续整组 TEST 会话：按工程顺序执行全部用例，周期 CAN 跨用例保持。");
