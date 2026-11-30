@@ -159,27 +159,30 @@ public sealed partial class MainWindowViewModel
         _automaticTestHome.SetProductionImportInProgress(true);
         try
         {
-        var dialog = new OpenFileDialog
-        {
-            Title = "导入 ECU 检测工程",
-            Filter = "ECU 工程 (project.autotest-project.json)|project.autotest-project.json|" +
-                     "完整 ECU 工程包 (*.atpkg)|*.atpkg",
-            Multiselect = false,
-            CheckFileExists = true
-        };
-        if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true)
-            return;
+            var dialog = new OpenFileDialog
+            {
+                Title = "导入 ECU 检测工程",
+                Filter = "ECU 工程 (project.autotest-project.json)|project.autotest-project.json|" +
+                         "完整 ECU 工程包 (*.atpkg)|*.atpkg",
+                Multiselect = false,
+                CheckFileExists = true
+            };
+            if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true)
+                return;
 
-        try
-        {
-            var selected = string.Equals(Path.GetExtension(dialog.FileName), ".atpkg",
-                StringComparison.OrdinalIgnoreCase)
+            var isArchive = string.Equals(Path.GetExtension(dialog.FileName), ".atpkg",
+                StringComparison.OrdinalIgnoreCase);
+            var selected = isArchive
                 ? await _productionCatalog.ImportAsync(dialog.FileName)
                 : await _productionCatalog.InstallEngineeringProjectAsync(dialog.FileName);
             await _productionCatalog.VerifySelectionAsync(selected);
             if (!await ActivateCatalogPackageAsync(selected))
                 throw new InvalidOperationException("工位尚不能切换到导入的工程。");
 
+            // If the operator later chooses engineering, reopen the editable
+            // source rather than accidentally editing the frozen station copy.
+            if (!isArchive && _engineeringProjectBeforeProduction is null)
+                _engineeringProjectBeforeProduction = Path.GetFullPath(dialog.FileName);
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
             StatusMessage = "已导入检测工程：" + selected.ProjectName +
                 "。现在直接扫描本台 ECU；首次扫描会确认型号标记。";
@@ -188,7 +191,6 @@ public sealed partial class MainWindowViewModel
         {
             _automaticTestHome.ReportProductionImportError(error.Message);
             StatusMessage = "导入检测工程失败：" + error.Message;
-        }
         }
         finally
         {
