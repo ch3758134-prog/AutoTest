@@ -120,7 +120,7 @@
      VerticalAlignment="Center" chrome:WindowChrome.IsHitTestVisibleInChrome="True">
      <Button Content="生产检测" Command="{Binding ShowProductionWorkspaceCommand}"
       Padding="15,5" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold"
-      ToolTip="只打开生产检测终端；不会自动更新工程版本。扫码后执行已交付的 TEST 和前置 FLASH">
+      ToolTip="独立导入或选择 ECU 工程，扫码后执行真实 FLASH、TEST 和归档">
       <Button.Style>
        <Style TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
         <Style.Triggers>
@@ -240,7 +240,7 @@
   </Border>
 
   <Grid Grid.Row="2" Background="#FFFFFF"
-   Visibility="{Binding IsEngineerWorkspace,Converter={StaticResource BoolToVisibility}}">
+   Visibility="{Binding IsWorkbenchWorkspace,Converter={StaticResource BoolToVisibility}}">
    <Grid.ColumnDefinitions>
     <ColumnDefinition x:Name="TreeColumn" Width="266" MinWidth="0" MaxWidth="365"/>
     <ColumnDefinition x:Name="EngineeringExplorerSplitterColumn" Width="4"/>
@@ -402,9 +402,10 @@
    Visibility="{Binding IsProductionWorkspace,Converter={StaticResource BoolToVisibility}}"/>
 
   <Border Grid.Row="3" Height="38" Background="#F8FAFA" BorderBrush="#E1E6E8" BorderThickness="0,1,0,0"
-   Visibility="{Binding IsEngineerWorkspace,Converter={StaticResource BoolToVisibility}}">
+   Visibility="{Binding IsWorkbenchWorkspace,Converter={StaticResource BoolToVisibility}}">
    <DockPanel Margin="11,0">
-    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+     Visibility="{Binding IsEngineeringHomeSpace,Converter={StaticResource BoolToVisibility}}">
 
      <Button Content="日志" Click="ToggleBottom_Click"
       Foreground="{StaticResource Ink}" Background="Transparent" BorderThickness="0"
