@@ -221,13 +221,20 @@ public static class ProductionInspectionArchive
         DateTimeOffset? EndedUtc, string Result, string ProjectName,
         string ProjectPath, string FlashState, string Error,
         IReadOnlyList<InspectionCaseSummary> Cases,
-        IReadOnlyList<string> Events, string ReceiptPath, string? ReportPath)
+        IReadOnlyList<string> Events, string ReceiptPath, string? ReportPath,
+        string StartSource)
     {
         public string StartedLabel => StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
         public string CaseCountLabel => Cases.Count + " 个用例";
         public string ErrorLabel => string.IsNullOrWhiteSpace(Error) ? "无失败说明" : Error;
         public bool HasCertifiedReport => ReportPath is not null;
         public string InspectionNumber => InspectionId.ToString("N");
+        public string StartSourceLabel => StartSource switch
+        {
+            "PHYSICAL_START" => "真实实体 START",
+            "SOFTWARE_START" => "操作员界面 START",
+            _ => string.IsNullOrWhiteSpace(StartSource) ? "旧记录未提供启动来源" : StartSource
+        };
     }
 
     private static string Field(JsonElement value, string name)
@@ -326,7 +333,8 @@ public static class ProductionInspectionArchive
                     result.Add(new(id, dut, started, ended, verdict,
                         Field(row, "ProjectName"), Field(row, "ProjectPath"),
                         Field(row, "FlashState"), Field(row, "Error"),
-                        cases, events, file, certified ? html : null));
+                        cases, events, file, certified ? html : null,
+                        Field(row, "StartSource")));
                 }
                 catch (Exception error) when (error is IOException or
                     UnauthorizedAccessException or JsonException or
