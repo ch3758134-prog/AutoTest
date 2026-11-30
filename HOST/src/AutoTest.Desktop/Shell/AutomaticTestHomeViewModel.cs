@@ -265,9 +265,10 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             }
             // The operator starts one physical cycle explicitly. No scan
             // callback is allowed to trigger clamp, IGN, FLASH or TEST.
-            _requestedProductionStartSource = "SOFTWARE_START";
-            StartRequestStatus = "收到 START，开始夹具、IGN、FLASH 和完整 TEST。";
-            StartOperatorVerificationCommand.Execute();
+            if (TryStartProduction("SOFTWARE_START"))
+                StartRequestStatus = "收到 START，开始夹具、IGN、FLASH 和完整 TEST。";
+            else
+                StartRequestStatus = "本台已有 START 或正执行检测，请查看当前运行状态。";
             return;
         }
         if (!CanStartOperatorVerification)
