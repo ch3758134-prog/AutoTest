@@ -25,8 +25,7 @@ public enum FrozenScanSource
 public sealed record FrozenScanIdentity(
     Guid ObservationId, DateTimeOffset CapturedAtUtc,
     string ScannerPort, string RawBarcode, FrozenScanSource Source,
-    string RuleDefinition, string RuleSha256, string RecognitionMarker,
-    int RuleRevision, string PackageSha256, string StationSlotId,
+    string RecognitionMarker, string StationSlotId,
     string ScannerPnpInstanceId, string EngineeringFixtureSha256);
 
 public sealed record FrozenProductionPreparation(
