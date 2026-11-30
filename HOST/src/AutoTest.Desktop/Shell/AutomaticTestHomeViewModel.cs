@@ -406,7 +406,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
               " 项运行资源问题；请进入开发与调试定位。"
             : _prepared is null
                 ? "当前工程已读取；需要实际扫码及工位预检。"
-                : "扫码匹配后准备夹具，待实体 START 后执行 FLASH、TEST 和报告。";
+                : "扫码与资源已匹配，等待 START；启动后压紧夹具、IGN ON、FLASH、TEST。";
 
     public async Task RestoreAsync()
     {
@@ -710,6 +710,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     public void Dispose()
     {
+        CancelPendingPhysicalStart();
         DisposeOperatorExecution();
         _plans.Changed -= OnPlanChanged;
         _hardware.ConnectionChanged -= OnConnectionChanged;
