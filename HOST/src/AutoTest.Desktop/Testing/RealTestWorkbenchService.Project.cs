@@ -1,5 +1,6 @@
 using System.IO;
 using System.Security.Cryptography;
+using AutoTest.Application.Production;
 using System.Text;
 using System.Text.Json;
 using AutoTest.Core;
@@ -67,11 +68,15 @@ public sealed partial class RealTestWorkbenchService
         IReadOnlyList<TestDocument> orderedCases, Guid projectRunId,
         string dutIdentity, CancellationToken ct = default,
         bool allowOrderedSubset = false, bool productionRun = false,
-        string? scannerRuleSha256 = null, OpenProjectContext? runProject = null)
+        string? scannerMarker = null, OpenProjectContext? runProject = null)
     {
-        if (productionRun && (scannerRuleSha256 is not { Length: 64 } ||
-            !scannerRuleSha256.All(Uri.IsHexDigit)))
-            throw new ArgumentException("正式生产必须使用本次真实扫码的规则指纹。");
+        // Production identity is the real full barcode and its ECU marker,
+        // NOT a hash of a package or an arbitrary scanner configuration.
+        if (productionRun &&
+            (!FixedMarkerBarcode.TryParse(dutIdentity, out var scanned, out _) ||
+             scanned is null ||
+             !string.Equals(scanned.Marker, scannerMarker, StringComparison.Ordinal)))
+            throw new ArgumentException("正式生产的 ECU 完整编号与型号标记不一致。");
         if (projectRunId == Guid.Empty || orderedCases.Count == 0 ||
             !allowOrderedSubset && string.IsNullOrWhiteSpace(dutIdentity))
             throw new ArgumentException("整组运行需要项目运行号、DUT 编号和有序 TEST 用例。");
@@ -132,7 +137,7 @@ public sealed partial class RealTestWorkbenchService
                 SHA256.HashData(Encoding.UTF8.GetBytes(grantMaterial)));
             var session = new ProjectExecutionSession(this, actions, project,
                 projectRunId, dutIdentity, epoch, fingerprint, pinned,
-                allowOrderedSubset, productionRun, scannerRuleSha256,
+                allowOrderedSubset, productionRun, scannerMarker,
                 independentProject: runProject is not null);
             pending = session;
             // Durable parent receipt before the first physical TEST write.
@@ -191,7 +196,7 @@ public sealed partial class RealTestWorkbenchService
         public PreparedTestPlan PrepareNextCase(TestDocument document) =>
             _owner.Prepare(document, _guaranteedVariables, _project);
         public bool IsProduction { get; }
-        public string? ScannerRuleSha256 { get; }
+        public string? ScannerMarker { get; }
         private readonly List<ProjectCaseReceipt> _cases = new();
         private readonly SemaphoreSlim _persistGate = new(1, 1);
         private readonly RealRunEvidenceRecorder _projectTimeline;
@@ -228,7 +233,7 @@ public sealed partial class RealTestWorkbenchService
             ConfiguredStationActionPort actions, OpenProjectContext project,
             Guid projectRunId, string dut, long epoch, string fingerprint,
             IReadOnlyList<(TestDocumentId Id, string Sha)> pinnedCases,
-            bool allowOrderedSubset, bool productionRun, string? scannerRuleSha256,
+            bool allowOrderedSubset, bool productionRun, string? scannerMarker,
             bool independentProject)
         {
             if (productionRun && allowOrderedSubset)
@@ -237,7 +242,7 @@ public sealed partial class RealTestWorkbenchService
             _independentProject = independentProject;
             _allowOrderedSubset = allowOrderedSubset;
             IsProduction = productionRun;
-            ScannerRuleSha256 = scannerRuleSha256;
+            ScannerMarker = scannerMarker;
             ProjectRunId = projectRunId; _dut = dut; _stationEpoch = epoch;
             ScopeFingerprint = fingerprint; _pinnedCases = pinnedCases.ToArray();
             _projectTimeline = new RealRunEvidenceRecorder(owner._hardware, owner._signals);
@@ -402,7 +407,7 @@ public sealed partial class RealTestWorkbenchService
                             ? "ENGINEERING_CONTINUOUS_SELECTED_SUBSET"
                             : "ENGINEERING_CONTINUOUS_PROJECT",
                     ProjectRunId, DutSerial = _dut,
-                    ScannerRuleSha256, StationEpoch = _stationEpoch,
+                    ScannerMarker, StationEpoch = _stationEpoch,
                     ProjectId = _project.Definition.Id.Value,
                     _project.ManifestSha256, ScopeFingerprint, State = state,
                     CompletedCases = _next, PlannedCases = _pinnedCases.Length,
