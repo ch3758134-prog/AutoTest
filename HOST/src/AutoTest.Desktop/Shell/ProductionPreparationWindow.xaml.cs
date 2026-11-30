@@ -9,7 +9,7 @@ namespace AutoTest.Desktop.Shell;
 
 /// <summary>
 /// One device-only station editor. Project packages and barcode routing are
-/// managed in ProductionProjectLibraryWindow, never duplicated here.
+/// managed in the independent station barcode-to-ECU project settings, never duplicated here.
 /// All edits are saved as an inactive draft, without granting physical START.
 /// </summary>
 public partial class ProductionPreparationWindow : Window
