@@ -105,6 +105,42 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task StationProjectSelectionIsNotAnEngineeringProjectOrBarcodeRule()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var catalog = new ProductionProjectCatalog(root);
+            await catalog.ListAsync();
+            Assert.Null(await catalog.GetStationSelectionAsync());
+            var stationSha = new string('A', 64);
+            var otherSha = new string('B', 64);
+            await AddRoutingOnlyPackageAsync(root, stationSha, "工位上次选择的工程");
+            await AddRoutingOnlyPackageAsync(root, otherSha, "其他扫码型号");
+            // Isolate persistence semantics from package validation and actual
+            // ECU actuation: these are synthetic database rows only.
+            await using (var db = new SqliteConnection(
+                "Data Source=" + Path.Combine(root, "catalog.sqlite")))
+            {
+                await db.OpenAsync();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText =
+                    "INSERT INTO station_selection(station_id,package_sha) VALUES(1,$sha)";
+                cmd.Parameters.AddWithValue("$sha", stationSha);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await catalog.BindMarkerAsync("EPB", otherSha);
+            Assert.Equal(stationSha,
+                (await catalog.GetStationSelectionAsync())!.PackageSha256);
+            Assert.Equal(otherSha,
+                (await catalog.ResolveAsync("EPB-0001")).Package!.PackageSha256);
+            Assert.Equal("MARKER_UNBOUND",
+                (await catalog.ResolveAsync("NEW-0001")).Code);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task RemovingMarkerBlocksFutureScansButKeepsInstalledPackages()
     {
         var root = TempDirectory();
