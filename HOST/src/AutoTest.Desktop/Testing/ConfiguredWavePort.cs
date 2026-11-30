@@ -18,6 +18,7 @@ namespace AutoTest.Desktop.Testing;
 public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
 {
     private readonly ProjectWorkspaceService _projects;
+    private readonly OpenProjectContext? _runProject;
     private readonly LiveDbcSignalService _signals;
     private readonly WaveCaptureService _capture;
     private readonly WaveReferenceCatalog _catalog;
@@ -55,7 +56,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
     public async Task FreezeProfileReferencesAsync(
         IReadOnlyList<TestTargetMapping> required, CancellationToken ct)
     {
-        var project = _projects.Current ?? throw new InvalidOperationException("工程尚未打开。");
+        var project = _runProject ?? _projects.Current ??
+            throw new InvalidOperationException("工程尚未打开。");
         foreach (var mapping in required.Where(x => x.Kind == TestTargetKind.WaveProfile))
         {
             ct.ThrowIfCancellationRequested();
@@ -98,11 +100,14 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
         }
     }
 
-    public ConfiguredWavePort(ProjectWorkspaceService projects, LiveDbcSignalService signals)
+    public ConfiguredWavePort(ProjectWorkspaceService projects,
+        LiveDbcSignalService signals, OpenProjectContext? runProject = null)
     {
         _projects = projects;
         _signals = signals;
-        var context = _projects.Current ?? throw new InvalidOperationException("An open project is required for wave evidence.");
+        _runProject = runProject;
+        var context = _runProject ?? _projects.Current ??
+            throw new InvalidOperationException("An open project is required for wave evidence.");
         var root = Path.Combine(context.RootDirectory, "wave-records");
         _catalog = new WaveReferenceCatalog(Path.Combine(root, "references"));
         _capture = new WaveCaptureService(_signals, new WaveEvidenceStore(Path.Combine(root, "evidence")),
@@ -185,7 +190,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             return new(false, "CAPTURE_NOT_AVAILABLE", null, null,
                 "Complete the signal recording before applying its analysis profile.");
 
-        var project = _projects.Current ?? throw new InvalidOperationException("Project is closed.");
+        var project = _runProject ?? _projects.Current ??
+            throw new InvalidOperationException("Project is closed.");
         var asset = project.Definition.Assets.SingleOrDefault(a => a.Id == profile.Asset)
             ?? throw new InvalidDataException("The mapped waveform configuration asset is missing.");
         if (asset.Kind != ProjectWorkspaceService.WaveSettingsKind ||
@@ -214,7 +220,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             settings.SignalName != signal.SignalName || settings.Unit != signal.Unit)
             return new(false, "PROFILE_SIGNAL_MISMATCH", null, evidence.Evidence.ToString(),
                 "Wave profile must refer to the exact captured DBC signal, revision, bus and unit.");
-        if (_projects.Current?.ManifestPath != project.ManifestPath)
+        if (_runProject is null &&
+            _projects.Current?.ManifestPath != project.ManifestPath)
             throw new InvalidOperationException("Project changed during waveform analysis.");
         // The configured reference is frozen before run. A per-step name is
         // permitted only when it is the SAME approved reference.
