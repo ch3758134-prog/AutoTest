@@ -433,9 +433,11 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     {
                         if (!await _activateProject(selected))
                             throw new InvalidOperationException("工位忙碌，暂时不能恢复选中的工程。");
-                        // Opening a saved project is enough. Its marker links
-                        // are independent and persistent, not version-specific.
-                        _directProductionSelection = selected;
+                        // The last station selection is for display/inspection,
+                        // NOT a fresh one-time authorization to assign an
+                        // unknown barcode. Only an explicit user selection in
+                        // this session may offer a first-marker association.
+                        _directProductionSelection = null;
                         ProductionImportStatus = "当前工程：" + selected.ProjectName +
                             "。扫码后使用当前 TEST 和前置 FLASH。";
                     }
