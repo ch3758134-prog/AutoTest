@@ -54,7 +54,8 @@ public sealed partial class RealTestWorkbenchService
     public event Action<TestDocumentId, string>? DevelopmentRunFailed;
 
     public PreparedTestPlan Prepare(TestDocument document,
-        IReadOnlyCollection<string>? inheritedVariables = null) =>
+        IReadOnlyCollection<string>? inheritedVariables = null,
+        OpenProjectContext? runProject = null) =>
         // Preserve the authored DBC/WAVE/TEST mapping SHA and revision.
         // Runtime must execute exactly the resource closure approved by the
         // project and production preflight, never opportunistically rebind to
@@ -66,8 +67,9 @@ public sealed partial class RealTestWorkbenchService
             document.Walk().Any(x => x.Type == "CallPublicFlow" &&
                                       StepExecutionPolicy.IsEnabled(x))
                 ? PublicFlowRuntimeExpander.Expand(
-                    _projects.Current ?? throw new InvalidOperationException(
-                        "调用公共流程前必须打开有效 ECU 工程。"), document)
+                    runProject ?? _projects.Current ??
+                        throw new InvalidOperationException(
+                            "调用公共流程前必须打开有效 ECU 工程。"), document)
                 : document,
             inheritedVariables);
 
@@ -96,7 +98,8 @@ public sealed partial class RealTestWorkbenchService
             if (!_hardware.IsConnected || openingEpoch <= 0)
                 throw new InvalidOperationException("真实测试要求 USB 主控已经连接并建立有效会话。");
             _hardware.RequireConfiguredEcuCanBitrate();
-            var plan = Prepare(document, projectSession?.GuaranteedVariables);
+            var plan = Prepare(document, projectSession?.GuaranteedVariables,
+                projectSession?.Project);
             projectSession?.ValidateCase(document, plan.Fingerprint, openingEpoch);
             if (!plan.Diagnostics.IsEmpty)
                 throw new InvalidOperationException(string.Join(Environment.NewLine, plan.Diagnostics));
@@ -107,7 +110,7 @@ public sealed partial class RealTestWorkbenchService
             // TEST step mappings bind directly to pinned project resources.
             // No selected TCF or second DUT-system profile is consulted.
             // Freeze all destructive resources before the first hardware write.
-            var project = _projects.Current ??
+            var project = projectSession?.Project ?? _projects.Current ??
                 throw new InvalidOperationException("请先打开 ECU 工程。");
             if (dutIdentity.Length > 0 &&
                 (string.IsNullOrWhiteSpace(dutIdentity) ||
@@ -124,7 +127,7 @@ public sealed partial class RealTestWorkbenchService
                 await actions.PrepareAsync(mappings, ct);
                 actions.ValidateRunSteps(document);
             }
-            var wave = new ConfiguredWavePort(_projects, _signals);
+            var wave = new ConfiguredWavePort(_projects, _signals, projectSession?.Project);
             await wave.FreezeProfileReferencesAsync(mappings, ct);
             if (!_hardware.IsConnected ||
                 _hardware.CurrentStationEpoch != openingEpoch)
