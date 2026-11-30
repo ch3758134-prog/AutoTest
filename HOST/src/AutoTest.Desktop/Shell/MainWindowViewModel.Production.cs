@@ -140,6 +140,11 @@ public sealed partial class MainWindowViewModel
             await _productionCatalog.SetStationSelectionAsync(selected);
             await ShowAutomaticTestAsync();
             if (!IsProductionWorkspace) return;
+            if (_automaticTestPlans.Current is not { ResourceReady: true } loaded ||
+                !string.Equals(loaded.Project.ManifestPath, selected.ManifestPath,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(
+                    "生产工位未能实际加载刚才保存的完整 TEST/FLASH 工程。");
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
             StatusMessage = "当前工程已交给生产检测：" + selected.ProjectName +
                 "。直接扫描本台 ECU；未关联的型号标记首次确认一次。";
