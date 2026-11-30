@@ -218,14 +218,15 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _prepared is null ? "扫码识别" : "等待 START";
 
     public string ProductionGuidance =>
-        IsOperatorRunning && !_physicalStartConfirmed && _isProductionWorkspace()
-            ? OperatorRunState + " · 就绪后按实体 START" :
+        IsOperatorRunning && !_physicalStartConfirmed && !_softwareStartConfirmed &&
+            _isProductionWorkspace()
+            ? OperatorRunState + " · 就绪后可使用实体或界面 START" :
         IsOperatorRunning ? OperatorCurrentCase + " · " + OperatorCurrentStep :
         _scanAlertRequired ? _scanStatus :
         _productionVerdict != "等待检测结果" ? "报告与详细证据请查看本次检测记录。" :
         _prepared is null ? _scanStatus :
         !CanBitrateReady ? _hardware.EcuCanBitrateStatus :
-        "已完成扫码识别，夹具准备与实体 START 由工位自动流程负责。";
+        "已完成扫码识别，夹具由工位流程负责；通信就绪后可使用实体或界面 START。";
 
     public bool HasFormalExecutionFacts => _isProductionWorkspace() &&
         (IsOperatorRunning || _productionVerdict != "等待检测结果");
