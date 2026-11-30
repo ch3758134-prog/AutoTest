@@ -145,12 +145,12 @@ public sealed partial class MainWindowViewModel
             // production view is not a formal test, so missing resources are
             // reported on scan/START rather than inventing an approval gate.
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
-            StatusMessage = "当前工程已交给生产检测：" + selected.ProjectName +
+            StatusMessage = "生产检测当前使用：" + selected.ProjectName +
                 "。直接扫描本台 ECU；未关联的型号标记首次确认一次。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            StatusMessage = "当前 ECU 工程尚不能用于生产：" + error.Message;
+            StatusMessage = "无法打开当前 ECU 工程：" + error.Message;
         }
     }
 
