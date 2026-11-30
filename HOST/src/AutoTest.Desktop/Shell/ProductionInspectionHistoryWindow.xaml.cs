@@ -1,0 +1,169 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace AutoTest.Desktop.Shell;
+
+/// <summary>
+/// The operator searches one real Inspection per ECU attempt, never a pile of
+/// unrelated TEST child runs or hand-selected SQLite databases. Drill-down to
+/// the existing TEST record explorer is optional and keeps the parent identity.
+/// </summary>
+public partial class ProductionInspectionHistoryWindow : Window
+{
+    private ProductionInspectionArchive.InspectionHistoryEntry? _selected;
+    private bool _busy;
+
+    public ProductionInspectionHistoryWindow()
+    {
+        InitializeComponent();
+    }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e) =>
+        await RefreshAsync();
+
+    private async void Query_Click(object sender, RoutedEventArgs e) =>
+        await RefreshAsync();
+
+    private async void All_Click(object sender, RoutedEventArgs e)
+    {
+        DutFilter.Text = "";
+        await RefreshAsync();
+    }
+
+    private async void DutFilter_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        var previous = _selected?.InspectionId;
+        StatusText.Text = "正在核查正式检测归档…";
+        try
+        {
+            var filter = DutFilter.Text;
+            var data = await Task.Run(() =>
+                ProductionInspectionArchive.ReadHistory(filter, 500)).ConfigureAwait(true);
+            InspectionGrid.ItemsSource = data;
+            var passed = data.Count(x => x.Result == "PASS");
+            var failed = data.Count(x => x.Result == "FAIL");
+            var other = data.Count - passed - failed;
+            StatusText.Text = "检测 " + data.Count + " 次 · PASS " + passed +
+                " · FAIL " + failed + (other == 0 ? "" :
+                    " · 未结案/异常 " + other) +
+                "。每行对应一次实体检测，复检独立记录；最多显示最近 500 次。";
+            var restore = data.FirstOrDefault(x => x.InspectionId == previous)
+                ?? data.FirstOrDefault();
+            InspectionGrid.SelectedItem = restore;
+            if (restore is not null) InspectionGrid.ScrollIntoView(restore);
+            if (restore is null) ShowSelection(null);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            InvalidDataException or ArgumentException)
+        {
+            StatusText.Text = "读取正式检测历史失败：" + error.Message;
+            InspectionGrid.ItemsSource = null;
+            ShowSelection(null);
+        }
+        finally { _busy = false; }
+    }
+
+    private void InspectionGrid_SelectionChanged(
+        object sender, SelectionChangedEventArgs e) =>
+        ShowSelection(InspectionGrid.SelectedItem as
+            ProductionInspectionArchive.InspectionHistoryEntry);
+
+    private void ShowSelection(ProductionInspectionArchive.InspectionHistoryEntry? row)
+    {
+        _selected = row;
+        SelectedDut.Text = row?.DutSerial ?? "请选择左侧检测记录";
+        SelectedResult.Text = row?.Result ?? "—";
+        SelectedResult.Foreground = new System.Windows.Media.SolidColorBrush(
+            row?.Result == "PASS"
+                ? System.Windows.Media.Color.FromRgb(31, 125, 78)
+                : row?.Result == "FAIL"
+                    ? System.Windows.Media.Color.FromRgb(176, 48, 48)
+                    : System.Windows.Media.Color.FromRgb(80, 102, 120));
+        SelectedProject.Text = "工程：" +
+            (string.IsNullOrWhiteSpace(row?.ProjectName) ? "未记录" : row.ProjectName);
+        SelectedFlash.Text = "FLASH：" + (row?.FlashState ?? "—");
+        SelectedError.Text = row?.ErrorLabel ?? "—";
+        CaseGrid.ItemsSource = row?.Cases;
+        EventList.ItemsSource = row?.Events;
+        OpenReceiptButton.IsEnabled = row is not null &&
+            File.Exists(row.ReceiptPath);
+        OpenReportButton.IsEnabled = row is { HasCertifiedReport: true } &&
+            File.Exists(row.ReportPath);
+        var projectRoot = row is null ? null : Path.GetDirectoryName(row.ProjectPath);
+        OpenEvidenceButton.IsEnabled = !string.IsNullOrWhiteSpace(projectRoot) &&
+            File.Exists(Path.Combine(projectRoot, "test-records", "r1-records.sqlite"));
+    }
+
+    private static void OpenDocument(string file)
+    {
+        Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+    }
+
+    private void OpenReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { HasCertifiedReport: true } selected) return;
+        try
+        {
+            // Recheck the parent terminal marker AND the HTML bytes on click.
+            // A changed report is never silently shown as certified PASS.
+            var latest = ProductionInspectionArchive.ReadHistory(
+                selected.DutSerial, 500).FirstOrDefault(x =>
+                    x.InspectionId == selected.InspectionId);
+            if (latest is not { HasCertifiedReport: true } ||
+                string.IsNullOrWhiteSpace(latest.ReportPath) ||
+                !File.Exists(latest.ReportPath))
+                throw new InvalidDataException(
+                    "报告不再通过正式检测归档校验；不可作为生产放行记录。");
+            OpenDocument(latest.ReportPath);
+        }
+        catch (Exception error) when (error is IOException or
+            InvalidDataException or System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(this, error.Message, "打开报告失败",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenReceipt_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } selected) return;
+        try
+        {
+            if (!File.Exists(selected.ReceiptPath))
+                throw new FileNotFoundException("本次原始记录已不存在。");
+            OpenDocument(selected.ReceiptPath);
+        }
+        catch (Exception error) when (error is IOException or
+            System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(this, error.Message, "打开原始记录失败",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenEvidence_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } selected) return;
+        var projectRoot = Path.GetDirectoryName(selected.ProjectPath);
+        if (string.IsNullOrWhiteSpace(projectRoot) ||
+            !File.Exists(Path.Combine(projectRoot, "test-records", "r1-records.sqlite")))
+        {
+            MessageBox.Show(this, "本次用例数据库尚不可用；单台报告和工位事件仍可查看。",
+                "步骤证据", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        new RecordHistoryWindow(projectRoot) { Owner = this }.Show();
+    }
+}
