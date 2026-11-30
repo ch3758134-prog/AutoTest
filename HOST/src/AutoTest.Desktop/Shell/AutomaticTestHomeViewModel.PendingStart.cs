@@ -13,6 +13,23 @@ public sealed partial class AutomaticTestHomeViewModel
     private CancellationTokenSource? _pendingPhysicalCancellation;
     private string? _requestedProductionStartSource;
 
+    /// <summary>
+    /// First actual START wins. A simultaneous physical/UI press cannot
+    /// overwrite the recorded provenance or start a second inspection.
+    /// All physical and software callbacks enter this on the WPF dispatcher.
+    /// </summary>
+    private bool TryStartProduction(string source)
+    {
+        if (!_isProductionWorkspace() || IsOperatorRunning ||
+            !CanStartOperatorVerification ||
+            System.Threading.Volatile.Read(ref _startRequestInFlight) != 0 ||
+            _requestedProductionStartSource is not null)
+            return false;
+        _requestedProductionStartSource = source;
+        StartOperatorVerificationCommand.Execute();
+        return true;
+    }
+
     private void CancelPendingPhysicalStart()
     {
         var cancellation = _pendingPhysicalCancellation;
@@ -64,8 +81,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     _prepared?.AcceptedScannerObservation?.ObservationId != accepted.ObservationId ||
                     !CanStartOperatorVerification)
                     return;
-                _requestedProductionStartSource = "PHYSICAL_START";
-                StartOperatorVerificationCommand.Execute();
+                TryStartProduction("PHYSICAL_START");
             });
         }
         catch (OperationCanceledException) { }
