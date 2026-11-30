@@ -1,53 +1,45 @@
-# AutoTest R1｜全产品任务模型破坏性重构：源码实施与真实验收边界
+# AutoTest R1｜真实 ECU 工位与工程组织破坏性重构（2026-11-30）
 
-时间：2026-11-30（北京时间）
-基线与范围：仅 GitHub `ch3758134-prog/AutoTest` 的 `R1`，未创建新分支；`main` 不变；未运行 CI。
-定位：对 2026-11-30 [完整任务系统复审](R1_USER_TASK_SYSTEM_ARCHITECTURE_REVIEW_20261130.md) 的真实源代码整改清单。**下述“已改”指源码已提交，并非 Windows 编译、USB/ECU/气动实物或工业生产完整验收。**
+实施范围：`ch3758134-prog/AutoTest` 的 `R1`。用户亲自判断工程是否可用，软件不管理“调试完成”“批准”“发布”状态。以下为**已提交源码的设计与实现事实**，不是 Windows 编译或真机验收报告。
 
-## 1. 用户任务已重新分为互不依赖的两个主入口
+## 1. 用户确认的唯一真实生产工艺
 
-- **直接生产**：生产检测首页 → 导入完整 ECU 工程（`project.autotest-project.json` 或 `.atpkg`）→ 立即展示其真实完整 TEST → 扫码、显示原文 → 型号识别 → 真实工位周期 → 单台 Inspection 报告/历史。
-- **工程调试再投入生产**：工程开发 → 编辑 TEST、DBC、波形、公共流程、原生 FLASH → 保存/真实调试 → “到生产检测使用”直接安装当前完整资源闭包、选为工位工程并导航到生产 → 扫码。不再强制先打开生产库发布窗口。
-- 扫码标记是工位与工程间的关系，不是 TEST/FLASH 配方。新标记首次确认一次；已有标记只能匹配既有工程，不允许刚导入一个不同工程时鼓励重绑别的型号。
-- 内部保留不可变文件包和实际 SHA/闭包校验，但不作为人工审批流程。
+1. 真实扫码枪获得完整 ECU 编号；固定标记仅匹配一份已保存的 ECU 工程，直接加载工程自己的 TEST、DBC、波形、公共流程、固件及原生 FLASH 配置。**扫码阶段绝不发夹具、IGN、FLASH 或 TEST 写命令。**
+2. 工程和必需资源能够读取时，显示完整编号和工程，**等待一次 START**：真实主控实体 KEY 或界面 START，先到者生效，记录真实来源，不允许双重触发。
+3. START 后实际下发夹具1、夹具2压紧；再发送 **IGN ON** 并核对 MCU GPIO；从此以后等待 ECU CAN1 新收到的真实报文，以该用户明确判据确认本工位功能就绪。GPIO 及 CAN 反馈不等于独立机械位置传感器。
+4. 用当前工程原生配置真实 FLASH；只在烧录真实完成后执行完整有序 TEST。项目级同一个执行器保留周期 CAN、KEY_SIM 的保持语义、IGN 和变量，WAVE 使用当前工程绑定标准。
+5. 真实测试结束或失败退出后，条件允许时先 IGN OFF、再按反序受控释放夹具。主控/IGN/夹具状态不明时如实报告 UNKNOWN 并要求现场核查，不把异常机械状态写成正常完成。每台 ECU 首测和复测分别形成父级 Inspection、FLASH/TEST/WAVE/CAN 子证据与真实报告。
+6. 扫码只是识别，不是 START；运行中收到其他扫码或扫码枪断开，不能改变当前 DUT 身份，亦不得擅自触发新检测。
 
-## 2. 已完成的跨层破坏性整改
+## 2. 工程、工具、工位与执行职责
 
-| 用户事实/系统不变量 | R1 已修改的关键源码 |
+- ECU 工程持续自动保存唯一 TEST 顺序、原生 FLASH 参数与固件、当前 DBC、标准波形与公共流程。工程师决定何时单步调试、完整调试或拿去生产；不要求扫码才能编辑 TEST、调试 CAN/UDS、FLASH 或波形。
+- 工位保存串口扫码枪配置、固定夹具及实体 START/STOP 接线、**型号标记→稳定 ECU ProjectId/保存位置**。型号路由绝不指向包 SHA、HEX、某次保存版本或另一份测试方案。工程修改后正常新检测读取现有保存内容，不要求重新绑定扫码。
+- 工程开发中的“用当前工程检测”与生产首页直接打开 `project.autotest-project.json` 都使用同一份工程；跨电脑 `.atpkg` 仅是工程文件传递，不作为普通生产的发布入口。
+- 生产启动时读取一次当前工程需要的资源；实际执行时要求它们在本次运行中保持一致。检查只是执行正确性的必要条件，不是人工审批系统。
+
+## 3. 已实施的关键源码
+
+| 行为 | 具体修改 |
 | --- | --- |
-| 生产工位持有独立可恢复工程选择；扫码生产 A 不替换工程师正在编辑的 B | `Projects/ProductionProjectCatalog.cs` 新 `station_selection`；`Shell/MainWindowViewModel.Production.cs` 不再对生产快照执行 `_workspace.OpenAsync`；`Shell/AutomaticTestHomeViewModel.cs` 独立恢复生产工程；移除“切回开发时恢复旧项目”路径 |
-| 四工作区为显式真实任务模式，而非“生产/非生产 + 当前标签” | `Shell/MainWindowViewModel.ToolWorkspaces.cs` 新 `AutoTestWorkspaceKind`；`Shell/MainWindowViewModel.Production.cs` 显式切换；`Shell/MainWindow.xaml` 根据工作台归属呈现；专业工具/设备调试不要求进入工程开发、打开工程 |
-| 正式 TEST 内容等于工程中可见的整个有序用例树 | `AutoTest.Testing/Authoring/TestProjectDocument.cs` 删除正式 `Enabled`，Schema 6；`Projects/AutomaticTestResourceContract.cs`、TEST 编辑 ViewModel/XAML、工程资源树及测试用例创建代码同步修改；本次调试勾选只保留为临时选择 |
-| 生产全组运行真实使用已冻结工程，不从编辑器当前工程取 DBC/KEY/WAVE/公共流程 | `Testing/RealTestWorkbenchService*.cs`、`Testing/ConfiguredStationActionPort.cs`、`Testing/ConfiguredWavePort.cs`、`Hardware/LiveDbcSignalService.cs`、`Shell/AutomaticTestHomeViewModel.Run.cs`，统一传递 `OpenProjectContext runProject`，运行结束释放独立的信号订阅 |
-| 工位一次运行持有资源到证据归档结束 | `Testing/RealTestWorkbenchService.Project.cs` `DisposeAsync`：硬件状态清理、连续 CAN 时间线、TEST 持久化结束后方释放唯一运行许可；异常不能被算作通过 |
-| 真实 START/STOP 不再构成伪造的产品许可 | `Shell/ProductionPhysicalKeyGate.cs` 支持可选 START/STOP 已接线按键；`Shell/AutomaticTestHomeViewModel.Run.cs` 和生产 UI 提供实际按键或软件 START，同在夹具 CAN 就绪后允许 FLASH；记录真实 `StartSource`；未接线不能显示“实体 START 已确认”，已接线 STOP 实时取消 |
-| 一台 ECU 一次 Inspection 为正式结果/历史权威 | `Shell/ProductionInspectionArchive.cs` `ReadHistory`：按完整原码/日期查父 Inspection，只有校验过 JSON、HTML 与 terminal marker 的记录才可 PASS/FAIL；`Shell/ProductionInspectionHistoryWindow.xaml[.cs]` 主历史 UI；`Shell/MainWindowViewModel.cs` 直接打开父级历史，子层按真实 RunId 进入 SQLite 详细证据；`Records/Operations/RecordHistoryToolSource.cs` 支持按精确 RunId 查询旧历史，不受最近 500 条限制 |
-| 运行中新的不同扫码号不能在旧 ECU 身份下开始烧录 | `Shell/AutomaticTestHomeViewModel.Scanner.cs`：等待 START 时收到不同原码，取消本次运行并收尾，结果不可冒充旧 DUT PASS |
+| 扫码到真实工程 | 新 `Projects/StationEcuProjectRegistry.cs`（稳定工程 ID、路径、工位型号表、原子保存），重写 `Shell/AutomaticTestHomeViewModel.Catalog.cs`，删除旧 `Projects/ProductionProjectCatalog.cs` 及其 SHA 版本库界面 |
+| 工位扫码维护 | 新 `Shell/StationBarcodeBindingsWindow.xaml[.cs]`，只维护标记与工程的关系；已知标记不可被别的工程静默重绑 |
+| 工程直接用于生产 | 修改 `Shell/MainWindowViewModel.Production.cs`：工程不安装、不发布，生产直接打开保存的文件；工程自动保存与生产扫码关系独立 |
+| START 与身份 | 新 `Shell/AutomaticTestHomeViewModel.PendingStart.cs` 在待机时监听 MCU 实体 START，UI/实体一次 START 竞争互斥；`Shell/AutomaticTestHomeViewModel.Scanner.cs` 处理重复扫码、运行时误扫和扫码枪断开 |
+| 真正物理工艺 | `Shell/AutomaticTestHomeViewModel.Run.cs` 删除压夹具后的第二次 START，建立 START→夹具→IGN ON→新 ECU CAN→FLASH→完整 TEST→IGN OFF/受控释放 |
+| 工作区与工程资源 | 延续已实施的工程/工位编辑上下文隔离、四工作区；`Shell/MainWindowViewModel.EngineeringSetup.cs` 现在显示扫码标记关系而非“已安装多少工程包版本” |
+| 结果归档 | 保留父级 `ProductionInspectionArchive`、实测 HTML/JSON、子级 TEST RECORD、CAN 时间线、真实 WAVE/FLASH 证据；未归档或异常不能出现正式 PASS |
+| 单元回归 | 重写 `HOST/tests/AutoTest.Desktop.Tests/Projects/ProductionCatalogRoutingTests.cs` 的新工程身份、保存更新、型号不串台、工程搬迁和首次标记等文件级测试；不声称模拟真机 |
 
-## 3. 本轮同步的源码层测试（已写入，未执行）
+## 4. 仍然必须完成的验证与边界
 
-- `AutoTest.Desktop.Tests/Projects/StationProjectContextTests.cs`：生产 A 项目与工程 B 的独立数据上下文；
-- `AutoTest.Desktop.Tests/Projects/ProductionCatalogRoutingTests.cs`：工位工程选择与扫码 marker 路由相互独立；
-- `AutoTest.Testing.Tests/TestProjectTreeContractTests.cs`、`AutoTest.Desktop.Tests/Testing/TestProjectCurrentDefinitionTests.cs`、`AutoTest.Desktop.Tests/Projects/ProductionTestCurrentDefinitionTests.cs`：正式 TEST 全树，调试选择不修改正式定义；
-- `AutoTest.Desktop.Tests/Projects/ProductionInspectionArchiveTests.cs`：每个父级检测尝试独立计数；未提交 PASS 与报告被更改都不得呈现为真实 PASS。
+**未运行 Windows WPF Release 构建，也未在真实 TestCtr/扫码枪/ECU/夹具上执行。** 当前环境只能读取 GitHub 源码，完成实际修改和静态检查，不能声称编译/实机 PASS。
 
-## 4. 尚不能声称完成的事实
+Windows 本地首先应按 `HOST/tools/Start-R1-Release.ps1` 编译；之后依次实际观察：
+- 扫码只更新身份与 TEST 展示，绝不能压夹具或点亮 IGN；
+- 实体 START 和界面 START 均仅启动一次，顺序严格是两夹具 GPIO → IGN ON → ECU CAN1 新帧 → 真实 FLASH → 连续 TEST；
+- 真实 STOP、ECU CAN 超时、FLASH 失败、波形不确定、USB 断开、IGN OFF/释放异常的事实与收尾记录；
+- 修改 EPB 工程后仍可用原 `EPB` 标记，扫码 EHB 自动选择另一工程；重复扫码、重扫不同编号、断开扫码枪时当前 ECU 身份不串台；
+- 父级 Inspection 能查到各次独立检测及其实际 TEST、FLASH、CAN、波形和 HTML 报告。
 
-1. **未进行 Windows Release 编译/WPF 实际交互**。当前环境不具备 Windows/WPF 运行及 `dotnet`，只能核对 GitHub 文件、关键调用/绑定、结构和明显旧引用；实际 C# 编译报错仍必须修到通过。
-2. **未进行真实设备验证**。主控 USB、CAN0/1、扫码枪串口 CR/LF、夹具两路 GPIO、实体 KEY1/2/3、真实 FLASH/SeedKey、连续 TEST、跨用例周期 CAN、KEY 最后组合保持以及波形判定都需要用户现场实物才能作为通过证据。
-3. **安全和工艺仍需以真机确认**。R1 当前工艺为“扫码→装夹→夹具后新 ECU CAN 反馈→实体或软件 START→每台 FLASH→连续 TEST→归档与释放”。ECU CAN 表示通信可用，不证明真实机械压紧、气压与人员安全，不能代替独立硬件防护。
-4. **功能完整性和 UX 仍需整体交互审查**。专业 DBC/波形工具、复杂 TEST 步骤/分支编辑、手动台架、UDS/FLASH 工具和 DPI 交互本轮保留已有真实内核及现存窗口，未逐项宣告成熟度合格。
-5. **静态审查不等于验收**。不要把新增文件、单元测试代码、提交 HEAD 或现有注释当成现场 PASS。
-
-## 5. 下一个可证伪的现场验证路径
-
-在 Windows 本机从 R1 运行 Release 构建（现有 `HOST/tools/Start-R1-Release.ps1`），先按顺序验证以下现实流程：
-
-- 不打开工程开发，启动即从生产页直接导入完整工程，真实 TEST 树可见，退出/重新启动仍显示该生产选择；
-- 再打开工程开发 B，回生产仍为 A；工程开发调试 B 不依赖生产扫码，正式生产 A 不读取 B 的 DBC、波形或 FLASH；
-- 工程 B 调好后点击“到生产检测使用”，一键进入生产，已保存完整资源闭包和 TEST，不再经过发布/审批管理页面；
-- 扫描 `EPB-TEST001`（仅合法样例，正式以实际工程 marker 为准），屏幕原文一致，工位后续按明确的真实顺序执行，完全真实的前置 FLASH 和连续 TEST；
-- 分别试实体/界面 START、实体/界面 STOP、重扫相同编号、等待 START 时扫不同编号、CAN 超时、FLASH 中断、波形不确定、记录写盘异常；
-- 检查单台 Inspection 能按编号查询首测和复检，从父级看实际 FLASH、TEST、CAN/WAVE/故障证据，且无任何未经核实的 PASS。
-
-如发现 Windows 编译或真机行为有问题，必须直接修改 R1 完整对应调用链，不能通过加“旧格式转换”、双层发布说明或模拟通过来规避。
+除已确认的代码链路外，DBC/波形编辑器、专业 FLASH/UDS、设备调试及整体 WPF UX **本轮不宣称已逐项现场验收**。不能把旧的工程库/发布逻辑或旧扫码即压夹工艺重新引回。
