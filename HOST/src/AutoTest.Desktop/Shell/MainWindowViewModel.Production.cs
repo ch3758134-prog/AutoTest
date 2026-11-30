@@ -59,6 +59,7 @@ public sealed partial class MainWindowViewModel
     private string? _preferredProductionVersionSha;
     private readonly ProductionProjectCatalog _productionCatalog = new();
     private string? _engineeringProjectBeforeProduction;
+    private bool _operatorProjectImportBusy;
     public DelegateCommand OpenProductionProjectLibraryCommand { get; private set; } = null!;
 
     private void InitializeProductionWorkspace()
@@ -141,8 +142,8 @@ public sealed partial class MainWindowViewModel
     /// </summary>
     private async Task ImportProductionProjectFromOperatorAsync()
     {
-        if (!IsProductionWorkspace || _realTest.IsRunning ||
-            _automaticTestHome.IsOperatorRunning ||
+        if (!IsProductionWorkspace || _operatorProjectImportBusy ||
+            _realTest.IsRunning || _automaticTestHome.IsOperatorRunning ||
             _hardwareBusy || _ecuCanBaudApplying ||
             _hardware.IsTestRunApproved || _hardware.HasManualCanRowLeases ||
             _hardware.IsFlashSecuritySensitive ||
@@ -154,6 +155,10 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        _operatorProjectImportBusy = true;
+        _automaticTestHome.SetProductionImportInProgress(true);
+        try
+        {
         var dialog = new OpenFileDialog
         {
             Title = "导入 ECU 检测工程",
@@ -183,6 +188,12 @@ public sealed partial class MainWindowViewModel
         {
             _automaticTestHome.ReportProductionImportError(error.Message);
             StatusMessage = "导入检测工程失败：" + error.Message;
+        }
+        }
+        finally
+        {
+            _operatorProjectImportBusy = false;
+            _automaticTestHome.SetProductionImportInProgress(false);
         }
     }
 
