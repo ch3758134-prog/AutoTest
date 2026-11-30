@@ -109,11 +109,12 @@
       </StackPanel>
      </Border>
      <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-      <Button Content="开始工程测试" Command="{Binding RequestSoftwareStartCommand}"
+      <Button Content="{Binding SoftwareStartButtonText}" Command="{Binding RequestSoftwareStartCommand}"
        Visibility="{Binding SoftwareStartVisibility}"
        MinWidth="116" Height="34" Background="#196DB0" Foreground="White"
        FontWeight="SemiBold" BorderThickness="0" Margin="0,0,8,0"
-       IsEnabled="{Binding CanStartOperatorVerification}"/>
+       IsEnabled="{Binding CanRequestSoftwareStart}"
+        ToolTip="正式生产在装夹与 ECU CAN 通信就绪后，可以点击开始检测；亦可使用真实实体 START"/>
       <Button Content="停止" Command="{Binding StopOperatorVerificationCommand}"
        Visibility="{Binding ProductionStopVisibility}"
        MinWidth="72" Height="34" Background="White" BorderBrush="#C7D4DF"
