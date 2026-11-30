@@ -96,9 +96,14 @@ public partial class RecordHistoryWindow : Window
     private bool _batchRunning;
  
 
-    public RecordHistoryWindow(string? projectRoot)
+    public RecordHistoryWindow(string? projectRoot, string? productionDut = null)
     {
         InitializeComponent();
+        if (!string.IsNullOrWhiteSpace(productionDut))
+        {
+            DutSearch.Text = productionDut;
+            ModeFilter.SelectedIndex = 1; // exactly the parent Inspection's DUT
+        }
         Loaded += (_, _) => AutoTest.Desktop.Shell.DesktopWindowSizing.FitToVisibleWorkspace(this);
         StepFactsGrid.ItemsSource = null;
         EventFactsGrid.ItemsSource = null;
