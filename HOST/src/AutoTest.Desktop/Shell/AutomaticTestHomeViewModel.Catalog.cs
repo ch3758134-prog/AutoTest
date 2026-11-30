@@ -56,6 +56,9 @@ public sealed partial class AutomaticTestHomeViewModel
                 }
                 if (!CurrentScan()) return;
                 await _stationProjects.BindAsync(matched.Marker, selected);
+                // This one-time candidate has been used. It must not
+                // accidentally become the answer to later unknown labels.
+                _directProductionSelection = null;
                 matched = await _stationProjects.ResolveAsync(raw);
                 if (!CurrentScan()) return;
             }
@@ -64,6 +67,10 @@ public sealed partial class AutomaticTestHomeViewModel
                 Reject(matched.Message);
                 return;
             }
+            // A known scanned marker chooses its own established ECU project,
+            // irrespective of what the operator imported earlier. Never keep
+            // the earlier model as a silent next-unknown-barcode candidate.
+            _directProductionSelection = null;
             if (StationActuationRecoveryStore.ReadPending() is { } pending)
             {
                 Reject("上一台 " + pending.Dut + " 的夹具尚未确认释放；" +
@@ -134,7 +141,6 @@ public sealed partial class AutomaticTestHomeViewModel
             _acceptedStationEpoch = epoch;
             _lastIdentity = matched.FullBarcode;
             _dutSerial = matched.FullBarcode;
-            _directProductionSelection = matched.Project;
             _prepared = prepared.Preparation with
             {
                 AcceptedScannerObservation = new FrozenScanIdentity(
