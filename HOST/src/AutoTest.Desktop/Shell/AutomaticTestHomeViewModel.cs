@@ -24,6 +24,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private readonly Action _openEngineer;
     private readonly Action _openScannerSettings;
     private readonly Action _openProductionLibrary;
+    private readonly Func<Task> _importProductionProject;
+    private InstalledProductionPackage? _directProductionSelection;
+    public string ProductionImportStatus { get; private set; } = "可以直接扫码匹配已有工程，也可以导入完整 ECU 工程。";
     private readonly Func<bool> _isProductionWorkspace;
     private readonly ProductionProjectCatalog _productionCatalog;
     private readonly Func<InstalledProductionPackage, Task<bool>> _activateCatalogPackage;
@@ -79,7 +82,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         Action openScannerSettings, Func<bool>? isProductionWorkspace = null,
         ProductionProjectCatalog? productionCatalog = null,
         Func<InstalledProductionPackage, Task<bool>>? activateCatalogPackage = null,
-        Action? openProductionLibrary = null)
+        Action? openProductionLibrary = null,
+        Func<Task>? importProductionProject = null)
     {
         _plans = plans;
         _hardware = hardware;
@@ -88,6 +92,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _openEngineer = openEngineer;
         _openScannerSettings = openScannerSettings;
         _openProductionLibrary = openProductionLibrary ?? (() => _openEngineer());
+        _importProductionProject = importProductionProject ?? (() => Task.CompletedTask);
         _isProductionWorkspace = isProductionWorkspace ?? (() => true);
         _productionCatalog = productionCatalog ?? new ProductionProjectCatalog();
         _activateCatalogPackage = activateCatalogPackage ??
@@ -95,6 +100,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         ChoosePlanCommand = new DelegateCommand(() => _openEngineer());
         OpenScannerSettingsCommand = new DelegateCommand(() => _openScannerSettings());
         OpenProductionLibraryCommand = new DelegateCommand(() => _openProductionLibrary());
+        ImportProductionProjectCommand = new DelegateCommand(async () =>
+            await _importProductionProject(), () => !IsOperatorRunning);
         RefreshStationCommand = new DelegateCommand(() => UpdateConnection());
         InitializeOperatorExecution(realTest);
         RequestSoftwareStartCommand = new DelegateCommand(RequestSoftwareStart);
@@ -114,6 +121,29 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public DelegateCommand ChoosePlanCommand { get; }
     public DelegateCommand OpenScannerSettingsCommand { get; }
     public DelegateCommand OpenProductionLibraryCommand { get; }
+    public DelegateCommand ImportProductionProjectCommand { get; }
+
+    /// <summary>Only an explicitly chosen import may offer one-time marker binding
+    /// on the next physical barcode. An installed version alone never creates a route.</summary>
+    internal InstalledProductionPackage? DirectProductionSelection => _directProductionSelection;
+
+    internal void SelectProductionProjectAfterImport(InstalledProductionPackage package)
+    {
+        _directProductionSelection = package;
+        _productionVerdict = "等待检测结果";
+        _activeRunBarcode = "";
+        OperatorHtmlReportPath = "";
+        InvalidateScan("检测工程已导入，请扫描本台 ECU 编号。", requiresAttention: false);
+        ProductionImportStatus = "已导入：" + package.ProjectName +
+            "。直接扫码即可继续；首次使用这个型号标记时确认一次对应关系。";
+        Notify();
+    }
+
+    internal void ReportProductionImportError(string error)
+    {
+        ProductionImportStatus = "导入未完成：" + error;
+        Notify();
+    }
     public DelegateCommand RefreshStationCommand { get; }
     public DelegateCommand RequestSoftwareStartCommand { get; }
 
@@ -233,7 +263,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         ? _scanStatus : _isProductionWorkspace()
         ? _plans.Current is not null ? _plans.Issue :
             string.IsNullOrWhiteSpace(_plans.Issue)
-                ? "当前工程尚未确认用于正式生产。"
+                ? "请导入完整 ECU 工程，或扫描已关联的 ECU 编号。"
                 : _plans.Issue
         : _plans.Current is not null ? _plans.Issue :
             _draftPreview is not null
@@ -243,6 +273,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     : _draftIssue;
     public string ProjectName => _scanAlertRequired && !IsOperatorRunning
         ? "当前编号未匹配工程" : _plans.Current?.Project.Definition.Name ??
+        _directProductionSelection?.ProjectName ??
         (_isProductionWorkspace() ? "正式检测工程未确认" :
             _draftPreview?.Project.Definition.Name ?? "未打开工程");
     public bool MainControllerConnected => _hardware.IsConnected;
@@ -318,7 +349,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public string Status => _status;
     public string DeploymentStatus => _plans.Current is null
         ? _isProductionWorkspace()
-            ? "生产工程未确认：请进入开发与调试的运行前检查"
+            ? "可以在生产检测界面直接导入工程并扫码。"
             : _draftPreview is null
                 ? "当前没有可用工程，请进入开发与调试"
                 : "当前工程 · 检测配置待完善"
@@ -598,6 +629,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ExpectedValue));
         RaisePropertyChanged(nameof(FailureReason));
         RaisePropertyChanged(nameof(ExecutionNotice));
+        RaisePropertyChanged(nameof(ProductionImportStatus));
+        ImportProductionProjectCommand?.RaiseCanExecuteChanged();
         RefreshOperatorCommands();
     }
 
