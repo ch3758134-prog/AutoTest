@@ -895,23 +895,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 frozen.ProjectId != plan.Project.Definition.Id.Value)
                 throw new InvalidDataException(
                     "工程扫码身份或工位夹具设置已改变，不能复用原物理许可。");
-            if (!string.IsNullOrEmpty(scan.ScannerPnpInstanceId))
-            {
-                // A real scan observation cannot be replayed after a physical
-                // scanner replacement on the same COM name.
-                var actualScanner = await Task.Run(() =>
-                {
-                    var bound = StationScannerDeviceBinding.Load();
-                    return bound is null ? null : StationScannerDeviceBinding.Match(bound);
-                }, ct);
-                if (actualScanner is null ||
-                    !string.Equals(actualScanner.PortName, scan.ScannerPort,
-                        StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(actualScanner.PnpInstanceId, scan.ScannerPnpInstanceId,
-                        StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException(
-                        "本次扫码来源的物理 USB 扫码枪已变化，不能沿用旧冻结身份。");
-            }
+            // The ECU number was captured before START and is already
+            // frozen into this Inspection. The scanner need not remain
+            // connected during clamp, IGN, FLASH or TEST; disconnection can
+            // never replace the current DUT or silently abort firmware work.
             // Production uses the same physical execution with the installed
             // project snapshot; engineering uses its current saved draft.
             var validated = await ProductionPreparationService.PrepareAsync(
