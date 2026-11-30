@@ -1244,10 +1244,49 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 if (stationOperationsMayHaveStarted)
                 {
                     OperatorRunState += " · 工位收尾";
-                    // No project-owned station cleanup is allowed. Controlled
-                    // release below uses only the pinned station fixture plan.
+                    // On every physical attempt, request IGN OFF before
+                    // releasing the clamps. Failure/STOP is never promoted to
+                    // PASS, and an active FLASH/TEST lease blocks station IO.
+                    if (fixtureScopeGranted && ignOnAttempted)
+                    {
+                        if (_hardware.IsConnected &&
+                            _hardware.CurrentStationEpoch == sessionEpoch &&
+                            !_hardware.IsTestRunApproved &&
+                            !_hardware.IsFlashSecuritySensitive)
+                        {
+                            try
+                            {
+                                AddOperatorEvent("请求 IGN OFF，准备受控释放夹具。");
+                                Snapshot();
+                                await _hardware.SendStationIgnAsync(
+                                    false, frozen.PreparationFingerprint);
+                                ignOffConfirmed = true;
+                                AddOperatorEvent("IGN OFF：主控 GPIO 回读一致（非端子电压测量）。");
+                                Snapshot();
+                            }
+                            catch (Exception ignitionError)
+                            {
+                                outcome = "IGN 收尾异常 · 工位待核查";
+                                failure = (failure is null ? "" : failure + "；") +
+                                    "IGN OFF 失败：" + ignitionError.Message;
+                                AddOperatorEvent(failure);
+                            }
+                        }
+                        else
+                        {
+                            outcome = "IGN 状态未知 · 工位待核查";
+                            failure = (failure is null ? "" : failure + "；") +
+                                "FLASH/TEST 尚占用工位或 USB 已断开，IGN OFF 未确认。";
+                            AddOperatorEvent(failure);
+                        }
+                    }
+                    // Release follows TEST cleanup even for an ECU functional
+                    // FAIL: a bad DUT must not trap the fixture. Hardware or
+                    // ignition faults that leave outputs unknown still require
+                    // explicit recovery rather than a fake release result.
                     if (fixtureScopeGranted && fixturePressComplete &&
-                        completedNormally && failure is null && !_hardware.IsTestRunApproved &&
+                        ignOffConfirmed && !_hardware.IsTestRunApproved &&
+                        !_hardware.IsFlashSecuritySensitive &&
                         _hardware.IsConnected &&
                         _hardware.CurrentStationEpoch == sessionEpoch)
                     {
@@ -1256,8 +1295,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                         // verification, not a claim of sensor-observed safety.
                         ProductionFixtureState = "正在请求夹具释放";
                         Snapshot();
-                        AddOperatorEvent("完整工程实测已归档；无活动 TEST/FLASH 授权，" +
-                            "按工程师本次授权执行受控夹具释放。");
+                        AddOperatorEvent("TEST/FLASH 已退出，IGN OFF 已确认；" +
+                            "按本次工位夹具动作顺序执行受控释放。");
                         foreach (var action in fixturePlan.Release)
                         {
                             AddOperatorEvent("夹具" + action.Clamp +
