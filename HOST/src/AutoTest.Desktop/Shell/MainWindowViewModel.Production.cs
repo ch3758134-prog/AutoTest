@@ -15,7 +15,7 @@ public sealed partial class MainWindowViewModel
 {
     private AutomaticTestPlanService _automaticTestPlans = null!;
     private AutomaticTestHomeViewModel _automaticTestHome = null!;
-    private bool _productionWorkspace = true;
+    private AutoTestWorkspaceKind _activeWorkspace = AutoTestWorkspaceKind.Production;
     private bool _compactShell;
     /// <summary>
     /// Desktop chrome density only. Does not change the active ECU project,
@@ -32,8 +32,9 @@ public sealed partial class MainWindowViewModel
     private EngineeringVerificationWindow? _engineeringVerificationWindow;
 
     public AutomaticTestHomeView AutomaticTestView { get; private set; } = null!;
-    public bool IsProductionWorkspace => _productionWorkspace;
-    public bool IsEngineerWorkspace => !_productionWorkspace;
+    public bool IsProductionWorkspace => _activeWorkspace == AutoTestWorkspaceKind.Production;
+    public bool IsEngineerWorkspace => _activeWorkspace == AutoTestWorkspaceKind.Engineering;
+    public bool IsWorkbenchWorkspace => !IsProductionWorkspace;
     public string WindowTitle => IsProductionWorkspace
         ? "AutoTest · 生产检测"
         : IsSpecialistWorkspace ? "AutoTest · 专业工具"
@@ -494,12 +495,23 @@ public sealed partial class MainWindowViewModel
         // is installed yet. Operators never inherit the engineering draft.
     }
 
-    private void SetWorkspaceMode(bool automaticTest)
+    private void SetWorkspaceMode(bool automaticTest) =>
+        SetWorkspaceArea(automaticTest
+            ? AutoTestWorkspaceKind.Production
+            : AutoTestWorkspaceKind.Engineering);
+
+    /// <summary>
+    /// An explicit task workspace is independent of the active editor tab.
+    /// Switching navigation never chooses, publishes or opens another ECU
+    /// project and never changes the hardware execution scope.
+    /// </summary>
+    private void SetWorkspaceArea(AutoTestWorkspaceKind area)
     {
-        if (_productionWorkspace == automaticTest) return;
-        _productionWorkspace = automaticTest;
+        if (_activeWorkspace == area) return;
+        _activeWorkspace = area;
         RaisePropertyChanged(nameof(IsProductionWorkspace));
         RaisePropertyChanged(nameof(IsEngineerWorkspace));
+        RaisePropertyChanged(nameof(IsWorkbenchWorkspace));
         RaisePropertyChanged(nameof(IsEngineeringHomeSpace));
         RaisePropertyChanged(nameof(IsSpecialistWorkspace));
         RaisePropertyChanged(nameof(IsEquipmentWorkspace));
@@ -511,8 +523,13 @@ public sealed partial class MainWindowViewModel
         ConfirmProductionConfigurationCommand?.RaiseCanExecuteChanged();
         OpenProductionPreparationCommand?.RaiseCanExecuteChanged();
         NavigateProductionPreparationCommand?.RaiseCanExecuteChanged();
-        StatusMessage = automaticTest
-            ? "生产检测"
-            : "工程开发与调试";
+        StatusMessage = area switch
+        {
+            AutoTestWorkspaceKind.Production => "生产检测",
+            AutoTestWorkspaceKind.Engineering => "工程开发与调试",
+            AutoTestWorkspaceKind.Specialist => "专业工具",
+            AutoTestWorkspaceKind.Equipment => "设备调试",
+            _ => "AutoTest"
+        };
     }
 }
