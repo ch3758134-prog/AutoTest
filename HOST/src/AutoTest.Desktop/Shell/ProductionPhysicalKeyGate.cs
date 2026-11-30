@@ -7,7 +7,8 @@ namespace AutoTest.Desktop.Shell;
 /// A single physical station epoch and two explicitly commissioned main-controller
 /// external inputs. KEY_SIM CAN frames never trigger this gate. START requires
 /// a complete debounced off-baseline and return-to-baseline pulse observed AFTER
-/// the clamp/ECU communication stage; STOP cancels as soon as a fresh edge is
+/// successful barcode/project matching and BEFORE clamp/IGN actuation.
+/// STOP cancels as soon as a fresh edge is
 /// observed. All signals remain subject to physical commissioning on the bench.
 /// </summary>
 internal sealed class ProductionPhysicalKeyGate : IDisposable
