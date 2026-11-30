@@ -25,13 +25,13 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private readonly Action _openScannerSettings;
     private readonly Action _openProductionLibrary;
     private readonly Func<Task> _importProductionProject;
-    private InstalledProductionPackage? _directProductionSelection;
+    private StationEcuProject? _directProductionSelection;
     private bool _productionImportInProgress;
     internal bool IsProductionImportInProgress => _productionImportInProgress;
     public string ProductionImportStatus { get; private set; } = "可以直接扫码匹配已有工程，也可以导入完整 ECU 工程。";
     private readonly Func<bool> _isProductionWorkspace;
-    private readonly ProductionProjectCatalog _productionCatalog;
-    private readonly Func<InstalledProductionPackage, Task<bool>> _activateCatalogPackage;
+    private readonly StationEcuProjectRegistry _stationProjects;
+    private readonly Func<StationEcuProject, Task<bool>> _activateProject;
     private bool _busy;
     private string _status = "正在读取检测工程";
     private string _usbAutoStatus = "启动后自动连接主控 USB";
@@ -85,8 +85,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         ProjectWorkspaceService engineering, RealTestWorkbenchService realTest,
         Action openEngineer,
         Action openScannerSettings, Func<bool>? isProductionWorkspace = null,
-        ProductionProjectCatalog? productionCatalog = null,
-        Func<InstalledProductionPackage, Task<bool>>? activateCatalogPackage = null,
+        StationEcuProjectRegistry? stationProjects = null,
+        Func<StationEcuProject, Task<bool>>? activateProject = null,
         Action? openProductionLibrary = null,
         Func<Task>? importProductionProject = null)
     {
@@ -99,8 +99,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _openProductionLibrary = openProductionLibrary ?? (() => _openEngineer());
         _importProductionProject = importProductionProject ?? (() => Task.CompletedTask);
         _isProductionWorkspace = isProductionWorkspace ?? (() => true);
-        _productionCatalog = productionCatalog ?? new ProductionProjectCatalog();
-        _activateCatalogPackage = activateCatalogPackage ??
+        _stationProjects = stationProjects ?? new StationEcuProjectRegistry();
+        _activateProject = activateProject ??
             (_ => Task.FromResult(false));
         ChoosePlanCommand = new DelegateCommand(() => _openEngineer());
         OpenScannerSettingsCommand = new DelegateCommand(() => _openScannerSettings());
@@ -130,7 +130,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     /// <summary>Only an explicitly chosen import may offer one-time marker binding
     /// on the next physical barcode. An installed version alone never creates a route.</summary>
-    internal InstalledProductionPackage? DirectProductionSelection => _directProductionSelection;
+    internal StationEcuProject? DirectProductionSelection => _directProductionSelection;
 
     internal void SetProductionImportInProgress(bool inProgress)
     {
@@ -149,7 +149,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         Notify();
     }
 
-    internal void SelectProductionProjectAfterImport(InstalledProductionPackage package)
+    internal void SelectProductionProjectAfterImport(StationEcuProject package)
     {
         _directProductionSelection = package;
         _productionVerdict = "等待检测结果";
@@ -321,8 +321,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public bool IdentityAccepted => _prepared?.AcceptedScannerObservation is { } observed &&
         (_isProductionWorkspace()
             ? observed.Source == FrozenScanSource.ProductionFixedMarker &&
-              observed.PackageSha256.Length == 64 &&
-              observed.RuleRevision > 0
+              observed.RecognitionMarker.Length > 0
             : observed.Source == FrozenScanSource.EngineeringRaw) &&
         string.Equals(observed.RawBarcode, _lastObservedBarcode,
             StringComparison.Ordinal) &&
@@ -422,7 +421,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                 // necessary to inspect the current project's real TEST tree.
                 try
                 {
-                    var selected = await _productionCatalog.GetStationSelectionAsync();
+                    var selected = await _stationProjects.GetSelectedAsync();
                     if (selected is null)
                     {
                         _directProductionSelection = null;
@@ -431,13 +430,11 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     }
                     else
                     {
-                        if (!await _activateCatalogPackage(selected))
+                        if (!await _activateProject(selected))
                             throw new InvalidOperationException("工位忙碌，暂时不能恢复选中的工程。");
-                        var bindings = await _productionCatalog.ListBindingsAsync();
-                        _directProductionSelection = bindings.Any(x =>
-                            string.Equals(x.PackageSha256, selected.PackageSha256,
-                                StringComparison.OrdinalIgnoreCase))
-                            ? null : selected;
+                        // Opening a saved project is enough. Its marker links
+                        // are independent and persistent, not version-specific.
+                        _directProductionSelection = selected;
                         ProductionImportStatus = "当前工程：" + selected.ProjectName +
                             "。扫码后使用当前 TEST 和前置 FLASH。";
                     }
