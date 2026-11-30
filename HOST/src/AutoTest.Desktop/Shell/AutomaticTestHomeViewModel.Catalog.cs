@@ -27,7 +27,7 @@ public sealed partial class AutomaticTestHomeViewModel
         try
         {
             bool CurrentScan() =>
-                _isProductionWorkspace() &&
+                _isProductionWorkspace() && !_productionImportInProgress &&
                 revision == _scanRevision &&
                 _scanner.IsConnected &&
                 string.Equals(port, _scanner.ConnectedPort,
