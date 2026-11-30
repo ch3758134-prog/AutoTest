@@ -3,7 +3,7 @@ using System.ComponentModel;
 namespace AutoTest.Desktop.Projects;
 
 /// <summary>
-/// The transient engineer selection is separate from persisted TestProjectEntry.Enabled.
+/// The transient engineer selection is separate from the authoritative formal TEST order.
 /// Navigation and project editor observe the same entry identity.
 /// </summary>
 public sealed class ProjectRunSelectionState
