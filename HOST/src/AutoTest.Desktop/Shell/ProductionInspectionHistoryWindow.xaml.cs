@@ -164,6 +164,6 @@ public partial class ProductionInspectionHistoryWindow : Window
                 "步骤证据", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        new RecordHistoryWindow(projectRoot) { Owner = this }.Show();
+        new RecordHistoryWindow(projectRoot, selected.DutSerial) { Owner = this }.Show();
     }
 }
