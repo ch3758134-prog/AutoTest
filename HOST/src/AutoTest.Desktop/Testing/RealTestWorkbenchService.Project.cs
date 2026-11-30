@@ -20,16 +20,17 @@ public sealed partial class RealTestWorkbenchService
     /// algorithm or named reference is missing/stale.
     /// </summary>
     public async Task VerifyProjectWaveProfilesBeforeHardwareAsync(
-        IReadOnlyList<TestDocument> orderedCases, CancellationToken ct)
+        IReadOnlyList<TestDocument> orderedCases, CancellationToken ct,
+        OpenProjectContext? runProject = null)
     {
-        var project = _projects.Current ??
+        var project = runProject ?? _projects.Current ??
             throw new InvalidOperationException("未打开完整 ECU 工程。");
         var waveMappings = new HashSet<TestTargetMapping>();
         var upstreamVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var source in orderedCases)
         {
             ct.ThrowIfCancellationRequested();
-            var plan = Prepare(source, upstreamVariables);
+            var plan = Prepare(source, upstreamVariables, project);
             if (!plan.Diagnostics.IsEmpty)
                 throw new InvalidDataException("真实 TEST 执行前检查失败：" +
                     source.Name + " · " + string.Join("；", plan.Diagnostics));
@@ -51,7 +52,7 @@ public sealed partial class RealTestWorkbenchService
         }
         if (waveMappings.Count != 0)
         {
-            var source = new ConfiguredWavePort(_projects, _signals);
+            var source = new ConfiguredWavePort(_projects, _signals, project);
             await source.FreezeProfileReferencesAsync(waveMappings.ToArray(), ct)
                 .ConfigureAwait(false);
         }
@@ -66,7 +67,7 @@ public sealed partial class RealTestWorkbenchService
         IReadOnlyList<TestDocument> orderedCases, Guid projectRunId,
         string dutIdentity, CancellationToken ct = default,
         bool allowOrderedSubset = false, bool productionRun = false,
-        string? scannerRuleSha256 = null)
+        string? scannerRuleSha256 = null, OpenProjectContext? runProject = null)
     {
         if (productionRun && (scannerRuleSha256 is not { Length: 64 } ||
             !scannerRuleSha256.All(Uri.IsHexDigit)))
@@ -80,7 +81,7 @@ public sealed partial class RealTestWorkbenchService
         ProjectExecutionSession? pending = null;
         try
         {
-            var project = _projects.Current ??
+            var project = runProject ?? _projects.Current ??
                 throw new InvalidOperationException("ECU 工程尚未打开。");
             var epoch = _hardware.CurrentStationEpoch;
             if (!_hardware.IsConnected || epoch <= 0)
@@ -93,7 +94,7 @@ public sealed partial class RealTestWorkbenchService
             var maps = new HashSet<TestTargetMapping>();
             foreach (var source in orderedCases)
             {
-                var plan = Prepare(source, inheritedVariables);
+                var plan = Prepare(source, inheritedVariables, project);
                 if (!plan.Diagnostics.IsEmpty)
                     throw new InvalidDataException(source.Name + " 的运行前检查失败：" +
                         string.Join("；", plan.Diagnostics));
@@ -116,8 +117,8 @@ public sealed partial class RealTestWorkbenchService
                 }
             }
             var union = maps.ToArray();
-            await _signals.BindAsync(union, ct);
-            actions = new ConfiguredStationActionPort(_hardware, _projects);
+            await _signals.BindAsync(union, ct, runProject);
+            actions = new ConfiguredStationActionPort(_hardware, _projects, project);
             await actions.PrepareAsync(union, ct);
             foreach (var doc in executableCases) actions.ValidateRunSteps(doc);
             if (!_hardware.IsConnected || _hardware.CurrentStationEpoch != epoch)
@@ -131,7 +132,8 @@ public sealed partial class RealTestWorkbenchService
                 SHA256.HashData(Encoding.UTF8.GetBytes(grantMaterial)));
             var session = new ProjectExecutionSession(this, actions, project,
                 projectRunId, dutIdentity, epoch, fingerprint, pinned,
-                allowOrderedSubset, productionRun, scannerRuleSha256);
+                allowOrderedSubset, productionRun, scannerRuleSha256,
+                independentProject: runProject is not null);
             pending = session;
             // Durable parent receipt before the first physical TEST write.
             await session.PersistAsync("PREPARED", CancellationToken.None);
@@ -172,6 +174,8 @@ public sealed partial class RealTestWorkbenchService
     {
         private readonly RealTestWorkbenchService _owner;
         private readonly OpenProjectContext _project;
+        internal OpenProjectContext Project => _project;
+        private readonly bool _independentProject;
         private readonly long _stationEpoch;
         private readonly string _dut;
         private readonly (TestDocumentId Id, string Sha)[] _pinnedCases;
@@ -183,7 +187,7 @@ public sealed partial class RealTestWorkbenchService
         internal IDictionary<string, TestDatum> SharedVariables => _projectVariables;
         internal IReadOnlyCollection<string> GuaranteedVariables => _guaranteedVariables;
         public PreparedTestPlan PrepareNextCase(TestDocument document) =>
-            _owner.Prepare(document, _guaranteedVariables);
+            _owner.Prepare(document, _guaranteedVariables, _project);
         public bool IsProduction { get; }
         public string? ScannerRuleSha256 { get; }
         private readonly List<ProjectCaseReceipt> _cases = new();
@@ -222,11 +226,13 @@ public sealed partial class RealTestWorkbenchService
             ConfiguredStationActionPort actions, OpenProjectContext project,
             Guid projectRunId, string dut, long epoch, string fingerprint,
             IReadOnlyList<(TestDocumentId Id, string Sha)> pinnedCases,
-            bool allowOrderedSubset, bool productionRun, string? scannerRuleSha256)
+            bool allowOrderedSubset, bool productionRun, string? scannerRuleSha256,
+            bool independentProject)
         {
             if (productionRun && allowOrderedSubset)
                 throw new ArgumentException("正式生产必须运行完整有序 TEST 项目。");
             _owner = owner; Actions = actions; _project = project;
+            _independentProject = independentProject;
             _allowOrderedSubset = allowOrderedSubset;
             IsProduction = productionRun;
             ScannerRuleSha256 = scannerRuleSha256;
@@ -243,13 +249,19 @@ public sealed partial class RealTestWorkbenchService
                 !string.Equals(_pinnedCases[_next].Sha, fingerprint,
                     StringComparison.OrdinalIgnoreCase))
                 throw new IOException("本次用例不属于冻结的项目顺序或真实 USB 会话已改变。");
-            var active = _owner._projects.Current;
-            if (active is null || active.Definition.Id != _project.Definition.Id ||
-                !string.Equals(active.ManifestPath, _project.ManifestPath,
-                    StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(active.ManifestSha256, _project.ManifestSha256,
-                    StringComparison.OrdinalIgnoreCase))
-                throw new IOException("本次项目运行的 ECU 工程修订发生变化，禁止扩大原授权。");
+            // Only engineering's live editor must remain the same document.
+            // Production is based on its independent immutable station copy;
+            // no editor switch may stop or retarget a running ECU inspection.
+            if (!_independentProject)
+            {
+                var active = _owner._projects.Current;
+                if (active is null || active.Definition.Id != _project.Definition.Id ||
+                    !string.Equals(active.ManifestPath, _project.ManifestPath,
+                        StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(active.ManifestSha256, _project.ManifestSha256,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("本次项目运行的 ECU 工程修订发生变化，禁止扩大原授权。");
+            }
         }
 
         public async Task<RealRunResult> ExecuteCaseAsync(TestDocument doc,
@@ -268,8 +280,7 @@ public sealed partial class RealTestWorkbenchService
             if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),
                 _project.ManifestSha256, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("整组运行期间工程清单被外部修改。");
-            var actual = await AutomaticTestResourceContract.ResolveAsync(
-                _project, ct, includeDisabledForDebug: _allowOrderedSubset);
+            var actual = await AutomaticTestResourceContract.ResolveAsync(_project, ct);
             if (!_allowOrderedSubset)
             {
                 // Production/full project must match the entire ordered tree.
@@ -278,7 +289,7 @@ public sealed partial class RealTestWorkbenchService
                 if (fullSequence.Count != _pinnedCases.Length ||
                     fullSequence.Where((entry, i) =>
                         entry.Program.Id != _pinnedCases[i].Id ||
-                        !string.Equals(_owner.Prepare(entry.Program).Fingerprint,
+                        !string.Equals(_owner.Prepare(entry.Program, runProject: _project).Fingerprint,
                             _pinnedCases[i].Sha, StringComparison.OrdinalIgnoreCase)).Any())
                     throw new IOException("整组用例或 DBC/波形/TEST 资源版本在运行中发生变化。");
             }
@@ -298,13 +309,13 @@ public sealed partial class RealTestWorkbenchService
                     {
                         var current = available[cursor++].Program;
                         if (current.Id == pin.Id &&
-                            string.Equals(_owner.Prepare(current).Fingerprint,
+                            string.Equals(_owner.Prepare(current, runProject: _project).Fingerprint,
                                 pin.Sha, StringComparison.OrdinalIgnoreCase))
                             break;
                     }
                     if (cursor == 0 || cursor > available.Count ||
                         available[cursor - 1].Program.Id != pin.Id ||
-                        !string.Equals(_owner.Prepare(available[cursor - 1].Program).Fingerprint,
+                        !string.Equals(_owner.Prepare(available[cursor - 1].Program, runProject: _project).Fingerprint,
                             pin.Sha, StringComparison.OrdinalIgnoreCase))
                         throw new IOException("开发勾选范围已不再属于当前工程冻结的有序 TEST 树（含项目准备和收尾）。");
                 }
