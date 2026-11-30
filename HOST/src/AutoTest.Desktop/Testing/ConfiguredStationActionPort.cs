@@ -25,6 +25,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
 {
     private readonly HardwareConnectionService _hardware;
     private readonly ProjectWorkspaceService _projects;
+    private readonly OpenProjectContext? _runProject;
     private readonly SemaphoreSlim _serial = new(1, 1);
     // Use pinned identity rather than TEST document-local display aliases.
     private readonly Dictionary<TestTargetMapping, (EcuControlProfile Profile, StateReference State)>
@@ -44,16 +45,18 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
     private readonly ConcurrentQueue<Exception> _periodicErrors = new();
 
     public ConfiguredStationActionPort(HardwareConnectionService hardware,
-        ProjectWorkspaceService projects)
+        ProjectWorkspaceService projects, OpenProjectContext? runProject = null)
     {
         _hardware = hardware;
         _projects = projects;
+        _runProject = runProject;
     }
 
     /// <summary>Full asset hash and mapping checks before any authorization.</summary>
     public async Task PrepareAsync(IEnumerable<TestTargetMapping> mappings, CancellationToken ct)
     {
-        var project = _projects.Current ?? throw new InvalidOperationException("工程未打开。");
+        var project = _runProject ?? _projects.Current ??
+            throw new InvalidOperationException("工程未打开。");
         _buttons.Clear(); _can.Clear(); _active = []; _activeProfile = null;
         // An ACKed KEY request persists across TEST case boundaries. Do not
         // silently assume all switches are open after the previous run.
