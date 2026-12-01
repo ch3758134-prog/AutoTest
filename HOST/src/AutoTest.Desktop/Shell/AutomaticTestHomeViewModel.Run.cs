@@ -782,6 +782,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         _softwareStartConfirmed = startSource == "SOFTWARE_START";
         _activeRunBarcode = scan.RawBarcode;
         RaisePropertyChanged(nameof(CurrentInspectionBarcode));
+        _runProjectChangedWhileActive = false;
         _operatorStop = new CancellationTokenSource();
         var ct = _operatorStop.Token;
         OperatorEvents.Clear();
@@ -948,7 +949,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 RequireFrozenCanRate();
                 await _hardware.AuthorizeStationFixtureRunAsync(
                     frozen.PreparationFingerprint, fixturePlan.AllowedOutputMask,
-                    allowIgn: true, ct);
+                    allowIgn: true, ct: ct);
                 fixtureScopeGranted = true;
                 OperatorRunState = "正在压紧夹具";
                 ProductionFixtureState = "正在请求夹具 1、2 压紧";
@@ -1430,8 +1431,33 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             _operatorActiveCaseIndex = -1;
             _operatorActiveStepId = null;
             IsOperatorRunning = false;
+            // Do not let a later engineering autosave alter the frozen run.
+            // Once its real report and fixture disposition are complete,
+            // reload the current saved definition for the NEXT ECU only.
+            var definitionChangedDuringRun = _runProjectChangedWhileActive;
+            _runProjectChangedWhileActive = false;
+            if (definitionChangedDuringRun)
+            {
+                try
+                {
+                    await RestoreAsync();
+                }
+                catch (Exception refreshError) when (refreshError is IOException or
+                    InvalidDataException or InvalidOperationException or
+                    UnauthorizedAccessException or ArgumentException or
+                    System.Text.Json.JsonException)
+                {
+                    AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                        "Reload saved ECU project after completed inspection", refreshError);
+                    AddOperatorEvent("本次运行已结束；下次 ECU 工程重新读取失败：" +
+                        refreshError.Message);
+                }
+            }
             RefreshOperatorCommands();
-            StartRequestStatus = OperatorRunState;
+            StartRequestStatus = OperatorRunState +
+                (definitionChangedDuringRun
+                    ? "；检测期间工程有更新，下次扫码将使用当前保存的工程，请核对资源状态。"
+                    : "");
             if (formalProduction)
                 await RefreshProductionBatchAsync();
             Notify();
