@@ -120,24 +120,10 @@
        VerticalAlignment="Center"/>
 
     </StackPanel>
-    <!-- Primary tasks. Production and engineering share the real station,
-         scanner and TEST/FLASH execution services; RECORD is a direct task. -->
+    <!-- Engineering-only app. Production runs in AutoTest.Production.exe,
+         not another IDE workspace or a hidden operator panel. -->
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="10,0,8,0"
      VerticalAlignment="Center" chrome:WindowChrome.IsHitTestVisibleInChrome="True">
-     <Button Content="生产检测" Command="{Binding ShowProductionWorkspaceCommand}"
-      Padding="15,5" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold"
-      ToolTip="独立导入或选择 ECU 工程，扫码后执行真实 FLASH、TEST 和归档">
-      <Button.Style>
-       <Style TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
-        <Style.Triggers>
-         <DataTrigger Binding="{Binding IsProductionWorkspace}" Value="True">
-          <Setter Property="Background" Value="#E6F1FD"/>
-          <Setter Property="Foreground" Value="#185FAD"/>
-         </DataTrigger>
-        </Style.Triggers>
-       </Style>
-      </Button.Style>
-     </Button>
      <Button Content="工程开发" Command="{Binding ShowEngineerWorkspaceCommand}"
       Padding="15,5" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold"
       ToolTip="编辑工程和用例，在真实工位调试测试步骤">
@@ -225,9 +211,12 @@
    Visibility="{Binding IsEngineeringHomeSpace,Converter={StaticResource BoolToVisibility}}">
    <DockPanel LastChildFill="False" Margin="12,0">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button Content="完整工艺试运行" Command="{Binding EnterEngineeringVerificationCommand}"
+      Style="{StaticResource AtPrimaryButton}" Padding="13,5"
+      ToolTip="当前工程执行真实扫码、夹具、IGN、烧录、TEST 和受控收尾，不计入生产 PASS"/>
      <Button Content="TEST 调试" Command="{Binding OpenFirstTestProjectCommand}"
-      Style="{StaticResource AtQuietButton}" Padding="9,5"
-      ToolTip="在 TEST 编辑器里运行步骤、用例或勾选范围；无需生产扫码"/>
+      Style="{StaticResource AtQuietButton}" Padding="9,5" Margin="8,0,0,0"
+      ToolTip="单步、用例或勾选范围的工程调试，不需要扫码或每次烧录"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock Text="{Binding CurrentProjectName}" FontSize="15"
@@ -403,9 +392,6 @@
    </Grid>
   </Grid>
 
-  <ContentControl Grid.Row="2" Content="{Binding AutomaticTestView}"
-   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-   Visibility="{Binding IsProductionWorkspace,Converter={StaticResource BoolToVisibility}}"/>
 
   <Border Grid.Row="3" Height="38" Background="#F8FAFA" BorderBrush="#E1E6E8" BorderThickness="0,1,0,0"
    Visibility="{Binding IsWorkbenchWorkspace,Converter={StaticResource BoolToVisibility}}">
