@@ -225,28 +225,18 @@ public partial class TestStepInspector : UserControl
         StepActionsPanel.Visibility = Visibility.Collapsed;
         ConfirmButton.Content = "完成";
         var mapping = boundMappings.FirstOrDefault(m =>
-            m.Name == editing.Properties.GetValueOrDefault("target", ""));
-        var targetKind = mapping?.Kind;
+            string.Equals(m.Name, editing.Properties.GetValueOrDefault("target", ""),
+                StringComparison.OrdinalIgnoreCase));
+        // One canonical persisted-action resolver is shared with the edit
+        // command. The selected editor must not depend on a now-lost
+        // insertion-time palette key or a translated STEP display name.
+        var editingAction = StepEditingActionResolver.Resolve(
+            StepDescriptorCatalog.Builtins(), editing, boundMappings, initialActionKey);
         // An applied raw mapping remains raw when reopening its inspector.
         _explicitRawCan = mapping?.Kind == TestTargetKind.RawCan &&
             mapping.Name.StartsWith("RAW-ECU-CAN-", StringComparison.OrdinalIgnoreCase);
-        var chosen = Options.FirstOrDefault(x =>
-            x.Key == initialActionKey && x.StepType == editing.Type) ??
-            Options.FirstOrDefault(x => x.StepType == editing.Type &&
-                (editing.Type != "If" || x.Key ==
-                    (editing.Properties.GetValueOrDefault("sourceKind", "Variable") == "Signal"
-                        ? "if-signal" : "if")) &&
-                (editing.Type != "CanStopPeriodic" || x.Key ==
-                    (editing.Properties.GetValueOrDefault("mode", "All") == "One"
-                        ? "stop-one-can" : "stop-can")) &&
-                (editing.Type != "Write" || x.TargetCategory switch
-                {
-                    "button" => targetKind is TestTargetKind.Button or TestTargetKind.RawKey,
-                    "ign" => targetKind == TestTargetKind.Ignition,
-                    "can" => targetKind is TestTargetKind.CanMessage or TestTargetKind.RawCan,
-                    _ => false
-                })) ??
-            Options.FirstOrDefault(x => x.StepType == editing.Type);
+        var chosen = Options.FirstOrDefault(x => x.Key == editingAction?.Key &&
+            x.StepType == editing.Type);
         if (chosen is null)
         {
             TypeLabel.Text = "未知步骤类型";
