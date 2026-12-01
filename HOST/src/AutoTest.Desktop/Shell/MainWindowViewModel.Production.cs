@@ -15,7 +15,8 @@ public sealed partial class MainWindowViewModel
 {
     private AutomaticTestPlanService _automaticTestPlans = null!;
     private AutomaticTestHomeViewModel _automaticTestHome = null!;
-    private AutoTestWorkspaceKind _activeWorkspace = AutoTestWorkspaceKind.Production;
+    // Engineering is an independent executable; production has its own shell.
+    private AutoTestWorkspaceKind _activeWorkspace = AutoTestWorkspaceKind.Engineering;
     private bool _compactShell;
     /// <summary>
     /// Desktop chrome density only. Does not change the active ECU project,
