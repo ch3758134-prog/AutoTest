@@ -258,15 +258,21 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
     public string? ConnectedDeviceIdentity { get; private set; }
     public string? ConnectedFirmwareVersion { get; private set; }
     private long _ledCapabilityEpoch;
+    private long _clampCapabilityEpoch;
     // Capability is confirmed by a successful GET_LEDS response, not by
     // the unchanged v0.4-dev firmware version text.
     public bool HasLedGpioContract => IsConnected && CurrentStationEpoch > 0 &&
         Interlocked.Read(ref _ledCapabilityEpoch) == CurrentStationEpoch;
-    /// <summary>Only source-reported v0.4-dev supports the independent clamp protocol.
-    /// This string is not a physical firmware hash or wiring attestation.</summary>
-    public bool HasV02GpioContract => IsConnected &&
-        string.Equals(ConnectedFirmwareVersion, MainControllerCodec.ClampContractVersion,
-            StringComparison.Ordinal);
+    /// <summary>
+    /// Clamp capability is based on an actual, valid read-only USB 0x19 response
+    /// in THIS connection, not on the firmware's display version. The
+    /// version string was unchanged across different real firmware versions.
+    /// </summary>
+    public bool HasV02GpioContract => IsConnected && CurrentStationEpoch > 0 &&
+        Interlocked.Read(ref _clampCapabilityEpoch) == CurrentStationEpoch;
+
+    public static bool IsValidClampReadbackPayload(ReadOnlySpan<byte> payload) =>
+        payload.Length == 1 && (payload[0] & 0xFC) == 0;
     public ICanFrameHub? ConnectedCanHub => IsConnected ? _hub : null;
     public event Action<string>? EvidenceRecorded;
     public event Action<CanObservation>? FrameObserved;
@@ -391,6 +397,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
                 Interlocked.Exchange(ref _currentEpoch, 0);
                 MarkKeyRequestUnknown();
                 Interlocked.Exchange(ref _ledCapabilityEpoch, 0);
+                Interlocked.Exchange(ref _clampCapabilityEpoch, 0);
                 SetObservedEcuCanBaud(0, 0, legacy: false);
                 _link?.RevokePhysicalTestRun();
                 _link?.RevokeManualCanBatch();
@@ -454,6 +461,26 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
                 Record("ECU CAN 0x43 查询失败：" + error.Message +
                     "；状态未知，需重试应用/读回才能发送 DUT CAN。");
             }
+            // Read-only feature discovery. A GET_VERSION label is not a
+            // device capability: ask the real MCU for both clamp GPIO bits.
+            // A failed read never breaks USB or forces fake fixture support;
+            // the user can retry the read after connection.
+            bool hasClampReadback = false;
+            try
+            {
+                var clampReply = await pending.RequestAsync(
+                    MainControllerCodec.GetClamps, ReadOnlyMemory<byte>.Empty,
+                    TimeSpan.FromSeconds(2), cancellationToken);
+                hasClampReadback = IsValidClampReadbackPayload(clampReply.Payload);
+                Record(hasClampReadback
+                    ? "夹具 0x19 GPIO 读回有效；本次连接可使用 0x18 双通道控制"
+                    : "夹具 0x19 响应格式异常；不会发送夹具写入");
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Record("夹具 0x19 GPIO 读取未成功：" + error.Message +
+                    "；夹具写入暂不可用，可重新读取 GPIO。");
+            }
             ConnectedDeviceIdentity = candidate.DisplayIdentity;
             _link = link;
             _usb = pending;
@@ -470,6 +497,8 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
                 ObserveBusAsync(_hub, BusRole.KeypadCan, _monitorStop.Token)
             };
             Interlocked.Exchange(ref _currentEpoch, Interlocked.Increment(ref _epochCounter));
+            Interlocked.Exchange(ref _clampCapabilityEpoch,
+                hasClampReadback ? CurrentStationEpoch : 0);
             MarkKeyRequestUnknown();
             SetObservedEcuCanBaud(observedRate,
                 observedRate == 0 ? 0 : CurrentStationEpoch, legacy500);
@@ -756,10 +785,8 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
     {
         if (!HasV02GpioContract)
             throw new InvalidOperationException(
-                "夹具命令协议尚未确认。此上位机按独立夹具两字节格式 0x18 [夹具号, 压紧/释放] 发令，" +
-                "Main_Control 源码候选自报 " + MainControllerCodec.ClampContractVersion +
-                "，而当前设备自报 " + (ConnectedFirmwareVersion ?? "未知") +
-                "。不能仅凭版本字符串判断是否兼容；为避免错误驱动夹具，本次未发送控制指令。");
+                "主控夹具 GPIO 读取尚未成功。请连接 USB 并点“读夹具 GPIO”；" +
+                "读取成功后可直接压紧/释放。未确认协议前不向未知硬件写入 0x18。");
     }
 
     /// <summary>Read MCU GPIO only; not J1 voltage or ECU ignition state.</summary>
@@ -780,20 +807,32 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
         finally { _lifecycle.Release(); }
     }
 
-    /// <summary>Two independent clamp GPIO bits; never a mechanical sensor measurement.</summary>
+    /// <summary>
+    /// This READ itself discovers/refreshes clamp capability, even if the
+    /// initial connection probe failed. It never actuates a physical output.
+    /// </summary>
     public async Task<byte> ReadClampLevelsAsync(CancellationToken ct = default)
     {
         await _lifecycle.WaitAsync(ct);
         try
         {
-            RequireV02GpioContract();
-            var response = await _usb!.RequestAsync(MainControllerCodec.GetClamps,
-                ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct);
-            if (response.Payload.Length != 1 || (response.Payload[0] & 0xFC) != 0)
-                throw new InvalidDataException("GET_CLAMPS may contain only bit0/bit1.");
-            Record("GET_CLAMPS GPIO 0x" + response.Payload[0].ToString("X2") +
-                "（非气阀/机械位置测量）");
-            return response.Payload[0];
+            if (!IsConnected || _usb is null || CurrentStationEpoch <= 0)
+                throw new IOException("主控 USB 未连接，请先连接设备。");
+            try
+            {
+                var response = await _usb.RequestAsync(MainControllerCodec.GetClamps,
+                    ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct);
+                if (!IsValidClampReadbackPayload(response.Payload))
+                    throw new InvalidDataException("GET_CLAMPS 返回格式不合法，应只有两路 GPIO 位。");
+                Interlocked.Exchange(ref _clampCapabilityEpoch, CurrentStationEpoch);
+                Record("夹具 GPIO 读回 0x" + response.Payload[0].ToString("X2"));
+                return response.Payload[0];
+            }
+            catch
+            {
+                Interlocked.Exchange(ref _clampCapabilityEpoch, 0);
+                throw;
+            }
         }
         finally { _lifecycle.Release(); }
     }
@@ -1213,6 +1252,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
             Interlocked.Exchange(ref _currentEpoch, 0);
             MarkKeyRequestUnknown();
             Interlocked.Exchange(ref _ledCapabilityEpoch, 0);
+            Interlocked.Exchange(ref _clampCapabilityEpoch, 0);
             SetObservedEcuCanBaud(0, 0, legacy: false);
             try { ConnectionChanged?.Invoke(0); } catch { }
             _link?.RevokePhysicalTestRun();
