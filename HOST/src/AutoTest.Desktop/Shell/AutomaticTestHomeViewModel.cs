@@ -443,12 +443,20 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     }
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or
-                    UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+                    UnauthorizedAccessException or InvalidOperationException or ArgumentException or
+                    System.Text.Json.JsonException or NotSupportedException or FormatException or
+                    AutoTest.Projects.Project.ProjectDataException)
                 {
+                    // A damaged or moved local station selection is a recoverable
+                    // operator setup problem, not an unhandled WPF dispatcher
+                    // crash. Log the real reason; do not infer that the engineer
+                    // forgot to save anything or silently rebind a barcode.
+                    AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                        "Restore production station ECU project", error);
                     _directProductionSelection = null;
                     _plans.ClearForProductionScan();
-                    ProductionImportStatus = "生产工程无法恢复：" + error.Message +
-                        "。请直接重新导入完整工程。";
+                    ProductionImportStatus = "当前工位无法恢复上次选择的工程：" +
+                        error.Message + "。可重新选择实际 ECU 工程；扫码标记不会被覆盖。";
                 }
                 RaisePropertyChanged(nameof(ProductionImportStatus));
             }
