@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using AutoTest.Desktop.Diagnostics;
+using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Bootstrap;
 using AutoTest.Desktop.Shell;
 using Prism.DryIoc;
@@ -10,6 +11,7 @@ namespace AutoTest.Desktop;
 
 public partial class App : PrismApplication
 {
+    private StationProcessLease? _stationLease;
     private static int _uiErrorDialogActive;
     private static long _nextUiErrorDialogAt;
 
@@ -19,6 +21,29 @@ public partial class App : PrismApplication
         // the visual tree, outside its command's local try/catch.
         DispatcherUnhandledException += OnUiDispatcherException;
         AppDomain.CurrentDomain.UnhandledException += OnClrUnhandledException;
+    }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        _stationLease = StationProcessLease.TryAcquire();
+        if (_stationLease is null)
+        {
+            MessageBox.Show(
+                "独立生产检测程序或另一工程开发程序正在使用当前工位。\n" +
+                "请先停止真实任务并正常退出另一个 AutoTest 程序。\n" +
+                "不会抢占 USB 或强制结束检测。",
+                "工位正在使用", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown(-1);
+            return;
+        }
+        base.OnStartup(e);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _stationLease?.Dispose();
+        _stationLease = null;
+        base.OnExit(e);
     }
 
     private static void OnUiDispatcherException(object sender, DispatcherUnhandledExceptionEventArgs e)
