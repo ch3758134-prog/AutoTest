@@ -79,8 +79,9 @@ public sealed class ProductionStationHostViewModel : BindableBase
     }
 
     public string BuildLabel =>
-        "生产端构建 " + typeof(ProductionStationHostViewModel).Assembly.ManifestModule
-            .ModuleVersionId.ToString("N")[..10];
+        "生产端构建 " + (System.Reflection.Assembly.GetEntryAssembly() ??
+            typeof(ProductionStationHostViewModel).Assembly)
+            .ManifestModule.ModuleVersionId.ToString("N")[..10];
 
     private void SetStatusOnUi(string message)
     {
