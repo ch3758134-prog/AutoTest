@@ -69,11 +69,15 @@ public sealed class ProjectResourceManagementTests
             var test = await workspace.CreateTestProgramAsync("初始名称");
             var target = Path.Combine(workspace.Current!.RootDirectory, test.RelativePath);
             await workspace.RenameAssetAsync(test.Id, "新名称");
-            Assert.Contains(workspace.Current!.Definition.Assets, x =>
+            var renamedTest = Assert.Single(workspace.Current!.Definition.Assets, x =>
                 x.Id == test.Id && x.Name == "新名称");
+            Assert.Equal("TEST/用例/新名称.test.json", renamedTest.RelativePath);
+            var renamedFile = Path.Combine(workspace.Current.RootDirectory, renamedTest.RelativePath);
+            Assert.True(File.Exists(renamedFile));
+            Assert.False(File.Exists(target));
             await workspace.RemoveAssetReferenceAsync(test.Id);
             Assert.Equal(2, workspace.Current!.Definition.Assets.Length);
-            Assert.True(File.Exists(target));
+            Assert.True(File.Exists(renamedFile));
             Assert.DoesNotContain(workspace.Current.Definition.Assets, x => x.Id == test.Id);
             var reopened = await ProjectRepository.OpenDefinitionAsync(workspace.Current.ManifestPath);
             Assert.Equal(2, reopened.Assets.Length);
@@ -94,7 +98,7 @@ public sealed class ProjectResourceManagementTests
             await Assert.ThrowsAsync<IOException>(
                 () => workspace.CreateTestProgramAsync("不得覆盖旧文件"));
             Assert.Equal(2, workspace.Current!.Definition.Assets.Length);
-            Assert.True(Directory.Exists(Path.Combine(created.RootDirectory, "assets")));
+            Assert.True(Directory.Exists(Path.Combine(created.RootDirectory, "TEST")));
             Assert.DoesNotContain(workspace.Current.Definition.Assets,
                 x => x.Name == "不得覆盖旧文件");
         }
