@@ -96,9 +96,12 @@ public sealed class TestAuthoringUseCasesTests
             .WithProperty("target", "IGN");
         Assert.Equal("can", authoring.ResolveEditingAction(send, mappings)?.Key);
         Assert.Equal("ign", authoring.ResolveEditingAction(ign, mappings)?.Key);
-        // A storage/flow descriptor without an editor action must not be
-        // falsely advertised as an editable user STEP.
-        Assert.False(authoring.SupportsEditing("Sequence"));
+        // Sequence is a first-class palette action and must remain editable.
+        Assert.True(authoring.SupportsEditing("Sequence"));
+        Assert.Equal("sequence",
+            authoring.ResolveEditingAction(
+                authoring.CreateStepDraft("sequence"), mappings)?.Key);
+        Assert.False(authoring.SupportsEditing("UnknownUnregisteredStep"));
     }
 
     [Fact]
