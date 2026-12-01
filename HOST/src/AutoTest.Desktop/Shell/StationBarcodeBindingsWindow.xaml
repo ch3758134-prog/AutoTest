@@ -29,7 +29,7 @@
       Padding="12,6" Margin="8,0,0,0" Background="White"
       BorderBrush="#CAD7E4"/>
      <TextBox x:Name="ProjectPath" MinHeight="32" Padding="7,4"
-      VerticalContentAlignment="Center" ToolTip="保存的 project.autotest-project.json"/>
+      VerticalContentAlignment="Center" ToolTip="保存的 ECU 工程文件（*.autotest）"/>
     </DockPanel>
     <Button Content="保存对应关系" Click="Save_Click" Padding="15,8"
      HorizontalAlignment="Left" Margin="0,13,0,0"
