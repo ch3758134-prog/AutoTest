@@ -34,7 +34,7 @@ public partial class StationBarcodeBindingsWindow : Window
         var choose = new OpenFileDialog
         {
             Title = "选择 ECU 工程",
-            Filter = "ECU 工程|project.autotest-project.json",
+            Filter = "ECU 工程 (*.autotest)|*.autotest",
             CheckFileExists = true,
             Multiselect = false
         };
