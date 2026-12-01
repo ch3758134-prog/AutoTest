@@ -1242,6 +1242,9 @@ public sealed partial class MainWindowViewModel : BindableBase
         RaisePropertyChanged(nameof(ActiveEditorInspector));
         RaisePropertyChanged(nameof(InspectorHeading));
         RaisePropertyChanged(nameof(IsOverviewActive));
+        RaisePropertyChanged(nameof(IsEngineeringOverviewSelected));
+        RaisePropertyChanged(nameof(IsEngineeringTestSelected));
+        RaisePropertyChanged(nameof(IsEngineeringResourcesSelected));
         RaisePropertyChanged(nameof(IsProjectActive));
         RaisePropertyChanged(nameof(IsCaseActive));
         RaisePropertyChanged(nameof(IsConfigurationActive));
@@ -1253,7 +1256,19 @@ public sealed partial class MainWindowViewModel : BindableBase
     }
     public UserControl? ActiveEditorView => ActiveEditorTab?.View;
     public ContentControl? ActiveEditorInspector => ActiveEditorTab?.Inspector;
-    public bool IsOverviewActive => ActiveEditorTab?.Key == "home";
+    // The engineering navigation is a stable task selector, separate from
+    // transient TEST/resource document tabs. All three buttons derive their
+    // selection from the SAME current document identity.
+    public bool IsOverviewActive => ActiveEditorTab?.Key == "project-overview";
+    public bool IsEngineeringOverviewSelected => IsOverviewActive;
+    public bool IsEngineeringTestSelected => ActiveEditorTab?.Key is { } key &&
+        (key.StartsWith("project|", StringComparison.Ordinal) ||
+         key.StartsWith("test|", StringComparison.Ordinal));
+    public bool IsEngineeringResourcesSelected => ActiveEditorTab?.Key is { } resourceKey &&
+        (resourceKey == "engineering-resources" || resourceKey == "config-overview" ||
+         resourceKey.StartsWith("flow|", StringComparison.Ordinal) ||
+         resourceKey.StartsWith("config|", StringComparison.Ordinal) ||
+         resourceKey.StartsWith("dbc|", StringComparison.Ordinal));
     public bool IsProjectActive => ActiveEditorTab?.Key.StartsWith("project|", StringComparison.Ordinal) == true;
     public bool IsCaseActive => ActiveEditorTab?.Key.StartsWith("test|", StringComparison.Ordinal) == true;
     public bool IsConfigurationActive => ActiveEditorTab?.Key == "config-overview" ||
@@ -2625,26 +2640,9 @@ public sealed partial class MainWindowViewModel : BindableBase
         finally { IsBusy = false; }
     }
 
-    private void RefreshCommands()
-    {
-        NewProjectCommand?.RaiseCanExecuteChanged();
-        OpenProjectCommand?.RaiseCanExecuteChanged();
-        NewTestProgramCommand?.RaiseCanExecuteChanged();
-        NewPublicFlowCommand?.RaiseCanExecuteChanged();
-        NewTestProjectCommand?.RaiseCanExecuteChanged();
-        ImportDbcCommand?.RaiseCanExecuteChanged();
-        ImportFirmwareCommand?.RaiseCanExecuteChanged();
-        ImportWaveCommand?.RaiseCanExecuteChanged();
-        CreateControllerConfigCommand?.RaiseCanExecuteChanged();
-        CreateWaveConfigCommand?.RaiseCanExecuteChanged();
-        CreateFlashConfigCommand?.RaiseCanExecuteChanged();
-        CreateScanConfigCommand?.RaiseCanExecuteChanged();
-        OpenConfigurationCommand?.RaiseCanExecuteChanged();
-        OpenDbcCommand?.RaiseCanExecuteChanged();
-        OpenTestProgramCommand?.RaiseCanExecuteChanged();
-        RenameProjectCommand?.RaiseCanExecuteChanged();
-        RenameCurrentDbcCommand?.RaiseCanExecuteChanged();
-        RenameResourceCommand?.RaiseCanExecuteChanged();
-        RemoveReferenceCommand?.RaiseCanExecuteChanged();
-    }
+    // A shell with multiple partial modules cannot maintain a manually
+    // curated command subset. The notifier sees every public Prism command:
+    // project home, TEST, resources, production, specialists and equipment.
+    private void RefreshCommands() =>
+        WorkbenchCommandStateNotifier.Refresh(this);
 }
