@@ -31,8 +31,16 @@ public sealed class TestAuthoringUseCases
     public StepNode CreateStepDraft(string actionKey) =>
         _catalog.CreateNodeForAction(actionKey);
 
+    // A node descriptor without a corresponding editor action is NOT
+    // evidence that a persisted STEP can actually be reopened for editing.
     public bool SupportsEditing(string stepType) =>
-        _catalog.Lookup(stepType) is not null;
+        _catalog.Actions.Any(action =>
+            string.Equals(action.StepType, stepType, StringComparison.Ordinal));
+
+    public StepActionDefinition? ResolveEditingAction(
+        StepNode step, IReadOnlyList<TestTargetMapping> mappings,
+        string? initialActionKey = null) =>
+        StepEditingActionResolver.Resolve(_catalog, step, mappings, initialActionKey);
 
     public IReadOnlyList<TestVariableFlowValidator.AvailableVariable> AvailableVariables(
         TestDocument document, StepId step) =>
