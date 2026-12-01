@@ -15,15 +15,25 @@ public sealed class TestAuthoringUseCases
     private readonly StepDescriptorCatalog _catalog;
     private readonly PlanCompiler _compiler;
 
+    // Single public constructor is intentional. Prism.DryIoc creates this
+    // service reflectively; exposing a second public (catalog, compiler)
+    // overload lets the container activate an EMPTY StepDescriptorCatalog
+    // using its parameterless constructor. The TEST tree still renders, but
+    // every stored Write/Read/Wait action then appears "unsupported" in the
+    // editor. Never accept an arbitrary DI-created catalog here.
     public TestAuthoringUseCases()
-        : this(StepDescriptorCatalog.Builtins(), new PlanCompiler())
     {
-    }
+        _catalog = StepDescriptorCatalog.Builtins();
+        _compiler = new PlanCompiler(_catalog);
 
-    public TestAuthoringUseCases(StepDescriptorCatalog catalog, PlanCompiler compiler)
-    {
-        _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
-        _compiler = compiler ?? throw new ArgumentNullException(nameof(compiler));
+        // Startup invariant: editing capability is a product contract, not a
+        // permissive optional plugin. Fail at construction rather than show
+        // dozens of uneditable TEST steps during real engineering.
+        if (!_catalog.Actions.Any(a => a.Key == "can" && a.StepType == "Write") ||
+            !_catalog.Actions.Any(a => a.Key == "key" && a.StepType == "Write") ||
+            !_catalog.Actions.Any(a => a.Key == "ign" && a.StepType == "Write"))
+            throw new InvalidOperationException(
+                "TEST 操作目录未完整初始化：CAN / KEY / IGN 的编辑操作不可用。");
     }
 
     public IReadOnlyList<StepActionDefinition> AvailableActions => _catalog.Actions;
