@@ -101,6 +101,38 @@ public sealed class StationEcuProjectRegistry
         }, ct);
     }
 
+    /// <summary>
+    /// A project rename changes its physical directory/entry file but does
+    /// not change its ECU identity. Update only existing station references
+    /// matching the old exact path; NEVER create a barcode binding.
+    /// The engineering application invokes this after a verified rename.
+    /// </summary>
+    public async Task RefreshProjectLocationAsync(
+        Guid projectId, string oldManifestPath, string newManifestPath,
+        CancellationToken ct = default)
+    {
+        var replacement = await OpenProjectAsync(newManifestPath, ct);
+        if (replacement.ProjectId != projectId)
+            throw new InvalidDataException("工位工程重新定位的 ProjectId 不一致。");
+        var old = Path.GetFullPath(oldManifestPath);
+        await MutateAsync(d =>
+        {
+            bool Matches(StationEcuProject? project) =>
+                project is not null && project.ProjectId == projectId &&
+                string.Equals(Path.GetFullPath(project.ManifestPath), old,
+                    StringComparison.OrdinalIgnoreCase);
+            var updateSelected = Matches(d.Selected);
+            if (!updateSelected && !d.Routes.Any(x => Matches(x.Project)))
+                return d;
+            return d with
+            {
+                Selected = updateSelected ? replacement : d.Selected,
+                Routes = d.Routes.Select(route => Matches(route.Project)
+                    ? route with { Project = replacement } : route).ToArray()
+            };
+        }, ct);
+    }
+
     public async Task<IReadOnlyList<StationEcuRoute>> ListAsync(
         CancellationToken ct = default) => (await ReadAsync(ct)).Routes;
 
