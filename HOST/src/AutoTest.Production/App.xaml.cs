@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Threading;
+using AutoTest.Desktop.Diagnostics;
 using AutoTest.Application.TestAuthoring;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
@@ -16,6 +18,46 @@ namespace AutoTest.Production;
 public partial class App : PrismApplication
 {
     private StationProcessLease? _stationLease;
+    private static int _errorDialogOpen;
+    private static long _nextErrorDialogTick;
+
+    public App()
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnClrUnhandledException;
+    }
+
+    private static void OnDispatcherUnhandledException(object sender,
+        DispatcherUnhandledExceptionEventArgs e)
+    {
+        var log = UiExceptionReporter.Record("Production WPF dispatcher", e.Exception);
+        if (e.Exception is OutOfMemoryException or AccessViolationException) return;
+        e.Handled = true;
+        if (Environment.TickCount64 < Interlocked.Read(ref _nextErrorDialogTick) ||
+            Interlocked.CompareExchange(ref _errorDialogOpen, 1, 0) != 0)
+            return;
+        Interlocked.Exchange(ref _nextErrorDialogTick, Environment.TickCount64 + 30_000);
+        try
+        {
+            MessageBox.Show(
+                "本次生产界面操作发生异常，不能据此认定检测完成。\n" +
+                "实际错误：" + e.Exception.Message + "\n" +
+                "日志：" + (log ?? "无法写入错误日志") + "\n" +
+                "如已启动真实检测，请核对夹具、IGN、FLASH 和工位状态。",
+                "生产检测异常", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Exception displayError)
+        {
+            UiExceptionReporter.Record("Production dispatcher error dialog", displayError);
+        }
+        finally { Interlocked.Exchange(ref _errorDialogOpen, 0); }
+    }
+
+    private static void OnClrUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        if (e.ExceptionObject is Exception error)
+            UiExceptionReporter.Record("Production fatal CLR exception", error);
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
