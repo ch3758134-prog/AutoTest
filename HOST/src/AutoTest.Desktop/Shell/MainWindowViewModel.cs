@@ -1684,10 +1684,10 @@ public sealed partial class MainWindowViewModel : BindableBase
         {
             var groups = folders.Where(f => f.ParentFolderId == parent)
                 .Select((x, i) => (order: x.Position, kind: 0, index: i,
-                    folder: x as TestProjectFolder, entry: (TestProjectEntry?)null));
+                    folder: (TestProjectFolder?)x, entry: (TestProjectEntry?)null));
             var cases = entries.Where(x => x.FolderId == parent)
                 .Select((x, i) => (order: x.Position, kind: 1, index: i,
-                    folder: (TestProjectFolder?)null, entry: x));
+                    folder: (TestProjectFolder?)null, entry: (TestProjectEntry?)x));
             foreach (var item in groups.Concat(cases)
                 .OrderBy(x => x.order).ThenBy(x => x.kind).ThenBy(x => x.index))
             {
