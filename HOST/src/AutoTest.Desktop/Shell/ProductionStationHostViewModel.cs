@@ -85,7 +85,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
 
     private void SetStatusOnUi(string message)
     {
-        var dispatcher = Application.Current?.Dispatcher;
+        var dispatcher = global::System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is not null && !dispatcher.CheckAccess())
             dispatcher.BeginInvoke(new Action(() => Status = message));
         else Status = message;
@@ -179,7 +179,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
                 Multiselect = false,
                 CheckFileExists = true
             };
-            if (dialog.ShowDialog(Application.Current?.MainWindow) != true) return;
+            if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true) return;
             var project = await _projects.ImportFileAsync(dialog.FileName);
             // The import gate belongs to this method; activation is allowed
             // while importing, but no physical test is allowed.
@@ -221,7 +221,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
         }
         var window = new SerialScannerWindow(_scanner)
         {
-            Owner = Application.Current?.MainWindow
+            Owner = global::System.Windows.Application.Current?.MainWindow
         };
         _scannerWindow = window;
         window.Closed += (_, _) =>
@@ -242,7 +242,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
             () => !StationIsBusy,
             Operator.OnPublishedConfigurationChanged)
         {
-            Owner = Application.Current?.MainWindow
+            Owner = global::System.Windows.Application.Current?.MainWindow
         };
         _bindingsWindow = window;
         window.Closed += (_, _) =>
@@ -261,7 +261,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
         }
         var window = new ProductionInspectionHistoryWindow
         {
-            Owner = Application.Current?.MainWindow
+            Owner = global::System.Windows.Application.Current?.MainWindow
         };
         _historyWindow = window;
         window.Closed += (_, _) =>
