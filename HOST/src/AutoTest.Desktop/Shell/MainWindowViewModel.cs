@@ -50,7 +50,8 @@ public sealed class EditorTabModel(string key, string title, UserControl view, F
             new(Title, () => testVm.IsBusy, () => testVm.IsDirty || view.HasPendingInspectorDraft,
                 view.SaveForCloseAsync),
         PublicFlowEditorView flow =>
-            new(Title, () => flow.IsBusy, () => flow.IsDirty, flow.SaveForCloseAsync),
+            new(Title, () => flow.IsBusy, () => flow.IsDirty,
+                () => flow.SaveForCloseAsync()),
         TestProjectWorkbenchView when Editor is TestProjectWorkbenchViewModel projectVm =>
             new(Title, () => projectVm.IsBusy, () => projectVm.IsDirty, projectVm.SaveForCloseAsync),
         DbcWorkbenchView dbcView when Editor is DbcWorkbenchViewModel dbcVm =>
