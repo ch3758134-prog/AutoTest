@@ -6,6 +6,13 @@
     <ProjectReference Include="../../tools/AutoTest.LabLinkGui/AutoTest.LabLinkGui.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Examine the real operator XAML in a stable output location so
+         binding regressions are detected before launching WPF on a bench. -->
+    <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeView.xaml"
+          Link="OperatorContracts/AutomaticTestHomeView.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
