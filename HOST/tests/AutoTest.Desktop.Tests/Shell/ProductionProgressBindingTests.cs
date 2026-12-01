@@ -1,0 +1,49 @@
+using System.Xml.Linq;
+using AutoTest.Desktop.Shell;
+using Xunit;
+
+namespace AutoTest.Desktop.Tests.Shell;
+
+/// <summary>
+/// WPF ProgressBar.Value defaults to TwoWay. A computed operator status
+/// is readonly, so the markup MUST specify Mode=OneWay explicitly.
+/// Otherwise creating the main window throws on the Dispatcher.
+/// </summary>
+public sealed class ProductionProgressBindingTests
+{
+    [Theory]
+    [InlineData("ProductionCaseProgressValue")]
+    [InlineData("ProductionFlashProgressValue")]
+    public void ProductionProgressBarUsesOneWayBindingToReadOnlyValue(
+        string property)
+    {
+        var xamlFile = Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
+            "AutomaticTestHomeView.xaml");
+        var document = XDocument.Load(xamlFile);
+        var progress = Assert.Single(document.Descendants()
+            .Where(x => x.Name.LocalName == "ProgressBar" &&
+                (string?)x.Attribute("Value") is { } value &&
+                value.Contains("Binding " + property, StringComparison.Ordinal)));
+        var expression = (string)progress.Attribute("Value")!;
+        Assert.Contains("Mode=OneWay", expression.Replace(" ", ""));
+        var viewModelProperty = typeof(AutomaticTestHomeViewModel).GetProperty(property);
+        Assert.NotNull(viewModelProperty);
+        Assert.False(viewModelProperty.CanWrite);
+    }
+
+    [Fact]
+    public void AllProductionProgressBarsUseExplicitReadOnlyBindings()
+    {
+        var xamlFile = Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
+            "AutomaticTestHomeView.xaml");
+        var document = XDocument.Load(xamlFile);
+        var bars = document.Descendants()
+            .Where(x => x.Name.LocalName == "ProgressBar").ToArray();
+        Assert.NotEmpty(bars);
+        Assert.All(bars, progress =>
+        {
+            var value = (string?)progress.Attribute("Value") ?? "";
+            Assert.Contains("Mode=OneWay", value.Replace(" ", ""));
+        });
+    }
+}
