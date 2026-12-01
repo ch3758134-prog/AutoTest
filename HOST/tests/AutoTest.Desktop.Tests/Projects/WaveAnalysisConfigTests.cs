@@ -162,7 +162,7 @@ public sealed class WaveAnalysisConfigTests
                 buffer.Snapshot(), null, null, null, null, null, null,
                 null, null, DateTimeOffset.UtcNow);
             var store = new WaveEvidenceStore(Path.Combine(
-                workspace.Current!.RootDirectory, "wave-records", "evidence"));
+                workspace.Current!.RootDirectory, "WAVE", "标准波形", "evidence"));
             store.Write(evidence);
             var configured = WaveSettingsDocument.Create("Current") with
             {
