@@ -83,7 +83,7 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
     }
     private string _ignConfirmation = "";
     private string _clampConfirmation = "";
-    private string _lastClampStatus = "夹具状态 UNKNOWN：尚未读取本次 MCU GPIO。";
+    private string _lastClampStatus = "夹具：尚未操作";
     private byte _selectedClamp = 1;
     private bool _clampPress;
     private string _status = "仅操作真实硬件。请先连接主控板并加载工程配置。";
@@ -441,7 +441,7 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
             KeyConfirmation = "";
             IgnConfirmation = "";
             ClampConfirmation = "";
-            LastClampStatus = "连接世代已改变；夹具实体状态 UNKNOWN，需重新核对现场。";
+            LastClampStatus = "USB 连接已变化 · 可重新读取夹具 GPIO";
             IgnGpioLabel = "未读取";
             Clamp1GpioLabel = "未读取";
             Clamp2GpioLabel = "未读取";
@@ -866,9 +866,8 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
             throw new IOException("USB 未连接，请先点击顶部“连接”。");
         byte levels = await _hardware.ReadClampLevelsAsync();
         ShowClampGpio(levels);
-        LastClampStatus = "MCU GPIO · 夹具1=" + ((levels & 1) != 0 ? "HIGH" : "LOW") +
-            "，夹具2=" + ((levels & 2) != 0 ? "HIGH" : "LOW") +
-            "（不是阀位或实际 J1 电压）";
+        LastClampStatus = "夹具 MCU GPIO：1=" + ((levels & 1) != 0 ? "高" : "低") +
+            " · 2=" + ((levels & 2) != 0 ? "高" : "低");
         Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
             "IO 夹具", "READ", "0x19", levels.ToString("X2"), LastClampStatus));
     });
@@ -881,25 +880,22 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         await ApplyClampAsync();
     }
 
-    // A fixture is one operator action, not two independent configuration
-    // panels. Keep the physical channel order fixed for this TestCtr station:
-    // press 1→2, release 2→1. Each command still uses the exact verified
-    // hardware authorization and never claims mechanical travel from USB ACK.
+    // The bench and production use the SAME fixed two-output fixture plan.
+    // There is only one operator-level "夹具压紧/释放" operation. Channel
+    // numbers belong to USB diagnostics, not user workflow configuration.
     public Task ApplyFixtureAsync(bool press)
     {
-        // Check the manual-I/O admission BEFORE Execute acquires IsBusy.
-        // Once executing, IsBusy is true by design and must not reject itself.
-        if (!CanInvokeManualIo)
-        {
-            Status = "工位未就绪或已被真实测试占用，禁止夹具动作。";
-            return Task.CompletedTask;
-        }
+        if (!CanInvokeManualIo) return Task.CompletedTask;
+        var plan = StationFixtureExecutionPlan.From(ProductionFixtureConfiguration.Draft);
         return Execute(press ? "夹具压紧" : "夹具释放", async () =>
         {
-            foreach (var channel in press ? new byte[] { 1, 2 } : new byte[] { 2, 1 })
-                await SendClampCoreAsync(channel, press);
-            Status = (press ? "压紧" : "释放") +
-                "：两路主控输出指令已执行。GPIO 读回不代表机械到位；请核对现场。";
+            var actions = press ? plan.Press : plan.Release;
+            foreach (var action in actions)
+                await SendClampCoreAsync(action.Clamp, action.Press);
+            LastClampStatus = press
+                ? "压紧指令完成 · 两路 MCU GPIO 已回读"
+                : "释放指令完成 · 两路 MCU GPIO 已回读";
+            Status = LastClampStatus;
         });
     }
 
@@ -917,8 +913,8 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
             var consent = "AUTHORIZE CLAMP " + clamp + (press ? " PRESS" : " RELEASE");
             await _hardware.SendManualClampAsync(clamp, press, consent);
             ClampConfirmation = "";
-            LastClampStatus = "夹具" + clamp + " " + (press ? "压紧" : "释放") +
-                " 请求主控 ACK；实际机械到位未测量。";
+            LastClampStatus = "夹具通道 " + clamp + " · " +
+                (press ? "压紧" : "释放") + "命令已应答";
             Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
                 "IO 夹具", "SET ACK", "0x18",
                 clamp.ToString("X2") + (press ? "01" : "00"), LastClampStatus));
@@ -927,24 +923,26 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
                 byte levels = await _hardware.ReadClampLevelsAsync();
                 ShowClampGpio(levels);
                 bool gpio = (levels & (1 << (clamp - 1))) != 0;
-                LastClampStatus += " GPIO读回 0x" + levels.ToString("X2") +
-                    (gpio == press ? "（MCU电平匹配请求）。" : "（MCU电平与请求不一致！）。");
+                LastClampStatus += " · GPIO " + (gpio ? "高" : "低");
                 Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
                     "IO 夹具", "READ", "0x19", levels.ToString("X2"), LastClampStatus));
+                if (gpio != press)
+                    throw new IOException("夹具通道 " + clamp + " GPIO 与本次请求不一致；" +
+                        "已停止后续夹具命令，请检查实际输出。");
             }
             catch (Exception readError)
             {
                 Clamp1GpioLabel = "未知";
                 Clamp2GpioLabel = "未知";
-                LastClampStatus += " GPIO读回失败：" + readError.Message +
-                    "；实体状态不可推断。";
+                LastClampStatus = "夹具通道 " + clamp + " 回读失败：" + readError.Message;
+                throw;
             }
         }
         catch
         {
             if (clamp == 1) Clamp1GpioLabel = "未知";
             else Clamp2GpioLabel = "未知";
-            LastClampStatus = "夹具" + clamp + " 操作失败或未确认；实体状态 UNKNOWN。";
+            LastClampStatus = "夹具通道 " + clamp + " 命令未完成 · 检查日志";
             throw;
         }
     }
