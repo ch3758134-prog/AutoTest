@@ -22,15 +22,6 @@ public static class StepEditingActionResolver
             string.Equals(a.StepType, step.Type, StringComparison.Ordinal)).ToArray();
         if (actions.Length == 0) return null;
 
-        // Fresh insertion has an explicit action identity before target
-        // selection. Reopening a saved STEP must work without it.
-        if (!string.IsNullOrWhiteSpace(initialActionKey))
-        {
-            var explicitAction = actions.FirstOrDefault(a =>
-                string.Equals(a.Key, initialActionKey, StringComparison.Ordinal));
-            if (explicitAction is not null) return explicitAction;
-        }
-
         string? key = null;
         if (step.Type == "Write")
         {
@@ -52,9 +43,22 @@ public static class StepEditingActionResolver
             key = step.Properties.GetValueOrDefault("mode", "All") == "One"
                 ? "stop-one-can" : "stop-can";
 
-        // If a saved resource binding is missing, the editor must still open
-        // so the engineer can repair the STEP. Choosing an editor is NOT
-        // permission to execute the STEP with a guessed physical resource.
-        return actions.FirstOrDefault(a => a.Key == key) ?? actions[0];
+        // A saved binding is authoritative: even a stale insertion-time key
+        // must never turn an existing KEY or IGN action into a CAN action.
+        var resolved = actions.FirstOrDefault(a => a.Key == key);
+        if (resolved is not null) return resolved;
+
+        // A fresh Write draft has no target yet. Its insertion-time palette
+        // action is the only available clue until the engineer binds it.
+        if (!string.IsNullOrWhiteSpace(initialActionKey))
+        {
+            var explicitAction = actions.FirstOrDefault(a =>
+                string.Equals(a.Key, initialActionKey, StringComparison.Ordinal));
+            if (explicitAction is not null) return explicitAction;
+        }
+
+        // If a saved binding is missing, allow the engineer to open an editor
+        // to repair it. This never grants permission for physical execution.
+        return actions[0];
     }
 }
