@@ -123,7 +123,7 @@ public sealed class TestEditorWorkflowTests
         try
         {
             var store = new RecentProjectStore(Path.Combine(parent, "settings.json"));
-            var manifest = Path.Combine(parent, "LvTong", "project.autotest-project.json");
+            var manifest = Path.Combine(parent, "LvTong", "LvTong.autotest");
             store.Remember(manifest);
             Assert.Equal(Path.GetFullPath(manifest), store.GetLastProjectManifest());
             Assert.Single(Directory.GetFiles(parent));
