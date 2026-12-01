@@ -47,7 +47,7 @@ public sealed class ProductionCatalogContractTests
                 Convert.ToHexString(SHA256.HashData(bytes)), bytes.Length);
             var header = new ProductionPackageManifest(1, Guid.NewGuid(), 1,
                 "Invalid", new string('A', 64), new string('B', 64),
-                [new ProductionPackageFile("project.autotest-project.json",
+                [new ProductionPackageFile("Invalid.autotest",
                     new string('A', 64), 1), file]);
             using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
             {
