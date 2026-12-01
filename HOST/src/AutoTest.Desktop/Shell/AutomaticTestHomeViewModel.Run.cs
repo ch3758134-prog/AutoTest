@@ -1456,10 +1456,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 {
                     await RestoreAsync();
                 }
-                catch (Exception refreshError) when (refreshError is IOException or
-                    InvalidDataException or InvalidOperationException or
-                    UnauthorizedAccessException or ArgumentException or
-                    System.Text.Json.JsonException)
+                catch (Exception refreshError) when (refreshError is not
+                    OutOfMemoryException and not AccessViolationException)
                 {
                     AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
                         "Reload saved ECU project after completed inspection", refreshError);
