@@ -23,7 +23,7 @@ public sealed class ProjectCreationSmokeTests
 
             Assert.Equal("EPB_Test", current.Definition.Name);
             Assert.Equal(current, workspace.Current);
-            Assert.Equal(Path.Combine(parent, "EPB_Test", ProjectWorkspaceService.ManifestFileName),
+            Assert.Equal(Path.Combine(parent, "EPB_Test", ProjectStorageLayout.ProjectFileName("EPB_Test")),
                 current.ManifestPath);
             Assert.True(File.Exists(current.ManifestPath));
 
