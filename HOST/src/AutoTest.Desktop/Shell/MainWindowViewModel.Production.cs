@@ -96,11 +96,14 @@ public sealed partial class MainWindowViewModel
             () => IsEngineerWorkspace && !_realTest.IsRunning &&
                 !_automaticTestHome.IsOperatorRunning);
         ConfigureAutomaticTestCommand = new DelegateCommand(
-            async () => await ShowDeveloperAsync());
+            async () => await NavigateWithErrorReportingAsync(
+                ShowDeveloperAsync, "打开工程开发"));
         ShowEngineerWorkspaceCommand = new DelegateCommand(
-            async () => await ShowDeveloperAsync());
+            async () => await NavigateWithErrorReportingAsync(
+                ShowDeveloperAsync, "切换到工程开发"));
         ShowProductionWorkspaceCommand = new DelegateCommand(
-            async () => await ShowAutomaticTestAsync());
+            async () => await NavigateWithErrorReportingAsync(
+                ShowAutomaticTestAsync, "切换到生产检测"));
         NavigateProductionPreparationCommand = new DelegateCommand(
             OpenProductionPreparationWindow);
     }
@@ -418,7 +421,28 @@ public sealed partial class MainWindowViewModel
         // project open. Only the station's own saved selection is restored.
         // The engineer's recent project is restored by ShowDeveloperAsync
         // when and only when the user enters engineering.
-        await _automaticTestHome.RestoreAsync();
+        await NavigateWithErrorReportingAsync(
+            () => _automaticTestHome.RestoreAsync(), "启动恢复生产工位");
+    }
+
+    /// <summary>
+    /// WPF DelegateCommand uses async-void callbacks. Catch errors at the
+    /// originating navigation action so the operator sees a concrete failure,
+    /// rather than an unrelated "edits not saved" dispatcher dialog. The
+    /// exception and its full stack are retained for developer diagnosis.
+    /// </summary>
+    private async Task NavigateWithErrorReportingAsync(
+        Func<Task> navigation, string action)
+    {
+        try { await navigation(); }
+        catch (Exception error) when (error is not OutOfMemoryException and not
+            AccessViolationException)
+        {
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                "Workspace navigation: " + action, error);
+            StatusMessage = action + "失败：" +
+                AutoTest.Desktop.Diagnostics.UiExceptionReporter.Describe(error);
+        }
     }
 
     private async Task ShowDeveloperAsync()
