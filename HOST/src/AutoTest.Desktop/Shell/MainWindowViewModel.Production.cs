@@ -185,7 +185,7 @@ public sealed partial class MainWindowViewModel
             var dialog = new OpenFileDialog
             {
                 Title = "导入 ECU 检测工程",
-                Filter = "ECU 工程 (project.autotest-project.json)|project.autotest-project.json|" +
+                Filter = "ECU 工程 (*.autotest)|*.autotest|" +
                          "完整 ECU 工程包 (*.atpkg)|*.atpkg",
                 Multiselect = false,
                 CheckFileExists = true
