@@ -24,7 +24,10 @@ public sealed record OpenProjectContext(ProjectDefinition Definition, string Man
 
 public sealed partial class ProjectWorkspaceService
 {
-    public const string ManifestFileName = "project.autotest-project.json";
+    // The project entry is named <engineering-project-name>.autotest, never
+    // a generic internal JSON manifest hidden inside the folder.
+    public static string ManifestFileNameFor(string name) =>
+        ProjectStorageLayout.ProjectFileName(name);
     public const string TestProgramKind = "test-program";
     public const string PublicFlowKind = "public-flow";
     public const string TestProjectKind = ProjectResourceKinds.TestProject;
@@ -82,7 +85,7 @@ public sealed partial class ProjectWorkspaceService
             var full = Path.GetFullPath(parentDirectory);
             if (!Path.IsPathFullyQualified(full))
                 return "请选择完整的保存目录路径。";
-            _ = Path.Combine(full, name, ManifestFileName);
+            _ = Path.Combine(full, name, ManifestFileNameFor(name));
             return "";
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
@@ -95,7 +98,7 @@ public sealed partial class ProjectWorkspaceService
     {
         if (!string.IsNullOrEmpty(ValidateInput(name, parentDirectory)))
             return "填写工程名称与保存位置后显示创建路径";
-        try { return Path.Combine(Path.GetFullPath(parentDirectory), name, ManifestFileName); }
+        try { return Path.Combine(Path.GetFullPath(parentDirectory), name, ManifestFileNameFor(name)); }
         catch (Exception) { return "工程路径暂不可用"; }
     }
 
@@ -145,8 +148,7 @@ public sealed partial class ProjectWorkspaceService
                     var caseDocument = TestDocument.Create(firstCaseName);
                     var caseBytes = new UTF8Encoding(false).GetBytes(
                         TestDocumentCodec.Serialize(caseDocument));
-                    var casePath = "assets/tests/" +
-                        Guid.NewGuid().ToString("N") + ".test.json";
+                    var casePath = ProjectStorageLayout.TestCasePath(firstCaseName);
                     var caseAsset = AssetEntry.Create(TestProgramKind,
                         firstCaseName, casePath, caseBytes);
 
@@ -159,8 +161,7 @@ public sealed partial class ProjectWorkspaceService
                         ]
                     };
                     var sequenceBytes = TestProjectCodec.Encode(sequence);
-                    var sequencePath = "assets/projects/" +
-                        Guid.NewGuid().ToString("N") + ".prj.json";
+                    var sequencePath = ProjectStorageLayout.OrderedTestPath;
                     var sequenceAsset = AssetEntry.Create(TestProjectKind,
                         sequenceName, sequencePath, sequenceBytes);
                     definition = (definition with
@@ -177,7 +178,7 @@ public sealed partial class ProjectWorkspaceService
                     await File.WriteAllBytesAsync(caseFull, caseBytes,
                         cancellationToken).ConfigureAwait(false);
                 }
-                var stagedManifest = Path.Combine(staging, ManifestFileName);
+                var stagedManifest = ProjectStorageLayout.ManifestPath(staging, name);
                 await ProjectRepository.SaveDefinitionAsync(definition, stagedManifest,
                     cancellationToken).ConfigureAwait(false);
                 // Verify the complete saved asset closure before publishing the
@@ -193,7 +194,7 @@ public sealed partial class ProjectWorkspaceService
                     .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 Directory.Move(staging, target); // refuses a pre-existing target
-                var finalManifest = Path.Combine(target, ManifestFileName);
+                var finalManifest = ProjectStorageLayout.ManifestPath(target, name);
                 var hash = await HashFileAsync(finalManifest, cancellationToken).ConfigureAwait(false);
                 return new OpenProjectContext(verified, finalManifest, hash);
             }
@@ -682,26 +683,13 @@ public sealed partial class ProjectWorkspaceService
                     x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("同类资源中已存在同名资源，请先重命名。");
 
-                var folder = kind switch
-                {
-                    DbcKind => "dbc",
-                    TestProgramKind => "tests",
-                    PublicFlowKind => "flows",
-                    TestProjectKind => "projects",
-                    InspectionKind => "inspection",
-                    FirmwareKind => "firmware",
-                    WaveKind => "wave",
-                    ControllerKind => "controller",
-                    KeyActionsKind => "key-actions",
-                    WaveSettingsKind => "wave",
-                    FlashSettingsKind => "flash",
-                    _ => throw new ArgumentException("不支持的工程资源类型：" + kind)
-                };
-                // DBC is a real user-managed database file, not a GUID-named
-                // opaque asset. Other internal definitions keep stable paths.
-                var relative = kind == DbcKind
-                    ? "assets/dbc/" + name + ".dbc"
-                    : "assets/" + folder + "/" + Guid.NewGuid().ToString("N") + extension;
+                // All authored resources have recognisable filenames,
+                // while AssetId remains a stable, non-user-facing identity.
+                // The one TEST project has a fixed human-readable filename.
+                var relative = ProjectStorageLayout.ResourcePath(kind, name, extension);
+                if (File.Exists(ProjectPathPolicy.Normalize(current.RootDirectory, relative)))
+                    throw new IOException("工程内同名文件已存在：" + relative +
+                        "；请明确重命名或在对应编辑器中修改，不覆盖磁盘文件。");
                 var editor = new ResourceEditService(current.Definition);
                 var added = editor.Add(kind, name, relative, bytes);
                 var path = ProjectPathPolicy.Normalize(current.RootDirectory, relative);
@@ -795,7 +783,7 @@ public sealed partial class ProjectWorkspaceService
                 throw new ProjectDataException("DBC_NOT_FOUND",
                     "当前工程 DBC 已变化，请重新打开。");
             var asset = current.Definition.Assets[index];
-            var updatedRel = "assets/dbc/" + stem + ".dbc";
+            var updatedRel = ProjectStorageLayout.DbcPath(stem);
             if (asset.Name == stem &&
                 string.Equals(asset.RelativePath, updatedRel, StringComparison.Ordinal))
                 return;
