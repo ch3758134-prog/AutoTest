@@ -417,7 +417,7 @@ public sealed partial class WaveWorkbenchViewModel
         if (IsIndependentArchive || _project.Current is not { } project || !_hardware.IsConnected) return;
         try
         {
-            var root = Path.Combine(project.RootDirectory, "wave-records");
+            var root = Path.Combine(project.RootDirectory, "WAVE", "标准波形");
             var service = new WaveCaptureService(_liveSignals,
                 new WaveEvidenceStore(Path.Combine(root, "evidence")),
                 new WaveReferenceRepository(Path.Combine(root, "references", "assets")));
