@@ -35,6 +35,10 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private StationBarcodeBindingsWindow? _bindingsWindow;
     private ProductionInspectionHistoryWindow? _historyWindow;
     private bool _closing;
+    private bool _shutdownCompleted;
+    private bool _operatorDisposed;
+    private bool _scannerDisposed;
+    private bool _hardwareDisposed;
     private bool _importing;
     private bool _started;
     private int _connectionFailures;
@@ -304,7 +308,9 @@ public sealed class ProductionStationHostViewModel : BindableBase
 
     public async Task ShutdownAsync()
     {
-        if (_closing) return;
+        if (_shutdownCompleted) return;
+        // A previous failed cleanup remains retryable; never return early
+        // simply because the closing flag was set on the first attempt.
         _closing = true;
         _usbRetry.Stop();
         // Stop and await the real station's controlled fixture/IGN cleanup.
@@ -313,10 +319,18 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _scannerWindow?.Close();
         _bindingsWindow?.Close();
         _historyWindow?.Close();
-        Operator.Dispose();
-        await _scanner.DisposeAsync();
+        if (!_operatorDisposed) { Operator.Dispose(); _operatorDisposed = true; }
+        if (!_scannerDisposed) { await _scanner.DisposeAsync(); _scannerDisposed = true; }
         await _usbGate.WaitAsync();
-        try { await _hardware.DisposeAsync(); }
+        try
+        {
+            if (!_hardwareDisposed)
+            {
+                await _hardware.DisposeAsync();
+                _hardwareDisposed = true;
+            }
+        }
         finally { _usbGate.Release(); }
+        _shutdownCompleted = true;
     }
 }
