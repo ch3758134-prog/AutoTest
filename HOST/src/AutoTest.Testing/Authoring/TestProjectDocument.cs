@@ -36,11 +36,11 @@ public sealed record TestProjectDocument(int SchemaVersion, Guid Id, string Name
             var siblingFolders = Folders.Select((f, index) => (f, index))
                 .Where(x => x.f.ParentFolderId == parent)
                 .Select(x => (position: x.f.Position, kind: 0, index: x.index,
-                    folder: x.f as TestProjectFolder, item: (TestProjectEntry?)null));
+                    folder: (TestProjectFolder?)x.f, item: (TestProjectEntry?)null));
             var siblingCases = Packages.Select((entry, index) => (entry, index))
                 .Where(x => x.entry.FolderId == parent)
                 .Select(x => (position: x.entry.Position, kind: 1, index: x.index,
-                    folder: (TestProjectFolder?)null, item: x.entry));
+                    folder: (TestProjectFolder?)null, item: (TestProjectEntry?)x.entry));
             foreach (var node in siblingFolders.Concat(siblingCases)
                 .OrderBy(x => x.position).ThenBy(x => x.kind).ThenBy(x => x.index))
             {
