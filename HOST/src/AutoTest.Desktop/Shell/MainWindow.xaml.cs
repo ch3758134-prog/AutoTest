@@ -42,7 +42,9 @@ public partial class MainWindow : Window
         SizeChanged += OnShellSizeChanged;
         Loaded += async (_, _) =>
         {
-            await _viewModel.RestoreAutomaticTestAtStartupAsync();
+            // Studio restores the engineer's actual ECU project directly.
+            // The separate production EXE owns its own station selection.
+            await _viewModel.RestoreLastProjectAsync();
             _viewModel.StartAutomaticUsbConnection();
             _autosaveTimer.Start();
         };
