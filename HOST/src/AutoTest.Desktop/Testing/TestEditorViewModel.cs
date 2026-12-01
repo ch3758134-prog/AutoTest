@@ -109,13 +109,23 @@ public sealed class TestEditorViewModel : BindableBase
         EditParametersCommand = new DelegateCommand(() =>
         {
             if (_selectedItem?.Step is not { } original || !CanProceed()) return;
-            if (!_authoring.SupportsEditing(original.Type))
+            // Restore the actual business editor from this saved STEP's
+            // canonical type + target mapping. CAN/KEY/IGN all persist as
+            // Write; a transient palette selection is never required to edit.
+            var action = _authoring.ResolveEditingAction(
+                original, _transaction.Current.Mappings);
+            if (action is null)
             {
-                StatusMessage = "该步骤尚无对应的可编辑操作：" + original.Name;
+                StatusMessage = "步骤编辑器不支持当前操作类型：" + original.Type +
+                    "（" + original.Name + "）。" +
+                    AutoTest.Desktop.Diagnostics.RuntimeBuildIdentity.ShortLabel;
+                System.Diagnostics.Trace.TraceError("TEST editor action missing: type=" +
+                    original.Type + ", stepId=" + original.Id + ", " +
+                    AutoTest.Desktop.Diagnostics.RuntimeBuildIdentity.DiagnosticText);
                 return;
             }
             _inspectorAdding = false;
-            _ = PublishInspectorAsync(original, null);
+            _ = PublishInspectorAsync(original, action.Key);
         }, () => CanEditSelectedStep);
         DuplicateCommand = new DelegateCommand(Duplicate, () => CanEditSelectedStep);
         DeleteCommand = new DelegateCommand(Delete, () => CanEditSelectedStep);
