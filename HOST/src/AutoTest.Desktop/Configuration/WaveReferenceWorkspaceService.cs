@@ -17,7 +17,7 @@ public static class WaveReferenceWorkspaceService
     private static string Root(ProjectWorkspaceService project) =>
         Path.Combine(project.Current?.RootDirectory ??
             throw new InvalidOperationException("Open the engineering project first."),
-            "wave-records");
+            "WAVE", "标准波形");
 
     private static bool Fits(WaveSettingsDocument config, WaveSeries series)
     {
