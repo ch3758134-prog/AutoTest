@@ -1,3 +1,4 @@
+using System.IO;
 using AutoTest.Desktop.Projects;
 
 namespace AutoTest.Desktop.Shell;
