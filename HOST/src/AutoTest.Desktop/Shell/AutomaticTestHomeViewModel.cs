@@ -480,17 +480,19 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         return Task.CompletedTask;
     }
 
+    // Authoring/plan notifications are deferred during a running immutable
+    // inspection; no editor save may cancel or rewrite the active ECU run.
+    private bool _runProjectChangedWhileActive;
+
     private void OnPlanChanged(object? sender, EventArgs e) =>
         OnUi(() =>
     {
         if (IsOperatorRunning)
         {
-            // During real FLASH/TEST, the loaded case projection and frozen
-            // resource map must never be replaced with another revision.
-            // Stop safely and retain the existing run's failure evidence.
-            AddOperatorEvent("工程资源或 TEST 配置在真实运行期间发生变更；请求停止并进行工位收尾。");
-            _operatorStop?.Cancel();
-            _operatorEngine.RequestStop();
+            // The run captured its own project, programs and physical scope.
+            // Editing/refreshing the next ECU project cannot change or stop it.
+            // Reproject the saved definition only after the run is archived.
+            _runProjectChangedWhileActive = true;
             return;
         }
         _engineeringVerificationArmed = false;
@@ -514,9 +516,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             if (_isProductionWorkspace()) return;
             if (IsOperatorRunning)
             {
-                AddOperatorEvent("运行期间工程内容变化；请求停止，防止旧冻结资源与当前编辑混用。");
-                _operatorStop?.Cancel();
-                _operatorEngine.RequestStop();
+                // Do not confuse an engineering save with physical STOP.
+                // This inspection continues on the already-frozen definition.
+                _runProjectChangedWhileActive = true;
                 return;
             }
             // A persisted project edit can occur without switching the
