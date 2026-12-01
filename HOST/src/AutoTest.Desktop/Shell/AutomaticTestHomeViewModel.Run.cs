@@ -1216,9 +1216,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         }
         finally
         {
-            // No late key event may start a completed run or cancel fixture
-            // disposition after the actual TEST/FLASH scope has terminated.
-            physicalInputs?.Dispose();
+            // Keep monitoring physical STOP THROUGH the controlled IGN OFF
+            // and fixture release. It is safe to finish an authorized cleanup
+            // despite cancellation, but not to publish a normal PASS afterward.
             if (stationOperationsMayHaveStarted && !periodicSessionClosed)
                 OperatorPeriodicStatus = "运行已中断 · 周期 CAN 及物理授权交由项目清理（详情见证据）";
             try
@@ -1333,6 +1333,20 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                         "工位夹具权限撤销失败：" + error.Message;
                     AddOperatorEvent(failure);
                 }
+            }
+            // No key interrupt may change this run after the physical
+            // disposition is finished. Dispose BEFORE publishing the
+            // terminal receipt so a late STOP cannot race the PASS marker.
+            physicalInputs?.Dispose();
+            if (ct.IsCancellationRequested && productionOutcomeCandidate is not null)
+            {
+                productionOutcomeCandidate = null;
+                operatorCancelled = true;
+                outcome = "STOP 已请求 · 本次检测不能作为正常完成结果";
+                failure = (failure is null ? "" : failure + "；") +
+                    "在 TEST 完成后、工位受控收尾期间收到 STOP；本次不发布生产 PASS/FAIL。";
+                OperatorRunState = "已停止 · 收尾已处理，检测不放行";
+                AddOperatorEvent(failure);
             }
             AddOperatorEvent("KEY 输出状态：" + _hardware.KeyRequestStatus +
                 "；测试结束/停止没有自动发送释放帧");
