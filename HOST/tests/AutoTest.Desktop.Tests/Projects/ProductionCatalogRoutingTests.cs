@@ -1,4 +1,5 @@
 using AutoTest.Desktop.Projects;
+using AutoTest.Projects.Project;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Projects;
@@ -74,7 +75,7 @@ public sealed class ProductionCatalogRoutingTests
 
             var newFolder = Path.Combine(root, "ECU-moved");
             Directory.Move(created.RootDirectory, newFolder);
-            var newManifest = Path.Combine(newFolder, ProjectWorkspaceService.ManifestFileName);
+            var newManifest = Path.Combine(newFolder, ProjectStorageLayout.ProjectFileName(created.Definition.Name));
             var moved = new StationEcuProject(old.ProjectId, old.ProjectName, newManifest);
             Assert.Equal("PROJECT_UNAVAILABLE",
                 (await station.ResolveAsync("EPB-00001")).Code);
