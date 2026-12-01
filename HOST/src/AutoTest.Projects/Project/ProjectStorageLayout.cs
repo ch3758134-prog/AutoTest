@@ -65,11 +65,11 @@ public static class ProjectStorageLayout
         "dbc" => DbcPath(name),
         "firmware" => NamedFile("FLASH/固件", name, extension),
         "wave" => NamedFile("WAVE/采集", name, extension),
-        "controller-config" => NamedFile("DEVICE", name, extension),
+        "controller" => NamedFile("DEVICE", name, extension),
         "bench-key-actions" => NamedFile("DEVICE/按键动作", name, extension),
         "wave-settings" => NamedFile("WAVE/配置", name, extension),
         "flash-settings" => NamedFile("FLASH/配置", name, extension),
-        "inspection-procedure" => NamedFile("DEVICE", name, extension),
+        "inspection-station" => NamedFile("DEVICE", name, extension),
         _ => throw new ArgumentException("工程不支持该资源类别：" + kind, nameof(kind))
     };
 
