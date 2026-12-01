@@ -177,7 +177,7 @@
       </Grid>
      </Border>
      <ProgressBar Grid.Row="2" Minimum="0" Maximum="100"
-      Value="{Binding ProductionCaseProgressValue}"
+      Value="{Binding ProductionCaseProgressValue, Mode=OneWay}"
       Foreground="#2B81C6" Background="#EDF2F7" BorderThickness="0"
       Height="5" VerticalAlignment="Center"
       ToolTip="仅统计实际执行完成的 TEST 用例；不代表 FLASH 或整台检测进度"/>
@@ -367,7 +367,7 @@
         Foreground="#48667F" Margin="0,0,0,5"/>
        <ProgressBar Minimum="0" Maximum="100" Height="9"
         Foreground="#2382B2" Background="#E7EEF5"
-        Value="{Binding ProductionFlashProgressValue}"
+        Value="{Binding ProductionFlashProgressValue, Mode=OneWay}"
         ToolTip="仅表示已得到 ACK 的传输字节比例；不能代替固件校验通过"/>
        <TextBlock Text="{Binding ProductionFlashTransferLabel}"
         FontSize="11" Foreground="#536D81" TextWrapping="Wrap" Margin="0,6,0,0"/>
