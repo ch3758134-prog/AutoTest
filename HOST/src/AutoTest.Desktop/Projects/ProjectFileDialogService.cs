@@ -24,7 +24,7 @@ public sealed class ProjectFileDialogService(RecentProjectStore recent)
         var picker = new OpenFileDialog
         {
             Title = "打开 AutoTest 工程",
-            Filter = "AutoTest 工程 (*.autotest-project.json)|*.autotest-project.json|JSON 文件 (*.json)|*.json",
+            Filter = "AutoTest ECU 工程 (*.autotest)|*.autotest",
             InitialDirectory = BrowseDirectory(),
             CheckFileExists = true,
             Multiselect = false
