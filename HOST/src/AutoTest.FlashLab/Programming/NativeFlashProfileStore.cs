@@ -15,7 +15,7 @@ namespace AutoTest.FlashLab.Programming;
 /// </summary>
 public static class NativeFlashProfileStore
 {
-    public const string RelativeProfilePath = "assets/flash/native-profile.json";
+    public const string RelativeProfilePath = "FLASH/烧录配置.json";
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNameCaseInsensitive = false,
@@ -193,7 +193,7 @@ public static class NativeFlashProfileStore
         var parsed = FirmwareSelectionService.Load(path, binBaseAddress, dummy);
         var ext = Path.GetExtension(path).ToLowerInvariant();
         return await ImportContentAddressedAsync(root, path,
-            "assets/flash/firmware", parsed.Sha256, ext, ct).ConfigureAwait(false);
+            "FLASH/固件", parsed.Sha256, ext, ct).ConfigureAwait(false);
     }
 
     [Obsolete("The safety library is fixed in AutoTest; project import was retired.")]
@@ -204,13 +204,29 @@ public static class NativeFlashProfileStore
     private static async Task<ImportedAsset> ImportContentAddressedAsync(string root,
         string source, string folder, string sha, string extension, CancellationToken ct)
     {
-        var relative = folder + "/" + sha + extension;
-        var destination = InsideRoot(root, relative);
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         var sourceBytes = await File.ReadAllBytesAsync(source, ct).ConfigureAwait(false);
         if (!string.Equals(Convert.ToHexString(SHA256.HashData(sourceBytes)), sha,
                 StringComparison.OrdinalIgnoreCase))
             throw new IOException("导入过程中源资源发生修改，拒绝保存。");
+        // Keep the REAL source filename visible in the ECU project. When a
+        // different firmware uses an identical filename, preserve both:
+        // append a short verified content identifier to the newcomer instead
+        // of overwriting a firmware referenced by an existing TEST run.
+        var sourceName = Path.GetFileName(source);
+        var relative = folder + "/" + sourceName;
+        var destination = InsideRoot(root, relative);
+        if (File.Exists(destination))
+        {
+            var savedHash = Convert.ToHexString(SHA256.HashData(
+                await File.ReadAllBytesAsync(destination, ct).ConfigureAwait(false)));
+            if (!savedHash.Equals(sha, StringComparison.OrdinalIgnoreCase))
+            {
+                var stem = Path.GetFileNameWithoutExtension(source);
+                relative = folder + "/" + stem + "_" + sha[..8] + extension;
+                destination = InsideRoot(root, relative);
+            }
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         if (File.Exists(destination))
         {
             var live = await File.ReadAllBytesAsync(destination, ct).ConfigureAwait(false);
