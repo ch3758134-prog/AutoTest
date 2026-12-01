@@ -124,7 +124,7 @@ public sealed partial class MainWindowViewModel
         {
             var root = project.RootDirectory;
             var standards = await Task.Run(() =>
-                new WaveReferenceCatalog(Path.Combine(root, "wave-records", "references"))
+                new WaveReferenceCatalog(Path.Combine(root, "WAVE", "标准波形", "references"))
                     .ListStandards().ToArray());
             var flash = await NativeFlashProfileStore.LoadAsync(root);
             if (_workspace.Current?.ManifestPath != project.ManifestPath) return;
