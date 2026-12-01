@@ -556,9 +556,15 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             catch (Exception failure) when (failure is IOException or
                 InvalidDataException or UnauthorizedAccessException or ArgumentException or
                 FormatException or NotSupportedException or
+                System.Text.Json.JsonException or OverflowException or
                 AutoTest.Projects.Project.ProjectDataException)
             {
-                error = "当前工程的测试用例无法读取：" + failure.Message;
+                // Invalid authoring resources must be visible in their own
+                // editor/preview context. A malformed project file is not an
+                // unhandled global WPF failure, and no repair is fabricated.
+                AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                    "Preview engineering TEST resources", failure);
+                error = "当前工程的 TEST 资源无法读取：" + failure.Message;
             }
         }
         if (revision != _previewVersion || IsOperatorRunning ||
