@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>AutoTest.Production</AssemblyName>
+    <RootNamespace>AutoTest.Production</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Prism.DryIoc" />
+    <ProjectReference Include="../AutoTest.Desktop/AutoTest.Desktop.csproj" />
+  </ItemGroup>
+</Project>
