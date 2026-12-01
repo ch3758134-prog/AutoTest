@@ -44,7 +44,10 @@ public sealed partial class ProjectWorkspaceService
             var caseDocument = TestDocument.Create(name);
             var caseData = new UTF8Encoding(false).GetBytes(
                 TestDocumentCodec.Serialize(caseDocument));
-            var caseRelative = "assets/tests/" + Guid.NewGuid().ToString("N") + ".test.json";
+            var caseRelative = ProjectStorageLayout.TestCasePath(name);
+            if (File.Exists(ProjectPathPolicy.Normalize(current.RootDirectory, caseRelative)))
+                throw new IOException("用例文件已存在：" + caseRelative +
+                    "。请先重命名或选择其他名称，不自动覆盖。");
             var caseAsset = AssetEntry.Create(TestProgramKind, name, caseRelative, caseData);
             var nextRootPosition = Math.Max(
                 oldPlan.Folders.Where(f => f.ParentFolderId is null)
