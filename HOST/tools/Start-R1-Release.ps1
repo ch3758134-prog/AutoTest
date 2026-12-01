@@ -17,7 +17,12 @@ if ($LASTEXITCODE -ne 0 -or $branch -ne 'R1') {
     throw "This launcher only supports checked-out R1. Current branch: $branch"
 }
 
-$alreadyRunning = @(Get-CimInstance Win32_Process -Filter "Name='AutoTest.Desktop.exe'" -ErrorAction SilentlyContinue)
+# Both EXEs share the real USB station. Do not build/start one while the
+# other owns it; no forced process termination is permitted.
+$alreadyRunning = @(
+    Get-CimInstance Win32_Process -Filter "Name='AutoTest.Desktop.exe'" -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process -Filter "Name='AutoTest.Production.exe'" -ErrorAction SilentlyContinue
+)
 if ($alreadyRunning.Count -gt 0) {
     $processLines = $alreadyRunning | ForEach-Object { "$($_.ProcessId): $($_.ExecutablePath)" }
     Write-Host "AutoTest is still running; build is blocked to protect USB/CAN/fixture state." -ForegroundColor Yellow
@@ -26,7 +31,7 @@ if ($alreadyRunning.Count -gt 0) {
 }
 
 $head = (& git -C $root rev-parse --short=12 HEAD).Trim()
-Write-Host "Building R1 source HEAD: $head"
+Write-Host "Building R1 ENGINEERING source HEAD: $head"
 Push-Location $root
 try {
     & dotnet build $project -c Release
