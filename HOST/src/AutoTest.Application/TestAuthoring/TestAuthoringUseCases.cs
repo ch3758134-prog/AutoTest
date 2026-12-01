@@ -26,14 +26,23 @@ public sealed class TestAuthoringUseCases
         _catalog = StepDescriptorCatalog.Builtins();
         _compiler = new PlanCompiler(_catalog);
 
-        // Startup invariant: editing capability is a product contract, not a
-        // permissive optional plugin. Fail at construction rather than show
-        // dozens of uneditable TEST steps during real engineering.
-        if (!_catalog.Actions.Any(a => a.Key == "can" && a.StepType == "Write") ||
+        // The whole authored TEST model must be editable, not merely the
+        // "Write" symptom. A valid runtime node with no corresponding
+        // palette/editor action is a startup contract failure.
+        var actionTypes = _catalog.Actions.Select(a => a.StepType)
+            .ToHashSet(StringComparer.Ordinal);
+        var nonEditable = _catalog.Enumerate()
+            .Where(d => d.Execution != StepExecutionCapability.Unsupported &&
+                !actionTypes.Contains(d.Type))
+            .Select(d => d.Type).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        if (nonEditable.Length != 0 ||
+            !_catalog.Actions.Any(a => a.Key == "can" && a.StepType == "Write") ||
             !_catalog.Actions.Any(a => a.Key == "key" && a.StepType == "Write") ||
             !_catalog.Actions.Any(a => a.Key == "ign" && a.StepType == "Write"))
             throw new InvalidOperationException(
-                "TEST 操作目录未完整初始化：CAN / KEY / IGN 的编辑操作不可用。");
+                "TEST 操作目录未完整初始化，无法进入工程编辑：" +
+                (nonEditable.Length == 0 ? "CAN / KEY / IGN" :
+                    string.Join(", ", nonEditable)));
     }
 
     public IReadOnlyList<StepActionDefinition> AvailableActions => _catalog.Actions;
