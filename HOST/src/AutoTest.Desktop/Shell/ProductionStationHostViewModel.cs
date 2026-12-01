@@ -40,6 +40,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private bool _scannerDisposed;
     private bool _hardwareDisposed;
     private bool _importing;
+    private bool _activatingImportedProject;
     private bool _started;
     private int _connectionFailures;
     private DateTimeOffset _nextConnectAttempt = DateTimeOffset.MinValue;
@@ -104,11 +105,13 @@ public sealed class ProductionStationHostViewModel : BindableBase
         await MaintainUsbAsync();
     }
 
-    private bool StationIsBusy =>
-        _closing || _importing || _realTest.IsRunning || Operator.IsOperatorRunning ||
+    private bool PhysicalStationIsBusy =>
+        _closing || _realTest.IsRunning || Operator.IsOperatorRunning ||
         _hardware.IsTestRunApproved || _hardware.HasManualCanRowLeases ||
         _hardware.IsFlashSecuritySensitive || _hardware.IsManualCanBatchApproved ||
         _hardware.IsManualKeyActionApproved;
+
+    private bool StationIsBusy => PhysicalStationIsBusy || _importing;
 
     /// <summary>
     /// No engineer's Current project, no copied TEST or approval marker.
@@ -117,7 +120,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     /// </summary>
     private async Task<bool> ActivateProjectAsync(StationEcuProject selected)
     {
-        if (StationIsBusy)
+        if (PhysicalStationIsBusy || _importing && !_activatingImportedProject)
             throw new InvalidOperationException("当前工位正在执行真实任务，不能切换 ECU 工程。");
 
         var exact = await StationEcuProjectRegistry.OpenProjectAsync(selected.ManifestPath);
@@ -197,15 +200,15 @@ public sealed class ProductionStationHostViewModel : BindableBase
 
     private async Task ActivateImportedProjectAsync(StationEcuProject project)
     {
-        // Disable the import busy flag only for the atomic saved-project
-        // activation; physical START stays unavailable until scan preflight.
-        _importing = false;
+        // Permit only this project activation while the import gate remains
+        // CLOSED to physical scanner input and START. No transient scanning.
+        _activatingImportedProject = true;
         try
         {
             if (!await ActivateProjectAsync(project))
                 throw new InvalidOperationException("无法选择当前 ECU 工程。");
         }
-        finally { _importing = true; }
+        finally { _activatingImportedProject = false; }
     }
 
     private void OpenScannerSettings()
