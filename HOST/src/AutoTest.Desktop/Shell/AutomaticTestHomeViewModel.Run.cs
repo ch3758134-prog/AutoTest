@@ -768,7 +768,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         var flashAttemptStarted = false;
         // Execution facts are independent of localized display messages.
         // These flags preserve the existing release and cancellation gates.
-        var completedNormally = false;
         var periodicSessionClosed = false;
         var operatorCancelled = false;
         var outcome = "未完成";
@@ -1180,7 +1179,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     "完整 TEST 没有任何已核实的功能判定，不能生成生产 PASS。");
             projectScope.MarkCompleted();
             } // One project-level disposal stops senders/revokes the fence.
-            completedNormally = true;
             periodicSessionClosed = true;
             OperatorPeriodicStatus = "测试已结束，周期 CAN 发送已停止";
             productionOutcomeCandidate = formalProduction
