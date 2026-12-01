@@ -818,9 +818,73 @@ public sealed partial class ProjectWorkspaceService
     {
         ValidateResourceName(name);
         var target = Current?.Definition.Assets.FirstOrDefault(a => a.Id == id);
-        if (target?.Kind != DbcKind)
+        if (target is null)
+            throw new ProjectDataException("ASSET_NOT_FOUND", "资源已经不在当前工程中。");
+        if (target.Kind != DbcKind)
         {
-            await EditDefinitionAsync(editor => editor.Rename(id, name), ct);
+            // Physical file naming is part of the engineering project.
+            // Keep content SHA/AssetId unchanged: renaming a TEST or public
+            // flow must not silently change any executable step or invalidate
+            // a pinned reference to identical bytes.
+            await _writeLock.WaitAsync(ct);
+            try
+            {
+                var current = Current ?? throw new InvalidOperationException("工程已经关闭。");
+                var assetIndex = Array.FindIndex(current.Definition.Assets.ToArray(),
+                    a => a.Id == id);
+                if (assetIndex < 0)
+                    throw new ProjectDataException("ASSET_NOT_FOUND", "资源已经变化。");
+                var asset = current.Definition.Assets[assetIndex];
+                var newRel = asset.Kind == TestProjectKind
+                    ? asset.RelativePath
+                    : ProjectStorageLayout.ResourcePath(asset.Kind, name,
+                        ProjectStorageLayout.ExtensionFor(asset.Kind, asset.RelativePath));
+                if (asset.Name == name && asset.RelativePath == newRel) return;
+                if (current.Definition.Assets.Any(a => a.Id != id && a.Kind == asset.Kind &&
+                    a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("同类资源已经存在同名文件：" + name);
+                await EnsureManifestUnchangedAsync(current, ct);
+                var oldFile = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
+                var newFile = ProjectPathPolicy.Normalize(current.RootDirectory, newRel);
+                var moveFile = !string.Equals(oldFile, newFile,
+                    StringComparison.OrdinalIgnoreCase);
+                if (moveFile && File.Exists(newFile))
+                    throw new IOException("目标资源文件已经存在，不能覆盖：" + newRel);
+                if (!File.Exists(oldFile))
+                    throw new FileNotFoundException("原资源文件已经不存在。", oldFile);
+                var bytes = await File.ReadAllBytesAsync(oldFile, ct);
+                if (!asset.VerifyHash(bytes))
+                    throw new ProjectDataException("ASSET_CHANGED",
+                        "原资源内容与工程记录不一致，不能重命名。");
+                var nextAsset = asset with { Name = name, RelativePath = newRel };
+                var next = (current.Definition with
+                {
+                    Assets = current.Definition.Assets.SetItem(assetIndex, nextAsset)
+                }).WithRevision().Validate();
+                var committed = false;
+                try
+                {
+                    if (moveFile)
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(newFile)!);
+                        File.Move(oldFile, newFile);
+                    }
+                    await ProjectRepository.SaveDefinitionAsync(next, current.ManifestPath, ct);
+                    committed = true;
+                    var reopened = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath,
+                        CancellationToken.None);
+                    var hash = await HashFileAsync(current.ManifestPath, CancellationToken.None);
+                    Current = new OpenProjectContext(reopened, current.ManifestPath, hash);
+                }
+                catch
+                {
+                    if (!committed && moveFile && File.Exists(newFile) && !File.Exists(oldFile))
+                        File.Move(newFile, oldFile);
+                    throw;
+                }
+                NotifyCurrentChanged();
+            }
+            finally { _writeLock.Release(); }
             return;
         }
 
