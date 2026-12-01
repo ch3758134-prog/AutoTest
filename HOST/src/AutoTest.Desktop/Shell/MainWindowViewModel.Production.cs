@@ -513,13 +513,9 @@ public sealed partial class MainWindowViewModel
         RaisePropertyChanged(nameof(IsSpecialistWorkspace));
         RaisePropertyChanged(nameof(IsEquipmentWorkspace));
         RaisePropertyChanged(nameof(WindowTitle));
-        ArmEngineeringFullRunCommand?.RaiseCanExecuteChanged();
-        EnterEngineeringVerificationCommand?.RaiseCanExecuteChanged();
-        RunEngineeringFullRunCommand?.RaiseCanExecuteChanged();
-        ShowEngineeringFullRunMonitorCommand?.RaiseCanExecuteChanged();
-        ConfirmProductionConfigurationCommand?.RaiseCanExecuteChanged();
-        OpenProductionPreparationCommand?.RaiseCanExecuteChanged();
-        NavigateProductionPreparationCommand?.RaiseCanExecuteChanged();
+        // Workspace transitions affect production, engineering, tool and
+        // device commands together. No module-specific refresh list.
+        RefreshCommands();
         StatusMessage = area switch
         {
             AutoTestWorkspaceKind.Production => "生产检测",
