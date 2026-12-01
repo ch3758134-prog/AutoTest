@@ -760,7 +760,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         ProductionPhysicalKeyGate? physicalInputs =
             formalProduction ? TakePhysicalGateForRun() : null;
         var ignOnAttempted = false;
-        var ignOffConfirmed = !formalProduction;
+        // Until an IGN ON command is attempted there is no new IGN state to undo.
+        // After that attempt, both production and engineering must prove IGN OFF.
+        var ignOffConfirmed = true;
         var fixtureActuationAttempted = false;
         var fixturePressComplete = false;
         var fixtureReleaseComplete = false;
@@ -840,44 +842,41 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             outcome = "执行中";
             Snapshot();
             OperatorRecordState = "已创建本台 ECU 过程记录";
-            if (formalProduction)
+            // Both engineering full-cycle verification and production own real
+            // fixture/IGN/FLASH/TEST hardware. The run origin changes only
+            // whether a formal Inspection verdict is published.
+            // A wired physical STOP must cancel either kind of full run.
+            if (stationFixture.StartInput != "NOT_WIRED" ||
+                stationFixture.StopInput != "NOT_WIRED")
             {
-                // Physical START/STOP are independent optional station inputs.
-                // When wired, keep real debounced input observation and STOP
-                // cancellation; software START is a separate explicit event,
-                // never a made-up external interrupt or recorded physical key.
-                if (stationFixture.StartInput != "NOT_WIRED" ||
-                    stationFixture.StopInput != "NOT_WIRED")
+                if (physicalInputs is null)
                 {
-                    if (physicalInputs is null)
-                    {
-                        physicalInputs = new ProductionPhysicalKeyGate(_hardware,
-                            stationFixture.StartInput, stationFixture.StopInput,
-                            sessionEpoch, reason =>
+                    physicalInputs = new ProductionPhysicalKeyGate(_hardware,
+                        stationFixture.StartInput, stationFixture.StopInput,
+                        sessionEpoch, reason =>
+                        {
+                            _operatorStop?.Cancel();
+                            _operatorEngine.RequestStop();
+                            OnUi(() =>
                             {
-                                _operatorStop?.Cancel();
-                                _operatorEngine.RequestStop();
-                                OnUi(() =>
-                                {
-                                    AddOperatorEvent(reason);
-                                    OperatorRunState = "实体 STOP · 正在中断并受控收尾";
-                                });
+                                AddOperatorEvent(reason);
+                                OperatorRunState = "实体 STOP · 正在中断并受控收尾";
                             });
-                        await physicalInputs.ArmAsync(ct);
-                    }
-                    AddOperatorEvent("实体按键已连接；已接线的 STOP 在本次运行中有效。");
+                        });
+                    await physicalInputs.ArmAsync(ct);
                 }
-                else
-                {
-                    AddOperatorEvent("工位未接实体 START/STOP；本次只能由界面 START/STOP 控制。"
-                        + " 软件不会假称接收了实体按键，独立机械安全由实际工位设施保证。");
-                }
+                AddOperatorEvent("实体按键已连接；已接线的 STOP 在本次运行中有效。");
             }
-            else AddOperatorEvent("工程实测软件 START 已确认；本次不计入生产结果");
-            if (formalProduction)
-                AddOperatorEvent(startSource == "PHYSICAL_START"
+            else
+                AddOperatorEvent("实体 START/STOP 未接线；界面 STOP 可用，软件不模拟实体事件。");
+            if (!formalProduction)
+                AddOperatorEvent("工程完整工艺试运行已确认：本次实际装夹、IGN、FLASH、TEST，" +
+                    "但不生成正式生产 PASS/FAIL。");
+            AddOperatorEvent(formalProduction
+                ? startSource == "PHYSICAL_START"
                     ? "已收到真实实体 START；现在开始压紧夹具，随后 IGN ON。"
-                    : "已收到界面 START；现在开始压紧夹具，随后 IGN ON。");
+                    : "已收到界面 START；现在开始压紧夹具，随后 IGN ON。"
+                : "工程试运行已收到界面 START；执行同一真实工艺：夹具→IGN→FLASH→TEST。");
             // Engineering verification is tied only to the actual physical
             // scanner observation and the station fixture snapshot. Product
             // matching belongs exclusively to the production catalog.
@@ -949,7 +948,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 RequireFrozenCanRate();
                 await _hardware.AuthorizeStationFixtureRunAsync(
                     frozen.PreparationFingerprint, fixturePlan.AllowedOutputMask,
-                    formalProduction, ct);
+                    allowIgn: true, ct);
                 fixtureScopeGranted = true;
                 OperatorRunState = "正在压紧夹具";
                 ProductionFixtureState = "正在请求夹具 1、2 压紧";
@@ -988,23 +987,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     }
                 }
                 fixturePressComplete = true;
-                if (formalProduction)
-                {
-                    // On the actual bench, ECU CAN appears only after clamp
-                    // outputs have been requested AND IGN is ON. Arm for a
-                    // freshly received ECU frame after this specific write.
-                    ignOnAttempted = true;
-                    OperatorRunState = "夹具压紧完成 · 正在打开 IGN";
-                    AddOperatorEvent("准备向本次工位发送 IGN ON；实际电气状态由硬件观测。");
-                    Snapshot();
-                    await _hardware.SendStationIgnAsync(
-                        true, frozen.PreparationFingerprint, ct);
-                    AddOperatorEvent("IGN ON 已收到 USB ACK 及 MCU GPIO 回读。");
-                    Snapshot();
-                }
-                ProductionFixtureState = formalProduction
-                    ? "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应"
-                    : "夹具 GPIO 已回读 · 等待 ECU CAN 响应";
+                // Full-cycle engineering verification and formal production
+                // share the SAME physical sequence. A bench trial must never
+                // burn FLASH with IGN still OFF solely because it is not
+                // counted as an official production Inspection.
+                ignOnAttempted = true;
+                ignOffConfirmed = false;
+                OperatorRunState = "夹具压紧完成 · 正在打开 IGN";
+                AddOperatorEvent("准备发送 IGN ON；实际电气状态由硬件观测。");
+                Snapshot();
+                await _hardware.SendStationIgnAsync(
+                    true, frozen.PreparationFingerprint, ct);
+                AddOperatorEvent("IGN ON 已收到 USB ACK 及 MCU GPIO 回读。");
+                Snapshot();
+                ProductionFixtureState =
+                    "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应";
                 fixtureCanFeedback!.ArmAfterPress();
                 OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
                 AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
@@ -1177,8 +1174,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             if (formalProduction && !anyFunctionalFail && !hasFunctionalPass)
                 throw new InvalidDataException(
                     "完整 TEST 没有任何已核实的功能判定，不能生成生产 PASS。");
+            // A late physical/software STOP cannot race the final case and
+            // silently turn an interrupted operation into a completed cycle.
+            ct.ThrowIfCancellationRequested();
             projectScope.MarkCompleted();
             } // One project-level disposal stops senders/revokes the fence.
+            ct.ThrowIfCancellationRequested();
             periodicSessionClosed = true;
             OperatorPeriodicStatus = "测试已结束，周期 CAN 发送已停止";
             productionOutcomeCandidate = formalProduction
