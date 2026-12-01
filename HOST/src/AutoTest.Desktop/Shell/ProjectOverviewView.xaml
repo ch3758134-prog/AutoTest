@@ -55,9 +55,9 @@
        MinHeight="36" Margin="0,0,10,0"/>
       <Button Content="＋ 新建测试用例" Command="{Binding NewTestProgramCommand}"
        Style="{StaticResource WorkAction}"/>
-      <Button Content="运行勾选用例" Command="{Binding OpenFirstTestProjectCommand}"
+      <Button Content="打开 TEST 调试" Command="{Binding OpenFirstTestProjectCommand}"
        Style="{StaticResource WorkAction}"
-       ToolTip="在 TEST 编辑器中勾选需要调试的用例并真实运行；开发调试不要求先扫码或每次烧录"/>
+       ToolTip="在 TEST 编辑器中选择单步、用例或范围运行；不改变正式 TEST 顺序"/>
      </WrapPanel>
     </StackPanel>
    </Border>
@@ -94,10 +94,23 @@
       Style="{StaticResource WorkAction}" HorizontalAlignment="Left"/>
     </StackPanel>
    </Border>
-   <DockPanel Margin="4,5,0,0">
-    <TextBlock Text="工程修改自动保存。生产检测在扫码匹配工程后使用完整 TEST 与前置 FLASH。"
-     Foreground="#73879B" FontSize="12" TextWrapping="Wrap"/>
-   </DockPanel>
+   <Border Style="{StaticResource WorkCard}">
+    <StackPanel>
+     <DockPanel Margin="0,0,0,8">
+      <TextBlock Text="03" Foreground="#2874B8" FontSize="20"
+       FontWeight="SemiBold" DockPanel.Dock="Left" Margin="0,0,14,0"/>
+      <TextBlock Text="完整生产工艺试运行" Style="{StaticResource WorkTitle}"/>
+     </DockPanel>
+     <TextBlock Text="直接使用当前保存的 ECU 工程：扫码→START→夹具→IGN→FLASH→完整 TEST→释放与报告。不生成正式生产记录。"
+      Style="{StaticResource WorkDetail}" Margin="0,0,0,15"/>
+     <Button Content="开始完整工艺试运行" Command="{Binding EnterEngineeringVerificationCommand}"
+      Style="{StaticResource AtPrimaryButton}" Padding="18,9" MinHeight="38"
+      HorizontalAlignment="Left"/>
+    </StackPanel>
+   </Border>
+   <TextBlock Margin="4,4,0,0"
+    Text="工程自动保存。独立 AutoTest.Production.exe 读取同一工程，扫码匹配后执行正式检测；不需要发布另一套 TEST 或 FLASH。"
+    Foreground="#73879B" FontSize="12" TextWrapping="Wrap"/>
   </StackPanel>
  </ScrollViewer>
 </UserControl>
