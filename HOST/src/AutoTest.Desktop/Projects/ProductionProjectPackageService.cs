@@ -29,7 +29,8 @@ public static class ProductionProjectPackageService
 {
     public const string Extension = ".atpkg";
     public const string MetadataEntry = "autotest-package.json";
-    public const string ProjectManifestName = "project.autotest-project.json";
+    public static string ProjectManifestName(string projectName) =>
+        ProjectStorageLayout.ProjectFileName(projectName);
     private const int MaxEntries = 4096;
     private const long MaxFileBytes = 128L * 1024 * 1024;
     private const long MaxTotalBytes = 512L * 1024 * 1024;
@@ -38,12 +39,13 @@ public static class ProductionProjectPackageService
     public static async Task<ProductionPackageManifest> ExportAsync(
         string projectManifestPath, string destination, CancellationToken ct = default)
     {
-        if (!string.Equals(Path.GetFileName(projectManifestPath), ProjectManifestName,
-                StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("请选择完整 AutoTest 工程清单。");
         var manifestPath = Path.GetFullPath(projectManifestPath);
         var root = Path.GetDirectoryName(manifestPath)!;
         var project = await ProjectRepository.OpenDefinitionAsync(manifestPath, ct);
+        var manifestName = ProjectManifestName(project.Name);
+        if (!string.Equals(Path.GetFileName(manifestPath), manifestName,
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("请选择工程根目录中的 " + manifestName + " 文件。");
         await ProjectBundleContractAudit.ValidateAsync(project, manifestPath, ct);
         var draft = await NativeFlashProfileStore.LoadAsync(root, ct)
             ?? throw new InvalidDataException("工程尚未保存原生 FLASH 参数。");
@@ -51,7 +53,7 @@ public static class ProductionProjectPackageService
 
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ProjectManifestName,
+            manifestName,
             NativeFlashProfileStore.RelativeProfilePath
         };
         foreach (var item in project.Assets) paths.Add(item.RelativePath.Replace('\\', '/'));
@@ -62,19 +64,19 @@ public static class ProductionProjectPackageService
         // than ProjectDefinition.Assets. Copy the complete, validated standard
         // catalog into the installed project; TEST and WAVE must see identical
         // reference IDs, metadata, samples and SHA sidecars after routing.
-        var standardsDir = Path.Combine(root, "wave-records", "references");
+        var standardsDir = Path.Combine(root, "WAVE", "标准波形", "references");
         if (File.Exists(Path.Combine(standardsDir, "index.json")))
         {
             var waveCatalog = new WaveReferenceCatalog(standardsDir);
             var entries = waveCatalog.List();
-            paths.Add("wave-records/references/index.json");
+            paths.Add("WAVE/标准波形/references/index.json");
             foreach (var entry in entries)
             {
                 ct.ThrowIfCancellationRequested();
                 _ = waveCatalog.Load(entry.Reference);
                 var refName = entry.Reference.Asset.Id.Value.ToString("N") +
                     "-r" + entry.Reference.Asset.Revision.Value + ".wfm.json";
-                var relative = "wave-records/references/assets/" + refName;
+                var relative = "WAVE/标准波形/references/assets/" + refName;
                 paths.Add(relative);
                 paths.Add(relative + ".sha256");
             }
@@ -107,7 +109,7 @@ public static class ProductionProjectPackageService
                 throw new InvalidDataException("工程资源已被修改：" + asset.Name);
             files.Add(new(safe, sha, info.Length));
         }
-        var manifestFile = files.Single(x => x.RelativePath == ProjectManifestName);
+        var manifestFile = files.Single(x => x.RelativePath == manifestName);
         var package = new ProductionPackageManifest(
             ProductionPackageManifest.CurrentSchema, project.Id.Value,
             project.Revision, project.Name, manifestFile.Sha256,
@@ -181,7 +183,7 @@ public static class ProductionProjectPackageService
             await ValidateInstalledAsync(target, header, ct);
             return new(header.ProjectId, header.ProjectName,
                 header.ProjectRevision, packageHash,
-                Path.Combine(target, ProjectManifestName), DateTimeOffset.UtcNow);
+                Path.Combine(target, ProjectManifestName(header.ProjectName)), DateTimeOffset.UtcNow);
         }
         Directory.CreateDirectory(projectDir);
         var stage = Path.Combine(projectDir, ".incoming-" + Guid.NewGuid().ToString("N"));
@@ -200,7 +202,7 @@ public static class ProductionProjectPackageService
                 Directory.Move(stage, target);
             return new(extracted.ProjectId, extracted.ProjectName,
                 extracted.ProjectRevision, packageHash,
-                Path.Combine(target, ProjectManifestName), DateTimeOffset.UtcNow);
+                Path.Combine(target, ProjectManifestName(extracted.ProjectName)), DateTimeOffset.UtcNow);
         }
         finally { if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true); }
     }
@@ -208,7 +210,7 @@ public static class ProductionProjectPackageService
     public static async Task ValidateInstalledAsync(
         string root, ProductionPackageManifest expected, CancellationToken ct = default)
     {
-        var manifestPath = Path.Combine(root, ProjectManifestName);
+        var manifestPath = Path.Combine(root, ProjectManifestName(expected.ProjectName));
         var definition = await ProjectRepository.OpenDefinitionAsync(manifestPath, ct);
         if (definition.Id.Value != expected.ProjectId ||
             definition.Revision != expected.ProjectRevision ||
@@ -269,9 +271,10 @@ public static class ProductionProjectPackageService
                 checked(size += file.Length) > MaxTotalBytes)
                 throw new InvalidDataException("工程包资源目录无效。");
         }
-        if (!unique.Contains(ProjectManifestName) ||
+        var projectFile = ProjectManifestName(header.ProjectName);
+        if (!unique.Contains(projectFile) ||
             !string.Equals(header.Files.Single(x =>
-                string.Equals(x.RelativePath, ProjectManifestName,
+                string.Equals(x.RelativePath, projectFile,
                     StringComparison.OrdinalIgnoreCase)).Sha256,
                 header.ManifestSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("工程包清单身份不一致。");
