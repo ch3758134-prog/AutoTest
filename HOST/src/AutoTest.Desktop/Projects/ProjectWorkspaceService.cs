@@ -729,29 +729,76 @@ public sealed partial class ProjectWorkspaceService
     }
 
     /// <summary>
-    /// Rename the ECU project itself. The internal manifest filename and
-    /// resource locations remain stable; editor sessions and exported bundles
-    /// continue to refer to the same project identity.
+    /// Rename the actual ECU project directory AND the single .autotest entry.
+    /// No folder alias or duplicate manifest is left behind on success.
+    /// Asset IDs, relative paths and bytes are preserved. A failure before
+    /// commit restores the previous directory and manifest.
+    /// The IDE must save and close active editors BEFORE calling this method:
+    /// open per-file sessions capture their original physical paths.
     /// </summary>
     public async Task RenameProjectAsync(string name, CancellationToken ct = default)
     {
         ValidateResourceName(name);
+        ProjectStorageLayout.ValidateFileStem(name);
         await _writeLock.WaitAsync(ct);
         try
         {
-            var current = Current ?? throw new InvalidOperationException("请先打开工程。");
-            if (string.Equals(current.Definition.Name, name, StringComparison.Ordinal))
-                return;
-            await EnsureManifestUnchangedAsync(current, ct).ConfigureAwait(false);
+            var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
+            var oldRoot = current.RootDirectory;
+            var oldManifest = current.ManifestPath;
+            var oldName = current.Definition.Name;
+            if (string.Equals(oldName, name, StringComparison.Ordinal)) return;
+            await EnsureManifestUnchangedAsync(current, ct);
+
+            var parent = Path.GetDirectoryName(oldRoot)
+                ?? throw new IOException("工程没有可重命名的上级目录。");
+            var newRoot = Path.Combine(parent, name);
+            var newManifest = ProjectStorageLayout.ManifestPath(newRoot, name);
+            if (Directory.Exists(newRoot) || File.Exists(newRoot))
+                throw new IOException("同名工程文件夹已经存在：" + newRoot);
+            if (!string.Equals(Path.GetFileName(oldManifest),
+                    ProjectStorageLayout.ProjectFileName(oldName),
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(
+                    "当前工程入口文件与工程名称不一致，不能执行目录重命名。");
+
+            // Only file location and display name change, not the ECU identity.
+            // An existing production barcode route can retain ProjectId.
             var renamed = (current.Definition with { Name = name })
                 .WithRevision().Validate();
-            await ProjectRepository.SaveDefinitionAsync(renamed, current.ManifestPath, ct)
-                .ConfigureAwait(false);
-            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct)
-                .ConfigureAwait(false);
-            var hash = await HashFileAsync(current.ManifestPath, ct).ConfigureAwait(false);
-            Current = new OpenProjectContext(verified, current.ManifestPath, hash);
-            NotifyCurrentChanged();
+            var moved = false;
+            var committed = false;
+            try
+            {
+                // Same-volume rename, not a recursive file copy.
+                Directory.Move(oldRoot, newRoot);
+                moved = true;
+                ct.ThrowIfCancellationRequested();
+                await ProjectRepository.SaveDefinitionAsync(renamed, newManifest, ct);
+                var verified = await ProjectRepository.OpenDefinitionAsync(newManifest,
+                    CancellationToken.None);
+                if (verified.Id != current.Definition.Id ||
+                    verified.Name != name || verified.Revision != renamed.Revision)
+                    throw new IOException("工程重命名后的入口文件验证失败。");
+                var newHash = await HashFileAsync(newManifest, CancellationToken.None);
+                var movedOriginal = Path.Combine(newRoot, Path.GetFileName(oldManifest));
+                File.Delete(movedOriginal);
+                committed = true;
+                Current = new OpenProjectContext(verified, newManifest, newHash);
+                NotifyCurrentChanged();
+            }
+            catch
+            {
+                if (moved && !committed && Directory.Exists(newRoot) &&
+                    !Directory.Exists(oldRoot))
+                {
+                    // The old manifest is retained until the new one has
+                    // been verified, so a recoverable rollback has one source.
+                    if (File.Exists(newManifest)) File.Delete(newManifest);
+                    Directory.Move(newRoot, oldRoot);
+                }
+                throw;
+            }
         }
         finally { _writeLock.Release(); }
     }
