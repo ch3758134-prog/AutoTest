@@ -112,6 +112,12 @@
        VerticalAlignment="Center" HorizontalAlignment="Center"/>
      </Border>
      <TextBlock Text="AutoTest" Margin="7,0,0,0" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+     <!-- Real loaded executable identity, not a claimed Git branch/version.
+          Hover to see exact EXE path, MVID, timestamp and PID. -->
+     <TextBlock Text="{Binding RuntimeBuildLabel}"
+       ToolTip="{Binding RuntimeBuildDetails}" FontSize="10"
+       Foreground="#738299" Margin="8,0,0,0"
+       VerticalAlignment="Center"/>
 
     </StackPanel>
     <!-- Primary tasks. Production and engineering share the real station,
