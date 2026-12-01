@@ -293,19 +293,52 @@
        <Border Grid.Column="2" Grid.ColumnSpan="3" BorderBrush="#DEE8E1"
         Background="#F9FBF9" CornerRadius="6" Padding="9">
         <StackPanel>
-         <TextBlock Text="夹具" FontWeight="SemiBold" Foreground="#475668"
-          Margin="0,0,0,5"/>
-         <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
-          <Button Content="压紧" Click="FixturePress_Click"
-           IsEnabled="{Binding CanInvokeManualIo}" MinWidth="95" MinHeight="34"
-           Margin="0,0,9,0" Padding="10,5"/>
-          <Button Content="释放" Click="FixtureRelease_Click"
-           IsEnabled="{Binding CanInvokeManualIo}" MinWidth="95" MinHeight="34"
-           Padding="10,5"/>
-         </StackPanel>
+         <TextBlock Text="夹具控制" FontWeight="SemiBold" Foreground="#475668"
+          Margin="0,0,0,6"/>
+         <!-- Manual bench: two physically independent MCU outputs.
+              Each button sends ONE selected 0x18 command only.
+              The production station's automatic fixture sequence is separate. -->
+         <Grid Margin="0,0,0,5">
+          <Grid.ColumnDefinitions>
+           <ColumnDefinition Width="60"/>
+           <ColumnDefinition Width="*"/>
+           <ColumnDefinition Width="66"/>
+           <ColumnDefinition Width="66"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="夹具1" VerticalAlignment="Center"
+           FontWeight="SemiBold" Foreground="#354E62"/>
+          <TextBlock Grid.Column="1" Text="{Binding Clamp1GpioLabel}"
+           VerticalAlignment="Center" FontSize="11" Foreground="#57728B"
+           TextTrimming="CharacterEllipsis" Margin="4,0,4,0"/>
+          <Button Grid.Column="2" Content="压紧" Click="Clamp1Press_Click"
+           IsEnabled="{Binding CanInvokeManualIo}" Height="32" Padding="6,4"
+           Margin="0,0,5,0" ToolTip="仅控制夹具1；不操作夹具2"/>
+          <Button Grid.Column="3" Content="释放" Click="Clamp1Release_Click"
+           IsEnabled="{Binding CanInvokeManualIo}" Height="32" Padding="6,4"
+           ToolTip="仅释放夹具1；不操作夹具2"/>
+         </Grid>
+         <Grid Margin="0,0,0,6">
+          <Grid.ColumnDefinitions>
+           <ColumnDefinition Width="60"/>
+           <ColumnDefinition Width="*"/>
+           <ColumnDefinition Width="66"/>
+           <ColumnDefinition Width="66"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="夹具2" VerticalAlignment="Center"
+           FontWeight="SemiBold" Foreground="#354E62"/>
+          <TextBlock Grid.Column="1" Text="{Binding Clamp2GpioLabel}"
+           VerticalAlignment="Center" FontSize="11" Foreground="#57728B"
+           TextTrimming="CharacterEllipsis" Margin="4,0,4,0"/>
+          <Button Grid.Column="2" Content="压紧" Click="Clamp2Press_Click"
+           IsEnabled="{Binding CanInvokeManualIo}" Height="32" Padding="6,4"
+           Margin="0,0,5,0" ToolTip="仅控制夹具2；不操作夹具1"/>
+          <Button Grid.Column="3" Content="释放" Click="Clamp2Release_Click"
+           IsEnabled="{Binding CanInvokeManualIo}" Height="32" Padding="6,4"
+           ToolTip="仅释放夹具2；不操作夹具1"/>
+         </Grid>
          <TextBlock Text="{Binding LastClampStatus}" Foreground="#647A90"
           FontSize="11" TextWrapping="Wrap" MaxHeight="44"
-          ToolTip="这里显示主控命令及 GPIO 状态，机械位置仍需真实反馈"/>
+          ToolTip="显示本次主控命令及 GPIO 回读；不等于机械到位测量"/>
         </StackPanel>
        </Border>
       </Grid>
