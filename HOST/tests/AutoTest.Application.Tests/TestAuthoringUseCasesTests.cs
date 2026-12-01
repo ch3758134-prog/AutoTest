@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using AutoTest.Contracts;
 using AutoTest.Application.TestAuthoring;
 using AutoTest.Testing.Authoring;
 using Xunit;
@@ -34,6 +36,69 @@ public sealed class TestAuthoringUseCasesTests
         Assert.False(useCases.SupportsEditing("TryCatch"));
         Assert.False(useCases.SupportsEditing("Flash"));
         Assert.False(useCases.SupportsEditing("CanSend"));
+    }
+
+    [Fact]
+    public void SavedHydEpbRawCanAndKeyWritesRecoverTheirEditingActionsAfterCodecRoundTrip()
+    {
+        var authoring = new TestAuthoringUseCases();
+        var can = authoring.CreateStepDraft("can")
+            .WithProperty("target", "RAW-ECU-CAN-0x18FF5027-EXT")
+            .WithProperty("value", "HEX:0020320000000000")
+            .WithProperty("periodMs", "65")
+            .WithProperty("durationMs", "0");
+        var key = authoring.CreateStepDraft("key")
+            .WithProperty("target", "KEY_20")
+            .WithProperty("value", "Hold:0x01800:1000");
+        var mappings = ImmutableArray.Create(
+            new TestTargetMapping("RAW-ECU-CAN-0x18FF5027-EXT",
+                TestTargetKind.RawCan, default, 0, "",
+                BusRole.DutCan, 0x18FF5027, true),
+            new TestTargetMapping("KEY_20", TestTargetKind.RawKey,
+                default, 0, "", BusRole.KeypadCan));
+
+        var empty = TestDocument.Create("HydEPB");
+        var original = empty with
+        {
+            Mappings = mappings,
+            Phases = empty.Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(can, key))
+        };
+        var reopened = TestDocumentCodec.Deserialize(TestDocumentCodec.Serialize(original));
+        var steps = reopened.Get(TestPhase.Test);
+
+        Assert.Equal(2, steps.Length);
+        Assert.True(authoring.SupportsEditing(steps[0].Type));
+        Assert.True(authoring.SupportsEditing(steps[1].Type));
+        Assert.Equal("can", authoring.ResolveEditingAction(steps[0], reopened.Mappings)?.Key);
+        Assert.Equal("key", authoring.ResolveEditingAction(steps[1], reopened.Mappings)?.Key);
+        // The persisted physical mapping must win even if an obsolete
+        // insertion-time action hint is accidentally passed on reopen.
+        Assert.Equal("key",
+            authoring.ResolveEditingAction(steps[1], reopened.Mappings, "can")?.Key);
+    }
+
+    [Fact]
+    public void CanMessageAndIgnitionSavedWritesAlsoResolveWithoutTransientActionKey()
+    {
+        var authoring = new TestAuthoringUseCases();
+        var dbcAsset = AutoTest.Core.AssetId.Create(Guid.NewGuid());
+        var mappings = new[]
+        {
+            new TestTargetMapping("VCU", TestTargetKind.CanMessage,
+                dbcAsset, 1, new string('A', 64),
+                BusRole.DutCan, 0x18FF5027, true),
+            new TestTargetMapping("IGN", TestTargetKind.Ignition, default, 0, "")
+        };
+        var send = authoring.CreateStepDraft("can")
+            .WithProperty("target", "VCU");
+        var ign = authoring.CreateStepDraft("ign")
+            .WithProperty("target", "IGN");
+        Assert.Equal("can", authoring.ResolveEditingAction(send, mappings)?.Key);
+        Assert.Equal("ign", authoring.ResolveEditingAction(ign, mappings)?.Key);
+        // A storage/flow descriptor without an editor action must not be
+        // falsely advertised as an editable user STEP.
+        Assert.False(authoring.SupportsEditing("Sequence"));
     }
 
     [Fact]
