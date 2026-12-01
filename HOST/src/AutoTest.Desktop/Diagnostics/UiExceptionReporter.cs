@@ -7,6 +7,22 @@ namespace AutoTest.Desktop.Diagnostics;
 /// <summary>Best-effort crash evidence outside the user project; never blocks error reporting.</summary>
 public static class UiExceptionReporter
 {
+    /// <summary>
+    /// Show the actual failure rather than the misleading global
+    /// "check whether editing was saved" message. Preserve full stacks in the
+    /// separate diagnostic file; the operator only sees the root cause.
+    /// </summary>
+    public static string Describe(Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        var root = error.GetBaseException();
+        var message = (root.Message ?? "").Trim();
+        if (message.Length == 0) message = "未提供具体错误描述，请查看错误日志。";
+        message = message.Replace("\r", " ").Replace("\n", " ");
+        if (message.Length > 460) message = message[..460] + "…";
+        return root.GetType().Name + "：" + message;
+    }
+
     public static string? Record(string context, Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
