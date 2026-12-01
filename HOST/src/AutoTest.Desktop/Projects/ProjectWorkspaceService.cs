@@ -227,7 +227,17 @@ public sealed partial class ProjectWorkspaceService
         var result = await Task.Run(async () =>
         {
             var full = Path.GetFullPath(manifestPath);
+            if (!string.Equals(Path.GetExtension(full),
+                    ProjectStorageLayout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
+                throw new ProjectDataException("PROJECT_LAYOUT",
+                    "请选择工程根目录中的 .autotest 文件；不再使用内部 JSON 清单入口。");
             var definition = await ProjectRepository.OpenDefinitionAsync(full, ct).ConfigureAwait(false);
+            if (!string.Equals(Path.GetFileName(full),
+                    ProjectStorageLayout.ProjectFileName(definition.Name),
+                    StringComparison.OrdinalIgnoreCase))
+                throw new ProjectDataException("PROJECT_LAYOUT",
+                    "工程入口文件名与工程名称不一致，应为：" +
+                    ProjectStorageLayout.ProjectFileName(definition.Name));
             await ValidateEngineeringProjectAsync(definition, Path.GetDirectoryName(full)!, ct)
                 .ConfigureAwait(false);
             var hash = await HashFileAsync(full, ct).ConfigureAwait(false);
