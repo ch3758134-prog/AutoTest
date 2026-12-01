@@ -37,14 +37,19 @@ public partial class App : PrismApplication
         Interlocked.Exchange(ref _nextUiErrorDialogAt, Environment.TickCount64 + 30_000);
         try
         {
-            // Unexpected WPF faults are logged automatically, not shown as
-            // technical stack dumps or clipboard questions to an operator.
+            // A global dispatcher exception does NOT establish that the
+            // engineer forgot to save. Display the actual underlying error
+            // and the diagnostic location without claiming a completed action.
+            // Full context and stack remain in ui-errors.log.
+            var cause = UiExceptionReporter.Describe(e.Exception);
+            var location = log is null
+                ? "错误日志无法写入；请保留以上错误信息。"
+                : "详细日志：" + log;
             MessageBox.Show(
-                "当前操作未完成，请检查编辑内容是否已保存。" +
-                (log is null
-                    ? "\n错误日志写入失败。"
-                    : "\n技术诊断已自动记录；重复出现时请向维护人员提供日志。"),
-                "AutoTest · 操作失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                "本次操作未成功，软件已记录原始异常。\n\n" +
+                "实际错误：" + cause + "\n\n" + location +
+                "\n\n如果发生在夹具或烧录操作期间，请先检查真实工位状态。",
+                "AutoTest · 操作异常", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception displayError)
         {
