@@ -1,3 +1,4 @@
+using System.IO;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Devices.Usb;
 
