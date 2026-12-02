@@ -7,6 +7,7 @@ using AutoTest.Core;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Station;
+using AutoTest.Devices.Usb;
 using AutoTest.Projects.ControllerConfig;
 using AutoTest.Projects.Dbc;
 using AutoTest.Projects.Project;
@@ -40,9 +41,9 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
     private bool _unknown;
     private bool _hasRawKey;
     private uint _rawMask;
+    // MCU owns real CAN timing across independent TEST cases.
     private readonly Dictionary<(BusRole Role, bool Extended, uint Id),
-        (CancellationTokenSource Stop, Task Worker, PeriodicTracker Meter)> _periodic = new();
-    private readonly ConcurrentQueue<Exception> _periodicErrors = new();
+        PeriodicTracker> _mcuPeriodic = new();
 
     public ConfiguredStationActionPort(HardwareConnectionService hardware,
         ProjectWorkspaceService projects, OpenProjectContext? runProject = null)
@@ -140,8 +141,8 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 var periodText = node.Properties.GetValueOrDefault("periodMs", "0");
                 var durationText = node.Properties.GetValueOrDefault("durationMs", "0");
                 if (!int.TryParse(periodText, NumberStyles.None, CultureInfo.InvariantCulture,
-                    out var period) || period != 0 && period is < 20 or > 600000)
-                    throw new FormatException("CAN 周期必须为 0 或 20～600000ms。");
+                    out var period) || period != 0 && period is < 20 or > 60000)
+                    throw new FormatException("CAN 周期必须为 0 或 20～60000ms。");
                 if (!int.TryParse(durationText, NumberStyles.None, CultureInfo.InvariantCulture,
                     out var duration) || duration is < 0 or > 1800000)
                     throw new FormatException("周期发送持续时间必须为 0～1800000ms。");
@@ -201,39 +202,35 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
 
     public async ValueTask CheckHealthAsync(CancellationToken ct)
     {
-        // Periodic tasks share the hardware transport with foreground TEST.
-        // Check their progress at every case boundary instead of trusting a
-        // still-alive Task or an earlier CAN_PERIODIC_STARTED USB ACK.
-        await _serial.WaitAsync(ct);
+        await _serial.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (_periodicErrors.TryPeek(out var fault))
-                throw new IOException("ECU CAN 周期发送发生通信故障，已停止后续步骤。", fault);
             if (_fingerprint is not null &&
                 (!_hardware.IsConnected || _authorizedStationEpoch <= 0 ||
                  _authorizedStationEpoch != _hardware.CurrentStationEpoch))
-                throw new IOException("整组测试期间主控 USB 会话已经失效，禁止继续 ECU 物理动作。");
+                throw new IOException("主控 USB 会话已失效，不能将周期 CAN 视为正常运行。");
             if (_unknown)
                 throw new IOException("KEY_SIM 输出状态 UNKNOWN，停止其他真实硬件操作。");
-            var now = DateTimeOffset.UtcNow;
-            foreach (var sender in _periodic.Values)
+            if (_mcuPeriodic.Values.Any(x => x.Snapshot().StoppedUtc is null))
             {
-                var task = sender.Meter.Snapshot();
-                if (task.StoppedUtc is not null || task.DurationMs > 0) continue;
-                // A Windows timer or USB request can stall without completing
-                // its worker. The diagnostic threshold is intentionally much
-                // looser than CAN timing tolerance; it is NOT bus-period proof.
-                var latestAck = task.LastUsbAckUtc ?? task.StartedUtc;
-                var limitMs = Math.Max(3000L, (long)task.PeriodMs * 3L);
-                if (now - latestAck > TimeSpan.FromMilliseconds(limitMs) ||
-                    task.LongestAckIntervalMs > limitMs)
-                    throw new IOException("持续周期 CAN 已发生严重 USB 发送间断，禁止将后续 ECU " +
-                        "判定当作有效：" + task.Channel + " 0x" +
-                        task.CanId.ToString("X") + "，周期 " + task.PeriodMs +
-                        "ms，最长 USB ACK 间隔 " +
-                        task.LongestAckIntervalMs.ToString("F0") +
-                        "ms，最近 ACK " + latestAck.ToString("O") +
-                        "；请检查独立 CAN 分析仪和整组运行记录。");
+                // Real MCU table state; do not claim each USB 0x40 ACK equals
+                // one periodic CAN frame because no 0x40 loop is used.
+                var board = await _hardware.ReadMcuBroadcastAsync(ct).ConfigureAwait(false);
+                if (!board.Running)
+                    throw new IOException("主控周期 CAN 意外停止；后续 ECU 判定无效。");
+                foreach (var sender in _mcuPeriodic.Values)
+                {
+                    var task = sender.Snapshot();
+                    if (task.StoppedUtc is not null) continue;
+                    var found = board.Frames.Any(x =>
+                        x.Id == task.CanId && x.Extended == task.Extended &&
+                        x.PeriodMs == task.PeriodMs &&
+                        string.Equals(Convert.ToHexString(x.Data.ToArray()),
+                            task.DataHex, StringComparison.OrdinalIgnoreCase));
+                    if (!found)
+                        throw new IOException("主控周期任务与 TEST 定义不一致：0x" +
+                            task.CanId.ToString("X") + "，禁止继续 ECU 功能判定。");
+                }
             }
         }
         finally { _serial.Release(); }
@@ -314,10 +311,10 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 var fields = action.Split(':', 4);
                 if (fields.Length != 4 ||
                     !int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture,
-                        out var period) || period is < 20 or > 600000 ||
+                        out var period) || period is < 20 or > 60000 ||
                     !int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture,
                         out var duration) || duration is < 0 or > 1_800_000)
-                    throw new FormatException("周期发送须设置 20～600000 毫秒周期，持续时间为 0～1800000 毫秒。");
+                    throw new FormatException("周期发送须设置 20～60000 毫秒周期，持续时间为 0～1800000 毫秒。");
                 byte[] payload;
                 if (target.Kind == TestTargetKind.CanMessage)
                 {
@@ -336,61 +333,21 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 }
                 var frame = CanFrame.Create(BusRole.DutCan, target.Extended,
                     target.CanId, payload);
-                // Replace the previous same-ID sender BEFORE writing the new
-                // data. Otherwise the old periodic worker could retransmit
-                // stale bytes after the new first frame was acknowledged.
                 var key = (target.Role, target.Extended, target.CanId);
-                if (_periodic.Remove(key, out var previous))
-                {
-                    previous.Meter.StopWith("REPLACED");
-                    previous.Stop.Cancel();
-                    try { await previous.Worker; }
-                    finally { previous.Stop.Dispose(); }
-                }
-                // ACK the first replacement frame BEFORE publishing a new worker.
-                // A failed first write can never leave old bytes transmitting.
-                await _hardware.SendTestCanAsync(frame, _fingerprint, ct);
+                // The MCU schedules actual CAN frames; changing this ID
+                // must not interrupt the other running ID timers.
+                await _hardware.UpsertMcuBroadcastAsync(frame, period,
+                    _fingerprint, ct).ConfigureAwait(false);
+                if (_mcuPeriodic.TryGetValue(key, out var previous))
+                    previous.StopWith("REPLACED");
                 var meter = BeginPeriodicEvidence(frame, period, duration);
-                meter.RecordAck();
-                var stop = new CancellationTokenSource();
-                // Do not inherit the WPF editor's SynchronizationContext:
-                // physical CAN repetition must not depend on UI rendering.
-                TaskCompletionSource<bool>? repeatAck =
-                    period <= 1000 && (duration == 0 || duration >= period * 2)
-                        ? new(TaskCreationOptions.RunContinuationsAsynchronously)
-                        : null;
-                // Capture this immutable grant before the background task
-                // starts; do not read a later cleared mutable field in the worker.
-                var senderFingerprint = _fingerprint ??
-                    throw new InvalidOperationException("周期发送授权已失效。");
-                var worker = Task.Run(() => SendPeriodicAsync(frame, period, duration,
-                    senderFingerprint, meter, stop.Token, repeatAck));
-                _periodic[key] = (stop, worker, meter);
-                if (repeatAck is not null)
-                {
-                    try
-                    {
-                        // One ACK is only one frame; require the first repeat
-                        // USB ACK before reporting the periodic task started.
-                        await repeatAck.Task.WaitAsync(TimeSpan.FromSeconds(4), ct);
-                    }
-                    catch (Exception failure)
-                    {
-                        stop.Cancel();
-                        try { await worker.ConfigureAwait(false); }
-                        finally
-                        {
-                            _periodic.Remove(key);
-                            stop.Dispose();
-                        }
-                        if (ct.IsCancellationRequested) throw;
-                        throw new IOException("ECU CAN 0x" + target.CanId.ToString("X") +
-                            " 周期 " + period + "ms 未能完成第二次 USB 发送确认；" +
-                            "不能将首帧 ACK 当作周期发送正常。", failure);
-                    }
-                }
-                return Ack(repeatAck is null
-                    ? "CAN_PERIODIC_SCHEDULED" : "CAN_PERIODIC_REPEAT_USB_ACK");
+                meter.RecordAck(); // controller config/readback ACK, not CAN TX
+                _mcuPeriodic[key] = meter;
+                if (duration > 0)
+                    _hardware.ScheduleTimedMcuBroadcastStop(frame, period, duration,
+                        error => meter.RecordFault(error),
+                        () => meter.StopWith("DURATION_ELAPSED"));
+                return Ack("MCU_CAN_PERIODIC_ACTIVE");
             }
             if (target.Kind == TestTargetKind.Ignition)
             {
@@ -545,130 +502,59 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
         finally { _serial.Release(); }
     }
 
-    // Separate scheduler for each active ECU CAN frame. This uses host timing rather
-    // than pretending that the current host interface configures firmware 0x50.
-    // All writes still traverse the same hardware authorization and ACK path.
-    private async Task SendPeriodicAsync(CanFrame frame, int periodMs, int durationMs,
-        string fingerprint, PeriodicTracker meter, CancellationToken stop,
-        TaskCompletionSource<bool>? repeatAck)
-    {
-        using var limited = new CancellationTokenSource();
-        if (durationMs > 0) limited.CancelAfter(durationMs);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop, limited.Token);
-        try
-        {
-            var scheduled = System.Diagnostics.Stopwatch.GetTimestamp();
-            var periodTicks = Math.Max(1L, (long)Math.Round(periodMs *
-                (double)System.Diagnostics.Stopwatch.Frequency / 1000d));
-            while (true)
-            {
-                linked.Token.ThrowIfCancellationRequested();
-                var now = System.Diagnostics.Stopwatch.GetTimestamp();
-                var deadline = MonotonicDeadline.Advance(scheduled, now, periodTicks);
-                scheduled = deadline.NextTicks;
-                meter.RecordSkipped(deadline.SkippedPeriods);
-                // A missed deadline is skipped, not compensated with a CAN burst.
-                var untilDue = System.Diagnostics.Stopwatch.GetElapsedTime(now, scheduled);
-                if (untilDue > TimeSpan.Zero)
-                    await Task.Delay(untilDue, linked.Token).ConfigureAwait(false);
-                meter.RecordRequest();
-                await _hardware.SendTestCanAsync(frame, fingerprint, linked.Token)
-                    .ConfigureAwait(false);
-                meter.RecordAck();
-                repeatAck?.TrySetResult(true);
-            }
-        }
-        catch (OperationCanceledException) when (linked.IsCancellationRequested)
-        {
-            meter.StopWith(limited.IsCancellationRequested ?
-                "DURATION_ELAPSED" : "REQUESTED_STOP");
-            repeatAck?.TrySetCanceled();
-        }
-        catch (Exception error)
-        {
-            meter.RecordFault(error);
-            repeatAck?.TrySetException(error);
-            _periodicErrors.Enqueue(error);
-        }
-    }
-
     private static TestOperationResult Ack(string code) =>
         new(true, false, code, "Device acknowledged; ECU physical response remains unverified.",
             DateTimeOffset.UtcNow);
 
     public async ValueTask StopPeriodicAsync(CancellationToken ct)
     {
-        await _serial.WaitAsync(ct);
+        await _serial.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_fingerprint is null)
-                throw new InvalidOperationException("真实自动测试尚未授权。");
-            await StopPeriodicWorkersAsync("EXPLICIT_STOP_ALL");
-            if (_periodicErrors.TryDequeue(out var failure))
-                throw new IOException("ECU CAN 周期发送发生设备通信错误。", failure);
+                throw new InvalidOperationException("真实 TEST 尚未授权。");
+            await _hardware.StopMcuBroadcastAllAsync(_fingerprint, ct)
+                .ConfigureAwait(false);
+            foreach (var task in _mcuPeriodic.Values)
+                task.StopWith("EXPLICIT_STOP_ALL");
+            _mcuPeriodic.Clear();
         }
         finally { _serial.Release(); }
     }
 
-    public async ValueTask StopPeriodicFrameAsync(bool extended, uint canId, CancellationToken ct)
+    public async ValueTask StopPeriodicFrameAsync(bool extended, uint canId,
+        CancellationToken ct)
     {
-        await _serial.WaitAsync(ct);
+        await _serial.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_fingerprint is null)
-                throw new InvalidOperationException("真实自动测试尚未授权。");
-            if (!CanFrameIdentifier.TryParse("0x" + canId.ToString("X"),
-                    extended, out _))
-                throw new ArgumentOutOfRangeException(nameof(canId), "CAN ID 超出帧格式范围。");
+                throw new InvalidOperationException("真实 TEST 尚未授权。");
+            await _hardware.StopMcuBroadcastOneAsync(extended, canId,
+                _fingerprint, ct).ConfigureAwait(false);
             var key = (BusRole.DutCan, extended, canId);
-            if (!_periodic.TryGetValue(key, out var sender) ||
-                sender.Meter.Snapshot().StoppedUtc is not null)
-                throw new InvalidOperationException("指定 CAN 报文当前没有活跃的周期发送：0x" +
-                    canId.ToString("X"));
-            sender.Meter.StopWith("EXPLICIT_STOP_ONE");
-            sender.Stop.Cancel();
-            try { await sender.Worker; }
-            finally
-            {
-                _periodic.Remove(key);
-                sender.Stop.Dispose();
-            }
-            if (_periodicErrors.TryDequeue(out var failure))
-                throw new IOException("停止指定周期 CAN 时发现设备通信错误。", failure);
+            if (_mcuPeriodic.Remove(key, out var task))
+                task.StopWith("EXPLICIT_STOP_ONE");
         }
         finally { _serial.Release(); }
-    }
-
-    private async Task StopPeriodicWorkersAsync(string reason)
-    {
-        foreach (var item in _periodic.Values)
-        {
-            item.Meter.StopWith(reason);
-            item.Stop.Cancel();
-        }
-        try { await Task.WhenAll(_periodic.Values.Select(x => x.Worker)); }
-        finally
-        {
-            foreach (var item in _periodic.Values) item.Stop.Dispose();
-            _periodic.Clear();
-        }
     }
 
     public async ValueTask CleanupAsync(CancellationToken ct)
     {
-        await _serial.WaitAsync(ct);
+        await _serial.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_fingerprint is null) return;
-            try
-            {
-                await StopPeriodicWorkersAsync("PROJECT_OR_CASE_SCOPE_ENDED");
-                // KEY_SIM has persistent requested state, by operator contract:
-                // ending a TEST case, cancellation, or normal cleanup does NOT
-                // automatically release it. Only an explicit Release / zero-mask
-                // operation issues the all-open command. USB disconnect makes
-                // the state unknown rather than inventing a release ACK.
-            }
+            // A TEST case/project ending is NOT an explicit CAN STOP.
+            // Only CanStopPeriodic, station STOP or USB disconnect ends
+            // MCU autonomous broadcasting. KEY_SIM state also remains.
+            _fingerprint = null;
+            _authorizedStationEpoch = 0;
+            await _hardware.RevokeTestRunAsync().ConfigureAwait(false);
+        }
+        finally { _serial.Release(); }
+    }
+}
             finally
             {
                 _fingerprint = null;
