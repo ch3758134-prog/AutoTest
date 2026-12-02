@@ -37,7 +37,7 @@ public partial class TestEditorView : UserControl
             // The shell already subscribes to the genuine USB CAN observation
             // stream. This is a separate filtered view, not a second USB
             // reader, simulator or shared filter of the normal CAN tool.
-            _canMonitorRows = new ListCollectionView(liveCanSource.CanRecords);
+            _canMonitorRows = new ListCollectionView(liveCanSource.CanIdRecords);
             CanMonitorTable.ItemsSource = _canMonitorRows;
             CanMonitorFeedStatus.DataContext = liveCanSource;
             CanMonitorFeedStatus.SetBinding(TextBlock.TextProperty,
@@ -389,7 +389,7 @@ public partial class TestEditorView : UserControl
     {
         if (_canMonitorRows is null || sender is not RadioButton { Tag: string filter })
             return;
-        _canMonitorRows.Filter = value => value is MainWindowViewModel.CanMonitorRow row &&
+        _canMonitorRows.Filter = value => value is MainWindowViewModel.CanIdMonitorRow row &&
             (filter == "All" ||
              filter == "Ecu" && row.Port.Contains("ECU", StringComparison.OrdinalIgnoreCase) ||
              filter == "Key" && row.Port.Contains("KEY", StringComparison.OrdinalIgnoreCase));
@@ -414,9 +414,11 @@ public partial class TestEditorView : UserControl
         if (!_canMonitorVisible || CanAutoFollow?.IsChecked != true ||
             !CanMonitorTable.IsVisible || _canMonitorRows is null ||
             _canMonitorRows.IsEmpty) return;
-        var tail = _canMonitorRows.Cast<MainWindowViewModel.CanMonitorRow>()
-            .LastOrDefault();
-        if (tail is not null) CanMonitorTable.ScrollIntoView(tail);
+        // Grouping keeps CAN IDs in stable numeric order, not arrival order.
+        // Follow the last updated ID only when the operator explicitly opts in.
+        var latest = _canMonitorRows.Cast<MainWindowViewModel.CanIdMonitorRow>()
+            .MaxBy(row => row.LastOrder);
+        if (latest is not null) CanMonitorTable.ScrollIntoView(latest);
     }
 
     private void AddAtRow_Click(object sender, RoutedEventArgs e)
