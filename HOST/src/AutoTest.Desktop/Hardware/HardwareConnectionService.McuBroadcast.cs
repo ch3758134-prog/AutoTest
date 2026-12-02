@@ -350,10 +350,30 @@ public sealed partial class HardwareConnectionService
             if (!exists) return false; // already stopped/replaced by a new request
             var remaining = before.Frames.Where(x =>
                 x.Id != expected.Id || x.Extended != expected.Extended).ToArray();
-            var payload = StationBroadcastProtocol.Encode(remaining);
-            _link.AuthorizeOneBroadcastReduction(payload);
-            await _usb.RequestAsync(StationBroadcastProtocol.SetTable, payload,
-                TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+            if (remaining.Length == 0)
+            {
+                _link.AuthorizeOneBroadcastStop();
+                await _usb.RequestAsync(StationBroadcastProtocol.Stop,
+                    ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
+                    .ConfigureAwait(false);
+                _configuredBroadcast.Clear();
+            }
+            else
+            {
+                var payload = StationBroadcastProtocol.Encode(remaining);
+                _link.AuthorizeOneBroadcastReduction(payload);
+                await _usb.RequestAsync(StationBroadcastProtocol.SetTable, payload,
+                    TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+                _configuredBroadcast.Clear();
+                _configuredBroadcast.AddRange(remaining);
+                // The old 0x50 firmware stops its scheduler on SET. Restore
+                // surviving IDs explicitly, while a new firmware treats
+                // START as idempotent.
+                _link.AuthorizeOneBroadcastResume();
+                await _usb.RequestAsync(StationBroadcastProtocol.Start,
+                    ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
+                    .ConfigureAwait(false);
+            }
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
             if (actual.Running != (remaining.Length > 0) ||
                 !StationBroadcastProtocol.SameTable(remaining, actual.Frames))
