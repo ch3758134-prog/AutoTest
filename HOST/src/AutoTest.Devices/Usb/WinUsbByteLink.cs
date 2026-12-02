@@ -299,6 +299,28 @@ public sealed class WinUsbByteLink : IUsbByteLink
         }
     }
 
+    /// <summary>Accept verified MCU 0x54 readback from HardwareConnectionService.</summary>
+    public void ObserveMcuBroadcastTable(ReadOnlySpan<byte> table)
+    {
+        lock (_sync)
+        {
+            if (_state != WinUsbLinkState.Connected)
+                throw new IOException("不能把断开状态的周期帧表作为有效回读。");
+            _fence.ObserveAuthenticatedBroadcastTable(table, _epoch);
+        }
+    }
+
+    /// <summary>One-shot table REDUCTION only, for explicit timed STOP.</summary>
+    public void AuthorizeOneBroadcastReduction(ReadOnlySpan<byte> payload)
+    {
+        lock (_sync)
+        {
+            if (_state != WinUsbLinkState.Connected)
+                throw new IOException("USB 已断开，不能确认定时停止。");
+            _fence.AuthorizeOneBroadcastReduction(payload, _epoch);
+        }
+    }
+
     /// <summary>Safe explicit STOP even when the TEST grant was revoked.</summary>
     public void AuthorizeOneBroadcastStop()
     {
