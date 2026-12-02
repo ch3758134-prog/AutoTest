@@ -309,7 +309,17 @@ public sealed partial class MainWindowViewModel : BindableBase
         public string Time { get => _time; private set => SetProperty(ref _time, value); }
         public string Data { get => _data; private set => SetProperty(ref _data, value); }
         public byte Dlc { get => _dlc; private set => SetProperty(ref _dlc, value); }
-        public long Count { get => _count; private set => SetProperty(ref _count, value); }
+        public long Count
+        {
+            get => _count;
+            private set
+            {
+                if (SetProperty(ref _count, value)) RaisePropertyChanged(nameof(CountDisplay));
+            }
+        }
+        // RX/TX-ACK count observations; MCU mode has no 0x55 counter and
+        // must not pretend it observed CAN TX-complete events.
+        public string CountDisplay => Direction == "MCU" ? "—" : Count.ToString();
         public long Lost { get => _lost; private set => SetProperty(ref _lost, value); }
         private string _periodDisplay = "—";
         public string PeriodDisplay
@@ -330,16 +340,16 @@ public sealed partial class MainWindowViewModel : BindableBase
             Count += observations;
             LastOrder = order;
         }
-        internal void UpdateMcuCounter(CanMonitorRow frame, long order,
-            uint acceptedByCanDriver, ushort periodMs)
+        internal void UpdateMcuConfiguration(CanMonitorRow frame, long order,
+            ushort periodMs)
         {
-            // 0x55 accepted is an absolute MCU counter, not a UI arrival
-            // count and not an ECU receive or CAN TX-complete confirmation.
+            // ID/DATA are the acknowledged 0x50 HOST configuration for this
+            // USB session. Running is separately confirmed by MCU 0x53.
+            // No per-frame TX counter can be inferred from these commands.
             Time = frame.Time;
             Data = frame.Data;
             Dlc = frame.Dlc;
             Lost = 0;
-            Count = acceptedByCanDriver;
             PeriodDisplay = periodMs.ToString() + "ms";
             LastOrder = order;
         }
