@@ -43,6 +43,16 @@ public sealed class PhysicalCommandFence
     private DateTimeOffset _runExpiry;
     private long _runGeneration;
     private string? _runFingerprint;
+    // Exact one-shot MCU broadcast control. A TEST scope authorizes only its
+    // requested changed ID; an unmodified previous entry may remain running.
+    private byte[]? _broadcastExact;
+    private byte _broadcastCommand;
+    private string? _broadcastFingerprint;
+    private long _broadcastEpoch;
+    private DateTimeOffset _broadcastExpires;
+    // Explicit station-level STOP is safe even after the TEST grant ended.
+    private long _oneBroadcastStopEpoch;
+    private DateTimeOffset _oneBroadcastStopExpires;
     private readonly Dictionary<Guid, string> _manualCanRows = new();
     private long _manualCanRowsGeneration;
     private HashSet<string>? _manualBatchCan;
@@ -326,6 +336,57 @@ public sealed class PhysicalCommandFence
             _runExpiry = default;
             _runFingerprint = null;
             _remainingWrites = 0;
+            _broadcastExact = null;
+            _broadcastFingerprint = null;
+            _broadcastEpoch = 0;
+            _broadcastExpires = default;
+        }
+    }
+
+    /// <summary>
+    /// Permit ONE exact MCU broadcast configuration/START/STOP for a live,
+    /// already approved physical TEST scope. Only the requested NEW/CHANGED
+    /// target has to be in this TEST's CAN allowlist; entries that the MCU
+    /// readback already contained may be carried over without alteration.
+    /// </summary>
+    public void AuthorizePhysicalBroadcast(string fingerprint, byte command,
+        ReadOnlySpan<byte> payload, long generation,
+        (bool Extended, uint Id)? changedTarget = null)
+    {
+        if (command is not (StationBroadcastProtocol.SetTable or
+            StationBroadcastProtocol.Start or StationBroadcastProtocol.Stop))
+            throw new ArgumentOutOfRangeException(nameof(command));
+        if (command == StationBroadcastProtocol.SetTable)
+            _ = StationBroadcastProtocol.Decode(payload);
+        else if (!payload.IsEmpty)
+            throw new InvalidDataException("MCU 广播 START/STOP 不允许载荷。");
+        lock (_sync)
+        {
+            if (_runFingerprint != fingerprint || _runCan is null ||
+                _runGeneration != generation ||
+                DateTimeOffset.UtcNow >= _runExpiry)
+                throw new UnauthorizedAccessException("MCU 周期发送必须在当前正式批准的 TEST 会话中操作。");
+            if (changedTarget is { } target &&
+                !_runCan.Contains((StationCanWiring.DutPort, target.Extended, target.Id)))
+                throw new UnauthorizedAccessException("新增/更新的周期 CAN ID 不在本次 TEST 授权白名单。");
+            _broadcastExact = payload.ToArray();
+            _broadcastCommand = command;
+            _broadcastEpoch = generation;
+            _broadcastFingerprint = fingerprint;
+            _broadcastExpires = DateTimeOffset.UtcNow.AddSeconds(5);
+        }
+    }
+
+    /// <summary>One-shot explicit STOP_ALL when an operator has already
+    /// ended the TEST scope. A STOP never permits SET/START or CAN writes.</summary>
+    public void AuthorizeOneBroadcastStop(long generation)
+    {
+        lock (_sync)
+        {
+            if (generation <= 0)
+                throw new UnauthorizedAccessException("无有效主控连接，不允许虚构周期停止。");
+            _oneBroadcastStopEpoch = generation;
+            _oneBroadcastStopExpires = DateTimeOffset.UtcNow.AddSeconds(5);
         }
     }
 
@@ -447,7 +508,7 @@ public sealed class PhysicalCommandFence
         payload.IsEmpty && (command is MainControllerCodec.Ping or MainControllerCodec.GetVersion
             or MainControllerCodec.GetIgn or MainControllerCodec.GetClamps or
                MainControllerCodec.GetLeds or MainControllerCodec.GetEcuCanBaud or
-               MainControllerCodec.GetExternalKeyInputs or 0x53);
+               MainControllerCodec.GetExternalKeyInputs or 0x53 or 0x54);
 
     /// <summary>Explicit operator Apply / consented FLASH only. Exactly one
     /// 0x42 payload, one USB generation, five seconds, consumed before I/O.</summary>
@@ -687,6 +748,34 @@ public sealed class PhysicalCommandFence
         if (IsReadOnly(request.Command, request.Payload)) return;
         lock (_sync)
         {
+            // Explicit one-shot STOP is never an implicit TEST cleanup.
+            // It only removes autonomous ECU CAN output; it cannot START.
+            if (request.Command == StationBroadcastProtocol.Stop &&
+                request.Payload.Length == 0 &&
+                _oneBroadcastStopEpoch == connectionGeneration &&
+                DateTimeOffset.UtcNow < _oneBroadcastStopExpires)
+            {
+                _oneBroadcastStopEpoch = 0;
+                _oneBroadcastStopExpires = default;
+                return;
+            }
+            if (request.Command == _broadcastCommand &&
+                request.Command is StationBroadcastProtocol.SetTable or
+                    StationBroadcastProtocol.Start or StationBroadcastProtocol.Stop &&
+                _broadcastExact is { } exact &&
+                request.Payload.AsSpan().SequenceEqual(exact) &&
+                _broadcastEpoch == connectionGeneration &&
+                _broadcastFingerprint == _runFingerprint &&
+                _runFingerprint is not null &&
+                DateTimeOffset.UtcNow < _broadcastExpires &&
+                DateTimeOffset.UtcNow < _runExpiry)
+            {
+                _broadcastExact = null;
+                _broadcastFingerprint = null;
+                _broadcastEpoch = 0;
+                _broadcastExpires = default;
+                return;
+            }
             // Status indicators are opt-in, one-shot and restricted to the
             // first RGB group even while FLASH owns the separate CAN path.
             if (request.Command == MainControllerCodec.SetLeds &&
@@ -839,6 +928,9 @@ public sealed class PhysicalCommandFence
             _programming = null; _didGrant = null;
             _runCan = null; _runIgn = false; _remainingWrites = 0;
             _runExpiry = default; _runGeneration = 0; _runFingerprint = null;
+            _broadcastExact = null; _broadcastFingerprint = null;
+            _broadcastEpoch = 0; _broadcastExpires = default;
+            _oneBroadcastStopEpoch = 0; _oneBroadcastStopExpires = default;
             _manualCanRows.Clear(); _manualCanRowsGeneration = 0;
             _manualBatchCan = null; _manualBatchGeneration = 0;
             _manualBatchExpiry = default; _manualBatchWrites = 0;
