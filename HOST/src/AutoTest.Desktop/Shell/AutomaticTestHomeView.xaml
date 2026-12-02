@@ -10,6 +10,7 @@
   <local:OperatorStateGlyphConverter x:Key="OperatorStateGlyphConverter"/>
   <local:OperatorEventTimeConverter x:Key="OperatorEventTimeConverter"/>
   <local:OperatorEventMessageConverter x:Key="OperatorEventMessageConverter"/>
+  <local:OperatorInverseBoolToVisibilityConverter x:Key="OperatorInverseBoolToVisibilityConverter"/>
 
   <Style x:Key="OperatorCaption" TargetType="TextBlock">
    <Setter Property="FontSize" Value="11"/>
@@ -609,7 +610,7 @@
           Margin="0,10,0,0"/>
         </StackPanel>
 
-        <Border Visibility="{Binding HasTestStepFacts,Converter={StaticResource BoolToCollapsedInverseVisibility}}"
+        <Border Visibility="{Binding HasTestStepFacts,Converter={StaticResource OperatorInverseBoolToVisibilityConverter}}"
          Background="#F8FAFD" CornerRadius="6" Padding="13,15,13,15">
          <StackPanel>
           <TextBlock Text="{Binding ProductionVisualTitle}" FontSize="19"
