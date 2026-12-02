@@ -100,6 +100,8 @@ extern "C" {
 #define CDD_USB_CMD_BROADCAST_STATUS  0x53U
 /* Read-only live broadcast table: {count, 16B x count}, max 8. */
 #define CDD_USB_CMD_BROADCAST_TABLE   0x54U
+/* Per-frame EAL_CAN_Send return counters, NOT physical bus TX proof. */
+#define CDD_USB_CMD_BROADCAST_COUNTERS 0x55U
 
 /* ============================================================
  * 帧回调（拆出完整请求帧后调用，payload 指向帧内数据，仅本次回调有效）
