@@ -11,9 +11,12 @@ public sealed record ProductionFixtureConfiguration(
     string InterlockInput, int MovementTimeoutMs, string ReleasePolicy,
     int FirstClamp = 0,
     bool Clamp1PressHigh = true, bool Clamp2PressHigh = true,
-    int SettleDelayMs = 0, bool AutoClampEnabled = true,
-    string PauseInput = "NOT_WIRED")
+    int SettleDelayMs = 0, bool AutoClampEnabled = true)
 {
+    // Optional station setting: existing saved equipment files keep an
+    // unassigned PAUSE input until its physical KEY identity is established.
+    public string PauseInput { get; init; } = "NOT_WIRED";
+
     public static ProductionFixtureConfiguration Draft => new(
         "SLOT-01", true, true, "MCU:PTB1/J1-B5",
         "MCU:PTC2/J1-B4", "NOT_WIRED", "NOT_WIRED",
