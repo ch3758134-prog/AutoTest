@@ -581,15 +581,17 @@
      Foreground="#203C55" VerticalAlignment="Center"/>
    </DockPanel>
    <DockPanel Grid.Row="1" Margin="10,0,10,8">
-    <CheckBox x:Name="CanAutoFollow" DockPanel.Dock="Right" Content="跟随最新"
+    <CheckBox x:Name="CanAutoFollow" DockPanel.Dock="Right" Content="跟随"
      IsChecked="False" FontSize="12" Foreground="#3F556A" VerticalAlignment="Center"/>
+    <!-- These are two distinct facts: ECU frames actually observed by USB
+         (RX), versus accepted HOST transmit commands (TX-ACK). -->
     <StackPanel Orientation="Horizontal">
-     <RadioButton Content="全部" Tag="All" GroupName="TestCanFilter" IsChecked="True"
-      Checked="CanMonitorFilter_Checked" Margin="0,0,11,0" Foreground="#263D54"/>
-     <RadioButton Content="ECU" Tag="Ecu" GroupName="TestCanFilter"
-      Checked="CanMonitorFilter_Checked" Margin="0,0,11,0" Foreground="#263D54"/>
-     <RadioButton Content="KEY" Tag="Key" GroupName="TestCanFilter"
-      Checked="CanMonitorFilter_Checked" Foreground="#263D54"/>
+     <RadioButton Content="ECU 接收" Tag="RX" GroupName="TestCanFilter"
+      IsChecked="True" Checked="CanMonitorFilter_Checked" Margin="0,0,16,0"
+      Foreground="#263D54"/>
+     <RadioButton Content="发送确认" Tag="TX-ACK" GroupName="TestCanFilter"
+      Checked="CanMonitorFilter_Checked" Foreground="#263D54"
+      ToolTip="主控 USB ACK；不代表报文已经到达 ECU"/>
     </StackPanel>
    </DockPanel>
    <DataGrid x:Name="CanMonitorTable" Grid.Row="2" Margin="7,0,7,0"
@@ -602,20 +604,14 @@
     VirtualizingPanel.IsVirtualizing="True"
     VirtualizingPanel.VirtualizationMode="Recycling">
     <DataGrid.Columns>
-     <!-- First columns are usable even at 350px right-rail width. -->
-     <DataGridTextColumn Header="CAN ID" Binding="{Binding Id}" Width="80"/>
-     <DataGridTextColumn Header="最新 DATA" Binding="{Binding Data}" Width="146"/>
-     <DataGridTextColumn Header="次数" Binding="{Binding Count}" Width="57"/>
-     <DataGridTextColumn Header="时间" Binding="{Binding Time}" Width="99"/>
-     <DataGridTextColumn Header="通道" Binding="{Binding Port}" Width="71"/>
-     <DataGridTextColumn Header="方向" Binding="{Binding Direction}" Width="61"/>
-     <DataGridTextColumn Header="帧" Binding="{Binding Format}" Width="49"/>
-     <DataGridTextColumn Header="DLC" Binding="{Binding Dlc}" Width="42"/>
-     <DataGridTextColumn Header="接收丢帧累计" Binding="{Binding Lost}" Width="94"/>
+     <DataGridTextColumn Header="CAN ID" Binding="{Binding Id}" Width="78"/>
+     <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding Data}" Width="*"/>
+     <DataGridTextColumn Header="次数" Binding="{Binding Count}" Width="59"/>
+     <DataGridTextColumn Header="更新时间" Binding="{Binding Time}" Width="100"/>
     </DataGrid.Columns>
    </DataGrid>
    <TextBlock Grid.Row="3" Margin="11,8,11,10" FontSize="11" Foreground="#617589"
-    TextWrapping="Wrap" Text="同一通道/帧格式/方向/ID 固定一行，更新最新 DATA；次数是监视器显示样本，不是总线实发计数。TX-ACK 不代表 ECU 收到。"/>
+    TextWrapping="Wrap" Text="按 CAN ID 更新最新有效 DLC 字节。次数为主机实际观察数量；发送确认不代表 ECU 接收。"/>
   </Grid>
  </Border>
   <!-- A single explicit step transaction; no second shell inspector. -->
