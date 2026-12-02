@@ -423,9 +423,7 @@ public partial class TestEditorView : UserControl
         if (_canMonitorRows is null || sender is not RadioButton { Tag: string filter })
             return;
         _canMonitorRows.Filter = value => value is MainWindowViewModel.CanIdMonitorRow row &&
-            (filter == "All" ||
-             filter == "Ecu" && row.Port.Contains("ECU", StringComparison.OrdinalIgnoreCase) ||
-             filter == "Key" && row.Port.Contains("KEY", StringComparison.OrdinalIgnoreCase));
+            row.Direction == filter;
         FollowLatestCanObservation();
     }
 
