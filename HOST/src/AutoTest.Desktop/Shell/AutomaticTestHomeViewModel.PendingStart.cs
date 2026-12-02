@@ -54,9 +54,7 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             var station = await StationDeviceConfigurationStore.LoadAsync();
             if (_emergencyStopLatched) return;
-            if (station.Fixture.StartInput == "NOT_WIRED" &&
-                station.Fixture.PauseInput == "NOT_WIRED" &&
-                station.Fixture.StopInput == "NOT_WIRED") return;
+            // StationDeviceConfigurationStore validates the fixed KEY1/2/3 mapping.
             if (_prepared?.AcceptedScannerObservation?.ObservationId != accepted.ObservationId ||
                 IsOperatorRunning) return;
 
@@ -71,13 +69,6 @@ public sealed partial class AutomaticTestHomeViewModel
             _pendingPhysicalCancellation = cancellation;
             await gate.ArmAsync(cancellation.Token);
             if (!ReferenceEquals(_pendingPhysicalStart, gate)) return;
-            if (!gate.HasPhysicalStart)
-            {
-                // Even before the green key is identified, an assigned red
-                // key remains observed throughout a pending scanned ECU.
-                await Task.Delay(Timeout.Infinite, cancellation.Token);
-                return;
-            }
             await gate.WaitForStartAsync(cancellation.Token);
             OnUi(() =>
             {
