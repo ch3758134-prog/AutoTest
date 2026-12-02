@@ -33,7 +33,8 @@ public sealed partial class HardwareConnectionService
     }
 
     public sealed record McuBroadcastSnapshot(
-        bool Running, IReadOnlyList<StationBroadcastProtocol.Entry> Frames);
+        bool Running, IReadOnlyList<StationBroadcastProtocol.Entry> Frames,
+        IReadOnlyList<StationBroadcastProtocol.Counter> Counters);
 
     private async Task<McuBroadcastSnapshot> ReadMcuBroadcastLockedAsync(
         CancellationToken ct)
@@ -48,12 +49,16 @@ public sealed partial class HardwareConnectionService
             .ConfigureAwait(false);
         var status = StationBroadcastProtocol.ParseStatus(statusFrame.Payload);
         var table = StationBroadcastProtocol.Decode(tableFrame.Payload);
-        // The physical USB response is authoritative for safe timed removal,
-        // never a cached UI list or a fabricated task.
+        var countersFrame = await _usb.RequestAsync(
+            StationBroadcastProtocol.ReadCounters, ReadOnlyMemory<byte>.Empty,
+            TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+        var counters = StationBroadcastProtocol.ParseCounters(countersFrame.Payload);
+        if (table.Count != status.Count || counters.Count != table.Count)
+            throw new IOException("主控周期 CAN 状态/帧表/调度计数不一致，不能继续 TEST。");
+        // Only a complete, consistent REAL MCU response may establish the
+        // current table for an exact one-shot timed removal authorization.
         _link?.ObserveMcuBroadcastTable(tableFrame.Payload);
-        if (table.Count != status.Count)
-            throw new IOException("主控周期 CAN 状态与帧表回读不一致，不能继续 TEST。");
-        return new McuBroadcastSnapshot(status.Running, table);
+        return new McuBroadcastSnapshot(status.Running, table, counters);
     }
 
     public async Task<McuBroadcastSnapshot> ReadMcuBroadcastAsync(
