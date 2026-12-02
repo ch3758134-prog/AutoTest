@@ -192,8 +192,8 @@ public sealed class RealRunCoordinator
         var verdict = RealTestVerdict.Inconclusive;
         bool asserted = false, failed = false, error = false, aborted = false, incomplete = false;
         bool preparing = false;
-        // Unlike FALSE, an UNKNOWN IF never permits later normal TEST writes.
-        // Scripted station cleanup still runs independently in the finally block.
+        // UNKNOWN IF must not trigger further writes. User-authored tail
+        // operations are ordinary TEST steps, never exception compensation.
         bool stopAfterUnknownBranch = false;
         // Missing or invalid data must never become an empty string that could
         // accidentally satisfy an equality or be encoded as a hardware command.
@@ -890,16 +890,26 @@ public sealed class RealRunCoordinator
                 preparing = false;
                 if (failed || incomplete)
                 {
-                    // Prepare is an eligibility gate: never physically actuate
-                    // the test phase after a failed/no-data safety prerequisite.
+                    // A failed prepare gate must not execute TEST or later
+                    // user-authored physical operations.
                     facts.Add(new RealStepFact(default, "PrepareGate",
                         failed ? RealStepStatus.ConditionFalse : RealStepStatus.NoData,
-                        "", "", "准备阶段未通过，未进入测试阶段；仍将执行清理。",
+                        "", "", "准备阶段未通过；未执行测试及后续操作，设备输出保持。",
                         DateTimeOffset.UtcNow));
                 }
-                else await Execute(document.Get(TestPhase.Test), cts.Token, phase: TestPhase.Test);
-                // An async CAN sender can fail after the last foreground TEST
-                // step. Do not publish a PASS without checking it.
+                else
+                {
+                    await Execute(document.Get(TestPhase.Test), cts.Token,
+                        phase: TestPhase.Test);
+                    // The third phase is an ordinary, explicitly authored
+                    // sequence. It runs in normal program order, including
+                    // after a functional FAIL, but NEVER after abort/error.
+                    // It has no privileged exception/finally behavior.
+                    await Execute(document.Get(TestPhase.Cleanup), cts.Token,
+                        phase: TestPhase.Cleanup);
+                }
+                // Finish only this execution and its evidence. Hardware
+                // outputs must not be reset by a TEST scope boundary.
                 await _actions.CheckHealthAsync(cts.Token);
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -916,41 +926,11 @@ public sealed class RealRunCoordinator
             }
             finally
             {
-                using (var scriptedCleanup = new CancellationTokenSource(TimeSpan.FromSeconds(6)))
-                {
-                    try
-                    {
-                        await Execute(document.Get(TestPhase.Cleanup), scriptedCleanup.Token,
-                            cleanup: true, phase: TestPhase.Cleanup);
-                    }
-                    catch (Exception ex)
-                    {
-                        error = true;
-                        facts.Add(new RealStepFact(default, "Cleanup", RealStepStatus.DeviceError,
-                            "", "", ex.Message, DateTimeOffset.UtcNow));
-                    }
-                }
-                // Normal CASE completion does not stop the MCU broadcast.
-                // Explicit operator STOP or an abnormal execution error MUST
-                // stop autonomous output, even if a project scope is retained.
-                // An ordinary functional FAIL is not itself a stop command.
-                if (aborted || error)
-                {
-                    using var emergencyStop = new CancellationTokenSource(
-                        TimeSpan.FromSeconds(6));
-                    try { await _actions.StopPeriodicAsync(emergencyStop.Token); }
-                    catch (Exception ex)
-                    {
-                        error = true;
-                        facts.Add(new RealStepFact(default, "PeriodicStop",
-                            RealStepStatus.DeviceError, "", "",
-                            "停止 MCU 周期 CAN 失败，设备状态未知：" + ex.Message,
-                            DateTimeOffset.UtcNow));
-                    }
-                }
-                // The TEST project keeps its grant between authored cases.
-                // Scope cleanup only revokes USB authorization, never sends
-                // MCU broadcast STOP on an ordinary case boundary.
+                // Only release software-owned execution resources here.
+                // A failed step, cancelled run or disposed interpreter is not
+                // a physical command to stop CAN, release KEY_SIM or turn IGN
+                // off. Production's explicit station workflow handles its
+                // own distinct stop/release decisions.
                 if (!retainProjectActuation)
                 {
                     using var stationCleanup = new CancellationTokenSource(TimeSpan.FromSeconds(6));
