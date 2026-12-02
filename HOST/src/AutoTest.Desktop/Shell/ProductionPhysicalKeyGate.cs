@@ -13,7 +13,7 @@ namespace AutoTest.Desktop.Shell;
 internal sealed class ProductionPhysicalKeyGate : IDisposable
 {
     private readonly HardwareConnectionService _hardware;
-    private readonly Action<string> _requestStop;
+    private readonly Action<string, byte?> _requestStop;
     private readonly Action _requestPause;
     private readonly Action _requestResume;
     private readonly byte _startKey, _pauseKey, _stopKey;
@@ -29,7 +29,7 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
 
     public ProductionPhysicalKeyGate(HardwareConnectionService hardware,
         string startInput, string pauseInput, string stopInput,
-        long stationEpoch, Action<string> requestStop,
+        long stationEpoch, Action<string, byte?> requestStop,
         Action requestPause, Action requestResume)
     {
         _hardware = hardware ?? throw new ArgumentNullException(nameof(hardware));
@@ -69,6 +69,7 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
             if (first.Levels != snapshot.Levels || first.Sequence != snapshot.Sequence)
                 throw new IOException("实体按键采集期间发生变化；松开全部按钮后重新扫码。");
             string? abort = null;
+            byte? stopLevel = null;
             lock (_sync)
             {
                 if (_disposed || !_hardware.IsConnected ||
@@ -84,11 +85,15 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
                 foreach (var evt in _receivedDuringSnapshot)
                 {
                     var action = ProcessLocked(evt);
-                    abort ??= action.Stop;
+                    if (abort is null && action.Stop is not null)
+                    {
+                        abort = action.Stop;
+                        stopLevel = action.StopLevel;
+                    }
                 }
                 _receivedDuringSnapshot.Clear();
             }
-            if (abort is not null) _requestStop(abort);
+            if (abort is not null) _requestStop(abort, stopLevel);
         }
         catch
         {
@@ -131,7 +136,7 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
 
     private void OnObserved(ExternalKeyInputEvent evt)
     {
-        (string? Stop, bool Pause, bool Resume) action;
+        (string? Stop, bool Pause, bool Resume, byte? StopLevel) action;
         lock (_sync)
         {
             if (_disposed || _failed ||
@@ -144,12 +149,12 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
             }
             action = ProcessLocked(evt);
         }
-        if (action.Stop is not null) _requestStop(action.Stop);
+        if (action.Stop is not null) _requestStop(action.Stop, action.StopLevel);
         else if (action.Pause) _requestPause();
         else if (action.Resume) _requestResume();
     }
 
-    private (string? Stop, bool Pause, bool Resume) ProcessLocked(ExternalKeyInputEvent evt)
+    private (string? Stop, bool Pause, bool Resume, byte? StopLevel) ProcessLocked(ExternalKeyInputEvent evt)
     {
         var forward = unchecked((ushort)(evt.Sequence - _sequence));
         if (forward == 0 || forward >= 0x8000) return default;
@@ -159,18 +164,18 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
             _failed = true;
             const string reason = "实体按键事件序号跳跃，无法证明红色停止未丢失；中止当前检测。";
             _start.TrySetException(new IOException(reason));
-            return (reason, false, false);
+            return (reason, false, false, null);
         }
         // STOP acts on a fresh press edge, without waiting for its release.
         if (_stopKey != 0 && evt.Key == _stopKey && evt.Level != _stopBaseline)
         {
             _failed = true;
             _start.TrySetCanceled();
-            return ("红色实体键已按下：请求立即中止 FLASH/TEST 并受控收尾。", false, false);
+            return ("红色实体键已按下：请求立即中止 FLASH/TEST 并受控收尾。", false, false, evt.Level);
         }
         if (_pauseKey != 0 && evt.Key == _pauseKey &&
             evt.Level != _pauseBaseline && _runAccepted)
-            return (null, true, false);
+            return (null, true, false, null);
         if (_startKey != 0 && evt.Key == _startKey)
         {
             if (evt.Level != _startBaseline)
@@ -188,7 +193,7 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
                 }
                 else if (_runAccepted)
                 {
-                    return (null, false, true);
+                    return (null, false, true, null);
                 }
             }
         }
