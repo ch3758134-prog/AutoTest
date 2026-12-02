@@ -43,7 +43,7 @@ public partial class TestEditorView : UserControl
             CanMonitorTable.ItemsSource = _canMonitorRows;
             CanMonitorFeedStatus.DataContext = liveCanSource;
             CanMonitorFeedStatus.SetBinding(TextBlock.TextProperty,
-                new Binding(nameof(MainWindowViewModel.CanMonitorDisplayStatus)));
+                new Binding(nameof(MainWindowViewModel.CanIdMonitorDisplayStatus)));
         }
         else
         {
