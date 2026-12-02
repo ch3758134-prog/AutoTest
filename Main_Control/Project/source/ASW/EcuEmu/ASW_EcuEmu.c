@@ -5,9 +5,10 @@
  * 关键决策（grill 2026-08-10）：
  *   - 不引合作式调度器；每个广播帧自己持有 last_tick,Task 轮询对比
  *   - START/STOP 幂等：已在 running 时再 START 不破坏状态；已停时再 STOP 也回 OK
- *   - SET_BROADCAST 在 START 中：先静默 STOP → 装填新帧表 → 不自动重启
- *     （上位机拿回显式控制权；如需启动必须再发 START）
+ *   - SET_BROADCAST 是 MCU 主循环内的原子帧表更新；运行中增加、修改
+ *     或停止指定 ID 不会停止其它广播；新帧表不自动启动空闲调度器
  *   - USB 断开（enum=0）→ 静默 STOP（避免无人监控的持续输出）
+ *   - 0x54/0x55 只读帧表与 EAL CAN 驱动发送计数（非总线 TX 证明）
  */
 
 #include "ASW_EcuEmu.h"
