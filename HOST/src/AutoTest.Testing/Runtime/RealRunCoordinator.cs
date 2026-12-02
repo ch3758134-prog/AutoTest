@@ -245,8 +245,8 @@ public sealed class RealRunCoordinator
         {
             foreach (var node in nodes)
             {
-                // A failed preparation prerequisite stops the rest of Prepare,
-                // including nested steps, before any further physical writes.
+                // A failed prerequisite stops later authored steps; a normal
+                // TEST scope end never resets persistent physical outputs.
                 if (stopAfterUnknownBranch || preparing && (failed || incomplete))
                     return;
                 await Boundary(ct);
@@ -462,7 +462,7 @@ public sealed class RealRunCoordinator
                                 if (target.Kind is not (TestTargetKind.CanMessage or TestTargetKind.RawCan))
                                     throw new ArgumentException("周期发送只能用于 ECU CAN 报文。");
                                 if (interval < 20)
-                                    throw new ArgumentException("上位机 CAN 周期不能小于 20 毫秒。");
+                                    throw new ArgumentException("主控 MCU 周期 CAN 不能小于 20 毫秒。");
                                 var duration = node.Properties.TryGetValue("durationMs", out var d) &&
                                     !string.IsNullOrWhiteSpace(d)
                                     ? Milliseconds(node, "durationMs", 1_800_000) : 0;
@@ -493,7 +493,7 @@ public sealed class RealRunCoordinator
                         {
                             await _actions.StopPeriodicAsync(ct);
                             Fact(node, RealStepStatus.Completed, "", "",
-                                "已停止当前运行作用域的全部 ECU CAN 周期发送。");
+                                "已明确停止主控板上的全部 ECU CAN 周期发送。");
                         }
                         else
                             throw new FormatException("非法周期 CAN 停止范围。");
