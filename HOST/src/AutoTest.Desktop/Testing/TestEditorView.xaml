@@ -98,7 +98,7 @@
      <Button Content="运行步骤" Command="{Binding RunSelectedStepCommand}"
       Margin="0,0,6,0" Padding="10,5"
       ToolTip="选中某个步骤；确认后仅执行该步骤及其子步骤，不自动复位 KEY/IGN/CAN，仅结束本次执行并记录"/>
-     <Button Content="停止" Command="{Binding StopRunCommand}"
+     <Button Content="停止执行" Command="{Binding StopRunCommand}"
       Margin="0,0,10,0" Padding="8,5" Style="{StaticResource AtDangerButton}" MinHeight="34"/>
     </StackPanel>
     <Border DockPanel.Dock="Right" Background="#E6F0FC" CornerRadius="5"
