@@ -221,6 +221,77 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         IsOperatorRunning && !string.IsNullOrEmpty(_activeRunBarcode)
             ? _activeRunBarcode : LastObservedBarcode;
 
+
+    // Operator display only. These values project the existing station/run
+    // state; they never authorize a device command or create another run model.
+    public string ProductionVisualMode =>
+        _emergencyStopLatched || _scanAlertRequired ||
+        _productionVerdict is "FAIL" or "记录失败" or "检测未完成"
+            ? "Fail" :
+        !IsOperatorRunning && _productionVerdict == "PASS" ? "Pass" :
+        IsOperatorRunning && (OperatorRunState.Contains("烧录", StringComparison.Ordinal) ||
+                              _flashTelemetryOpen) ? "Flash" :
+        IsOperatorRunning ? "Running" :
+        IdentityAccepted && CanBitrateReady ? "Ready" :
+        _plans.Current is { ResourceReady: false } ? "Attention" : "Idle";
+
+    public string ProductionVisualSerial =>
+        IsOperatorRunning && !string.IsNullOrWhiteSpace(_activeRunBarcode)
+            ? _activeRunBarcode
+            : string.IsNullOrWhiteSpace(_lastObservedBarcode)
+                ? "等待扫描 ECU 编号" : _lastObservedBarcode;
+
+    public string ProductionVisualKicker => ProductionVisualMode switch
+    {
+        "Pass" => "最终检测结果",
+        "Fail" => _emergencyStopLatched ? "工位中止" : "检测异常",
+        "Flash" => "前置 FLASH",
+        "Running" => "工位正在执行",
+        "Ready" => "已准备就绪",
+        "Attention" => "工程需要处理",
+        _ => "工位状态"
+    };
+
+    public string ProductionVisualTitle => ProductionVisualMode switch
+    {
+        "Pass" => "PASS",
+        "Fail" when _productionVerdict == "FAIL" => "FAIL",
+        "Fail" when _emergencyStopLatched => "中止锁定",
+        "Fail" => "无法放行",
+        "Flash" => "FLASH",
+        "Running" when _pauseActive => "已暂停",
+        "Running" when _operatorActiveCaseIndex >= 0 && Cases.Count > 0 =>
+            "TEST " + (_operatorActiveCaseIndex + 1).ToString("D2") +
+            " / " + Cases.Count.ToString("D2"),
+        "Running" => "正在检测",
+        "Ready" => "等待 START",
+        "Attention" => "检查工程",
+        _ => _scanner.IsConnected && _hardware.IsConnected ? "等待扫码" : "待连接"
+    };
+
+    public string ProductionVisualDescription => ProductionVisualMode switch
+    {
+        "Pass" => "本台检测通过 · 结果已归档",
+        "Fail" when _productionVerdict == "FAIL" => "本台检测不合格 · 查看失败步骤",
+        "Fail" when _emergencyStopLatched => "停止已锁定 · 核查设备和夹具状态",
+        "Fail" => "当前编号或检测结果无法放行",
+        "Flash" => "每台正式检测均重新烧录",
+        "Running" => OperatorRunState,
+        "Ready" => "工程与编号已匹配 · 等待启动",
+        "Attention" => "当前 TEST 或资源需要检查",
+        _ => _scanner.IsConnected && _hardware.IsConnected
+            ? "扫描 ECU 编号后识别工程" : "连接主控与扫码枪后开始"
+    };
+
+    private void RefreshProductionVisualState()
+    {
+        RaisePropertyChanged(nameof(ProductionVisualMode));
+        RaisePropertyChanged(nameof(ProductionVisualSerial));
+        RaisePropertyChanged(nameof(ProductionVisualKicker));
+        RaisePropertyChanged(nameof(ProductionVisualTitle));
+        RaisePropertyChanged(nameof(ProductionVisualDescription));
+    }
+
     public string ProductionHeadline =>
         _emergencyStopLatched ? (IsOperatorRunning ? "紧急中止 · 正在受控收尾" : "紧急中止锁定 · 禁止启动") :
         _pauseActive ? "检测已暂停" :
@@ -765,6 +836,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(CanDetail));
         RaisePropertyChanged(nameof(KeyRequestStatus));
         RaisePropertyChanged(nameof(ProductionHeadline));
+        RefreshProductionVisualState();
         RaisePropertyChanged(nameof(ProductionDisplayStage));
         RaisePropertyChanged(nameof(ProductionGuidance));
         RaisePropertyChanged(nameof(ProductionResultLabel));
