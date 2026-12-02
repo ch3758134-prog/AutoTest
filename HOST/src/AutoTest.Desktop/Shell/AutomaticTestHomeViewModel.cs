@@ -242,7 +242,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public string ProductionAlert =>
         _scanAlertRequired ? _scanStatus :
         _productionVerdict is "检测未完成" or "记录失败" ? OperatorFailure : "";
-    public string ProductionResultLabel => _scanAlertRequired && !IsOperatorRunning
+    public string ProductionResultLabel => _emergencyStopLatched && !IsOperatorRunning
+        ? "紧急中止锁定" : _scanAlertRequired && !IsOperatorRunning
         ? "当前扫码未检测" : _productionVerdict;
     public string ProductionReportButtonText =>
         _scanAlertRequired && !string.IsNullOrWhiteSpace(OperatorHtmlReportPath)
