@@ -83,7 +83,7 @@
   <Border Grid.Row="1" Background="#EFF5FA" BorderBrush="#C9D9E9"
    BorderThickness="0,0,0,1">
    <Grid Margin="12,7">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <DockPanel Grid.Row="0" LastChildFill="True">
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock Text="调试" FontWeight="SemiBold" Foreground="#42618B"
@@ -101,11 +101,59 @@
      <Button Content="停止" Command="{Binding StopRunCommand}"
       Margin="0,0,10,0" Padding="8,5" Style="{StaticResource AtDangerButton}" MinHeight="34"/>
     </StackPanel>
-    <TextBlock Text="{Binding RunSummary}" FontSize="14" Foreground="#687680"
+    <Border DockPanel.Dock="Right" Background="#E6F0FC" CornerRadius="5"
+     Padding="12,5" VerticalAlignment="Center" Margin="8,0,0,0">
+     <TextBlock Text="{Binding RunVisualStatus}" FontSize="13"
+      FontWeight="Bold" Foreground="#2467A4">
+      <TextBlock.Style>
+       <Style TargetType="TextBlock">
+        <Setter Property="Foreground" Value="#2467A4"/>
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding RunVisualStatus}" Value="判定通过">
+          <Setter Property="Foreground" Value="#16805A"/>
+         </DataTrigger>
+         <DataTrigger Binding="{Binding RunVisualStatus}" Value="动作已完成">
+          <Setter Property="Foreground" Value="#637889"/>
+         </DataTrigger>
+         <DataTrigger Binding="{Binding RunVisualStatus}" Value="判定失败">
+          <Setter Property="Foreground" Value="#B93238"/>
+         </DataTrigger>
+         <DataTrigger Binding="{Binding RunVisualStatus}" Value="运行异常">
+          <Setter Property="Foreground" Value="#B93238"/>
+         </DataTrigger>
+         <DataTrigger Binding="{Binding RunVisualStatus}" Value="准备失败">
+          <Setter Property="Foreground" Value="#B93238"/>
+         </DataTrigger>
+         <DataTrigger Binding="{Binding RunVisualStatus}" Value="已停止">
+          <Setter Property="Foreground" Value="#956315"/>
+         </DataTrigger>
+        </Style.Triggers>
+       </Style>
+      </TextBlock.Style>
+     </TextBlock>
+    </Border>
+    <TextBlock Text="{Binding RunSummary}" FontSize="12" Foreground="#687D91"
      VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
      ToolTip="{Binding RunSummary}"/>
    </DockPanel>
-   <Expander Grid.Row="1" Header="调试编号（可选）" IsExpanded="False"
+   <!-- Pinned execution feedback: never force the engineer to read the footer. -->
+   <Border Grid.Row="1" Background="White" BorderBrush="#CFDDEB"
+    BorderThickness="1" CornerRadius="5" Padding="10,7" Margin="0,6,0,2">
+    <DockPanel LastChildFill="True">
+     <CheckBox x:Name="FollowRunningStep" DockPanel.Dock="Right"
+      Content="跟随当前步骤" IsChecked="True" FontSize="12" Margin="14,0,0,0"
+      Foreground="#5B7083" VerticalAlignment="Center"/>
+     <StackPanel>
+      <TextBlock Text="{Binding RunCurrentStep}" FontSize="14"
+       Foreground="#254C73" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+       ToolTip="{Binding RunCurrentStep}"/>
+      <TextBlock Text="{Binding RunLatestFact}" FontSize="12"
+       Foreground="#647C90" TextTrimming="CharacterEllipsis"
+       ToolTip="{Binding RunLatestFact}" Margin="0,3,0,0"/>
+     </StackPanel>
+    </DockPanel>
+   </Border>
+   <Expander Grid.Row="2" Header="调试编号（可选）" IsExpanded="False"
     Foreground="#42566C" FontSize="12" Margin="0,6,0,0">
     <StackPanel Orientation="Horizontal" Margin="0,7,0,2">
      <TextBlock Text="ECU 编号" FontWeight="SemiBold"
@@ -162,6 +210,9 @@
       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#F4F8FD"/></Trigger>
       <DataTrigger Binding="{Binding IsSearchMatch}" Value="True">
        <Setter Property="Background" Value="#FFF5DE"/>
+      </DataTrigger>
+      <DataTrigger Binding="{Binding StateTone}" Value="Running">
+       <Setter Property="Background" Value="#E8F3FF"/>
       </DataTrigger>
       <DataTrigger Binding="{Binding IsNewDraft}" Value="True">
        <Setter Property="Background" Value="#FFF9EC"/>
@@ -355,6 +406,7 @@
         <Border Grid.Column="4" Margin="5,0" Padding="6,4" CornerRadius="4" VerticalAlignment="Center" ToolTip="{Binding StateDetail}">
          <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#EEF2F6"/>
           <Style.Triggers>
+           <DataTrigger Binding="{Binding StateTone}" Value="Running"><Setter Property="Background" Value="#DCEBFF"/></DataTrigger>
            <DataTrigger Binding="{Binding StateTone}" Value="Done"><Setter Property="Background" Value="#DEF1E5"/></DataTrigger>
            <DataTrigger Binding="{Binding StateTone}" Value="Error"><Setter Property="Background" Value="#FCE1DF"/></DataTrigger>
            <DataTrigger Binding="{Binding StateTone}" Value="Warning"><Setter Property="Background" Value="#FCE8C9"/></DataTrigger>
@@ -362,6 +414,7 @@
          <TextBlock Text="{Binding State}" FontSize="13" TextAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold">
           <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="#43566B"/>
            <Style.Triggers>
+            <DataTrigger Binding="{Binding StateTone}" Value="Running"><Setter Property="Foreground" Value="#1E66B8"/></DataTrigger>
             <DataTrigger Binding="{Binding StateTone}" Value="Done"><Setter Property="Foreground" Value="#17633B"/></DataTrigger>
             <DataTrigger Binding="{Binding StateTone}" Value="Error"><Setter Property="Foreground" Value="#A61E17"/></DataTrigger>
             <DataTrigger Binding="{Binding StateTone}" Value="Warning"><Setter Property="Foreground" Value="#8A4B00"/></DataTrigger>
