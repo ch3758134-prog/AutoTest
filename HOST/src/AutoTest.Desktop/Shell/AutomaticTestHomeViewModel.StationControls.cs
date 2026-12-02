@@ -50,6 +50,7 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void RefreshStationControls()
     {
+        RefreshProductionVisualState();
         RaisePropertyChanged(nameof(IsStationPauseRequested));
         RaisePropertyChanged(nameof(IsStationPaused));
         RaisePropertyChanged(nameof(IsEmergencyStopLatched));
