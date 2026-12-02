@@ -30,6 +30,11 @@ public sealed partial class AutomaticTestHomeViewModel
                     StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal);
             if (!CurrentScan()) return;
+            if (_emergencyStopLatched)
+            {
+                Reject("红色紧急中止尚未复位，请确认夹具和 IGN 状态并复位后重新扫码。");
+                return;
+            }
             CancelPendingPhysicalStart();
             _prepared = null;
             _acceptedStationEpoch = 0;
