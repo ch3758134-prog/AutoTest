@@ -930,9 +930,27 @@ public sealed class RealRunCoordinator
                             "", "", ex.Message, DateTimeOffset.UtcNow));
                     }
                 }
-                // A project's physical scope outlives each independently recorded
-                // case. Authored Cleanup steps ran above; only the project owner
-                // can stop shared CAN tasks and revoke the physical USB fence.
+                // Normal CASE completion does not stop the MCU broadcast.
+                // Explicit operator STOP or an abnormal execution error MUST
+                // stop autonomous output, even if a project scope is retained.
+                // An ordinary functional FAIL is not itself a stop command.
+                if (aborted || error)
+                {
+                    using var emergencyStop = new CancellationTokenSource(
+                        TimeSpan.FromSeconds(6));
+                    try { await _actions.StopPeriodicAsync(emergencyStop.Token); }
+                    catch (Exception ex)
+                    {
+                        error = true;
+                        facts.Add(new RealStepFact(default, "PeriodicStop",
+                            RealStepStatus.DeviceError, "", "",
+                            "停止 MCU 周期 CAN 失败，设备状态未知：" + ex.Message,
+                            DateTimeOffset.UtcNow));
+                    }
+                }
+                // The TEST project keeps its grant between authored cases.
+                // Scope cleanup only revokes USB authorization, never sends
+                // MCU broadcast STOP on an ordinary case boundary.
                 if (!retainProjectActuation)
                 {
                     using var stationCleanup = new CancellationTokenSource(TimeSpan.FromSeconds(6));
