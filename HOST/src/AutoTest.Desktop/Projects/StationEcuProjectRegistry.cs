@@ -190,28 +190,30 @@ public sealed class StationEcuProjectRegistry
             return Reject("MARKER_UNBOUND",
                 "扫码编号未匹配已关联的型号标记。请在“型号与工程对应关系”中设置条码里固定出现的识别标记。",
                 parsed.Marker);
-        if (candidates.Select(x => x.Project.ProjectId).Distinct().Count() > 1)
-            return Reject("MARKER_AMBIGUOUS",
-                "扫码编号同时匹配多个 ECU 工程的识别标记；请修改对应关系，防止烧录错型号。");
-        var linked = candidates.OrderByDescending(x => x.Marker.Length).First();
-        var position = parsed.FullBarcode.IndexOf(
-            linked.Marker, StringComparison.OrdinalIgnoreCase);
-        var remaining = parsed.FullBarcode.Remove(position, linked.Marker.Length);
-        if (!remaining.Any(char.IsLetterOrDigit))
+        // The same rule is applied again at formal TEST admission.
+        var validCandidates = candidates
+            .Where(x => FixedMarkerBarcode.MatchesConfiguredMarker(
+                parsed.FullBarcode, x.Marker))
+            .ToArray();
+        if (validCandidates.Length == 0)
             return Reject("BARCODE_INVALID",
                 "扫码编号只有型号标记，没有可用于区分单台 ECU 的编号。",
-                linked.Marker);
+                candidates[0].Marker);
+        if (validCandidates.Select(x => x.Project.ProjectId).Distinct().Count() > 1)
+            return Reject("MARKER_AMBIGUOUS",
+                "扫码编号同时匹配多个 ECU 工程的识别标记；请修改对应关系，防止烧录错型号。");
+        var linked = validCandidates.OrderByDescending(x => x.Marker.Length).First();
         StationEcuProject current;
         try { current = await OpenSameProjectAsync(linked.Project, ct); }
         catch (Exception error) when (error is IOException or InvalidDataException or
             UnauthorizedAccessException or JsonException or ArgumentException)
         {
             return Reject("PROJECT_UNAVAILABLE",
-                "型号 " + parsed.Marker + " 的 ECU 工程无法读取：" +
-                error.Message + "。请重新定位工程。", parsed.Marker);
+                "型号 " + linked.Marker + " 的 ECU 工程无法读取：" +
+                error.Message + "。请重新定位工程。", linked.Marker);
         }
         return new(true, "MATCHED", "已匹配 ECU 工程。",
-            parsed.FullBarcode, parsed.Marker, current);
+            parsed.FullBarcode, linked.Marker, current);
     }
 
     private static async Task<StationEcuProject> OpenSameProjectAsync(

@@ -72,11 +72,11 @@ public sealed partial class RealTestWorkbenchService
     {
         // Production identity is the real full barcode and its ECU marker,
         // NOT a hash of a package or an arbitrary scanner configuration.
+        // The station has already matched the full barcode to one project.
+        // Never extract the model a second time by requiring '-' at TEST start.
         if (productionRun &&
-            (!FixedMarkerBarcode.TryParse(dutIdentity, out var scanned, out _) ||
-             scanned is null ||
-             !string.Equals(scanned.Marker, scannerMarker, StringComparison.Ordinal)))
-            throw new ArgumentException("正式生产的 ECU 完整编号与型号标记不一致。");
+            !FixedMarkerBarcode.MatchesConfiguredMarker(dutIdentity, scannerMarker))
+            throw new ArgumentException("正式生产的 ECU 完整编号与工位识别标记不一致。");
         if (projectRunId == Guid.Empty || orderedCases.Count == 0 ||
             !allowOrderedSubset && string.IsNullOrWhiteSpace(dutIdentity))
             throw new ArgumentException("整组运行需要项目运行号、DUT 编号和有序 TEST 用例。");

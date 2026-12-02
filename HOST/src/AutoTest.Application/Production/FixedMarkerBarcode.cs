@@ -24,6 +24,26 @@ public sealed record FixedMarkerBarcode(string FullBarcode, string Marker)
         return value;
     }
 
+    /// <summary>
+    /// Use the SAME identifier matching rule for station routing and
+    /// formal TEST admission. The model marker may appear anywhere in the
+    /// complete barcode; at least one alphanumeric character must remain.
+    /// This identifies a project, not permission to activate hardware.
+    /// </summary>
+    public static bool MatchesConfiguredMarker(string? raw, string? marker)
+    {
+        if (string.IsNullOrWhiteSpace(marker) || marker != marker.Trim())
+            return false;
+        var normalized = marker.ToUpperInvariant();
+        if (!MarkerPattern.IsMatch(normalized) ||
+            !TryParse(raw, out var parsed, out _) || parsed is null)
+            return false;
+        var position = parsed.FullBarcode.IndexOf(
+            normalized, StringComparison.OrdinalIgnoreCase);
+        return position >= 0 && parsed.FullBarcode.Remove(position, normalized.Length)
+            .Any(char.IsLetterOrDigit);
+    }
+
     public static bool TryParse(string? raw, out FixedMarkerBarcode? barcode,
         out string reason)
     {

@@ -35,6 +35,21 @@ public sealed class ProductionCatalogContractTests
             FixedMarkerBarcode.NormalizeMarker(" HYDEP"));
     }
 
+    [Theory]
+    [InlineData("EPB000128", "EPB", true)]
+    [InlineData("2026EPB000128", "EPB", true)]
+    [InlineData("EPB-000128", "EPB", true)]
+    [InlineData("EPB/000128", "EPB", true)]
+    [InlineData("EPB", "EPB", false)]
+    [InlineData("EPB-", "EPB", false)]
+    [InlineData("OTHER000128", "EPB", false)]
+    public void OneMarkerRuleIsUsedForRoutingAndFormalTest(
+        string barcode, string marker, bool expected)
+    {
+        Assert.Equal(expected,
+            FixedMarkerBarcode.MatchesConfiguredMarker(barcode, marker));
+    }
+
     [Fact]
     public async Task ArchiveRejectsDirectoryTraversalBeforeExtraction()
     {

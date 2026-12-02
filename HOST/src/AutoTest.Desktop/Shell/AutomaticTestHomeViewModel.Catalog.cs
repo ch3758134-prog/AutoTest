@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using AutoTest.Application.Production;
 using AutoTest.Desktop.Projects;
 
 namespace AutoTest.Desktop.Shell;
@@ -42,14 +43,33 @@ public sealed partial class AutomaticTestHomeViewModel
             var matched = await _stationProjects.ResolveAsync(raw);
             if (!CurrentScan()) return;
             if (!matched.Accepted && matched.Code == "MARKER_UNBOUND" &&
-                _directProductionSelection is { } selected &&
-                !string.IsNullOrEmpty(matched.Marker))
+                _directProductionSelection is { } selected)
             {
-                // Only the first marker for an explicitly opened project needs
-                // a one-time relationship. No publish/enable/recipe dialog.
+                // Without a delimiter we cannot infer a model. The operator
+                // explicitly supplies the stable label marker once.
+                var marker = matched.Marker;
+                if (string.IsNullOrEmpty(marker))
+                {
+                    var entry = new ResourceNameDialog("首次关联：输入条码中的固定识别标记", "")
+                    {
+                        Owner = global::System.Windows.Application.Current?.MainWindow
+                    };
+                    if (entry.ShowDialog() != true)
+                    {
+                        Reject("已收到扫码原文；尚未设置型号标记，未启动检测。");
+                        return;
+                    }
+                    marker = FixedMarkerBarcode.NormalizeMarker(entry.ResourceName);
+                }
+                if (!CurrentScan()) return;
+                if (!FixedMarkerBarcode.MatchesConfiguredMarker(raw, marker))
+                {
+                    Reject("识别标记必须出现在本次完整编号中，且编号应能区分单台 ECU。");
+                    return;
+                }
                 var choice = MessageBox.Show(
                     global::System.Windows.Application.Current?.MainWindow,
-                    "扫码编号：" + raw + "\n识别标记：" + matched.Marker +
+                    "扫码编号：" + raw + "\n识别标记：" + marker +
                     "\nECU 工程：" + selected.ProjectName +
                     "\n\n是否建立该型号与工程的对应关系？" +
                     "\n以后此型号自动使用这份工程。",
@@ -61,7 +81,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     return;
                 }
                 if (!CurrentScan()) return;
-                await _stationProjects.BindAsync(matched.Marker, selected);
+                await _stationProjects.BindAsync(marker, selected);
                 // This one-time candidate has been used. It must not
                 // accidentally become the answer to later unknown labels.
                 _directProductionSelection = null;

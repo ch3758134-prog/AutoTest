@@ -12,7 +12,9 @@ public partial class ResourceNameDialog : Window
         Loaded += (_, _) => AutoTest.Desktop.Shell.DesktopWindowSizing.FitToVisibleWorkspace(this);
         Title = title;
         Prompt.Text = title;
-        ResourceNameCaption.Text = title.Contains("工程", StringComparison.Ordinal) ? "工程名称" :
+        ResourceNameCaption.Text = title.Contains("识别标记", StringComparison.Ordinal)
+            ? "完整条码中固定出现的型号标记" :
+            title.Contains("工程", StringComparison.Ordinal) ? "工程名称" :
             title.Contains("DBC", StringComparison.OrdinalIgnoreCase) ? "DBC 名称" : "名称";
         ResourceNameInput.Text = initialName;
         Loaded += (_, _) => { ResourceNameInput.Focus(); ResourceNameInput.SelectAll(); };

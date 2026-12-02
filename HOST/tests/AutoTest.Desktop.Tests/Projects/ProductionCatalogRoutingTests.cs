@@ -25,6 +25,7 @@ public sealed class ProductionCatalogRoutingTests
             var first = await station.ResolveAsync("EPB-20261130-000128");
             Assert.True(first.Accepted);
             Assert.Equal("EPB-20261130-000128", first.FullBarcode);
+            Assert.Equal("EPB", first.Marker);
             Assert.Equal(project.ProjectId, first.Project!.ProjectId);
 
             // A normal save changes the manifest bytes, not the ECU identity.
@@ -122,6 +123,7 @@ public sealed class ProductionCatalogRoutingTests
                 var resolved = await station.ResolveAsync(raw);
                 Assert.True(resolved.Accepted, resolved.Message);
                 Assert.Equal(raw, resolved.FullBarcode);
+                Assert.Equal("EPB", resolved.Marker); // matched binding, not separator hint
                 Assert.Equal(project.ProjectId, resolved.Project!.ProjectId);
             }
             Assert.Equal("BARCODE_INVALID", (await station.ResolveAsync("EPB")).Code);
