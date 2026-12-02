@@ -404,11 +404,14 @@ public sealed partial class ManualBenchViewModel
         }
     }
 
-    private sealed record RunningCanRow(CancellationTokenSource Stop, Task Worker);
+    // Only an in-memory view of autonomous MCU tasks. No WPF owned
+    // periodic sender, CancellationTokenSource, or implicit STOP on close.
+    private sealed record RunningCanRow(bool Extended, uint Id);
     private readonly Dictionary<BenchCanRow, RunningCanRow> _canWorkers = new();
+    private readonly System.Windows.Threading.DispatcherTimer _mcuCanViewTimer =
+        new() { Interval = TimeSpan.FromMilliseconds(1500) };
+    private bool _mcuCanViewPolling;
     private bool _stoppingAllCanRows;
-    private string? _activeCanManifest;
-    private Guid? _activeCanProjectId;
     private bool _canBatchRunning;
     private int _newCanRowNumber;
     private BenchCanRow? _selectedCanRow;
@@ -444,9 +447,11 @@ public sealed partial class ManualBenchViewModel
         private set { if (SetProperty(ref _canBatchRunning, value)) RaiseCommands(); }
     }
     public bool CanEditCanRows => !IsBusy;
-    public bool CanStartCanRows => !IsBusy && !_stoppingAllCanRows &&
+    public bool CanStartCanRows => !IsBusy && !_hardware.IsTestRunApproved &&
+        !_stoppingAllCanRows &&
         CanSendRows.Any(x => x.Included && !_canWorkers.ContainsKey(x));
-    public bool CanStopCanRows => IsCanBatchRunning;
+    public bool CanStopCanRows => !IsBusy && !_hardware.IsTestRunApproved &&
+        IsCanBatchRunning;
 
     public DelegateCommand AddCanRowCommand { get; private set; } = null!;
     public DelegateCommand CopyCanRowCommand { get; private set; } = null!;
@@ -471,8 +476,11 @@ public sealed partial class ManualBenchViewModel
             async row => await StartCanRowsAsync(row), row => row is not null && !IsBusy);
         ToggleCanRowCommand = new DelegateCommand<BenchCanRow>(
             async row => await ToggleCanRowAsync(row),
-            row => row is not null && !IsBusy && !_stoppingAllCanRows);
+            row => row is not null && !IsBusy && !_hardware.IsTestRunApproved &&
+                !_stoppingAllCanRows);
         AddCanRow();
+        _mcuCanViewTimer.Tick += async (_, _) => await RefreshMcuCanRowsAsync();
+        _mcuCanViewTimer.Start();
     }
 
     private void NotifyCanRows()
