@@ -50,7 +50,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private string _startRequestStatus = "";
     private bool _physicalStartConfirmed;
     private bool _softwareStartConfirmed;
-    public System.Windows.Visibility SoftwareStartVisibility => System.Windows.Visibility.Visible;
+    public System.Windows.Visibility SoftwareStartVisibility =>
+        !IsOperatorRunning || _pauseRequested
+            ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     public string SoftwareStartButtonText => IsOperatorRunning && _pauseRequested
         ? "继续检测" : _isProductionWorkspace() ? "开始检测" : "开始工程测试";
     public bool CanRequestSoftwareStart => IsOperatorRunning && _pauseRequested &&
