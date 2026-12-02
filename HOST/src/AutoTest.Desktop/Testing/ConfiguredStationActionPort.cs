@@ -542,7 +542,8 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
     // than pretending that the current host interface configures firmware 0x50.
     // All writes still traverse the same hardware authorization and ACK path.
     private async Task SendPeriodicAsync(CanFrame frame, int periodMs, int durationMs,
-        string fingerprint, PeriodicTracker meter, CancellationToken stop)
+        string fingerprint, PeriodicTracker meter, CancellationToken stop,
+        TaskCompletionSource<bool>? repeatAck)
     {
         using var limited = new CancellationTokenSource();
         if (durationMs > 0) limited.CancelAfter(durationMs);
@@ -562,20 +563,24 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 // A missed deadline is skipped, not compensated with a CAN burst.
                 var untilDue = System.Diagnostics.Stopwatch.GetElapsedTime(now, scheduled);
                 if (untilDue > TimeSpan.Zero)
-                    await Task.Delay(untilDue, linked.Token);
+                    await Task.Delay(untilDue, linked.Token).ConfigureAwait(false);
                 meter.RecordRequest();
-                await _hardware.SendTestCanAsync(frame, fingerprint, linked.Token);
+                await _hardware.SendTestCanAsync(frame, fingerprint, linked.Token)
+                    .ConfigureAwait(false);
                 meter.RecordAck();
+                repeatAck?.TrySetResult(true);
             }
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested)
         {
             meter.StopWith(limited.IsCancellationRequested ?
                 "DURATION_ELAPSED" : "REQUESTED_STOP");
+            repeatAck?.TrySetCanceled();
         }
         catch (Exception error)
         {
             meter.RecordFault(error);
+            repeatAck?.TrySetException(error);
             _periodicErrors.Enqueue(error);
         }
     }
