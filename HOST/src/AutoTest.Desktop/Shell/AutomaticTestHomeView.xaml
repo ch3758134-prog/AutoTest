@@ -376,6 +376,11 @@
     </Ellipse>
     <TextBlock Text="{Binding CanLabel}" FontSize="12" Foreground="#647A8E"/>
    </StackPanel>
+   <TextBlock Grid.Column="3" Text="{Binding StationLampStatus}"
+    Visibility="{Binding ProductionIndicatorVisibility}"
+    TextTrimming="CharacterEllipsis" FontSize="11" Foreground="#8294A7"
+    VerticalAlignment="Center" HorizontalAlignment="Right"
+    Margin="12,0,12,0" ToolTip="{Binding StationLampStatus}"/>
    <Button Grid.Column="4" Content="打开工程"
     Command="{Binding ImportProductionProjectCommand}"
     Style="{StaticResource StationQuietButton}" Height="27" Padding="11,3"/>
