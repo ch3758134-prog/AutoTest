@@ -5,44 +5,45 @@ using AutoTest.Devices.Usb;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// A single physical station epoch and two explicitly commissioned main-controller
-/// external inputs. KEY_SIM CAN frames never trigger this gate. START requires
-/// a complete debounced off-baseline and return-to-baseline pulse observed AFTER
-/// successful barcode/project matching and BEFORE clamp/IGN actuation.
-/// STOP cancels as soon as a fresh edge is
-/// observed. All signals remain subject to physical commissioning on the bench.
+/// Three physical inputs belong to ONE station: green START/RESUME,
+/// yellow PAUSE and red software emergency-abort. KEY_SIM is unrelated.
+/// The MCU emits raw debounced GPIO levels; colour is configured only
+/// after the operator has identified KEY1..KEY3 on real hardware.
 /// </summary>
 internal sealed class ProductionPhysicalKeyGate : IDisposable
 {
     private readonly HardwareConnectionService _hardware;
     private readonly Action<string> _requestStop;
-    private readonly byte _startKey;
-    private readonly byte _stopKey;
+    private readonly Action _requestPause;
+    private readonly Action _requestResume;
+    private readonly byte _startKey, _pauseKey, _stopKey;
     private readonly long _stationEpoch;
     private readonly object _sync = new();
     private readonly TaskCompletionSource<bool> _start =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private ushort _sequence;
     private readonly List<ExternalKeyInputEvent> _receivedDuringSnapshot = new();
+    private ushort _sequence;
     private bool _snapshotOverflow;
-    private byte _startBaseline;
-    private byte _stopBaseline;
-    private bool _armed;
-    private bool _waiting;
-    private bool _pressed;
-    private bool _disposed;
+    private byte _startBaseline, _pauseBaseline, _stopBaseline;
+    private bool _armed, _waiting, _startPressed, _runAccepted, _failed, _disposed;
 
     public ProductionPhysicalKeyGate(HardwareConnectionService hardware,
-        string startInput, string stopInput, long stationEpoch, Action<string> requestStop)
+        string startInput, string pauseInput, string stopInput,
+        long stationEpoch, Action<string> requestStop,
+        Action requestPause, Action requestResume)
     {
         _hardware = hardware ?? throw new ArgumentNullException(nameof(hardware));
         _requestStop = requestStop ?? throw new ArgumentNullException(nameof(requestStop));
+        _requestPause = requestPause ?? throw new ArgumentNullException(nameof(requestPause));
+        _requestResume = requestResume ?? throw new ArgumentNullException(nameof(requestResume));
         _stationEpoch = stationEpoch > 0 ? stationEpoch :
             throw new InvalidOperationException("未建立主控实体按键的有效 USB 会话。");
         _startKey = ParseInput(startInput);
+        _pauseKey = ParseInput(pauseInput);
         _stopKey = ParseInput(stopInput);
-        if (_startKey != 0 && _startKey == _stopKey)
-            throw new InvalidDataException("实体 START 与 STOP 不得绑定同一主控 KEY。");
+        if ((_startKey != 0 && (_startKey == _pauseKey || _startKey == _stopKey)) ||
+            (_pauseKey != 0 && _pauseKey == _stopKey))
+            throw new InvalidDataException("绿色、黄色、红色必须绑定不同实体 KEY。");
     }
 
     internal static byte ParseInput(string name) => name switch
@@ -51,8 +52,7 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         "MCU:KEY1" => 1,
         "MCU:KEY2" => 2,
         "MCU:KEY3" => 3,
-        _ => throw new InvalidDataException(
-            "实体按键必须是 MCU:KEY1/KEY2/KEY3，未接线选择 NOT_WIRED。")
+        _ => throw new InvalidDataException("实体按键只能选择 KEY1～KEY3 或待实测。")
     };
 
     public bool HasPhysicalStart => _startKey != 0;
@@ -62,34 +62,30 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         _hardware.ExternalKeyObserved += OnObserved;
         try
         {
-            // Read the MCU 0x45 sequence and debounced levels on this USB epoch.
-            // Never infer a press from an uncalibrated absolute high/low level.
             var first = await _hardware.ReadExternalKeyInputsAsync(ct);
             await Task.Delay(80, ct);
             var snapshot = await _hardware.ReadExternalKeyInputsAsync(ct);
             ct.ThrowIfCancellationRequested();
-            if (snapshot.Levels != first.Levels ||
-                snapshot.Sequence != first.Sequence)
-                throw new IOException(
-                    "读取工位 START/STOP 初始电平时发现按键变化；请松开实体按键后重新扫码。");
+            if (first.Levels != snapshot.Levels || first.Sequence != snapshot.Sequence)
+                throw new IOException("实体按键采集期间发生变化；松开全部按钮后重新扫码。");
             string? abort = null;
             lock (_sync)
             {
                 if (_disposed || !_hardware.IsConnected ||
                     _hardware.CurrentStationEpoch != _stationEpoch)
-                    throw new IOException("实体按键快照期间 USB 主控会话已改变。");
+                    throw new IOException("实体按键 USB 会话已切换。");
                 if (_snapshotOverflow)
-                    throw new IOException("实体按键初始化期间事件过多，无法证明 STOP 未丢失。");
+                    throw new IOException("实体按键初始化期间事件过多，拒绝继续。");
                 _sequence = snapshot.Sequence;
-                _startBaseline = _startKey == 0 ? (byte)0 :
-                    (byte)((snapshot.Levels >> (_startKey - 1)) & 1);
-                _stopBaseline = _stopKey == 0 ? (byte)0 :
-                    (byte)((snapshot.Levels >> (_stopKey - 1)) & 1);
+                _startBaseline = Level(snapshot.Levels, _startKey);
+                _pauseBaseline = Level(snapshot.Levels, _pauseKey);
+                _stopBaseline = Level(snapshot.Levels, _stopKey);
                 _armed = true;
-                // Drain in sequence order WHILE holding the lock: otherwise a
-                // new IRQ could overtake a buffered STOP and hide it.
-                foreach (var observed in _receivedDuringSnapshot)
-                    abort ??= ProcessObservedLocked(observed);
+                foreach (var evt in _receivedDuringSnapshot)
+                {
+                    var action = ProcessLocked(evt);
+                    abort ??= action.Stop;
+                }
                 _receivedDuringSnapshot.Clear();
             }
             if (abort is not null) _requestStop(abort);
@@ -101,66 +97,102 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         }
     }
 
+    private static byte Level(byte mask, byte key) =>
+        key == 0 ? (byte)0 : (byte)((mask >> (key - 1)) & 1);
+
     public async Task WaitForStartAsync(CancellationToken ct)
     {
         if (!HasPhysicalStart)
-            throw new InvalidOperationException("工位未配置实体 START，请使用界面开始检测。");
+            throw new InvalidOperationException("绿色实体键待实测；请使用界面 START。");
         lock (_sync)
         {
-            if (!_armed || _disposed || _hardware.CurrentStationEpoch != _stationEpoch)
-                throw new IOException("未能确认真实实体 START 输入会话。");
+            if (!_armed || _disposed || _failed ||
+                _hardware.CurrentStationEpoch != _stationEpoch)
+                throw new IOException("实体 START 输入不可用。");
             _waiting = true;
-            _pressed = false;
+            _startPressed = false;
         }
         await _start.Task.WaitAsync(ct);
     }
 
-    private void OnObserved(ExternalKeyInputEvent evt)
+    /// <summary>After an accepted SOFTWARE or physical START the same live
+    /// input observer remains available for pause/resume/red STOP.</summary>
+    public void MarkRunAccepted()
     {
-        string? abort;
         lock (_sync)
         {
-            if (_disposed || _hardware.CurrentStationEpoch != _stationEpoch) return;
+            if (_disposed || !_armed || _failed)
+                throw new IOException("实体 KEY 会话不可用，不得继承按键事件。");
+            _runAccepted = true;
+            _waiting = false;
+            _startPressed = false;
+        }
+    }
+
+    private void OnObserved(ExternalKeyInputEvent evt)
+    {
+        (string? Stop, bool Pause, bool Resume) action;
+        lock (_sync)
+        {
+            if (_disposed || _failed ||
+                _hardware.CurrentStationEpoch != _stationEpoch) return;
             if (!_armed)
             {
-                if (_receivedDuringSnapshot.Count >= 128)
-                    _snapshotOverflow = true;
+                if (_receivedDuringSnapshot.Count >= 128) _snapshotOverflow = true;
                 else _receivedDuringSnapshot.Add(evt);
                 return;
             }
-            abort = ProcessObservedLocked(evt);
+            action = ProcessLocked(evt);
         }
-        if (abort is not null) _requestStop(abort);
+        if (action.Stop is not null) _requestStop(action.Stop);
+        else if (action.Pause) _requestPause();
+        else if (action.Resume) _requestResume();
     }
 
-    private string? ProcessObservedLocked(ExternalKeyInputEvent evt)
+    private (string? Stop, bool Pause, bool Resume) ProcessLocked(ExternalKeyInputEvent evt)
     {
         var forward = unchecked((ushort)(evt.Sequence - _sequence));
-        if (forward == 0 || forward >= 0x8000) return null;
+        if (forward == 0 || forward >= 0x8000) return default;
         _sequence = evt.Sequence;
         if (forward > 1)
         {
-            const string error = "实体按键事件序号跳跃；不能确认是否丢失 STOP，已中断当前 ECU 检测。";
-            _start.TrySetException(new IOException(error));
-            return error;
+            _failed = true;
+            const string reason = "实体按键事件序号跳跃，无法证明红色停止未丢失；中止当前检测。";
+            _start.TrySetException(new IOException(reason));
+            return (reason, false, false);
         }
-        if (evt.Key == _stopKey && evt.Level != _stopBaseline)
+        // STOP acts on a fresh press edge, without waiting for its release.
+        if (_stopKey != 0 && evt.Key == _stopKey && evt.Level != _stopBaseline)
         {
+            _failed = true;
             _start.TrySetCanceled();
-            return "已收到实体 STOP 按下事件；取消正在执行的 FLASH/TEST，ECU 状态需要按实际阶段核查。";
+            return ("红色实体键已按下：请求立即中止 FLASH/TEST 并受控收尾。", false, false);
         }
-        if (_waiting && evt.Key == _startKey)
+        if (_pauseKey != 0 && evt.Key == _pauseKey &&
+            evt.Level != _pauseBaseline && _runAccepted)
+            return (null, true, false);
+        if (_startKey != 0 && evt.Key == _startKey)
         {
             if (evt.Level != _startBaseline)
-                _pressed = true;
-            else if (_pressed)
             {
-                _pressed = false;
-                _waiting = false;
-                _start.TrySetResult(true);
+                _startPressed = true;
+            }
+            else if (_startPressed)
+            {
+                _startPressed = false;
+                if (_waiting)
+                {
+                    _waiting = false;
+                    _runAccepted = true;
+                    _start.TrySetResult(true);
+                }
+                else if (_runAccepted)
+                {
+                    return (null, false, true);
+                }
             }
         }
-        return null;
+        return default;
     }
 
     public void Dispose()
