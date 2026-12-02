@@ -1168,6 +1168,15 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
                 throw new InvalidOperationException(
                     "FLASH 需要空闲的已连接主控；先撤销 TEST/CAN/KEY 实体授权。");
             RequireConfiguredEcuCanBitrate();
+            // MCU periodic CAN survives independent TEST case completion.
+            // It must NEVER continue into destructive ECU FLASH. Require an
+            // explicit stop from the engineer/project, do not silently STOP.
+            var broadcastState = await usb.RequestAsync(
+                StationBroadcastProtocol.Status, ReadOnlyMemory<byte>.Empty,
+                TimeSpan.FromSeconds(3), ct);
+            if (StationBroadcastProtocol.ParseStatus(broadcastState.Payload).Running)
+                throw new InvalidOperationException(
+                    "主控板仍在自主发送周期 CAN。请先明确点击「停止周期 CAN」或在 TEST 中执行 StopPeriodic，再开始 FLASH。");
             var jobKbps = MainControllerCodec.ParseEcuCanBaud(job.ConfiguredBitrate);
             if (jobKbps != RequestedEcuCanBitrateKbps)
                 throw new InvalidOperationException(
