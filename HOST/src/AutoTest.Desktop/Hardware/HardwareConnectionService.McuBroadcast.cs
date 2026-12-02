@@ -233,25 +233,55 @@ public sealed partial class HardwareConnectionService
                 x.Extended == extended && x.Id == id))
                 throw new InvalidOperationException("主控当前没有活动的周期 CAN 0x" +
                     id.ToString("X"));
-            var table = before.Frames.Where(x =>
+
+            var remaining = before.Frames.Where(x =>
                 x.Extended != extended || x.Id != id).ToArray();
-            var payload = StationBroadcastProtocol.Encode(table);
-            if (fingerprint is null)
-                _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.SetTable,
-                    payload, (extended, id));
+            if (remaining.Length == 0)
+            {
+                // Old firmware may reject count=0 in 0x50. The last task
+                // can simply use the already-supported explicit 0x52.
+                if (fingerprint is null) _link!.AuthorizeOneBroadcastStop();
+                else _link!.AuthorizePhysicalBroadcast(fingerprint,
+                    StationBroadcastProtocol.Stop, ReadOnlySpan<byte>.Empty);
+                await _usb!.RequestAsync(StationBroadcastProtocol.Stop,
+                    ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
+                    .ConfigureAwait(false);
+            }
             else
-                _link!.AuthorizePhysicalBroadcast(fingerprint,
-                    StationBroadcastProtocol.SetTable, payload);
-            await _usb!.RequestAsync(StationBroadcastProtocol.SetTable, payload,
-                TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
-            var result = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
-            if (result.Running != (table.Length > 0) ||
-                !StationBroadcastProtocol.SameTable(table, result.Frames))
-                throw new IOException("主控删除指定周期 CAN 后，其他广播未保持预期状态。");
+            {
+                var payload = StationBroadcastProtocol.Encode(remaining);
+                if (fingerprint is null)
+                    _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.SetTable,
+                        payload, (extended, id));
+                else
+                    _link!.AuthorizePhysicalBroadcast(fingerprint,
+                        StationBroadcastProtocol.SetTable, payload);
+                await _usb!.RequestAsync(StationBroadcastProtocol.SetTable, payload,
+                    TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+                // The old 0x50 handler stops the table while replacing it.
+                // Explicit START restores the other configured IDs.
+                _configuredBroadcast.Clear();
+                _configuredBroadcast.AddRange(remaining);
+                if (fingerprint is null)
+                    _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.Start,
+                        ReadOnlySpan<byte>.Empty, null);
+                else
+                    _link!.AuthorizePhysicalBroadcast(fingerprint,
+                        StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty);
+                await _usb.RequestAsync(StationBroadcastProtocol.Start,
+                    ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
+                    .ConfigureAwait(false);
+            }
+
+            if (remaining.Length == 0) _configuredBroadcast.Clear();
+            var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            if (actual.Running != (remaining.Length > 0) ||
+                !StationBroadcastProtocol.SameTable(remaining, actual.Frames))
+                throw new IOException("主控停止指定 CAN ID 后，0x53 状态不符。");
             CancelTimedMcuStop(extended, id);
-            Record("显式停止 MCU 周期 CAN：0x" + id.ToString("X") +
-                "；其他报文持续发送。");
-            return result;
+            Record("显式停止主控周期 CAN ID=0x" + id.ToString("X") +
+                "；其它 ID 保留在配置表中。");
+            return actual;
         }
         finally { _lifecycle.Release(); }
     }
