@@ -1,0 +1,209 @@
+using System.IO;
+using System.Windows;
+using AutoTest.Desktop.Projects;
+using Prism.Commands;
+
+namespace AutoTest.Desktop.Shell;
+
+/// <summary>
+/// ONE ECU station, two clamps in one physical cycle, one RGB LED group.
+/// Green=start/resume, yellow=pause, red=software emergency abort.
+/// Key colours are mapped separately after actual KEY1..3 identification.
+/// </summary>
+public sealed partial class AutomaticTestHomeViewModel
+{
+    private bool _pauseRequested;
+    private bool _pauseActive;
+    private bool _emergencyStopLatched;
+    private TaskCompletionSource<bool>? _resumeSignal;
+    private readonly SemaphoreSlim _stationLampGate = new(1, 1);
+    private long _stationLampRevision;
+    private string _stationLampStatus = "状态灯尚未读回";
+    public string StationLampStatus
+    {
+        get => _stationLampStatus;
+        private set => SetProperty(ref _stationLampStatus, value);
+    }
+    public bool IsStationPauseRequested => _pauseRequested;
+    public bool IsStationPaused => _pauseActive;
+    public bool IsEmergencyStopLatched => _emergencyStopLatched;
+    public Visibility StationPauseVisibility =>
+        IsOperatorRunning ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StationResetVisibility =>
+        _emergencyStopLatched && !IsOperatorRunning ?
+            Visibility.Visible : Visibility.Collapsed;
+
+    public DelegateCommand PauseOperatorCommand { get; private set; } = null!;
+    public DelegateCommand ResetEmergencyStopCommand { get; private set; } = null!;
+
+    private void InitializeStationControls()
+    {
+        PauseOperatorCommand = new DelegateCommand(RequestOperatorPause,
+            () => IsOperatorRunning && !_pauseRequested && !_emergencyStopLatched);
+        ResetEmergencyStopCommand = new DelegateCommand(
+            async () => await ResetEmergencyStopAsync(),
+            () => _emergencyStopLatched && !IsOperatorRunning);
+    }
+
+    private void RefreshStationControls()
+    {
+        RaisePropertyChanged(nameof(IsStationPauseRequested));
+        RaisePropertyChanged(nameof(IsStationPaused));
+        RaisePropertyChanged(nameof(IsEmergencyStopLatched));
+        RaisePropertyChanged(nameof(StationPauseVisibility));
+        RaisePropertyChanged(nameof(StationResetVisibility));
+        RaisePropertyChanged(nameof(SoftwareStartButtonText));
+        RaisePropertyChanged(nameof(CanRequestSoftwareStart));
+        RaisePropertyChanged(nameof(ProductionHeadline));
+        RaisePropertyChanged(nameof(ProductionDisplayStage));
+        PauseOperatorCommand?.RaiseCanExecuteChanged();
+        ResetEmergencyStopCommand?.RaiseCanExecuteChanged();
+        RequestSoftwareStartCommand?.RaiseCanExecuteChanged();
+        StartOperatorVerificationCommand?.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>Pause requests never interrupt FLASH or an active TEST case.
+    /// The coordinator can pause at validated stage/case boundaries only.</summary>
+    private void RequestOperatorPause()
+    {
+        if (!IsOperatorRunning || _emergencyStopLatched ||
+            _pauseRequested || _operatorStop?.IsCancellationRequested == true)
+            return;
+        _pauseRequested = true;
+        _resumeSignal = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        AddOperatorEvent("黄色 PAUSE：已请求在当前 FLASH 或用例完成后的边界暂停。");
+        OperatorRunState = "请求暂停 · 等待当前阶段结束";
+        RefreshStationControls();
+    }
+
+    private void RequestOperatorResume()
+    {
+        if (!IsOperatorRunning || !_pauseRequested || _emergencyStopLatched) return;
+        if (_pauseActive) AddOperatorEvent("绿色 START：继续本台尚未完成的检测。");
+        else AddOperatorEvent("绿色 START：取消尚未到达暂停边界的请求。");
+        _resumeSignal?.TrySetResult(true);
+        if (!_pauseActive)
+        {
+            _pauseRequested = false;
+            _resumeSignal = null;
+            OperatorRunState = "继续当前执行阶段";
+        }
+        RefreshStationControls();
+    }
+
+    private async Task WaitAtPauseBoundaryAsync(string boundary, CancellationToken ct)
+    {
+        if (!_pauseRequested) return;
+        ct.ThrowIfCancellationRequested();
+        var signal = _resumeSignal;
+        if (signal is null) return;
+        _pauseActive = true;
+        OperatorRunState = "已暂停 · 等待绿色 START 继续";
+        AddOperatorEvent("已在" + boundary + "暂停；FLASH/TEST 没有被中途冻结。");
+        RefreshStationControls();
+        try
+        {
+            await signal.Task.WaitAsync(ct);
+            ct.ThrowIfCancellationRequested();
+        }
+        finally
+        {
+            _pauseActive = false;
+            _pauseRequested = false;
+            _resumeSignal = null;
+            RefreshStationControls();
+        }
+    }
+
+    private void EndPauseForCleanup()
+    {
+        _resumeSignal?.TrySetResult(true);
+        _resumeSignal = null;
+        _pauseRequested = _pauseActive = false;
+        RefreshStationControls();
+    }
+
+    /// <summary>Requests cancel immediately, then existing FLASH/TEST cleanup
+    /// decides the actual safe state. This USB software input is NOT a certified
+    /// hardwired E-stop, nor evidence of mechanical release.</summary>
+    private void RequestEmergencyStop(string source)
+    {
+        if (_emergencyStopLatched) return;
+        _emergencyStopLatched = true;
+        AddOperatorEvent(source + " · 已锁定工位，正在请求中止与受控收尾；不保证机械急停。");
+        _resumeSignal?.TrySetResult(true);
+        _operatorStop?.Cancel();
+        _operatorEngine.RequestStop();
+        if (IsOperatorRunning)
+            OperatorRunState = "红色紧急中止 · 正在处理 FLASH/TEST 和夹具收尾";
+        else
+            InvalidateScan("紧急中止锁定：确认现场状态、复位后重新扫码。");
+        ShowProductionLamp(1, "紧急中止");
+        RefreshStationControls();
+    }
+
+    private async Task ResetEmergencyStopAsync()
+    {
+        if (!_emergencyStopLatched || IsOperatorRunning) return;
+        if (MessageBox.Show("请确认现场气动夹具与 ECU 已进入可再次操作的状态。\\n" +
+                "软件复位不等于硬件安全急停复位，不能自动重新开始检测。\\n\\n继续核对主控 GPIO？",
+                "复位软件紧急中止", MessageBoxButton.YesNo,
+                MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        try
+        {
+            if (!_hardware.IsConnected)
+                throw new IOException("USB 主控未连接。");
+            if (StationActuationRecoveryStore.ReadPending() is not null)
+                throw new IOException("仍有未完成的夹具释放核查，请先在工位设置恢复。");
+            if ((await _hardware.ReadClampLevelsAsync() & 0x03) != 0)
+                throw new IOException("两路夹具 GPIO 仍有压紧请求。");
+            if (await _hardware.ReadIgnLevelAsync())
+                throw new IOException("IGN MCU GPIO 仍为 ON。");
+            _emergencyStopLatched = false;
+            InvalidateScan("工位中止锁定已解除；请重新扫描 ECU。", requiresAttention: false);
+            ShowProductionLamp(0, "中止解除，等待扫码");
+            RefreshStationControls();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StartRequestStatus = "不能解除中止锁定：" + error.Message;
+        }
+    }
+
+    private void ShowProductionLamp(byte mask, string reason)
+    {
+        if (!_isProductionWorkspace()) return;
+        var revision = Interlocked.Increment(ref _stationLampRevision);
+        _ = ApplyStationLampAsync(mask, reason, revision);
+    }
+
+    private async Task ApplyStationLampAsync(byte mask, string reason, long revision)
+    {
+        await _stationLampGate.WaitAsync();
+        try
+        {
+            if (revision != Interlocked.Read(ref _stationLampRevision)) return;
+            try
+            {
+                await _hardware.SetProductionIndicatorAsync(mask);
+                if (revision != Interlocked.Read(ref _stationLampRevision)) return;
+                StationLampStatus = mask switch
+                {
+                    1 => "第一组红灯 · " + reason,
+                    2 => "第一组黄灯 · " + reason,
+                    4 => "第一组绿灯 · " + reason,
+                    _ => "第一组已关闭 · " + reason
+                };
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                StationLampStatus = "状态灯未确认：" + error.Message;
+                // Indicator failure is visible, but cannot fabricate a FAIL
+                // or interrupt a safely executing ECU flash operation.
+                AddOperatorEvent("工位灯控制异常：" + error.Message);
+            }
+        }
+        finally { _stationLampGate.Release(); }
+    }
+}
