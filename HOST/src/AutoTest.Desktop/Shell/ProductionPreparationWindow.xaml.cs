@@ -98,6 +98,7 @@ public partial class ProductionPreparationWindow : Window
             // One fixed two-actuator fixture; there is no user-created
             // clamp or mechanical-sensor admission configuration.
             SelectPhysicalKey(StartKeyInput, fixture.StartInput);
+            SelectPhysicalKey(PauseKeyInput, fixture.PauseInput);
             SelectPhysicalKey(StopKeyInput, fixture.StopInput);
             _dirty = false;
             _ready = true;
@@ -147,7 +148,8 @@ public partial class ProductionPreparationWindow : Window
     private void RefreshFixture()
     {
         FixtureSummary.Text = "固定两路夹具 · ECU CAN 通信反馈 · START " +
-            SelectedPhysicalKey(StartKeyInput) + " · STOP " +
+            SelectedPhysicalKey(StartKeyInput) + " · PAUSE " +
+            SelectedPhysicalKey(PauseKeyInput) + " · STOP " +
             SelectedPhysicalKey(StopKeyInput);
         RefreshRecoveryStatus();
     }
@@ -214,6 +216,7 @@ public partial class ProductionPreparationWindow : Window
             FirstClamp = 1,
             Clamp1PressHigh = true, Clamp2PressHigh = true,
             StartInput = SelectedPhysicalKey(StartKeyInput),
+            PauseInput = SelectedPhysicalKey(PauseKeyInput),
             StopInput = SelectedPhysicalKey(StopKeyInput)
         };
         var next = _draft with { Fixture = fixture, Revision = _draft.Revision + 1 };
