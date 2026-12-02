@@ -318,6 +318,13 @@ public sealed class PhysicalCommandFence
             _singleLedPayload = null;
             _ledGeneration = 0;
             _ledExpiry = default;
+            // A new TEST owns new operations, not the existing MCU CAN
+            // output. Revoke any pending MANUAL USB command token only.
+            _manualBroadcastExact = null;
+            _manualBroadcastEpoch = 0;
+            _manualBroadcastExpires = default;
+            _manualBroadcastSetEpoch = 0;
+            _manualBroadcastSetAt = default;
             _runCan = entries;
             _runIgn = allowIgn;
             _remainingWrites = maxWrites;
