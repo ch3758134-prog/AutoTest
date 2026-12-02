@@ -275,9 +275,61 @@ public sealed partial class MainWindowViewModel : BindableBase
 
     public sealed record CanMonitorRow(string Time, string Port, string Id, string Format,
         byte Dlc, string Data, long Lost, string Direction = "RX");
+
+    /// <summary>
+    /// Fixed ID-indexed TEST-side monitor row. Grouping uses channel, IDE,
+    /// CAN ID and RX/TX-ACK so unlike raw trace records it never shifts a row
+    /// for each new frame. The count is a UI-observed sample, not a physical
+    /// bus frame counter or durable test evidence.
+    /// </summary>
+    public sealed class CanIdMonitorRow : BindableBase
+    {
+        private string _time;
+        private string _data;
+        private byte _dlc;
+        private long _count;
+        private long _lost;
+        public CanIdMonitorRow(CanMonitorRow sample, long order)
+        {
+            Port = sample.Port;
+            Id = sample.Id;
+            Format = sample.Format;
+            Direction = sample.Direction;
+            _time = sample.Time;
+            _data = sample.Data;
+            _dlc = sample.Dlc;
+            _lost = sample.Lost;
+            _count = 1;
+            LastOrder = order;
+        }
+        public string Port { get; }
+        public string Id { get; }
+        public string Format { get; }
+        public string Direction { get; }
+        public string Time { get => _time; private set => SetProperty(ref _time, value); }
+        public string Data { get => _data; private set => SetProperty(ref _data, value); }
+        public byte Dlc { get => _dlc; private set => SetProperty(ref _dlc, value); }
+        public long Count { get => _count; private set => SetProperty(ref _count, value); }
+        public long Lost { get => _lost; private set => SetProperty(ref _lost, value); }
+        public long LastOrder { get; private set; }
+
+        internal void Update(CanMonitorRow frame, long order)
+        {
+            // Only the newest observation of the SAME physical CAN identity
+            // may change a row. RX and TX-ACK never overwrite one another.
+            Time = frame.Time;
+            Data = frame.Data;
+            Dlc = frame.Dlc;
+            Lost = frame.Lost;
+            Count++;
+            LastOrder = order;
+        }
+    }
+
     public sealed record DecodedCanRow(string Time, string Target, string Value,
         string Unit, string Status);
     public MonitorDisplayCollection<CanMonitorRow> CanRecords { get; } = new();
+    public ObservableCollection<CanIdMonitorRow> CanIdRecords { get; } = new();
     public MonitorDisplayCollection<DecodedCanRow> DecodedCanRecords { get; } = new();
     public string ActiveDbcLabel => _workspace.Current?.Definition.Assets
         .FirstOrDefault(a => a.Kind == ProjectWorkspaceService.DbcKind)?.Name ?? "设置 DBC";
