@@ -654,6 +654,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                 (_prepared is not null || _dutSerial == "正在核对"))
                 InvalidateScan("主控 USB 会话发生变化；请重新确认 ECU CAN 并扫描本台 ECU。");
             UpdateConnection();
+            if (_isProductionWorkspace() && sessionEpoch > 0)
+                ShowProductionLamp(_emergencyStopLatched ? (byte)1 : (byte)0,
+                    _emergencyStopLatched ? "中止锁定" : "USB已重连，等待扫码");
         }
         var dispatcher = global::System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.CheckAccess()) RefreshSession();
