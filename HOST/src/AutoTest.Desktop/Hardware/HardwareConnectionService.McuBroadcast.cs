@@ -116,8 +116,35 @@ public sealed partial class HardwareConnectionService
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
             if (!actual.Running || !StationBroadcastProtocol.SameTable(table, actual.Frames))
                 throw new IOException("主控 0x50/0x51 已返回，但实际周期表未保持运行或 DATA 不符。");
+            // A running flag alone could hide a stalled MCU CAN scheduler.
+            // For short periodic frames (including the reported 65ms), verify
+            // that the actual MCU EAL_CAN_Send accepted counter advances.
+            // This is controller-driver evidence, NOT ECU bus reception.
+            if (periodMs <= 1000)
+            {
+                var index = actual.Frames.ToList().FindIndex(x =>
+                    x.Extended == target.Extended && x.Id == target.Id);
+                if (index < 0) throw new IOException("主控周期 CAN 新报文未进入实际帧表。");
+                var acceptedBefore = actual.Counters[index].Accepted;
+                await Task.Delay(Math.Max(120, periodMs * 3), ct)
+                    .ConfigureAwait(false);
+                var sampled = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+                var afterIndex = sampled.Frames.ToList().FindIndex(x =>
+                    x.Extended == target.Extended && x.Id == target.Id);
+                if (!sampled.Running || afterIndex < 0 ||
+                    sampled.Counters[afterIndex].Accepted == acceptedBefore)
+                {
+                    var failures = afterIndex < 0 ? "已丢失" :
+                        "BUSY=" + sampled.Counters[afterIndex].Busy +
+                        ",ERR=" + sampled.Counters[afterIndex].Error;
+                    throw new IOException("主控周期 CAN 0x" + frame.Id.ToString("X") +
+                        " 已配置但 MCU 发送驱动成功计数没有增长（" + failures +
+                        "）；不得视为周期已启动。");
+                }
+                actual = sampled;
+            }
             CancelTimedMcuStop(target.Extended, target.Id);
-            Record("MCU ECU CAN 周期任务已配置/回读：0x" +
+            Record("MCU ECU CAN 周期任务已配置/回读并核对主控调度：0x" +
                 frame.Id.ToString("X") + " / " + periodMs +
                 "ms；其他 CAN ID 不停止。");
             return actual;
