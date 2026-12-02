@@ -446,10 +446,10 @@ public sealed partial class RealTestWorkbenchService
             if (_disposed) return;
             _disposed = true;
             Exception? cleanupError = null;
-            // One physical station grant spans its entire terminal lifecycle:
-            // CAN/KEY/IGN cleanup, full evidence archive and durable TEST
-            // result. Releasing it before writing the terminal record lets a
-            // second DUT overtake the first run's final evidence.
+            // The software TEST grant spans this run's durable evidence
+            // closing. Releasing it must not send any CAN, KEY_SIM or IGN
+            // state-changing command. Production handles explicit physical
+            // station actions in its own workflow.
             try
             {
                 try
