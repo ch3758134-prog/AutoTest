@@ -70,6 +70,92 @@ public sealed partial class MainWindowViewModel
         get => _canIdMonitorDisplayStatus;
         private set => SetProperty(ref _canIdMonitorDisplayStatus, value);
     }
+    // MCU statistics are read only on demand from 0x53/54/55; never
+    // synthesized from the 0x40 USB TX-ACK stream.
+    private bool _mcuMonitorRefreshing;
+    private string _mcuBroadcastMonitorStatus = "主控周期：查询中";
+    public string McuBroadcastMonitorStatus
+    {
+        get => _mcuBroadcastMonitorStatus;
+        private set => SetProperty(ref _mcuBroadcastMonitorStatus, value);
+    }
+
+    private void ClearMcuIdMonitor()
+    {
+        foreach (var row in CanIdRecords.Where(x => x.Direction == "MCU").ToArray())
+        {
+            _canIdIndex.Remove((row.Port, row.Direction, row.Format, row.Id));
+            CanIdRecords.Remove(row);
+        }
+    }
+
+    /// <summary>Actual MCU autonomous table + scheduler return counters.
+    /// The accepted count is NOT a bus TX-complete or ECU RX measurement.</summary>
+    public async Task RefreshMcuBroadcastMonitorAsync()
+    {
+        if (_mcuMonitorRefreshing) return;
+        _mcuMonitorRefreshing = true;
+        try
+        {
+            if (!_hardware.IsConnected)
+            {
+                ClearMcuIdMonitor();
+                McuBroadcastMonitorStatus = "主控未连接";
+                return;
+            }
+            var board = await _hardware.ReadMcuBroadcastAsync();
+            var present = new HashSet<(string Port, string Direction, string Format, string Id)>();
+            for (var i = 0; i < board.Frames.Count; i++)
+            {
+                var frame = board.Frames[i];
+                var counter = board.Counters[i];
+                var sample = new CanMonitorRow(
+                    DateTimeOffset.Now.ToString("HH:mm:ss.fff"),
+                    StationCanWiring.DutDisplayName,
+                    "0x" + frame.Id.ToString("X"),
+                    frame.Extended ? "扩展" : "标准",
+                    (byte)frame.Data.Length,
+                    string.Join(" ", frame.Data.Select(x => x.ToString("X2"))),
+                    0, "MCU");
+                var key = (sample.Port, sample.Direction, sample.Format, sample.Id);
+                present.Add(key);
+                var order = ++_canIdObservationOrder;
+                if (_canIdIndex.TryGetValue(key, out var existing))
+                    existing.UpdateMcuCounter(sample, order, counter.Accepted, frame.PeriodMs);
+                else
+                {
+                    var row = new CanIdMonitorRow(sample, order, counter.Accepted);
+                    row.UpdateMcuCounter(sample, order, counter.Accepted, frame.PeriodMs);
+                    _canIdIndex.Add(key, row);
+                    var position = 0;
+                    while (position < CanIdRecords.Count &&
+                        CompareCanIdentity(CanIdRecords[position], row) < 0)
+                        position++;
+                    CanIdRecords.Insert(position, row);
+                }
+            }
+            foreach (var stale in CanIdRecords.Where(x => x.Direction == "MCU" &&
+                !present.Contains((x.Port, x.Direction, x.Format, x.Id))).ToArray())
+            {
+                _canIdIndex.Remove((stale.Port, stale.Direction, stale.Format, stale.Id));
+                CanIdRecords.Remove(stale);
+            }
+            var busy = board.Counters.Aggregate(0UL, (sum, c) => sum + c.Busy);
+            var errors = board.Counters.Aggregate(0UL, (sum, c) => sum + c.Error);
+            McuBroadcastMonitorStatus = board.Running
+                ? "主控运行 " + board.Frames.Count + " 条 · BUSY " + busy +
+                  " / 错误 " + errors
+                : "主控周期未运行 · " + board.Frames.Count + " 条";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ClearMcuIdMonitor();
+            McuBroadcastMonitorStatus = "主控周期状态不可用：" + ex.Message;
+            UiExceptionReporter.Record("MCU broadcast monitor 0x53/54/55", ex);
+        }
+        finally { _mcuMonitorRefreshing = false; }
+    }
+
 
     private void InitializeCanMonitorUi()
     {
