@@ -76,9 +76,9 @@ public sealed class SerialBarcodeFrameDecoder
     public SerialBarcodeFrame? FlushIdle(DateTimeOffset? now = null)
     {
         if (_pendingCr) return Complete();
-        if (now is not { } observed || _reject is not null ||
-            _buffer.Length == 0 || _lastByte is not { } last ||
-            observed - last < TimeSpan.FromMilliseconds(450))
+        if (!now.HasValue || _reject is not null ||
+            _buffer.Length == 0 || !_lastByte.HasValue ||
+            now.Value - _lastByte.Value < TimeSpan.FromMilliseconds(450))
             return null;
         return Complete();
     }
