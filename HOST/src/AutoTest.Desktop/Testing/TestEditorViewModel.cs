@@ -1268,10 +1268,10 @@ public sealed class TestEditorViewModel : BindableBase
         if (!_dialogs.Confirm("将对真实 ECU 执行选中步骤及其子步骤：\n" +
                 step.Name + "（" + step.Type + "）\n\n" +
                 "只运行此步骤，不运行其余准备、测试和脚本清理步骤；" +
-                "结束后仍执行硬件安全清理。依赖前置变量或 ECU 状态的步骤可能失败。" +
+                "结束后撤销单次 TEST 写入许可，但主控 MCU 周期 CAN 不会因此停止；前置变量或 ECU 状态仍可能影响结果。" +
                 (periodicOnly
-                    ? "\n\n注意：此步骤是后台周期 CAN。单步结束即清理周期任务，" +
-                      "可能只观察到首帧。要持续观察周期，请运行包含等待、判断或停止周期步骤的完整用例。"
+                    ? "\n\n注意：此步骤启动主控板自主周期 CAN。单步结束后任务继续发送，" +
+                      "直到显式停止、配置时长到期或 USB 断开。可通过右侧「停止周期 CAN」明确关闭。"
                     : "") + "\n\n继续？"))
             return;
         if (_preparedRunDocument is null || _preparedStepId != step.Id ||
@@ -1346,8 +1346,8 @@ public sealed class TestEditorViewModel : BindableBase
         RunLatestFact = "";
         RunLatestFactIsError = false;
         RunSummary = singleStep
-            ? "单步独立运行中 · 周期 CAN 不跨独立运行…"
-            : "当前用例独立运行中 · 周期 CAN 在本次结束时停止…";
+            ? "单步运行中 · MCU 周期 CAN 启动后会保持…"
+            : "用例运行中 · MCU 周期 CAN 不因用例结束停止…";
         StopRunCommand.RaiseCanExecuteChanged();
         void OnPhysicalStepStarted(StepId step, string name, TestPhase phase)
         {
@@ -1441,15 +1441,14 @@ public sealed class TestEditorViewModel : BindableBase
                 " · " + OperatorVerdict(result.Verdict) + " · " + result.Facts.Length +
                 " 条步骤记录" + (result.EvidencePath is null ? "" :
                 " · HTML 报告：" + result.EvidencePath);
-            // A case opened from its editor is NOT the shared project scope.
-            // Never let a successful sender-start step imply that it will
-            // survive into a separately executed next case.
+            // The MCU owns the periodic task independently of this case. A
+            // normal independent run end revokes USB TEST write permissions
+            // but does NOT send a STOP to the board.
             if (TestRunStepScope.EnabledSteps(candidate).Any(node =>
                     node.Type == "Write" &&
                     int.TryParse(node.Properties.GetValueOrDefault("periodMs", "0"),
                         out var periodMs) && periodMs > 0))
-                RunSummary += " · 周期 CAN 已随本次独立运行清理。" +
-                    "跨用例持续发送请使用「整组 TEST」进入连续运行。";
+                RunSummary += " · 周期 CAN 由 MCU 保持；要停止请使用『停止周期 CAN』或 TEST 停止步骤。";
             StatusMessage = RunSummary;
         }
         catch (OperationCanceledException)
