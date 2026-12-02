@@ -27,6 +27,7 @@ public partial class TestEditorView : UserControl
     private readonly DispatcherTimer _canFollowTimer =
         new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool _canMonitorVisible = true;
+    private DateTimeOffset _lastMcuMonitorPoll = DateTimeOffset.MinValue;
     private bool _openingContinuousTestRun;
     public bool IsPropertyEditorOpen => StepPropertyOverlay.Visibility == Visibility.Visible;
 
@@ -430,6 +431,18 @@ public partial class TestEditorView : UserControl
             return;
         _canMonitorRows.Filter = value => value is MainWindowViewModel.CanIdMonitorRow row &&
             row.Direction == filter;
+        if (_shell is not null)
+        {
+            CanMonitorFeedStatus.SetBinding(TextBlock.TextProperty,
+                new Binding(filter == "MCU"
+                    ? nameof(MainWindowViewModel.McuBroadcastMonitorStatus)
+                    : nameof(MainWindowViewModel.CanIdMonitorDisplayStatus)));
+            if (filter == "MCU")
+            {
+                _lastMcuMonitorPoll = DateTimeOffset.UtcNow;
+                _ = _shell.RefreshMcuBroadcastMonitorAsync();
+            }
+        }
         FollowLatestCanObservation();
     }
 
@@ -457,6 +470,16 @@ public partial class TestEditorView : UserControl
 
     private void FollowLatestCanObservation()
     {
+        // Poll the actual MCU task table ONLY when the engineer selects
+        // this view. The existing ECU RX stream remains event-driven.
+        if (_canMonitorVisible && IsLoaded &&
+            McuPeriodicFilter?.IsChecked == true && _shell is not null &&
+            DateTimeOffset.UtcNow - _lastMcuMonitorPoll >=
+                TimeSpan.FromMilliseconds(1500))
+        {
+            _lastMcuMonitorPoll = DateTimeOffset.UtcNow;
+            _ = _shell.RefreshMcuBroadcastMonitorAsync();
+        }
         if (!_canMonitorVisible || CanAutoFollow?.IsChecked != true ||
             !CanMonitorTable.IsVisible || _canMonitorRows is null ||
             _canMonitorRows.IsEmpty) return;
