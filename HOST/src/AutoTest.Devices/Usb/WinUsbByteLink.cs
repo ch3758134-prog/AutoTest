@@ -286,6 +286,30 @@ public sealed class WinUsbByteLink : IUsbByteLink
         }
     }
 
+    /// <summary>Exact MCU command under the current physical TEST scope.</summary>
+    public void AuthorizePhysicalBroadcast(string fingerprint, byte command,
+        ReadOnlySpan<byte> exactPayload, (bool Extended, uint Id)? changed = null)
+    {
+        lock (_sync)
+        {
+            if (_state != WinUsbLinkState.Connected)
+                throw new IOException("主控连接断开，禁止更改 MCU 周期 CAN。");
+            _fence.AuthorizePhysicalBroadcast(fingerprint, command, exactPayload,
+                _epoch, changed);
+        }
+    }
+
+    /// <summary>Safe explicit STOP even when the TEST grant was revoked.</summary>
+    public void AuthorizeOneBroadcastStop()
+    {
+        lock (_sync)
+        {
+            if (_state != WinUsbLinkState.Connected)
+                throw new IOException("主控连接断开，不能确认 MCU 广播已停止。");
+            _fence.AuthorizeOneBroadcastStop(_epoch);
+        }
+    }
+
     public void RevokePhysicalTestRun()
     {
         lock (_sync) _fence.RevokePhysicalRun();
