@@ -321,7 +321,7 @@ public sealed class StepDescriptorCatalog
             null, P("target", "操作对象", StepParameterKind.Mapping, ""),
             P("value", "动作或报文数据", StepParameterKind.Expression, "Hold:0x00000:1000"),
             P("periodMs", "CAN 周期（ms）", StepParameterKind.Integer, "0",
-                required: false, min: 0, max: 600000),
+                required: false, min: 0, max: 60000),
             P("durationMs", "周期持续时间（ms）", StepParameterKind.Integer, "0",
                 required: false, min: 0, max: 1800000));
         Node("Read", StepExecutionCapability.Hardware, StepEditorKind.SignalRead,
