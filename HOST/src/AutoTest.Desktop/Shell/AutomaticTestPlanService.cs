@@ -1,5 +1,6 @@
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using AutoTest.Core;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
@@ -39,6 +40,9 @@ public sealed record AutomaticTestPlan(OpenProjectContext Project,
     IReadOnlyList<AutomaticTestCase> Cases)
 {
     public IReadOnlyList<string> ResourceIssues { get; init; } = [];
+    // The exact saved resource set used to display this TEST. A same-model
+    // rescan can preserve old results only when this revision is unchanged.
+    public string ResourceRevisionFingerprint { get; init; } = "";
     public bool ResourceReady => Cases.Count > 0 && ResourceIssues.Count == 0;
 }
 
@@ -124,7 +128,20 @@ public sealed class AutomaticTestPlanService
                 Children = BuildCaseSteps(
                     PublicFlowRuntimeExpander.Expand(project, item.Program))
             }).ToArray();
-        return new(project, cases) { ResourceIssues = test.Issues };
+        // Even unchanged step names/StepIds can conceal edited CAN payloads,
+        // limits or wave references. Compare the saved asset hashes, never
+        // a shallow UI projection, before reusing a previous run's results.
+        var resources = string.Join("\n",
+            project.Definition.Assets.OrderBy(asset => asset.Id.Value)
+                .Select(asset => asset.Id.Value.ToString("N") + ":" +
+                    asset.Kind + ":" + asset.Sha256));
+        var fingerprint = Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(resources)));
+        return new(project, cases)
+        {
+            ResourceIssues = test.Issues,
+            ResourceRevisionFingerprint = fingerprint
+        };
     }
 
     // One read-only projection for production and engineering; it never creates execution facts.
