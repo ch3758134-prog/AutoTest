@@ -334,6 +334,18 @@ public sealed class WinUsbByteLink : IUsbByteLink
         }
     }
 
+    /// <summary>Restore the remaining MCU CAN IDs after a timed table
+    /// reduction; 0x50 in older firmware briefly stops broadcast.</summary>
+    public void AuthorizeOneBroadcastResume()
+    {
+        lock (_sync)
+        {
+            if (_state != WinUsbLinkState.Connected)
+                throw new IOException("USB 已断开，不能重新启动主控广播。");
+            _fence.AuthorizeOneBroadcastResume(_epoch);
+        }
+    }
+
     /// <summary>Safe explicit STOP even when the TEST grant was revoked.</summary>
     public void AuthorizeOneBroadcastStop()
     {
