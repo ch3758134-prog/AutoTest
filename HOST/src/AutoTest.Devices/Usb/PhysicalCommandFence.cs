@@ -51,6 +51,12 @@ public sealed class PhysicalCommandFence
     private long _broadcastEpoch;
     private DateTimeOffset _broadcastExpires;
     // Explicit station-level STOP is safe even after the TEST grant ended.
+    private StationBroadcastProtocol.Entry[]? _observedMcuBroadcast;
+    private long _observedMcuEpoch;
+    private DateTimeOffset _observedMcuAt;
+    private byte[]? _oneBroadcastReduction;
+    private long _oneBroadcastReductionEpoch;
+    private DateTimeOffset _oneBroadcastReductionExpires;
     private long _oneBroadcastStopEpoch;
     private DateTimeOffset _oneBroadcastStopExpires;
     private readonly Dictionary<Guid, string> _manualCanRows = new();
@@ -387,6 +393,44 @@ public sealed class PhysicalCommandFence
                 throw new UnauthorizedAccessException("无有效主控连接，不允许虚构周期停止。");
             _oneBroadcastStopEpoch = generation;
             _oneBroadcastStopExpires = DateTimeOffset.UtcNow.AddSeconds(5);
+        }
+    }
+
+    /// <summary>Only the actual 0x54 USB response may establish the current
+    /// MCU configuration used by a timed STOP after a TEST grant expires.</summary>
+    public void ObserveAuthenticatedBroadcastTable(ReadOnlySpan<byte> data,
+        long generation)
+    {
+        var frames = StationBroadcastProtocol.Decode(data).ToArray();
+        lock (_sync)
+        {
+            _observedMcuBroadcast = frames;
+            _observedMcuEpoch = generation;
+            _observedMcuAt = DateTimeOffset.UtcNow;
+        }
+    }
+
+    /// <summary>Permit EXACTLY one decreasing 0x50 table operation outside
+    /// TEST, to honor an explicitly configured finite CAN duration. This
+    /// grant cannot add, alter, or start any task.</summary>
+    public void AuthorizeOneBroadcastReduction(ReadOnlySpan<byte> payload,
+        long generation)
+    {
+        var desired = StationBroadcastProtocol.Decode(payload);
+        lock (_sync)
+        {
+            var earlier = _observedMcuBroadcast;
+            if (earlier is null || _observedMcuEpoch != generation ||
+                DateTimeOffset.UtcNow - _observedMcuAt > TimeSpan.FromSeconds(3) ||
+                desired.Count >= earlier.Length ||
+                desired.Any(x => !earlier.Any(y =>
+                    y.Extended == x.Extended && y.Id == x.Id &&
+                    y.PeriodMs == x.PeriodMs &&
+                    x.Data.AsSpan().SequenceEqual(y.Data.AsSpan()))))
+                throw new UnauthorizedAccessException("无法证明主控周期帧表只发生显式删除，拒绝写入。");
+            _oneBroadcastReduction = payload.ToArray();
+            _oneBroadcastReductionEpoch = generation;
+            _oneBroadcastReductionExpires = DateTimeOffset.UtcNow.AddSeconds(5);
         }
     }
 
@@ -748,6 +792,18 @@ public sealed class PhysicalCommandFence
         if (IsReadOnly(request.Command, request.Payload)) return;
         lock (_sync)
         {
+            if (request.Command == StationBroadcastProtocol.SetTable &&
+                _oneBroadcastReduction is { } reduced &&
+                request.Payload.AsSpan().SequenceEqual(reduced) &&
+                _oneBroadcastReductionEpoch == connectionGeneration &&
+                DateTimeOffset.UtcNow < _oneBroadcastReductionExpires)
+            {
+                _oneBroadcastReduction = null;
+                _oneBroadcastReductionEpoch = 0;
+                _oneBroadcastReductionExpires = default;
+                _observedMcuBroadcast = null; // readback required before next change
+                return;
+            }
             // Explicit one-shot STOP is never an implicit TEST cleanup.
             // It only removes autonomous ECU CAN output; it cannot START.
             if (request.Command == StationBroadcastProtocol.Stop &&
@@ -931,6 +987,11 @@ public sealed class PhysicalCommandFence
             _broadcastExact = null; _broadcastFingerprint = null;
             _broadcastEpoch = 0; _broadcastExpires = default;
             _oneBroadcastStopEpoch = 0; _oneBroadcastStopExpires = default;
+            _observedMcuBroadcast = null; _observedMcuEpoch = 0;
+            _observedMcuAt = default;
+            _oneBroadcastReduction = null;
+            _oneBroadcastReductionEpoch = 0;
+            _oneBroadcastReductionExpires = default;
             _manualCanRows.Clear(); _manualCanRowsGeneration = 0;
             _manualBatchCan = null; _manualBatchGeneration = 0;
             _manualBatchExpiry = default; _manualBatchWrites = 0;
