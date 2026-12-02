@@ -1239,8 +1239,8 @@ public sealed class TestEditorViewModel : BindableBase
         RunFactRows.Clear();
         RefreshRows(); // Remove previous-run statuses before starting real execution.
         RunSummary = singleStep
-            ? "正在执行选中步骤（独立诊断）…"
-            : "正在执行测试用例…";
+            ? "单步独立运行中 · 周期 CAN 不跨独立运行…"
+            : "当前用例独立运行中 · 周期 CAN 在本次结束时停止…";
         StopRunCommand.RaiseCanExecuteChanged();
         void OnPhysicalStep(RealStepFact fact)
         {
@@ -1287,8 +1287,8 @@ public sealed class TestEditorViewModel : BindableBase
                     node.Type == "Write" &&
                     int.TryParse(node.Properties.GetValueOrDefault("periodMs", "0"),
                         out var periodMs) && periodMs > 0))
-                RunSummary += " · 独立用例/步骤已结束，周期 CAN 随作用域停止。" +
-                    "跨用例保持须运行测试项目（含项目准备），不能逐个点击运行此用例。";
+                RunSummary += " · 周期 CAN 已随本次独立运行清理。" +
+                    "跨用例持续发送请使用「整组 TEST」进入连续运行。";
             StatusMessage = RunSummary;
         }
         catch (OperationCanceledException)
