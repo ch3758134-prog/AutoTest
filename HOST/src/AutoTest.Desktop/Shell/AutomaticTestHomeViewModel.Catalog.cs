@@ -45,42 +45,27 @@ public sealed partial class AutomaticTestHomeViewModel
             if (!matched.Accepted && matched.Code == "MARKER_UNBOUND" &&
                 _directProductionSelection is { } selected)
             {
-                // Without a delimiter we cannot infer a model. The operator
-                // explicitly supplies the stable label marker once.
-                var marker = matched.Marker;
-                if (string.IsNullOrEmpty(marker))
+                // A leading segment is only an editable suggestion, never
+                // the authoritative model. One explicit operator confirmation
+                // sets the actual marker for this saved ECU project.
+                var entry = new ResourceNameDialog(
+                    "首次关联 " + selected.ProjectName + " · 输入识别标记",
+                    matched.Marker)
                 {
-                    var entry = new ResourceNameDialog("首次关联：输入条码中的固定识别标记", "")
-                    {
-                        Owner = global::System.Windows.Application.Current?.MainWindow
-                    };
-                    if (entry.ShowDialog() != true)
-                    {
-                        Reject("已收到扫码原文；尚未设置型号标记，未启动检测。");
-                        return;
-                    }
-                    marker = FixedMarkerBarcode.NormalizeMarker(entry.ResourceName);
+                    Owner = global::System.Windows.Application.Current?.MainWindow
+                };
+                if (entry.ShowDialog() != true)
+                {
+                    Reject("已收到扫码原文；未建立型号关联，未启动检测。");
+                    return;
                 }
+                var marker = FixedMarkerBarcode.NormalizeMarker(entry.ResourceName);
                 if (!CurrentScan()) return;
                 if (!FixedMarkerBarcode.MatchesConfiguredMarker(raw, marker))
                 {
                     Reject("识别标记必须出现在本次完整编号中，且编号应能区分单台 ECU。");
                     return;
                 }
-                var choice = MessageBox.Show(
-                    global::System.Windows.Application.Current?.MainWindow,
-                    "扫码编号：" + raw + "\n识别标记：" + marker +
-                    "\nECU 工程：" + selected.ProjectName +
-                    "\n\n是否建立该型号与工程的对应关系？" +
-                    "\n以后此型号自动使用这份工程。",
-                    "首次关联 ECU 型号", MessageBoxButton.YesNo,
-                    MessageBoxImage.Question, MessageBoxResult.No);
-                if (choice != MessageBoxResult.Yes)
-                {
-                    Reject("本次标记尚未关联 ECU 工程；未操作夹具或 IGN。");
-                    return;
-                }
-                if (!CurrentScan()) return;
                 await _stationProjects.BindAsync(marker, selected);
                 // This one-time candidate has been used. It must not
                 // accidentally become the answer to later unknown labels.
