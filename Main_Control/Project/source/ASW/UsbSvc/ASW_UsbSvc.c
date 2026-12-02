@@ -91,6 +91,7 @@ static void HandleCommand(uint16_t seq, uint8_t cmd,
         case CDD_USB_CMD_BROADCAST_START:
         case CDD_USB_CMD_BROADCAST_STOP:
         case CDD_USB_CMD_BROADCAST_STATUS:
+        case CDD_USB_CMD_BROADCAST_TABLE:
             ASW_EcuEmu_HandleCmd(seq, cmd, payload, len);
             return;
 
