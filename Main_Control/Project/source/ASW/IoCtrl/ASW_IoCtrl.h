@@ -1,7 +1,7 @@
 /**
  * @file ASW_IoCtrl.h
- * @brief 主控板 IGN、六路 LED 与两路夹具的 USB 业务接口。
- * @details 上电业务输出默认关闭；本模块只管理 IGN、LED 与两路夹具。
+ * @brief 主控板 IGN、六路 LED、两路夹具及实体 KEY1/2/3 的 USB 业务接口。
+ * @details 上电业务输出默认关闭；本模块管理 IGN、LED、夹具和实体 KEY 去抖上报。
  *          RL_DRV 属 EAL 板级硬件初始化，不受任何 USB 业务命令影响。
  *          不提供 ECU/按键板供电或旧 SOL 业务接口。
  */
