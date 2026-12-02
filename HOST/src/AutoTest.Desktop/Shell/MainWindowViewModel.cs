@@ -289,7 +289,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         private byte _dlc;
         private long _count;
         private long _lost;
-        public CanIdMonitorRow(CanMonitorRow sample, long order)
+        public CanIdMonitorRow(CanMonitorRow sample, long order, long observations = 1)
         {
             Port = sample.Port;
             Id = sample.Id;
@@ -299,7 +299,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             _data = sample.Data;
             _dlc = sample.Dlc;
             _lost = sample.Lost;
-            _count = 1;
+            _count = observations;
             LastOrder = order;
         }
         public string Port { get; }
@@ -313,7 +313,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         public long Lost { get => _lost; private set => SetProperty(ref _lost, value); }
         public long LastOrder { get; private set; }
 
-        internal void Update(CanMonitorRow frame, long order)
+        internal void Update(CanMonitorRow frame, long order, long observations = 1)
         {
             // Only the newest observation of the SAME physical CAN identity
             // may change a row. RX and TX-ACK never overwrite one another.
@@ -321,7 +321,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             Data = frame.Data;
             Dlc = frame.Dlc;
             Lost = frame.Lost;
-            Count++;
+            Count += observations;
             LastOrder = order;
         }
     }
