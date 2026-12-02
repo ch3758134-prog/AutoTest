@@ -27,6 +27,7 @@ public partial class TestEditorView : UserControl
     private readonly DispatcherTimer _canFollowTimer =
         new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool _canMonitorVisible = true;
+    private bool _openingContinuousTestRun;
     public bool IsPropertyEditorOpen => StepPropertyOverlay.Visibility == Visibility.Visible;
 
     public TestEditorView(TestEditorViewModel viewModel,
@@ -390,16 +391,21 @@ public partial class TestEditorView : UserControl
     // A single separately executed case owns its CAN senders and cleans
     // them when finished. Cross-case persistence belongs to the already
     // implemented ordered TEST project scope, never two isolated runs.
-    private void OpenProjectScope_Click(object sender, RoutedEventArgs e)
+    private async void OpenProjectScope_Click(object sender, RoutedEventArgs e)
     {
-        if (!TryLeaveInspector())
-        {
-            e.Handled = true;
-            return;
-        }
-        if (_shell?.OpenFirstTestProjectCommand?.CanExecute() == true)
-            _shell.OpenFirstTestProjectCommand.Execute();
         e.Handled = true;
+        if (_openingContinuousTestRun) return;
+        _openingContinuousTestRun = true;
+        try
+        {
+            // Navigate only after the current TEST inspector has been applied
+            // and the saved program is durable. A pending edit cannot cause
+            // the project scope to run an earlier on-disk case revision.
+            if (!await SaveForCloseAsync()) return;
+            if (_shell?.OpenFirstTestProjectCommand?.CanExecute() == true)
+                _shell.OpenFirstTestProjectCommand.Execute();
+        }
+        finally { _openingContinuousTestRun = false; }
     }
 
     private void CanMonitorFilter_Checked(object sender, RoutedEventArgs e)
