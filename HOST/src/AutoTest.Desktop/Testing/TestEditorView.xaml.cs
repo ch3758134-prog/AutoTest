@@ -57,6 +57,7 @@ public partial class TestEditorView : UserControl
         Unloaded += (_, _) => _canFollowTimer.Stop();
         _viewModel = viewModel;
         DataContext = viewModel;
+        _viewModel.ActiveRunStepChanged += FollowCurrentRunStep;
         _viewModel.InspectorRequested += ShowInspector;
         _viewModel.InspectorLoading += ShowInspectorLoading;
         _viewModel.ActionPaletteRequested += OpenActionPalette;
@@ -408,6 +409,15 @@ public partial class TestEditorView : UserControl
         finally { _openingContinuousTestRun = false; }
     }
 
+    private void FollowCurrentRunStep(AutoTest.Core.StepId id)
+    {
+        if (!IsLoaded || FollowRunningStep?.IsChecked != true) return;
+        var row = _viewModel.StepRows.FirstOrDefault(x => x.Item.Step?.Id == id);
+        // Scroll only; do not change the engineer's selection or open an
+        // inspector while hardware steps are executing.
+        if (row is not null) StepsList.ScrollIntoView(row);
+    }
+
     private void CanMonitorFilter_Checked(object sender, RoutedEventArgs e)
     {
         if (_canMonitorRows is null || sender is not RadioButton { Tag: string filter })
@@ -639,8 +649,7 @@ public partial class TestEditorView : UserControl
             }
         }
         menu.Items.Add(new Separator());
-        Item("确认当前用例", _viewModel.PrepareRunApprovalCommand);
-        Item("▶ 运行当前用例", _viewModel.RunCommand);
+        Item("▶ 单独运行当前用例", _viewModel.RunCommand);
         menu.Items.Add(new Separator());
         Item("编辑步骤属性", _viewModel.EditParametersCommand);
         Item("复制步骤及子分支", _viewModel.DuplicateCommand);
