@@ -250,7 +250,7 @@ public sealed class StepRowProjection : BindableBase
             Summary += " · 周期 " + interval + " ms";
             if (int.TryParse(Prop("durationMs"), out var duration) && duration > 0)
                 Summary += " · " + duration + " ms 后自动停止";
-            else Summary += " · 直到停止或测试清理";
+            else Summary += " · 直到明确停止 / USB 断开";
         }
         if (IsCanSendRow)
         {
@@ -260,7 +260,7 @@ public sealed class StepRowProjection : BindableBase
             {
                 mode = "周期 " + periodMs + " ms";
                 mode += int.TryParse(Prop("durationMs"), out var durationMs) && durationMs > 0
-                    ? " · " + durationMs + " ms 后停止" : " · 直到停止 / 测试清理";
+                    ? " · " + durationMs + " ms 后停止" : " · 直到明确停止 / USB 断开";
             }
             var frame = targetMapping is null ? "CAN ID 待配置" :
                 "0x" + targetMapping.CanId.ToString("X") +
