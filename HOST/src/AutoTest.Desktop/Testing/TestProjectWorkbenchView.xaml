@@ -23,7 +23,8 @@
      <Button Content="▶ 连续运行所选" Command="{Binding RunSelectedCommand}"
       Style="{StaticResource AtPrimaryButton}" Margin="0,0,7,0" Padding="11,7"
       ToolTip="同一 TEST 项目会话按顺序运行所选用例；持续时间为 0 的周期 CAN 在不同用例间保持，直到明确停止、被同 ID 更新或 USB 断开；正常项目结束不停止"/>
-     <Button Content="■ 停止" Command="{Binding StopSelectedCommand}" Padding="10,7"/>
+     <Button Content="■ 停止执行" Command="{Binding StopSelectedCommand}" Padding="10,7"
+      ToolTip="停止本次 TEST 步骤调度，不自动停止 MCU 周期 CAN、释放 KEY_SIM 或关闭 IGN"/>
     </StackPanel>
     <Border DockPanel.Dock="Right" Background="#EAF3FB" CornerRadius="4"
      Padding="9,5" VerticalAlignment="Center" Margin="10,0"
