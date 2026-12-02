@@ -50,6 +50,9 @@ public sealed class PhysicalCommandFence
     private string? _broadcastFingerprint;
     private long _broadcastEpoch;
     private DateTimeOffset _broadcastExpires;
+    private string? _broadcastSetForStart;
+    private long _broadcastSetEpoch;
+    private DateTimeOffset _broadcastSetAt;
     // Explicit station-level STOP is safe even after the TEST grant ended.
     private StationBroadcastProtocol.Entry[]? _observedMcuBroadcast;
     private long _observedMcuEpoch;
@@ -346,6 +349,9 @@ public sealed class PhysicalCommandFence
             _broadcastFingerprint = null;
             _broadcastEpoch = 0;
             _broadcastExpires = default;
+            _broadcastSetForStart = null;
+            _broadcastSetEpoch = 0;
+            _broadcastSetAt = default;
         }
     }
 
@@ -362,9 +368,9 @@ public sealed class PhysicalCommandFence
         if (command is not (StationBroadcastProtocol.SetTable or
             StationBroadcastProtocol.Start or StationBroadcastProtocol.Stop))
             throw new ArgumentOutOfRangeException(nameof(command));
-        if (command == StationBroadcastProtocol.SetTable)
-            _ = StationBroadcastProtocol.Decode(payload);
-        else if (!payload.IsEmpty)
+        var submitted = command == StationBroadcastProtocol.SetTable
+            ? StationBroadcastProtocol.Decode(payload) : null;
+        if (submitted is null && !payload.IsEmpty)
             throw new InvalidDataException("MCU 广播 START/STOP 不允许载荷。");
         lock (_sync)
         {
@@ -375,6 +381,32 @@ public sealed class PhysicalCommandFence
             if (changedTarget is { } target &&
                 !_runCan.Contains((StationCanWiring.DutPort, target.Extended, target.Id)))
                 throw new UnauthorizedAccessException("新增/更新的周期 CAN ID 不在本次 TEST 授权白名单。");
+            if (submitted is not null)
+            {
+                // A caller cannot smuggle a new unapproved ID into an otherwise
+                // correctly authorized 0x50 entire-table update.
+                var previously = _observedMcuBroadcast;
+                if (previously is null || _observedMcuEpoch != generation ||
+                    DateTimeOffset.UtcNow - _observedMcuAt > TimeSpan.FromSeconds(3))
+                    throw new UnauthorizedAccessException("必须先读取 MCU 0x54 当前帧表再修改。");
+                foreach (var entry in submitted)
+                {
+                    var unmodified = previously.Any(x =>
+                        x.Id == entry.Id && x.Extended == entry.Extended &&
+                        x.PeriodMs == entry.PeriodMs &&
+                        x.Data.AsSpan().SequenceEqual(entry.Data.AsSpan()));
+                    if (!unmodified &&
+                        !_runCan.Contains((StationCanWiring.DutPort,
+                            entry.Extended, entry.Id)))
+                        throw new UnauthorizedAccessException("主控周期帧表包含未经本次 TEST 授权的新 ID：0x" +
+                            entry.Id.ToString("X"));
+                }
+            }
+            if (command == StationBroadcastProtocol.Start &&
+                (_broadcastSetForStart != fingerprint ||
+                 _broadcastSetEpoch != generation ||
+                 DateTimeOffset.UtcNow - _broadcastSetAt > TimeSpan.FromSeconds(5)))
+                throw new UnauthorizedAccessException("主控 START 必须紧随当前真实 TEST 的已批准 SET_BROADCAST。");
             _broadcastExact = payload.ToArray();
             _broadcastCommand = command;
             _broadcastEpoch = generation;
@@ -826,6 +858,15 @@ public sealed class PhysicalCommandFence
                 DateTimeOffset.UtcNow < _broadcastExpires &&
                 DateTimeOffset.UtcNow < _runExpiry)
             {
+                if (request.Command == StationBroadcastProtocol.SetTable)
+                {
+                    _broadcastSetForStart = _runFingerprint;
+                    _broadcastSetEpoch = connectionGeneration;
+                    _broadcastSetAt = DateTimeOffset.UtcNow;
+                }
+                if (request.Command is StationBroadcastProtocol.Start or
+                    StationBroadcastProtocol.Stop)
+                    _broadcastSetForStart = null;
                 _broadcastExact = null;
                 _broadcastFingerprint = null;
                 _broadcastEpoch = 0;
