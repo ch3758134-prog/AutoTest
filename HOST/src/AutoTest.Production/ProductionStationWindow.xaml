@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:shell="clr-namespace:AutoTest.Desktop.Shell;assembly=AutoTest.Desktop"
  Title="AutoTest · 生产检测" Width="1480" Height="890"
- MinWidth="1020" MinHeight="620" WindowStartupLocation="CenterScreen"
+ MinWidth="1180" MinHeight="720" WindowStartupLocation="CenterScreen"
  Background="#F6F8FB" Foreground="#263849"
  FontFamily="{StaticResource UiFont}" FontSize="13">
  <Grid>
@@ -36,7 +36,7 @@
       <TextBlock Text="AutoTest 生产检测" FontSize="20"
        FontWeight="SemiBold" Foreground="#213A54"/>
       <TextBlock Text="扫码识别 · 等待 START · FLASH · TEST · 结果"
-       Foreground="#71859A" FontSize="11"/>
+       Foreground="#71859A" FontSize="12"/>
      </StackPanel>
     </StackPanel>
    </DockPanel>
@@ -48,9 +48,9 @@
    BorderBrush="#DEE5ED" BorderThickness="0,1,0,0">
    <DockPanel Margin="15,0">
     <TextBlock Text="{Binding BuildLabel}" DockPanel.Dock="Right"
-     Foreground="#8999AA" FontSize="10" VerticalAlignment="Center"/>
+     Foreground="#8999AA" FontSize="11" VerticalAlignment="Center"/>
     <TextBlock Text="{Binding Status}" Foreground="#5D7488"
-     VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis"/>
+     VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
   </Border>
  </Grid>
