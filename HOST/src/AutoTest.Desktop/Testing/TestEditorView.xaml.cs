@@ -392,7 +392,7 @@ public partial class TestEditorView : UserControl
     // implemented ordered TEST project scope, never two isolated runs.
     private void OpenProjectScope_Click(object sender, RoutedEventArgs e)
     {
-        if (!_viewModel.AllowEditorAction())
+        if (!TryLeaveInspector())
         {
             e.Handled = true;
             return;
