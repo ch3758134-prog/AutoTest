@@ -12,6 +12,26 @@ namespace AutoTest.Desktop.Hardware;
 /// </summary>
 public sealed partial class HardwareConnectionService
 {
+    private readonly object _mcuTimedStopGate = new();
+    private readonly Dictionary<(bool Extended, uint Id), CancellationTokenSource>
+        _mcuTimedStops = new();
+
+    private void CancelTimedMcuStop(bool extended, uint id)
+    {
+        lock (_mcuTimedStopGate)
+            if (_mcuTimedStops.Remove((extended, id), out var old))
+                old.Cancel();
+    }
+
+    private void CancelAllTimedMcuStops()
+    {
+        lock (_mcuTimedStopGate)
+        {
+            foreach (var old in _mcuTimedStops.Values) old.Cancel();
+            _mcuTimedStops.Clear();
+        }
+    }
+
     public sealed record McuBroadcastSnapshot(
         bool Running, IReadOnlyList<StationBroadcastProtocol.Entry> Frames);
 
@@ -28,6 +48,9 @@ public sealed partial class HardwareConnectionService
             .ConfigureAwait(false);
         var status = StationBroadcastProtocol.ParseStatus(statusFrame.Payload);
         var table = StationBroadcastProtocol.Decode(tableFrame.Payload);
+        // The physical USB response is authoritative for safe timed removal,
+        // never a cached UI list or a fabricated task.
+        _link?.ObserveMcuBroadcastTable(tableFrame.Payload);
         if (table.Count != status.Count)
             throw new IOException("主控周期 CAN 状态与帧表回读不一致，不能继续 TEST。");
         return new McuBroadcastSnapshot(status.Running, table);
@@ -88,6 +111,7 @@ public sealed partial class HardwareConnectionService
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
             if (!actual.Running || !StationBroadcastProtocol.SameTable(table, actual.Frames))
                 throw new IOException("主控 0x50/0x51 已返回，但实际周期表未保持运行或 DATA 不符。");
+            CancelTimedMcuStop(target.Extended, target.Id);
             Record("MCU ECU CAN 周期任务已配置/回读：0x" +
                 frame.Id.ToString("X") + " / " + periodMs +
                 "ms；其他 CAN ID 不停止。");
@@ -119,6 +143,7 @@ public sealed partial class HardwareConnectionService
             var result = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
             if (result.Running || result.Frames.Count != 0)
                 throw new IOException("MCU STOP 已应答，但周期表未清空；状态不可信。");
+            CancelAllTimedMcuStops();
             Record("收到显式 MCU 周期 CAN STOP，所有广播已确认停止。");
             return result;
         }
@@ -150,10 +175,85 @@ public sealed partial class HardwareConnectionService
             if (result.Running != (table.Length > 0) ||
                 !StationBroadcastProtocol.SameTable(table, result.Frames))
                 throw new IOException("主控删除指定周期 CAN 后，其他广播未保持预期状态。");
+            CancelTimedMcuStop(extended, id);
             Record("显式停止 MCU 周期 CAN：0x" + id.ToString("X") +
                 "；其他报文持续发送。");
             return result;
         }
         finally { _lifecycle.Release(); }
     }
+    /// <summary>
+    /// An authored finite duration is an explicit stop request. Windows only
+    /// owns the stop deadline; MCU owns ALL periodic transmission timing.
+    /// The scheduled task survives TEST case completion and grant revocation.
+    /// </summary>
+    public void ScheduleTimedMcuBroadcastStop(CanFrame frame, int periodMs,
+        int durationMs, Action<Exception> onFailure, Action onStopped)
+    {
+        if (durationMs is < 1 or > 1800000)
+            throw new ArgumentOutOfRangeException(nameof(durationMs));
+        var expected = StationBroadcastProtocol.Entry.FromFrame(frame, periodMs);
+        var key = (expected.Extended, expected.Id);
+        var generation = CurrentStationEpoch;
+        var cancel = new CancellationTokenSource();
+        lock (_mcuTimedStopGate)
+        {
+            if (_mcuTimedStops.Remove(key, out var old)) old.Cancel();
+            _mcuTimedStops[key] = cancel;
+        }
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(durationMs, cancel.Token).ConfigureAwait(false);
+                if (!IsConnected || CurrentStationEpoch != generation) return;
+                await StopMcuBroadcastOneTimedAsync(expected, generation,
+                    cancel.Token).ConfigureAwait(false);
+                onStopped();
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            catch (Exception error) { onFailure(error); }
+            finally
+            {
+                lock (_mcuTimedStopGate)
+                    if (_mcuTimedStops.TryGetValue(key, out var still) &&
+                        ReferenceEquals(still, cancel))
+                        _mcuTimedStops.Remove(key);
+                cancel.Dispose();
+            }
+        });
+    }
+
+    private async Task StopMcuBroadcastOneTimedAsync(
+        StationBroadcastProtocol.Entry expected, long generation,
+        CancellationToken ct)
+    {
+        await _lifecycle.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!IsConnected || CurrentStationEpoch != generation ||
+                _usb is null || _link is null) return;
+            var before = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            if (!before.Running) return;
+            var exists = before.Frames.Any(x =>
+                x.Id == expected.Id && x.Extended == expected.Extended &&
+                x.PeriodMs == expected.PeriodMs &&
+                x.Data.AsSpan().SequenceEqual(expected.Data.AsSpan()));
+            if (!exists) return; // already stopped/replaced by a new request
+            var remaining = before.Frames.Where(x =>
+                x.Id != expected.Id || x.Extended != expected.Extended).ToArray();
+            var payload = StationBroadcastProtocol.Encode(remaining);
+            _link.AuthorizeOneBroadcastReduction(payload);
+            await _usb.RequestAsync(StationBroadcastProtocol.SetTable, payload,
+                TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+            var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            if (actual.Running != (remaining.Length > 0) ||
+                !StationBroadcastProtocol.SameTable(remaining, actual.Frames))
+                throw new IOException("定时停止后主控帧表回读不符；不能宣称已停止。");
+            Record("按 TEST 显式持续时间停止 MCU 周期 CAN：0x" +
+                expected.Id.ToString("X") + "；其他 ID 不受影响。");
+        }
+        finally { _lifecycle.Release(); }
+    }
+
 }
