@@ -130,14 +130,13 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         _refreshingMcuBroadcast = true;
         try
         {
-            // Controller's real 0x53/0x54 data, not host task estimates.
+            // MCU 0x53 reports running/count; ID/DATA come from this USB
+            // session's acknowledged 0x50 commands, not firmware readback.
             var board = await _hardware.ReadMcuBroadcastAsync();
             PeriodicStatus = !board.Running ? "主控周期 CAN：未运行" :
                 "主控周期 CAN：" + string.Join("；", board.Frames.Take(3)
-                    .Select((x, i) => "0x" + x.Id.ToString("X") + " / " +
-                        x.PeriodMs + "ms · MCU 投递 " + board.Counters[i].Accepted +
-                        " / 忙 " + board.Counters[i].Busy +
-                        " / 错 " + board.Counters[i].Error)) +
+                    .Select(x => "0x" + x.Id.ToString("X") + " / " +
+                        x.PeriodMs + "ms")) +
                 (board.Frames.Count > 3 ? " 等 " + board.Frames.Count + " 条" : "");
         }
         catch (Exception ex)
