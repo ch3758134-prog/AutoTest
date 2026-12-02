@@ -234,6 +234,10 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     public bool HasFormalExecutionFacts => _isProductionWorkspace() &&
         (IsOperatorRunning || _productionVerdict != "等待检测结果");
+    // The fixture and FLASH stages have no TEST step facts yet. Showing
+    // placeholders there would imply a step had actually been evaluated.
+    public bool HasTestStepFacts => HasFormalExecutionFacts &&
+        OperatorCurrentStep != "—";
     public string ProductionCurrentCase => OperatorCurrentCase;
     public string ProductionCurrentStep => OperatorCurrentStep;
     public string ProductionStepStatus => OperatorStepStatus;
@@ -698,6 +702,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionReportButtonText));
         RaisePropertyChanged(nameof(ProductionStopVisibility));
         RaisePropertyChanged(nameof(HasFormalExecutionFacts));
+        RaisePropertyChanged(nameof(HasTestStepFacts));
         RaisePropertyChanged(nameof(ProductionCurrentCase));
         RaisePropertyChanged(nameof(ProductionCurrentStep));
         RaisePropertyChanged(nameof(ProductionStepStatus));
