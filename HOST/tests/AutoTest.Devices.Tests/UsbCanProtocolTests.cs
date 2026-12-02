@@ -208,6 +208,28 @@ public sealed class CanHubContractTests
         Assert.True(gate.Validate(BusRole.DutCan,first.Value!));
         gate.Reset(3);Assert.False(gate.Validate(BusRole.DutCan,first.Value!));
     }
+    [Fact]
+    public void EcuRxDlcControlsRealDataAndNeverDisplaysUsbPadding()
+    {
+        // Actual firmware 0x41 CAN layout: physical port, IDE, 4-byte LE ID,
+        // DLC, then eight USB payload bytes. Only DLC bytes are CAN DATA.
+        var usb = new byte[]
+        {
+            StationCanWiring.DutPort, 0, 0x60, 0x01, 0, 0, 3,
+            0xA5, 0x00, 0xFF, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE
+        };
+        Assert.True(CanFrameCodec.FromUsbPayload(usb, StationCanWiring.Current, out var frame));
+        Assert.NotNull(frame);
+        Assert.Equal(BusRole.DutCan, frame.Role);
+        Assert.Equal((uint)0x160, frame.Id);
+        Assert.Equal((byte)3, frame.Dlc);
+        Assert.Equal(new byte[] { 0xA5, 0x00, 0xFF }, frame.Data.ToArray());
+        var sent = CanFrameCodec.ToUsbPayload(frame, StationCanWiring.Current);
+        Assert.Equal((byte)3, sent[6]);
+        Assert.Equal(new byte[] { 0xA5, 0x00, 0xFF }, sent.Skip(7).Take(3));
+        Assert.All(sent.Skip(10), value => Assert.Equal((byte)0, value));
+    }
+
     [Fact] public void Verify_A3_T04()
     {
         Assert.Throws<ArgumentOutOfRangeException>(()=>CanFrame.Create(BusRole.DutCan,false,0x800,new byte[]{1}));
