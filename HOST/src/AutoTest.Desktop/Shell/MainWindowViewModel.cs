@@ -324,6 +324,18 @@ public sealed partial class MainWindowViewModel : BindableBase
             Count += observations;
             LastOrder = order;
         }
+        internal void UpdateMcuCounter(CanMonitorRow frame, long order,
+            uint acceptedByCanDriver)
+        {
+            // 0x55 accepted is an absolute MCU counter, not a UI arrival
+            // count and not an ECU receive or CAN TX-complete confirmation.
+            Time = frame.Time;
+            Data = frame.Data;
+            Dlc = frame.Dlc;
+            Lost = 0;
+            Count = acceptedByCanDriver;
+            LastOrder = order;
+        }
     }
 
     public sealed record DecodedCanRow(string Time, string Target, string Value,
