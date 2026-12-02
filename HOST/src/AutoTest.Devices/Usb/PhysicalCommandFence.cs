@@ -25,6 +25,11 @@ public sealed class PhysicalCommandFence
     private bool _stationFixtureIgnAllowed;
     private bool? _stationFixtureIgnExact;
     private byte[]? _stationFixtureExact;
+    // The production operator owns one 3-lamp group (LED1..3) for ONE ECU.
+    // This grant is one exact full-group mask, never arbitrary GPIO authority.
+    private byte? _stationIndicatorMask;
+    private long _stationIndicatorGeneration;
+    private DateTimeOffset _stationIndicatorExpiry;
     private byte[]? _singleLedPayload;
     private long _ledGeneration;
     private DateTimeOffset _ledExpiry;
@@ -655,6 +660,24 @@ public sealed class PhysicalCommandFence
         }
     }
 
+    /// <summary>
+    /// One exact status-indicator write for the fixed single production station.
+    /// Only LED1..3 are in use, LED4..6 remain off. Unlike manual LED writes,
+    /// the operator's lamp update is allowed during a TEST/FLASH scope.
+    /// No CAN/IGN/fixture authority is granted.
+    /// </summary>
+    public void AuthorizeStationIndicator(byte mask, long generation)
+    {
+        if ((mask & 0xF8) != 0 || generation <= 0)
+            throw new ArgumentOutOfRangeException(nameof(mask));
+        lock (_sync)
+        {
+            _stationIndicatorMask = mask;
+            _stationIndicatorGeneration = generation;
+            _stationIndicatorExpiry = DateTimeOffset.UtcNow.AddSeconds(5);
+        }
+    }
+
     public void AssertAllowedAndConsume(ReadOnlySpan<byte> rawRequest, long connectionGeneration)
     {
         if (!UsbWireCodec.TryDecodeRequest(rawRequest, out var request))
@@ -664,6 +687,19 @@ public sealed class PhysicalCommandFence
         if (IsReadOnly(request.Command, request.Payload)) return;
         lock (_sync)
         {
+            // Status indicators are opt-in, one-shot and restricted to the
+            // first RGB group even while FLASH owns the separate CAN path.
+            if (request.Command == MainControllerCodec.SetLeds &&
+                request.Payload.Length == 1 &&
+                _stationIndicatorMask == request.Payload[0] &&
+                _stationIndicatorGeneration == connectionGeneration &&
+                DateTimeOffset.UtcNow < _stationIndicatorExpiry)
+            {
+                _stationIndicatorMask = null;
+                _stationIndicatorGeneration = 0;
+                _stationIndicatorExpiry = default;
+                return;
+            }
             // During a programming/DID grant no other write can borrow a
             // previously issued CAN/IGN/LED/clamp/manual-test authorization.
             if (TryConsumeProgramming(request, connectionGeneration)) return;
@@ -798,6 +834,8 @@ public sealed class PhysicalCommandFence
             _stationFixtureIgnAllowed = false; _stationFixtureIgnExact = null;
             _stationFixtureExact = null;
             _singleLedPayload = null; _ledExpiry = default; _ledGeneration = 0;
+            _stationIndicatorMask = null; _stationIndicatorGeneration = 0;
+            _stationIndicatorExpiry = default;
             _programming = null; _didGrant = null;
             _runCan = null; _runIgn = false; _remainingWrites = 0;
             _runExpiry = default; _runGeneration = 0; _runFingerprint = null;
