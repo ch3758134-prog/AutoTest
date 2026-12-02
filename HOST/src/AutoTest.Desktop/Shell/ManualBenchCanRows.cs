@@ -681,6 +681,12 @@ public sealed partial class ManualBenchViewModel
     }
 
     private bool _anyMcuBroadcastRunning;
+    private string _mcuCanStatus = "主控周期：尚未读取";
+    public string McuCanStatus
+    {
+        get => _mcuCanStatus;
+        private set => SetProperty(ref _mcuCanStatus, value);
+    }
     private string _lastMcuCanReadError = "";
 
     /// <summary>
@@ -699,6 +705,11 @@ public sealed partial class ManualBenchViewModel
             if (_disposed || _canRowsLoading) return;
             _lastMcuCanReadError = "";
             _anyMcuBroadcastRunning = board.Running && board.Frames.Count > 0;
+            McuCanStatus = !board.Running ? "主控周期：未运行" :
+                "主控周期：" + board.Frames.Count + " 条持续发送 · " +
+                string.Join("  ", board.Frames.Take(5)
+                    .Select(x => "0x" + x.Id.ToString("X") + "/" +
+                        x.PeriodMs + "ms"));
             foreach (var row in CanSendRows)
             {
                 AutoTest.Contracts.CanFrame frame;
@@ -752,6 +763,7 @@ public sealed partial class ManualBenchViewModel
             if (_lastMcuCanReadError != error.Message)
             {
                 _lastMcuCanReadError = error.Message;
+                McuCanStatus = "主控周期：状态未知，读取失败";
                 Status = "主控周期状态读取失败（未改变实际发送）：" + error.Message;
             }
         }
@@ -764,6 +776,7 @@ public sealed partial class ManualBenchViewModel
     {
         _canWorkers.Clear();
         _anyMcuBroadcastRunning = false;
+        McuCanStatus = "主控周期：视图已断开，物理状态待回读";
         foreach (var row in CanSendRows)
             if (row.IsTransmitting) row.SetBatchMembership(false, false);
         IsCanBatchRunning = false;
@@ -877,6 +890,7 @@ public sealed partial class ManualBenchViewModel
             DetachCanRowsView();
             foreach (var row in CanSendRows.Where(x => x.IsPeriodic))
                 row.Result = "已明确停止全部主控周期 CAN";
+            McuCanStatus = "主控周期：已明确停止全部";
             Status = "已明确执行主控 MCU STOP_ALL。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
