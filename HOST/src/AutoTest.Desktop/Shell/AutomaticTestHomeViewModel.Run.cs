@@ -848,23 +848,19 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             // whether a formal Inspection verdict is published.
             // A wired physical STOP must cancel either kind of full run.
             if (stationFixture.StartInput != "NOT_WIRED" ||
+                stationFixture.PauseInput != "NOT_WIRED" ||
                 stationFixture.StopInput != "NOT_WIRED")
             {
                 if (physicalInputs is null)
                 {
                     physicalInputs = new ProductionPhysicalKeyGate(_hardware,
-                        stationFixture.StartInput, stationFixture.StopInput,
-                        sessionEpoch, reason =>
-                        {
-                            _operatorStop?.Cancel();
-                            _operatorEngine.RequestStop();
-                            OnUi(() =>
-                            {
-                                AddOperatorEvent(reason);
-                                OperatorRunState = "实体 STOP · 正在中断并受控收尾";
-                            });
-                        });
+                        stationFixture.StartInput, stationFixture.PauseInput,
+                        stationFixture.StopInput, sessionEpoch,
+                        reason => OnUi(() => RequestEmergencyStop(reason)),
+                        () => OnUi(RequestOperatorPause),
+                        () => OnUi(RequestOperatorResume));
                     await physicalInputs.ArmAsync(ct);
+                    physicalInputs.MarkRunAccepted();
                 }
                 AddOperatorEvent("实体按键已连接；已接线的 STOP 在本次运行中有效。");
             }
