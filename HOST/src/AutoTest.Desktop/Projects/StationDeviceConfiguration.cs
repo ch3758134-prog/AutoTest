@@ -13,14 +13,27 @@ public sealed record ProductionFixtureConfiguration(
     bool Clamp1PressHigh = true, bool Clamp2PressHigh = true,
     int SettleDelayMs = 0, bool AutoClampEnabled = true)
 {
-    // Optional station setting: existing saved equipment files keep an
-    // unassigned PAUSE input until its physical KEY identity is established.
-    public string PauseInput { get; init; } = "NOT_WIRED";
+    // Real TestCtr station inputs, confirmed by the equipment owner.
+    // These are independent physical KEY inputs, not KEY_SIM actions.
+    public const string GreenStartInput = "MCU:KEY1";
+    public const string YellowPauseInput = "MCU:KEY2";
+    public const string RedStopInput = "MCU:KEY3";
+
+    public string PauseInput { get; init; } = YellowPauseInput;
+
+    // Fixed one-station physical identity. Local saved files cannot
+    // remap a red STOP to a different electrical key.
+    public ProductionFixtureConfiguration WithConfirmedKeys() => this with
+    {
+        StartInput = GreenStartInput,
+        PauseInput = YellowPauseInput,
+        StopInput = RedStopInput
+    };
 
     public static ProductionFixtureConfiguration Draft => new(
         "SLOT-01", true, true, "MCU:PTB1/J1-B5",
         "MCU:PTC2/J1-B4", "NOT_WIRED", "NOT_WIRED",
-        "NOT_WIRED", "NOT_WIRED", "NOT_WIRED", 3000,
+        GreenStartInput, RedStopInput, "NOT_WIRED", 3000,
         "AFTER_DURABLE_RECORD_AND_SAFE_RELEASE_CONFIRMATION",
         1, true, true, 0, true); // One fixed two-actuator station; real START still required.
 
@@ -49,13 +62,10 @@ public sealed record ProductionFixtureConfiguration(
             InterlockInput.Length > 128 || ClampClosedFeedback.Length > 128 ||
             ClampOpenFeedback.Length > 128)
             throw new InvalidDataException("工位输入来源标识长度无效。");
-        static bool ValidKey(string value) => value is
-            "NOT_WIRED" or "MCU:KEY1" or "MCU:KEY2" or "MCU:KEY3";
-        if (!ValidKey(StartInput) || !ValidKey(PauseInput) || !ValidKey(StopInput) ||
-            (StartInput != "NOT_WIRED" && StartInput == StopInput) ||
-            (StartInput != "NOT_WIRED" && StartInput == PauseInput) ||
-            (PauseInput != "NOT_WIRED" && PauseInput == StopInput))
-            throw new InvalidDataException("绿色 START、黄色 PAUSE、红色紧急停止必须使用不同的实体 KEY，未确认身份时保持未接入。");
+        if (StartInput != GreenStartInput || PauseInput != YellowPauseInput ||
+            StopInput != RedStopInput)
+            throw new InvalidDataException(
+                "当前工位实体按键固定为 KEY1 绿色 START、KEY2 黄色 PAUSE、KEY3 红色 STOP。");
     }
 
     public IReadOnlyList<string> PhysicalBlockers()
@@ -64,9 +74,7 @@ public sealed record ProductionFixtureConfiguration(
         {
             "工位输入配置只登记来源，不构成机械到位、实体 START 或互锁的实测证据；正式生产需可信固件/传感器适配和现场确认"
         };
-        if (StartInput == "NOT_WIRED") issues.Add("实体 START 输入未接入并验证");
-        if (PauseInput == "NOT_WIRED") issues.Add("黄色 PAUSE 输入未接入并验证");
-        if (StopInput == "NOT_WIRED") issues.Add("红色紧急停止输入未接入并验证");
+        issues.Add("三色实体 KEY 映射已确定，USB 触发与实际中止仍需在现场核对；红色 STOP 不是独立安全急停");
         if (InterlockInput == "NOT_WIRED") issues.Add("安全互锁输入未接入并验证");
         if (AutoClampEnabled && (UseClamp1 || UseClamp2) && ClampClosedFeedback == "NOT_WIRED")
             issues.Add("夹具压紧机械反馈尚未取得可信来源");
