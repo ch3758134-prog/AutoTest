@@ -112,6 +112,11 @@ public sealed partial class AutomaticTestHomeViewModel
             Notify();
             return;
         }
+        // A new complete scan is a NEW pending DUT, even while its project
+        // lookup is in progress. Keep prior TEST rows for inspection, but do
+        // not show the previous DUT's PASS as the new DUT's verdict.
+        if (_isProductionWorkspace())
+            _productionVerdict = "等待检测结果";
         if (_isProductionWorkspace() &&
             string.Equals(_prepared?.AcceptedScannerObservation?.RawBarcode,
                 raw, StringComparison.Ordinal))
