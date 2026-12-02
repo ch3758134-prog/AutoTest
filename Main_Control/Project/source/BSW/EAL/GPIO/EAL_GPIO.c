@@ -10,7 +10,7 @@
  * 所有外部负载控制 GPIO 均已设为 LOW 后，才在 EAL 中将 RL_DRV 初始化 HIGH。
  * ASW_IoCtrl 不读写 RL_DRV；MCU 复位至软件初始化前的瞬态仍待实测。
  *
- * KEY1~KEY3 是未启用的外部输入宏，绝不作为输出初始化。
+ * KEY1~KEY3 初始化为 GPIO 数字输入（无芯片内部上下拉），绝不作为输出。
  * MCU 上电至 GPIO 初始化完成之前的电气状态仍需由实物上下拉与波形验证。
  * GPIO LOW/USB ACK 不构成板外电压、夹具机械位置或气路安全的证明。
  */
@@ -35,6 +35,14 @@ void EAL_GPIO_Init(void)
     MCAL_GPIO_Init(HOUT9_PORT, HOUT9_PIN, MCAL_GPIO_OUT, 0U);
     MCAL_GPIO_Init(HOUT10_PORT, HOUT10_PIN, MCAL_GPIO_OUT, 0U);
     MCAL_GPIO_Init(U22_CH4_SPARE_PORT, U22_CH4_SPARE_PIN, MCAL_GPIO_OUT, 0U);
+
+    /* 三只实体按键是只读 GPIO：KEY1=绿色、KEY2=黄色、KEY3=红色。
+     * 保留板级外部电阻分压/RC 电路，不开启内部上拉或配置输出。
+     * 逻辑按下极性由实物测试决定；此处仅采集 0/1。
+     */
+    MCAL_GPIO_Init(KEY1_PORT, KEY1_PIN, MCAL_GPIO_IN, 0U);
+    MCAL_GPIO_Init(KEY2_PORT, KEY2_PIN, MCAL_GPIO_IN, 0U);
+    MCAL_GPIO_Init(KEY3_PORT, KEY3_PIN, MCAL_GPIO_IN, 0U);
 
     /* 内部硬件供电链在所有受控负载 GPIO=LOW 后独立初始化。
      * 不是 USB 业务命令；不由 ASW_IoCtrl 按请求启停。
