@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.IO;
 using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Testing.Authoring;
@@ -238,6 +239,41 @@ public sealed class ContinuousProjectRunTests
         Assert.Equal(1, actions.Writes); // failed current step, NOT authored tail
         Assert.Equal(0, actions.PeriodicStopCount);
         Assert.Equal(1, actions.CleanupCount);
+    }
+
+    [Fact]
+    public async Task FailedPrepareDoesNotRunLaterHardwareSteps()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("Failed preparation")
+            with { Mappings = ImmutableArray.Create(target) });
+        tx.Insert(TestPhase.Prepare, null, null, 0,
+            StepNode.Create("Expect").WithProperty("left", "1")
+                .WithProperty("operator", "==").WithProperty("right", "2"));
+        tx.Insert(TestPhase.Test, null, null, 0, CanWrite(target));
+        tx.Insert(TestPhase.Cleanup, null, null, 0, CanWrite(target));
+        var actions = new Actuation();
+        var result = await new RealRunCoordinator(new Signals(), actions, new Waves())
+            .StartAsync(new PlanCompiler().Prepare(tx.Current, allowRealOperations: true));
+        Assert.Equal(RealTestVerdict.Failed, result.Verdict);
+        Assert.Equal(0, actions.Writes);
+        Assert.Equal(0, actions.PeriodicStopCount);
+        Assert.Equal(1, actions.CleanupCount);
+    }
+
+    [Fact]
+    public async Task OnlyAnAuthoredExplicitStopInvokesPhysicalCanStop()
+    {
+        var tx = new StepEditTransaction(TestDocument.Create("Explicit STOP"));
+        tx.Insert(TestPhase.Test, null, null, 0,
+            StepNode.Create("CanStopPeriodic").WithProperty("mode", "All"));
+        var actions = new Actuation();
+        var result = await new RealRunCoordinator(new Signals(), actions, new Waves())
+            .StartAsync(new PlanCompiler().Prepare(tx.Current, allowRealOperations: true));
+        Assert.Equal(1, actions.PeriodicStopCount);
+        Assert.Equal(1, actions.CleanupCount);
+        Assert.Contains(result.Facts, f =>
+            f.Type == "CanStopPeriodic" && f.Status == RealStepStatus.Completed);
     }
 
 }
