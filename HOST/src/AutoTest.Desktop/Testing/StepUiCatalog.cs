@@ -60,7 +60,7 @@ public static class StepUiCatalog
     {
         TestPhase.Prepare => "准备",
         TestPhase.Test => "测试",
-        TestPhase.Cleanup => "清理",
+        TestPhase.Cleanup => "后续操作",
         _ => phase.ToString()
     };
 
