@@ -305,6 +305,7 @@ public sealed partial class AutomaticTestHomeViewModel
     }
 
     public bool CanStartOperatorVerification =>
+        !_emergencyStopLatched &&
         !_operatorRunning && !_busy && !_productionImportInProgress &&
         (_isProductionWorkspace() || _engineeringVerificationArmed) &&
         _plans.Current is { ResourceReady: true } &&
@@ -367,14 +368,10 @@ public sealed partial class AutomaticTestHomeViewModel
                 }
             },
             () => CanStartOperatorVerification);
-        StopOperatorVerificationCommand = new DelegateCommand(() =>
-        {
-            if (_operatorStop is null) return;
-            AddOperatorEvent("操作员要求停止；FLASH 中断后 ECU 状态可能未知，禁止自动重试");
-            OperatorRunState = "正在停止并执行工位收尾…";
-            _operatorStop.Cancel();
-            _operatorEngine.RequestStop();
-        }, () => _operatorRunning);
+        StopOperatorVerificationCommand = new DelegateCommand(
+            () => RequestEmergencyStop("界面红色停止"),
+            () => _operatorRunning && !_emergencyStopLatched);
+        InitializeStationControls();
         _operatorEngine.StepBegan += OnOperatorStepBegan;
         _operatorEngine.StepReported += OnOperatorStepCompleted;
         _hardware.EvidenceRecorded += OnHardwareExecutionEvidence;
@@ -385,6 +382,7 @@ public sealed partial class AutomaticTestHomeViewModel
         ArmOperatorVerificationCommand?.RaiseCanExecuteChanged();
         StartOperatorVerificationCommand?.RaiseCanExecuteChanged();
         StopOperatorVerificationCommand?.RaiseCanExecuteChanged();
+        RefreshStationControls();
         RaisePropertyChanged(nameof(CanStartOperatorVerification));
         RaisePropertyChanged(nameof(EngineeringNextAction));
     }
@@ -784,6 +782,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         RaisePropertyChanged(nameof(CurrentInspectionBarcode));
         _runProjectChangedWhileActive = false;
         _operatorStop = new CancellationTokenSource();
+        EndPauseForCleanup();
         var ct = _operatorStop.Token;
         OperatorEvents.Clear();
         _operatorEventTotal = 0;
@@ -805,6 +804,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         _operatorActiveCaseIndex = -1;
         _operatorActiveStepId = null;
         IsOperatorRunning = true;
+        ShowProductionLamp(2, "正在检测");
         for (var i = 0; i < Cases.Count; i++)
             Cases[i] = Cases[i] with
             {
@@ -939,6 +939,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             // Only station-owned fixture plan may actuate clamps. A product
             // TEST may contain its own IGN steps, but no project-defined
             // station preparation or release script can run here.
+            await WaitAtPauseBoundaryAsync("夹具动作前", ct);
             stationOperationsMayHaveStarted = true;
             // Subscribe before pressing; accept only an ECU frame received after all clamp commands.
             using var fixtureCanFeedback = fixturePlan.Press.Count != 0
@@ -1022,6 +1023,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 AddOperatorEvent("工位未选择夹具输出，本次不执行自动装夹。");
             }
             OperatorRunState = "正在准备测试环境";
+            await WaitAtPauseBoundaryAsync("FLASH 前", ct);
             RequireFrozenCanRate();
             // START was accepted before the FIRST fixture command.
             // Never wait for a second START after clamp and CAN feedback.
@@ -1055,6 +1057,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             OperatorFlashState = flashState;
             Snapshot();
             AddOperatorEvent(flashState);
+            await WaitAtPauseBoundaryAsync("FLASH 完成后", ct);
 
             // All ordered invocations use one physical TEST scope and preserve
             // cross-case periodic CAN tasks; each case retains its own evidence.
@@ -1071,6 +1074,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             for (var i = 0; i < programs.Cases.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
+                await WaitAtPauseBoundaryAsync("用例间", ct);
                 RequireFrozenCanRate();
                 var item = programs.Cases[i];
                 activeCaseIndex = i;
@@ -1171,6 +1175,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 }
                 AddOperatorEvent("项目周期 CAN · " + OperatorPeriodicStatus +
                     "（ACK 不是 ECU 接收证据）");
+            }
+            // A pause request after the final case is no longer meaningful:
+            // finish controlled cleanup rather than pausing with the fixture held.
+            if (_pauseRequested)
+            {
+                AddOperatorEvent("全部 TEST 用例已结束；取消尚未到达边界的暂停请求，执行正常收尾。");
+                EndPauseForCleanup();
             }
             if (formalProduction && !anyFunctionalFail && !hasFunctionalPass)
                 throw new InvalidDataException(
@@ -1434,6 +1445,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 }
             }
             _flashTelemetryOpen = false;
+            EndPauseForCleanup();
             _operatorStop?.Dispose();
             _operatorStop = null;
             _physicalStartConfirmed = false;
@@ -1445,6 +1457,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             _operatorActiveCaseIndex = -1;
             _operatorActiveStepId = null;
             IsOperatorRunning = false;
+            if (formalProduction)
+            {
+                var completedNormally = _productionVerdict == "PASS" && !_emergencyStopLatched &&
+                    fixtureReleaseComplete && ignOffConfirmed && _hardware.IsConnected;
+                ShowProductionLamp(_emergencyStopLatched || _productionVerdict is "FAIL" or "检测未完成" or "记录失败"
+                    ? (byte)1 : completedNormally ? (byte)4 : (byte)0,
+                    _emergencyStopLatched ? "紧急中止" : _productionVerdict);
+            }
             // Do not let a later engineering autosave alter the frozen run.
             // Once its real report and fixture disposition are complete,
             // reload the current saved definition for the NEXT ECU only.
@@ -1478,6 +1498,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
 
     public async Task StopOperatorForShutdownAsync()
     {
+        EndPauseForCleanup();
         _operatorStop?.Cancel();
         _operatorEngine.RequestStop();
         if (_operatorExecutionTask is { IsCompleted: false } running)
@@ -1486,6 +1507,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
 
     private void DisposeOperatorExecution()
     {
+        EndPauseForCleanup();
         _operatorStop?.Cancel();
         _operatorEngine.RequestStop();
         _operatorEngine.StepBegan -= OnOperatorStepBegan;
