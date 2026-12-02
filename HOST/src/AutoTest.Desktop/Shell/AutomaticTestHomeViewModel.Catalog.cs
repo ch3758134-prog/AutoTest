@@ -157,6 +157,7 @@ public sealed partial class AutomaticTestHomeViewModel
             ProductionImportStatus = "当前 ECU 工程：" +
                 matched.Project.ProjectName + "。扫码只识别，不控制夹具和 IGN。";
             Notify();
+            ShowProductionLamp(4, "已扫码匹配，等待 START");
             // Listen for real MCU KEY START after accepting the complete scan.
             // This is NOT the hardware run and creates no Inspection.
             _ = AwaitPhysicalStartAfterScanAsync();
