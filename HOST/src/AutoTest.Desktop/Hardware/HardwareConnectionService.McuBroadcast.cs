@@ -63,7 +63,14 @@ public sealed partial class HardwareConnectionService
             .ConfigureAwait(false);
         var status = StationBroadcastProtocol.ParseStatus(response.Payload);
         if (!status.Running)
-            return new McuBroadcastSnapshot(false, Array.Empty<StationBroadcastProtocol.Entry>());
+        {
+            // A stopped MCU gives no active schedule. We can configure a new
+            // table without reading any 0x54/0x55 extension.
+            _link?.ObserveMcuBroadcastTable(StationBroadcastProtocol.Encode(
+                Array.Empty<StationBroadcastProtocol.Entry>()));
+            return new McuBroadcastSnapshot(false,
+                Array.Empty<StationBroadcastProtocol.Entry>());
+        }
         if (status.Count != _configuredBroadcast.Count)
             throw new IOException("主控有 " + status.Count +
                 " 条周期 CAN，但本次 USB 会话没有对应的已配置报文表。" +
@@ -162,9 +169,9 @@ public sealed partial class HardwareConnectionService
                 throw new IOException("主控 0x50/0x51 已返回，但实际周期表未保持运行或 DATA 不符。");
 
             CancelTimedMcuStop(target.Extended, target.Id);
-            Record("MCU ECU CAN 已通过 0x50/0x51 配置启动、0x53 确认运行：0x" +
-                frame.Id.ToString("X") + " / " + periodMs +
-                "ms；其他 CAN ID 不停止。");
+            Record("主控 CAN：USB 0x50 配置、0x51 启动，0x53 确认运行：0x" +
+                frame.Id.ToString("X") + " / " + periodMs + "ms。" +
+                "旧版固件在更新整表时可能暂停后重启其它 ID。");
             return actual;
         }
         finally { _lifecycle.Release(); }
