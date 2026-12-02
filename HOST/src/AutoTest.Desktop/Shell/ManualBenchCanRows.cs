@@ -599,6 +599,10 @@ public sealed partial class ManualBenchViewModel
         {
             // No valid rows => no accidental physical transmit from a broken draft.
             foreach (var row in CanSendRows) row.Edited -= OnCanRowEdited;
+            // Old rows belong to the previous editor only; MCU CAN output
+            // is left untouched and will be re-read for the new rows.
+            _canWorkers.Clear();
+            IsCanBatchRunning = false;
             CanSendRows.Clear();
             SelectedCanRow = null;
             _canDraftRoot = null;
@@ -611,6 +615,8 @@ public sealed partial class ManualBenchViewModel
         try
         {
             foreach (var row in CanSendRows) row.Edited -= OnCanRowEdited;
+            _canWorkers.Clear(); // detach UI membership, never send MCU STOP
+            IsCanBatchRunning = false;
             CanSendRows.Clear();
             _newCanRowNumber = 0;
             _canDraftRoot = root;
