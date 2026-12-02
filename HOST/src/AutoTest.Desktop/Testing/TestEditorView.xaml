@@ -576,7 +576,11 @@
     <RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <DockPanel Grid.Row="0" Margin="12,12,10,7">
     <TextBlock x:Name="CanMonitorFeedStatus" DockPanel.Dock="Right" Text="CAN 实时监视" Foreground="#406B51" FontSize="11"
-     VerticalAlignment="Center"/>
+     VerticalAlignment="Center" MaxWidth="155" TextTrimming="CharacterEllipsis"/>
+    <Button DockPanel.Dock="Right" Content="停止周期 CAN"
+     Click="StopStationMcuPeriodic_Click" Padding="7,3"
+     Margin="5,0,8,0" FontSize="11" MinHeight="27"
+     ToolTip="明确停止主控板上的全部周期 CAN；不会自动在正常用例结束时停止"/>
     <TextBlock Text="CAN 监视 · 按 ID" FontSize="15" FontWeight="SemiBold"
      Foreground="#203C55" VerticalAlignment="Center"/>
    </DockPanel>
