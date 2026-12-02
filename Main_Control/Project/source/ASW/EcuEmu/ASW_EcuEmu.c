@@ -272,6 +272,7 @@ void ASW_EcuEmu_Task(void)
     for (i = 0; i < g_count; i++)
     {
         EAL_CAN_FrameType f;
+        EAL_CAN_RetType result;
         if ((now - g_table[i].last_tick) >= EAL_TIME_MS_TO_TICKS(g_table[i].period_ms))
         {
             f.id  = g_table[i].id;
@@ -281,7 +282,7 @@ void ASW_EcuEmu_Task(void)
             for (k = 0; k < 8; k++) f.data[k] = g_table[i].data[k];
             /* 调度计数记录 EAL 接收发送请求的结果，USB 和真实
              * CAN 控制器状态不可被解释为 ECU 已收到报文。 */
-            EAL_CAN_RetType result = EAL_CAN_Send(ECU_CAN_PORT, &f);
+            result = EAL_CAN_Send(ECU_CAN_PORT, &f);
             if (result == EAL_CAN_OK)
             {
                 g_table[i].tx_ok++;
