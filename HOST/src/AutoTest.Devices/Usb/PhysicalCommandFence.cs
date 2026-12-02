@@ -403,12 +403,32 @@ public sealed class PhysicalCommandFence
                         x.Id == entry.Id && x.Extended == entry.Extended &&
                         x.PeriodMs == entry.PeriodMs &&
                         x.Data.AsSpan().SequenceEqual(entry.Data.AsSpan()));
-                    if (!unmodified &&
+                    if (!unmodified && (changedTarget is not { } changed ||
+                        changed.Id != entry.Id || changed.Extended != entry.Extended ||
                         !_runCan.Contains((StationCanWiring.DutPort,
-                            entry.Extended, entry.Id)))
-                        throw new UnauthorizedAccessException("主控周期帧表包含未经本次 TEST 授权的新 ID：0x" +
+                            entry.Extended, entry.Id))))
+                        throw new UnauthorizedAccessException(
+                            "周期表新增/修改的 CAN ID 不属于本次明确授权的操作：0x" +
                             entry.Id.ToString("X"));
                 }
+                // A full-table 0x50 MUST NOT silently drop another ID.
+                // With changedTarget: replace/add only that one identity.
+                // Without changedTarget: an explicitly authored STOP_ONE
+                // removes exactly one old entry and modifies nothing else.
+                foreach (var earlier in previously)
+                {
+                    if (changedTarget is { } changed &&
+                        earlier.Id == changed.Id && earlier.Extended == changed.Extended)
+                        continue;
+                    if (!submitted.Any(x => x.Id == earlier.Id &&
+                        x.Extended == earlier.Extended &&
+                        x.PeriodMs == earlier.PeriodMs &&
+                        x.Data.AsSpan().SequenceEqual(earlier.Data.AsSpan())))
+                        throw new UnauthorizedAccessException("隐式停止或修改其它 CAN 周期 ID 被拒绝。");
+                }
+                if (changedTarget is null && submitted.Count != previously.Length - 1)
+                    throw new UnauthorizedAccessException(
+                        "没有明确变更目标时，仅允许删除恰好一个现存周期 CAN ID。");
             }
             if (command == StationBroadcastProtocol.Start &&
                 (_broadcastSetForStart != fingerprint ||
