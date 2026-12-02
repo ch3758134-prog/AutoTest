@@ -975,7 +975,7 @@ public partial class TestStepInspector : UserControl
         CanOnceMode.IsChecked = !hasPeriod;
         CanPeriodicMode.IsChecked = hasPeriod;
         CanPeriodInput.Text = hasPeriod ? period.ToString(CultureInfo.InvariantCulture) : "100";
-        // "0" explicitly means until CanStopPeriodic or owning scope ends.
+        // 0 = MCU continues across TEST case boundaries until explicit STOP or USB disconnect.
         // Never silently change a new vehicle-environment sender to 5 seconds.
         CanTimedStop.IsChecked = hasDuration;
         CanUntilStopped.IsChecked = !hasDuration;
@@ -1452,8 +1452,8 @@ public partial class TestStepInspector : UserControl
                 var period = 0;
                 if (periodic && (!int.TryParse(CanPeriodInput.Text.Trim(),
                         NumberStyles.None, CultureInfo.InvariantCulture, out period) ||
-                    period is < 20 or > 600000))
-                    throw new ArgumentException("周期必须是 20～600000 毫秒的整数。");
+                    period is < 20 or > 60000))
+                    throw new ArgumentException("主控周期必须是 20～60000 毫秒的整数。");
                 var duration = 0;
                 if (periodic && CanTimedStop.IsChecked == true &&
                     (!int.TryParse(CanDurationInput.Text.Trim(), NumberStyles.None,
