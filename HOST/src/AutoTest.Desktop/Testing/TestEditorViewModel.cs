@@ -1602,6 +1602,11 @@ public sealed class TestEditorViewModel : BindableBase
             return;
         }
         if (!IsDirty || IsBusy || !CanProceed()) return;
+        // A run click during the ongoing 650ms autosave must be able to
+        // await this same save rather than silently requiring a second click.
+        var completion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _saveCompletion = completion;
         IsBusy = true;
         try
         {
@@ -1617,7 +1622,13 @@ public sealed class TestEditorViewModel : BindableBase
             StatusMessage = "保存失败，修改仍在编辑器中：" + e.Message;
             if (!silent) _dialogs.ShowError(StatusMessage);
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+            completion.TrySetResult(true);
+            if (ReferenceEquals(_saveCompletion, completion))
+                _saveCompletion = null;
+        }
     }
 
     public async Task SynchronizeSavedRevisionAsync()
