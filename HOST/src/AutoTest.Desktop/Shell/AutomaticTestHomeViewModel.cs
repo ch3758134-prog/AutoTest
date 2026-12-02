@@ -210,6 +210,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         "ECU 已识别 · 可以开始检测";
 
     public string ProductionDisplayStage =>
+        _emergencyStopLatched && !IsOperatorRunning ? "紧急中止锁定" :
         IsOperatorRunning ? OperatorRunState :
         _scanAlertRequired ? "扫码核对失败" :
         _productionVerdict != "等待检测结果" ? "检测结果" :
