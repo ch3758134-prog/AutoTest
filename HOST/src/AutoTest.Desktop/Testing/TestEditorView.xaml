@@ -104,7 +104,7 @@
     <Border DockPanel.Dock="Right" Background="#E6F0FC" CornerRadius="5"
      Padding="12,5" VerticalAlignment="Center" Margin="8,0,0,0">
      <TextBlock Text="{Binding RunVisualStatus}" FontSize="13"
-      FontWeight="Bold" Foreground="#2467A4">
+      FontWeight="Bold">
       <TextBlock.Style>
        <Style TargetType="TextBlock">
         <Setter Property="Foreground" Value="#2467A4"/>
