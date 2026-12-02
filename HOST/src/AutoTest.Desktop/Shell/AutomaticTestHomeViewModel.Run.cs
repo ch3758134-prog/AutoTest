@@ -181,6 +181,26 @@ public sealed partial class AutomaticTestHomeViewModel
     private readonly Dictionary<StepId, RealStepFact> _operatorLastStepByAuthoredId = new();
     private Task? _operatorExecutionTask;
 
+    private void ClearDisplayedOperatorFactsForNewPlan()
+    {
+        // A different TEST/resource revision must not inherit measurements or
+        // a PASS banner from the last DUT. Its archived report stays available.
+        _operatorLastStepByAuthoredId.Clear();
+        _operatorActiveCaseIndex = -1;
+        _operatorActiveStepId = null;
+        OperatorCurrentCase = "—";
+        OperatorCurrentStep = "—";
+        OperatorStepStatus = "未执行";
+        OperatorActual = "—";
+        OperatorExpected = "—";
+        OperatorFailure = "";
+        _productionVerdict = "等待检测结果";
+        RaisePropertyChanged(nameof(ProductionResultLabel));
+        RaisePropertyChanged(nameof(HasFormalExecutionFacts));
+        RaisePropertyChanged(nameof(HasTestStepFacts));
+        RaisePropertyChanged(nameof(ProductionHeadline));
+    }
+
     private void RefreshSelectedOperatorEvidence()
     {
         RealStepFact? fact = null;
