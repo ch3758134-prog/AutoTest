@@ -1,0 +1,125 @@
+using System.Collections.Immutable;
+using AutoTest.Contracts;
+using AutoTest.Devices.Usb;
+using Xunit;
+
+namespace AutoTest.Devices.Tests;
+
+/// <summary>Real MK20 0x50-0x54 contract tests, not a claim of physical CAN
+/// bus timing verification. The MCU firmware must be flashed separately.</summary>
+public sealed class StationBroadcastProtocolTests
+{
+    private static StationBroadcastProtocol.Entry E(
+        uint id, ushort ms = 65, params byte[] data) =>
+        new(false, id, ms, ImmutableArray.CreateRange(data));
+
+    [Fact]
+    public void EncodeDecode_ExactlyMatchesMcuSixteenByteFrameLayout()
+    {
+        var frames = new[] { E(0x160, 65, 0xAB, 0x00, 0xFF),
+            E(0x280, 100, 0x01, 0x02) };
+        var bytes = StationBroadcastProtocol.Encode(frames);
+        Assert.Equal(33, bytes.Length);
+        Assert.Equal("020060010000410003AB00FF000000000000800200006400020102000000000000",
+            Convert.ToHexString(bytes));
+        var decoded = StationBroadcastProtocol.Decode(bytes);
+        Assert.True(StationBroadcastProtocol.SameTable(frames, decoded));
+        Assert.Equal("AB00FF", Convert.ToHexString(decoded[0].Data.ToArray()));
+        Assert.Equal(3, decoded[0].Data.Length);
+    }
+
+    [Fact]
+    public void EmptyTable_IsTheExplicitLastFrameRemoval_NotAnImplicitRunCleanup()
+    {
+        var empty = StationBroadcastProtocol.Encode([]);
+        Assert.Equal(new byte[] { 0 }, empty);
+        Assert.Empty(StationBroadcastProtocol.Decode(empty));
+        Assert.Throws<InvalidDataException>(() =>
+            StationBroadcastProtocol.Decode([1]));
+    }
+
+    [Fact]
+    public void FrameTableRejectsDuplicateAndTooManyIds()
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            StationBroadcastProtocol.Encode([E(0x160, 65), E(0x160, 100)]));
+        Assert.Throws<InvalidOperationException>(() =>
+            StationBroadcastProtocol.Encode(
+                Enumerable.Range(1, 9).Select(x => E((uint)x)).ToArray()));
+        Assert.Throws<InvalidDataException>(() =>
+            StationBroadcastProtocol.Encode([E(0x800, 65)]));
+        Assert.Throws<InvalidDataException>(() =>
+            StationBroadcastProtocol.Encode([E(0x160, 0)]));
+    }
+
+    [Fact]
+    public void BoardStatusIsOnlyRunningAndCount_NotTransmitProof()
+    {
+        Assert.Equal((true, 2), StationBroadcastProtocol.ParseStatus([1, 2]));
+        Assert.Equal((false, 0), StationBroadcastProtocol.ParseStatus([0, 0]));
+        Assert.Throws<InvalidDataException>(() =>
+            StationBroadcastProtocol.ParseStatus([1, 0]));
+    }
+
+    [Fact]
+    public void UnapprovedBroadcastUsbWriteIsBlockedAndGrantIsExactOneShot()
+    {
+        const string fingerprint =
+            "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+        const long epoch = 34;
+        var fence = new PhysicalCommandFence();
+        var table = StationBroadcastProtocol.Encode([E(0x160, 65, 0x11)]);
+        var command = UsbWireCodec.EncodeRequest(1,
+            StationBroadcastProtocol.SetTable, table);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(command, epoch));
+        fence.AuthorizePhysicalRun(fingerprint,
+            "AUTHORIZE TEST RUN " + fingerprint,
+            [(StationCanWiring.DutPort, false, 0x160u)],
+            false, epoch);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AuthorizePhysicalBroadcast(fingerprint,
+                StationBroadcastProtocol.SetTable, table, epoch,
+                (false, 0x161u)));
+        fence.AuthorizePhysicalBroadcast(fingerprint,
+            StationBroadcastProtocol.SetTable, table, epoch, (false, 0x160u));
+        fence.AssertAllowedAndConsume(command, epoch);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(command, epoch));
+        fence.AuthorizePhysicalBroadcast(fingerprint,
+            StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty, epoch);
+        fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(2,
+            StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty), epoch);
+        fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(3,
+            StationBroadcastProtocol.ReadTable, ReadOnlySpan<byte>.Empty), epoch);
+        fence.RevokePhysicalRun();
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(4,
+                StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty), epoch));
+        fence.AuthorizeOneBroadcastStop(epoch);
+        fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(5,
+            StationBroadcastProtocol.Stop, ReadOnlySpan<byte>.Empty), epoch);
+    }
+
+    [Fact]
+    public void TimedReductionPermitCannotAddOrChangeAnExistingFrame()
+    {
+        var fence = new PhysicalCommandFence();
+        const long epoch = 34;
+        var existing = StationBroadcastProtocol.Encode(
+            [E(0x160, 65, 0x11), E(0x280, 100, 0x22)]);
+        fence.ObserveAuthenticatedBroadcastTable(existing, epoch);
+        var changed = StationBroadcastProtocol.Encode(
+            [E(0x280, 100, 0x33)]);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AuthorizeOneBroadcastReduction(changed, epoch));
+        var reduced = StationBroadcastProtocol.Encode(
+            [E(0x280, 100, 0x22)]);
+        fence.AuthorizeOneBroadcastReduction(reduced, epoch);
+        fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(7,
+            StationBroadcastProtocol.SetTable, reduced), epoch);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(8,
+                StationBroadcastProtocol.SetTable, reduced), epoch));
+    }
+}
