@@ -70,8 +70,8 @@ public sealed partial class MainWindowViewModel
         get => _canIdMonitorDisplayStatus;
         private set => SetProperty(ref _canIdMonitorDisplayStatus, value);
     }
-    // MCU statistics are read only on demand from 0x53/54/55; never
-    // synthesized from the 0x40 USB TX-ACK stream.
+    // The MCU 0x53 reports running/count; ID/DATA/period are from
+    // HOST's acknowledged 0x50 configurations for the same USB session.
     private bool _mcuMonitorRefreshing;
     private string _mcuBroadcastMonitorStatus = "主控周期：查询中";
     public string McuBroadcastMonitorStatus
@@ -89,8 +89,8 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    /// <summary>Actual MCU autonomous table + scheduler return counters.
-    /// The accepted count is NOT a bus TX-complete or ECU RX measurement.</summary>
+    /// <summary>MCU running status from 0x53, configured IDs from HOST.
+    /// Not evidence of a physical CAN transmission.</summary>
     public async Task RefreshMcuBroadcastMonitorAsync()
     {
         if (_mcuMonitorRefreshing) return;
@@ -108,7 +108,6 @@ public sealed partial class MainWindowViewModel
             for (var i = 0; i < board.Frames.Count; i++)
             {
                 var frame = board.Frames[i];
-                var counter = board.Counters[i];
                 var sample = new CanMonitorRow(
                     DateTimeOffset.Now.ToString("HH:mm:ss.fff"),
                     StationCanWiring.DutDisplayName,
@@ -121,11 +120,11 @@ public sealed partial class MainWindowViewModel
                 present.Add(key);
                 var order = ++_canIdObservationOrder;
                 if (_canIdIndex.TryGetValue(key, out var existing))
-                    existing.UpdateMcuCounter(sample, order, counter.Accepted, frame.PeriodMs);
+                    existing.UpdateMcuConfiguration(sample, order, frame.PeriodMs);
                 else
                 {
-                    var row = new CanIdMonitorRow(sample, order, counter.Accepted);
-                    row.UpdateMcuCounter(sample, order, counter.Accepted, frame.PeriodMs);
+                    var row = new CanIdMonitorRow(sample, order, 0);
+                    row.UpdateMcuConfiguration(sample, order, frame.PeriodMs);
                     _canIdIndex.Add(key, row);
                     var position = 0;
                     while (position < CanIdRecords.Count &&
@@ -140,18 +139,15 @@ public sealed partial class MainWindowViewModel
                 _canIdIndex.Remove((stale.Port, stale.Direction, stale.Format, stale.Id));
                 CanIdRecords.Remove(stale);
             }
-            var busy = board.Counters.Aggregate(0UL, (sum, c) => sum + c.Busy);
-            var errors = board.Counters.Aggregate(0UL, (sum, c) => sum + c.Error);
             McuBroadcastMonitorStatus = board.Running
-                ? "主控运行 " + board.Frames.Count + " 条 · BUSY " + busy +
-                  " / 错误 " + errors
-                : "主控周期未运行 · " + board.Frames.Count + " 条";
+                ? "主控 0x53：运行 " + board.Frames.Count + " 条"
+                : "主控 0x53：未运行";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ClearMcuIdMonitor();
             McuBroadcastMonitorStatus = "主控周期状态不可用：" + ex.Message;
-            UiExceptionReporter.Record("MCU broadcast monitor 0x53/54/55", ex);
+            UiExceptionReporter.Record("MCU broadcast status 0x53", ex);
         }
         finally { _mcuMonitorRefreshing = false; }
     }
