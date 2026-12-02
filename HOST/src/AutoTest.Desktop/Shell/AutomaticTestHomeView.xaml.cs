@@ -193,3 +193,50 @@ public sealed class OperatorVerdictColorConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter,
         CultureInfo culture) => Binding.DoNothing;
 }
+
+
+/// <summary>Decorative state symbol; only a real case verdict can get a PASS
+/// checkmark. An executed action is not silently treated as a passed test.</summary>
+public sealed class OperatorStateGlyphConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter,
+        CultureInfo culture) => value is string state ? state switch
+    {
+        "实测通过" => "✓",
+        "执行中" => "●",
+        "实测失败" or "功能判定失败" or "执行异常" => "×",
+        "数据不足 · 未得结论" or "已停止" => "!",
+        "未执行" => "○",
+        _ => "·"
+    } : "○";
+    public object ConvertBack(object value, Type targetType, object parameter,
+        CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>Projection of the existing timestamped event string; never
+/// rewrites, creates, or simulates operator events.</summary>
+public sealed class OperatorEventTimeConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter,
+        CultureInfo culture)
+    {
+        var line = value as string ?? "";
+        return line.Length >= 14 && line[2] == ':' && line[5] == ':'
+            ? line[..8] : "—";
+    }
+    public object ConvertBack(object value, Type targetType, object parameter,
+        CultureInfo culture) => Binding.DoNothing;
+}
+
+public sealed class OperatorEventMessageConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter,
+        CultureInfo culture)
+    {
+        var line = value as string ?? "";
+        return line.Length >= 14 && line[2] == ':' && line[5] == ':'
+            ? line[14..] : line;
+    }
+    public object ConvertBack(object value, Type targetType, object parameter,
+        CultureInfo culture) => Binding.DoNothing;
+}
