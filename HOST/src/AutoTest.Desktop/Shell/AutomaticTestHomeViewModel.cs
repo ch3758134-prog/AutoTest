@@ -649,7 +649,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         }
         _displayedTestDefinitionKey = nextKey;
         Cases.Clear();
-        _operatorLastStepByAuthoredId.Clear();
+        ClearDisplayedOperatorFactsForNewPlan();
         SelectOperatorNode(null);
         if (_plans.Current is { } deployed)
         {
