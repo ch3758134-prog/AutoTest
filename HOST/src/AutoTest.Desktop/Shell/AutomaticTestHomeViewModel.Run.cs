@@ -1215,15 +1215,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                         item.Entry.DisplayName + " · " + run.Verdict);
                 // Periodic senders are still owned by projectScope here.
                 await projectScope.Actions.CheckHealthAsync(ct);
-                var ongoing = projectScope.PeriodicTasks
-                    .Where(x => x.StoppedUtc is null).ToArray();
+                var board = await _hardware.ReadMcuBroadcastAsync(ct);
                 var stoppedInCase = projectScope.LastCaseStoppedPeriodic;
-                OperatorPeriodicStatus = ongoing.Length == 0
-                    ? "当前没有活动的周期 CAN 任务"
-                    : "持续发送 " + ongoing.Length + " 条 · " +
-                      string.Join("；", ongoing.Take(4).Select(x =>
-                          "0x" + x.CanId.ToString("X") + " / " + x.PeriodMs +
-                          " ms · USB ACK " + x.UsbAcks));
+                OperatorPeriodicStatus = !board.Running
+                    ? "主控周期 CAN：当前未运行"
+                    : "主控周期 CAN：" + board.Frames.Count + " 条 · " +
+                      string.Join("；", board.Frames.Take(4).Select(x =>
+                          "0x" + x.Id.ToString("X") + " / " + x.PeriodMs + "ms"));
                 if (stoppedInCase.Count > 0)
                 {
                     var stoppedText = string.Join("；", stoppedInCase.Take(6).Select(x =>
@@ -1234,8 +1232,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                         "；如果它是下一个用例需要的环境报文，请检查 TEST 的" +
                         "持续时长、CanStopPeriodic 和运行入口。");
                 }
-                AddOperatorEvent("项目周期 CAN · " + OperatorPeriodicStatus +
-                    "（ACK 不是 ECU 接收证据）");
+                AddOperatorEvent("项目 MCU 周期 CAN · " + OperatorPeriodicStatus +
+                    "（帧表回读不等于物理总线 TX 证据）");
             }
             // A pause request after the final case is no longer meaningful:
             // finish controlled cleanup rather than pausing with the fixture held.
@@ -1250,11 +1248,24 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             // A late physical/software STOP cannot race the final case and
             // silently turn an interrupted operation into a completed cycle.
             ct.ThrowIfCancellationRequested();
+            // Formal production ends the entire DUT cycle here, not at a
+            // normal CASE boundary. Explicitly stop the board BEFORE
+            // releasing clamps / admitting the next ECU. Engineering tests
+            // deliberately retain MCU periodic broadcasting after completion.
+            if (formalProduction)
+            {
+                await projectScope.Actions.StopPeriodicAsync(ct);
+                AddOperatorEvent("正式生产流程结束 · 已明确要求主控 0x52 停止全部周期 CAN。");
+            }
             projectScope.MarkCompleted();
-            } // One project-level disposal stops senders/revokes the fence.
+            } // Project disposal only revokes TEST authority; does NOT stop CAN.
             ct.ThrowIfCancellationRequested();
             periodicSessionClosed = true;
-            OperatorPeriodicStatus = "测试已结束，周期 CAN 发送已停止";
+            var boardAfter = await _hardware.ReadMcuBroadcastAsync(ct);
+            OperatorPeriodicStatus = boardAfter.Running
+                ? "TEST 用例已结束 · 主控 MCU 周期 CAN 保持 " +
+                  boardAfter.Frames.Count + " 条"
+                : "主控 MCU 周期 CAN 未运行";
             productionOutcomeCandidate = formalProduction
                 ? anyFunctionalFail ? "生产检测 FAIL" : "生产检测 PASS"
                 : null;
@@ -1292,7 +1303,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             // and fixture release. It is safe to finish an authorized cleanup
             // despite cancellation, but not to publish a normal PASS afterward.
             if (stationOperationsMayHaveStarted && !periodicSessionClosed)
-                OperatorPeriodicStatus = "运行已中断 · 周期 CAN 及物理授权交由项目清理（详情见证据）";
+                OperatorPeriodicStatus = "运行中断 · MCU 周期 CAN 正在执行受控停止";
             try
             {
                 if (stationOperationsMayHaveStarted)
