@@ -5,10 +5,12 @@ using AutoTest.Devices.Usb;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// Three physical inputs belong to ONE station: green START/RESUME,
-/// yellow PAUSE and red software emergency-abort. KEY_SIM is unrelated.
-/// The MCU emits raw debounced GPIO levels; colour is configured only
-/// after the operator has identified KEY1..KEY3 on real hardware.
+/// Confirmed external production inputs on ONE station:
+/// MCU:KEY1 = green START/RESUME; MCU:KEY2 = yellow PAUSE;
+/// MCU:KEY3 = red STOP (software cancellation and controlled cleanup).
+/// These are unrelated to KEY_SIM. The MCU reports debounced GPIO
+/// levels; real key press/release polarity and response require bench testing.
+/// Red STOP is not an independent hardware emergency-stop circuit.
 /// </summary>
 internal sealed class ProductionPhysicalKeyGate : IDisposable
 {
