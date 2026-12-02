@@ -239,7 +239,7 @@ public sealed class RealRunCoordinator
             facts.Add(new RealStepFact(n.Id, n.Type, state, expected, actual,
                 detail, DateTimeOffset.UtcNow, evidence));
 
-        async Task Execute(ImmutableArray<StepNode> nodes, CancellationToken ct, bool cleanup = false,
+        async Task Execute(ImmutableArray<StepNode> nodes, CancellationToken ct,
             TestPhase phase = TestPhase.Test, Guid? parentOccurrenceId = null,
             string parentPath = "", int? loopIteration = null)
         {
@@ -247,14 +247,10 @@ public sealed class RealRunCoordinator
             {
                 // A failed preparation prerequisite stops the rest of Prepare,
                 // including nested steps, before any further physical writes.
-                if (!cleanup && (stopAfterUnknownBranch || preparing && (failed || incomplete)))
+                if (stopAfterUnknownBranch || preparing && (failed || incomplete))
                     return;
-                if (!cleanup)
-                {
-                    await Boundary(ct);
-                    await _actions.CheckHealthAsync(ct);
-                }
-                else ct.ThrowIfCancellationRequested();
+                await Boundary(ct);
+                await _actions.CheckHealthAsync(ct);
                 var startedUtc = DateTimeOffset.UtcNow;
                 var startedTick = Stopwatch.GetTimestamp();
                 var occurrence = Guid.NewGuid();
@@ -282,7 +278,7 @@ public sealed class RealRunCoordinator
                     facts.Add(skipped);
                     if (events is not null)
                         await events.StepCompletedAsync(run, skipped, CancellationToken.None);
-                    try { StepCompleted?.Invoke(skipped); } catch { /* UI cannot stop DUT cleanup */ }
+                    try { StepCompleted?.Invoke(skipped); } catch { /* read-only UI observer */ }
                     continue;
                 }
                 var firstFact = facts.Count;
@@ -297,7 +293,7 @@ public sealed class RealRunCoordinator
                 {
                     case "Sequence":
                         Fact(node, RealStepStatus.Completed);
-                        await Execute(node.Slots["body"], ct, cleanup, phase, occurrence, path, loopIteration);
+                        await Execute(node.Slots["body"], ct, phase, occurrence, path, loopIteration);
                         break;
                     case "If":
                     {
@@ -346,7 +342,7 @@ public sealed class RealRunCoordinator
                             (source.Quality is not null and not TestSignalStatus.Valid))
                         {
                             incomplete = true;
-                            if (!cleanup) stopAfterUnknownBranch = true;
+                            stopAfterUnknownBranch = true;
                             Fact(node, RealStepStatus.NoData,
                                 expected: node.Properties.GetValueOrDefault("equals", ""),
                                 actual: source?.Value ?? "",
@@ -358,7 +354,7 @@ public sealed class RealRunCoordinator
                         if (!TryEvaluate(Property(node, "equals"), out var expected))
                         {
                             incomplete = true;
-                            if (!cleanup) stopAfterUnknownBranch = true;
+                            stopAfterUnknownBranch = true;
                             Fact(node, RealStepStatus.NoData,
                                 expected: Property(node, "equals"), actual: actual,
                                 detail: "IF 比较值引用了尚无有效数据的变量；未执行任何分支，已阻断后续正常测试步骤。");
@@ -370,7 +366,7 @@ public sealed class RealRunCoordinator
                         Fact(node, RealStepStatus.Completed, comparator + " " + expected,
                             actual, "IF " + sourceName + " " + comparator + " " +
                                 expected + " → " + (pass ? "THEN" : "ELSE"));
-                        await Execute(node.Slots[pass ? "then" : "else"], ct, cleanup,
+                        await Execute(node.Slots[pass ? "then" : "else"], ct,
                             phase, occurrence, path, loopIteration);
                         break;
                     }
@@ -382,7 +378,7 @@ public sealed class RealRunCoordinator
                             (source.Quality is not null and not TestSignalStatus.Valid))
                         {
                             incomplete = true;
-                            if (!cleanup) stopAfterUnknownBranch = true;
+                            stopAfterUnknownBranch = true;
                             Fact(node, RealStepStatus.NoData, actual: source?.Value ?? "",
                                 detail: "SWITCH 缺少有效变量：" + sourceName +
                                     "；未选择任何 CASE，已阻断后续正常测试步骤。");
@@ -409,7 +405,7 @@ public sealed class RealRunCoordinator
                             expected: Property(match, "equals"), actual: actual,
                             detail: "SWITCH " + sourceName + " → CASE " +
                                 Property(match, "equals") + "（不会继续执行后续分支）");
-                        await Execute(ImmutableArray.Create(match), ct, cleanup,
+                        await Execute(ImmutableArray.Create(match), ct,
                             phase, occurrence, path, loopIteration);
                         break;
                     }
@@ -420,7 +416,7 @@ public sealed class RealRunCoordinator
                         // own StepOccurrence and never falls through.
                         Fact(node, RealStepStatus.Completed,
                             expected: Property(node, "equals"));
-                        await Execute(node.Slots["body"], ct, cleanup,
+                        await Execute(node.Slots["body"], ct,
                             phase, occurrence, path, loopIteration);
                         break;
                     }
@@ -429,7 +425,7 @@ public sealed class RealRunCoordinator
                         var count = Milliseconds(node, "count", 1000);
                         Fact(node, RealStepStatus.Completed, count.ToString(CultureInfo.InvariantCulture));
                         for (var i = 0; i < count; i++)
-                            await Execute(node.Slots["body"], ct, cleanup,
+                            await Execute(node.Slots["body"], ct,
                                 phase, occurrence, path, i + 1);
                         break;
                     }
