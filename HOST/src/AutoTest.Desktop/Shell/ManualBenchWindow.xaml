@@ -171,9 +171,13 @@
        <Button Content="启动勾选报文" Command="{Binding StartCanRowsCommand}"
         Style="{StaticResource AtPrimaryButton}" Padding="10,6" Margin="0,0,6,5"
         ToolTip="依次启动尚未运行的勾选报文；行内可单独启停和单发。"/>
-       <Button Content="停止全部发送" Command="{Binding StopCanRowsCommand}" Padding="9,6" Margin="0,0,5,5"
-        ToolTip="停止周期 CAN 发送，不改变当前按键状态"/>
+       <Button Content="停止全部周期 CAN" Command="{Binding StopCanRowsCommand}"
+        Padding="9,6" Margin="0,0,5,5"
+        ToolTip="明确向 MCU 下发 0x52 停止全部周期报文，不改变 KEY_SIM、IGN 或夹具"/>
       </WrapPanel>
+      <TextBlock Text="{Binding McuCanStatus}" FontSize="11"
+       Foreground="#456D89" TextTrimming="CharacterEllipsis"
+       ToolTip="{Binding McuCanStatus}" Margin="2,2,2,0"/>
      </StackPanel>
      <DataGrid x:Name="CanSendGrid" Grid.Row="1"
       ItemsSource="{Binding CanSendRows}" SelectedItem="{Binding SelectedCanRow,Mode=TwoWay}"
@@ -202,7 +206,7 @@
        <DataGridTemplateColumn Header="勾选" Width="42">
         <DataGridTemplateColumn.CellTemplate><DataTemplate>
          <CheckBox IsChecked="{Binding Included,Mode=TwoWay}" IsEnabled="{Binding CanToggleIncluded}"
-          ToolTip="参与启动勾选发送；周期发送时可取消勾选暂停；行内单发独立"
+          ToolTip="参与勾选启动；已启动的主控周期报文不会因为取消勾选或关闭窗口而停止"
           HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </DataTemplate></DataGridTemplateColumn.CellTemplate>
        </DataGridTemplateColumn>
