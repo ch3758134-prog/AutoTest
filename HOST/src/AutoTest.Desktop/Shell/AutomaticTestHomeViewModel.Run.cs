@@ -172,7 +172,27 @@ public sealed partial class AutomaticTestHomeViewModel
     private StepId? _operatorActiveStepId;
     private Guid _operatorRunId;
     private long _operatorEventTotal;
+    // UI-only lookup of the latest real occurrence for each authored step.
+    // Repeats/loops are not merged into fabricated PASS values.
+    private readonly Dictionary<StepId, RealStepFact> _operatorLastStepByAuthoredId = new();
     private Task? _operatorExecutionTask;
+
+    private void RefreshSelectedOperatorEvidence()
+    {
+        RealStepFact? fact = null;
+        if (_selectedOperatorStepId is StepId id)
+            _operatorLastStepByAuthoredId.TryGetValue(id, out fact);
+        HasInspectedExecutionFact = fact is not null;
+        InspectedActual = string.IsNullOrWhiteSpace(fact?.Actual) ? "—" : fact.Actual;
+        InspectedExpected = string.IsNullOrWhiteSpace(fact?.Expected) ? "—" : fact.Expected;
+        InspectedFailure = fact is null ||
+            fact.Status is RealStepStatus.Completed or RealStepStatus.Skipped or
+                RealStepStatus.ConditionFalse ? "" : fact.Detail;
+        RaisePropertyChanged(nameof(HasInspectedExecutionFact));
+        RaisePropertyChanged(nameof(InspectedActual));
+        RaisePropertyChanged(nameof(InspectedExpected));
+        RaisePropertyChanged(nameof(InspectedFailure));
+    }
 
     public DelegateCommand OpenCurrentReportCommand { get; private set; } = null!;
     public DelegateCommand ArmOperatorVerificationCommand { get; private set; } = null!;
@@ -424,7 +444,10 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             if (!IsOperatorRunning) return;
             var state = ActualStepStateLabel(fact.Status);
+            _operatorLastStepByAuthoredId[fact.Step] = fact;
             ChangeStepState(fact.Step, state);
+            if (_selectedOperatorStepId == fact.Step)
+                RefreshSelectedOperatorEvidence();
             if (_operatorActiveStepId == fact.Step)
             {
                 OperatorStepStatus = state;
@@ -790,6 +813,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         var ct = _operatorStop.Token;
         OperatorEvents.Clear();
         _operatorEventTotal = 0;
+        _operatorLastStepByAuthoredId.Clear();
+        RefreshSelectedOperatorEvidence();
         OperatorHtmlReportPath = "";
         OperatorRunEvidence = "记录号 " + _operatorRunId.ToString("N");
         OperatorFlashState = "尚未开始";
