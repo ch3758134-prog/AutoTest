@@ -321,6 +321,19 @@ public sealed class WinUsbByteLink : IUsbByteLink
         }
     }
 
+    /// <summary>Exact manual ECU CAN broadcast update, scoped to one
+    /// changed ID and the previously observed physical MCU table.</summary>
+    public void AuthorizeManualBroadcast(byte command,
+        ReadOnlySpan<byte> payload, (bool Extended, uint Id)? changed)
+    {
+        lock (_sync)
+        {
+            if (_state != WinUsbLinkState.Connected)
+                throw new IOException("主控未连接，无法操作周期 CAN。");
+            _fence.AuthorizeManualBroadcast(command, payload, _epoch, changed);
+        }
+    }
+
     /// <summary>Safe explicit STOP even when the TEST grant was revoked.</summary>
     public void AuthorizeOneBroadcastStop()
     {
