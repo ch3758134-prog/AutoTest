@@ -53,6 +53,23 @@ public sealed class StationBroadcastProtocolTests
     }
 
     [Fact]
+    public void McuDriverCountersArePerEntryAndNotEcuReceiveProof()
+    {
+        // 0x55 [count, accepted4LE, busy4LE, error4LE] in table order.
+        var wire = new byte[]
+        {
+            1, 0x39, 0x30, 0, 0, 7, 0, 0, 0, 2, 0, 0, 0
+        };
+        var counters = StationBroadcastProtocol.ParseCounters(wire);
+        var x = Assert.Single(counters);
+        Assert.Equal((uint)12345, x.Accepted);
+        Assert.Equal((uint)7, x.Busy);
+        Assert.Equal((uint)2, x.Error);
+        Assert.Throws<InvalidDataException>(() =>
+            StationBroadcastProtocol.ParseCounters([1, 0, 0, 0]));
+    }
+
+    [Fact]
     public void BoardStatusIsOnlyRunningAndCount_NotTransmitProof()
     {
         Assert.Equal((true, 2), StationBroadcastProtocol.ParseStatus([1, 2]));
