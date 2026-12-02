@@ -55,6 +55,7 @@ public sealed partial class AutomaticTestHomeViewModel
         RaisePropertyChanged(nameof(StationPauseVisibility));
         RaisePropertyChanged(nameof(StationResetVisibility));
         RaisePropertyChanged(nameof(SoftwareStartButtonText));
+        RaisePropertyChanged(nameof(SoftwareStartVisibility));
         RaisePropertyChanged(nameof(CanRequestSoftwareStart));
         RaisePropertyChanged(nameof(ProductionHeadline));
         RaisePropertyChanged(nameof(ProductionDisplayStage));
