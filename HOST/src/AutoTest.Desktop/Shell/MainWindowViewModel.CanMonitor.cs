@@ -294,6 +294,23 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    /// <summary>Operator's explicit STOP_ALL for persistent MCU CAN,
+    /// even if the separate case-run grant has already finished. No implicit
+    /// stop occurs on navigation, editor close or normal case completion.</summary>
+    public async Task StopStationMcuPeriodicAsync()
+    {
+        try
+        {
+            await _hardware.StopMcuBroadcastAllAsync();
+            CanIdMonitorDisplayStatus = "主控周期 CAN 已明确停止 · 0 条";
+        }
+        catch (Exception error)
+        {
+            CanIdMonitorDisplayStatus = "主控周期 CAN 停止失败：" + error.Message;
+            UiExceptionReporter.Record("Explicit MCU periodic CAN stop", error);
+        }
+    }
+
     private void StopCanMonitorUi()
     {
         _canUiTimer?.Stop();
