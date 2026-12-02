@@ -804,28 +804,14 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         }
     }
 
-    private async void StopSelected()
+    private void StopSelected()
     {
-        // A click is an explicit STOP request, unlike completing a case.
+        // This button stops only the TEST interpreter. It does NOT mean
+        // "stop autonomous CAN" or "reset all equipment". The dedicated
+        // MCU CAN STOP control and authored CanStopPeriodic remain available.
         _batchCancellation?.Cancel();
         _realTest?.RequestStop();
-        StatusMessage = "已请求 STOP；正在停止主控周期 CAN 和当前测试。";
-        if (_hardware is null) return;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        try
-        {
-            if (_activeProjectSession is { } project)
-                await project.Actions.StopPeriodicAsync(deadline.Token);
-            else
-                await _hardware.StopMcuBroadcastAllAsync(ct: deadline.Token);
-            PeriodicStatus = "主控周期 CAN：STOP 已确认 · 0 条";
-        }
-        catch (Exception error)
-        {
-            PeriodicStatus = "主控周期 CAN：停止失败/未知";
-            BatchResults.Add("STOP 未确认：" + error.Message);
-            StatusMessage = "停止已请求，但主控周期 CAN 停止未确认：" + error.Message;
-        }
+        StatusMessage = "已请求停止本次 TEST 执行；主控周期 CAN 和 KEY/IGN 状态不自动复位。";
     }
 
     /// <summary>Engineer RunSelected is a temporary ordered scope. All
