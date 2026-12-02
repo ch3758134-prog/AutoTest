@@ -339,6 +339,43 @@
         <TextBlock Text="{Binding ProductionFailure}" Foreground="#AE3029"
          FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"/>
        </StackPanel>
+       <!-- Selecting a past row never changes the current execution.
+            These are actual completed facts, not authoring assumptions. -->
+       <Border Margin="0,12,0,0" Padding="0,10,0,0"
+        BorderBrush="#E0E7ED" BorderThickness="0,1,0,0"
+        Visibility="{Binding HasInspectedNode,Converter={StaticResource BoolToVisibility}}">
+        <StackPanel>
+         <TextBlock Text="查看用例 / 步骤" Style="{StaticResource OperatorCaption}"
+          Margin="0,0,0,4"/>
+         <TextBlock Text="{Binding InspectedNode}" FontSize="13"
+          FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding InspectedStatus}" FontSize="12"
+          Foreground="#667C8D" TextWrapping="Wrap" Margin="0,3,0,0"/>
+         <StackPanel Visibility="{Binding HasInspectedExecutionFact,Converter={StaticResource BoolToVisibility}}"
+          Margin="0,9,0,0">
+          <TextBlock Text="最近一次真实执行" Style="{StaticResource OperatorCaption}"
+           Margin="0,0,0,4"/>
+          <Grid>
+           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+           </Grid.ColumnDefinitions>
+           <StackPanel Margin="0,0,12,0">
+            <TextBlock Text="实测" Style="{StaticResource OperatorCaption}"/>
+            <TextBlock Text="{Binding InspectedActual}" FontSize="13"
+             TextWrapping="Wrap" Margin="0,2,0,0"/>
+           </StackPanel>
+           <StackPanel Grid.Column="1">
+            <TextBlock Text="期望" Style="{StaticResource OperatorCaption}"/>
+            <TextBlock Text="{Binding InspectedExpected}" FontSize="13"
+             TextWrapping="Wrap" Margin="0,2,0,0"/>
+           </StackPanel>
+          </Grid>
+          <TextBlock Text="{Binding InspectedFailure}" FontSize="12"
+           Foreground="#A92E29" TextWrapping="Wrap" Margin="0,6,0,0"/>
+         </StackPanel>
+        </StackPanel>
+       </Border>
        <StackPanel Visibility="{Binding HasRealFlashProgress,Converter={StaticResource BoolToVisibility}}"
         Margin="0,10,0,0">
         <TextBlock Text="{Binding ProductionFlashState}" FontSize="13"
