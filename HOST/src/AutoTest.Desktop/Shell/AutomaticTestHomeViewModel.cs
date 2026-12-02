@@ -51,9 +51,10 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private bool _physicalStartConfirmed;
     private bool _softwareStartConfirmed;
     public System.Windows.Visibility SoftwareStartVisibility => System.Windows.Visibility.Visible;
-    public string SoftwareStartButtonText => _isProductionWorkspace()
-        ? "开始检测" : "开始工程测试";
-    public bool CanRequestSoftwareStart => CanStartOperatorVerification;
+    public string SoftwareStartButtonText => IsOperatorRunning && _pauseRequested
+        ? "继续检测" : _isProductionWorkspace() ? "开始检测" : "开始工程测试";
+    public bool CanRequestSoftwareStart => IsOperatorRunning && _pauseRequested &&
+        !_emergencyStopLatched || CanStartOperatorVerification;
     private string _inspectedNode = "选择用例或步骤";
     private string _inspectedStatus = "";
     public string InspectedNode { get => _inspectedNode; private set => SetProperty(ref _inspectedNode, value); }
@@ -192,6 +193,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                 ? _activeRunBarcode : LastObservedBarcode;
 
     public string ProductionHeadline =>
+        _pauseActive ? "检测已暂停" :
+        IsOperatorRunning && _pauseRequested ? "正在等待暂停边界" :
         IsOperatorRunning ? "正在检测 ECU" :
         _scanAlertRequired ? "扫码未匹配 · 当前 ECU 未开始检测" :
         _productionVerdict == "PASS" ? "检测合格" :
@@ -256,6 +259,11 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     private void RequestSoftwareStart()
     {
+        if (IsOperatorRunning && _pauseRequested)
+        {
+            RequestOperatorResume();
+            return;
+        }
         if (_isProductionWorkspace())
         {
             if (!CanRequestSoftwareStart)
@@ -690,6 +698,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionTestState));
         RaisePropertyChanged(nameof(ProductionRecordState));
         RaisePropertyChanged(nameof(PhysicalStartStatus));
+        RefreshStationControls();
         RaisePropertyChanged(nameof(SoftwareStartVisibility));
         RaisePropertyChanged(nameof(SoftwareStartButtonText));
         RaisePropertyChanged(nameof(CanRequestSoftwareStart));
@@ -722,6 +731,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionImportStatus));
         ImportProductionProjectCommand?.RaiseCanExecuteChanged();
         RefreshOperatorCommands();
+        RefreshStationControls();
     }
 
     public void Dispose()
