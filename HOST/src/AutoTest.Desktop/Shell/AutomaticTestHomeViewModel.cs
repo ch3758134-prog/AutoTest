@@ -193,6 +193,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                 ? _activeRunBarcode : LastObservedBarcode;
 
     public string ProductionHeadline =>
+        _emergencyStopLatched && !IsOperatorRunning ? "紧急中止锁定 · 禁止启动" :
         _pauseActive ? "检测已暂停" :
         IsOperatorRunning && _pauseRequested ? "正在等待暂停边界" :
         IsOperatorRunning ? "正在检测 ECU" :
