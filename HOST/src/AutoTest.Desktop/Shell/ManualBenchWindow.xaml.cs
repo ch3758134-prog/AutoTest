@@ -16,7 +16,7 @@ namespace AutoTest.Desktop.Shell;
 public partial class ManualBenchWindow : Window
 {
     private readonly ManualBenchViewModel _model;
-    private bool _closeAfterCanStopped;
+    private bool _closeAfterSaved;
     private readonly DispatcherTimer _keyAutosaveTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private DateTime _lastInteractionUtc = DateTime.UtcNow;
     private bool _keyAutosaveBusy;
@@ -265,7 +265,7 @@ public partial class ManualBenchWindow : Window
 
     private async void OnKeyAutosaveTick(object? sender, EventArgs e)
     {
-        if (_keyAutosaveBusy || !IsActive || !IsEnabled || _benchClosePending || _closeAfterCanStopped ||
+        if (_keyAutosaveBusy || !IsActive || !IsEnabled || _benchClosePending || _closeAfterSaved ||
             DateTime.UtcNow - _lastInteractionUtc < TimeSpan.FromSeconds(2)) return;
         if (!_model.CanRowsDirty && !_model.CanSaveKeyActions) return;
         _keyAutosaveBusy = true;
@@ -285,9 +285,9 @@ public partial class ManualBenchWindow : Window
     }
 
     /// <summary>
-    /// Parent IDE closes this owned tool before disposing WinUSB. Real KEY and
-    /// periodic CAN tasks are stopped and pending KEY edits are durably saved.
-    /// Failure retains the bench so the operator can correct it.
+    /// Closing the UI saves its drafts and ends observations only. Physical
+    /// MCU CAN and KEY_SIM state persist until explicit hardware commands,
+    /// or the board's own USB disconnect behavior.
     /// </summary>
     public async Task<bool> PrepareForParentShutdownAsync()
     {
@@ -303,8 +303,8 @@ public partial class ManualBenchWindow : Window
                 await Task.Delay(40);
             if (_keyAutosaveBusy)
                 throw new TimeoutException("等待后台自动保存超时，已保留工作台窗口和草稿。");
-            await _model.StopKeyActionAsync();
-            await _model.StopCanBatchForCloseAsync();
+            await _model.StopKeyActionAsync(); // stop only UI-driven actions
+            // Closing the CAN editor MUST NOT issue MCU broadcast STOP.
             if (_keyActionDialog is { IsVisible: true } keyEditor &&
                 !await keyEditor.PrepareForParentShutdownAsync())
                 throw new InvalidOperationException(
@@ -330,13 +330,13 @@ public partial class ManualBenchWindow : Window
                         "KEY 动作仍有未保存修改，已阻止主界面退出。");
             }
             _model.IsKeyEditorExpanded = false;
-            _closeAfterCanStopped = true;
+            _closeAfterSaved = true;
             Close();
             return true;
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _closeAfterCanStopped = false;
+            _closeAfterSaved = false;
             System.Diagnostics.Trace.TraceError("Manual bench safe shutdown failed: " + error);
             MessageBox.Show(this, "手动台架无法安全退出：\n" + error.Message +
                 "\n请核对主控真实输出，状态未确认时视为 UNKNOWN。",
@@ -345,7 +345,7 @@ public partial class ManualBenchWindow : Window
         }
         finally
         {
-            if (!_closeAfterCanStopped)
+            if (!_closeAfterSaved)
             {
                 _benchClosePending = false;
                 IsEnabled = true;
@@ -356,7 +356,7 @@ public partial class ManualBenchWindow : Window
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         CancelPendingKeyPadClick();
-        if (_closeAfterCanStopped) return;
+        if (_closeAfterSaved) return;
         e.Cancel = true;
         if (_benchClosePending || _benchCloseScheduled) return;
         _benchCloseScheduled = true;
@@ -365,7 +365,7 @@ public partial class ManualBenchWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(async () =>
         {
             _benchCloseScheduled = false;
-            if (!_benchClosePending && !_closeAfterCanStopped)
+            if (!_benchClosePending && !_closeAfterSaved)
                 await PrepareForParentShutdownAsync();
         }));
     }
