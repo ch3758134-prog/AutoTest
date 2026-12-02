@@ -240,3 +240,14 @@ public sealed class OperatorEventMessageConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter,
         CultureInfo culture) => Binding.DoNothing;
 }
+
+
+/// <summary>Collapse idle placeholders once real TEST step evidence exists.</summary>
+public sealed class OperatorInverseBoolToVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter,
+        CultureInfo culture) => value is bool shown && shown
+            ? Visibility.Collapsed : Visibility.Visible;
+    public object ConvertBack(object value, Type targetType, object parameter,
+        CultureInfo culture) => Binding.DoNothing;
+}
