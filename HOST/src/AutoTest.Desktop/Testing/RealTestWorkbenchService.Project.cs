@@ -416,7 +416,7 @@ public sealed partial class RealTestWorkbenchService
                     Cases = _cases.ToArray(),
                     PeriodicCaseBoundaries = _periodicCaseBoundaries.ToArray(),
                     PeriodicCan = Actions.PeriodicEvidenceSnapshot(),
-                    PeriodicEvidenceType = "HOST_REQUEST_USB_ACK_NOT_ECU_RX",
+                    PeriodicEvidenceType = "MCU_BROADCAST_STATUS_READBACK_NOT_BUS_TX",
                     ProjectCanTimeline = _projectTimelinePath,
                     ProjectCanTimelineDropped = _timelineDropped,
                     Utc = DateTimeOffset.UtcNow
