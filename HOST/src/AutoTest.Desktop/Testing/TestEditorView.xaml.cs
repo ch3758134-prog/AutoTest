@@ -13,6 +13,7 @@ namespace AutoTest.Desktop.Testing;
 public partial class TestEditorView : UserControl
 {
     private readonly TestEditorViewModel _viewModel;
+    private readonly MainWindowViewModel? _shell;
     private TestStepInspector? _inspector;
     private bool _inspectorInitialized;
     private bool _restoringStepRow;
@@ -32,6 +33,7 @@ public partial class TestEditorView : UserControl
         MainWindowViewModel? liveCanSource = null)
     {
         InitializeComponent();
+        _shell = liveCanSource;
         if (liveCanSource is not null)
         {
             // The shell already subscribes to the genuine USB CAN observation
@@ -383,6 +385,21 @@ public partial class TestEditorView : UserControl
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
         if (_viewModel.AddAfterCommand.CanExecute())
             _viewModel.AddAfterCommand.Execute();
+    }
+
+    // A single separately executed case owns its CAN senders and cleans
+    // them when finished. Cross-case persistence belongs to the already
+    // implemented ordered TEST project scope, never two isolated runs.
+    private void OpenProjectScope_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.AllowEditorAction())
+        {
+            e.Handled = true;
+            return;
+        }
+        if (_shell?.OpenFirstTestProjectCommand?.CanExecute() == true)
+            _shell.OpenFirstTestProjectCommand.Execute();
+        e.Handled = true;
     }
 
     private void CanMonitorFilter_Checked(object sender, RoutedEventArgs e)
