@@ -88,10 +88,13 @@
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock Text="调试" FontWeight="SemiBold" Foreground="#42618B"
       VerticalAlignment="Center" Margin="0,0,9,0"/>
-     <Button Content="运行用例" Command="{Binding RunCommand}"
+     <Button Content="整组 TEST…" Click="OpenProjectScope_Click"
       Style="{StaticResource AtPrimaryButton}" Foreground="White" MinHeight="34"
       Margin="0,0,6,0" Padding="11,5"
-      ToolTip="执行当前完整用例；开发调试不需要扫码，正式生产才执行前置 FLASH 和全部用例"/>
+      ToolTip="打开 TEST 顺序，连续运行所选用例；周期 CAN 可跨用例保持直至明确停止或项目结束"/>
+     <Button Content="单独运行用例" Command="{Binding RunCommand}"
+      MinHeight="34" Margin="0,0,6,0" Padding="10,5"
+      ToolTip="仅运行当前用例；独立作用域结束会停止本次周期 CAN，不会继承到下一次单独运行"/>
      <Button Content="运行步骤" Command="{Binding RunSelectedStepCommand}"
       Margin="0,0,6,0" Padding="10,5"
       ToolTip="选中某个步骤；确认后仅执行该步骤及其子步骤，保留实体安全清理与独立诊断记录"/>
