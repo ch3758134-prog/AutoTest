@@ -6,13 +6,26 @@ using AutoTest.Devices.Usb;
 namespace AutoTest.Desktop.Hardware;
 
 /// <summary>
-/// The MCU, not Windows, schedules ECU CAN periodic frames. Persistent
-/// broadcasts belong to the connected station, NOT a TEST case lifecycle.
-/// 0x54 readback is required: older MCU firmware cannot be silently treated
-/// as supporting the new atomic update contract.
+/// Main controller owns CAN periodic timing. HOST sends only the original
+/// 0x50 SET, 0x51 START, 0x52 STOP and 0x53 STATUS USB commands.
+/// No additional MCU firmware or command is required for ordinary sending.
+/// The requested table is scoped to the current USB session, not a TEST case.
 /// </summary>
 public sealed partial class HardwareConnectionService
 {
+    // Only HOST-acknowledged 0x50 configurations, never an invented
+    // physical readback. This cache survives independent TEST case closures.
+    private readonly List<StationBroadcastProtocol.Entry> _configuredBroadcast = new();
+    private long _configuredBroadcastEpoch = -1;
+
+    private void EnsureCurrentBroadcastSession()
+    {
+        var epoch = CurrentStationEpoch;
+        if (_configuredBroadcastEpoch == epoch) return;
+        _configuredBroadcast.Clear();
+        _configuredBroadcastEpoch = epoch;
+    }
+
     private readonly object _mcuTimedStopGate = new();
     private readonly Dictionary<(bool Extended, uint Id), CancellationTokenSource>
         _mcuTimedStops = new();
@@ -33,33 +46,34 @@ public sealed partial class HardwareConnectionService
         }
     }
 
+    // Frames describes what this HOST successfully configured during the
+    // current USB session; Running is the real MCU 0x53 status. Do not
+    // pretend the host cache is a firmware readback or count actual TX.
     public sealed record McuBroadcastSnapshot(
-        bool Running, IReadOnlyList<StationBroadcastProtocol.Entry> Frames,
-        IReadOnlyList<StationBroadcastProtocol.Counter> Counters);
+        bool Running, IReadOnlyList<StationBroadcastProtocol.Entry> Frames);
 
     private async Task<McuBroadcastSnapshot> ReadMcuBroadcastLockedAsync(
         CancellationToken ct)
     {
         if (_usb is null || !IsConnected)
             throw new IOException("主控 USB 未连接，不能读取周期 CAN 状态。");
-        var statusFrame = await _usb.RequestAsync(StationBroadcastProtocol.Status,
+        EnsureCurrentBroadcastSession();
+        var response = await _usb.RequestAsync(StationBroadcastProtocol.Status,
             ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
             .ConfigureAwait(false);
-        var tableFrame = await _usb.RequestAsync(StationBroadcastProtocol.ReadTable,
-            ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
-            .ConfigureAwait(false);
-        var status = StationBroadcastProtocol.ParseStatus(statusFrame.Payload);
-        var table = StationBroadcastProtocol.Decode(tableFrame.Payload);
-        var countersFrame = await _usb.RequestAsync(
-            StationBroadcastProtocol.ReadCounters, ReadOnlyMemory<byte>.Empty,
-            TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
-        var counters = StationBroadcastProtocol.ParseCounters(countersFrame.Payload);
-        if (table.Count != status.Count || counters.Count != table.Count)
-            throw new IOException("主控周期 CAN 状态/帧表/调度计数不一致，不能继续 TEST。");
-        // Only a complete, consistent REAL MCU response may establish the
-        // current table for an exact one-shot timed removal authorization.
-        _link?.ObserveMcuBroadcastTable(tableFrame.Payload);
-        return new McuBroadcastSnapshot(status.Running, table, counters);
+        var status = StationBroadcastProtocol.ParseStatus(response.Payload);
+        if (!status.Running)
+            return new McuBroadcastSnapshot(false, Array.Empty<StationBroadcastProtocol.Entry>());
+        if (status.Count != _configuredBroadcast.Count)
+            throw new IOException("主控有 " + status.Count +
+                " 条周期 CAN，但本次 USB 会话没有对应的已配置报文表。" +
+                "请明确停止周期发送后重新启动，不会自动覆盖已有报文。");
+        // 0x53 verifies the MCU is running the expected number of tasks.
+        // Exact DATA is the 0x50 request for which HOST obtained an ACK;
+        // it has NOT been read back from the MCU firmware.
+        var table = _configuredBroadcast.ToArray();
+        _link?.ObserveMcuBroadcastTable(StationBroadcastProtocol.Encode(table));
+        return new McuBroadcastSnapshot(true, table);
     }
 
     public async Task<McuBroadcastSnapshot> ReadMcuBroadcastAsync(
@@ -128,50 +142,27 @@ public sealed partial class HardwareConnectionService
                     (target.Extended, target.Id));
             await _usb!.RequestAsync(StationBroadcastProtocol.SetTable, payload,
                 TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
-            if (!before.Running)
-            {
-                if (fingerprint is null)
-                    _link.AuthorizeManualBroadcast(StationBroadcastProtocol.Start,
-                        ReadOnlySpan<byte>.Empty, null);
-                else
-                    _link.AuthorizePhysicalBroadcast(fingerprint,
-                        StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty);
-                await _usb.RequestAsync(StationBroadcastProtocol.Start,
-                    ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
-                    .ConfigureAwait(false);
-            }
+            // 0x50 may stop a running table in earlier MCU firmware.
+            // Always follow it with 0x51 (idempotent in current firmware).
+            // Keep our session table after the acknowledged 0x50 so a
+            // failed START leaves a known configured, but not running, state.
+            _configuredBroadcast.Clear();
+            _configuredBroadcast.AddRange(table);
+            if (fingerprint is null)
+                _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.Start,
+                    ReadOnlySpan<byte>.Empty, null);
+            else
+                _link!.AuthorizePhysicalBroadcast(fingerprint,
+                    StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty);
+            await _usb.RequestAsync(StationBroadcastProtocol.Start,
+                ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
+                .ConfigureAwait(false);
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
             if (!actual.Running || !StationBroadcastProtocol.SameTable(table, actual.Frames))
                 throw new IOException("主控 0x50/0x51 已返回，但实际周期表未保持运行或 DATA 不符。");
-            // A running flag alone could hide a stalled MCU CAN scheduler.
-            // For short periodic frames (including the reported 65ms), verify
-            // that the actual MCU EAL_CAN_Send accepted counter advances.
-            // This is controller-driver evidence, NOT ECU bus reception.
-            if (periodMs <= 1000)
-            {
-                var observedIndex = actual.Frames.ToList().FindIndex(x =>
-                    x.Extended == target.Extended && x.Id == target.Id);
-                if (observedIndex < 0) throw new IOException("主控周期 CAN 新报文未进入实际帧表。");
-                var acceptedBefore = actual.Counters[observedIndex].Accepted;
-                await Task.Delay(Math.Max(120, periodMs * 3), ct)
-                    .ConfigureAwait(false);
-                var sampled = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
-                var afterIndex = sampled.Frames.ToList().FindIndex(x =>
-                    x.Extended == target.Extended && x.Id == target.Id);
-                if (!sampled.Running || afterIndex < 0 ||
-                    sampled.Counters[afterIndex].Accepted == acceptedBefore)
-                {
-                    var failures = afterIndex < 0 ? "已丢失" :
-                        "BUSY=" + sampled.Counters[afterIndex].Busy +
-                        ",ERR=" + sampled.Counters[afterIndex].Error;
-                    throw new IOException("主控周期 CAN 0x" + frame.Id.ToString("X") +
-                        " 已配置但 MCU 发送驱动成功计数没有增长（" + failures +
-                        "）；不得视为周期已启动。");
-                }
-                actual = sampled;
-            }
+
             CancelTimedMcuStop(target.Extended, target.Id);
-            Record("MCU ECU CAN 周期任务已配置/回读并核对主控调度：0x" +
+            Record("MCU ECU CAN 已通过 0x50/0x51 配置启动、0x53 确认运行：0x" +
                 frame.Id.ToString("X") + " / " + periodMs +
                 "ms；其他 CAN ID 不停止。");
             return actual;
@@ -199,9 +190,12 @@ public sealed partial class HardwareConnectionService
             await _usb.RequestAsync(StationBroadcastProtocol.Stop,
                 ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                 .ConfigureAwait(false);
+            // Older MCU firmware may retain a configured (but stopped)
+            // table after 0x52. Only the running flag proves STOP.
+            _configuredBroadcast.Clear();
             var result = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
-            if (result.Running || result.Frames.Count != 0)
-                throw new IOException("MCU STOP 已应答，但周期表未清空；状态不可信。");
+            if (result.Running)
+                throw new IOException("主控 0x52 已应答，但 0x53 仍报告周期发送中。");
             CancelAllTimedMcuStops();
             Record("收到显式 MCU 周期 CAN STOP，所有广播已确认停止。");
             return result;
