@@ -85,7 +85,11 @@ public sealed partial class AutomaticTestHomeViewModel
             "动作完成 · 无功能判定" or "数据不足 · 未得结论" or
             "已停止" or "执行异常");
     public string ProductionCaseProgressLabel =>
-        "已完成用例 " + ProductionCompletedCaseCount + " / " + Cases.Count;
+        Cases.Count == 0 ? "0 项" :
+        IsOperatorRunning ? "已完成 " + ProductionCompletedCaseCount + " / " + Cases.Count :
+        Cases.Any(item => item.State != "未执行" && item.State != "引用需修复")
+            ? "上次结果 " + ProductionCompletedCaseCount + " / " + Cases.Count
+            : "共 " + Cases.Count + " 项";
     public double ProductionCaseProgressValue =>
         Cases.Count == 0 ? 0 : 100d * ProductionCompletedCaseCount / Cases.Count;
     public bool HasRealFlashProgress => _flashTelemetryOpen && _flashTotalBytes > 0;
