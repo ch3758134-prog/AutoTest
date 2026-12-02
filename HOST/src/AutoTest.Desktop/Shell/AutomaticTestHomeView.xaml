@@ -62,6 +62,10 @@
   <!-- Station identity + actual scanner content + START are one functional
        header, not nested dashboard cards. -->
   <Grid Grid.Row="0" Margin="0,0,0,12">
+   <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="Auto"/>
+   </Grid.RowDefinitions>
    <Grid.ColumnDefinitions>
     <ColumnDefinition Width="53*"/>
     <ColumnDefinition Width="47*"/>
