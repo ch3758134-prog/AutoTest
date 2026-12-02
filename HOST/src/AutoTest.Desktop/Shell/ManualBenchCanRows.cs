@@ -859,7 +859,7 @@ public sealed partial class ManualBenchViewModel
         }
 
         // One shared MCU scheduler for both manual bench and TEST.
-        // No Windows Task.Delay / SendManualCanRowAsync repeat loop exists.
+        // No Windows-side timer or repeated USB 0x40 CAN writes.
         var board = await _hardware.UpsertManualMcuBroadcastAsync(frame, periodMs);
         _canWorkers[row] = new RunningCanRow(frame.ExtendedId, frame.Id);
         row.SetBatchMembership(true, true);
