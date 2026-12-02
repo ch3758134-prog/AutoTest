@@ -14,7 +14,9 @@ public sealed class StationDeviceConfigurationTests
         Assert.Equal(3, config.SchemaVersion);
         Assert.True(config.Fixture.AutoClampEnabled);
         Assert.True(config.Fixture.UseClamp1 && config.Fixture.UseClamp2);
-        Assert.Equal("NOT_WIRED", config.Fixture.PauseInput);
+        Assert.Equal(ProductionFixtureConfiguration.GreenStartInput, config.Fixture.StartInput);
+        Assert.Equal(ProductionFixtureConfiguration.YellowPauseInput, config.Fixture.PauseInput);
+        Assert.Equal(ProductionFixtureConfiguration.RedStopInput, config.Fixture.StopInput);
         Assert.Empty(typeof(StationDeviceConfiguration).GetProperties()
             .Where(p => p.Name is "Mode" or "Products" or "IdentityRows"
                 or "Rules" or "FixedProjectId"));
@@ -43,7 +45,7 @@ public sealed class StationDeviceConfigurationTests
     }
 
     [Fact]
-    public void ThreeColourKeysMustBeUniqueButMayRemainUnassigned()
+    public void PhysicalKeysUseConfirmedColourAndNumberMapping()
     {
         var device = StationDeviceConfiguration.New();
         device.Validate();
@@ -56,10 +58,12 @@ public sealed class StationDeviceConfigurationTests
                 StopInput = "MCU:KEY3"
             }
         };
-        mapped.Validate();
-        Assert.Throws<InvalidDataException>(() => (mapped with
+        // Green is physically KEY1, yellow KEY2, red KEY3. Any swapped
+        // or duplicated mapping is invalid for this station.
+        Assert.Throws<InvalidDataException>(() => mapped.Validate());
+        Assert.Throws<InvalidDataException>(() => (device with
         {
-            Fixture = mapped.Fixture with { PauseInput = "MCU:KEY3" }
+            Fixture = device.Fixture with { StopInput = "MCU:KEY2" }
         }).Validate());
     }
 
