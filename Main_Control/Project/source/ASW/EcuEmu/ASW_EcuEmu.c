@@ -25,6 +25,9 @@ typedef struct {
     uint8_t  ide;
     uint8_t  data[8];
     uint32_t last_tick;       /* EAL_TIME ticks */
+    uint32_t tx_ok;           /* EAL_CAN_Send accepted, NOT bus TX complete */
+    uint32_t tx_busy;
+    uint32_t tx_error;
 } EcuEmuFrame;
 
 static EcuEmuFrame g_table[ECU_EMU_MAX_FRAMES];
@@ -76,6 +79,9 @@ static void on_set_broadcast(uint16_t seq, const uint8_t *p, uint8_t len)
         next[i].dlc = ff[7];
         for (k = 0U; k < 8U; k++) next[i].data[k] = ff[8U + k];
         next[i].last_tick = now;
+        next[i].tx_ok = 0U;
+        next[i].tx_busy = 0U;
+        next[i].tx_error = 0U;
 
         /* Preserved tasks keep their original timer. Reconfiguring
          * another ID must neither stop nor reset their schedule. */
@@ -85,6 +91,21 @@ static void on_set_broadcast(uint16_t seq, const uint8_t *p, uint8_t len)
                 g_table[j].period_ms == next[i].period_ms)
             {
                 next[i].last_tick = g_table[j].last_tick;
+                /* Preserve counters for unchanged frames, but don't
+                 * attribute the previous DATA's history to a replacement. */
+                if (next[i].dlc == g_table[j].dlc)
+                {
+                    uint8_t same = 1U;
+                    for (k = 0U; k < next[i].dlc; k++)
+                        if (next[i].data[k] != g_table[j].data[k])
+                            same = 0U;
+                    if (same != 0U)
+                    {
+                        next[i].tx_ok = g_table[j].tx_ok;
+                        next[i].tx_busy = g_table[j].tx_busy;
+                        next[i].tx_error = g_table[j].tx_error;
+                    }
+                }
                 break;
             }
     }
@@ -180,6 +201,35 @@ static void on_get_broadcast(uint16_t seq)
 }
 
 /* ============================================
+ * READ_COUNTERS 0x55: {count, each tx_ok4LE, busy4LE, error4LE}.
+ * Counters are the results of EAL_CAN_Send, NOT CAN controller
+ * transmit-complete interrupts or actual ECU acceptance.
+ * Main-loop execution guarantees the order matches 0x54 table.
+ * ============================================ */
+static void on_get_counters(uint16_t seq)
+{
+    uint8_t out[1U + ECU_EMU_MAX_FRAMES * 12U];
+    uint8_t i, k;
+    out[0] = g_count;
+    for (i = 0U; i < g_count; i++)
+    {
+        uint8_t *b = &out[1U + (uint16_t)i * 12U];
+        const uint32_t counts[3] = {
+            g_table[i].tx_ok, g_table[i].tx_busy, g_table[i].tx_error
+        };
+        for (k = 0U; k < 3U; k++)
+        {
+            b[4U * k] = (uint8_t)counts[k];
+            b[4U * k + 1U] = (uint8_t)(counts[k] >> 8);
+            b[4U * k + 2U] = (uint8_t)(counts[k] >> 16);
+            b[4U * k + 3U] = (uint8_t)(counts[k] >> 24);
+        }
+    }
+    CDD_USB_SendFrame(seq, CDD_USB_CMD_BROADCAST_COUNTERS,
+                      CDD_USB_STS_OK, out, (uint8_t)(1U + g_count * 12U));
+}
+
+/* ============================================
  * 接口:命令分派
  * ============================================ */
 void ASW_EcuEmu_HandleCmd(uint16_t seq, uint8_t cmd,
@@ -192,6 +242,7 @@ void ASW_EcuEmu_HandleCmd(uint16_t seq, uint8_t cmd,
         case CDD_USB_CMD_BROADCAST_STOP:   on_stop(seq);                        break;
         case CDD_USB_CMD_BROADCAST_STATUS: on_status(seq);                      break;
         case CDD_USB_CMD_BROADCAST_TABLE:  on_get_broadcast(seq);               break;
+        case CDD_USB_CMD_BROADCAST_COUNTERS: on_get_counters(seq);             break;
         default:
             CDD_USB_SendFrame(seq, cmd, CDD_USB_STS_ERR_CMD, NULL, 0);
             break;
@@ -228,9 +279,16 @@ void ASW_EcuEmu_Task(void)
             f.ide = g_table[i].ide;
             f.rtr = 0;
             for (k = 0; k < 8; k++) f.data[k] = g_table[i].data[k];
-            /* 发送成功才更新 last_tick —— BUSY 时本帧下轮再补,避免丢帧 */
-            if (EAL_CAN_Send(ECU_CAN_PORT, &f) == EAL_CAN_OK)
+            /* 调度计数记录 EAL 接收发送请求的结果，USB 和真实
+             * CAN 控制器状态不可被解释为 ECU 已收到报文。 */
+            EAL_CAN_RetType result = EAL_CAN_Send(ECU_CAN_PORT, &f);
+            if (result == EAL_CAN_OK)
+            {
+                g_table[i].tx_ok++;
                 g_table[i].last_tick = now;
+            }
+            else if (result == EAL_CAN_BUSY) g_table[i].tx_busy++;
+            else g_table[i].tx_error++;
         }
     }
 }
