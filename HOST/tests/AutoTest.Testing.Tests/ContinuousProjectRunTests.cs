@@ -29,10 +29,18 @@ public sealed class ContinuousProjectRunTests
     {
         public int Writes;
         public int CleanupCount;
+        public int PeriodicStopCount;
+        public bool FailWrite;
+        public ValueTask StopPeriodicAsync(CancellationToken ct)
+        {
+            PeriodicStopCount++;
+            return ValueTask.CompletedTask;
+        }
         public ValueTask<TestOperationResult> WriteAsync(TestTargetMapping target,
             string action, CancellationToken ct)
         {
             Writes++;
+            if (FailWrite) throw new IOException("simulated device write failure");
             return ValueTask.FromResult(new TestOperationResult(true, false,
                 "USB_ACK_ONLY", "No ECU RX assertion", DateTimeOffset.UtcNow));
         }
@@ -148,4 +156,88 @@ public sealed class ContinuousProjectRunTests
         Assert.Equal(RealTestVerdict.Inconclusive, result.Verdict);
         Assert.Equal(1, actions.CleanupCount);
     }
+    private static TestTargetMapping CanTarget() =>
+        new("CAN_160", TestTargetKind.RawCan, default, 0, "",
+            BusRole.DutCan, 0x160);
+
+    private static StepNode CanWrite(TestTargetMapping target) =>
+        StepNode.Create("Write")
+            .WithProperty("target", target.Name)
+            .WithProperty("value", "HEX:0102030405060708");
+
+    [Fact]
+    public async Task ExplicitFollowUpRunsAsAnOrdinaryNormalStep_NotAsExceptionCleanup()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("Ordinary-tail")
+            with { Mappings = ImmutableArray.Create(target) });
+        tx.Insert(TestPhase.Test, null, null, 0, CanWrite(target));
+        tx.Insert(TestPhase.Cleanup, null, null, 0, CanWrite(target));
+        var actions = new Actuation();
+        var result = await new RealRunCoordinator(new Signals(), actions, new Waves())
+            .StartAsync(new PlanCompiler().Prepare(tx.Current, allowRealOperations: true));
+        Assert.Equal(2, actions.Writes);
+        Assert.Equal(0, actions.PeriodicStopCount);
+        Assert.Contains(result.Facts, x => x.Phase == TestPhase.Cleanup &&
+            x.Status == RealStepStatus.Completed);
+        Assert.Equal(1, actions.CleanupCount); // grant release, not a CAN write
+    }
+
+    [Fact]
+    public async Task OrdinaryFunctionalFailureDoesNotCancelAnExplicitFollowingStep()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("False expectation")
+            with { Mappings = ImmutableArray.Create(target) });
+        tx.Insert(TestPhase.Test, null, null, 0,
+            StepNode.Create("Expect").WithProperty("left", "1")
+                .WithProperty("operator", "==").WithProperty("right", "2"));
+        tx.Insert(TestPhase.Cleanup, null, null, 0, CanWrite(target));
+        var actions = new Actuation();
+        var result = await new RealRunCoordinator(new Signals(), actions, new Waves())
+            .StartAsync(new PlanCompiler().Prepare(tx.Current, allowRealOperations: true));
+        Assert.Equal(RealTestVerdict.Failed, result.Verdict);
+        Assert.Equal(1, actions.Writes); // user-authored ordinary later step
+        Assert.Equal(0, actions.PeriodicStopCount);
+    }
+
+    [Fact]
+    public async Task CancelDoesNotExecuteAuthoredTailOrStopPersistentCan()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("Cancel")
+            with { Mappings = ImmutableArray.Create(target) });
+        tx.Insert(TestPhase.Test, null, null, 0,
+            StepNode.Create("Wait").WithProperty("milliseconds", "1000"));
+        tx.Insert(TestPhase.Cleanup, null, null, 0, CanWrite(target));
+        var actions = new Actuation();
+        var runner = new RealRunCoordinator(new Signals(), actions, new Waves());
+        var task = runner.StartAsync(new PlanCompiler().Prepare(
+            tx.Current, allowRealOperations: true));
+        await Task.Delay(50);
+        runner.RequestStop();
+        var result = await task;
+        Assert.Equal(RealTestVerdict.Aborted, result.Verdict);
+        Assert.Equal(0, actions.Writes);
+        Assert.Equal(0, actions.PeriodicStopCount);
+        Assert.Equal(1, actions.CleanupCount); // release only
+    }
+
+    [Fact]
+    public async Task DeviceErrorDoesNotTriggerHiddenCanStopOrAuthoredTail()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("Device Error")
+            with { Mappings = ImmutableArray.Create(target) });
+        tx.Insert(TestPhase.Test, null, null, 0, CanWrite(target));
+        tx.Insert(TestPhase.Cleanup, null, null, 0, CanWrite(target));
+        var actions = new Actuation { FailWrite = true };
+        var result = await new RealRunCoordinator(new Signals(), actions, new Waves())
+            .StartAsync(new PlanCompiler().Prepare(tx.Current, allowRealOperations: true));
+        Assert.Equal(RealTestVerdict.Error, result.Verdict);
+        Assert.Equal(1, actions.Writes); // failed current step, NOT authored tail
+        Assert.Equal(0, actions.PeriodicStopCount);
+        Assert.Equal(1, actions.CleanupCount);
+    }
+
 }
