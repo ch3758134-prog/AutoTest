@@ -1324,27 +1324,60 @@ public sealed class TestEditorViewModel : BindableBase
         IsBusy = true;
         RunFacts.Clear();
         RunFactRows.Clear();
-        RefreshRows(); // Remove previous-run statuses before starting real execution.
+        RefreshRows(); // Once at run start; step notifications update their rows in place.
+        var displayGeneration = ++_runDisplayGeneration;
+        RunVisualStatus = "正在运行";
+        RunCurrentStep = "等待真实执行器进入步骤…";
+        RunLatestFact = "";
         RunSummary = singleStep
             ? "单步独立运行中 · 周期 CAN 不跨独立运行…"
             : "当前用例独立运行中 · 周期 CAN 在本次结束时停止…";
         StopRunCommand.RaiseCanExecuteChanged();
+        void OnPhysicalStepStarted(StepId step, string name, TestPhase phase)
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher is null) return;
+            void ShowStarted()
+            {
+                if (displayGeneration != _runDisplayGeneration) return;
+                RunVisualStatus = "正在运行";
+                RunCurrentStep = "当前：" + name;
+                // A WPF event must never block the actual TEST or USB worker.
+                foreach (var row in StepRows.Where(x => x.Item.Step?.Id == step))
+                    row.MarkRunning();
+                ActiveRunStepChanged?.Invoke(step);
+            }
+            if (dispatcher.CheckAccess()) ShowStarted();
+            else _ = dispatcher.BeginInvoke((Action)ShowStarted);
+        }
+
         void OnPhysicalStep(RealStepFact fact)
         {
             var dispatcher = System.Windows.Application.Current?.Dispatcher;
             if (dispatcher is null) return;
             void ShowStep()
             {
+                if (displayGeneration != _runDisplayGeneration) return;
                 RunFacts.Add(fact);
                 RunFactRows.Add(new OperatorStepRunRow(
                     OperatorStepType(fact.Type), OperatorExecutionStatus(fact),
                     fact.Actual, OperatorExecutionDetail(fact.Detail)));
-                RunSummary = "运行中 · 已保存 " + RunFacts.Count + " 条步骤记录";
-                RefreshRows();
+                RunSummary = "运行中 · 已产生 " + RunFacts.Count + " 条真实步骤记录";
+                var status = OperatorExecutionStatus(fact);
+                var actual = string.IsNullOrWhiteSpace(fact.Actual) ? "" :
+                    " · 实测 " + fact.Actual;
+                RunLatestFact = "最近：" + fact.Type + " · " + status + actual +
+                    (string.IsNullOrWhiteSpace(fact.Detail) ? "" :
+                        " · " + OperatorExecutionDetail(fact.Detail));
+                // No full StepRows.Clear/Add on each step: preserves scroll,
+                // selection and WPF virtualization, avoiding UI stutter.
+                foreach (var row in StepRows.Where(x => x.Item.Step?.Id == fact.Step))
+                    row.ApplyExecutionFact(fact);
             }
             if (dispatcher.CheckAccess()) ShowStep();
-            else dispatcher.Invoke(ShowStep);
+            else _ = dispatcher.BeginInvoke((Action)ShowStep);
         }
+        _realTest.StepBegan += OnPhysicalStepStarted;
         _realTest.StepReported += OnPhysicalStep;
         try
         {
@@ -1361,7 +1394,24 @@ public sealed class TestEditorViewModel : BindableBase
                     OperatorExecutionStatus(fact),
                     fact.Actual, OperatorExecutionDetail(fact.Detail)));
             }
-            RefreshRows(); // Apply only actual backend StepId evidence.
+            // Reconcile buffered UI events once, after the authoritative
+            // RECORD result is available. No repeated full-list refresh.
+            ++_runDisplayGeneration;
+            RefreshRows();
+            RunVisualStatus = result.Verdict switch
+            {
+                RealTestVerdict.Passed => "判定通过",
+                RealTestVerdict.CompletedNoAssertion => "动作已完成",
+                RealTestVerdict.Failed => "判定失败",
+                RealTestVerdict.Aborted => "已停止",
+                RealTestVerdict.Error => "运行异常",
+                _ => "未得结论"
+            };
+            RunCurrentStep = "本次用例已结束 · " + OperatorVerdict(result.Verdict);
+            RunLatestFact = result.Facts.LastOrDefault() is { } last
+                ? "最近记录：" + last.Type + " · " + OperatorExecutionStatus(last) +
+                  (string.IsNullOrWhiteSpace(last.Actual) ? "" : " · " + last.Actual)
+                : "";
             RunSummary = (singleStep ? "独立步骤诊断记录" :
                 DutIdentity.Length == 0 ? "未绑定 ECU 诊断记录" : "正式记录（开发模式）") +
                 " · " + OperatorVerdict(result.Verdict) + " · " + result.Facts.Length +
@@ -1380,11 +1430,17 @@ public sealed class TestEditorViewModel : BindableBase
         }
         catch (OperationCanceledException)
         {
+            ++_runDisplayGeneration;
+            RunVisualStatus = "已停止";
+            RunCurrentStep = "本次测试已取消，检查实际硬件收尾";
             RunSummary = "已停止测试；请核对设备是否完成收尾。";
             StatusMessage = RunSummary;
         }
         catch (Exception e)
         {
+            ++_runDisplayGeneration;
+            RunVisualStatus = "运行异常";
+            RunCurrentStep = e.Message;
             RunSummary = "测试未完成：" + e.Message;
             StatusMessage = RunSummary;
             // Keep real-run failures in the visible status/result area, not a modal
@@ -1395,6 +1451,8 @@ public sealed class TestEditorViewModel : BindableBase
             RunSummary += " · " + _realTest.KeyRequestStatus;
             StatusMessage = RunSummary;
             _realTest.StepReported -= OnPhysicalStep;
+            _realTest.StepBegan -= OnPhysicalStepStarted;
+            ++_runDisplayGeneration;
             _singleRunCancellation?.Dispose();
             _singleRunCancellation = null;
             _preparedStationEpoch = 0;
