@@ -57,6 +57,15 @@ public sealed partial class MainWindowViewModel
         private set => SetProperty(ref _canMonitorDisplayStatus, value);
     }
 
+    // TEST editor has a stable one-row-per-ID view, while the separate
+    // specialist CAN tool continues to show the original timestamped trace.
+    private string _canIdMonitorDisplayStatus = "按 ID 更新 · 监视显示每 125ms 刷新";
+    public string CanIdMonitorDisplayStatus
+    {
+        get => _canIdMonitorDisplayStatus;
+        private set => SetProperty(ref _canIdMonitorDisplayStatus, value);
+    }
+
     private void InitializeCanMonitorUi()
     {
         // Producers do O(1) bounded enqueue only. Hex conversion and WPF
@@ -151,6 +160,9 @@ public sealed partial class MainWindowViewModel
                     ? "RX / TX-ACK · 8 次/秒 · 最近 500 条"
                     : "显示限流：CAN " + skippedCan + " / DBC " + skippedDecoded +
                       " 条未入列表（不代表硬件丢帧）";
+                CanIdMonitorDisplayStatus = CanIdRecords.Count + " 个 ID 组合" +
+                    (skippedCan == 0 ? " · 显示已更新"
+                        : " · UI 略过 " + skippedCan + " 帧");
             }
         }
         catch (Exception error) when (error is not OutOfMemoryException)
