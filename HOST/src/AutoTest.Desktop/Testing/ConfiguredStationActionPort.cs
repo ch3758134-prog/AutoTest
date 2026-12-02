@@ -353,10 +353,37 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 var meter = BeginPeriodicEvidence(frame, period, duration);
                 meter.RecordAck();
                 var stop = new CancellationTokenSource();
-                var worker = SendPeriodicAsync(frame, period, duration,
-                    _fingerprint, meter, stop.Token);
+                // Do not inherit the WPF editor's SynchronizationContext:
+                // physical CAN repetition must not depend on UI rendering.
+                TaskCompletionSource<bool>? repeatAck =
+                    period <= 1000 && (duration == 0 || duration >= period * 2)
+                        ? new(TaskCreationOptions.RunContinuationsAsynchronously)
+                        : null;
+                var worker = Task.Run(() => SendPeriodicAsync(frame, period, duration,
+                    _fingerprint, meter, stop.Token, repeatAck));
                 _periodic[key] = (stop, worker, meter);
-                return Ack("CAN_PERIODIC_STARTED");
+                if (repeatAck is not null)
+                {
+                    try
+                    {
+                        // One ACK is only one frame; require the first repeat
+                        // USB ACK before reporting the periodic task started.
+                        await repeatAck.Task.WaitAsync(TimeSpan.FromSeconds(4), ct);
+                    }
+                    catch
+                    {
+                        stop.Cancel();
+                        try { await worker.ConfigureAwait(false); }
+                        finally
+                        {
+                            _periodic.Remove(key);
+                            stop.Dispose();
+                        }
+                        throw;
+                    }
+                }
+                return Ack(repeatAck is null
+                    ? "CAN_PERIODIC_SCHEDULED" : "CAN_PERIODIC_REPEAT_USB_ACK");
             }
             if (target.Kind == TestTargetKind.Ignition)
             {
