@@ -1220,11 +1220,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 OperatorPeriodicStatus = !board.Running
                     ? "主控周期 CAN：当前未运行"
                     : "主控周期 CAN：" + board.Frames.Count + " 条 · " +
-                      string.Join("；", board.Frames.Take(4).Select((x, i) =>
-                          "0x" + x.Id.ToString("X") + " / " + x.PeriodMs +
-                          "ms · MCU 投递 " + board.Counters[i].Accepted +
-                          " / 忙 " + board.Counters[i].Busy +
-                          " / 错 " + board.Counters[i].Error));
+                      string.Join("；", board.Frames.Take(4).Select(x =>
+                          "0x" + x.Id.ToString("X") + " / " + x.PeriodMs + "ms"));
                 if (stoppedInCase.Count > 0)
                 {
                     var stoppedText = string.Join("；", stoppedInCase.Take(6).Select(x =>
