@@ -6,9 +6,10 @@ using Prism.Commands;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// ONE ECU station, two clamps in one physical cycle, one RGB LED group.
-/// Green=start/resume, yellow=pause, red=software emergency abort.
-/// Key colours are mapped separately after actual KEY1..3 identification.
+/// ONE ECU station, two clamps in one physical cycle, first RGB LED group.
+/// Confirmed physical inputs: KEY1 green START/RESUME, KEY2 yellow PAUSE,
+/// KEY3 red STOP. The red button triggers software cancellation/cleanup,
+/// not a certified independent hardware emergency-stop circuit.
 /// </summary>
 public sealed partial class AutomaticTestHomeViewModel
 {
