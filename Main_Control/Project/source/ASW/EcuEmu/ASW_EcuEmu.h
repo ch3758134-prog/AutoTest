@@ -8,6 +8,7 @@
  *   - BROADCAST_STOP:  显式停止全部并清除帧表（幂等）
  *   - BROADCAST_STATUS: 查询 (running, count)
  *   - BROADCAST_TABLE:  查询实时完整帧表 (count,16B×N)
+ *   - BROADCAST_COUNTERS: 每条报文 EAL_CAN_Send OK/BUSY/ERR 计数
  *   - 所有帧统一从 ECU_CAN_PORT 发出（物理 J1 A12/A1）
  *   - USB 断开（enum=0）→ 静默 STOP（避免无人监控的持续输出）
  *
