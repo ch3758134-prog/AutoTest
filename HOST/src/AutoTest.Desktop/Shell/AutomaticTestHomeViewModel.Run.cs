@@ -104,6 +104,7 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void RefreshCaseProgress()
     {
+        RefreshProductionVisualState();
         RaisePropertyChanged(nameof(ProductionCompletedCaseCount));
         RaisePropertyChanged(nameof(ProductionCaseProgressLabel));
         RaisePropertyChanged(nameof(ProductionCaseProgressValue));
@@ -111,6 +112,7 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void RefreshFlashProgress()
     {
+        RefreshProductionVisualState();
         RaisePropertyChanged(nameof(HasRealFlashProgress));
         RaisePropertyChanged(nameof(ProductionFlashProgressValue));
         RaisePropertyChanged(nameof(ProductionFlashTransferLabel));
@@ -229,6 +231,7 @@ public sealed partial class AutomaticTestHomeViewModel
         private set
         {
             if (!SetProperty(ref _operatorRunning, value)) return;
+            RefreshProductionVisualState();
             RaisePropertyChanged(nameof(StationReadiness));
             RaisePropertyChanged(nameof(ProductionHeadline));
             RaisePropertyChanged(nameof(ProductionGuidance));
@@ -249,6 +252,7 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             if (SetProperty(ref _operatorRunState, value))
             {
+                RefreshProductionVisualState();
                 RaisePropertyChanged(nameof(ProductionDisplayStage));
                 RaisePropertyChanged(nameof(ProductionTestState));
                 RaisePropertyChanged(nameof(ProductionGuidance));
@@ -310,7 +314,10 @@ public sealed partial class AutomaticTestHomeViewModel
         private set
         {
             if (SetProperty(ref _operatorFlashState, value))
+            {
+                RefreshProductionVisualState();
                 RaisePropertyChanged(nameof(ProductionFlashState));
+            }
         }
     }
     public string OperatorRecordState
