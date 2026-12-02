@@ -1153,29 +1153,84 @@ public sealed class TestEditorViewModel : BindableBase
     /// FLASH is a separate project-level programming workflow.</summary>
     private async Task RunCurrentCaseInteractiveAsync()
     {
-        if (IsBusy || HasNewStepDraft || !CanProceed()) return;
-        if (!await SaveForCloseAsync()) return;
-        await SynchronizeSavedRevisionAsync();
-        if (IsBusy || IsDirty || _workspace.Current?.Definition.Assets.SingleOrDefault(a => a.Id == _session.AssetId)?.Revision != _session.AssetRevision) return;
-        bool needsPreparation = _preparedRunDocument is null || _preparedStepId is not null ||
-            _preparedStationEpoch != _realTest.ConnectedStationEpoch ||
-            _preparedDutIdentity != DutIdentity;
-        if (!needsPreparation)
+        if (_runLaunchPending || HasNewStepDraft || !CanProceed()) return;
+        _runLaunchPending = true;
+        _runLaunchCancelled = false;
+        RunVisualStatus = "正在准备";
+        RunCurrentStep = "正在保存与核对当前测试用例…";
+        RunLatestFact = "";
+        RunSummary = "正在准备本次真实用例执行…";
+        RefreshCommands();
+        try
         {
-            try
+            // Auto-save may already own the TEST file. Await that operation
+            // instead of ignoring the first button click while IsBusy=true.
+            if (IsBusy)
+            {
+                var saving = _saveCompletion?.Task;
+                if (saving is null)
+                {
+                    RunVisualStatus = "暂不能运行";
+                    RunCurrentStep = "当前正在执行其他操作";
+                    return;
+                }
+                await saving;
+            }
+            if (_runLaunchCancelled) return;
+            if (!await SaveForCloseAsync())
+            {
+                RunVisualStatus = "准备失败";
+                RunCurrentStep = StatusMessage;
+                return;
+            }
+            if (_runLaunchCancelled) return;
+            await SynchronizeSavedRevisionAsync();
+            if (_runLaunchCancelled) return;
+            if (IsBusy || IsDirty ||
+                _workspace.Current?.Definition.Assets.SingleOrDefault(
+                    a => a.Id == _session.AssetId)?.Revision != _session.AssetRevision)
+            {
+                RunVisualStatus = "准备失败";
+                RunCurrentStep = "文件修订不一致或仍在编辑，请核对 TEST 后再运行";
+                StatusMessage = RunCurrentStep;
+                return;
+            }
+
+            var needsPreparation = _preparedRunDocument is null || _preparedStepId is not null ||
+                _preparedStationEpoch != _realTest.ConnectedStationEpoch ||
+                _preparedDutIdentity != DutIdentity;
+            if (!needsPreparation)
             {
                 needsPreparation = _realTest.Prepare(_transaction.Current).Fingerprint !=
                     _realTest.Prepare(_preparedRunDocument!).Fingerprint;
             }
-            catch (Exception error) when (error is not OutOfMemoryException)
+            if (needsPreparation) PrepareRunApproval(null);
+            if (_runLaunchCancelled) return;
+            if (_preparedRunDocument is null || _preparedStepId is not null)
             {
-                StatusMessage = "当前测试配置未通过运行前检查：" + error.Message;
+                RunVisualStatus = "准备失败";
+                RunCurrentStep = StatusMessage;
                 return;
             }
+            await RunRealAsync();
         }
-        if (needsPreparation) PrepareRunApproval(null);
-        if (_preparedRunDocument is null || _preparedStepId is not null) return;
-        await RunRealAsync();
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            RunVisualStatus = "无法运行";
+            RunCurrentStep = error.Message;
+            RunSummary = "无法开始运行：" + error.Message;
+            StatusMessage = RunSummary;
+        }
+        finally
+        {
+            if (_runLaunchCancelled && RunVisualStatus == "正在准备")
+            {
+                RunVisualStatus = "已取消";
+                RunCurrentStep = "本次运行未启动";
+            }
+            _runLaunchPending = false;
+            RefreshCommands();
+        }
     }
 
     private async Task RunSelectedStepInteractiveAsync()
