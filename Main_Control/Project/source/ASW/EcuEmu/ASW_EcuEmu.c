@@ -42,46 +42,66 @@ uint8_t ASW_EcuEmu_IsRunning(void)
  * ============================================ */
 static void on_set_broadcast(uint16_t seq, const uint8_t *p, uint8_t len)
 {
-    uint8_t count, i, k;
+    uint8_t count, i, j, k;
+    uint32_t now = EAL_TIME_GetTicks();
+    EcuEmuFrame next[ECU_EMU_MAX_FRAMES];
 
-    if (len < 1U) goto err_fmt;
+    /* count=0 explicitly empties the configured table. This is used by
+     * STOP_ONE when the last CAN ID has been removed. */
+    if (len < 1U || p == NULL) goto err_fmt;
     count = p[0];
-    if (count == 0U || count > ECU_EMU_MAX_FRAMES) goto err_fmt;
-    if (len != (uint8_t)(1U + (uint16_t)count * 16U)) goto err_fmt;
+    if (count > ECU_EMU_MAX_FRAMES ||
+        len != (uint8_t)(1U + (uint16_t)count * 16U))
+        goto err_fmt;
 
-    /* 字段合法性（任一帧字段非法 → 整帧拒绝,帧表不变） */
-    for (i = 0; i < count; i++)
+    /* Validate ALL frames before changing the live table. An invalid
+     * update must never stop or alter existing periodic transmission. */
+    for (i = 0U; i < count; i++)
     {
-        const uint8_t *ff = &p[1 + i * 16U];
-        if (ff[7] > 8U) goto err_fmt;                              /* dlc 非法 */
-        if ((uint16_t)(ff[5] | ((uint16_t)ff[6] << 8)) < 5U) goto err_fmt; /* period < 5ms */
-        if ((uint16_t)(ff[5] | ((uint16_t)ff[6] << 8)) > 60000U) goto err_fmt;
+        const uint8_t *ff = &p[1U + (uint16_t)i * 16U];
+        uint32_t id = (uint32_t)ff[1] | ((uint32_t)ff[2] << 8) |
+                      ((uint32_t)ff[3] << 16) | ((uint32_t)ff[4] << 24);
+        uint16_t period = (uint16_t)(ff[5] | ((uint16_t)ff[6] << 8));
+        if (ff[0] > 1U || ff[7] > 8U ||
+            id > ((ff[0] != 0U) ? 0x1FFFFFFFUL : 0x7FFUL) ||
+            period < 5U || period > 60000U)
+            goto err_fmt;
+        for (j = 0U; j < i; j++)
+            if (next[j].id == id && next[j].ide == ff[0])
+                goto err_fmt; /* duplicate task identity */
+
+        next[i].ide = ff[0];
+        next[i].id = id;
+        next[i].period_ms = period;
+        next[i].dlc = ff[7];
+        for (k = 0U; k < 8U; k++) next[i].data[k] = ff[8U + k];
+        next[i].last_tick = now;
+
+        /* Preserved tasks keep their original timer. Reconfiguring
+         * another ID must neither stop nor reset their schedule. */
+        for (j = 0U; j < g_count; j++)
+            if (g_table[j].ide == next[i].ide &&
+                g_table[j].id == next[i].id &&
+                g_table[j].period_ms == next[i].period_ms)
+            {
+                next[i].last_tick = g_table[j].last_tick;
+                break;
+            }
     }
 
-    /* 静默 STOP（保留旧帧表内容;但下面要覆盖,所以无所谓） */
-    g_running = 0;
-
-    /* 装填新帧表 */
-    for (i = 0; i < count; i++)
-    {
-        const uint8_t *ff = &p[1 + i * 16U];
-        g_table[i].ide       = ff[0];
-        g_table[i].id        = (uint32_t)ff[1] | ((uint32_t)ff[2] << 8) |
-                                ((uint32_t)ff[3] << 16) | ((uint32_t)ff[4] << 24);
-        g_table[i].period_ms = (uint16_t)(ff[5] | ((uint16_t)ff[6] << 8));
-        g_table[i].dlc       = ff[7];
-        for (k = 0; k < 8; k++) g_table[i].data[k] = ff[8 + k];
-        g_table[i].last_tick = EAL_TIME_GetTicks();
-    }
+    /* Entire operation is in the MCU main-loop USB callback; the CAN
+     * scheduler cannot interleave with this update. Preserve g_running
+     * whenever at least one frame remains. Do not auto-start idle tables. */
+    for (i = 0U; i < count; i++) g_table[i] = next[i];
     g_count = count;
-    /* 不自动 START ——上位机拿回显式控制权 */
+    if (count == 0U) g_running = 0U;
     CDD_USB_SendFrame(seq, CDD_USB_CMD_SET_BROADCAST,
-                      CDD_USB_STS_OK, NULL, 0);
+                      CDD_USB_STS_OK, NULL, 0U);
     return;
 
 err_fmt:
     CDD_USB_SendFrame(seq, CDD_USB_CMD_SET_BROADCAST,
-                      CDD_USB_STS_ERR_FMT, NULL, 0);
+                      CDD_USB_STS_ERR_FMT, NULL, 0U);
 }
 
 /* ============================================
@@ -90,6 +110,19 @@ err_fmt:
 static void on_start(uint16_t seq)
 {
     uint8_t   i;
+    if (g_count == 0U)
+    {
+        CDD_USB_SendFrame(seq, CDD_USB_CMD_BROADCAST_START,
+                          CDD_USB_STS_ERR_FMT, NULL, 0U);
+        return;
+    }
+    /* START is idempotent while already running: do not reset timers. */
+    if (g_running != 0U)
+    {
+        CDD_USB_SendFrame(seq, CDD_USB_CMD_BROADCAST_START,
+                          CDD_USB_STS_OK, NULL, 0U);
+        return;
+    }
     uint32_t now = EAL_TIME_GetTicks();
     for (i = 0; i < g_count; i++) g_table[i].last_tick = now;
     g_running = 1;
@@ -103,6 +136,7 @@ static void on_start(uint16_t seq)
 static void on_stop(uint16_t seq)
 {
     g_running = 0;
+    g_count = 0U; /* explicit STOP_ALL also clears stale scheduled frames */
     CDD_USB_SendFrame(seq, CDD_USB_CMD_BROADCAST_STOP,
                       CDD_USB_STS_OK, NULL, 0);
 }
@@ -118,6 +152,34 @@ static void on_status(uint16_t seq)
 }
 
 /* ============================================
+ * BROADCAST_TABLE (0x54): read-only authoritative MCU task snapshot.
+ * payload: {count, frame×N}, same 16-byte layout as SET_BROADCAST.
+ * HOST must verify this after each update; 0x53 reports running/count.
+ * ============================================ */
+static void on_get_broadcast(uint16_t seq)
+{
+    uint8_t out[1U + ECU_EMU_MAX_FRAMES * 16U];
+    uint8_t i, k;
+    out[0] = g_count;
+    for (i = 0U; i < g_count; i++)
+    {
+        uint8_t *ff = &out[1U + (uint16_t)i * 16U];
+        const EcuEmuFrame *f = &g_table[i];
+        ff[0] = f->ide;
+        ff[1] = (uint8_t)f->id;
+        ff[2] = (uint8_t)(f->id >> 8);
+        ff[3] = (uint8_t)(f->id >> 16);
+        ff[4] = (uint8_t)(f->id >> 24);
+        ff[5] = (uint8_t)f->period_ms;
+        ff[6] = (uint8_t)(f->period_ms >> 8);
+        ff[7] = f->dlc;
+        for (k = 0U; k < 8U; k++) ff[8U + k] = f->data[k];
+    }
+    CDD_USB_SendFrame(seq, CDD_USB_CMD_BROADCAST_TABLE,
+                      CDD_USB_STS_OK, out, (uint8_t)(1U + g_count * 16U));
+}
+
+/* ============================================
  * 接口:命令分派
  * ============================================ */
 void ASW_EcuEmu_HandleCmd(uint16_t seq, uint8_t cmd,
@@ -129,6 +191,7 @@ void ASW_EcuEmu_HandleCmd(uint16_t seq, uint8_t cmd,
         case CDD_USB_CMD_BROADCAST_START:  on_start(seq);                       break;
         case CDD_USB_CMD_BROADCAST_STOP:   on_stop(seq);                        break;
         case CDD_USB_CMD_BROADCAST_STATUS: on_status(seq);                      break;
+        case CDD_USB_CMD_BROADCAST_TABLE:  on_get_broadcast(seq);               break;
         default:
             CDD_USB_SendFrame(seq, cmd, CDD_USB_STS_ERR_CMD, NULL, 0);
             break;
