@@ -43,6 +43,31 @@ public sealed class TestEditorViewModel : BindableBase
     private TestDocument? _preparedRunDocument;
     private CancellationTokenSource? _singleRunCancellation;
     private string _runSummary = "尚未执行";
+    // This is only a WPF UI transaction gate: device authorization remains
+    // inside the existing RealTestWorkbenchService and USB physical fence.
+    private bool _runLaunchPending;
+    private bool _runLaunchCancelled;
+    private TaskCompletionSource<bool>? _saveCompletion;
+    private long _runDisplayGeneration;
+    private string _runVisualStatus = "待运行";
+    private string _runCurrentStep = "当前步骤：—";
+    private string _runLatestFact = "";
+    public string RunVisualStatus
+    {
+        get => _runVisualStatus;
+        private set => SetProperty(ref _runVisualStatus, value);
+    }
+    public string RunCurrentStep
+    {
+        get => _runCurrentStep;
+        private set => SetProperty(ref _runCurrentStep, value);
+    }
+    public string RunLatestFact
+    {
+        get => _runLatestFact;
+        private set => SetProperty(ref _runLatestFact, value);
+    }
+    public event Action<StepId>? ActiveRunStepChanged;
     private OpenProjectContext? _choiceContext;
     private IReadOnlyList<MappingChoice>? _choiceCache;
     private Task<IReadOnlyList<MappingChoice>>? _choiceLoading;
@@ -146,7 +171,8 @@ public sealed class TestEditorViewModel : BindableBase
         PrepareRunApprovalCommand = new DelegateCommand(PrepareRealRunApproval,
             () => !IsBusy && !IsDirty && !HasNewStepDraft);
         RunCommand = new DelegateCommand(async () => await RunCurrentCaseInteractiveAsync(),
-            () => !IsBusy && !HasNewStepDraft);
+            () => !_runLaunchPending && (!IsBusy || _saveCompletion is not null) &&
+                !HasNewStepDraft);
         RunSelectedStepCommand = new DelegateCommand(
             async () => await RunSelectedStepInteractiveAsync(),
             () => !IsBusy && !HasNewStepDraft &&
@@ -155,9 +181,15 @@ public sealed class TestEditorViewModel : BindableBase
         {
             // Stop must also cancel USB/DBC/RECORD preparation, before the
             // step runner exists and can accept RequestStop().
+            _runLaunchCancelled = true;
             _singleRunCancellation?.Cancel();
             _realTest.RequestStop();
-        }, () => IsBusy);
+            if (_runLaunchPending && !IsBusy)
+            {
+                RunVisualStatus = "已取消";
+                RunCurrentStep = "当前步骤：—";
+            }
+        }, () => IsBusy || _runLaunchPending);
         RefreshMappings();
         RefreshTree(null);
     }
