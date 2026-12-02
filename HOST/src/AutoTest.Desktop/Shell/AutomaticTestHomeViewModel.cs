@@ -632,7 +632,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         var deployedPlan = _plans.Current;
         var nextKey = deployedPlan is null ? "" :
             deployedPlan.Project.Definition.Id.Value.ToString() + "|" +
-            deployedPlan.Project.ManifestPath;
+            deployedPlan.Project.ManifestPath + "|" +
+            deployedPlan.ResourceRevisionFingerprint;
         // Scanning another ECU of the same model reloads saved resources,
         // but must not erase the previous inspection before the next START.
         // Only retain the rows if the actual TEST definition is unchanged.
