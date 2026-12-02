@@ -62,6 +62,14 @@ public sealed class PhysicalCommandFence
     private DateTimeOffset _oneBroadcastReductionExpires;
     private long _oneBroadcastStopEpoch;
     private DateTimeOffset _oneBroadcastStopExpires;
+    // Manual bench uses the SAME MCU 0x50/0x51 scheduler as TEST.
+    // One exact command, no window-owned background CAN writer.
+    private byte[]? _manualBroadcastExact;
+    private byte _manualBroadcastCommand;
+    private long _manualBroadcastEpoch;
+    private DateTimeOffset _manualBroadcastExpires;
+    private long _manualBroadcastSetEpoch;
+    private DateTimeOffset _manualBroadcastSetAt;
     private readonly Dictionary<Guid, string> _manualCanRows = new();
     private long _manualCanRowsGeneration;
     private HashSet<string>? _manualBatchCan;
@@ -412,6 +420,69 @@ public sealed class PhysicalCommandFence
             _broadcastEpoch = generation;
             _broadcastFingerprint = fingerprint;
             _broadcastExpires = DateTimeOffset.UtcNow.AddSeconds(5);
+        }
+    }
+
+    /// <summary>
+    /// Exact, per-ID MANUAL modification of the autonomous MCU table.
+    /// No TEST or FLASH physical scope may be active; a previous real MCU
+    /// 0x54 readback is mandatory. All entries other than the changed CAN
+    /// identity must match that readback, so no hidden extra ID may be added.
+    /// Closing the manual window never invokes a stop.
+    /// </summary>
+    public void AuthorizeManualBroadcast(byte command, ReadOnlySpan<byte> payload,
+        long generation, (bool Extended, uint Id)? changedTarget = null)
+    {
+        if (command is not (StationBroadcastProtocol.SetTable or
+            StationBroadcastProtocol.Start))
+            throw new ArgumentOutOfRangeException(nameof(command));
+        var desired = command == StationBroadcastProtocol.SetTable
+            ? StationBroadcastProtocol.Decode(payload) : null;
+        if (desired is null && !payload.IsEmpty)
+            throw new InvalidDataException("主控周期 START 不接受 DATA。");
+        lock (_sync)
+        {
+            if (generation <= 0 || _runFingerprint is not null ||
+                _programming is not null || _didGrant is not null ||
+                _manualBatchCan is not null || _manualCanRows.Count != 0 ||
+                _manualKeySteps is not null)
+                throw new UnauthorizedAccessException("当前 TEST/FLASH/CAN 资源占用，手动周期操作未获授权。");
+            if (desired is not null)
+            {
+                if (changedTarget is not { } target)
+                    throw new UnauthorizedAccessException("手动更新主控周期表必须指定唯一变更 CAN ID。");
+                var previous = _observedMcuBroadcast;
+                if (previous is null || _observedMcuEpoch != generation ||
+                    DateTimeOffset.UtcNow - _observedMcuAt > TimeSpan.FromSeconds(3))
+                    throw new UnauthorizedAccessException("修改前必须读取主控真实周期 CAN 帧表。");
+                foreach (var entry in desired)
+                {
+                    if (entry.Id == target.Id && entry.Extended == target.Extended)
+                        continue;
+                    if (!previous.Any(x => x.Id == entry.Id &&
+                        x.Extended == entry.Extended &&
+                        x.PeriodMs == entry.PeriodMs &&
+                        x.Data.AsSpan().SequenceEqual(entry.Data.AsSpan())))
+                        throw new UnauthorizedAccessException("禁止修改目标 ID 之外的周期报文。");
+                }
+                foreach (var entry in previous)
+                {
+                    if (entry.Id == target.Id && entry.Extended == target.Extended)
+                        continue;
+                    if (!desired.Any(x => x.Id == entry.Id &&
+                        x.Extended == entry.Extended &&
+                        x.PeriodMs == entry.PeriodMs &&
+                        x.Data.AsSpan().SequenceEqual(entry.Data.AsSpan())))
+                        throw new UnauthorizedAccessException("不能隐式停止其它周期 CAN ID。");
+                }
+            }
+            else if (_manualBroadcastSetEpoch != generation ||
+                     DateTimeOffset.UtcNow - _manualBroadcastSetAt > TimeSpan.FromSeconds(5))
+                throw new UnauthorizedAccessException("手动 START 必须紧随本次明确的周期表 SET 操作。");
+            _manualBroadcastExact = payload.ToArray();
+            _manualBroadcastCommand = command;
+            _manualBroadcastEpoch = generation;
+            _manualBroadcastExpires = DateTimeOffset.UtcNow.AddSeconds(5);
         }
     }
 
@@ -873,6 +944,26 @@ public sealed class PhysicalCommandFence
                 _broadcastExpires = default;
                 return;
             }
+            if (request.Command == _manualBroadcastCommand &&
+                request.Command is StationBroadcastProtocol.SetTable or
+                    StationBroadcastProtocol.Start &&
+                _manualBroadcastExact is { } manualExact &&
+                request.Payload.AsSpan().SequenceEqual(manualExact) &&
+                _manualBroadcastEpoch == connectionGeneration &&
+                _runFingerprint is null && _programming is null &&
+                _didGrant is null && DateTimeOffset.UtcNow < _manualBroadcastExpires)
+            {
+                if (request.Command == StationBroadcastProtocol.SetTable)
+                {
+                    _manualBroadcastSetEpoch = connectionGeneration;
+                    _manualBroadcastSetAt = DateTimeOffset.UtcNow;
+                }
+                else _manualBroadcastSetEpoch = 0;
+                _manualBroadcastExact = null;
+                _manualBroadcastEpoch = 0;
+                _manualBroadcastExpires = default;
+                return;
+            }
             // Status indicators are opt-in, one-shot and restricted to the
             // first RGB group even while FLASH owns the separate CAN path.
             if (request.Command == MainControllerCodec.SetLeds &&
@@ -1029,6 +1120,12 @@ public sealed class PhysicalCommandFence
             _broadcastEpoch = 0; _broadcastExpires = default;
             _broadcastSetForStart = null; _broadcastSetEpoch = 0; _broadcastSetAt = default;
             _oneBroadcastStopEpoch = 0; _oneBroadcastStopExpires = default;
+            _manualBroadcastExact = null;
+            _manualBroadcastCommand = 0;
+            _manualBroadcastEpoch = 0;
+            _manualBroadcastExpires = default;
+            _manualBroadcastSetEpoch = 0;
+            _manualBroadcastSetAt = default;
             _observedMcuBroadcast = null; _observedMcuEpoch = 0;
             _observedMcuAt = default;
             _oneBroadcastReduction = null;
