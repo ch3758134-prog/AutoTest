@@ -177,6 +177,10 @@ void CDD_USB_SendFrame(uint16_t seq, uint8_t cmd, uint8_t status,
     frame[n++] = (uint8_t)(crc >> 8);
     frame[n++] = CDD_USB_FRAME_EOF;
 
+    /* 实体 KEY 包含红色 STOP 事件：避免被普通 CAN/异步消息的
+     * LOW 优先级队列挤掉。其余 SEQ=0 的流量仍沿用 LOW。
+     * 此优先级只提高可靠性，不把 USB STOP 当硬件安全急停。 */
     EAL_USB_TxSendPrio(frame, n,
-                       (seq == 0U) ? EAL_USB_TX_PRIO_LOW : EAL_USB_TX_PRIO_HIGH);
+                       (seq != 0U || cmd == CDD_USB_CMD_EXTERNAL_KEY_EVENT)
+                           ? EAL_USB_TX_PRIO_HIGH : EAL_USB_TX_PRIO_LOW);
 }
