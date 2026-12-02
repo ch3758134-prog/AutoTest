@@ -1,6 +1,7 @@
 using AutoTest.Core;
 using AutoTest.Desktop.Testing;
 using AutoTest.Testing.Authoring;
+using AutoTest.Testing.Runtime;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Testing;
@@ -95,4 +96,50 @@ public sealed class TestEditorInteractionStateTests
         Assert.True(state.IsCollapsed(new StepTreeItem(
             StepTreeItemKind.Phase, TestPhase.Test, "测试")));
     }
+    [Fact]
+    public void RealStepTransitionsUpdateTheSameEditorRowWithoutRebuildingTheList()
+    {
+        var phase = new StepTreeItem(StepTreeItemKind.Phase, TestPhase.Test, "测试");
+        var source = StepNode.Create("Wait", "等待周期报文");
+        var item = new StepTreeItem(StepTreeItemKind.Step, TestPhase.Test,
+            source.Name, phase, source, index: 0);
+        phase.Children.Add(item);
+        var row = new StepRowProjection(item, depth: 0);
+        var sameRow = row;
+
+        Assert.Equal("未执行", row.State);
+        row.MarkRunning();
+        Assert.Same(sameRow, row);
+        Assert.Equal("执行中", row.State);
+        Assert.Equal("Running", row.StateTone);
+        row.ApplyExecutionFact(new RealStepFact(source.Id, "Wait",
+            RealStepStatus.Completed, "", "", "", DateTimeOffset.UtcNow));
+        Assert.Same(sameRow, row);
+        Assert.Equal("执行成功", row.State);
+        Assert.Equal("Idle", row.StateTone);
+
+        row.MarkRunning();
+        row.ApplyExecutionFact(new RealStepFact(source.Id, "Wait",
+            RealStepStatus.DeviceError, "", "", "CAN timeout", DateTimeOffset.UtcNow));
+        Assert.Equal("设备错误", row.State);
+        Assert.Equal("Error", row.StateTone);
+        Assert.Equal("CAN timeout", row.StateDetail);
+        Assert.True(row.HasRealExecutionError);
+    }
+
+    [Fact]
+    public void TestEditorShowsPASSOnlyForTrueAssertionSteps()
+    {
+        var phase = new StepTreeItem(StepTreeItemKind.Phase, TestPhase.Test, "测试");
+        var source = StepNode.Create("Expect", "驻车信号判定");
+        var item = new StepTreeItem(StepTreeItemKind.Step, TestPhase.Test,
+            source.Name, phase, source, index: 0);
+        var row = new StepRowProjection(item, depth: 0);
+        row.MarkRunning();
+        row.ApplyExecutionFact(new RealStepFact(source.Id, "Expect",
+            RealStepStatus.Completed, "1", "1", "Expectation met", DateTimeOffset.UtcNow));
+        Assert.Equal("判定通过", row.State);
+        Assert.Equal("Done", row.StateTone);
+    }
+
 }
