@@ -1,5 +1,6 @@
 using System.IO;
 using AutoTest.Desktop.Hardware;
+using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Usb;
 
 namespace AutoTest.Desktop.Shell;
@@ -40,24 +41,27 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         _requestResume = requestResume ?? throw new ArgumentNullException(nameof(requestResume));
         _stationEpoch = stationEpoch > 0 ? stationEpoch :
             throw new InvalidOperationException("未建立主控实体按键的有效 USB 会话。");
+        // The physical button colors and MCU numbers are confirmed for
+        // this fixed station. Do not accept swapped or "NOT_WIRED" inputs.
+        if (startInput != ProductionFixtureConfiguration.GreenStartInput ||
+            pauseInput != ProductionFixtureConfiguration.YellowPauseInput ||
+            stopInput != ProductionFixtureConfiguration.RedStopInput)
+            throw new InvalidDataException(
+                "实体按键接线固定：KEY1 绿色 START、KEY2 黄色 PAUSE、KEY3 红色 STOP。");
         _startKey = ParseInput(startInput);
         _pauseKey = ParseInput(pauseInput);
         _stopKey = ParseInput(stopInput);
-        if ((_startKey != 0 && (_startKey == _pauseKey || _startKey == _stopKey)) ||
-            (_pauseKey != 0 && _pauseKey == _stopKey))
-            throw new InvalidDataException("绿色、黄色、红色必须绑定不同实体 KEY。");
     }
 
     internal static byte ParseInput(string name) => name switch
     {
-        "NOT_WIRED" => 0,
         "MCU:KEY1" => 1,
         "MCU:KEY2" => 2,
         "MCU:KEY3" => 3,
-        _ => throw new InvalidDataException("实体按键只能选择 KEY1～KEY3 或待实测。")
+        _ => throw new InvalidDataException("当前工位实体按键必须为 KEY1、KEY2、KEY3。")
     };
 
-    public bool HasPhysicalStart => _startKey != 0;
+    public bool HasPhysicalStart => true; // KEY1 fixed by validated station contract.
 
     public async Task ArmAsync(CancellationToken ct)
     {
@@ -109,8 +113,6 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
 
     public async Task WaitForStartAsync(CancellationToken ct)
     {
-        if (!HasPhysicalStart)
-            throw new InvalidOperationException("绿色实体键待实测；请使用界面 START。");
         lock (_sync)
         {
             if (!_armed || _disposed || _failed ||
