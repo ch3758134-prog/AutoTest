@@ -22,7 +22,7 @@ public sealed partial class AutomaticTestHomeViewModel
     private bool TryStartProduction(string source)
     {
         if (!_isProductionWorkspace() || IsOperatorRunning ||
-            !CanStartOperatorVerification ||
+            _emergencyStopLatched || !CanStartOperatorVerification ||
             System.Threading.Volatile.Read(ref _startRequestInFlight) != 0 ||
             _requestedProductionStartSource is not null)
             return false;
@@ -53,28 +53,31 @@ public sealed partial class AutomaticTestHomeViewModel
         try
         {
             var station = await StationDeviceConfigurationStore.LoadAsync();
-            if (station.Fixture.StartInput == "NOT_WIRED") return;
+            if (_emergencyStopLatched) return;
+            if (station.Fixture.StartInput == "NOT_WIRED" &&
+                station.Fixture.PauseInput == "NOT_WIRED" &&
+                station.Fixture.StopInput == "NOT_WIRED") return;
             if (_prepared?.AcceptedScannerObservation?.ObservationId != accepted.ObservationId ||
                 IsOperatorRunning) return;
 
             cancellation = new CancellationTokenSource();
             gate = new ProductionPhysicalKeyGate(_hardware,
-                station.Fixture.StartInput, station.Fixture.StopInput,
-                _hardware.CurrentStationEpoch, message => OnUi(() =>
-                {
-                    if (IsOperatorRunning)
-                    {
-                        _operatorStop?.Cancel();
-                        _operatorEngine.RequestStop();
-                        AddOperatorEvent(message);
-                    }
-                    else
-                        InvalidateScan("收到实体 STOP；本台尚未开始，已取消待检测身份。");
-                }));
+                station.Fixture.StartInput, station.Fixture.PauseInput,
+                station.Fixture.StopInput, _hardware.CurrentStationEpoch,
+                message => OnUi(() => RequestEmergencyStop(message)),
+                () => OnUi(RequestOperatorPause),
+                () => OnUi(RequestOperatorResume));
             _pendingPhysicalStart = gate;
             _pendingPhysicalCancellation = cancellation;
             await gate.ArmAsync(cancellation.Token);
             if (!ReferenceEquals(_pendingPhysicalStart, gate)) return;
+            if (!gate.HasPhysicalStart)
+            {
+                // Even before the green key is identified, an assigned red
+                // key remains observed throughout a pending scanned ECU.
+                await Task.Delay(Timeout.Infinite, cancellation.Token);
+                return;
+            }
             await gate.WaitForStartAsync(cancellation.Token);
             OnUi(() =>
             {
@@ -117,6 +120,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _pendingPhysicalCancellation = null;
         cancellation?.Cancel();
         cancellation?.Dispose();
+        gate?.MarkRunAccepted();
         return gate;
     }
 }
