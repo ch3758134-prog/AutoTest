@@ -67,6 +67,12 @@ public sealed class TestEditorViewModel : BindableBase
         get => _runLatestFact;
         private set => SetProperty(ref _runLatestFact, value);
     }
+    private bool _runLatestFactIsError;
+    public bool RunLatestFactIsError
+    {
+        get => _runLatestFactIsError;
+        private set => SetProperty(ref _runLatestFactIsError, value);
+    }
     public event Action<StepId>? ActiveRunStepChanged;
     private OpenProjectContext? _choiceContext;
     private IReadOnlyList<MappingChoice>? _choiceCache;
@@ -1159,6 +1165,7 @@ public sealed class TestEditorViewModel : BindableBase
         RunVisualStatus = "正在准备";
         RunCurrentStep = "正在保存与核对当前测试用例…";
         RunLatestFact = "";
+        RunLatestFactIsError = false;
         RunSummary = "正在准备本次真实用例执行…";
         RefreshCommands();
         try
@@ -1337,6 +1344,7 @@ public sealed class TestEditorViewModel : BindableBase
         RunVisualStatus = "正在运行";
         RunCurrentStep = "等待真实执行器进入步骤…";
         RunLatestFact = "";
+        RunLatestFactIsError = false;
         RunSummary = singleStep
             ? "单步独立运行中 · 周期 CAN 不跨独立运行…"
             : "当前用例独立运行中 · 周期 CAN 在本次结束时停止…";
@@ -1374,7 +1382,13 @@ public sealed class TestEditorViewModel : BindableBase
                 var status = OperatorExecutionStatus(fact);
                 var actual = string.IsNullOrWhiteSpace(fact.Actual) ? "" :
                     " · 实测 " + fact.Actual;
+                RunLatestFactIsError = fact.Status is
+                    RealStepStatus.Timeout or RealStepStatus.NoData or
+                    RealStepStatus.InvalidData or RealStepStatus.DeviceError ||
+                    status == "判定失败";
                 RunLatestFact = "最近：" + fact.Type + " · " + status + actual +
+                    (string.IsNullOrWhiteSpace(fact.Expected) ? "" :
+                        " / 期望 " + fact.Expected) +
                     (string.IsNullOrWhiteSpace(fact.Detail) ? "" :
                         " · " + OperatorExecutionDetail(fact.Detail));
                 // No full StepRows.Clear/Add on each step: preserves scroll,
@@ -1416,6 +1430,8 @@ public sealed class TestEditorViewModel : BindableBase
                 _ => "未得结论"
             };
             RunCurrentStep = "本次用例已结束 · " + OperatorVerdict(result.Verdict);
+            RunLatestFactIsError = result.Verdict is
+                RealTestVerdict.Failed or RealTestVerdict.Error;
             RunLatestFact = result.Facts.LastOrDefault() is { } last
                 ? "最近记录：" + last.Type + " · " + OperatorExecutionStatus(last) +
                   (string.IsNullOrWhiteSpace(last.Actual) ? "" : " · " + last.Actual)
