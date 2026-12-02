@@ -45,6 +45,36 @@ public sealed class ExternalKeyUsbContractTests
             new UsbResponse(10, MainControllerCodec.ExternalKeyEvent, 0, [2, 1, 2, 0, 0])));
     }
 
+    [Theory]
+    [InlineData(1, 0b0000_0001)] // KEY1 = 绿色 START/RESUME
+    [InlineData(2, 0b0000_0010)] // KEY2 = 黄色 PAUSE
+    [InlineData(3, 0b0000_0100)] // KEY3 = 红色 STOP
+    public void ConfirmedPhysicalKeysKeepTheirExactHardwareBitAndSequence(
+        byte key, byte bit)
+    {
+        // This checks the actual 0x44 byte-level contract; it does not
+        // substitute for physical input/press-polarity verification.
+        var pressed = UsbWireCodec.EncodeResponse(
+            0, MainControllerCodec.ExternalKeyEvent, 0,
+            [key, 1, bit, 0xFE, 0xFF]);
+        Assert.True(UsbWireCodec.TryDecodeResponse(pressed, out var pressFrame));
+        var eventData = MainControllerCodec.ParseExternalKeyEvent(pressFrame);
+        Assert.Equal(key, eventData.Key);
+        Assert.Equal((byte)1, eventData.Level);
+        Assert.Equal(bit, eventData.Levels);
+        Assert.Equal((ushort)65534, eventData.Sequence);
+
+        var released = UsbWireCodec.EncodeResponse(
+            0, MainControllerCodec.ExternalKeyEvent, 0,
+            [key, 0, 0, 0xFF, 0xFF]);
+        Assert.True(UsbWireCodec.TryDecodeResponse(released, out var releaseFrame));
+        var release = MainControllerCodec.ParseExternalKeyEvent(releaseFrame);
+        Assert.Equal(key, release.Key);
+        Assert.Equal((byte)0, release.Level);
+        Assert.Equal((byte)0, release.Levels);
+        Assert.Equal((ushort)65535, release.Sequence);
+    }
+
     [Fact]
     public void KeyEventAndCanEventShareFramingButAreSeparateEvents()
     {
