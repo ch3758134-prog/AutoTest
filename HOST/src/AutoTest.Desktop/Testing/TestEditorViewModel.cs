@@ -1213,6 +1213,14 @@ public sealed class TestEditorViewModel : BindableBase
                 return;
             }
             await RunRealAsync();
+            if (RunVisualStatus == "正在准备")
+            {
+                // RunRealAsync can reject an invalid/mismatched authorization
+                // before opening a physical run. This must not look like a
+                // button click that did nothing.
+                RunVisualStatus = "未启动";
+                RunCurrentStep = StatusMessage;
+            }
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
