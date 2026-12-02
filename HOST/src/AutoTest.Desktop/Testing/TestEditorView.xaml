@@ -600,7 +600,7 @@
      <RadioButton x:Name="McuPeriodicFilter" Content="主控周期" Tag="MCU"
       GroupName="TestCanFilter" Checked="CanMonitorFilter_Checked"
       Foreground="#263D54"
-      ToolTip="MCU 0x54 帧表/0x55 发送驱动统计，按 ID 显示 DATA 与周期"/>
+      ToolTip="主控 0x53 运行状态；ID、DATA、周期来自本次 USB 已确认的配置"/>
     </StackPanel>
    </DockPanel>
    <DataGrid x:Name="CanMonitorTable" Grid.Row="2" Margin="7,0,7,0"
@@ -616,12 +616,12 @@
      <DataGridTextColumn Header="CAN ID" Binding="{Binding Id}" Width="78"/>
      <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding Data}" Width="*"/>
      <DataGridTextColumn Header="周期" Binding="{Binding PeriodDisplay}" Width="69"/>
-     <DataGridTextColumn Header="次数" Binding="{Binding Count}" Width="59"/>
+     <DataGridTextColumn Header="次数" Binding="{Binding CountDisplay}" Width="59"/>
      <DataGridTextColumn Header="更新时间" Binding="{Binding Time}" Width="100"/>
     </DataGrid.Columns>
    </DataGrid>
    <TextBlock Grid.Row="3" Margin="11,8,11,10" FontSize="11" Foreground="#617589"
-    TextWrapping="Wrap" Text="ECU 接收：实际收到的帧；发送确认：单次 USB ACK；主控周期：MCU 驱动接收发送请求次数，不等于 CAN 总线实发或 ECU 接收。"/>
+    TextWrapping="Wrap" Text="ECU 接收：实际收帧；发送确认：单次 USB ACK；主控周期：0x53 启动状态，不能代表 ECU 收到报文。"/>
   </Grid>
  </Border>
   <!-- A single explicit step transaction; no second shell inspector. -->
