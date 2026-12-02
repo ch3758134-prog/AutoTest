@@ -294,9 +294,9 @@ public sealed class TestEditorViewModel : BindableBase
     private static string OperatorStepType(string type) => type switch
     {
         "Run" => "运行",
-        "Cleanup" => "清理",
-        "WaveCleanup" => "波形采集收尾",
-        "StationCleanup" => "台架操作收尾",
+        "Cleanup" => "后续操作",
+        "WaveCleanup" => "波形采集资源释放",
+        "StationCleanup" => "本次操作权限释放",
         _ => StepUiCatalog.Label(type)
     };
     private static string OperatorVerdict(RealTestVerdict verdict) => verdict switch
@@ -426,7 +426,7 @@ public sealed class TestEditorViewModel : BindableBase
         { Kind: StepTreeItemKind.Step, Step: { } n } =>
             StepUiCatalog.Choices.FirstOrDefault(x => x.Type == n.Type)?.Summary
             ?? "当前步骤的参数和子分支由正式数据模型管理。",
-        _ => "在左侧选择“准备 / 测试 / 清理”，或已有步骤。"
+        _ => "在左侧选择测试步骤或明确的前置、后续操作。"
     };
     public string StatusMessage { get => _status; private set => SetProperty(ref _status, value); }
     public bool IsBusy
@@ -1267,7 +1267,7 @@ public sealed class TestEditorViewModel : BindableBase
                 out var cycleMs) && cycleMs > 0;
         if (!_dialogs.Confirm("将对真实 ECU 执行选中步骤及其子步骤：\n" +
                 step.Name + "（" + step.Type + "）\n\n" +
-                "只运行此步骤，不运行其余准备、测试和脚本清理步骤；" +
+                "只运行此步骤及其子步骤，不运行其它测试步骤；" +
                 "结束后撤销单次 TEST 写入许可，但主控 MCU 周期 CAN 不会因此停止；前置变量或 ECU 状态仍可能影响结果。" +
                 (periodicOnly
                     ? "\n\n注意：此步骤启动主控板自主周期 CAN。单步结束后任务继续发送，" +
@@ -1455,8 +1455,8 @@ public sealed class TestEditorViewModel : BindableBase
         {
             ++_runDisplayGeneration;
             RunVisualStatus = "已停止";
-            RunCurrentStep = "本次测试已取消，检查实际硬件收尾";
-            RunSummary = "已停止测试；请核对设备是否完成收尾。";
+            RunCurrentStep = "本次执行已取消，设备持续输出未被自动复位";
+            RunSummary = "已停止测试执行；原有设备状态以 MCU 实际反馈为准。";
             StatusMessage = RunSummary;
         }
         catch (Exception e)
@@ -1625,12 +1625,9 @@ public sealed class TestEditorViewModel : BindableBase
                     foreach (var child in item.Children)
                         Append(child, depth + (item.Kind == StepTreeItemKind.Phase ? 0 : 1));
             }
-            // Normal TEST authoring is one continuous ordered step list.
-            // The persisted format still includes three phases for existing
-            // files and the real executor, but new documents do not force
-            // users to navigate three empty Prepare/Test/Cleanup headers.
-            // Show nonempty legacy Prepare/Cleanup sections for migration;
-            // never silently move their physical or recovery actions.
+            // One ordered TEST is the normal editing surface. Explicitly
+            // authored preparation and later steps remain visible as normal
+            // executable steps, never hidden exceptional cleanup actions.
             foreach (var root in StepRoots)
             {
                 if (root.Phase == TestPhase.Test)
