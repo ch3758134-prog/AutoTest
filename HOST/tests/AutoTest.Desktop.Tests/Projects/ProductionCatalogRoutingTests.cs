@@ -89,7 +89,7 @@ public sealed class ProductionCatalogRoutingTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("EPB-12\\n")]
+    [InlineData("EPB-12\n")]
     [InlineData(" EPB-1234")]
     [InlineData("EPB-1234 ")]
     public async Task InvalidBarcodeNeverChoosesAProject(string raw)
