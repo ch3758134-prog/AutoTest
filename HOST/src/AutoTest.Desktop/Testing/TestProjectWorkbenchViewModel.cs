@@ -122,15 +122,27 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         private set => SetProperty(ref _periodicStatus, value);
     }
     public bool HasProjectRun => _batchCancellation is not null;
-    private void RefreshPeriodicStatus()
+    private bool _refreshingMcuBroadcast;
+    private async Task RefreshPeriodicStatusAsync()
     {
-        var active = _activeProjectSession?.PeriodicTasks
-            .Where(x => x.StoppedUtc is null).ToArray() ?? [];
-        PeriodicStatus = active.Length == 0 ? "周期 CAN：当前 0 条" :
-            "周期 CAN：" + string.Join("；", active.Take(3).Select(x =>
-                "0x" + x.CanId.ToString("X") + " / " + x.PeriodMs +
-                "ms · USB ACK " + x.UsbAcks)) +
-            (active.Length > 3 ? " 等 " + active.Length + " 条" : "");
+        if (_refreshingMcuBroadcast || _activeProjectSession is null ||
+            _hardware is null) return;
+        _refreshingMcuBroadcast = true;
+        try
+        {
+            // Controller's real 0x53/0x54 data, not host task estimates.
+            var board = await _hardware.ReadMcuBroadcastAsync();
+            PeriodicStatus = !board.Running ? "主控周期 CAN：未运行" :
+                "主控周期 CAN：" + string.Join("；", board.Frames.Take(3)
+                    .Select(x => "0x" + x.Id.ToString("X") + " / " +
+                        x.PeriodMs + "ms")) +
+                (board.Frames.Count > 3 ? " 等 " + board.Frames.Count + " 条" : "");
+        }
+        catch (Exception ex)
+        {
+            PeriodicStatus = "主控周期 CAN 状态读取失败：" + ex.Message;
+        }
+        finally { _refreshingMcuBroadcast = false; }
     }
     public ObservableCollection<string> BatchResults { get; } = new();
     public string DutIdentity
@@ -219,7 +231,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         RealTestWorkbenchService? realTest = null, HardwareConnectionService? hardware = null)
     {
         _workspace = workspace; _dialogs = dialogs; _session = session;
-        _periodicStatusTimer.Tick += (_, _) => RefreshPeriodicStatus();
+        _periodicStatusTimer.Tick += async (_, _) => await RefreshPeriodicStatusAsync();
         _autosaveTimer.Tick += async (_, _) =>
         {
             _autosaveTimer.Stop();
@@ -845,7 +857,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             var activeProjectRun = shared ??
                 throw new IOException("TEST 项目运行会话未能创建。");
             _activeProjectSession = activeProjectRun;
-            RefreshPeriodicStatus();
+            await RefreshPeriodicStatusAsync();
             _periodicStatusTimer.Start();
             BatchResults.Add("同一 TEST 会话执行选中用例，CAN 周期发送保持至显式停止或结束。");
 
@@ -906,13 +918,12 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                 if (shared is not null)
                 {
                     await shared.Actions.CheckHealthAsync(token);
-                    var activeCan = shared.PeriodicTasks
-                        .Where(x => x.StoppedUtc is null).ToArray();
-                    BatchResults.Add("项目周期 CAN：正在发送 " + activeCan.Length +
-                        " 条" + (activeCan.Length == 0 ? "" : " · " +
-                        string.Join("；", activeCan.Take(6).Select(x =>
-                            "0x" + x.CanId.ToString("X") + " / " +
-                            x.PeriodMs + "ms / USB ACK " + x.UsbAcks))));
+                    var board = await _hardware.ReadMcuBroadcastAsync(token);
+                    BatchResults.Add(board.Running
+                        ? "主控 MCU 周期 CAN：运行 " + board.Frames.Count + " 条 · " +
+                          string.Join("；", board.Frames.Take(6).Select(x =>
+                              "0x" + x.Id.ToString("X") + " / " + x.PeriodMs + "ms"))
+                        : "主控 MCU 周期 CAN：停止/空表");
                     if (shared.LastCaseStoppedPeriodic.Count > 0)
                         BatchResults.Add("本用例停止周期 CAN：" +
                             string.Join("；", shared.LastCaseStoppedPeriodic.Select(x =>
@@ -953,7 +964,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             _batchCancellation?.Dispose();
             _batchCancellation = null;
             RaisePropertyChanged(nameof(HasProjectRun));
-            PeriodicStatus = "周期 CAN：项目已结束并请求停止";
+            PeriodicStatus = "TEST 项目结束；主控 CAN 保持原状态，除非有显式停止";
             IsBusy = false;
             ResetFrozenSelection();
             StopSelectedCommand.RaiseCanExecuteChanged();
