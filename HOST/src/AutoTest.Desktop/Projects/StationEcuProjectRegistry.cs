@@ -179,13 +179,28 @@ public sealed class StationEcuProjectRegistry
         if (!FixedMarkerBarcode.TryParse(raw, out var parsed, out var reason) ||
             parsed is null)
             return Reject("BARCODE_INVALID", reason);
+        // Use the marker explicitly assigned at this station, anywhere in
+        // the scanned text. The real barcode never needs a '-' separator.
         var document = await ReadAsync(ct);
-        var linked = document.Routes.FirstOrDefault(x =>
-            string.Equals(x.Marker, parsed.Marker, StringComparison.Ordinal));
-        if (linked is null)
+        var candidates = document.Routes
+            .Where(x => parsed.FullBarcode.Contains(
+                x.Marker, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (candidates.Length == 0)
             return Reject("MARKER_UNBOUND",
-                "识别标记 " + parsed.Marker + " 尚未关联 ECU 工程。",
+                "扫码编号未匹配已关联的型号标记。请在“型号与工程对应关系”中设置条码里固定出现的识别标记。",
                 parsed.Marker);
+        if (candidates.Select(x => x.Project.ProjectId).Distinct().Count() > 1)
+            return Reject("MARKER_AMBIGUOUS",
+                "扫码编号同时匹配多个 ECU 工程的识别标记；请修改对应关系，防止烧录错型号。");
+        var linked = candidates.OrderByDescending(x => x.Marker.Length).First();
+        var position = parsed.FullBarcode.IndexOf(
+            linked.Marker, StringComparison.OrdinalIgnoreCase);
+        var remaining = parsed.FullBarcode.Remove(position, linked.Marker.Length);
+        if (!remaining.Any(char.IsLetterOrDigit))
+            return Reject("BARCODE_INVALID",
+                "扫码编号只有型号标记，没有可用于区分单台 ECU 的编号。",
+                linked.Marker);
         StationEcuProject current;
         try { current = await OpenSameProjectAsync(linked.Project, ct); }
         catch (Exception error) when (error is IOException or InvalidDataException or

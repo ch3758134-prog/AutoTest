@@ -88,11 +88,10 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Theory]
-    [InlineData("EPB")]
-    [InlineData("EPB-")]
-    [InlineData("-1234")]
-    [InlineData("EPB-12\n")]
+    [InlineData("")]
+    [InlineData("EPB-12\\n")]
     [InlineData(" EPB-1234")]
+    [InlineData("EPB-1234 ")]
     public async Task InvalidBarcodeNeverChoosesAProject(string raw)
     {
         var root = TempDirectory();
@@ -102,6 +101,53 @@ public sealed class ProductionCatalogRoutingTests
             var result = await station.ResolveAsync(raw);
             Assert.Equal("BARCODE_INVALID", result.Code);
             Assert.False(result.Accepted);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredMarkerMatchesWithOrWithoutDelimiter()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var editor = new ProjectWorkspaceService();
+            var ecu = await editor.CreateAsync("EPB-Engineering", root);
+            var project = await StationEcuProjectRegistry.OpenProjectAsync(ecu.ManifestPath);
+            var station = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
+            await station.BindAsync("EPB", project);
+            foreach (var raw in new[] { "EPB000128", "2026EPB000128",
+                "EPB/000128", "epb000129", "EPB-000128" })
+            {
+                var resolved = await station.ResolveAsync(raw);
+                Assert.True(resolved.Accepted, resolved.Message);
+                Assert.Equal(raw, resolved.FullBarcode);
+                Assert.Equal(project.ProjectId, resolved.Project!.ProjectId);
+            }
+            Assert.Equal("BARCODE_INVALID", (await station.ResolveAsync("EPB")).Code);
+            Assert.Equal("BARCODE_INVALID", (await station.ResolveAsync("EPB-")).Code);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task AmbiguousRecognitionMarkersCannotSelectAnEcuProject()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var editor = new ProjectWorkspaceService();
+            var a = await editor.CreateAsync("ECU-EPB", root);
+            var b = await editor.CreateAsync("ECU-KEY", root);
+            var station = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
+            await station.BindAsync("EPB",
+                await StationEcuProjectRegistry.OpenProjectAsync(a.ManifestPath));
+            await station.BindAsync("KEY",
+                await StationEcuProjectRegistry.OpenProjectAsync(b.ManifestPath));
+            var matched = await station.ResolveAsync("2026EPBKEY000128");
+            Assert.False(matched.Accepted);
+            Assert.Equal("MARKER_AMBIGUOUS", matched.Code);
+            Assert.Null(matched.Project);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

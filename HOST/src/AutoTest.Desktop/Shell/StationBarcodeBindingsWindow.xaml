@@ -22,7 +22,7 @@
    <StackPanel>
     <TextBlock Text="识别标记" FontWeight="SemiBold" Margin="0,0,0,5"/>
     <TextBox x:Name="MarkerInput" MinHeight="32" Padding="7,4"
-     ToolTip="如 EPB。完整扫码示例 EPB-20261130-000128"/>
+     ToolTip="完整条码中稳定出现的型号标记，如 EPB。支持 EPB000128、2026EPB000128 等，无需分隔符。"/>
     <TextBlock Text="对应 ECU 工程" FontWeight="SemiBold" Margin="0,12,0,5"/>
     <DockPanel LastChildFill="True">
      <Button DockPanel.Dock="Right" Content="选择工程…" Click="ChooseProject_Click"

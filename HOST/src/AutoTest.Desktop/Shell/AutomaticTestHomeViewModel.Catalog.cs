@@ -42,7 +42,8 @@ public sealed partial class AutomaticTestHomeViewModel
             var matched = await _stationProjects.ResolveAsync(raw);
             if (!CurrentScan()) return;
             if (!matched.Accepted && matched.Code == "MARKER_UNBOUND" &&
-                _directProductionSelection is { } selected)
+                _directProductionSelection is { } selected &&
+                !string.IsNullOrEmpty(matched.Marker))
             {
                 // Only the first marker for an explicitly opened project needs
                 // a one-time relationship. No publish/enable/recipe dialog.
