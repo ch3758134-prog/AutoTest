@@ -212,12 +212,17 @@ public sealed partial class HardwareConnectionService
             {
                 await Task.Delay(durationMs, cancel.Token).ConfigureAwait(false);
                 if (!IsConnected || CurrentStationEpoch != generation) return;
-                await StopMcuBroadcastOneTimedAsync(expected, generation,
-                    cancel.Token).ConfigureAwait(false);
-                onStopped();
+                if (await StopMcuBroadcastOneTimedAsync(expected, generation,
+                    cancel.Token).ConfigureAwait(false))
+                    onStopped();
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-            catch (Exception error) { onFailure(error); }
+            catch (Exception error)
+            {
+                Record("主控周期 CAN 定时停止失败：0x" +
+                    expected.Id.ToString("X") + " · " + error.Message);
+                onFailure(error);
+            }
             finally
             {
                 lock (_mcuTimedStopGate)
@@ -229,7 +234,7 @@ public sealed partial class HardwareConnectionService
         });
     }
 
-    private async Task StopMcuBroadcastOneTimedAsync(
+    private async Task<bool> StopMcuBroadcastOneTimedAsync(
         StationBroadcastProtocol.Entry expected, long generation,
         CancellationToken ct)
     {
@@ -237,14 +242,14 @@ public sealed partial class HardwareConnectionService
         try
         {
             if (!IsConnected || CurrentStationEpoch != generation ||
-                _usb is null || _link is null) return;
+                _usb is null || _link is null) return false;
             var before = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
-            if (!before.Running) return;
+            if (!before.Running) return false;
             var exists = before.Frames.Any(x =>
                 x.Id == expected.Id && x.Extended == expected.Extended &&
                 x.PeriodMs == expected.PeriodMs &&
                 x.Data.AsSpan().SequenceEqual(expected.Data.AsSpan()));
-            if (!exists) return; // already stopped/replaced by a new request
+            if (!exists) return false; // already stopped/replaced by a new request
             var remaining = before.Frames.Where(x =>
                 x.Id != expected.Id || x.Extended != expected.Extended).ToArray();
             var payload = StationBroadcastProtocol.Encode(remaining);
@@ -257,6 +262,7 @@ public sealed partial class HardwareConnectionService
                 throw new IOException("定时停止后主控帧表回读不符；不能宣称已停止。");
             Record("按 TEST 显式持续时间停止 MCU 周期 CAN：0x" +
                 expected.Id.ToString("X") + "；其他 ID 不受影响。");
+            return true;
         }
         finally { _lifecycle.Release(); }
     }
