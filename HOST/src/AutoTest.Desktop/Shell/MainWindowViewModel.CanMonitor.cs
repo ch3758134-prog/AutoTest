@@ -39,6 +39,9 @@ public sealed partial class MainWindowViewModel
     private readonly object _monitorDisplayGate = new();
     private readonly record struct CanDisplayEvent(CanObservation? Rx, CanFrame? TxAck);
     private readonly Queue<CanDisplayEvent> _pendingCanUi = new();
+    private readonly Dictionary<(string Port, string Direction, string Format, string Id),
+        CanIdMonitorRow> _canIdIndex = new();
+    private long _canIdObservationOrder;
     private readonly Queue<(string Name, TestSignalResult Result)> _pendingDecodedUi = new();
     private DispatcherTimer? _canUiTimer;
     private bool _canUiStopped;
@@ -131,7 +134,9 @@ public sealed partial class MainWindowViewModel
             }
             // DispatcherTimer owns this method: both WPF collections are
             // mutated only on the dispatcher, one Reset per nonempty batch.
-            CanRecords.AppendBatch(canEvents.Select(ToMonitorRow).ToArray(), 500);
+            var rendered = canEvents.Select(ToMonitorRow).ToArray();
+            CanRecords.AppendBatch(rendered, 500);
+            foreach (var frame in rendered) ApplyCanIdFrame(frame);
             DecodedCanRecords.AppendBatch(decodedEvents.Select(ToDecodedRow).ToArray(), 500);
             if (pendingHardwareStatus is not null)
             {
@@ -155,6 +160,48 @@ public sealed partial class MainWindowViewModel
             UiExceptionReporter.Record("CAN monitor batch UI", error);
             StatusMessage = "CAN 监视刷新异常，显示已停止（不影响底层采集）：" +
                 error.Message;
+        }
+    }
+
+    private static int CompareCanIdentity(CanIdMonitorRow left, CanIdMonitorRow right)
+    {
+        var channel = string.Compare(left.Port, right.Port, StringComparison.Ordinal);
+        if (channel != 0) return channel;
+        var frameKind = string.Compare(left.Format, right.Format, StringComparison.Ordinal);
+        if (frameKind != 0) return frameKind;
+        // ID is a hex value. Sorting by numeric ID keeps rows stable in the
+        // narrow TEST monitor even when data for several IDs arrives rapidly.
+        var a = Convert.ToUInt32(left.Id[2..], 16);
+        var b = Convert.ToUInt32(right.Id[2..], 16);
+        var id = a.CompareTo(b);
+        return id != 0 ? id :
+            string.Compare(left.Direction, right.Direction, StringComparison.Ordinal);
+    }
+
+    private void ApplyCanIdFrame(CanMonitorRow frame)
+    {
+        var key = (frame.Port, frame.Direction, frame.Format, frame.Id);
+        var order = ++_canIdObservationOrder;
+        if (_canIdIndex.TryGetValue(key, out var existing))
+        {
+            existing.Update(frame, order);
+            return;
+        }
+        var entry = new CanIdMonitorRow(frame, order);
+        _canIdIndex.Add(key, entry);
+        var position = 0;
+        while (position < CanIdRecords.Count &&
+               CompareCanIdentity(CanIdRecords[position], entry) < 0)
+            position++;
+        CanIdRecords.Insert(position, entry);
+
+        // UI view cache only, not a CAN capture or an ECU evidence database.
+        // Evict a stale identity rather than allowing an unbounded collection.
+        if (CanIdRecords.Count > 500)
+        {
+            var oldest = CanIdRecords.OrderBy(x => x.LastOrder).First();
+            _canIdIndex.Remove((oldest.Port, oldest.Direction, oldest.Format, oldest.Id));
+            CanIdRecords.Remove(oldest);
         }
     }
 
