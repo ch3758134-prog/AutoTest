@@ -92,8 +92,10 @@ extern "C" {
 #define U22_CH4_SPARE_PIN     11U
 
 /* 外部 KEY1~KEY3 输入，经电阻分压/RC/钳位后接 MCU。
- * 暂只定义物理绑定，不配置为 GPIO 输入，不启用 ADC/阈值判断。
- * KEY1=J1 C17; KEY2=J1 C18; KEY3=J1 C16。
+ * KEY1=绿色/J1 C17/PTC7；KEY2=黄色/J1 C18/PTC6；
+ * KEY3=红色/J1 C16/PTC5。
+ * EAL 初始化为 GPIO 数字输入、无内部上拉/下拉，ASW 进行去抖。
+ * 高/低电平的物理按下极性仍须实际板卡测试确定。
  */
 #define KEY1_PORT MCAL_GPIO_C /* PTC7 / MCU_KEY1 */
 #define KEY1_PIN  7U
@@ -128,7 +130,8 @@ extern "C" {
  * 2. 统一操作宏（不再增加信号枚举或 Port/Pin 查表）
  *
  * 用法：EAL_GPIO_WRITE(IGN, 1U);  EAL_GPIO_READ(AIR_ALVE1);
- * LED_RED/YELLOW/GREEN1/2 由 USB 业务使用；KEY1~KEY3 仍仅预留。
+ * LED_RED/YELLOW/GREEN1/2 由 USB 业务使用；KEY1~KEY3 由
+ * ASW_IoCtrl 只读采样，经 0x44/0x45 向 HOST 报告。
  * signal 只能传上述已定义的板级名称；level 表示 MCU GPIO 的
  * 0/1 电平，不是 12V/24V 负载状态。单个 level 参数只求值一次。
  * -------------------------------------------------------------------------- */
@@ -138,7 +141,7 @@ extern "C" {
     MCAL_GPIO_Read(signal##_PORT, signal##_PIN)
 
 /**
- * @brief  初始化已识别的高边输出控制引脚及公共母线信号。
+ * @brief  初始化已识别的高边输出、三个实体 KEY 输入及公共母线信号。
  * @details 在 Clock_Init() 之后、USB/CAN 业务开始前调用一次。
  * @note   IGN、六路 LED_RED/YELLOW/GREEN1/2、Air1/2、HOUT9/10 及 U22 CH4 未分配控制输入
  *          全部 LOW；最后初始化内部 RL_DRV 为 HIGH（不暴露 USB）。
