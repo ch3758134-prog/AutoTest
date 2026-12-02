@@ -112,6 +112,26 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     private string _frozenDut = "";
     private string _dutIdentity = "";
     private CancellationTokenSource? _batchCancellation;
+    private RealTestWorkbenchService.ProjectExecutionSession? _activeProjectSession;
+    private readonly DispatcherTimer _periodicStatusTimer =
+        new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private string _periodicStatus = "周期 CAN：无任务";
+    public string PeriodicStatus
+    {
+        get => _periodicStatus;
+        private set => SetProperty(ref _periodicStatus, value);
+    }
+    public bool HasProjectRun => _batchCancellation is not null;
+    private void RefreshPeriodicStatus()
+    {
+        var active = _activeProjectSession?.PeriodicTasks
+            .Where(x => x.StoppedUtc is null).ToArray() ?? [];
+        PeriodicStatus = active.Length == 0 ? "周期 CAN：当前 0 条" :
+            "周期 CAN：" + string.Join("；", active.Take(3).Select(x =>
+                "0x" + x.CanId.ToString("X") + " / " + x.PeriodMs +
+                "ms · USB ACK " + x.UsbAcks)) +
+            (active.Length > 3 ? " 等 " + active.Length + " 条" : "");
+    }
     public ObservableCollection<string> BatchResults { get; } = new();
     public string DutIdentity
     {
@@ -199,6 +219,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         RealTestWorkbenchService? realTest = null, HardwareConnectionService? hardware = null)
     {
         _workspace = workspace; _dialogs = dialogs; _session = session;
+        _periodicStatusTimer.Tick += (_, _) => RefreshPeriodicStatus();
         _autosaveTimer.Tick += async (_, _) =>
         {
             _autosaveTimer.Stop();
@@ -806,6 +827,8 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         }
         var batch = _frozen.ToArray();
         _batchCancellation = new CancellationTokenSource();
+        RaisePropertyChanged(nameof(HasProjectRun));
+        PeriodicStatus = "周期 CAN：正在准备实际执行…";
         var token = _batchCancellation.Token;
         IsBusy = true;
         StopSelectedCommand.RaiseCanExecuteChanged();
@@ -821,6 +844,9 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                 allowOrderedSubset: true);
             var activeProjectRun = shared ??
                 throw new IOException("TEST 项目运行会话未能创建。");
+            _activeProjectSession = activeProjectRun;
+            RefreshPeriodicStatus();
+            _periodicStatusTimer.Start();
             BatchResults.Add("同一 TEST 会话执行选中用例，CAN 周期发送保持至显式停止或结束。");
 
             foreach (var item in batch)
@@ -911,6 +937,8 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         }
         finally
         {
+            _periodicStatusTimer.Stop();
+            _activeProjectSession = null;
             if (shared is not null)
             {
                 try { await shared.DisposeAsync(); }
@@ -924,6 +952,8 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             }
             _batchCancellation?.Dispose();
             _batchCancellation = null;
+            RaisePropertyChanged(nameof(HasProjectRun));
+            PeriodicStatus = "周期 CAN：项目已结束并请求停止";
             IsBusy = false;
             ResetFrozenSelection();
             StopSelectedCommand.RaiseCanExecuteChanged();
