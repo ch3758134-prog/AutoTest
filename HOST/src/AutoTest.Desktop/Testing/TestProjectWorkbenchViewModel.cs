@@ -114,7 +114,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     private CancellationTokenSource? _batchCancellation;
     private RealTestWorkbenchService.ProjectExecutionSession? _activeProjectSession;
     private readonly DispatcherTimer _periodicStatusTimer =
-        new() { Interval = TimeSpan.FromMilliseconds(500) };
+        new() { Interval = TimeSpan.FromMilliseconds(1500) };
     private string _periodicStatus = "周期 CAN：无任务";
     public string PeriodicStatus
     {
@@ -134,8 +134,10 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             var board = await _hardware.ReadMcuBroadcastAsync();
             PeriodicStatus = !board.Running ? "主控周期 CAN：未运行" :
                 "主控周期 CAN：" + string.Join("；", board.Frames.Take(3)
-                    .Select(x => "0x" + x.Id.ToString("X") + " / " +
-                        x.PeriodMs + "ms")) +
+                    .Select((x, i) => "0x" + x.Id.ToString("X") + " / " +
+                        x.PeriodMs + "ms · MCU 投递 " + board.Counters[i].Accepted +
+                        " / 忙 " + board.Counters[i].Busy +
+                        " / 错 " + board.Counters[i].Error)) +
                 (board.Frames.Count > 3 ? " 等 " + board.Frames.Count + " 条" : "");
         }
         catch (Exception ex)
