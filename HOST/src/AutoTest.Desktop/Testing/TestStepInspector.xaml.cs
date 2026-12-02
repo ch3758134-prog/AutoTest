@@ -1003,8 +1003,8 @@ public partial class TestStepInspector : UserControl
             CanTimedStop.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (CanPeriodicMeaning is not null)
             CanPeriodicMeaning.Text = CanTimedStop.IsChecked == true
-                ? "启动时立即发送第一帧；后台继续按设定周期发送。到达指定时长后自动停止；后续测试步骤不会等待它。"
-                : "启动时立即发送第一帧；跨同一项目的用例持续发送，直至“停止全部周期 CAN”、STOP 或整组结束。单独运行一步/用例时随其独立作用域结束。";
+                ? "主控板按设定周期自主发送，持续时间结束时按要求停止该 ID；其他周期报文继续发送。"
+                : "主控板自主周期发送；正常用例结束、切换用例及项目结束都不停止，直到明确执行停止、红色 STOP 或 USB 断开。";
     }
 
     private MappingChoice[] CurrentCanRebindCandidates()
