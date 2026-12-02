@@ -693,7 +693,8 @@ public sealed partial class ManualBenchViewModel
     /// <summary>
     /// Rebuild only the bench VIEW from the physical MCU state. Reopening a
     /// window or switching the editor does not stop or create CAN broadcasts.
-    /// The MCU 0x53/0x54/0x55 response is authoritative, not this dictionary.
+    /// MCU 0x53 confirms running/count. ID, DATA and period are from
+    /// this USB session's acknowledged 0x50 table, not a firmware readback.
     /// </summary>
     private async Task RefreshMcuCanRowsAsync()
     {
@@ -743,10 +744,7 @@ public sealed partial class ManualBenchViewModel
                 {
                     _canWorkers[row] = new RunningCanRow(frame.ExtendedId, frame.Id);
                     if (!row.IsTransmitting) row.SetBatchMembership(true, true);
-                    var counter = board.Counters[index];
-                    row.Sent = (int)Math.Min((long)counter.Accepted, int.MaxValue);
-                    row.Result = "主控周期发送中 · MCU 投递 " + counter.Accepted +
-                        " / 忙 " + counter.Busy + " / 错 " + counter.Error;
+                    row.Result = "主控周期运行中 · USB 0x53 已确认";
                 }
                 else
                 {
@@ -864,18 +862,14 @@ public sealed partial class ManualBenchViewModel
         var board = await _hardware.UpsertManualMcuBroadcastAsync(frame, periodMs);
         _canWorkers[row] = new RunningCanRow(frame.ExtendedId, frame.Id);
         row.SetBatchMembership(true, true);
-        var index = board.Frames.ToList().FindIndex(x =>
-            x.Id == frame.Id && x.Extended == frame.ExtendedId);
-        var accepted = index < 0 ? 0U : board.Counters[index].Accepted;
-        row.Sent = (int)Math.Min((long)accepted, int.MaxValue);
-        row.Result = "主控周期已启动 · MCU 投递 " + accepted;
+        row.Result = "主控已接受周期任务并通过 0x53 确认运行";
         _anyMcuBroadcastRunning = board.Running;
         IsCanBatchRunning = true;
         NotifyCanRows();
         Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
             "ECU CAN", "MCU PERIODIC", "0x" + frame.Id.ToString("X"),
             Convert.ToHexString(frame.Data.AsSpan()),
-            row.Name + " · " + periodMs + "ms · 主控 MCU 0x50/0x51 已回读"));
+            row.Name + " · " + periodMs + "ms · 0x50 设置 / 0x51 启动 / 0x53 状态确认"));
     }
 
     /// <summary>This is an EXPLICIT "Stop all" button, never called from
