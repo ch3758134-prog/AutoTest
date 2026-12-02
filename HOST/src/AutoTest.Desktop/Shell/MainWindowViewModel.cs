@@ -311,6 +311,12 @@ public sealed partial class MainWindowViewModel : BindableBase
         public byte Dlc { get => _dlc; private set => SetProperty(ref _dlc, value); }
         public long Count { get => _count; private set => SetProperty(ref _count, value); }
         public long Lost { get => _lost; private set => SetProperty(ref _lost, value); }
+        private string _periodDisplay = "—";
+        public string PeriodDisplay
+        {
+            get => _periodDisplay;
+            private set => SetProperty(ref _periodDisplay, value);
+        }
         public long LastOrder { get; private set; }
 
         internal void Update(CanMonitorRow frame, long order, long observations = 1)
@@ -325,7 +331,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             LastOrder = order;
         }
         internal void UpdateMcuCounter(CanMonitorRow frame, long order,
-            uint acceptedByCanDriver)
+            uint acceptedByCanDriver, ushort periodMs)
         {
             // 0x55 accepted is an absolute MCU counter, not a UI arrival
             // count and not an ECU receive or CAN TX-complete confirmation.
@@ -334,6 +340,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             Dlc = frame.Dlc;
             Lost = 0;
             Count = acceptedByCanDriver;
+            PeriodDisplay = periodMs.ToString() + "ms";
             LastOrder = order;
         }
     }
