@@ -1306,6 +1306,20 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 OperatorPeriodicStatus = "运行中断 · MCU 周期 CAN 正在执行受控停止";
             try
             {
+                // A red physical STOP / interrupted production attempt is a
+                // REAL stop request, distinct from ordinary case completion.
+                // Do this before IGN OFF and fixture release when possible.
+                if (stationOperationsMayHaveStarted &&
+                    ((!periodicSessionClosed &&
+                      (formalProduction || operatorCancelled ||
+                       ct.IsCancellationRequested || failure is not null)) ||
+                     _emergencyStopLatched))
+                {
+                    using var stopCan = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    await _hardware.StopMcuBroadcastAllAsync(ct: stopCan.Token);
+                    OperatorPeriodicStatus = "主控 MCU 周期 CAN：STOP 已回读确认";
+                    AddOperatorEvent("中止/生产收尾 · 已明确执行 MCU 周期 CAN STOP_ALL。");
+                }
                 if (stationOperationsMayHaveStarted)
                 {
                     OperatorRunState += " · 工位收尾";
