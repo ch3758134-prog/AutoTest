@@ -59,11 +59,17 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         !_emergencyStopLatched || CanStartOperatorVerification;
     private string _inspectedNode = "选择用例或步骤";
     private string _inspectedStatus = "";
+    private AutoTest.Core.StepId? _selectedOperatorStepId;
     public string InspectedNode { get => _inspectedNode; private set => SetProperty(ref _inspectedNode, value); }
     public string InspectedStatus { get => _inspectedStatus; private set => SetProperty(ref _inspectedStatus, value); }
+    public string InspectedActual { get; private set; } = "—";
+    public string InspectedExpected { get; private set; } = "—";
+    public string InspectedFailure { get; private set; } = "";
+    public bool HasInspectedExecutionFact { get; private set; }
     public bool HasInspectedNode => !string.IsNullOrWhiteSpace(InspectedStatus);
     public void SelectOperatorNode(object? selected)
     {
+        _selectedOperatorStepId = null;
         switch (selected)
         {
             case AutomaticTestCase testCase:
@@ -71,6 +77,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                 InspectedStatus = testCase.Children.Count + " 个步骤 · " + testCase.State;
                 break;
             case AutomaticTestStep step:
+                _selectedOperatorStepId = step.AuthoredStepId;
                 InspectedNode = step.Name;
                 InspectedStatus = step.State;
                 break;
@@ -79,6 +86,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                 InspectedStatus = "";
                 break;
         }
+        RefreshSelectedOperatorEvidence();
         RaisePropertyChanged(nameof(HasInspectedNode));
     }
 
@@ -600,6 +608,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private void RebuildCases()
     {
         Cases.Clear();
+        _operatorLastStepByAuthoredId.Clear();
         SelectOperatorNode(null);
         if (_plans.Current is { } deployed)
         {
