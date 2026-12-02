@@ -60,6 +60,8 @@ public sealed class PhysicalCommandFence
     private byte[]? _oneBroadcastReduction;
     private long _oneBroadcastReductionEpoch;
     private DateTimeOffset _oneBroadcastReductionExpires;
+    private long _oneBroadcastResumeEpoch;
+    private DateTimeOffset _oneBroadcastResumeExpires;
     private long _oneBroadcastStopEpoch;
     private DateTimeOffset _oneBroadcastStopExpires;
     // Manual bench uses the SAME MCU 0x50/0x51 scheduler as TEST.
@@ -403,7 +405,7 @@ public sealed class PhysicalCommandFence
                 var previously = _observedMcuBroadcast;
                 if (previously is null || _observedMcuEpoch != generation ||
                     DateTimeOffset.UtcNow - _observedMcuAt > TimeSpan.FromSeconds(3))
-                    throw new UnauthorizedAccessException("必须先读取 MCU 0x54 当前帧表再修改。");
+                    throw new UnauthorizedAccessException("当前 USB 会话尚未建立可确认的 CAN 周期配置，请先重新连接或明确停止后重配。");
                 foreach (var entry in submitted)
                 {
                     var unmodified = previously.Any(x =>
@@ -453,7 +455,7 @@ public sealed class PhysicalCommandFence
     /// <summary>
     /// Exact, per-ID MANUAL modification of the autonomous MCU table.
     /// No TEST or FLASH physical scope may be active; a previous real MCU
-    /// 0x54 readback is mandatory. All entries other than the changed CAN
+    /// Current-session 0x50 configuration plus 0x53 status is required. Other
     /// identity must match that readback, so no hidden extra ID may be added.
     /// Closing the manual window never invokes a stop.
     /// </summary>
@@ -526,8 +528,8 @@ public sealed class PhysicalCommandFence
         }
     }
 
-    /// <summary>Only the actual 0x54 USB response may establish the current
-    /// MCU configuration used by a timed STOP after a TEST grant expires.</summary>
+    /// <summary>The station service supplies only its current-session 0x50 ACKed table
+    /// after checking real 0x53 status. This is NOT an MCU 0x54 readback.</summary>
     public void ObserveAuthenticatedBroadcastTable(ReadOnlySpan<byte> data,
         long generation)
     {
@@ -561,6 +563,19 @@ public sealed class PhysicalCommandFence
             _oneBroadcastReduction = payload.ToArray();
             _oneBroadcastReductionEpoch = generation;
             _oneBroadcastReductionExpires = DateTimeOffset.UtcNow.AddSeconds(5);
+        }
+    }
+
+    /// <summary>One START after an explicitly timed single-ID reduction.
+    /// Older 0x50 firmware stops the entire table during reconfiguration;
+    /// 0x51 resumes the remaining IDs, not an unrelated new task.</summary>
+    public void AuthorizeOneBroadcastResume(long generation)
+    {
+        lock (_sync)
+        {
+            if (_oneBroadcastResumeEpoch != generation ||
+                DateTimeOffset.UtcNow >= _oneBroadcastResumeExpires)
+                throw new UnauthorizedAccessException("周期 CAN 重新启动必须紧随指定 ID 的到时停发操作。");
         }
     }
 
@@ -931,7 +946,18 @@ public sealed class PhysicalCommandFence
                 _oneBroadcastReduction = null;
                 _oneBroadcastReductionEpoch = 0;
                 _oneBroadcastReductionExpires = default;
-                _observedMcuBroadcast = null; // readback required before next change
+                _observedMcuBroadcast = null; // next operation needs a fresh 0x53 check
+                _oneBroadcastResumeEpoch = connectionGeneration;
+                _oneBroadcastResumeExpires = DateTimeOffset.UtcNow.AddSeconds(5);
+                return;
+            }
+            if (request.Command == StationBroadcastProtocol.Start &&
+                request.Payload.Length == 0 &&
+                _oneBroadcastResumeEpoch == connectionGeneration &&
+                DateTimeOffset.UtcNow < _oneBroadcastResumeExpires)
+            {
+                _oneBroadcastResumeEpoch = 0;
+                _oneBroadcastResumeExpires = default;
                 return;
             }
             // Explicit one-shot STOP is never an implicit TEST cleanup.
@@ -1158,6 +1184,8 @@ public sealed class PhysicalCommandFence
             _oneBroadcastReduction = null;
             _oneBroadcastReductionEpoch = 0;
             _oneBroadcastReductionExpires = default;
+            _oneBroadcastResumeEpoch = 0;
+            _oneBroadcastResumeExpires = default;
             _manualCanRows.Clear(); _manualCanRowsGeneration = 0;
             _manualBatchCan = null; _manualBatchGeneration = 0;
             _manualBatchExpiry = default; _manualBatchWrites = 0;
