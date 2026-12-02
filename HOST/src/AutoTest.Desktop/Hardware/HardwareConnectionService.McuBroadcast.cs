@@ -149,10 +149,10 @@ public sealed partial class HardwareConnectionService
             // This is controller-driver evidence, NOT ECU bus reception.
             if (periodMs <= 1000)
             {
-                var index = actual.Frames.ToList().FindIndex(x =>
+                var observedIndex = actual.Frames.ToList().FindIndex(x =>
                     x.Extended == target.Extended && x.Id == target.Id);
-                if (index < 0) throw new IOException("主控周期 CAN 新报文未进入实际帧表。");
-                var acceptedBefore = actual.Counters[index].Accepted;
+                if (observedIndex < 0) throw new IOException("主控周期 CAN 新报文未进入实际帧表。");
+                var acceptedBefore = actual.Counters[observedIndex].Accepted;
                 await Task.Delay(Math.Max(120, periodMs * 3), ct)
                     .ConfigureAwait(false);
                 var sampled = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
