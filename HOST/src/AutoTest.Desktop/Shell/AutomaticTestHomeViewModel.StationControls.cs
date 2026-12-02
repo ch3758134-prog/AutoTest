@@ -27,6 +27,8 @@ public sealed partial class AutomaticTestHomeViewModel
     public bool IsStationPauseRequested => _pauseRequested;
     public bool IsStationPaused => _pauseActive;
     public bool IsEmergencyStopLatched => _emergencyStopLatched;
+    public Visibility ProductionIndicatorVisibility =>
+        _isProductionWorkspace() ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StationPauseVisibility =>
         IsOperatorRunning ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StationResetVisibility =>
