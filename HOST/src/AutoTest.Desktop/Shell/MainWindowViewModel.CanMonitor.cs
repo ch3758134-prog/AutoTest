@@ -39,6 +39,11 @@ public sealed partial class MainWindowViewModel
     private readonly object _monitorDisplayGate = new();
     private readonly record struct CanDisplayEvent(CanObservation? Rx, CanFrame? TxAck);
     private readonly Queue<CanDisplayEvent> _pendingCanUi = new();
+    // Coalesce every live ECU RX/TX-ACK by ID BEFORE the 48-frame raw trace
+    // display throttle. This view must never display a stale DATA value just
+    // because many frames of the same ID arrived in one 125-ms interval.
+    private readonly Dictionary<(string Direction, bool Extended, uint Id),
+        (CanDisplayEvent Latest, long Count)> _pendingCanIdUi = new();
     private readonly Dictionary<(string Port, string Direction, string Format, string Id),
         CanIdMonitorRow> _canIdIndex = new();
     private long _canIdObservationOrder;
@@ -59,7 +64,7 @@ public sealed partial class MainWindowViewModel
 
     // TEST editor has a stable one-row-per-ID view, while the separate
     // specialist CAN tool continues to show the original timestamped trace.
-    private string _canIdMonitorDisplayStatus = "按 ID 更新 · 监视显示每 125ms 刷新";
+    private string _canIdMonitorDisplayStatus = "按 ID 实时更新";
     public string CanIdMonitorDisplayStatus
     {
         get => _canIdMonitorDisplayStatus;
@@ -100,6 +105,22 @@ public sealed partial class MainWindowViewModel
         lock (_monitorDisplayGate)
         {
             if (_canUiStopped) return;
+            var frame = row.Rx?.Frame ?? row.TxAck;
+            if (frame is not null && frame.Role == BusRole.DutCan)
+            {
+                var key = (row.Rx is not null ? "RX" : "TX-ACK",
+                    frame.ExtendedId, frame.Id);
+                if (_pendingCanIdUi.TryGetValue(key, out var previous))
+                    _pendingCanIdUi[key] = (row, previous.Count + 1);
+                else
+                {
+                    // Bound distinct IDs, not individual frames. Typical ECU
+                    // traffic has tens of IDs, including at high frame rates.
+                    if (_pendingCanIdUi.Count >= 512)
+                        _pendingCanIdUi.Remove(_pendingCanIdUi.Keys.First());
+                    _pendingCanIdUi[key] = (row, 1);
+                }
+            }
             if (_pendingCanUi.Count == PendingCanLimit)
             {
                 _pendingCanUi.Dequeue();
@@ -114,6 +135,7 @@ public sealed partial class MainWindowViewModel
         try
         {
             CanDisplayEvent[] canEvents;
+            (CanDisplayEvent Latest, long Count)[] idEvents;
             (string Name, TestSignalResult Result)[] decodedEvents;
             string? pendingHardwareStatus;
             long skippedCan, skippedDecoded;
@@ -134,6 +156,8 @@ public sealed partial class MainWindowViewModel
                 }
                 canEvents = _pendingCanUi.ToArray();
                 _pendingCanUi.Clear();
+                idEvents = _pendingCanIdUi.Values.ToArray();
+                _pendingCanIdUi.Clear();
                 decodedEvents = _pendingDecodedUi.ToArray();
                 _pendingDecodedUi.Clear();
                 pendingHardwareStatus = _pendingHardwareStatusUi;
@@ -145,7 +169,8 @@ public sealed partial class MainWindowViewModel
             // mutated only on the dispatcher, one Reset per nonempty batch.
             var rendered = canEvents.Select(ToMonitorRow).ToArray();
             CanRecords.AppendBatch(rendered, 500);
-            foreach (var frame in rendered) ApplyCanIdFrame(frame);
+            foreach (var entry in idEvents)
+                ApplyCanIdFrame(entry.Latest, entry.Count);
             DecodedCanRecords.AppendBatch(decodedEvents.Select(ToDecodedRow).ToArray(), 500);
             if (pendingHardwareStatus is not null)
             {
@@ -160,9 +185,8 @@ public sealed partial class MainWindowViewModel
                     ? "RX / TX-ACK · 8 次/秒 · 最近 500 条"
                     : "显示限流：CAN " + skippedCan + " / DBC " + skippedDecoded +
                       " 条未入列表（不代表硬件丢帧）";
-                CanIdMonitorDisplayStatus = CanIdRecords.Count + " 个 ID 组合" +
-                    (skippedCan == 0 ? " · 显示已更新"
-                        : " · UI 略过 " + skippedCan + " 帧");
+                CanIdMonitorDisplayStatus = CanIdRecords.Count +
+                    " 个 ECU ID / 发送确认组合 · 实时 DATA";
             }
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -190,16 +214,23 @@ public sealed partial class MainWindowViewModel
             string.Compare(left.Direction, right.Direction, StringComparison.Ordinal);
     }
 
-    private void ApplyCanIdFrame(CanMonitorRow frame)
+    private void ApplyCanIdFrame(CanDisplayEvent observed, long observations)
     {
+        // Keep only actual ECU data (DLC bytes), not the eight-byte USB
+        // padding or any decoded DBC value. TX-ACK is a separate display mode.
+        var frame = ToMonitorRow(observed);
+        var data = frame.Data;
+        var spaced = string.Join(" ", Enumerable.Range(0, data.Length / 2)
+            .Select(i => data.Substring(i * 2, 2)));
+        frame = frame with { Data = spaced };
         var key = (frame.Port, frame.Direction, frame.Format, frame.Id);
         var order = ++_canIdObservationOrder;
         if (_canIdIndex.TryGetValue(key, out var existing))
         {
-            existing.Update(frame, order);
+            existing.Update(frame, order, observations);
             return;
         }
-        var entry = new CanIdMonitorRow(frame, order);
+        var entry = new CanIdMonitorRow(frame, order, observations);
         _canIdIndex.Add(key, entry);
         var position = 0;
         while (position < CanIdRecords.Count &&
@@ -271,6 +302,7 @@ public sealed partial class MainWindowViewModel
         {
             _canUiStopped = true;
             _pendingCanUi.Clear();
+            _pendingCanIdUi.Clear();
             _pendingDecodedUi.Clear();
             _pendingHardwareStatusUi = null;
         }
