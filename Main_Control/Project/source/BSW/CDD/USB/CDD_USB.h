@@ -79,6 +79,20 @@ extern "C" {
  */
 #define CDD_USB_CMD_SET_ECU_CAN_BAUD 0x42U
 #define CDD_USB_CMD_GET_ECU_CAN_BAUD 0x43U
+/*
+ * 实体 KEY1/2/3（不同于 KEY_SIM 20 Key）：
+ * KEY1=绿色 START/RESUME；KEY2=黄色 PAUSE；KEY3=红色 STOP。
+ * KEY_EVENT 0x44：MCU 主动上报，SEQ=0，STATUS=OK，5B payload：
+ * [key=1..3, debouncedLevel=0/1, levelsMask bit0..2,
+ *  counterLow, counterHigh]。
+ * 按下和释放均上报；counter 每次去抖后状态变化加 1（uint16 回绕）。
+ * GET_KEYS 0x45：空请求，返回 3B
+ * [levelsMask bit0..2, counterLow, counterHigh]。
+ * MCU 只上报原始 GPIO 电平，不依据颜色做电平极性推断。
+ * HOST 在完成扫码后负责将真实 KEY 事件映射到生产操作。
+ */
+#define CDD_USB_CMD_EXTERNAL_KEY_EVENT 0x44U
+#define CDD_USB_CMD_GET_EXTERNAL_KEYS  0x45U
 /* 整车环境广播（0x50~0x53，固定由 ECU_CAN_PORT 发往 ECU） */
 #define CDD_USB_CMD_SET_BROADCAST     0x50U
 #define CDD_USB_CMD_BROADCAST_START   0x51U
