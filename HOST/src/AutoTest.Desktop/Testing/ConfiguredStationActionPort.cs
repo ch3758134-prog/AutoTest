@@ -359,8 +359,12 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                     period <= 1000 && (duration == 0 || duration >= period * 2)
                         ? new(TaskCreationOptions.RunContinuationsAsynchronously)
                         : null;
+                // Capture this immutable grant before the background task
+                // starts; do not read a later cleared mutable field in the worker.
+                var senderFingerprint = _fingerprint ??
+                    throw new InvalidOperationException("周期发送授权已失效。");
                 var worker = Task.Run(() => SendPeriodicAsync(frame, period, duration,
-                    _fingerprint, meter, stop.Token, repeatAck));
+                    senderFingerprint, meter, stop.Token, repeatAck));
                 _periodic[key] = (stop, worker, meter);
                 if (repeatAck is not null)
                 {
@@ -370,7 +374,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                         // USB ACK before reporting the periodic task started.
                         await repeatAck.Task.WaitAsync(TimeSpan.FromSeconds(4), ct);
                     }
-                    catch
+                    catch (Exception failure)
                     {
                         stop.Cancel();
                         try { await worker.ConfigureAwait(false); }
@@ -379,7 +383,10 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                             _periodic.Remove(key);
                             stop.Dispose();
                         }
-                        throw;
+                        if (ct.IsCancellationRequested) throw;
+                        throw new IOException("ECU CAN 0x" + target.CanId.ToString("X") +
+                            " 周期 " + period + "ms 未能完成第二次 USB 发送确认；" +
+                            "不能将首帧 ACK 当作周期发送正常。", failure);
                     }
                 }
                 return Ack(repeatAck is null
