@@ -88,7 +88,7 @@ public sealed partial class AutomaticTestHomeViewModel
         "已完成用例 " + ProductionCompletedCaseCount + " / " + Cases.Count;
     public double ProductionCaseProgressValue =>
         Cases.Count == 0 ? 0 : 100d * ProductionCompletedCaseCount / Cases.Count;
-    public bool HasRealFlashProgress => _flashTotalBytes > 0;
+    public bool HasRealFlashProgress => _flashTelemetryOpen && _flashTotalBytes > 0;
     public double ProductionFlashProgressValue =>
         _flashTotalBytes > 0 ? 100d * Math.Clamp(_flashAckedBytes, 0, _flashTotalBytes) /
             _flashTotalBytes : 0;
@@ -190,6 +190,7 @@ public sealed partial class AutomaticTestHomeViewModel
             RaisePropertyChanged(nameof(ProductionGuidance));
             RaisePropertyChanged(nameof(ProductionDisplayStage));
             RaisePropertyChanged(nameof(HasFormalExecutionFacts));
+            RaisePropertyChanged(nameof(HasTestStepFacts));
             RaisePropertyChanged(nameof(ProductionResultLabel));
             RaisePropertyChanged(nameof(ProductionStopVisibility));
             RaisePropertyChanged(nameof(ProductionReportButtonText));
@@ -226,7 +227,10 @@ public sealed partial class AutomaticTestHomeViewModel
         private set
         {
             if (SetProperty(ref _operatorCurrentStep, value))
+            {
                 RaisePropertyChanged(nameof(ProductionCurrentStep));
+                RaisePropertyChanged(nameof(HasTestStepFacts));
+            }
         }
     }
     public string OperatorStepStatus { get => _operatorStepStatus; private set
@@ -404,7 +408,7 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private static string ActualStepStateLabel(RealStepStatus status) => status switch
     {
-        RealStepStatus.Completed => "执行完成（非单独 PASS）",
+        RealStepStatus.Completed => "已完成",
         RealStepStatus.Skipped => "已跳过",
         RealStepStatus.ConditionFalse => "条件不成立",
         RealStepStatus.NoData => "无数据",
