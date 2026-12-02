@@ -98,7 +98,7 @@
       Visibility="{Binding StationPauseVisibility}"
       MinWidth="114" Height="32" Margin="0,4,0,0"
       Foreground="#906116" Background="White" BorderBrush="#D9D2BE"/>
-     <Button Content="停止检测" Command="{Binding StopOperatorVerificationCommand}"
+     <Button Content="紧急中止" Command="{Binding StopOperatorVerificationCommand}"
       Visibility="{Binding ProductionStopVisibility}"
       MinWidth="114" Height="34" Margin="0,4,0,0"
       Foreground="#A32E29" Background="White" BorderBrush="#D7AAA7"
@@ -125,7 +125,6 @@
     </StackPanel>
     <Button Grid.Column="1" Content="{Binding ProductionReportButtonText}"
      Command="{Binding OpenCurrentReportCommand}"
-     IsEnabled="{Binding HasCurrentReport}"
      MinWidth="91" Height="29" Margin="12,0,8,0"
      Foreground="#2C607F" Background="White" BorderBrush="#D8E2E9"/>
     <Button Grid.Column="2" Content="打开工程"
@@ -313,7 +312,7 @@
        <TextBlock Text="{Binding ProductionDisplayStage}" FontSize="14"
         FontWeight="SemiBold" Foreground="#3C6685" TextWrapping="Wrap"
         Margin="0,0,0,8"/>
-       <StackPanel Visibility="{Binding HasFormalExecutionFacts,Converter={StaticResource BoolToVisibility}}">
+       <StackPanel Visibility="{Binding HasTestStepFacts,Converter={StaticResource BoolToVisibility}}">
         <TextBlock Text="{Binding ProductionCurrentCase}" FontSize="15"
          FontWeight="SemiBold" Foreground="#263F57" TextWrapping="Wrap"
          Margin="0,0,0,4"/>
