@@ -15,6 +15,7 @@ public sealed partial class AutomaticTestHomeViewModel
     private bool _pauseRequested;
     private bool _pauseActive;
     private bool _emergencyStopLatched;
+    private byte? _lastPhysicalStopPressedLevel;
     private TaskCompletionSource<bool>? _resumeSignal;
     private readonly SemaphoreSlim _stationLampGate = new(1, 1);
     private long _stationLampRevision;
@@ -130,8 +131,9 @@ public sealed partial class AutomaticTestHomeViewModel
     /// <summary>Requests cancel immediately, then existing FLASH/TEST cleanup
     /// decides the actual safe state. This USB software input is NOT a certified
     /// hardwired E-stop, nor evidence of mechanical release.</summary>
-    private void RequestEmergencyStop(string source)
+    private void RequestEmergencyStop(string source, byte? pressedLevel = null)
     {
+        if (pressedLevel.HasValue) _lastPhysicalStopPressedLevel = pressedLevel;
         if (_emergencyStopLatched) return;
         _emergencyStopLatched = true;
         AddOperatorEvent(source + " · 已锁定工位，正在请求中止与受控收尾；不保证机械急停。");
@@ -149,7 +151,7 @@ public sealed partial class AutomaticTestHomeViewModel
     private async Task ResetEmergencyStopAsync()
     {
         if (!_emergencyStopLatched || IsOperatorRunning) return;
-        if (MessageBox.Show("请确认现场气动夹具与 ECU 已进入可再次操作的状态。\\n" +
+        if (MessageBox.Show("请先松开红色实体按钮，再确认气动夹具与 ECU 已进入可再次操作的状态。\\n" +
                 "软件复位不等于硬件安全急停复位，不能自动重新开始检测。\\n\\n继续核对主控 GPIO？",
                 "复位软件紧急中止", MessageBoxButton.YesNo,
                 MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
@@ -157,6 +159,16 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             if (!_hardware.IsConnected)
                 throw new IOException("USB 主控未连接。");
+            if (_lastPhysicalStopPressedLevel is byte pressed)
+            {
+                var station = await StationDeviceConfigurationStore.LoadAsync();
+                var stopKey = ProductionPhysicalKeyGate.ParseInput(station.Fixture.StopInput);
+                if (stopKey == 0)
+                    throw new IOException("红色实体按钮映射已失效，不能复位。");
+                var observed = await _hardware.ReadExternalKeyInputsAsync();
+                if (((observed.Levels >> (stopKey - 1)) & 1) == pressed)
+                    throw new IOException("红色实体键仍处于已触发的按下电平；请释放实体按键。");
+            }
             if (StationActuationRecoveryStore.ReadPending() is not null)
                 throw new IOException("仍有未完成的夹具释放核查，请先在工位设置恢复。");
             if ((await _hardware.ReadClampLevelsAsync() & 0x03) != 0)
@@ -164,6 +176,7 @@ public sealed partial class AutomaticTestHomeViewModel
             if (await _hardware.ReadIgnLevelAsync())
                 throw new IOException("IGN MCU GPIO 仍为 ON。");
             _emergencyStopLatched = false;
+            _lastPhysicalStopPressedLevel = null;
             InvalidateScan("工位中止锁定已解除；请重新扫描 ECU。", requiresAttention: false);
             ShowProductionLamp(0, "中止解除，等待扫码");
             RefreshStationControls();
