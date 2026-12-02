@@ -59,8 +59,18 @@ public sealed class StepRowProjection : BindableBase
     public bool IsNewDraft { get; }
     public bool IsBreakpoint => BreakpointMark.Length > 0;
     public bool IsUnavailable => State is "暂不能运行" or "步骤类型不支持" or "未知类型";
-    public bool HasRealExecutionError { get; }
-    public string StateDetail { get; }
+    private bool _hasRealExecutionError;
+    public bool HasRealExecutionError
+    {
+        get => _hasRealExecutionError;
+        private set => SetProperty(ref _hasRealExecutionError, value);
+    }
+    private string _stateDetail = "";
+    public string StateDetail
+    {
+        get => _stateDetail;
+        private set => SetProperty(ref _stateDetail, value);
+    }
     public bool IsQuickEditable =>
         !IsNewDraft && Item.Step?.Type is ("Wait" or "Loop");
     public bool IsNotQuickEditable => !IsQuickEditable;
@@ -104,7 +114,7 @@ public sealed class StepRowProjection : BindableBase
         _ => "＋ 添加子步骤"
     };
     public string Kind => Item.Step is { } n ? StepUiCatalog.Label(n, _mappings) : "";
-    public string Summary { get; }
+    public string Summary { get; private set; }
     public bool IsCanSendRow { get; }
     public bool ShowNormalSummary => ShowQuickSummary && !IsCanSendRow;
     public string CanFrameLine { get; } = "";
@@ -115,13 +125,26 @@ public sealed class StepRowProjection : BindableBase
     public string StateTone => State switch
     {
         "判定通过" => "Done",
+        "执行中" => "Running",
         "超时" or "数据无效" or "设备错误" or "无数据" or "判定失败" or "步骤类型不支持" or "未知类型" => "Error",
         "待完善" or "暂不能运行" or "结果待核查" => "Warning",
         "已关闭" or "已跳过" or "条件不成立" or "已取消" => "Muted",
         _ => "Idle"
     };
     public string Resource { get; }
-    public string State { get; }
+    private string _state = "";
+    public string State
+    {
+        get => _state;
+        private set
+        {
+            if (SetProperty(ref _state, value))
+            {
+                RaisePropertyChanged(nameof(StateTone));
+                RaisePropertyChanged(nameof(IsUnavailable));
+            }
+        }
+    }
     public Thickness Indent => new(9 + Depth * 18, 0, 0, 0);
     public StepRowProjection(StepTreeItem item, int depth, bool collapsed = false,
         string? search = null, bool newDraft = false,
@@ -296,6 +319,36 @@ public sealed class StepRowProjection : BindableBase
             } : descriptor is null ? "未知类型" :
             descriptor.Execution == StepExecutionCapability.Unsupported
                 ? "暂不能运行" : "未执行";
+    }
+
+    /// <summary>
+    /// Update only the visible row whose authored StepId ran. Avoid destroying
+    /// and rebuilding the whole WPF ListBox on every real hardware step.
+    /// </summary>
+    public void MarkRunning()
+    {
+        if (!IsStep) return;
+        State = "执行中";
+        StateDetail = "真实执行器已进入当前步骤";
+        HasRealExecutionError = false;
+    }
+
+    public void ApplyExecutionFact(RealStepFact fact)
+    {
+        if (Item.Step is not { } step || step.Id != fact.Step) return;
+        // Use the same formatter as the initial projection; do not duplicate
+        // the verdict classification, and never turn an action into a PASS.
+        var updated = new StepRowProjection(Item, Depth, IsCollapsed,
+            search: null, newDraft: IsNewDraft, mappings: _mappings,
+            realFact: fact, draftActionKey: _draftActionKey);
+        State = updated.State;
+        StateDetail = updated.StateDetail;
+        HasRealExecutionError = updated.HasRealExecutionError;
+        if (Summary != updated.Summary)
+        {
+            Summary = updated.Summary;
+            RaisePropertyChanged(nameof(Summary));
+        }
     }
 
     private static string HumanWriteSummary(string target, string value, TestTargetKind? kind)
