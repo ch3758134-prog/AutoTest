@@ -182,9 +182,9 @@ public sealed partial class AutomaticTestHomeViewModel
             _dutSerial = "当前扫码未匹配";
             _scanStatus = reason;
             _scanAlertRequired = true;
-            Cases.Clear();
-            SelectOperatorNode(null);
-            RefreshCaseProgress();
+            // A rejected barcode invalidates START, never the saved TEST plan.
+            // Keep the visible test hierarchy (and the last completed results)
+            // until the next real run or a different project is loaded.
             Notify();
         }
     }
