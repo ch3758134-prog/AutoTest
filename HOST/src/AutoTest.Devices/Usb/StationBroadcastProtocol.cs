@@ -5,16 +5,14 @@ using AutoTest.Contracts;
 namespace AutoTest.Devices.Usb;
 
 /// <summary>
-/// Main_Control ECU CAN autonomous schedule: 0x50 SET, 0x51 START, 0x52 STOP,
-/// 0x53 STATUS and R1 0x54 READ_TABLE. All payloads use the real MCU layout.
-/// A USB ACK is only a controller acceptance, not CAN-bus transmission proof.
+/// Existing TestCtr firmware ECU CAN schedule: 0x50 SET, 0x51 START,
+/// 0x52 STOP, 0x53 STATUS. The controller, not HOST, owns periodic timing.
+/// A USB ACK is not evidence that the ECU accepted the physical CAN frame.
 /// </summary>
 public static class StationBroadcastProtocol
 {
     public const byte SetTable = 0x50, Start = 0x51, Stop = 0x52;
-    public const byte Status = 0x53, ReadTable = 0x54, ReadCounters = 0x55;
-    /// <summary>EAL_CAN_Send return values, not confirmed bus arbitration.</summary>
-    public readonly record struct Counter(uint Accepted, uint Busy, uint Error);
+    public const byte Status = 0x53;
     public const int MaxFrames = 8, EntryLength = 16;
 
     public readonly record struct Entry(bool Extended, uint Id, ushort PeriodMs,
@@ -65,13 +63,13 @@ public static class StationBroadcastProtocol
     {
         if (payload.IsEmpty || payload[0] > MaxFrames ||
             payload.Length != 1 + payload[0] * EntryLength)
-            throw new InvalidDataException("MCU 周期帧表回读长度错误。");
+            throw new InvalidDataException("主控周期 CAN 帧表长度错误。");
         var result = new Entry[payload[0]];
         for (var i = 0; i < result.Length; i++)
         {
             var source = payload.Slice(1 + i * EntryLength, EntryLength);
             if (source[0] > 1 || source[7] > 8)
-                throw new InvalidDataException("MCU 周期帧表格式错误。");
+                throw new InvalidDataException("主控周期 CAN 帧表格式错误。");
             result[i] = new Entry(source[0] == 1,
                 BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(1, 4)),
                 BinaryPrimitives.ReadUInt16LittleEndian(source.Slice(5, 2)),
@@ -88,23 +86,6 @@ public static class StationBroadcastProtocol
             payload[0] == 1 && payload[1] == 0)
             throw new InvalidDataException("主控周期运行状态无效。");
         return (payload[0] == 1, payload[1]);
-    }
-
-    public static IReadOnlyList<Counter> ParseCounters(ReadOnlySpan<byte> payload)
-    {
-        if (payload.IsEmpty || payload[0] > MaxFrames ||
-            payload.Length != 1 + payload[0] * 12)
-            throw new InvalidDataException("MCU 0x55 周期发送计数帧格式错误。");
-        var counts = new Counter[payload[0]];
-        for (var i = 0; i < counts.Length; i++)
-        {
-            var bytes = payload.Slice(1 + i * 12, 12);
-            counts[i] = new Counter(
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(0, 4)),
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(4, 4)),
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(8, 4)));
-        }
-        return counts;
     }
 
     public static bool SameTable(IReadOnlyList<Entry> expected, IReadOnlyList<Entry> actual)

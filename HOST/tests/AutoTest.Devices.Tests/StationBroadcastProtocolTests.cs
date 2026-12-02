@@ -5,8 +5,8 @@ using Xunit;
 
 namespace AutoTest.Devices.Tests;
 
-/// <summary>Real MK20 0x50-0x54 contract tests, not a claim of physical CAN
-/// bus timing verification. The MCU firmware must be flashed separately.</summary>
+/// <summary>Existing TestCtr 0x50-0x53 protocol contract tests.
+/// These validate HOST encoding, not the physical CAN bus.</summary>
 public sealed class StationBroadcastProtocolTests
 {
     private static StationBroadcastProtocol.Entry E(
@@ -53,20 +53,14 @@ public sealed class StationBroadcastProtocolTests
     }
 
     [Fact]
-    public void McuDriverCountersArePerEntryAndNotEcuReceiveProof()
+    public void OptionalFirmwareExtensionsAreNotPermittedByExistingControllerContract()
     {
-        // 0x55 [count, accepted4LE, busy4LE, error4LE] in table order.
-        var wire = new byte[]
-        {
-            1, 0x39, 0x30, 0, 0, 7, 0, 0, 0, 2, 0, 0, 0
-        };
-        var counters = StationBroadcastProtocol.ParseCounters(wire);
-        var x = Assert.Single(counters);
-        Assert.Equal((uint)12345, x.Accepted);
-        Assert.Equal((uint)7, x.Busy);
-        Assert.Equal((uint)2, x.Error);
-        Assert.Throws<InvalidDataException>(() =>
-            StationBroadcastProtocol.ParseCounters([1, 0, 0, 0]));
+        Assert.True(PhysicalCommandFence.IsReadOnly(
+            StationBroadcastProtocol.Status, ReadOnlySpan<byte>.Empty));
+        Assert.False(PhysicalCommandFence.IsReadOnly(
+            0x54, ReadOnlySpan<byte>.Empty));
+        Assert.False(PhysicalCommandFence.IsReadOnly(
+            0x55, ReadOnlySpan<byte>.Empty));
     }
 
     [Fact]
@@ -112,7 +106,13 @@ public sealed class StationBroadcastProtocolTests
         fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(2,
             StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty), epoch);
         fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(3,
-            StationBroadcastProtocol.ReadTable, ReadOnlySpan<byte>.Empty), epoch);
+            StationBroadcastProtocol.Status, ReadOnlySpan<byte>.Empty), epoch);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(6,
+                0x54, ReadOnlySpan<byte>.Empty), epoch));
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(7,
+                0x55, ReadOnlySpan<byte>.Empty), epoch));
         fence.RevokePhysicalRun();
         Assert.Throws<UnauthorizedAccessException>(() =>
             fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(4,
