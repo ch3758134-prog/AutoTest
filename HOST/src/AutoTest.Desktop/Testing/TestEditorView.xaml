@@ -148,8 +148,20 @@
        Foreground="#254C73" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
        ToolTip="{Binding RunCurrentStep}"/>
       <TextBlock Text="{Binding RunLatestFact}" FontSize="12"
-       Foreground="#647C90" TextTrimming="CharacterEllipsis"
-       ToolTip="{Binding RunLatestFact}" Margin="0,3,0,0"/>
+       TextTrimming="CharacterEllipsis"
+       ToolTip="{Binding RunLatestFact}" Margin="0,3,0,0">
+       <TextBlock.Style>
+        <Style TargetType="TextBlock">
+         <Setter Property="Foreground" Value="#647C90"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding RunLatestFactIsError}" Value="True">
+           <Setter Property="Foreground" Value="#B93238"/>
+           <Setter Property="FontWeight" Value="SemiBold"/>
+          </DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </TextBlock.Style>
+      </TextBlock>
      </StackPanel>
     </DockPanel>
    </Border>
