@@ -217,6 +217,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _prepared is null ? "扫码识别" : "等待 START";
 
     public string ProductionGuidance =>
+        _emergencyStopLatched && !IsOperatorRunning ? "请现场确认设备状态，点击复位中止锁定；复位不会自动启动检测。" :
         IsOperatorRunning && !_physicalStartConfirmed && !_softwareStartConfirmed &&
             _isProductionWorkspace()
             ? OperatorRunState :
