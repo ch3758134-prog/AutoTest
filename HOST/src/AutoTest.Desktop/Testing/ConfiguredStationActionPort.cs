@@ -555,16 +555,3 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
         finally { _serial.Release(); }
     }
 }
-            finally
-            {
-                _fingerprint = null;
-                _authorizedStationEpoch = 0;
-                await _hardware.RevokeTestRunAsync();
-            }
-            if (_periodicErrors.TryDequeue(out var periodicFailure))
-                throw new IOException("ECU CAN 周期发送期间出现设备错误，测试不能判为通过。",
-                    periodicFailure);
-        }
-        finally { _serial.Release(); }
-    }
-}
