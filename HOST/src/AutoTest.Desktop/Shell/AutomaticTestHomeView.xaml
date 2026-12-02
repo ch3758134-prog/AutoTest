@@ -101,11 +101,22 @@
       Background="#196DB0" Foreground="White" FontSize="14"
       FontWeight="SemiBold" BorderThickness="0"
       ToolTip="扫码匹配后等待软件或实体 START；启动后按真实工艺执行夹具、IGN、FLASH、TEST"/>
-     <Button Content="停止" Command="{Binding StopOperatorVerificationCommand}"
+     <Button Content="请求暂停" Command="{Binding PauseOperatorCommand}"
+      Visibility="{Binding StationPauseVisibility}"
+      MinWidth="124" Height="34" Margin="0,5,0,0"
+      Background="White" Foreground="#946B16" BorderBrush="#E4D5B0"
+      FontSize="13" FontWeight="SemiBold"
+      ToolTip="当前 FLASH 或 TEST 用例完成后才进入暂停；不冻结 UDS 传输"/>
+     <Button Content="紧急停止" Command="{Binding StopOperatorVerificationCommand}"
       Visibility="{Binding ProductionStopVisibility}"
       MinWidth="124" Height="36" Margin="0,5,0,0"
       Background="White" Foreground="#AA3D32" BorderBrush="#D9A6A1"
-      FontSize="14" FontWeight="SemiBold"/>
+      FontSize="14" FontWeight="SemiBold"
+      ToolTip="软件紧急中止：请求取消并受控收尾，不能替代独立硬件安全急停"/>
+     <Button Content="复位中止锁定" Command="{Binding ResetEmergencyStopCommand}"
+      Visibility="{Binding StationResetVisibility}"
+      MinWidth="124" Height="34" Margin="0,5,0,0"
+      Background="White" Foreground="#AA3D32" BorderBrush="#D9A6A1" FontSize="13"/>
      <Button Content="{Binding ProductionReportButtonText}"
       Command="{Binding OpenCurrentReportCommand}"
       MinWidth="124" Height="33" Margin="0,5,0,0"
@@ -127,6 +138,8 @@
       <TextBlock Text="{Binding CanLabel}" FontSize="12"
        Foreground="#536E84"/>
      </StackPanel>
+     <TextBlock Text="{Binding StationLampStatus}" FontSize="12"
+      Foreground="#567A90" TextWrapping="Wrap" Margin="0,5,0,0"/>
      <TextBlock Text="{Binding ProductionBatchToday}" FontSize="12"
       Foreground="#657A8E" Margin="0,5,0,0"/>
      <TextBlock Text="{Binding ProductionImportStatus}" FontSize="12"
