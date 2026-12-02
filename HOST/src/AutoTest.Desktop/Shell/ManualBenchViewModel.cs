@@ -424,8 +424,15 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         global::System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_disposed) return;
-            if (approved) { _ = StopCanRowsAsync(); _keyActionStop?.Cancel(); Status = "自动测试占用 ECU：手动发送已停止。"; }
-            else Status = "自动测试授权已撤销；手动操作前请重新确认硬件实际状态。";
+            if (approved)
+            {
+                // TEST takes control of NEW operations, never forcibly stops
+                // a periodic MCU task already running on the physical board.
+                _keyActionStop?.Cancel();
+                Status = "TEST 已接管新的操作权限；主控原有周期 CAN 保持。";
+            }
+            else Status = "TEST 授权已撤销；真实设备状态由主控保持。";
+            NotifyCanRows();
             RaiseCommands();
         }));
 
@@ -436,7 +443,14 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
             if (_disposed) return;
             _connected = epoch != 0;
             ResetExternalKeyMonitor(epoch);
-            if (epoch == 0) { _ = StopCanRowsAsync(); _keyActionStop?.Cancel(); }
+            if (epoch == 0)
+            {
+                // USB disconnect is handled by MCU firmware. Do not invent
+                // a successful STOP ACK from an unavailable transport.
+                DetachCanRowsView();
+                _keyActionStop?.Cancel();
+            }
+            else _ = RefreshMcuCanRowsAsync();
             CanConfirmation = "";
             KeyConfirmation = "";
             IgnConfirmation = "";
@@ -460,13 +474,9 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         global::System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(async () =>
         {
             if (_disposed) return;
-            // Manifest revisions also change during ordinary autosave.
-            // Do not stop a live exact-frame batch for unrelated edits.
-            if (IsCanBatchRunning && !ActiveCanProjectStillValid())
-            {
-                await StopCanRowsAsync();
-                Status = "ECU CAN 已停止：工程或发送所用 DBC 已变化。";
-            }
+            // Workspace changes only the editor data. MCU output has its
+            // own persistent physical lifetime, independent of projects.
+            // The new editor will reread the real MCU table below.
             if (IsKeyActionRunning)
             {
                 var current = _projects.Current;
@@ -479,8 +489,11 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
                         string.Equals(asset.Sha256, session.FileSha256, StringComparison.OrdinalIgnoreCase)))
                     await StopKeyActionAsync();
             }
-            if (!_disposed && !IsCanBatchRunning && !IsKeyActionRunning)
+            if (!_disposed && !IsKeyActionRunning)
+            {
                 await ReloadResourcesAsync();
+                await RefreshMcuCanRowsAsync();
+            }
         }));
 
     private void FrameObserved(CanObservation observation)
@@ -546,7 +559,8 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
 
     private async Task ToggleConnectionAsync() => await Execute("USB", async () =>
     {
-        if (IsCanBatchRunning) await StopCanRowsAsync();
+        // An explicit USB disconnect invokes the main-control firmware's
+        // link-loss behavior. No separate, hidden 0x52 is sent by this view.
         if (_hardware.IsConnected) await _hardware.DisconnectAsync();
         else
         {
@@ -560,7 +574,7 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
 
     public async Task ReloadResourcesAsync()
     {
-        if (IsCanBatchRunning || IsKeyActionRunning) return;
+        if (IsKeyActionRunning) return;
         await ReloadProfilesAsync();
         await ReloadDbcAsync();
         try { await RestoreCanRowsForProjectAsync(); }
@@ -572,6 +586,7 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
             Status = "CAN 工作配置切换被阻止：" + error.Message;
         }
         await ReloadKeyActionsAsync();
+        await RefreshMcuCanRowsAsync();
     }
 
     private async Task ReloadDbcAsync()
@@ -953,7 +968,7 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         _disposed = true;
         StopMonitorDispatch();
         DisposeExternalKeyMonitor();
-        _ = StopCanRowsAsync();
+        DisposeCanRowView();
         DisposeKeyActions();
         _hardware.FrameObserved -= FrameObserved;
         _hardware.EvidenceRecorded -= EvidenceRecorded;
