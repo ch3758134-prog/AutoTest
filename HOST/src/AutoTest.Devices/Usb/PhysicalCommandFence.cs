@@ -1027,6 +1027,7 @@ public sealed class PhysicalCommandFence
             _runExpiry = default; _runGeneration = 0; _runFingerprint = null;
             _broadcastExact = null; _broadcastFingerprint = null;
             _broadcastEpoch = 0; _broadcastExpires = default;
+            _broadcastSetForStart = null; _broadcastSetEpoch = 0; _broadcastSetAt = default;
             _oneBroadcastStopEpoch = 0; _oneBroadcastStopExpires = default;
             _observedMcuBroadcast = null; _observedMcuEpoch = 0;
             _observedMcuAt = default;
