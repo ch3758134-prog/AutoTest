@@ -3,10 +3,11 @@
  * @brief   ECU 整车环境模拟（广播帧表 + 调度）— 接口
  *
  * 职责（firmware-requirements.md §4.3）：
- *   - SET_BROADCAST: 装填帧表（不自动启动）
+ *   - SET_BROADCAST: 原子更新帧表，运行中不停止其它 ID（不自动启动）
  *   - BROADCAST_START: 启动帧表（幂等）
- *   - BROADCAST_STOP:  停止帧表（幂等,保留帧表）
+ *   - BROADCAST_STOP:  显式停止全部并清除帧表（幂等）
  *   - BROADCAST_STATUS: 查询 (running, count)
+ *   - BROADCAST_TABLE:  查询实时完整帧表 (count,16B×N)
  *   - 所有帧统一从 ECU_CAN_PORT 发出（物理 J1 A12/A1）
  *   - USB 断开（enum=0）→ 静默 STOP（避免无人监控的持续输出）
  *
