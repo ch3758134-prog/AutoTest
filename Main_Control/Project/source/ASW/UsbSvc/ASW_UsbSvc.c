@@ -62,7 +62,7 @@ static void HandleCommand(uint16_t seq, uint8_t cmd,
     /* 业务级 ——按命令码范围路由到对应 Role */
     switch (cmd)
     {
-        /* IGN、六路LED与两个独立夹具的 USB 控制。 */
+        /* IGN、六路LED、两个夹具，以及三个实体 KEY 的只读快照。 */
         case CDD_USB_CMD_SET_IGN:
         case CDD_USB_CMD_GET_IGN:
         case CDD_USB_CMD_SET_CLAMP:
