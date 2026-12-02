@@ -433,6 +433,15 @@ public partial class TestEditorView : UserControl
         FollowLatestCanObservation();
     }
 
+    private async void StopStationMcuPeriodic_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_shell is null || sender is not Button button) return;
+        button.IsEnabled = false;
+        try { await _shell.StopStationMcuPeriodicAsync(); }
+        finally { button.IsEnabled = true; }
+    }
+
     private void ToggleCanMonitor_Click(object sender, RoutedEventArgs e) =>
         SetCanMonitorVisibility(!_canMonitorVisible);
 
