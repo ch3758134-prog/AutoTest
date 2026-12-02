@@ -605,8 +605,48 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         UpdateConnection();
     }
 
+    private string _displayedTestDefinitionKey = "";
+
+    private static bool SameAuthoredStep(AutomaticTestStep left, AutomaticTestStep right)
+    {
+        if (left.AuthoredStepId != right.AuthoredStepId ||
+            left.Name != right.Name || left.ActionSummary != right.ActionSummary ||
+            left.Children.Count != right.Children.Count) return false;
+        for (var i = 0; i < left.Children.Count; i++)
+            if (!SameAuthoredStep(left.Children[i], right.Children[i])) return false;
+        return true;
+    }
+
+    private static bool SameAuthoredCase(AutomaticTestCase left, AutomaticTestCase right)
+    {
+        if (left.DocumentId != right.DocumentId ||
+            left.Name != right.Name || left.Children.Count != right.Children.Count)
+            return false;
+        for (var i = 0; i < left.Children.Count; i++)
+            if (!SameAuthoredStep(left.Children[i], right.Children[i])) return false;
+        return true;
+    }
+
     private void RebuildCases()
     {
+        var deployedPlan = _plans.Current;
+        var nextKey = deployedPlan is null ? "" :
+            deployedPlan.Project.Definition.Id.Value.ToString() + "|" +
+            deployedPlan.Project.ManifestPath;
+        // Scanning another ECU of the same model reloads saved resources,
+        // but must not erase the previous inspection before the next START.
+        // Only retain the rows if the actual TEST definition is unchanged.
+        if (_isProductionWorkspace() && deployedPlan is not null &&
+            string.Equals(_displayedTestDefinitionKey, nextKey,
+                StringComparison.OrdinalIgnoreCase) &&
+            Cases.Count == deployedPlan.Cases.Count &&
+            Cases.Zip(deployedPlan.Cases).All(pair =>
+                SameAuthoredCase(pair.First, pair.Second)))
+        {
+            RefreshCaseProgress();
+            return;
+        }
+        _displayedTestDefinitionKey = nextKey;
         Cases.Clear();
         _operatorLastStepByAuthoredId.Clear();
         SelectOperatorNode(null);
