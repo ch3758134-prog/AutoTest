@@ -284,7 +284,10 @@ public sealed partial class AutomaticTestHomeViewModel
     public string OperatorStepStatus { get => _operatorStepStatus; private set
         {
             if (SetProperty(ref _operatorStepStatus, value))
+            {
                 RaisePropertyChanged(nameof(ProductionStepStatus));
+                RaisePropertyChanged(nameof(HasTestStepFacts));
+            }
         } }
     public string OperatorActual { get => _operatorActual; private set
         {
