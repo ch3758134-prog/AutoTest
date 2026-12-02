@@ -142,12 +142,33 @@ public sealed partial class AutomaticTestHomeViewModel
         _resumeSignal?.TrySetResult(true);
         _operatorStop?.Cancel();
         _operatorEngine.RequestStop();
+        // Explicit physical/software red STOP must stop MCU autonomous
+        // broadcasting, even if pressed between two TEST cases or idle.
+        _ = StopMcuBroadcastOnEmergencyAsync();
         if (IsOperatorRunning)
             OperatorRunState = "红色紧急中止 · 正在处理 FLASH/TEST 和夹具收尾";
         else
             InvalidateScan("紧急中止锁定：确认现场状态、复位后重新扫码。");
         ShowProductionLamp(1, "紧急中止");
         RefreshStationControls();
+    }
+
+    private async Task StopMcuBroadcastOnEmergencyAsync()
+    {
+        if (!_hardware.IsConnected) return; // unplugged MCU stops itself
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            await _hardware.StopMcuBroadcastAllAsync(ct: stop.Token);
+            OperatorPeriodicStatus = "主控 MCU 周期 CAN 已收到显式 STOP";
+            AddOperatorEvent("实体/软件 STOP：主控周期 CAN 0x52 停止并回读确认。");
+        }
+        catch (Exception error)
+        {
+            OperatorPeriodicStatus = "主控 MCU 周期 CAN 停止未确认";
+            AddOperatorEvent("STOP 已请求但周期 CAN 停止未确认：" + error.Message +
+                "；需现场核查。");
+        }
     }
 
     private async Task ResetEmergencyStopAsync()
