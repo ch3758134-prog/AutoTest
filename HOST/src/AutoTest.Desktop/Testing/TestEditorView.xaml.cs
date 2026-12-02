@@ -41,6 +41,12 @@ public partial class TestEditorView : UserControl
             // stream. This is a separate filtered view, not a second USB
             // reader, simulator or shared filter of the normal CAN tool.
             _canMonitorRows = new ListCollectionView(liveCanSource.CanIdRecords);
+            // Checked can fire during InitializeComponent, before this view
+            // exists. Apply the default RX filter here as well, or TX-ACK
+            // rows silently appear under the "ECU 接收" tab.
+            _canMonitorRows.Filter = item =>
+                item is MainWindowViewModel.CanIdMonitorRow row &&
+                row.Direction == "RX";
             CanMonitorTable.ItemsSource = _canMonitorRows;
             CanMonitorFeedStatus.DataContext = liveCanSource;
             CanMonitorFeedStatus.SetBinding(TextBlock.TextProperty,
