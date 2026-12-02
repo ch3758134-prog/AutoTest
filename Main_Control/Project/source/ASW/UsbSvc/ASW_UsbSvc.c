@@ -70,6 +70,8 @@ static void HandleCommand(uint16_t seq, uint8_t cmd,
         case CDD_USB_CMD_SET_LED:
         case CDD_USB_CMD_GET_LEDS:
         case CDD_USB_CMD_SET_LEDS:
+        /* 实体 KEY1/2/3 的只读电平快照；0x44 由 MCU 主动上报。 */
+        case CDD_USB_CMD_GET_EXTERNAL_KEYS:
             ASW_IoCtrl_HandleCmd(seq, cmd, payload, len);
             return;
 
