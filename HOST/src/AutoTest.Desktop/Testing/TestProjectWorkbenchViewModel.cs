@@ -802,11 +802,28 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         }
     }
 
-    private void StopSelected()
+    private async void StopSelected()
     {
+        // A click is an explicit STOP request, unlike completing a case.
         _batchCancellation?.Cancel();
         _realTest?.RequestStop();
-        StatusMessage = "已请求停止；当前真实步骤将中止并尝试工位清理。";
+        StatusMessage = "已请求 STOP；正在停止主控周期 CAN 和当前测试。";
+        if (_hardware is null) return;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            if (_activeProjectSession is { } project)
+                await project.Actions.StopPeriodicAsync(deadline.Token);
+            else
+                await _hardware.StopMcuBroadcastAllAsync(ct: deadline.Token);
+            PeriodicStatus = "主控周期 CAN：STOP 已确认 · 0 条";
+        }
+        catch (Exception error)
+        {
+            PeriodicStatus = "主控周期 CAN：停止失败/未知";
+            BatchResults.Add("STOP 未确认：" + error.Message);
+            StatusMessage = "停止已请求，但主控周期 CAN 停止未确认：" + error.Message;
+        }
     }
 
     /// <summary>Engineer RunSelected is a temporary ordered scope. All
@@ -859,7 +876,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             _activeProjectSession = activeProjectRun;
             await RefreshPeriodicStatusAsync();
             _periodicStatusTimer.Start();
-            BatchResults.Add("同一 TEST 会话执行选中用例，CAN 周期发送保持至显式停止或结束。");
+            BatchResults.Add("主控板自主周期 CAN：正常用例结束不停止，只有显式 STOP / 到时 / USB 断开才停止。");
 
             foreach (var item in batch)
             {
