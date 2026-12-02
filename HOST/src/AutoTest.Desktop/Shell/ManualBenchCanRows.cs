@@ -451,7 +451,7 @@ public sealed partial class ManualBenchViewModel
         !_stoppingAllCanRows &&
         CanSendRows.Any(x => x.Included && !_canWorkers.ContainsKey(x));
     public bool CanStopCanRows => !IsBusy && !_hardware.IsTestRunApproved &&
-        IsCanBatchRunning;
+        _hardware.IsConnected && _anyMcuBroadcastRunning;
 
     public DelegateCommand AddCanRowCommand { get; private set; } = null!;
     public DelegateCommand CopyCanRowCommand { get; private set; } = null!;
@@ -674,13 +674,94 @@ public sealed partial class ManualBenchViewModel
             throw new InvalidDataException(row.Name + " 对应的 DBC 报文不存在。");
     }
 
-    private bool ActiveCanProjectStillValid()
+    private bool _anyMcuBroadcastRunning;
+    private string _lastMcuCanReadError = "";
+
+    /// <summary>
+    /// Rebuild only the bench VIEW from the physical MCU state. Reopening a
+    /// window or switching the editor does not stop or create CAN broadcasts.
+    /// The MCU 0x53/0x54/0x55 response is authoritative, not this dictionary.
+    /// </summary>
+    private async Task RefreshMcuCanRowsAsync()
     {
-        var current = _projects.Current;
-        if (!IsCanBatchRunning) return true;
-        return string.Equals(_activeCanManifest, current?.ManifestPath,
-                   StringComparison.OrdinalIgnoreCase) &&
-               _activeCanProjectId == current?.Definition.Id.Value;
+        if (_mcuCanViewPolling || _disposed || _canRowsLoading || !_hardware.IsConnected)
+            return;
+        _mcuCanViewPolling = true;
+        try
+        {
+            var board = await _hardware.ReadMcuBroadcastAsync();
+            if (_disposed || _canRowsLoading) return;
+            _lastMcuCanReadError = "";
+            _anyMcuBroadcastRunning = board.Running && board.Frames.Count > 0;
+            foreach (var row in CanSendRows)
+            {
+                AutoTest.Contracts.CanFrame frame;
+                int period;
+                try
+                {
+                    if (!row.IsPeriodic)
+                    {
+                        if (row.IsTransmitting) row.SetBatchMembership(false, false);
+                        _canWorkers.Remove(row);
+                        continue;
+                    }
+                    frame = row.BuildFrame();
+                    period = GetRowPeriod(row);
+                }
+                catch
+                {
+                    if (row.IsTransmitting) row.SetBatchMembership(false, false);
+                    _canWorkers.Remove(row);
+                    continue; // an incomplete editable draft is never a CAN command
+                }
+
+                var index = board.Running
+                    ? board.Frames.ToList().FindIndex(x =>
+                        x.Id == frame.Id && x.Extended == frame.ExtendedId &&
+                        x.PeriodMs == period &&
+                        x.Data.AsSpan().SequenceEqual(frame.Data.AsSpan()))
+                    : -1;
+                if (index >= 0)
+                {
+                    _canWorkers[row] = new RunningCanRow(frame.ExtendedId, frame.Id);
+                    if (!row.IsTransmitting) row.SetBatchMembership(true, true);
+                    var counter = board.Counters[index];
+                    row.Sent = (int)Math.Min((long)counter.Accepted, int.MaxValue);
+                    row.Result = "主控周期发送中 · MCU 投递 " + counter.Accepted +
+                        " / 忙 " + counter.Busy + " / 错 " + counter.Error;
+                }
+                else
+                {
+                    _canWorkers.Remove(row);
+                    if (row.IsTransmitting) row.SetBatchMembership(false, false);
+                    // A different ID or payload may still be running; do not
+                    // assert "all CAN stopped" based on this draft row.
+                }
+            }
+            IsCanBatchRunning = _canWorkers.Count != 0;
+            NotifyCanRows();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (_lastMcuCanReadError != error.Message)
+            {
+                _lastMcuCanReadError = error.Message;
+                Status = "主控周期状态读取失败（未改变实际发送）：" + error.Message;
+            }
+        }
+        finally { _mcuCanViewPolling = false; }
+    }
+
+    /// <summary>Clear ONLY stale UI membership after a disconnect/close.
+    /// There is no USB write here. The main-control firmware owns USB loss.</summary>
+    private void DetachCanRowsView()
+    {
+        _canWorkers.Clear();
+        _anyMcuBroadcastRunning = false;
+        foreach (var row in CanSendRows)
+            if (row.IsTransmitting) row.SetBatchMembership(false, false);
+        IsCanBatchRunning = false;
+        NotifyCanRows();
     }
 
     private async Task StartCanRowsAsync(BenchCanRow? single = null) => await Execute(
@@ -690,7 +771,8 @@ public sealed partial class ManualBenchViewModel
             throw new IOException("USB 未连接，请先连接主控板。");
         if (single is not null)
         {
-            if (!CanSendRows.Contains(single)) throw new InvalidOperationException("报文已删除。");
+            if (!CanSendRows.Contains(single))
+                throw new InvalidOperationException("报文已删除。");
             await VerifyCanRowDbcFreshAsync(single);
             var frame = single.BuildFrame();
             await _hardware.SendManualBenchCanOnceAsync(frame);
@@ -698,7 +780,8 @@ public sealed partial class ManualBenchViewModel
             single.Result = "单发完成 · USB ACK";
             Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
                 "ECU CAN", "TX ACK", "0x" + frame.Id.ToString("X"),
-                Convert.ToHexString(frame.Data.AsSpan()), single.Name + "：主控 ACK，不代表 DUT 收到"));
+                Convert.ToHexString(frame.Data.AsSpan()),
+                single.Name + "：单次 USB ACK 不代表 DUT 收到"));
             return;
         }
 
@@ -706,11 +789,12 @@ public sealed partial class ManualBenchViewModel
             !_canWorkers.ContainsKey(row)).ToArray();
         if (selected.Length == 0)
         {
-            Status = "没有需要新启动的勾选报文。";
+            Status = "没有需要启动的勾选报文。";
             return;
         }
         foreach (var row in selected) await StartCanRowAsync(row);
-        Status = "已启动勾选报文；各条周期发送可独立停止。";
+        await RefreshMcuCanRowsAsync();
+        Status = "周期报文已配置在主控板；切换用例或关闭工具窗口不会停止。";
     });
 
     private async Task ToggleCanRowAsync(BenchCanRow? row)
@@ -718,11 +802,22 @@ public sealed partial class ManualBenchViewModel
         if (row is null || !CanSendRows.Contains(row)) return;
         if (_canWorkers.TryGetValue(row, out var running))
         {
-            running.Stop.Cancel();
-            await running.Worker;
+            await Execute("明确停止 MCU 周期 " + row.Name, async () =>
+            {
+                await _hardware.StopManualMcuBroadcastOneAsync(
+                    running.Extended, running.Id);
+                _canWorkers.Remove(row);
+                row.SetBatchMembership(false, false);
+                row.Result = "已明确停止主控该 CAN ID";
+                await RefreshMcuCanRowsAsync();
+            });
             return;
         }
-        await Execute("ECU CAN " + row.Name, async () => await StartCanRowAsync(row));
+        await Execute("ECU CAN " + row.Name, async () =>
+        {
+            await StartCanRowAsync(row);
+            await RefreshMcuCanRowsAsync();
+        });
     }
 
     private async Task StartCanRowAsync(BenchCanRow row)
@@ -740,106 +835,49 @@ public sealed partial class ManualBenchViewModel
             Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
                 "ECU CAN", "TX ACK", "0x" + frame.Id.ToString("X"),
                 Convert.ToHexString(frame.Data.AsSpan()),
-                row.Name + "：主控 ACK，不代表 DUT 收到"));
+                row.Name + "：主控单次 ACK，非 DUT 收帧证明"));
             return;
         }
-        var token = await _hardware.AuthorizeManualCanRowAsync(frame);
-        var stop = new CancellationTokenSource();
-        if (_canWorkers.Count == 0)
-        {
-            _activeCanManifest = _projects.Current?.ManifestPath;
-            _activeCanProjectId = _projects.Current?.Definition.Id.Value;
-        }
-        row.Sent = 0;
-        row.Result = "周期发送中";
+
+        // One shared MCU scheduler for both manual bench and TEST.
+        // No Windows Task.Delay / SendManualCanRowAsync repeat loop exists.
+        var board = await _hardware.UpsertManualMcuBroadcastAsync(frame, periodMs);
+        _canWorkers[row] = new RunningCanRow(frame.ExtendedId, frame.Id);
         row.SetBatchMembership(true, true);
-        var worker = RunCanRowAsync(row, frame, periodMs, token, stop);
-        _canWorkers.Add(row, new RunningCanRow(stop, worker));
+        var index = board.Frames.ToList().FindIndex(x =>
+            x.Id == frame.Id && x.Extended == frame.ExtendedId);
+        var accepted = index < 0 ? 0U : board.Counters[index].Accepted;
+        row.Sent = (int)Math.Min((long)accepted, int.MaxValue);
+        row.Result = "主控周期已启动 · MCU 投递 " + accepted;
+        _anyMcuBroadcastRunning = board.Running;
         IsCanBatchRunning = true;
         NotifyCanRows();
+        Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
+            "ECU CAN", "MCU PERIODIC", "0x" + frame.Id.ToString("X"),
+            Convert.ToHexString(frame.Data.AsSpan()),
+            row.Name + " · " + periodMs + "ms · 主控 MCU 0x50/0x51 已回读"));
     }
 
-    private async Task RunCanRowAsync(BenchCanRow row, CanFrame frame,
-        int periodMs, Guid token, CancellationTokenSource stop)
-    {
-        // Register the worker in the UI first; its first physical send follows.
-        await Task.Yield();
-        var scheduled = System.Diagnostics.Stopwatch.GetTimestamp();
-        var periodTicks = Math.Max(1L, (long)Math.Round(periodMs *
-            (double)System.Diagnostics.Stopwatch.Frequency / 1000d));
-        long skipped = 0;
-        var failed = false;
-        try
-        {
-            while (!stop.IsCancellationRequested)
-            {
-                await _hardware.SendManualCanRowAsync(frame, token, stop.Token);
-                row.Sent++;
-                if (row.Sent == 1 || row.Sent % 10 == 0)
-                    row.Result = "发送中 · " + row.Sent + " 帧 USB ACK" +
-                        (skipped > 0 ? " · 跳过逾期周期 " + skipped : "");
-                if (row.Sent == 1)
-                    Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
-                        "ECU CAN", "TX ACK", "0x" + frame.Id.ToString("X"),
-                        Convert.ToHexString(frame.Data.AsSpan()),
-                        row.Name + "：主控 ACK，非 DUT 收帧证明"));
-                var now = System.Diagnostics.Stopwatch.GetTimestamp();
-                var deadline = PeriodicCanDeadline.Advance(scheduled, now, periodTicks);
-                scheduled = deadline.NextTicks;
-                skipped += deadline.SkippedPeriods;
-                var untilDue = System.Diagnostics.Stopwatch.GetElapsedTime(now, scheduled);
-                if (untilDue > TimeSpan.Zero) await Task.Delay(untilDue, stop.Token);
-            }
-        }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            failed = true;
-            row.Result = "异常停止 · " + error.Message;
-            Status = row.Name + " 周期发送失败：" + error.Message;
-            Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
-                "ECU CAN", "ERROR", "0x" + frame.Id.ToString("X"),
-                Convert.ToHexString(frame.Data.AsSpan()), Status));
-        }
-        finally
-        {
-            try { await _hardware.RevokeManualCanRowAsync(token); }
-            catch (Exception error)
-            {
-                failed = true;
-                row.Result = "撤销发送授权失败 · " + error.Message;
-                Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
-                    "USB", "ERROR", "", "", row.Result));
-            }
-            _canWorkers.Remove(row);
-            row.SetBatchMembership(false, false);
-            if (!failed) row.Result = "已停止 · " + row.Sent + " 次 USB ACK";
-            if (_canWorkers.Count == 0)
-            {
-                _activeCanManifest = null;
-                _activeCanProjectId = null;
-            }
-            IsCanBatchRunning = _canWorkers.Count != 0;
-            NotifyCanRows();
-            stop.Dispose();
-        }
-    }
-
+    /// <summary>This is an EXPLICIT "Stop all" button, never called from
+    /// close, project change, auto-save, TEST approval or Dispose.</summary>
     private async Task StopCanRowsAsync()
     {
-        if (_stoppingAllCanRows)
-        {
-            await Task.WhenAll(_canWorkers.Values.Select(x => x.Worker).ToArray());
-            return;
-        }
+        if (_stoppingAllCanRows) return;
         _stoppingAllCanRows = true;
         NotifyCanRows();
         try
         {
-            var running = _canWorkers.Values.ToArray();
-            foreach (var item in running) item.Stop.Cancel();
-            await Task.WhenAll(running.Select(x => x.Worker));
-            if (running.Length > 0) Status = "全部 ECU CAN 周期任务已停止。";
+            await _hardware.StopMcuBroadcastAllAsync();
+            DetachCanRowsView();
+            foreach (var row in CanSendRows.Where(x => x.IsPeriodic))
+                row.Result = "已明确停止全部主控周期 CAN";
+            Status = "已明确执行主控 MCU STOP_ALL。";
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Status = "主控周期 CAN 停止未确认：" + error.Message;
+            Append(new BenchLogEntry(DateTime.Now.ToString("HH:mm:ss.fff"),
+                "ECU CAN", "ERROR", "", "", Status));
         }
         finally
         {
@@ -848,7 +886,11 @@ public sealed partial class ManualBenchViewModel
         }
     }
 
-    /// <summary>Window closing waits for all ECU CAN writers to stop and for the fence to revoke.</summary>
-    public Task StopCanBatchForCloseAsync() => StopCanRowsAsync();
+    /// <summary>Tool close ends view refresh only; MCU state is preserved.</summary>
+    private void DisposeCanRowView()
+    {
+        _mcuCanViewTimer.Stop();
+        DetachCanRowsView();
+    }
 
 }
