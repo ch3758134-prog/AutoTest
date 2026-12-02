@@ -584,7 +584,7 @@ public sealed class PhysicalCommandFence
         payload.IsEmpty && (command is MainControllerCodec.Ping or MainControllerCodec.GetVersion
             or MainControllerCodec.GetIgn or MainControllerCodec.GetClamps or
                MainControllerCodec.GetLeds or MainControllerCodec.GetEcuCanBaud or
-               MainControllerCodec.GetExternalKeyInputs or 0x53 or 0x54);
+               MainControllerCodec.GetExternalKeyInputs or 0x53 or 0x54 or 0x55);
 
     /// <summary>Explicit operator Apply / consented FLASH only. Exactly one
     /// 0x42 payload, one USB generation, five seconds, consumed before I/O.</summary>
