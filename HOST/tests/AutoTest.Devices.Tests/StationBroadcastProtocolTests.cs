@@ -77,10 +77,14 @@ public sealed class StationBroadcastProtocolTests
             "AUTHORIZE TEST RUN " + fingerprint,
             [(StationCanWiring.DutPort, false, 0x160u)],
             false, epoch);
+        fence.ObserveAuthenticatedBroadcastTable(
+            StationBroadcastProtocol.Encode([]), epoch);
         Assert.Throws<UnauthorizedAccessException>(() =>
             fence.AuthorizePhysicalBroadcast(fingerprint,
                 StationBroadcastProtocol.SetTable, table, epoch,
                 (false, 0x161u)));
+        // Current table was actually observed; only the explicitly approved
+        // new CAN ID can be added by one exact SET request.
         fence.AuthorizePhysicalBroadcast(fingerprint,
             StationBroadcastProtocol.SetTable, table, epoch, (false, 0x160u));
         fence.AssertAllowedAndConsume(command, epoch);
