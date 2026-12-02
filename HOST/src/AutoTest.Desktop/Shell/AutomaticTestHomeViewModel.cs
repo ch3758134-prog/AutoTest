@@ -218,11 +218,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     // A rejected new scan is the current operator task. Do not present the
     // PREVIOUS successful ECU barcode as if it were this rejected observation.
     public string CurrentInspectionBarcode =>
-        _scanAlertRequired && !IsOperatorRunning
-            ? LastObservedBarcode
-            : !string.IsNullOrEmpty(_activeRunBarcode) &&
-              (IsOperatorRunning || _productionVerdict != "等待检测结果")
-                ? _activeRunBarcode : LastObservedBarcode;
+        IsOperatorRunning && !string.IsNullOrEmpty(_activeRunBarcode)
+            ? _activeRunBarcode : LastObservedBarcode;
 
     public string ProductionHeadline =>
         _emergencyStopLatched ? (IsOperatorRunning ? "紧急中止 · 正在受控收尾" : "紧急中止锁定 · 禁止启动") :
