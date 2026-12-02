@@ -335,7 +335,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     // The fixture and FLASH stages have no TEST step facts yet. Showing
     // placeholders there would imply a step had actually been evaluated.
     public bool HasTestStepFacts => HasFormalExecutionFacts &&
-        OperatorCurrentStep != "—";
+        OperatorCurrentStep != "—" && OperatorStepStatus != "未执行";
     public string ProductionCurrentCase => OperatorCurrentCase;
     public string ProductionCurrentStep => OperatorCurrentStep;
     public string ProductionStepStatus => OperatorStepStatus;
