@@ -44,5 +44,7 @@ public interface ITestActuationPort
     // Unsupported physical adapters fail instead of reporting false success.
     ValueTask StopPeriodicFrameAsync(bool extended, uint canId, CancellationToken ct) =>
         throw new NotSupportedException("当前台架不支持停止指定周期 CAN 报文。");
+    // Release this interpreter's temporary authorization and software
+    // resources only. Never reset persistent CAN, KEY_SIM or IGN state.
     ValueTask CleanupAsync(CancellationToken ct);
 }
