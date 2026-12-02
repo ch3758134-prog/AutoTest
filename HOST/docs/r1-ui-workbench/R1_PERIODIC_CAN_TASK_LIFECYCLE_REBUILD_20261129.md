@@ -1,4 +1,7 @@
 # AutoTest R1｜周期 CAN 任务操作语义纵向重构
+
+
+> **历史实现记录：2026-12-01 已被 MCU 自主周期 CAN 重构取代。** 本文所述 Windows `0x40` 定时 worker、独立用例结束停止、USB ACK 周期计数等，不再代表当前 R1 运行行为。请以 [MCU 主控周期 CAN 当前方案](../r1/R1_MCU_PERIODIC_CAN_ARCHITECTURE_20261201.md) 为准。真实编译及台架验收尚未完成。
 日期：2026-11-29
 状态：R1 代码实现，尚未 Windows 编译或真机实测。
 
