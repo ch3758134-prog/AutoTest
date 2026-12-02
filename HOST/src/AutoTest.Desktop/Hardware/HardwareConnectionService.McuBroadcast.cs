@@ -77,12 +77,29 @@ public sealed partial class HardwareConnectionService
         RequireConfiguredEcuCanBitrate();
     }
 
-    /// <summary>Add or replace ONE ID. All other MCU tasks continue with
-    /// unchanged timers, including those started in an earlier TEST case.
-    /// The firmware 0x50 handler must be the NEW atomic implementation.</summary>
-    public async Task<McuBroadcastSnapshot> UpsertMcuBroadcastAsync(
+    private void RequireManualMcuBroadcast()
+    {
+        if (_link is null || _usb?.State != UsbSessionState.Connected ||
+            !IsConnected || _testRunApproved || _manualCanBatchApproved ||
+            IsFlashSecuritySensitive)
+            throw new InvalidOperationException("主控未连接或 TEST/FLASH 正占用 ECU CAN。");
+        RequireConfiguredEcuCanBitrate();
+    }
+
+    /// <summary>Both manual bench and TEST use ONE MCU scheduler and readback;
+    /// only their USB one-shot authorization differs.</summary>
+    public Task<McuBroadcastSnapshot> UpsertMcuBroadcastAsync(
         CanFrame frame, int periodMs, string fingerprint,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        UpsertMcuBroadcastCoreAsync(frame, periodMs, fingerprint, ct);
+
+    public Task<McuBroadcastSnapshot> UpsertManualMcuBroadcastAsync(
+        CanFrame frame, int periodMs, CancellationToken ct = default) =>
+        UpsertMcuBroadcastCoreAsync(frame, periodMs, null, ct);
+
+    private async Task<McuBroadcastSnapshot> UpsertMcuBroadcastCoreAsync(
+        CanFrame frame, int periodMs, string? fingerprint,
+        CancellationToken ct)
     {
         if (frame.Role != BusRole.DutCan)
             throw new ArgumentException("周期报文仅允许从 ECU CAN 发送。");
@@ -90,7 +107,8 @@ public sealed partial class HardwareConnectionService
         await _lifecycle.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            RequireApprovedMcuBroadcast(fingerprint);
+            if (fingerprint is null) RequireManualMcuBroadcast();
+            else RequireApprovedMcuBroadcast(fingerprint);
             var before = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
             var table = before.Running ? before.Frames.ToList() :
                 new List<StationBroadcastProtocol.Entry>();
@@ -100,15 +118,23 @@ public sealed partial class HardwareConnectionService
             else table.Add(target);
             // Encode validates frame count and duplicate IDs BEFORE any write.
             var payload = StationBroadcastProtocol.Encode(table);
-            _link!.AuthorizePhysicalBroadcast(fingerprint,
-                StationBroadcastProtocol.SetTable, payload,
-                (target.Extended, target.Id));
+            if (fingerprint is null)
+                _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.SetTable,
+                    payload, (target.Extended, target.Id));
+            else
+                _link!.AuthorizePhysicalBroadcast(fingerprint,
+                    StationBroadcastProtocol.SetTable, payload,
+                    (target.Extended, target.Id));
             await _usb!.RequestAsync(StationBroadcastProtocol.SetTable, payload,
                 TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
             if (!before.Running)
             {
-                _link.AuthorizePhysicalBroadcast(fingerprint,
-                    StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty);
+                if (fingerprint is null)
+                    _link.AuthorizeManualBroadcast(StationBroadcastProtocol.Start,
+                        ReadOnlySpan<byte>.Empty, null);
+                else
+                    _link.AuthorizePhysicalBroadcast(fingerprint,
+                        StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty);
                 await _usb.RequestAsync(StationBroadcastProtocol.Start,
                     ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                     .ConfigureAwait(false);
@@ -184,13 +210,22 @@ public sealed partial class HardwareConnectionService
 
     /// <summary>Remove ONE exact ID using an atomic 0x50 table update.
     /// Other IDs MUST remain running. Not the same as 0x52 STOP_ALL.</summary>
-    public async Task<McuBroadcastSnapshot> StopMcuBroadcastOneAsync(
-        bool extended, uint id, string fingerprint, CancellationToken ct = default)
+    public Task<McuBroadcastSnapshot> StopMcuBroadcastOneAsync(
+        bool extended, uint id, string fingerprint, CancellationToken ct = default) =>
+        StopMcuBroadcastOneCoreAsync(extended, id, fingerprint, ct);
+
+    public Task<McuBroadcastSnapshot> StopManualMcuBroadcastOneAsync(
+        bool extended, uint id, CancellationToken ct = default) =>
+        StopMcuBroadcastOneCoreAsync(extended, id, null, ct);
+
+    private async Task<McuBroadcastSnapshot> StopMcuBroadcastOneCoreAsync(
+        bool extended, uint id, string? fingerprint, CancellationToken ct)
     {
         await _lifecycle.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            RequireApprovedMcuBroadcast(fingerprint);
+            if (fingerprint is null) RequireManualMcuBroadcast();
+            else RequireApprovedMcuBroadcast(fingerprint);
             var before = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
             if (!before.Running || !before.Frames.Any(x =>
                 x.Extended == extended && x.Id == id))
@@ -199,8 +234,12 @@ public sealed partial class HardwareConnectionService
             var table = before.Frames.Where(x =>
                 x.Extended != extended || x.Id != id).ToArray();
             var payload = StationBroadcastProtocol.Encode(table);
-            _link!.AuthorizePhysicalBroadcast(fingerprint,
-                StationBroadcastProtocol.SetTable, payload);
+            if (fingerprint is null)
+                _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.SetTable,
+                    payload, (extended, id));
+            else
+                _link!.AuthorizePhysicalBroadcast(fingerprint,
+                    StationBroadcastProtocol.SetTable, payload);
             await _usb!.RequestAsync(StationBroadcastProtocol.SetTable, payload,
                 TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
             var result = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
