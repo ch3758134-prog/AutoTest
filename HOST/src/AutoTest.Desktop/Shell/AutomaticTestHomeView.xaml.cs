@@ -14,7 +14,6 @@ namespace AutoTest.Desktop.Shell;
 /// </summary>
 public partial class AutomaticTestHomeView : UserControl
 {
-    private bool? _compactOperatorLayout;
     private AutomaticTestHomeViewModel? _observedModel;
 
     public AutomaticTestHomeView()
@@ -22,48 +21,15 @@ public partial class AutomaticTestHomeView : UserControl
         InitializeComponent();
         Loaded += (_, _) =>
         {
-            ApplyResponsiveLayout();
             AttachCaseChanges();
         };
         Unloaded += (_, _) => DetachCaseChanges();
         DataContextChanged += (_, _) => AttachCaseChanges();
-        SizeChanged += (_, _) => ApplyResponsiveLayout();
     }
 
-    /// <summary>
-    /// Production is a TEST monitor, not a fixed multi-panel dashboard.
-    /// Under 980 effective pixels, retain the full ordered step list and move
-    /// factual details beneath it. WPF grid lengths use DIPs, not device pixels.
-    /// </summary>
-    private void ApplyResponsiveLayout()
-    {
-        if (!IsLoaded || ActualWidth <= 0) return;
-        var compact = ActualWidth < 980;
-        if (_compactOperatorLayout == compact) return;
-        _compactOperatorLayout = compact;
-        if (compact)
-        {
-            OperatorCasesColumn.Width = new GridLength(1, GridUnitType.Star);
-            OperatorGapColumn.Width = new GridLength(0);
-            OperatorDetailsColumn.Width = new GridLength(0);
-            OperatorPrimaryRow.Height = new GridLength(1.75, GridUnitType.Star);
-            OperatorDetailsRow.Height = new GridLength(1, GridUnitType.Star);
-            Grid.SetColumn(OperatorDetailsPanel, 0);
-            Grid.SetRow(OperatorDetailsPanel, 1);
-            OperatorDetailsPanel.Margin = new Thickness(0, 8, 0, 0);
-        }
-        else
-        {
-            Grid.SetColumn(OperatorDetailsPanel, 2);
-            Grid.SetRow(OperatorDetailsPanel, 0);
-            OperatorDetailsPanel.Margin = new Thickness(0);
-            OperatorCasesColumn.Width = new GridLength(1, GridUnitType.Star);
-            OperatorGapColumn.Width = new GridLength(10);
-            OperatorDetailsColumn.Width = new GridLength(360);
-            OperatorPrimaryRow.Height = new GridLength(1, GridUnitType.Star);
-            OperatorDetailsRow.Height = new GridLength(0);
-        }
-    }
+    // The independent production station has a deliberately stable layout.
+    // Its TEST, live execution and event panels are always visible, with
+    // local scrolling instead of automatic panel movement/resizing.
 
     private void AttachCaseChanges()
     {
@@ -92,10 +58,11 @@ public partial class AutomaticTestHomeView : UserControl
     private void OnOperatorEventAppended(object? sender,
         NotifyCollectionChangedEventArgs e)
     {
-        if (!IsLoaded || e.Action is not NotifyCollectionChangedAction.Add) return;
+        if (!IsLoaded || e.Action is not NotifyCollectionChangedAction.Add ||
+            OperatorFollowEvents.IsChecked != true) return;
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (OperatorTrace.Items.Count > 0)
+            if (OperatorFollowEvents.IsChecked == true && OperatorTrace.Items.Count > 0)
                 OperatorTrace.ScrollIntoView(OperatorTrace.Items[OperatorTrace.Items.Count - 1]);
         }), DispatcherPriority.Loaded);
     }
