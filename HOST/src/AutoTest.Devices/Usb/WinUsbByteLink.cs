@@ -143,6 +143,16 @@ public sealed class WinUsbByteLink : IUsbByteLink
         }
     }
 
+    public void AuthorizeStationIndicator(byte mask)
+    {
+        lock (_sync)
+        {
+            if (_state != WinUsbLinkState.Connected)
+                throw new IOException("Cannot update station lamps without a live USB session.");
+            _fence.AuthorizeStationIndicator(mask, _epoch);
+        }
+    }
+
     public void AuthorizeOneLedChange(byte index, bool on, string exactConfirmation)
     {
         lock (_sync)
