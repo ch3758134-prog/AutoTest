@@ -12,7 +12,9 @@ namespace AutoTest.Devices.Usb;
 public static class StationBroadcastProtocol
 {
     public const byte SetTable = 0x50, Start = 0x51, Stop = 0x52;
-    public const byte Status = 0x53, ReadTable = 0x54;
+    public const byte Status = 0x53, ReadTable = 0x54, ReadCounters = 0x55;
+    /// <summary>EAL_CAN_Send return values, not confirmed bus arbitration.</summary>
+    public readonly record struct Counter(uint Accepted, uint Busy, uint Error);
     public const int MaxFrames = 8, EntryLength = 16;
 
     public readonly record struct Entry(bool Extended, uint Id, ushort PeriodMs,
@@ -86,6 +88,23 @@ public static class StationBroadcastProtocol
             payload[0] == 1 && payload[1] == 0)
             throw new InvalidDataException("主控周期运行状态无效。");
         return (payload[0] == 1, payload[1]);
+    }
+
+    public static IReadOnlyList<Counter> ParseCounters(ReadOnlySpan<byte> payload)
+    {
+        if (payload.IsEmpty || payload[0] > MaxFrames ||
+            payload.Length != 1 + payload[0] * 12)
+            throw new InvalidDataException("MCU 0x55 周期发送计数帧格式错误。");
+        var counts = new Counter[payload[0]];
+        for (var i = 0; i < counts.Length; i++)
+        {
+            var bytes = payload.Slice(1 + i * 12, 12);
+            counts[i] = new Counter(
+                BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(0, 4)),
+                BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(4, 4)),
+                BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(8, 4)));
+        }
+        return counts;
     }
 
     public static bool SameTable(IReadOnlyList<Entry> expected, IReadOnlyList<Entry> actual)
