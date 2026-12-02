@@ -41,6 +41,23 @@ public sealed class SerialBarcodeFrameDecoderTests
     }
 
     [Fact]
+    public void ScannerWithoutSuffixCompletesOnceAfterQuietPeriod()
+    {
+        var decoder = new SerialBarcodeFrameDecoder();
+        var start = DateTimeOffset.UtcNow;
+        Assert.Empty(Feed(decoder, "EPB000128", start));
+        Assert.Null(decoder.FlushIdle(start.AddMilliseconds(300)));
+        var frame = decoder.FlushIdle(start.AddSeconds(1));
+        Assert.NotNull(frame);
+        Assert.True(frame.Accepted);
+        Assert.Equal("EPB000128", frame.Text);
+        Assert.Equal("455042303030313238", frame.RawHex);
+        Assert.Null(decoder.FlushIdle(start.AddSeconds(2)));
+        Assert.Equal("EPB000129",
+            Assert.Single(Feed(decoder, "EPB000129\r\n", start.AddSeconds(3))).Text);
+    }
+
+    [Fact]
     public void OversizeAndNonAsciiAreDiscardedUntilNextTerminator()
     {
         var decoder = new SerialBarcodeFrameDecoder(8);

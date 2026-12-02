@@ -34,8 +34,8 @@ public sealed class SerialPortBarcodeLineSource : IVerifiedBarcodeLineSource, IA
     // Decoder-rejected frames are still physical observations, not DUT IDs.
     public string LastFrameText { get; private set; } = "";
     private string _lastIncompleteHex = "";
-    // Diagnostic only: a device may send bytes without the required CR/LF
-    // suffix. The caller may display these bytes but never accept a scan.
+    // Partial data is visible for diagnosis; suffix-less complete barcodes
+    // are accepted after the decoder's bounded silent interval.
     public event Action<string, string>? IncompleteFrameObserved;
 
     private SerialPortBarcodeLineSource(SerialPort port) => _port = port;
@@ -87,7 +87,7 @@ public sealed class SerialPortBarcodeLineSource : IVerifiedBarcodeLineSource, IA
             {
                 // A CR-only scanner finishes its frame on idle. For CRLF,
                 // the LF arrives first and both delimiter bytes are retained.
-                frame = _decoder.FlushIdle();
+                frame = _decoder.FlushIdle(DateTimeOffset.UtcNow);
                 if (frame is null)
                 {
                     var pending = _decoder.PendingText;

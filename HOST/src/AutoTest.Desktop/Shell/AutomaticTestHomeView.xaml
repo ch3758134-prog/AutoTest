@@ -283,6 +283,9 @@
        FontWeight="SemiBold" Foreground="#536D84" VerticalAlignment="Center"
        TextTrimming="CharacterEllipsis" ToolTip="{Binding ProjectName}"/>
      </StackPanel>
+     <TextBlock Text="{Binding ScanStatus}" FontSize="11" Foreground="#73899E"
+      Margin="0,8,0,0" TextTrimming="CharacterEllipsis"
+      ToolTip="{Binding ScanStatus}"/>
     </StackPanel>
 
     <Border Grid.Column="1" BorderThickness="4,0,0,0"

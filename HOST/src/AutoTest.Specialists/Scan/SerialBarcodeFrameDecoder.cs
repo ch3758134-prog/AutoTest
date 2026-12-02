@@ -4,7 +4,8 @@ namespace AutoTest.Specialists.Scan;
 
 /// <summary>
 /// Streaming byte framing for a physical USB COM barcode scanner.
-/// CR, LF and CRLF end one scan; an incomplete read is never a barcode.
+/// CR, LF and CRLF end one scan immediately; suffix-less scanners can also
+/// complete after a bounded idle interval. An arbitrary byte chunk is not a scan.
 /// A CR is held until the following byte or read-idle boundary so the recorded
 /// raw HEX contains the ACTUAL CRLF pair instead of silently dropping LF.
 /// </summary>
@@ -66,8 +67,21 @@ public sealed class SerialBarcodeFrameDecoder
         return Consume(value, time);
     }
 
-    /// <summary>Call after a bounded idle SerialPort.ReadByte timeout.</summary>
-    public SerialBarcodeFrame? FlushIdle() => _pendingCr ? Complete() : null;
+    /// <summary>
+    /// Called on serial read timeout. A trailing CR completes immediately;
+    /// otherwise a scanner without CR/LF completes after 450ms of silence.
+    /// Rejected frames must never be silently turned into DUT identities.
+    /// Callers without a timestamp retain CR-only behavior.
+    /// </summary>
+    public SerialBarcodeFrame? FlushIdle(DateTimeOffset? now = null)
+    {
+        if (_pendingCr) return Complete();
+        if (now is not { } observed || _reject is not null ||
+            _buffer.Length == 0 || _lastByte is not { } last ||
+            observed - last < TimeSpan.FromMilliseconds(450))
+            return null;
+        return Complete();
+    }
 
     private SerialBarcodeFrame? Consume(byte value, DateTimeOffset time)
     {

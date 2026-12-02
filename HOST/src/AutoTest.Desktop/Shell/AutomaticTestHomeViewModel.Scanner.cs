@@ -72,8 +72,8 @@ public sealed partial class AutomaticTestHomeViewModel
         // Never treat an unterminated serial packet as an accepted DUT.
         // Showing its bytes is diagnostics only, so invalidate any prior
         // accepted identity rather than leaving a stale Start enabled.
-        if (!IsOperatorRunning)
-            InvalidateScan("扫码原文没有 CR/LF 结束符，尚不能作为待检测 ECU。");
+        if (IsOperatorRunning) return; // Partial input cannot replace a running DUT.
+        InvalidateScan("已收到部分扫码内容，等待完整编号。");
         _lastObservedBarcode = raw;
         _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss") + " · 未完整";
         Notify();
@@ -81,6 +81,9 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void OnRawBarcodeObserved(string raw) => OnUi(() =>
     {
+        // The scanner diagnostic always shows the raw input. The production
+        // identity stays pinned throughout the active DUT's run.
+        if (IsOperatorRunning) return;
         // A different physical label was scanned. Even if the station is
         // currently unable to admit its identity, the previous DUT must not
         // remain startable after a possible ECU replacement.
@@ -97,21 +100,17 @@ public sealed partial class AutomaticTestHomeViewModel
     private void OnCompleteBarcodeReceived(string raw) => OnUi(() =>
     {
         if (string.IsNullOrEmpty(raw)) return;
-        // Always echo the physical COM observation before any business gate.
-        // A rejected identity or missing publication must never look like
-        // the scanner was ignored. A scan alone never starts physical work.
-        _lastObservedBarcode = raw;
-        _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
+        // All physical scans remain visible in the scanner diagnostic.
+        // Running inspections keep their own frozen barcode and result.
         if (IsOperatorRunning)
         {
-            _scanAlertRequired = false;
-            // A barcode while the fixture is active cannot steal the DUT
-            // identity. It is neither a new START nor a STOP command.
-            _scanStatus = "收到扫码原文，但本台正在运行；请完成本次检测后再扫下一台。";
+            _scanStatus = "运行期间收到额外扫码，未替换当前 ECU。";
             AddOperatorEvent("运行期间额外扫码（未替换本次 ECU）：" + raw);
             Notify();
             return;
         }
+        _lastObservedBarcode = raw;
+        _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
         // A new complete scan is a NEW pending DUT, even while its project
         // lookup is in progress. Keep prior TEST rows for inspection, but do
         // not show the previous DUT's PASS as the new DUT's verdict.

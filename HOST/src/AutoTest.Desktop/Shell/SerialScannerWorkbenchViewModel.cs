@@ -52,8 +52,9 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     {
         _reportToShell = reportToShell;
         _mayAcceptScan = mayAcceptScan;
-        _router.SetAdmissionGate(() =>
-            _mayAcceptScan() && Volatile.Read(ref _handling) == 0);
+        // Serial reception is always observable, even while the station runs.
+        // Only the production operator can decide whether this physical scan
+        // may replace a pending DUT; receiving bytes never starts hardware.
         _capture = new SerialBarcodeCapture(_router);
         _drainTask = Task.Run(async () =>
         {
@@ -366,7 +367,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                 break;
             }
 
-            // Observe physical serial text BEFORE the station's admission gate.
+            // Observe physical serial text before production identity matching.
             var raw = _capture.LastObservedRaw;
             var hex = _source?.LastFrameHex ?? "";
             if (raw is not null)
@@ -395,7 +396,9 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                     LastHex = hex;
                     if (_boundDevice is null && !_disposed)
                         BindDevice();
-                    Status = "已收到扫码：" + complete;
+                    Status = _mayAcceptScan()
+                        ? "已收到扫码：" + complete
+                        : "已收到扫码：" + complete + " · 工位忙碌，不启动新检测。";
                     // Only the station's authoritative interpreter may decide
                     // which frozen ProjectId the operator is permitted to use.
                     try { CompleteBarcodeReceived?.Invoke(complete); } catch { }
