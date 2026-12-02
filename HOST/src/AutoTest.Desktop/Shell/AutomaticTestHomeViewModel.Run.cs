@@ -856,7 +856,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     physicalInputs = new ProductionPhysicalKeyGate(_hardware,
                         stationFixture.StartInput, stationFixture.PauseInput,
                         stationFixture.StopInput, sessionEpoch,
-                        reason => OnUi(() => RequestEmergencyStop(reason)),
+                        (reason, pressedLevel) => OnUi(() => RequestEmergencyStop(reason, pressedLevel)),
                         () => OnUi(RequestOperatorPause),
                         () => OnUi(RequestOperatorResume));
                     await physicalInputs.ArmAsync(ct);
