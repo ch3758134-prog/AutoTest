@@ -60,6 +60,21 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private string _inspectedNode = "选择用例或步骤";
     private string _inspectedStatus = "";
     private AutoTest.Core.StepId? _selectedOperatorStepId;
+    private int _selectedOperatorCaseIndex = -1;
+
+    // Public flows can reuse an authored StepId in multiple case invocations.
+    // Locate the clicked projection by object identity so evidence cannot leak
+    // between two different cases that reference the same public flow.
+    private static bool ContainsOperatorStepReference(
+        IReadOnlyList<AutomaticTestStep> items, AutomaticTestStep target)
+    {
+        foreach (var item in items)
+            if (ReferenceEquals(item, target) ||
+                ContainsOperatorStepReference(item.Children, target))
+                return true;
+        return false;
+    }
+
     public string InspectedNode { get => _inspectedNode; private set => SetProperty(ref _inspectedNode, value); }
     public string InspectedStatus { get => _inspectedStatus; private set => SetProperty(ref _inspectedStatus, value); }
     public string InspectedActual { get; private set; } = "—";
@@ -70,6 +85,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public void SelectOperatorNode(object? selected)
     {
         _selectedOperatorStepId = null;
+        _selectedOperatorCaseIndex = -1;
         switch (selected)
         {
             case AutomaticTestCase testCase:
@@ -78,6 +94,12 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                 break;
             case AutomaticTestStep step:
                 _selectedOperatorStepId = step.AuthoredStepId;
+                for (var i = 0; i < Cases.Count; i++)
+                    if (ContainsOperatorStepReference(Cases[i].Children, step))
+                    {
+                        _selectedOperatorCaseIndex = i;
+                        break;
+                    }
                 InspectedNode = step.Name;
                 InspectedStatus = step.State;
                 break;
