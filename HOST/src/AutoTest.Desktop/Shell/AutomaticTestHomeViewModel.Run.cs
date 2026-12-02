@@ -1456,7 +1456,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
             if (formalProduction)
             {
                 var completedNormally = _productionVerdict == "PASS" && !_emergencyStopLatched &&
-                    fixtureReleaseComplete && ignOffConfirmed && _hardware.IsConnected;
+                    fixtureReleaseComplete && ignOffConfirmed && _hardware.IsConnected &&
+                    _scanner.IsConnected && _hardware.IsEcuCanBitrateApplied;
                 ShowProductionLamp(_emergencyStopLatched || _productionVerdict is "FAIL" or "检测未完成" or "记录失败"
                     ? (byte)1 : completedNormally ? (byte)4 : (byte)0,
                     _emergencyStopLatched ? "紧急中止" : _productionVerdict);
