@@ -144,6 +144,33 @@ public sealed class StationBroadcastProtocolTests
                 StationBroadcastProtocol.SetTable, reduced), epoch));
     }
     [Fact]
+    public void OriginalBroadcastStatusAlsoAcceptsStoppedFirmwareWithConfiguredFrames()
+    {
+        // Older 0x52 firmware may stop output but retain its configured table.
+        Assert.Equal((false, 2), StationBroadcastProtocol.ParseStatus([0, 2]));
+        Assert.Equal((true, 2), StationBroadcastProtocol.ParseStatus([1, 2]));
+    }
+
+    [Fact]
+    public void TimedIdRemovalAllowsOneStartOfSurvivingFramesOnOriginalFirmware()
+    {
+        const long epoch = 40;
+        var fence = new PhysicalCommandFence();
+        fence.ObserveAuthenticatedBroadcastTable(
+            StationBroadcastProtocol.Encode([E(0x160), E(0x280)]), epoch);
+        var remaining = StationBroadcastProtocol.Encode([E(0x160)]);
+        fence.AuthorizeOneBroadcastReduction(remaining, epoch);
+        fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(
+            1, StationBroadcastProtocol.SetTable, remaining), epoch);
+        fence.AuthorizeOneBroadcastResume(epoch);
+        var resume = UsbWireCodec.EncodeRequest(
+            2, StationBroadcastProtocol.Start, ReadOnlySpan<byte>.Empty);
+        fence.AssertAllowedAndConsume(resume, epoch);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(resume, epoch));
+    }
+
+    [Fact]
     public void ManualCanCanAddOneIdWithoutStoppingOrAlteringExistingMcuTasks()
     {
         const long generation = 42;
