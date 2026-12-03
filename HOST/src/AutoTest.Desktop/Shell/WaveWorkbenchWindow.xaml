@@ -90,9 +90,9 @@
       Margin="0,0,7,0" ToolTip="观察真实接收信号，不自动保存为证据"/>
      <Button Content="停止观察" Command="{Binding StopObserveCommand}"
       Style="{StaticResource WaveButton}"/>
-     <Button Content="开始采集" Command="{Binding StartCaptureCommand}"
+     <Button Content="手动采集" Command="{Binding StartCaptureCommand}"
       Style="{StaticResource WaveButton}" ToolTip="保存当前信号的时间序列"/>
-     <Button Content="结束采集" Command="{Binding StopCaptureCommand}"
+     <Button Content="结束手动采集" Command="{Binding StopCaptureCommand}"
       Style="{StaticResource WaveButton}"/>
      <Button Content="{Binding PauseLabel}" Command="{Binding PausePreviewCommand}"
       Style="{StaticResource WaveButton}" ToolTip="只暂停画面，不停止证据采集"/>
@@ -145,9 +145,13 @@
         Style="{StaticResource WaveButton}"/>
        <Button Content="＋ CAN 单发" Tag="CanOnce" Click="AddAcquisitionAction_Click"
         Style="{StaticResource WaveButton}"/>
-       <Button Content="＋ KEY 动作" Tag="KeyHold" Click="AddAcquisitionAction_Click"
+       <Button Content="＋ KEY 保持" Tag="KeyHold" Click="AddAcquisitionAction_Click"
+        Style="{StaticResource WaveButton}"/>
+       <Button Content="＋ KEY 释放" Tag="KeyRelease" Click="AddAcquisitionAction_Click"
         Style="{StaticResource WaveButton}"/>
        <Button Content="＋ IGN ON" Tag="IgnOn" Click="AddAcquisitionAction_Click"
+        Style="{StaticResource WaveButton}"/>
+       <Button Content="＋ IGN OFF" Tag="IgnOff" Click="AddAcquisitionAction_Click"
         Style="{StaticResource WaveButton}"/>
        <Button Content="＋ 等待" Tag="Wait" Click="AddAcquisitionAction_Click"
         Style="{StaticResource WaveButton}"/>

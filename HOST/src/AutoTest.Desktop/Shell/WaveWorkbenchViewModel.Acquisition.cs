@@ -418,6 +418,9 @@ public sealed partial class WaveWorkbenchViewModel
         RefreshAcquisitionCommands();
         try
         {
+            // The recorded waveform is a candidate, not an automatically
+            // accepted standard. Pre-fill its human name for later review.
+            ReferenceName = AcquisitionName.Trim();
             // Capture/subscribe first, then stimulate the DUT on the SAME
             // host-owned WinUSB station through its existing TEST run gate.
             await StartCaptureAsync();
