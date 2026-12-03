@@ -659,8 +659,8 @@ public sealed partial class ManualBenchViewModel
     {
         if (forceSingle || !row.IsPeriodic) return 0;
         if (!int.TryParse(row.PeriodText, NumberStyles.None,
-                CultureInfo.InvariantCulture, out var ms) || ms is < 20 or > 60000)
-            throw new ArgumentException(row.Name + " 的周期必须在 20～60000 ms。");
+                CultureInfo.InvariantCulture, out var ms) || ms is < 5 or > 60000)
+            throw new ArgumentException(row.Name + " 的周期必须在 5～60000 ms。");
         return ms;
     }
 
