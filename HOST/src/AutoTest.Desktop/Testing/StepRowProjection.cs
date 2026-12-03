@@ -118,7 +118,7 @@ public sealed class StepRowProjection : BindableBase
         !IsNewDraft && Item.Step?.Type == "Write" &&
         _targetKind == TestTargetKind.Ignition;
     public bool IsQuickEditable =>
-        !IsNewDraft && (Item.Step?.Type is "Wait" or "Loop" || IsIgnQuickEditable);
+        Item.Step?.Type is "Wait" or "Loop" || IsIgnQuickEditable;
     public bool IsNotQuickEditable => !IsQuickEditable;
     private bool _inlineEditing;
     public bool IsInlineEditing

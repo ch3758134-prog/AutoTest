@@ -101,6 +101,24 @@ public sealed class FrozenStepEditorInteractionTests
     }
 
     [Fact]
+    public void FreshWaitUsesInlineDraftAndChooserDoesNotCreateTestNode()
+    {
+        var phase = new StepTreeItem(StepTreeItemKind.Phase, TestPhase.Test, "测试");
+        var draft = StepUiCatalog.NewNode("Wait");
+        var row = new StepRowProjection(new StepTreeItem(StepTreeItemKind.Step,
+            TestPhase.Test, draft.Name, phase, draft), 0, newDraft: true);
+        Assert.True(row.IsQuickEditable);
+        row.IsInlineEditing = true;
+        Assert.True(row.ShowQuickTextEditor);
+        var chooser = new StepRowProjection(phase, 0, insertionRow: true);
+        Assert.True(chooser.IsInsertionRow);
+        Assert.False(chooser.IsNormalRow);
+        Assert.Contains(chooser.VisibleInsertActions, x => x.Key == "wait");
+        chooser.ToggleInsertActions();
+        Assert.Contains(chooser.VisibleInsertActions, x => x.Key == "wave-stop");
+    }
+
+    [Fact]
     public void PaletteAvoidsSecondCanSendActionButStillCanEditLegacyCanSend()
     {
         var choices = TestStepInspector.PaletteActions(false);

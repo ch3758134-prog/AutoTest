@@ -263,8 +263,43 @@ public partial class TestEditorView : UserControl
             return;
         }
         if (_viewModel.SelectedRow is { } selected)
+        {
             StepsList.ScrollIntoView(selected);
+            if (selected.IsNewDraft && selected.IsQuickEditable)
+            {
+                _focusPrimaryOnNextInspector = false;
+                selected.IsInlineEditing = true;
+                _activeQuickRow = selected;
+                FocusQuickInput(selected);
+            }
+        }
         e.Handled = true;
+    }
+
+    private void FocusQuickInput(StepRowProjection row)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!row.IsInlineEditing || !_viewModel.StepRows.Contains(row)) return;
+            StepsList.ScrollIntoView(row);
+            StepsList.UpdateLayout();
+            if (StepsList.ItemContainerGenerator.ContainerFromItem(row)
+                is not ListBoxItem container) return;
+            var input = FindVisibleChild<TextBox>(container);
+            if (input is null) return;
+            input.Focus();
+            input.SelectAll();
+        }), DispatcherPriority.Input);
+    }
+
+    private static T? FindVisibleChild<T>(DependencyObject parent)
+        where T : FrameworkElement
+    {
+        if (parent is T control && control.IsVisible) return control;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            if (FindVisibleChild<T>(VisualTreeHelper.GetChild(parent, i)) is { } found)
+                return found;
+        return null;
     }
 
     private void StepSearch_KeyDown(object sender, KeyEventArgs e)
@@ -417,13 +452,28 @@ public partial class TestEditorView : UserControl
         if (sender is not TextBox box || box.DataContext is not StepRowProjection row) return;
         if (e.Key is Key.Enter or Key.Return)
         {
-            if (CommitInlineQuickValue(row)) Keyboard.ClearFocus();
+            var newStep = row.IsNewDraft;
+            if (CommitInlineQuickValue(row))
+            {
+                Keyboard.ClearFocus();
+                if (newStep && _viewModel.AddAfterCommand.CanExecute())
+                    _viewModel.AddAfterCommand.Execute();
+            }
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
         {
-            row.CancelQuickEdit();
-            if (ReferenceEquals(_activeQuickRow, row)) _activeQuickRow = null;
+            if (row.IsNewDraft)
+            {
+                row.IsInlineEditing = false;
+                if (ReferenceEquals(_activeQuickRow, row)) _activeQuickRow = null;
+                _viewModel.CancelInspectorEdit();
+            }
+            else
+            {
+                row.CancelQuickEdit();
+                if (ReferenceEquals(_activeQuickRow, row)) _activeQuickRow = null;
+            }
             Keyboard.ClearFocus();
             e.Handled = true;
         }

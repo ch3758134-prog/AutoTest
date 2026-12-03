@@ -594,7 +594,8 @@ public sealed class TestEditorViewModel : BindableBase
         _pendingInsertion = null;
         _insertionLocation = null;
         _interaction.NextInspectorRequest();
-        if (_selectedItem?.Step is { } draft && draft.Id == _newDraftId)
+        if (_selectedItem?.Step is { } draft && draft.Id == _newDraftId &&
+            _newDraftActionKey is not ("wait" or "loop"))
             _ = PublishInspectorAsync(draft, _newDraftActionKey);
     }
 
@@ -940,7 +941,8 @@ public sealed class TestEditorViewModel : BindableBase
         // Selection is observation only. Explicit edit or a new provisional
         // step requests the property editor; ordinary navigation never loads DBC.
         _interaction.NextInspectorRequest();
-        if (item?.Step is { } draft && draft.Id == _newDraftId)
+        if (item?.Step is { } draft && draft.Id == _newDraftId &&
+            _newDraftActionKey is not ("wait" or "loop"))
             _ = PublishInspectorAsync(draft, _newDraftActionKey);
     }
 
@@ -1592,8 +1594,8 @@ public sealed class TestEditorViewModel : BindableBase
     /// <summary>Both inline and Inspector edits update the one formal TEST transaction.</summary>
     public bool TryCommitQuickValue(StepRowProjection row)
     {
-        if (IsBusy || !CanProceed() || row.Item.Step is not { } step ||
-            !row.IsQuickEditable) return false;
+        if (IsBusy || row.Item.Step is not { } step || !row.IsQuickEditable ||
+            (!row.IsNewDraft && !CanProceed())) return false;
 
         string key;
         string value;
@@ -1603,7 +1605,7 @@ public sealed class TestEditorViewModel : BindableBase
             value = row.QuickValue.Trim();
             if (value is not ("ON" or "OFF"))
             {
-                StatusMessage = "IGN 只能选择开启或关闭；当前输入保留，可重新选择或 Esc 取消。";
+                StatusMessage = "IGN 只能选择开启或关闭；请修正或按 Esc 取消。";
                 return false;
             }
         }
@@ -1611,21 +1613,33 @@ public sealed class TestEditorViewModel : BindableBase
         {
             key = step.Type == "Wait" ? "milliseconds" : "count";
             var upper = step.Type == "Wait" ? 60000 : 1000;
-            if (!int.TryParse(row.QuickValue, out var number) || number < 0 || number > upper)
+            if (!int.TryParse(row.QuickValue, out var number) || number < 0 ||
+                number > upper)
             {
-                StatusMessage = "行内参数无效：请输入 0～" + upper +
-                    " 的整数；原输入仍保留，可修正或 Esc 取消。";
+                StatusMessage = "请输入 0～" + upper +
+                    " 的整数；输入保留，可修正或按 Esc 取消。";
                 return false;
             }
             value = number.ToString();
         }
 
-        if (row.OriginalQuickValue == value) return true;
+        var inserting = row.IsNewDraft && _newDraftId == step.Id;
+        if (!inserting && row.OriginalQuickValue == value) return true;
         try
         {
-            _transaction.SetProperty(step.Id, key, value);
+            if (row.OriginalQuickValue != value)
+                _transaction.SetProperty(step.Id, key, value);
+            if (inserting)
+            {
+                // A freshly inserted STEP is saveable only after a valid inline
+                // input is accepted. Esc before this undoes its insertion.
+                _newDraftId = null;
+                _newDraftActionKey = null;
+                _cancelledDraftId = null;
+                _cancelledDraftActionKey = null;
+            }
             RefreshTree(step.Id);
-            StatusMessage = "步骤参数已更新。";
+            StatusMessage = inserting ? "步骤已完成，可继续添加。" : "步骤参数已更新。";
             return true;
         }
         catch (Exception error) when (IsEditorError(error))
