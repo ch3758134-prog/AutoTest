@@ -61,6 +61,37 @@ public static class TestRunStepScope
     /// </summary>
     public static TestDocument ForSingleStep(TestDocument source, StepId selectedId)
     {
+        // A waveform judgement is an interval, not an instantaneous operation.
+        // Running it alone must execute its already-authored preceding stimulus,
+        // never invent past measurements or silently reuse another run's evidence.
+        foreach (var phase in Enum.GetValues<TestPhase>())
+        {
+            var nodes = source.Get(phase);
+            var index = -1;
+            for (var i = 0; i < nodes.Length; i++)
+                if (nodes[i].Id == selectedId && nodes[i].Type == "WaveCheck")
+                    index = i;
+            if (index < 0) continue;
+            var check = nodes[index];
+            if (!StepExecutionPolicy.IsEnabled(check) ||
+                !StepId.TryParse(check.Properties.GetValueOrDefault("startStepId", ""), out var anchor))
+                throw new InvalidOperationException("波形判定的采集起点未配置或步骤已禁用。");
+            var start = -1;
+            for (var i = 0; i < index; i++)
+                if (nodes[i].Id == anchor && StepExecutionPolicy.IsEnabled(nodes[i]))
+                    start = i;
+            if (start < 0)
+                throw new InvalidOperationException("波形采集起点必须早于当前判定步骤。");
+            var sliced = nodes.Skip(start).Take(index - start + 1).ToImmutableArray();
+            var isolated = Enum.GetValues<TestPhase>().ToImmutableDictionary(
+                p => p, p => p == phase ? sliced : ImmutableArray<StepNode>.Empty);
+            var scope = source with { Phases = isolated };
+            return scope with { Mappings = RequiredMappings(scope).ToImmutableArray() };
+        }
+        if (source.Walk().Any(x => x.Id == selectedId && x.Type == "WaveCheck"))
+            throw new InvalidOperationException(
+                "流程分支内的波形判定请运行所属用例，不能脱离分支单独执行。");
+
         static bool Find(IEnumerable<StepNode> nodes, StepId target,
             bool parentEnabled, out StepNode? matched, out bool enabled)
         {
