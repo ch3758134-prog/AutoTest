@@ -197,6 +197,7 @@ public static class StepTreeValidator
             foreach (var node in document.Get(phase))
                 Visit(node, $"{phase}/{node.Id}");
 
+        errors.AddRange(WaveCheckScope.Validate(document, allowIncompleteSteps));
         return errors.ToImmutable();
     }
 }
