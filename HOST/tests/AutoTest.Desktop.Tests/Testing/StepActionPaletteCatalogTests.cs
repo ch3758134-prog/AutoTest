@@ -25,10 +25,7 @@ public sealed class StepActionPaletteCatalogTests
         var actions = TestStepInspector.PaletteActions(caseOnly: false);
         var frequent = StepActionPaletteCatalog.Filter(actions, showAll: false, query: "");
         Assert.NotEmpty(frequent);
-        Assert.All(frequent, x => Assert.True(x.IsFrequent || x.Key == "wave-stop"));
-        Assert.Equal(new[] { "can", "key", "ign", "wait" },
-            frequent.Take(4).Select(x => x.Key).ToArray());
-        Assert.Contains(frequent, x => x.Key == "wave-stop");
+        Assert.All(frequent, x => Assert.True(x.IsFrequent));
         Assert.Contains(StepActionPaletteCatalog.Filter(actions, false, "波形"),
             x => x.Key == "wave-stop");
         Assert.Contains(StepActionPaletteCatalog.Filter(actions, false, "按键"),

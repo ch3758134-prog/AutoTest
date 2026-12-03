@@ -12,49 +12,6 @@ namespace AutoTest.Desktop.Testing;
 public sealed class StepRowProjection : BindableBase
 {
     public StepTreeItem Item { get; }
-
-    // Temporary visual rows live in StepRows only. They never become StepNode,
-    // never appear in TEST files and never participate in execution.
-    public bool IsInsertionRow { get; }
-    public bool IsInlineEditorRow { get; }
-    public bool IsNormalRow => !IsInsertionRow && !IsInlineEditorRow;
-    private object? _inlineEditorContent;
-    public object? InlineEditorContent
-    {
-        get => _inlineEditorContent;
-        set => SetProperty(ref _inlineEditorContent, value);
-    }
-    private readonly IReadOnlyList<TestActionOption> _insertOptions = [];
-    private bool _showAllInsertActions;
-    private string _insertQuery = "";
-    private IReadOnlyList<TestActionOption> _visibleInsertActions = [];
-    public IReadOnlyList<TestActionOption> VisibleInsertActions
-    {
-        get => _visibleInsertActions;
-        private set => SetProperty(ref _visibleInsertActions, value);
-    }
-    public string InsertQuery
-    {
-        get => _insertQuery;
-        set { if (SetProperty(ref _insertQuery, value ?? "")) RefreshInsertActions(); }
-    }
-    public bool ShowInsertSearch => _showAllInsertActions;
-    public bool CanExpandInsertActions => IsInsertionRow && !_insertOptions.All(x => x.ContextualOnly);
-    public string ToggleInsertLabel => _showAllInsertActions ? "收起" : "更多步骤";
-    public void ToggleInsertActions()
-    {
-        if (!CanExpandInsertActions) return;
-        _showAllInsertActions = !_showAllInsertActions;
-        if (!_showAllInsertActions) _insertQuery = "";
-        RaisePropertyChanged(nameof(ShowInsertSearch));
-        RaisePropertyChanged(nameof(ToggleInsertLabel));
-        RaisePropertyChanged(nameof(InsertQuery));
-        RefreshInsertActions();
-    }
-    private void RefreshInsertActions() =>
-        VisibleInsertActions = StepActionPaletteCatalog.Filter(
-            _insertOptions, _showAllInsertActions, _insertQuery);
-
     private readonly TestTargetKind? _targetKind;
     private readonly IReadOnlyList<TestTargetMapping> _mappings;
     private readonly string? _draftActionKey;
@@ -118,7 +75,7 @@ public sealed class StepRowProjection : BindableBase
         !IsNewDraft && Item.Step?.Type == "Write" &&
         _targetKind == TestTargetKind.Ignition;
     public bool IsQuickEditable =>
-        (Item.Step?.Type is "Wait" or "Loop") || IsIgnQuickEditable;
+        !IsNewDraft && (Item.Step?.Type is "Wait" or "Loop" || IsIgnQuickEditable);
     public bool IsNotQuickEditable => !IsQuickEditable;
     private bool _inlineEditing;
     public bool IsInlineEditing
@@ -132,14 +89,12 @@ public sealed class StepRowProjection : BindableBase
             RaisePropertyChanged(nameof(ShowInlineEditor));
             RaisePropertyChanged(nameof(ShowQuickTextEditor));
             RaisePropertyChanged(nameof(ShowIgnInlineEditor));
-            RaisePropertyChanged(nameof(ShowNewQuickDraftCancel));
         }
     }
     public bool ShowQuickSummary => !IsInlineEditing;
     public bool ShowInlineEditor => IsInlineEditing && IsQuickEditable;
     public bool ShowQuickTextEditor => ShowInlineEditor && !IsIgnQuickEditable;
     public bool ShowIgnInlineEditor => ShowInlineEditor && IsIgnQuickEditable;
-    public bool ShowNewQuickDraftCancel => IsNewDraft && ShowQuickTextEditor;
     public void CancelQuickEdit()
     {
         QuickValue = OriginalQuickValue;
@@ -204,17 +159,9 @@ public sealed class StepRowProjection : BindableBase
         string? search = null, bool newDraft = false,
         IReadOnlyList<TestTargetMapping>? mappings = null,
         RealStepFact? realFact = null, string? draftActionKey = null,
-        string? waveSourceLabel = null, bool insertionRow = false,
-        bool inlineEditorRow = false, bool caseOnly = false)
+        string? waveSourceLabel = null)
     {
         Item = item;
-        IsInsertionRow = insertionRow;
-        IsInlineEditorRow = inlineEditorRow;
-        if (insertionRow)
-        {
-            _insertOptions = TestStepInspector.PaletteActions(caseOnly);
-            RefreshInsertActions();
-        }
         _mappings = mappings ?? Array.Empty<TestTargetMapping>();
         _draftActionKey = draftActionKey;
         IsCollapsed = collapsed;

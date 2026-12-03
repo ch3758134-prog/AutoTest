@@ -445,19 +445,6 @@ public sealed class TestEditorViewModel : BindableBase
     private bool CanProceed() => _applyingInspector || (AllowEditorAction?.Invoke() ?? true);
 
     private StepInsertionTarget? _pendingInsertion;
-    private StepTreeItem? _insertionLocation;
-    public StepRowProjection? InsertionRow => StepRows.FirstOrDefault(x => x.IsInsertionRow);
-
-    public void CancelPendingInsertion()
-    {
-        if (_pendingInsertion is null) return;
-        _pendingInsertion = null;
-        _insertionLocation = null;
-        _inspectorAdding = false;
-        var old = InsertionRow;
-        if (old is not null) StepRows.Remove(old);
-        StatusMessage = "";
-    }
     private bool _inspectorAdding;
     private StepId? _newDraftId;
     private string? _newDraftActionKey;
@@ -466,7 +453,7 @@ public sealed class TestEditorViewModel : BindableBase
     private StepId? _cancelledDraftId;
     private string? _cancelledDraftActionKey;
     public bool HasNewStepDraft => _newDraftId is not null;
-    public event Action<bool>? InlineInsertionRequested;
+    public event Action<bool>? ActionPaletteRequested;
     // Inspector request versions are owned by TestEditorInteractionState.
 
     private void BeginInsert(string? actionKey) =>
@@ -497,13 +484,6 @@ public sealed class TestEditorViewModel : BindableBase
             StatusMessage = "目标分支已经变化，请重新选择插入位置。";
             return;
         }
-        if (location.Kind != StepTreeItemKind.Phase &&
-            !StepRows.Any(row => ReferenceEquals(row.Item, location)))
-        {
-            // Reveal a branch invoked from a collapsed parent before placing its row.
-            _interaction.ExpandAncestors(location);
-            RefreshRows();
-        }
         try { _pendingInsertion = StepInsertionTarget.Resolve(location, mode); }
         catch (InvalidOperationException error)
         {
@@ -513,9 +493,7 @@ public sealed class TestEditorViewModel : BindableBase
         _inspectorAdding = true;
         if (string.IsNullOrWhiteSpace(actionKey))
         {
-            _insertionLocation = location;
-            RefreshRows();
-            InlineInsertionRequested?.Invoke(_pendingInsertion.RequiresCase);
+            ActionPaletteRequested?.Invoke(_pendingInsertion.RequiresCase);
             StatusMessage = "选择要添加的步骤类型。";
             return;
         }
@@ -549,7 +527,6 @@ public sealed class TestEditorViewModel : BindableBase
             _newDraftActionKey = chosen.Key;
             _inspectorAdding = false;
             _pendingInsertion = null;
-            _insertionLocation = null;
             RefreshTree(node.Id);
             StatusMessage = "步骤已添加，请编辑属性。";
             return true;
@@ -599,10 +576,8 @@ public sealed class TestEditorViewModel : BindableBase
     {
         _inspectorAdding = _selectedItem?.Kind != StepTreeItemKind.Step;
         _pendingInsertion = null;
-        _insertionLocation = null;
         _interaction.NextInspectorRequest();
-        if (_selectedItem?.Step is { } draft && draft.Id == _newDraftId &&
-            _newDraftActionKey is not ("wait" or "loop"))
+        if (_selectedItem?.Step is { } draft && draft.Id == _newDraftId)
             _ = PublishInspectorAsync(draft, _newDraftActionKey);
     }
 
@@ -938,19 +913,16 @@ public sealed class TestEditorViewModel : BindableBase
         _syncingRowSelection = true;
         try
         {
-            SelectedRow = StepRows.FirstOrDefault(x =>
-                x.IsNormalRow && ReferenceEquals(x.Item, item));
+            SelectedRow = StepRows.FirstOrDefault(x => ReferenceEquals(x.Item, item));
         }
         finally { _syncingRowSelection = wasSyncing; }
         UpdateInspector();
-        if (_pendingInsertion is not null)
-            CancelPendingInsertion();
+        _pendingInsertion = null;
         _inspectorAdding = item?.Kind != StepTreeItemKind.Step;
         // Selection is observation only. Explicit edit or a new provisional
         // step requests the property editor; ordinary navigation never loads DBC.
         _interaction.NextInspectorRequest();
-        if (item?.Step is { } draft && draft.Id == _newDraftId &&
-            _newDraftActionKey is not ("wait" or "loop"))
+        if (item?.Step is { } draft && draft.Id == _newDraftId)
             _ = PublishInspectorAsync(draft, _newDraftActionKey);
     }
 
@@ -1602,8 +1574,8 @@ public sealed class TestEditorViewModel : BindableBase
     /// <summary>Both inline and Inspector edits update the one formal TEST transaction.</summary>
     public bool TryCommitQuickValue(StepRowProjection row)
     {
-        if (IsBusy || row.Item.Step is not { } step || !row.IsQuickEditable ||
-            (!row.IsNewDraft && !CanProceed())) return false;
+        if (IsBusy || !CanProceed() || row.Item.Step is not { } step ||
+            !row.IsQuickEditable) return false;
 
         string key;
         string value;
@@ -1613,7 +1585,7 @@ public sealed class TestEditorViewModel : BindableBase
             value = row.QuickValue.Trim();
             if (value is not ("ON" or "OFF"))
             {
-                StatusMessage = "IGN 只能选择开启或关闭；请修正或按 Esc 取消。";
+                StatusMessage = "IGN 只能选择开启或关闭；当前输入保留，可重新选择或 Esc 取消。";
                 return false;
             }
         }
@@ -1621,33 +1593,21 @@ public sealed class TestEditorViewModel : BindableBase
         {
             key = step.Type == "Wait" ? "milliseconds" : "count";
             var upper = step.Type == "Wait" ? 60000 : 1000;
-            if (!int.TryParse(row.QuickValue, out var number) || number < 0 ||
-                number > upper)
+            if (!int.TryParse(row.QuickValue, out var number) || number < 0 || number > upper)
             {
-                StatusMessage = "请输入 0～" + upper +
-                    " 的整数；输入保留，可修正或按 Esc 取消。";
+                StatusMessage = "行内参数无效：请输入 0～" + upper +
+                    " 的整数；原输入仍保留，可修正或 Esc 取消。";
                 return false;
             }
             value = number.ToString();
         }
 
-        var inserting = row.IsNewDraft && _newDraftId == step.Id;
-        if (!inserting && row.OriginalQuickValue == value) return true;
+        if (row.OriginalQuickValue == value) return true;
         try
         {
-            if (row.OriginalQuickValue != value)
-                _transaction.SetProperty(step.Id, key, value);
-            if (inserting)
-            {
-                // A freshly inserted STEP is saveable only after a valid inline
-                // input is accepted. Esc before this undoes its insertion.
-                _newDraftId = null;
-                _newDraftActionKey = null;
-                _cancelledDraftId = null;
-                _cancelledDraftActionKey = null;
-            }
+            _transaction.SetProperty(step.Id, key, value);
             RefreshTree(step.Id);
-            StatusMessage = inserting ? "步骤已完成，可继续添加。" : "步骤参数已更新。";
+            StatusMessage = "步骤参数已更新。";
             return true;
         }
         catch (Exception error) when (IsEditorError(error))
@@ -1686,41 +1646,6 @@ public sealed class TestEditorViewModel : BindableBase
             return;
         }
         Mutate(() => _transaction.Rename(step.Id, name.Trim()), step.Id, "步骤已重命名；修改将自动保存。");
-    }
-
-    private static bool IsDescendantOf(StepTreeItem item, StepTreeItem ancestor)
-    {
-        for (var parent = item.Parent; parent is not null; parent = parent.Parent)
-            if (ReferenceEquals(parent, ancestor)) return true;
-        return false;
-    }
-
-    private int InsertionVisualIndex(StepTreeItem location)
-    {
-        // Phases are not always rendered (the normal TEST phase has no
-        // header), so locate its end from the surrounding phase ordering.
-        if (location.Kind == StepTreeItemKind.Phase)
-        {
-            var last = 0;
-            for (var i = 0; i < StepRows.Count; ++i)
-                if (StepRows[i].Item.Phase <= location.Phase) last = i + 1;
-            return last;
-        }
-        var anchor = -1;
-        for (var i = 0; i < StepRows.Count; ++i)
-            if (ReferenceEquals(StepRows[i].Item, location))
-            {
-                anchor = i;
-                break;
-            }
-        if (anchor < 0) return StepRows.Count;
-        var position = anchor + 1;
-        // Append after a whole visible branch or after a step's children,
-        // matching the transaction's sibling/slot coordinates.
-        while (position < StepRows.Count &&
-               IsDescendantOf(StepRows[position].Item, location))
-            ++position;
-        return position;
     }
 
     private void RefreshRows()
@@ -1770,15 +1695,7 @@ public sealed class TestEditorViewModel : BindableBase
                 else if (root.Children.Count > 0)
                     Append(root, 0);
             }
-            if (_pendingInsertion is { } insert && _insertionLocation is { } location)
-            {
-                var index = InsertionVisualIndex(location);
-                var level = location.Kind == StepTreeItemKind.Phase ? 0 :
-                    StepRows.FirstOrDefault(x => ReferenceEquals(x.Item, location))?.Depth ?? 0;
-                StepRows.Insert(index, new StepRowProjection(location, level,
-                    insertionRow: true, caseOnly: insert.RequiresCase));
-            }
-            SelectedRow = StepRows.FirstOrDefault(x => x.IsNormalRow &&
+            SelectedRow = StepRows.FirstOrDefault(x =>
                 StepSelectionKey.Of(x.Item) == _interaction.Selection);
         }
         finally { _syncingRowSelection = wasSyncing; }
