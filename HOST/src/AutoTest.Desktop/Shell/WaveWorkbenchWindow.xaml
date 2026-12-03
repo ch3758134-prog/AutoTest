@@ -487,14 +487,19 @@
       <TabItem x:Name="StandardWaveTab" Header="标准波形">
        <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="9,9,9,12">
-         <TextBlock Text="选择一组真实采集，设置整体波形允许偏差，确认保存后自动生成相应的 TEST 判定配置。"
-          FontSize="12" Foreground="#526F88" Margin="0,0,0,10" TextWrapping="Wrap"/>
          <TextBlock Text="标准名称" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
          <TextBox Style="{StaticResource WaveInput}"
           Text="{Binding ReferenceName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
           ToolTip="对应本次同组采集的全部信号，不能覆盖已有标准"/>
-         <TextBlock Text="比较规则（采用标准波形整体对比）" FontWeight="SemiBold"
-          FontSize="13" Margin="0,13,0,7" Foreground="#254A66"/>
+         <Button Content="保存为工程标准" Command="{Binding SaveStandardCommand}"
+          Style="{StaticResource AtPrimaryButton}" Margin="0,9,0,8"
+          ToolTip="只保存这组真实采集波形为不可覆盖的标准，不自动生成 TEST 判定规则"/>
+         <TextBlock Text="{Binding StandardPublicationStatus}" FontSize="12"
+          TextWrapping="Wrap" Foreground="#3B617E" Margin="0,0,0,12"/>
+         <Expander Header="判定规则 · 需要时再应用到 TEST"
+          IsExpanded="False" FontSize="13" Foreground="#254A66"
+          Margin="0,0,0,12">
+          <StackPanel Margin="4,9,4,3">
          <TextBlock Text="比较方式" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
          <ComboBox ItemsSource="{Binding CompareModes}" DisplayMemberPath="Label"
           SelectedItem="{Binding SelectedCompareMode,Mode=TwoWay}" MinHeight="30" Margin="0,0,0,8"/>
@@ -533,12 +538,8 @@
            <TextBox Text="{Binding StandardMaximumOutsideText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
           </StackPanel>
          </Grid>
-         <Button Content="保存为工程标准"
-          Command="{Binding SaveStandardCommand}"
-          Style="{StaticResource AtPrimaryButton}" Margin="0,0,0,7"
-          ToolTip="仅将选中的真实同次采集设为标准；冻结当前 DBC、参考和全部比较阈值，每路生成可直接使用的 TEST 判定配置"/>
-         <TextBlock Text="{Binding StandardPublicationStatus}" FontSize="12"
-          TextWrapping="Wrap" Foreground="#3B617E" Margin="0,0,0,15"/>
+          </StackPanel>
+         </Expander>
          <Separator Margin="0,0,0,10"/>
          <TextBlock Text="当前工程标准" FontWeight="SemiBold"
           FontSize="13" Margin="0,0,0,7"/>
@@ -555,7 +556,7 @@
               </StackPanel>
              </Expander.Header>
              <StackPanel>
-              <Button Content="应用判据到 TEST / 修复未完成配置"
+              <Button Content="应用判据到 TEST"
                HorizontalAlignment="Left" Padding="9,5" Margin="0,3,0,8"
                Command="{Binding DataContext.ApplyStandardRulesCommand,RelativeSource={RelativeSource AncestorType=Window}}"
                CommandParameter="{Binding}"

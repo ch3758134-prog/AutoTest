@@ -31,10 +31,14 @@ public static class WaveStandardAuthoringService
             position.ToString("D2");
     }
 
-    public static async Task<Published> SaveAndBindAsync(
+    /// <summary>
+    /// Save the real, DBC-pinned multi-signal reference alone. Building a
+    /// normal reference must NOT require guessed comparison thresholds or
+    /// silently publish production TEST verdict rules.
+    /// </summary>
+    public static async Task<WaveStandardGroup> SaveReferenceOnlyAsync(
         ProjectWorkspaceService workspace, string standardName,
-        IReadOnlyList<WaveSeries> recorded, WaveComparisonConfig comparison,
-        CancellationToken ct = default)
+        IReadOnlyList<WaveSeries> recorded, CancellationToken ct = default)
     {
         var project = workspace.Current ??
             throw new InvalidOperationException("请先打开当前 ECU 工程。");
@@ -43,9 +47,6 @@ public static class WaveStandardAuthoringService
             throw new ArgumentException("标准名称应为 1～80 个字符，不能首尾留空。");
         if (recorded is null || recorded.Count is < 1 or > 12)
             throw new InvalidDataException("必须选择同一次真实采集的 1～12 路有效波形。");
-        if (comparison.ValidateThresholds() is { } ruleError)
-            throw new InvalidDataException("波形整体比较参数无效：" + ruleError);
-
         var dbc = project.Definition.Assets
             .Where(a => a.Kind == ProjectWorkspaceService.DbcKind).ToArray();
         if (dbc.Length != 1)
@@ -78,6 +79,20 @@ public static class WaveStandardAuthoringService
 
         ct.ThrowIfCancellationRequested();
         var standard = await Task.Run(() => catalog.SaveStandard(standardName, recorded), ct);
+        return standard;
+    }
+
+    /// <summary>Optional explicit second stage: reference plus TEST rules.
+    /// Kept for consumers that deliberately request both in one action.</summary>
+    public static async Task<Published> SaveAndBindAsync(
+        ProjectWorkspaceService workspace, string standardName,
+        IReadOnlyList<WaveSeries> recorded, WaveComparisonConfig comparison,
+        CancellationToken ct = default)
+    {
+        if (comparison.ValidateThresholds() is { } ruleError)
+            throw new InvalidDataException("波形整体比较参数无效：" + ruleError);
+        var standard = await SaveReferenceOnlyAsync(
+            workspace, standardName, recorded, ct);
         // Physical reference is durable before the approved TEST profiles.
         // If a later manifest write fails, the same existing reference can
         // be explicitly republished through ApplyRulesAsync without recapture.

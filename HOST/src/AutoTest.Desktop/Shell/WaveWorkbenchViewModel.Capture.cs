@@ -606,20 +606,16 @@ public sealed partial class WaveWorkbenchViewModel
         SaveStandardCommand.RaiseCanExecuteChanged();
         try
         {
-            var config = ReadStandardComparison();
-
             var name = ReferenceName.Trim();
             var sources = _sessionSeries.ToArray();
             var identity = WaveSourceIdentity;
-            StandardPublicationStatus = "正在校验采集质量与当前 DBC，并生成标准及 TEST 配置…";
-            var result = await WaveStandardAuthoringService.SaveAndBindAsync(
-                _project, name, sources, config);
+            StandardPublicationStatus = "正在核验真实采样、时间质量和 DBC 版本，并保存标准波形…";
+            var standard = await WaveStandardAuthoringService.SaveReferenceOnlyAsync(
+                _project, name, sources);
             if (_closed || WaveSourceIdentity != identity) return;
-            StandardPublicationStatus = "已保存标准“" + result.Standard.Name + "”（" +
-                result.Standard.Channels.Count + " 路），并生成 " +
-                result.TestProfiles.Count + " 项可直接在 TEST 中选择的判定配置：" +
-                string.Join("、", result.TestProfiles.Take(4)) +
-                (result.TestProfiles.Count > 4 ? "…" : "") + "。";
+            StandardPublicationStatus = "已保存真实标准“" + standard.Name +
+                "”（" + standard.Channels.Count +
+                " 路）。如需正式 TEST 判定，再配置比较规则并应用到 TEST。";
             if (ReferenceName.Trim() == name) ReferenceName = "";
             Refresh();
         }
@@ -628,12 +624,6 @@ public sealed partial class WaveWorkbenchViewModel
             if (!_closed)
             {
                 StandardPublicationStatus = "标准建立未完成：" + error.Message;
-                // The immutable standard may already be committed even when
-                // creating one of its TEST profiles failed. Reveal that
-                // saved group so the operator can explicitly repair it here,
-                // rather than having to manually browse and rebuild files.
-                if (error.Message.StartsWith("标准波形“", StringComparison.Ordinal))
-                    Refresh();
             }
         }
         finally
