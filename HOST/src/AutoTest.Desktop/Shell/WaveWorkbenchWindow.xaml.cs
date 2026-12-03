@@ -72,6 +72,81 @@ public partial class WaveWorkbenchWindow : Window
         };
     }
 
+    private void SelectAcquisitionSignals_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_model.CanEditAcquisition) return;
+        if (_model.AvailableSignals.Count == 0)
+        {
+            MessageBox.Show(this, "当前工程没有可选的 DBC 信号，请先导入或编辑 DBC。",
+                "选择采集信号", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var picker = new WaveAcquisitionSignalPickerDialog(
+            _model.AvailableSignals.ToArray(),
+            _model.Tracks.Select(track => track.Key)) { Owner = this };
+        if (picker.ShowDialog() != true) return;
+        try
+        {
+            _model.ApplyAcquisitionSignalSelection(picker.SelectedChoices);
+        }
+        catch (InvalidDataException error)
+        {
+            MessageBox.Show(this, error.Message, "选择采集信号",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void RenameAcquisition_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_model.CanEditAcquisition || _model.SelectedAcquisitionRecipe is null)
+            return;
+
+        var input = new TextBox
+        {
+            Text = _model.AcquisitionName, Height = 33, FontSize = 14,
+            VerticalContentAlignment = VerticalAlignment.Center, MaxLength = 80,
+            Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 8, 0, 8)
+        };
+        var ok = new Button { Content = "确定", MinWidth = 85,
+            Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
+        var cancel = new Button { Content = "取消", MinWidth = 75,
+            Padding = new Thickness(12, 6, 12, 6), IsCancel = true };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(ok);
+        var panel = new StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock { Text = "采集方案名称", FontSize = 13 });
+        panel.Children.Add(input);
+        panel.Children.Add(buttons);
+        var popup = new Window
+        {
+            Title = "重命名采集方案", Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = 430, Height = 185, MinWidth = 430, MinHeight = 185,
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            Content = panel
+        };
+        ok.Click += (_, _) =>
+        {
+            var name = input.Text.Trim();
+            if (name.Length == 0)
+            {
+                MessageBox.Show(popup, "请输入采集方案名称。", "重命名采集方案",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            popup.DialogResult = true;
+        };
+        popup.Loaded += (_, _) =>
+        {
+            input.Focus();
+            input.SelectAll();
+        };
+        if (popup.ShowDialog() == true)
+            _model.AcquisitionName = input.Text.Trim();
+    }
+
     private void AddAcquisitionAction_Click(object sender, RoutedEventArgs e)
     {
         // Action choices live in a compact drop-down menu, never in the plot
