@@ -51,27 +51,22 @@ public static class WaveStandardAuthoringService
             .Where(a => a.Kind == ProjectWorkspaceService.DbcKind).ToArray();
         if (dbc.Length != 1)
             throw new InvalidDataException("当前工程必须绑定唯一 DBC，才能建立 TEST 波形标准。");
-        var names = recorded.Select((wave, i) =>
+        foreach (var wave in recorded)
         {
             if (wave is null || !WaveTimeQuality.Describe(wave).CanJudge)
                 throw new InvalidDataException("存在无法判定时间质量的真实采集，不能设为标准。");
             if (wave.Origin.Source is not (TimeSource.HostArrival or TimeSource.DeviceSample))
                 throw new InvalidDataException(
-                    "TEST 正式标准只能由实际 ECU 接收或硬件采样建立；回放/仿真数据不得直接发布为生产标准。");
+                    "正式标准只能由实际 ECU 接收或硬件采样建立。");
             var refDbc = wave.Signal.DbcAsset;
             if (refDbc.Id != dbc[0].Id || refDbc.Revision.Value != dbc[0].Revision ||
                 !string.Equals(refDbc.Fingerprint.Sha256, dbc[0].Sha256,
                     StringComparison.OrdinalIgnoreCase) ||
                 wave.Signal.Role != BusRole.DutCan)
                 throw new InvalidDataException("采集信号与当前 ECU DBC 资源修订不一致。");
-            return ProfileName(standardName, wave.Signal, i + 1);
-        }).ToArray();
-
-        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length ||
-            names.Any(n => project.Definition.Assets.Any(a =>
-                a.Kind == ProjectWorkspaceService.WaveSettingsKind &&
-                string.Equals(a.Name, n, StringComparison.OrdinalIgnoreCase))))
-            throw new InvalidDataException("工程中已存在同名波形判定配置，请重新命名本次标准。");
+        }
+        // Standard data has no dependency on TEST thresholds or a WaveProfile
+        // resource. A correctly named standard can be saved independently.
         var catalog = new WaveReferenceCatalog(ProjectWavePaths.References(project.RootDirectory));
         if (catalog.ListStandards().Any(g =>
             string.Equals(g.Name, standardName, StringComparison.OrdinalIgnoreCase)))
