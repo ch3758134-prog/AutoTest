@@ -40,7 +40,7 @@ public static class DirectCanSendMigration
             byte[] payload;
             try
             {
-                payload = Convert.FromHexString(string.Concat(value[4..]
+                payload = System.Convert.FromHexString(string.Concat(value[4..]
                     .Where(c => !char.IsWhiteSpace(c))));
             }
             catch (FormatException) { continue; }
@@ -49,7 +49,7 @@ public static class DirectCanSendMigration
                 continue;
             var direct = DirectTarget(source.CanId, source.Extended);
             candidates.Add(new(step.Id, step.Name, source, direct,
-                "HEX:" + Convert.ToHexString(payload)));
+                "HEX:" + System.Convert.ToHexString(payload)));
         }
         return candidates;
     }
