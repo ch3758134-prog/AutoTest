@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -23,11 +22,6 @@ public partial class TestEditorView : UserControl
     private StepRowProjection? _activeQuickRow;
     private Point _dragStart;
     private StepRowProjection? _dragSource;
-    private readonly ListCollectionView? _canMonitorRows;
-    private readonly DispatcherTimer _canFollowTimer =
-        new() { Interval = TimeSpan.FromMilliseconds(300) };
-    private bool _canMonitorVisible = true;
-    private DateTimeOffset _lastMcuMonitorPoll = DateTimeOffset.MinValue;
     private bool _openingContinuousTestRun;
     public bool IsPropertyEditorOpen => StepPropertyOverlay.Visibility == Visibility.Visible;
 
@@ -36,32 +30,6 @@ public partial class TestEditorView : UserControl
     {
         InitializeComponent();
         _shell = liveCanSource;
-        if (liveCanSource is not null)
-        {
-            // The shell already subscribes to the genuine USB CAN observation
-            // stream. This is a separate filtered view, not a second USB
-            // reader, simulator or shared filter of the normal CAN tool.
-            _canMonitorRows = new ListCollectionView(liveCanSource.CanIdRecords);
-            // Checked can fire during InitializeComponent, before this view
-            // exists. Apply the default RX filter here as well, or TX-ACK
-            // rows silently appear under the "ECU 接收" tab.
-            _canMonitorRows.Filter = item =>
-                item is MainWindowViewModel.CanIdMonitorRow row &&
-                row.Direction == "RX";
-            CanMonitorTable.ItemsSource = _canMonitorRows;
-            CanMonitorFeedStatus.DataContext = liveCanSource;
-            CanMonitorFeedStatus.SetBinding(TextBlock.TextProperty,
-                new Binding(nameof(MainWindowViewModel.CanIdMonitorDisplayStatus)));
-        }
-        else
-        {
-            _canMonitorVisible = false;
-            SetCanMonitorVisibility(false);
-            ToggleCanMonitorButton.Visibility = Visibility.Collapsed;
-        }
-        _canFollowTimer.Tick += (_, _) => FollowLatestCanObservation();
-        Loaded += (_, _) => _canFollowTimer.Start();
-        Unloaded += (_, _) => _canFollowTimer.Stop();
         _viewModel = viewModel;
         DataContext = viewModel;
         _viewModel.ActiveRunStepChanged += FollowCurrentRunStep;
@@ -423,71 +391,6 @@ public partial class TestEditorView : UserControl
         // Scroll only; do not change the engineer's selection or open an
         // inspector while hardware steps are executing.
         if (row is not null) StepsList.ScrollIntoView(row);
-    }
-
-    private void CanMonitorFilter_Checked(object sender, RoutedEventArgs e)
-    {
-        if (_canMonitorRows is null || sender is not RadioButton { Tag: string filter })
-            return;
-        _canMonitorRows.Filter = value => value is MainWindowViewModel.CanIdMonitorRow row &&
-            row.Direction == filter;
-        if (_shell is not null)
-        {
-            CanMonitorFeedStatus.SetBinding(TextBlock.TextProperty,
-                new Binding(filter == "MCU"
-                    ? nameof(MainWindowViewModel.McuBroadcastMonitorStatus)
-                    : nameof(MainWindowViewModel.CanIdMonitorDisplayStatus)));
-            if (filter == "MCU")
-            {
-                _lastMcuMonitorPoll = DateTimeOffset.UtcNow;
-                _ = _shell.RefreshMcuBroadcastMonitorAsync();
-            }
-        }
-        FollowLatestCanObservation();
-    }
-
-    private async void StopStationMcuPeriodic_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (_shell is null || sender is not Button button) return;
-        button.IsEnabled = false;
-        try { await _shell.StopStationMcuPeriodicAsync(); }
-        finally { button.IsEnabled = true; }
-    }
-
-    private void ToggleCanMonitor_Click(object sender, RoutedEventArgs e) =>
-        SetCanMonitorVisibility(!_canMonitorVisible);
-
-    private void SetCanMonitorVisibility(bool visible)
-    {
-        _canMonitorVisible = visible;
-        CanMonitorPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        MonitorDivider.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        MonitorDividerColumn.Width = new GridLength(visible ? 5 : 0);
-        MonitorColumn.Width = new GridLength(visible ? 420 : 0);
-        ToggleCanMonitorButton.Content = visible ? "隐藏 CAN 监视" : "显示 CAN 监视";
-    }
-
-    private void FollowLatestCanObservation()
-    {
-        // Poll the actual MCU task table ONLY when the engineer selects
-        // this view. The existing ECU RX stream remains event-driven.
-        if (_canMonitorVisible && IsLoaded &&
-            McuPeriodicFilter?.IsChecked == true && _shell is not null &&
-            DateTimeOffset.UtcNow - _lastMcuMonitorPoll >=
-                TimeSpan.FromMilliseconds(1500))
-        {
-            _lastMcuMonitorPoll = DateTimeOffset.UtcNow;
-            _ = _shell.RefreshMcuBroadcastMonitorAsync();
-        }
-        if (!_canMonitorVisible || CanAutoFollow?.IsChecked != true ||
-            !CanMonitorTable.IsVisible || _canMonitorRows is null ||
-            _canMonitorRows.IsEmpty) return;
-        // Grouping keeps CAN IDs in stable numeric order, not arrival order.
-        // Follow the last updated ID only when the operator explicitly opts in.
-        var latest = _canMonitorRows.Cast<MainWindowViewModel.CanIdMonitorRow>()
-            .MaxBy(row => row.LastOrder);
-        if (latest is not null) CanMonitorTable.ScrollIntoView(latest);
     }
 
     private void AddAtRow_Click(object sender, RoutedEventArgs e)

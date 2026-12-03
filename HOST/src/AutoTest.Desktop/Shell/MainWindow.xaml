@@ -3,6 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:chrome="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
  xmlns:navigation="clr-namespace:AutoTest.Desktop.Shell.Navigation"
+ xmlns:hardware="clr-namespace:AutoTest.Desktop.Hardware"
  Title="{Binding WindowTitle}" Width="1530" Height="880" MinWidth="820" MinHeight="455"
  WindowStartupLocation="CenterScreen" WindowState="Maximized" WindowStyle="None"
  PreviewKeyDown="Window_PreviewKeyDown"
@@ -244,7 +245,8 @@
    <navigation:ProjectExplorerView x:Name="EngineeringExplorer" Grid.Column="0"/>
    <GridSplitter x:Name="EngineeringExplorerSplitter" Grid.Column="1"
     Background="#EDF2F7" ResizeDirection="Columns"
-    HorizontalAlignment="Stretch" ShowsPreview="True"/>
+    HorizontalAlignment="Stretch" ShowsPreview="True"
+    DragCompleted="EngineeringTreeSplitter_DragCompleted"/>
    <Grid Grid.Column="2">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <!-- A focused work surface, not a second IDE tab strip. A compact
@@ -279,7 +281,9 @@
     </Border>
     <Grid Grid.Row="1">
      <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="*" MinWidth="400"/>
+      <ColumnDefinition Width="*" MinWidth="340"/>
+      <ColumnDefinition x:Name="EngineeringCanSplitterColumn" Width="5"/>
+      <ColumnDefinition x:Name="EngineeringCanColumn" Width="470" MinWidth="0" MaxWidth="720"/>
       <ColumnDefinition x:Name="InspectorSplitterColumn" Width="4"/>
       <ColumnDefinition x:Name="InspectorColumn" Width="410" MinWidth="0" MaxWidth="520"/>
      </Grid.ColumnDefinitions>
@@ -372,9 +376,16 @@
         Click="ToggleBottom_Click"/>
       </Grid>
      </Grid>
-     <GridSplitter Grid.Column="1" ResizeDirection="Columns"
+     <!-- Independent CAN monitor, created once for the engineering shell. -->
+     <GridSplitter x:Name="EngineeringCanSplitter" Grid.Column="1"
+      Width="5" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+      Background="#D6E1ED" HorizontalAlignment="Stretch" ShowsPreview="True"
+      DragCompleted="EngineeringCanSplitter_DragCompleted"/>
+     <hardware:EngineeringCanMonitorView x:Name="EngineeringCanMonitor"
+      Grid.Column="2"/>
+     <GridSplitter Grid.Column="3" ResizeDirection="Columns"
       Background="#EDF2F7" HorizontalAlignment="Stretch" ShowsPreview="True"/>
-     <Grid Grid.Column="2" Background="#FAFBFB">
+     <Grid Grid.Column="4" Background="#FAFBFB">
       <Grid.RowDefinitions><RowDefinition Height="35"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Border Grid.Row="0" Background="#FAFBFB" BorderBrush="#E1E5E9" BorderThickness="0,0,0,1">
        <DockPanel Margin="12,0">
@@ -399,6 +410,10 @@
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
      Visibility="{Binding IsEngineeringHomeSpace,Converter={StaticResource BoolToVisibility}}">
 
+     <Button Content="CAN 监视" Click="ToggleEngineeringCan_Click"
+      Foreground="{StaticResource Ink}" Background="Transparent" BorderThickness="0"
+      MinWidth="74" MinHeight="26" Height="26" Padding="5,0" FontSize="12"
+      Margin="0,0,6,0" ToolTip="显示或隐藏独立的 CAN 监视面板"/>
      <Button Content="日志" Click="ToggleBottom_Click"
       Foreground="{StaticResource Ink}" Background="Transparent" BorderThickness="0"
       MinWidth="44" MinHeight="26" Height="26" Padding="2,0" FontSize="12" Margin="0,0,3,0"/>

@@ -277,7 +277,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         byte Dlc, string Data, long Lost, string Direction = "RX");
 
     /// <summary>
-    /// Fixed ID-indexed TEST-side monitor row. Grouping uses channel, IDE,
+    /// Independent engineering CAN monitor row. Grouping uses channel, IDE,
     /// CAN ID and RX/TX-ACK so unlike raw trace records it never shifts a row
     /// for each new frame. The count is a UI-observed sample, not a physical
     /// bus frame counter or durable test evidence.
@@ -306,7 +306,17 @@ public sealed partial class MainWindowViewModel : BindableBase
         public string Id { get; }
         public string Format { get; }
         public string Direction { get; }
-        public string Time { get => _time; private set => SetProperty(ref _time, value); }
+        public string Time
+        {
+            get => _time;
+            private set
+            {
+                if (SetProperty(ref _time, value))
+                    RaisePropertyChanged(nameof(CompactTime));
+            }
+        }
+        // Keep the full timestamp for tooltips; the live table is compact.
+        public string CompactTime => Time.Length > 9 ? Time[^9..] : Time;
         public string Data { get => _data; private set => SetProperty(ref _data, value); }
         public byte Dlc { get => _dlc; private set => SetProperty(ref _dlc, value); }
         public long Count

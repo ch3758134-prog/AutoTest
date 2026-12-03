@@ -62,8 +62,8 @@ public sealed partial class MainWindowViewModel
         private set => SetProperty(ref _canMonitorDisplayStatus, value);
     }
 
-    // TEST editor has a stable one-row-per-ID view, while the separate
-    // specialist CAN tool continues to show the original timestamped trace.
+    // Independent ID-indexed engineering CAN monitor; TEST documents never
+    // own this data source. Specialist tools retain the full CAN trace.
     private string _canIdMonitorDisplayStatus = "按 ID 实时更新";
     public string CanIdMonitorDisplayStatus
     {
@@ -288,7 +288,7 @@ public sealed partial class MainWindowViewModel
         var frameKind = string.Compare(left.Format, right.Format, StringComparison.Ordinal);
         if (frameKind != 0) return frameKind;
         // ID is a hex value. Sorting by numeric ID keeps rows stable in the
-        // narrow TEST monitor even when data for several IDs arrives rapidly.
+        // engineering CAN monitor even with rapid changes across IDs.
         var a = Convert.ToUInt32(left.Id[2..], 16);
         var b = Convert.ToUInt32(right.Id[2..], 16);
         var id = a.CompareTo(b);

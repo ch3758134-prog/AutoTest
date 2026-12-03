@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -31,6 +32,10 @@ public partial class MainWindow : Window
     private bool _inspectorManualLayout;
     private bool _bottomManualLayout;
     private bool _treeAutoNarrow;
+    private bool _treeUserSized;
+    private double _savedTreeWidth = 266;
+    private double _savedCanWidth = 470;
+    private bool _canRequestedVisible = true;
     private TestEditorViewModel? _activeRunFacts;
 
     public MainWindow(MainWindowViewModel viewModel)
@@ -38,6 +43,18 @@ public partial class MainWindow : Window
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = viewModel;
+        // Restore operator layout once, not on every TEST document activation.
+        var layout = EngineeringWorkspaceLayoutStore.Load();
+        if (layout is not null)
+        {
+            _savedTreeWidth = layout.TreeWidth;
+            _savedCanWidth = layout.CanWidth;
+            _canRequestedVisible = layout.CanVisible;
+            _treeUserSized = true;
+            TreeColumn.Width = new GridLength(_savedTreeWidth);
+            EngineeringCanColumn.Width = new GridLength(_savedCanWidth);
+        }
+        EngineeringCanMonitor.BindSource(viewModel);
         SourceInitialized += OnSourceInitialized;
         SizeChanged += OnShellSizeChanged;
         Loaded += async (_, _) =>
@@ -288,12 +305,13 @@ public partial class MainWindow : Window
         if (!_inspectorManualLayout) _inspectorVisible = false;
         if (!_bottomManualLayout)
             _bottomVisible = ActualHeight >= 690 && _activeRunFacts?.RunFacts.Count > 0;
-        if (ActualWidth < 1050 && !_treeAutoNarrow && TreeColumn.Width.Value > 240)
+        if (!_treeUserSized && ActualWidth < 1050 && !_treeAutoNarrow &&
+            TreeColumn.Width.Value > 240)
         {
             TreeColumn.Width = new GridLength(230);
             _treeAutoNarrow = true;
         }
-        else if (ActualWidth >= 1150 && _treeAutoNarrow)
+        else if (!_treeUserSized && ActualWidth >= 1150 && _treeAutoNarrow)
         {
             TreeColumn.Width = new GridLength(266);
             _treeAutoNarrow = false;
@@ -319,9 +337,35 @@ public partial class MainWindow : Window
         // standalone professional/equipment workspaces.
         EngineeringExplorerSplitterColumn.Width = new GridLength(isToolLanding ? 0 : 4);
         if (isToolLanding)
+        {
+            if (TreeColumn.Width.Value > 0)
+                _savedTreeWidth = TreeColumn.ActualWidth > 0
+                    ? TreeColumn.ActualWidth : TreeColumn.Width.Value;
             TreeColumn.Width = new GridLength(0);
+        }
         else if (TreeColumn.Width.Value <= 0)
-            TreeColumn.Width = new GridLength(ActualWidth < 1050 ? 230 : 266);
+            TreeColumn.Width = new GridLength(_savedTreeWidth);
+
+        // A TEST tab switch must not change the CAN splitter width or view.
+        var showCan = !isToolLanding && _canRequestedVisible;
+        if (showCan)
+        {
+            if (EngineeringCanColumn.Width.Value <= 0)
+                EngineeringCanColumn.Width = new GridLength(_savedCanWidth);
+            EngineeringCanSplitterColumn.Width = new GridLength(5);
+            EngineeringCanSplitter.Visibility = Visibility.Visible;
+            EngineeringCanMonitor.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            if (EngineeringCanColumn.Width.Value > 0)
+                _savedCanWidth = EngineeringCanColumn.ActualWidth > 0
+                    ? EngineeringCanColumn.ActualWidth : EngineeringCanColumn.Width.Value;
+            EngineeringCanColumn.Width = new GridLength(0);
+            EngineeringCanSplitterColumn.Width = new GridLength(0);
+            EngineeringCanSplitter.Visibility = Visibility.Collapsed;
+            EngineeringCanMonitor.Visibility = Visibility.Collapsed;
+        }
         var isProjectLanding = content is ProjectOverviewView or
             EngineeringResourcesView or ProjectConfigurationOverviewView ||
             isToolLanding;
@@ -333,6 +377,41 @@ public partial class MainWindow : Window
         var showObservation = _bottomVisible && !isProjectLanding;
         BottomRow.Height = new GridLength(showObservation ? 180 : 0);
         BottomSplitterRow.Height = new GridLength(showObservation ? 4 : 0);
+    }
+
+    private void EngineeringCanSplitter_DragCompleted(object sender,
+        DragCompletedEventArgs e)
+    {
+        if (EngineeringCanColumn.ActualWidth > 0)
+            _savedCanWidth = EngineeringCanColumn.ActualWidth;
+        SaveEngineeringLayout();
+    }
+
+    private void EngineeringTreeSplitter_DragCompleted(object sender,
+        DragCompletedEventArgs e)
+    {
+        if (TreeColumn.ActualWidth > 0)
+            _savedTreeWidth = TreeColumn.ActualWidth;
+        _treeUserSized = true;
+        SaveEngineeringLayout();
+    }
+
+    private void ToggleEngineeringCan_Click(object sender, RoutedEventArgs e)
+    {
+        _canRequestedVisible = !_canRequestedVisible;
+        ApplyPanelLayout();
+        SaveEngineeringLayout();
+    }
+
+    private void SaveEngineeringLayout()
+    {
+        if (TreeColumn.Width.Value > 0 && TreeColumn.ActualWidth > 0)
+            _savedTreeWidth = TreeColumn.ActualWidth;
+        if (_canRequestedVisible && EngineeringCanColumn.Width.Value > 0 &&
+            EngineeringCanColumn.ActualWidth > 0)
+            _savedCanWidth = EngineeringCanColumn.ActualWidth;
+        EngineeringWorkspaceLayoutStore.Save(new EngineeringWorkspaceLayout(
+            _savedTreeWidth, _savedCanWidth, _canRequestedVisible));
     }
 
     private void ToggleBottom_Click(object sender, RoutedEventArgs e)
