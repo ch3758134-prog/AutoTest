@@ -329,7 +329,6 @@ public sealed partial class MainWindowViewModel : BindableBase
                 if (SetProperty(ref _time, value))
                 {
                     RaisePropertyChanged(nameof(CompactTime));
-                    RaisePropertyChanged(nameof(ShortTime));
                 }
             }
         }
