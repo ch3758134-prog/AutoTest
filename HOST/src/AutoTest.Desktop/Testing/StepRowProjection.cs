@@ -36,7 +36,7 @@ public sealed class StepRowProjection : BindableBase
         "Read" => "↧",
         "WaitUntil" or "Wait" => "◷",
         "WaveStart" => "〰",
-        "WaveStop" or "WaveAnalyze" or "WaveCompare" => "≋",
+        "WaveStop" or "WaveAnalyze" or "WaveCompare" or "WaveCheck" => "≋",
         "If" or "Switch" or "Case" => "⑂",
         "Loop" => "⟳",
         "SetVariable" or "Calculate" => "𝑥",
@@ -51,7 +51,7 @@ public sealed class StepRowProjection : BindableBase
         "Write" when _targetKind is TestTargetKind.Ignition or
             TestTargetKind.Button or TestTargetKind.RawKey => "Hardware",
         "Write" or "Read" or "WaitUntil" or "AssertSignal" or "CanStopPeriodic" => "Can",
-        "WaveStart" or "WaveStop" or "WaveAnalyze" or "WaveCompare" => "Wave",
+        "WaveStart" or "WaveStop" or "WaveAnalyze" or "WaveCompare" or "WaveCheck" => "Wave",
         "If" or "Switch" or "Case" or "Loop" or "Sequence" => "Flow",
         _ => "Neutral"
     };
@@ -231,6 +231,10 @@ public sealed class StepRowProjection : BindableBase
             "WaveStart" => "采集 " + displayTarget +
                 " · " + Prop("durationMs") + " ms",
             "WaveStop" => "结束：" + (waveSourceLabel ?? "采集来源需核对"),
+            "WaveCheck" => "标准 " +
+                (Prop("standardName").Length > 0 ? Prop("standardName") : "未选择") +
+                " · 采集起点：" +
+                (Prop("startStepId").Length > 0 ? Prop("startStepId")[..8] : "未选择"),
             "WaveAnalyze" or "WaveCompare" =>
                 "标准 " + (Prop("profile").Length > 0 ? Prop("profile") : "未选择") +
                 " · 实测 " + (waveSourceLabel ?? "采集来源需核对"),
@@ -315,10 +319,10 @@ public sealed class StepRowProjection : BindableBase
              !elseSteps.Any(StepExecutionPolicy.IsEnabled)) ? "待完善" :
             realFact is not null ? realFact.Status switch
             {
-                RealStepStatus.Completed => step.Type is "AssertSignal" or "Expect" or "WaveCompare" or "WaitUntil"
+                RealStepStatus.Completed => step.Type is "AssertSignal" or "Expect" or "WaveCompare" or "WaveCheck" or "WaitUntil"
                     ? "判定通过" : "执行成功",
                 RealStepStatus.Skipped => "已跳过",
-                RealStepStatus.ConditionFalse => step.Type is "AssertSignal" or "Expect" or "WaveCompare" or "WaitUntil"
+                RealStepStatus.ConditionFalse => step.Type is "AssertSignal" or "Expect" or "WaveCompare" or "WaveCheck" or "WaitUntil"
                     ? "判定失败" : "条件不成立",
                 RealStepStatus.NoData => "无数据",
                 RealStepStatus.Timeout => "超时",
