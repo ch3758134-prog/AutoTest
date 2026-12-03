@@ -470,9 +470,10 @@ public partial class MainWindow : Window
     private async void StopStationPeriodic_Click(object sender, RoutedEventArgs e)
     {
         // Actual station write is owned by engineering control, not CAN RX.
-        if (sender is Button button) button.IsEnabled = false;
+        var button = sender as Button;
+        if (button is not null) button.IsEnabled = false;
         try { await _viewModel.StopStationMcuPeriodicAsync(); }
-        finally { if (sender is Button button) button.IsEnabled = true; }
+        finally { if (button is not null) button.IsEnabled = true; }
     }
 
     private void ToggleEngineeringCan_Click(object sender, RoutedEventArgs e)
