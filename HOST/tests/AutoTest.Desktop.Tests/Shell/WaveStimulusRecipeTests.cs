@@ -69,6 +69,56 @@ public sealed class WaveStimulusRecipeTests
     }
 
     [Fact]
+    public void DbcAssistedCanStoresTheReferenceButExecutesOnlyExplicitRawBytes()
+    {
+        var assetId = Guid.NewGuid();
+        var aid = new WaveStimulusStepData("CanPeriodic", "0x123",
+            "12 34 56 78 00 00 00 00", "20", false,
+            assetId, 291, "车辆状态");
+        var editRow = WaveStimulusRow.From(aid);
+        Assert.Equal(aid, editRow.Snapshot());
+        var program = WaveStimulusRecipeCompiler.Compile(
+            new WaveStimulusRecipe(Guid.NewGuid(), "DBC 辅助发送", [aid], []));
+        var send = Assert.Single(program.Get(TestPhase.Test));
+        Assert.Equal("HEX:1234567800000000", send.Properties["value"]);
+        Assert.Single(program.Mappings, mapping =>
+            mapping.Kind == TestTargetKind.RawCan && mapping.CanId == 0x123u);
+        Assert.DoesNotContain(program.Mappings, mapping =>
+            mapping.Kind == TestTargetKind.CanMessage ||
+            mapping.Kind == TestTargetKind.Signal);
+
+        // Changing concrete bytes revokes an outdated DBC editing label.
+        editRow.Data = "00 00 00 00 00 00 00 00";
+        Assert.Null(editRow.DbcAssetId);
+        Assert.Null(editRow.DbcMessageId);
+        Assert.Null(editRow.DbcMessageTitle);
+    }
+
+    [Fact]
+    public void DbcSourceMetadataSurvivesRecipeSaveAndReload()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "autotest-dbc-wave-" +
+            Guid.NewGuid().ToString("N"));
+        try
+        {
+            var entry = new WaveStimulusStepData("CanOnce", "0x701",
+                "00 00 00 00 00 00 00 00", "", false,
+                Guid.NewGuid(), 1793, "EPB 调试命令");
+            WaveStimulusRecipeStore.Save(root,
+                [new WaveStimulusRecipe(Guid.NewGuid(), "参考采集", [entry], [])]);
+            var loaded = Assert.Single(WaveStimulusRecipeStore.Load(root));
+            Assert.Equal(entry, Assert.Single(loaded.Steps));
+            Assert.Equal("HEX:0000000000000000",
+                Assert.Single(WaveStimulusRecipeCompiler.Compile(loaded)
+                    .Get(TestPhase.Test)).Properties["value"]);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void RecipesAreProjectLocalAndReloadWithoutTestAssets()
     {
         var root = Path.Combine(Path.GetTempPath(), "autotest-wave-recipe-" +
