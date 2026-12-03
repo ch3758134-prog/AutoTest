@@ -201,7 +201,7 @@ public sealed partial class WaveWorkbenchViewModel
             () => !_closed && !IsIndependentArchive && !IsCapturing && !_realTest.IsRunning &&
                 _hardware.IsConnected && Tracks.Count > 0);
         StopCaptureCommand = new DelegateCommand(async () => await StopCaptureAsync(),
-            () => !_closed && IsCapturing);
+            () => !_closed && IsCapturing && !_testCaptureActive);
         SaveReferenceCommand = new DelegateCommand(
             async () => await SaveReferenceAsync(),
             () => !_closed && !IsCapturing && !_savingReference && _series is not null &&
@@ -236,6 +236,7 @@ public sealed partial class WaveWorkbenchViewModel
         SaveReferenceCommand?.RaiseCanExecuteChanged();
         SaveStandardCommand?.RaiseCanExecuteChanged();
         ApplyStandardRulesCommand?.RaiseCanExecuteChanged();
+        RefreshTestCaptureCommands();
     }
 
     private void CaptureStationChanged(long stationEpoch)
@@ -358,11 +359,11 @@ public sealed partial class WaveWorkbenchViewModel
     public void PollCapturePreview()
     {
         if (_closed || !IsObserving) return;
-        if (_realTest.IsRunning)
+        if (_realTest.IsRunning && !_testCaptureActive)
         {
             if (IsCapturing) _ = StopCaptureAsync();
             StopObservation();
-            Status = "真实 TEST 已开始；观察器停止，不重置信号流。";
+            Status = "其他真实 TEST 已开始；本次独立观察停止。";
             return;
         }
         if (!_hardware.IsConnected)
@@ -412,7 +413,10 @@ public sealed partial class WaveWorkbenchViewModel
             var service = new WaveCaptureService(_liveSignals,
                 new WaveEvidenceStore(Path.Combine(root, "evidence")),
                 new WaveReferenceRepository(Path.Combine(root, "references", "assets")));
-            var duration = CaptureDurationSeconds == 0 ? 3600 : CaptureDurationSeconds;
+            // Canonical TEST owns its action window; capture continues until it
+            // ends (bounded by WaveCaptureService's existing one-hour limit).
+            var duration = _testCaptureActive ? 3600 :
+                CaptureDurationSeconds == 0 ? 3600 : CaptureDurationSeconds;
             var ids = new Dictionary<WaveCaptureId, string>();
             try
             {
@@ -676,6 +680,9 @@ public sealed partial class WaveWorkbenchViewModel
 
     public async Task PrepareForToolCloseAsync()
     {
+        if (_testCaptureActive)
+            throw new InvalidOperationException(
+                "先停止 TEST，用例完成后会自动保存采集证据。");
         if (IsCapturing) await StopCaptureAsync();
         // Another user-triggered stop may already be finalizing the evidence.
         var deadline = DateTimeOffset.UtcNow.AddSeconds(20);

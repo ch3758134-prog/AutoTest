@@ -77,6 +77,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
         RaisePropertyChanged(nameof(SourceDescription));
         RaisePropertyChanged(nameof(CanEditProjectWaveSettings));
         RefreshCaptureCommands();
+        _ = RefreshTestCasesAsync();
         Refresh();
     }
     private string _emptyListMessage = "";
@@ -97,6 +98,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
         // Wave owns a decoder fork, not the shared TEST run's mutable bindings.
         InitializeCapture(signals.Fork(), hardware, realTest);
         InitializeWorkspace();
+        InitializeTestCaseCapture();
         _project.CurrentChanged += ProjectChanged;
         Refresh();
     }
@@ -156,6 +158,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
             _lastManifestPath = nextPath;
             AbortCaptureForProjectChange();
             ReloadAvailableSignals();
+            _ = RefreshTestCasesAsync();
             Refresh();
         }));
 
