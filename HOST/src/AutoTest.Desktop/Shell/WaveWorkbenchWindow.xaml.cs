@@ -206,7 +206,8 @@ public partial class WaveWorkbenchWindow : Window
     private void UseProjectWaveSource_Click(object sender, RoutedEventArgs e)
     {
         try { _model.UseProjectArchive(); }
-        catch (InvalidOperationException error)
+        catch (Exception error) when (error is InvalidOperationException or
+            IOException or UnauthorizedAccessException)
         {
             MessageBox.Show(this, error.Message, "无法切换波形来源",
                 MessageBoxButton.OK, MessageBoxImage.Information);
