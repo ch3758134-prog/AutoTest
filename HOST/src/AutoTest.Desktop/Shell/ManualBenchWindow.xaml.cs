@@ -145,6 +145,22 @@ public partial class ManualBenchWindow : Window
 
     private int _benchLayoutMode = -1;
     private int _compactTabIndex;
+    // User-owned splitter ratios, separately retained for the wide and
+    // two-pane layouts. Adaptive mode changes must never restore defaults.
+    private (double Send, double Key, double Monitor) _wideRatios = (37, 29, 34);
+    private (double Send, double Key) _mediumRatios = (55, 45);
+
+    private void CaptureCurrentBenchRatios()
+    {
+        var send = BenchSendColumn.ActualWidth;
+        var key = BenchKeyColumn.ActualWidth;
+        var monitor = BenchMonitorColumn.ActualWidth;
+        if (send <= 0 || key <= 0) return;
+        if (_benchLayoutMode == 0 && monitor > 0)
+            _wideRatios = (send, key, monitor);
+        else if (_benchLayoutMode == 1)
+            _mediumRatios = (send, key);
+    }
 
     /// <summary>
     /// Wide: CAN / KEY / RX parallel. Medium: CAN & KEY plus RX below.
@@ -159,6 +175,9 @@ public partial class ManualBenchWindow : Window
         var mode = ActualWidth < 1060 || ActualHeight < 625 ? 2
             : ActualWidth < 1200 ? 1 : 0;
         if (_benchLayoutMode == mode) return;
+        // The selected mode can change only on window resize. Preserve the
+        // operator's previous split BEFORE reflowing the visual panels.
+        CaptureCurrentBenchRatios();
         _benchLayoutMode = mode;
 
         BenchCompactNavigation.Visibility = mode == 2 ? Visibility.Visible : Visibility.Collapsed;
@@ -203,8 +222,8 @@ public partial class ManualBenchWindow : Window
         {
             BenchSendColumn.MinWidth = 370;
             BenchKeyColumn.MinWidth = 320;
-            BenchSendColumn.Width = new GridLength(55, GridUnitType.Star);
-            BenchKeyColumn.Width = new GridLength(45, GridUnitType.Star);
+            BenchSendColumn.Width = new GridLength(_mediumRatios.Send, GridUnitType.Star);
+            BenchKeyColumn.Width = new GridLength(_mediumRatios.Key, GridUnitType.Star);
             BenchSendSplitterColumn.Width = new GridLength(6);
             BenchMonitorColumn.Width = new GridLength(0);
             BenchMonitorSplitterColumn.Width = new GridLength(0);
@@ -221,9 +240,9 @@ public partial class ManualBenchWindow : Window
             BenchSendColumn.MinWidth = 420;
             BenchKeyColumn.MinWidth = 335;
             BenchMonitorColumn.MinWidth = 330;
-            BenchSendColumn.Width = new GridLength(37, GridUnitType.Star);
-            BenchKeyColumn.Width = new GridLength(29, GridUnitType.Star);
-            BenchMonitorColumn.Width = new GridLength(34, GridUnitType.Star);
+            BenchSendColumn.Width = new GridLength(_wideRatios.Send, GridUnitType.Star);
+            BenchKeyColumn.Width = new GridLength(_wideRatios.Key, GridUnitType.Star);
+            BenchMonitorColumn.Width = new GridLength(_wideRatios.Monitor, GridUnitType.Star);
             BenchSendSplitterColumn.Width = new GridLength(6);
             BenchMonitorSplitterColumn.Width = new GridLength(6);
             BenchPrimaryRow.Height = new GridLength(1, GridUnitType.Star);
