@@ -69,6 +69,16 @@ public sealed class WaveStimulusRecipeTests
     }
 
     [Fact]
+    public void NewCanStimulusHasNoInventedArbitrationId()
+    {
+        var row = new WaveStimulusRow { Kind = "CanPeriodic" };
+        Assert.Equal("", row.Target);
+        Assert.Throws<FormatException>(() =>
+            WaveStimulusRecipeCompiler.Compile(
+                new WaveStimulusRecipe(Guid.NewGuid(), "CAN", [row.Snapshot()], [])));
+    }
+
+    [Fact]
     public void DbcAssistedCanStoresTheReferenceButExecutesOnlyExplicitRawBytes()
     {
         var assetId = Guid.NewGuid();
