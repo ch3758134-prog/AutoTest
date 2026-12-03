@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using AutoTest.Desktop.Testing;
@@ -7,13 +6,14 @@ using Prism.Mvvm;
 
 namespace AutoTest.Desktop.Shell;
 
-/// <summary>Temporary checklist state; never changes the actual track list before Apply.</summary>
+/// <summary>Temporary selection; apply is the only operation that changes tracks.</summary>
 public sealed class WavePickerSignalItem : BindableBase
 {
     private bool _isSelected;
     public MappingChoice Choice { get; }
-    public string SignalName => Choice.Mapping.SignalName;
-    public string Detail => Choice.Label;
+    public string SignalName => Choice.Mapping.SignalName ?? "";
+    public string DisplayName => DbcSignalHierarchy.SignalTitle(Choice);
+    public string Detail => DbcSignalHierarchy.SignalDetail(Choice);
     public bool IsSelected
     {
         get => _isSelected;
@@ -28,14 +28,17 @@ public sealed class WavePickerSignalItem : BindableBase
 }
 
 /// <summary>
-/// Searchable, multi-select DBC signal picker. Reuses the current project's
-/// pinned MappingChoice entries. No independent DBC parsing or USB access.
+/// Multi-message, multi-signal selection with persistent check state across
+/// message navigation and search. Signal identities remain original mappings.
 /// </summary>
 public partial class WaveAcquisitionSignalPickerDialog : Window
 {
     private const int MaxSignals = 12;
     private readonly WavePickerSignalItem[] _all;
+    private readonly IReadOnlyList<DbcSignalGroup> _groups;
+    private readonly Dictionary<MappingChoice, WavePickerSignalItem> _items;
     private bool _ready;
+    public ObservableCollection<DbcSignalGroup> Messages { get; } = new();
     public ObservableCollection<WavePickerSignalItem> Filtered { get; } = new();
     public IReadOnlyList<MappingChoice> SelectedChoices { get; private set; } = [];
 
@@ -43,10 +46,13 @@ public partial class WaveAcquisitionSignalPickerDialog : Window
         IReadOnlyList<MappingChoice> signals, IEnumerable<string> selectedNames)
     {
         var selected = selectedNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _all = signals
-            .OrderBy(x => x.Mapping.Name, StringComparer.CurrentCultureIgnoreCase)
+        _groups = DbcSignalHierarchy.GroupSignals(signals);
+        _all = _groups.SelectMany(g => g.Signals)
+            .OrderBy(x => x.Mapping.Name, StringComparer.OrdinalIgnoreCase)
             .Select(x => new WavePickerSignalItem(x, selected.Contains(x.Mapping.Name)))
             .ToArray();
+        _items = _all.ToDictionary(x => x.Choice);
+
         InitializeComponent();
         DataContext = this;
         _ready = true;
@@ -69,6 +75,11 @@ public partial class WaveAcquisitionSignalPickerDialog : Window
         if (_ready) Filter();
     }
 
+    private void Message_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready) RefreshSignals();
+    }
+
     private void Signal_Checked(object sender, RoutedEventArgs e)
     {
         if (!_ready || sender is not CheckBox { DataContext: WavePickerSignalItem item })
@@ -79,34 +90,48 @@ public partial class WaveAcquisitionSignalPickerDialog : Window
             MessageBox.Show(this, "一次最多采集 12 路 DBC 信号。", "选择采集信号",
                 MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        UpdateCount();
-        if (SelectedOnlyBox.IsChecked == true && !item.IsSelected)
+        if (SelectedOnlyBox.IsChecked == true)
             _ = Dispatcher.BeginInvoke(new Action(Filter));
-    }
-
-    private void UpdateCount()
-    {
-        CountLabel.Text = "已选 " + _all.Count(x => x.IsSelected) + "/" + MaxSignals +
-            " 路 · 匹配 " + Filtered.Count + " 项（共 " + _all.Length + " 个 DBC 信号）";
+        else UpdateCount();
     }
 
     private void Filter()
     {
-        var terms = (SearchBox.Text ?? "").Trim()
-            .Split([' ', '\t', '，', ','], StringSplitOptions.RemoveEmptyEntries |
-                StringSplitOptions.TrimEntries);
+        var priorKey = (MessageList.SelectedItem as DbcSignalGroup)?.Key;
         var onlySelected = SelectedOnlyBox.IsChecked == true;
-        var active = _all.Where(x => (!onlySelected || x.IsSelected) &&
-            terms.All(term =>
-                x.Choice.Label.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.Choice.Mapping.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.Choice.Mapping.SignalName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                ("0x" + x.Choice.Mapping.CanId.ToString("X", CultureInfo.InvariantCulture))
-                    .Contains(term, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
+        var query = SearchBox.Text.Trim();
+
+        var filteredGroups = _groups.Where(g =>
+            DbcSignalHierarchy.VisibleSignals(g, query).Any(choice =>
+                !onlySelected || _items[choice].IsSelected)).ToArray();
+        Messages.Clear();
+        foreach (var group in filteredGroups) Messages.Add(group);
+        MessageList.SelectedItem = Messages.FirstOrDefault(g => g.Key == priorKey)
+            ?? Messages.FirstOrDefault(g => g.Signals.Any(c => _items[c].IsSelected))
+            ?? Messages.FirstOrDefault();
+        RefreshSignals();
+    }
+
+    private void RefreshSignals()
+    {
         Filtered.Clear();
-        foreach (var item in active) Filtered.Add(item);
+        if (MessageList.SelectedItem is DbcSignalGroup group)
+        {
+            var choices = DbcSignalHierarchy.VisibleSignals(group, SearchBox.Text.Trim());
+            foreach (var choice in choices)
+            {
+                var item = _items[choice];
+                if (SelectedOnlyBox.IsChecked != true || item.IsSelected)
+                    Filtered.Add(item);
+            }
+        }
         UpdateCount();
+    }
+
+    private void UpdateCount()
+    {
+        CountLabel.Text = "已选 " + _all.Count(x => x.IsSelected) + "/" +
+            MaxSignals + " 路 · " + Messages.Count + " 个匹配报文";
     }
 
     private void Confirm_Click(object sender, RoutedEventArgs e)
