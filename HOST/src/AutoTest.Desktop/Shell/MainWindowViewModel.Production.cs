@@ -35,6 +35,7 @@ public sealed partial class MainWindowViewModel
     public AutomaticTestHomeView AutomaticTestView { get; private set; } = null!;
     public bool IsProductionWorkspace => _activeWorkspace == AutoTestWorkspaceKind.Production;
     public bool IsEngineerWorkspace => _activeWorkspace == AutoTestWorkspaceKind.Engineering;
+    public bool IsEngineeringHomeSpace => IsEngineerWorkspace;
     public bool IsWorkbenchWorkspace => !IsProductionWorkspace;
     public string WindowTitle => IsProductionWorkspace
         ? "AutoTest · 生产检测" : "AutoTest · 工程开发";
