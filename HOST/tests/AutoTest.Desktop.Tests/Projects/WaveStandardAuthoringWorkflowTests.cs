@@ -65,8 +65,30 @@ public sealed class WaveStandardAuthoringWorkflowTests
             Assert.True(File.Exists(Path.Combine(
                 ProjectWavePaths.References(project.Current.RootDirectory),
                 "index.json")));
+
+            // Explicitly reapply changed criteria without recapturing the ECU
+            // or creating a second reference group. The new profile revision
+            // must again pin the same immutable asset and be approved.
+            var updated = await WaveStandardAuthoringService.ApplyRulesAsync(
+                project, published.Standard, comparison with { AbsoluteTolerance = 0.8 });
+            Assert.Equal(published.TestProfiles, updated);
+            var revised = Assert.Single((await TestTargetCatalog.LoadAsync(project))
+                .Where(x => x.Mapping.Kind == TestTargetKind.WaveProfile));
+            Assert.True(revised.WaveSettings!.IsComparisonReviewCurrent);
+            Assert.Equal(0.8, revised.WaveSettings.Comparison.AbsoluteTolerance);
+            Assert.Equal(mapping.WaveSettings.ApprovedReferenceAssetId,
+                revised.WaveSettings.ApprovedReferenceAssetId);
+            Assert.Single(references.ListStandards());
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void WaveCompareStepHasNoFabricatedDefaultReferenceName()
+    {
+        var step = StepDescriptorCatalog.Builtins()
+            .CreateNodeForType("WaveCompare", "");
+        Assert.Equal("", step.Properties.GetValueOrDefault("reference", ""));
     }
 
     [Fact]
