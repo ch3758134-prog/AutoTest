@@ -358,11 +358,12 @@ public sealed partial class WaveWorkbenchViewModel
         if (_sessionSeries.Count > 0)
         {
             var start = _sessionSeries.Min(s => s.Origin.Utc);
+            double relative = 0;
             var hasTolerance = double.TryParse(AbsoluteToleranceText,
                 NumberStyles.Float, CultureInfo.InvariantCulture, out var absolute) &&
                 double.IsFinite(absolute) && absolute >= 0 &&
                 double.TryParse(StandardRelativeToleranceText,
-                    NumberStyles.Float, CultureInfo.InvariantCulture, out var relative) &&
+                    NumberStyles.Float, CultureInfo.InvariantCulture, out relative) &&
                 double.IsFinite(relative) && relative >= 0;
             return _sessionSeries.Select((s, i) =>
             {

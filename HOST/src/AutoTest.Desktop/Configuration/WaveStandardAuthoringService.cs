@@ -58,7 +58,7 @@ public static class WaveStandardAuthoringService
                 throw new InvalidDataException(
                     "TEST 正式标准只能由实际 ECU 接收或硬件采样建立；回放/仿真数据不得直接发布为生产标准。");
             var refDbc = wave.Signal.DbcAsset;
-            if (refDbc.Id != dbc[0].Id || refDbc.Revision != dbc[0].Revision ||
+            if (refDbc.Id != dbc[0].Id || refDbc.Revision.Value != dbc[0].Revision ||
                 !string.Equals(refDbc.Fingerprint.Sha256, dbc[0].Sha256,
                     StringComparison.OrdinalIgnoreCase) ||
                 wave.Signal.Role != BusRole.DutCan)
@@ -133,7 +133,7 @@ public static class WaveStandardAuthoringService
                 throw new InvalidDataException("标准不是有效的实体 ECU 采集：" + reference.Signal.SignalName);
             var signal = reference.Signal;
             if (signal != sample.Signal ||
-                signal.DbcAsset.Id != dbc.Id || signal.DbcAsset.Revision != dbc.Revision ||
+                signal.DbcAsset.Id != dbc.Id || signal.DbcAsset.Revision.Value != dbc.Revision ||
                 !string.Equals(signal.DbcAsset.Fingerprint.Sha256, dbc.Sha256,
                     StringComparison.OrdinalIgnoreCase) ||
                 signal.Role != BusRole.DutCan)
