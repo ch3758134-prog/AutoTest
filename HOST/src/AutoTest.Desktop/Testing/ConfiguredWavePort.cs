@@ -162,7 +162,7 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
         IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
         CancellationToken ct)
     {
-        if (!_standardCaptures.Remove(checkStepId, out var sessions))
+        if (!_standardCaptures.TryGetValue(checkStepId, out var sessions))
             return new(false, "Inconclusive", null, null,
                 "实际波形没有开始采集；请运行包含采集起点的 TEST 范围。");
         if (_actualRun is not { } run)
@@ -173,6 +173,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             !expectedIds.SetEquals(absoluteTolerances.Keys))
             throw new InvalidDataException("判定通道及其容差与所选标准不一致，请重新编辑该步骤。");
 
+        try
+        {
         var facts = new List<string>();
         var evidenceIds = new List<string>();
         var fail = false;
@@ -213,6 +215,19 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
         var code = inconclusive ? "Inconclusive" : fail ? "Fail" : "Pass";
         return new(!inconclusive, code, code, string.Join(",", evidenceIds.Distinct()),
             string.Join("；", facts));
+        }
+        finally
+        {
+            _standardCaptures.Remove(checkStepId);
+            // An exception comparing one channel must never leak any other
+            // live channel into the next ECU or next TEST run.
+            foreach (var session in sessions)
+            {
+                try { await _capture.StopAsync(session.Capture, CancellationToken.None); }
+                catch (Exception ex) when (
+                    ex is WaveCaptureException or KeyNotFoundException) { }
+            }
+        }
     }
 
     public async Task FreezeProfileReferencesAsync(
