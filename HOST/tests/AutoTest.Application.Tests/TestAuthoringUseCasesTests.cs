@@ -39,6 +39,32 @@ public sealed class TestAuthoringUseCasesTests
     }
 
     [Fact]
+    public void SavedWavePrimitivesRemainEditableButCannotBeNewPaletteActions()
+    {
+        // The constructor's completeness guard must not reject a directory
+        // containing internal wave primitives that are not new-step actions.
+        var authoring = new TestAuthoringUseCases();
+        var internalActions = new[]
+        {
+            ("WaveStart", "wave-start"),
+            ("WaveStop", "wave-stop"),
+            ("WaveAnalyze", "wave-analyze"),
+            ("WaveCompare", "wave-compare")
+        };
+        foreach (var (stepType, key) in internalActions)
+        {
+            Assert.True(authoring.SupportsEditing(stepType));
+            Assert.Equal(key, authoring.ResolveEditingAction(
+                StepNode.Create(stepType), [])?.Key);
+            Assert.DoesNotContain(authoring.AvailableActions,
+                action => action.StepType == stepType);
+            Assert.Throws<ArgumentException>(() => authoring.CreateStepDraft(key));
+        }
+        Assert.Contains(authoring.AvailableActions,
+            action => action.Key == "wave-check" && action.StepType == "WaveCheck");
+    }
+
+    [Fact]
     public void SavedHydEpbRawCanAndKeyWritesRecoverTheirEditingActionsAfterCodecRoundTrip()
     {
         var authoring = new TestAuthoringUseCases();
