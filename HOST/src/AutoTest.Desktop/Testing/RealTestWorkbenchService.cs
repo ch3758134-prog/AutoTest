@@ -77,6 +77,16 @@ public sealed partial class RealTestWorkbenchService
     public static bool HasPhysicalWrites(TestDocument document) =>
         TestRunStepScope.RequiresPhysicalWrite(document);
 
+    public async Task ValidateWaveStandardsAsync(TestDocument document,
+        CancellationToken ct = default)
+    {
+        var standardIds = WaveCheckScope.Bindings(document)
+            .Select(x => x.StandardId).Distinct().ToArray();
+        if (standardIds.Length == 0) return;
+        var wave = new ConfiguredWavePort(_projects, _signals);
+        _ = await wave.FreezeStandardsAsync(standardIds, ct);
+    }
+
     public static string ExpectedApproval(PreparedTestPlan plan) =>
         "AUTHORIZE TEST RUN " + plan.Fingerprint;
 
