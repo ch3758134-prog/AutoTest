@@ -8,20 +8,21 @@
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="*"/>
-   <RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
-  <DockPanel Grid.Row="0" Margin="10,10,8,7">
-   <!-- CAN monitoring is read-only. STOP is a separate station operation. -->
-   <TextBlock DockPanel.Dock="Right" Text="{Binding McuBroadcastMonitorStatus}"
-    ToolTip="0x53 仅证明主控调度状态，不能证明 ECU 已收到报文"
-    MaxWidth="190" FontSize="11" VerticalAlignment="Center"
-    Foreground="#44647E" TextTrimming="CharacterEllipsis" Margin="5,0,0,0"/>
-   <TextBlock x:Name="FeedStatus" DockPanel.Dock="Right"
-    Foreground="#406B51" FontSize="11" MaxWidth="120"
-    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-   <TextBlock Text="CAN 监视" FontSize="15" FontWeight="SemiBold"
-    VerticalAlignment="Center"/>
-  </DockPanel>
+  <StackPanel Grid.Row="0" Margin="9,8,9,7">
+   <DockPanel LastChildFill="True">
+    <TextBlock x:Name="FeedStatus" DockPanel.Dock="Right"
+     Foreground="#406B51" FontSize="11" MaxWidth="235"
+     VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+     TextAlignment="Right" ToolTip="{Binding CanIdMonitorDisplayStatus}"/>
+    <TextBlock Text="CAN 监视" FontSize="15" FontWeight="SemiBold"
+     VerticalAlignment="Center"/>
+   </DockPanel>
+   <TextBlock Text="{Binding McuBroadcastMonitorStatus}"
+    ToolTip="{Binding McuBroadcastMonitorStatus}"
+    FontSize="11" Foreground="#526B84"
+    TextTrimming="CharacterEllipsis" Margin="0,5,0,0"/>
+  </StackPanel>
   <DockPanel Grid.Row="1" Margin="9,0,9,8">
    <CheckBox x:Name="AutoFollow" DockPanel.Dock="Right"
     Content="跟随" IsChecked="False" FontSize="11"
@@ -37,39 +38,34 @@
      ToolTip="主控 0x53 状态；ID/DATA 来自本次已确认的 0x50 配置"/>
    </StackPanel>
   </DockPanel>
-  <DataGrid x:Name="CanTable" Grid.Row="2" Margin="5,0,5,0"
+  <!-- CAN engineering monitor is a stable, narrow dock: 8 real CAN bytes
+       belong in ONE payload column. Never spend eight separate columns or
+       a timestamp column on the space needed to see the actual DATA. -->
+  <DataGrid x:Name="CanTable" Grid.Row="2" Margin="5,0,5,2"
    AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
    HeadersVisibility="Column" RowHeaderWidth="0" FontFamily="Consolas"
-   FontSize="11" Background="White" AlternatingRowBackground="#F2F6FB"
-   GridLinesVisibility="Horizontal"
+   FontSize="12" RowHeight="27" ColumnHeaderHeight="29"
+   CanUserReorderColumns="False" Background="White"
+   AlternatingRowBackground="#F2F6FB" GridLinesVisibility="Horizontal"
    ScrollViewer.HorizontalScrollBarVisibility="Auto"
    ScrollViewer.VerticalScrollBarVisibility="Auto"
    VirtualizingPanel.IsVirtualizing="True"
    VirtualizingPanel.VirtualizationMode="Recycling">
+   <DataGrid.RowStyle>
+    <Style TargetType="DataGridRow">
+     <Setter Property="ToolTip" Value="{Binding Time}"/>
+    </Style>
+   </DataGrid.RowStyle>
    <DataGrid.Columns>
-    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="90" MinWidth="82"/>
-    <DataGridTextColumn Header="B0" Binding="{Binding Byte0}" Width="30"/>
-    <DataGridTextColumn Header="B1" Binding="{Binding Byte1}" Width="30"/>
-    <DataGridTextColumn Header="B2" Binding="{Binding Byte2}" Width="30"/>
-    <DataGridTextColumn Header="B3" Binding="{Binding Byte3}" Width="30"/>
-    <DataGridTextColumn Header="B4" Binding="{Binding Byte4}" Width="30"/>
-    <DataGridTextColumn Header="B5" Binding="{Binding Byte5}" Width="30"/>
-    <DataGridTextColumn Header="B6" Binding="{Binding Byte6}" Width="30"/>
-    <DataGridTextColumn Header="B7" Binding="{Binding Byte7}" Width="30"/>
-    <DataGridTextColumn Header="DLC" Binding="{Binding Dlc}" Width="36"/>
-    <DataGridTextColumn Header="周期" Binding="{Binding PeriodDisplay}" Width="55"/>
-    <DataGridTextColumn Header="次数" Binding="{Binding CountDisplay}" Width="51"/>
-    <DataGridTextColumn Header="时间" Binding="{Binding ShortTime}" Width="60">
-     <DataGridTextColumn.ElementStyle>
-      <Style TargetType="TextBlock">
-       <Setter Property="ToolTip" Value="{Binding Time}"/>
-      </Style>
-     </DataGridTextColumn.ElementStyle>
-    </DataGridTextColumn>
+    <DataGridTextColumn Header="ID" Binding="{Binding Id}"
+     Width="83" MinWidth="72"/>
+    <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding SpacedData}"
+     Width="*" MinWidth="190"/>
+    <DataGridTextColumn Header="周期" Binding="{Binding PeriodDisplay}"
+     Width="52"/>
+    <DataGridTextColumn Header="次数" Binding="{Binding CountDisplay}"
+     Width="48"/>
    </DataGrid.Columns>
   </DataGrid>
-  <TextBlock Grid.Row="3" Margin="9,6,9,8" FontSize="11"
-   Foreground="#617589" TextTrimming="CharacterEllipsis"
-   Text="B0–B7 为真实 CAN 字节；— 表示 DLC 不包含。主控周期状态≠ECU 收帧。"/>
  </Grid>
 </UserControl>

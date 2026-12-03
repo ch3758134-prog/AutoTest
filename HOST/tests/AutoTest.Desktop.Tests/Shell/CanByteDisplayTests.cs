@@ -24,15 +24,14 @@ public sealed class CanByteDisplayTests
     }
 
     [Fact]
-    public void LiveMonitorRowHasStableEightByteProjection()
+    public void LiveMonitorRowDisplaysCompleteCanPayloadAsOneHexField()
     {
         var data = new MainWindowViewModel.CanMonitorRow(
             "17:22:23.456", "ECU CAN", "0x123", "标准", 8,
             "0001020304050607", 0);
         var row = new MainWindowViewModel.CanIdMonitorRow(data, 1);
-        Assert.Equal("00", row.Byte0);
-        Assert.Equal("07", row.Byte7);
-        Assert.Equal("23.456", row.ShortTime);
+        Assert.Equal("00 01 02 03 04 05 06 07", row.SpacedData);
+        Assert.Equal("23.456", row.Time[^6..]);
         Assert.Equal("17:22:23.456", row.Time);
     }
 }
