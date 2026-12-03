@@ -50,7 +50,7 @@
       TextTrimming="CharacterEllipsis" Margin="9,0,0,0"
       ToolTip="{Binding ToolUsbStatus}"/>
      <StackPanel>
-      <TextBlock Text="波形分析" FontSize="19" FontWeight="SemiBold"
+      <TextBlock Text="波形工作台" FontSize="19" FontWeight="SemiBold"
        Foreground="#1E3E5B"/>
       <TextBlock Text="{Binding SourceDescription}" FontSize="11" Foreground="#5B7188"
        TextTrimming="CharacterEllipsis" ToolTip="{Binding SourceDescription}"/>
@@ -87,9 +87,9 @@
       Margin="0,0,7,0" ToolTip="观察真实接收信号，不自动保存为证据"/>
      <Button Content="停止观察" Command="{Binding StopObserveCommand}"
       Style="{StaticResource WaveButton}"/>
-     <Button Content="开始记录" Command="{Binding StartCaptureCommand}"
+     <Button Content="开始采集" Command="{Binding StartCaptureCommand}"
       Style="{StaticResource WaveButton}" ToolTip="保存当前信号的时间序列"/>
-     <Button Content="停止记录" Command="{Binding StopCaptureCommand}"
+     <Button Content="结束采集" Command="{Binding StopCaptureCommand}"
       Style="{StaticResource WaveButton}"/>
      <Button Content="{Binding PauseLabel}" Command="{Binding PausePreviewCommand}"
       Style="{StaticResource WaveButton}" ToolTip="只暂停画面，不停止证据采集"/>
@@ -244,16 +244,61 @@
       <TabItem Header="标准波形">
        <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="9,9,9,12">
-         <TextBlock Text="先在“同次采集”中选择一组真实记录，再建立标准。"
-          FontSize="12" Foreground="#62788E" Margin="0,0,0,9"
-          TextWrapping="Wrap"/>
+         <TextBlock Text="选择一组真实采集，设置整体波形允许偏差，确认保存后自动生成相应的 TEST 判定配置。"
+          FontSize="12" Foreground="#526F88" Margin="0,0,0,10" TextWrapping="Wrap"/>
+         <TextBlock Text="标准名称" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
          <TextBox Style="{StaticResource WaveInput}"
           Text="{Binding ReferenceName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-          ToolTip="标准名称，同次采集中的全部信号共享这一名称"/>
-         <Button Content="将所选采集设为标准"
+          ToolTip="对应本次同组采集的全部信号，不能覆盖已有标准"/>
+         <TextBlock Text="比较规则（采用标准波形整体对比）" FontWeight="SemiBold"
+          FontSize="13" Margin="0,13,0,7" Foreground="#254A66"/>
+         <TextBlock Text="比较方式" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
+         <ComboBox ItemsSource="{Binding CompareModes}" DisplayMemberPath="Label"
+          SelectedItem="{Binding SelectedCompareMode,Mode=TwoWay}" MinHeight="30" Margin="0,0,0,8"/>
+         <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0">
+           <TextBlock Text="绝对容差（必填）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
+           <TextBox Text="{Binding AbsoluteToleranceText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+            ToolTip="信号值的绝对允许偏差；输入 0 表示无绝对放宽"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+           <TextBlock Text="相对容差（比例）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
+           <TextBox Text="{Binding StandardRelativeToleranceText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+            ToolTip="例如 0.05 代表相对容差 5%"/>
+          </StackPanel>
+         </Grid>
+         <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0">
+           <TextBlock Text="最低覆盖率（0～1）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
+           <TextBox Text="{Binding MinimumCoverageText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+           <TextBlock Text="最低合格时间比例（0～1）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
+           <TextBox Text="{Binding StandardMinimumPassRatioText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+          </StackPanel>
+         </Grid>
+         <Grid Margin="0,0,0,10">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0">
+           <TextBlock Text="最大时间偏移（秒）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
+           <TextBox Text="{Binding StandardMaximumShiftText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+           <TextBlock Text="最大超差持续（秒）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
+           <TextBox Text="{Binding StandardMaximumOutsideText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+          </StackPanel>
+         </Grid>
+         <Button Content="确认本次标准及判据，保存到工程"
           Command="{Binding SaveStandardCommand}"
-          Style="{StaticResource WaveButton}" Margin="0,8,0,13"
-          ToolTip="先验证全部采集信号质量，再保存一项多路标准；原始数据不修改"/>
+          Style="{StaticResource AtPrimaryButton}" Margin="0,0,0,7"
+          ToolTip="仅将选中的真实同次采集设为标准；冻结当前 DBC、参考和全部比较阈值，每路生成可直接使用的 TEST 判定配置"/>
+         <TextBlock Text="{Binding StandardPublicationStatus}" FontSize="12"
+          TextWrapping="Wrap" Foreground="#3B617E" Margin="0,0,0,15"/>
+         <Separator Margin="0,0,0,10"/>
+         <TextBlock Text="当前工程标准" FontWeight="SemiBold"
+          FontSize="13" Margin="0,0,0,7"/>
          <ItemsControl ItemsSource="{Binding Standards}">
           <ItemsControl.ItemTemplate>
            <DataTemplate>

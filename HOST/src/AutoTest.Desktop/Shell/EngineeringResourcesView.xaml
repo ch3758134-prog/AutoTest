@@ -85,7 +85,7 @@
        </DataTemplate>
       </ItemsControl.ItemTemplate>
      </ItemsControl>
-     <Button Content="采集 / 建立标准波形" Command="{Binding OpenWaveWorkbenchCommand}"
+     <Button Content="采集标准波形" Command="{Binding OpenWaveWorkbenchCommand}"
       Style="{StaticResource AssetAction}" HorizontalAlignment="Left"/>
     </StackPanel>
    </Border>

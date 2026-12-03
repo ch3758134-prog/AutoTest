@@ -6,6 +6,7 @@ using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
+using AutoTest.Desktop.Configuration;
 using AutoTest.Desktop.Testing;
 using AutoTest.Specialists.Wave;
 using AutoTest.Testing.Authoring;
@@ -34,6 +35,37 @@ public sealed partial class WaveWorkbenchViewModel
     private int _durationSeconds = 0;
     private string _referenceName = "";
     private bool _savingReference;
+    private string _standardPublicationStatus =
+        "选择同次采集、填写标准名称及允许偏差，确认后生成 TEST 可直接使用的判定配置。";
+    private string _standardRelativeToleranceText = "0";
+    private string _standardMinimumPassRatioText = "0.95";
+    private string _standardMaximumShiftText = "0.05";
+    private string _standardMaximumOutsideText = "0";
+    public string StandardPublicationStatus
+    {
+        get => _standardPublicationStatus;
+        private set => SetProperty(ref _standardPublicationStatus, value);
+    }
+    public string StandardRelativeToleranceText
+    {
+        get => _standardRelativeToleranceText;
+        set => SetProperty(ref _standardRelativeToleranceText, value);
+    }
+    public string StandardMinimumPassRatioText
+    {
+        get => _standardMinimumPassRatioText;
+        set => SetProperty(ref _standardMinimumPassRatioText, value);
+    }
+    public string StandardMaximumShiftText
+    {
+        get => _standardMaximumShiftText;
+        set => SetProperty(ref _standardMaximumShiftText, value);
+    }
+    public string StandardMaximumOutsideText
+    {
+        get => _standardMaximumOutsideText;
+        set => SetProperty(ref _standardMaximumOutsideText, value);
+    }
     private bool _toolUsbConnecting;
     // A tool may disconnect only a session it explicitly opened. When the
     // engineering shell already owns USB, the wave window is an observer.
@@ -537,35 +569,64 @@ public sealed partial class WaveWorkbenchViewModel
         }
     }
 
+    private static double ReadStandardNumber(string value, string label)
+    {
+        if (!double.TryParse(value, NumberStyles.Float,
+            CultureInfo.InvariantCulture, out var parsed) || !double.IsFinite(parsed))
+            throw new ArgumentException(label + "必须填写有效数字（小数点使用 .）。");
+        return parsed;
+    }
+
     private async Task SaveStandardAsync()
     {
-        if (_closed || IsCapturing || _savingReference ||
-            SelectedSession is null || _sessionSeries.Count == 0 ||
-            string.IsNullOrWhiteSpace(ReferenceName) || WaveSourceRoot is null) return;
-        var selected = SelectedSession;
-        var sources = _sessionSeries.ToArray();
-        var name = ReferenceName.Trim();
-        var root = WaveSourceRoot;
-        var identity = WaveSourceIdentity;
+        if (_closed || IsCapturing || _savingReference || SelectedSession is null ||
+            _sessionSeries.Count == 0 || string.IsNullOrWhiteSpace(ReferenceName))
+            return;
+        if (IsIndependentArchive || _project.Current is null)
+        {
+            StandardPublicationStatus = "建立工程 TEST 标准需要打开当前 ECU 工程。";
+            return;
+        }
         _savingReference = true;
         SaveStandardCommand.RaiseCanExecuteChanged();
-        Status = "正在检查本次采集的信号与时间质量…";
         try
         {
-            var standard = await Task.Run(() =>
-                new WaveReferenceCatalog(Path.Combine(root, "references"))
-                    .SaveStandard(name, sources));
+            var config = new WaveComparisonConfig(
+                ReadStandardNumber(AbsoluteToleranceText, "允许绝对偏差"),
+                ReadStandardNumber(StandardRelativeToleranceText, "允许相对偏差"),
+                ReadStandardNumber(MinimumCoverageText, "最低有效覆盖率"),
+                ReadStandardNumber(StandardMinimumPassRatioText, "最低合格时间比例"),
+                ReadStandardNumber(StandardMaximumShiftText, "最大时间偏移"),
+                1.6,
+                ReadStandardNumber(StandardMaximumOutsideText, "允许超差持续时间"),
+                0)
+            {
+                InterpolationMode = SelectedCompareMode.Mode,
+                // Host-arrival timestamps cannot claim synchronized MCU time.
+                RequireSynchronizedHardwareTime = false
+            };
+            if (config.ValidateThresholds() is { } issue)
+                throw new ArgumentException("波形比较条件不合法：" + issue);
+
+            var name = ReferenceName.Trim();
+            var sources = _sessionSeries.ToArray();
+            var identity = WaveSourceIdentity;
+            StandardPublicationStatus = "正在校验采集质量与当前 DBC，并生成标准及 TEST 配置…";
+            var result = await WaveStandardAuthoringService.SaveAndBindAsync(
+                _project, name, sources, config);
             if (_closed || WaveSourceIdentity != identity) return;
-            Status = "已建立标准“" + standard.Name + "” · " +
-                standard.Channels.Count + " 路信号，原始采集保持不变。";
-            if (SelectedSession == selected && ReferenceName.Trim() == name)
-                ReferenceName = "";
+            StandardPublicationStatus = "已保存标准“" + result.Standard.Name + "”（" +
+                result.Standard.Channels.Count + " 路），并生成 " +
+                result.TestProfiles.Count + " 项可直接在 TEST 中选择的判定配置：" +
+                string.Join("、", result.TestProfiles.Take(4)) +
+                (result.TestProfiles.Count > 4 ? "…" : "") + "。";
+            if (ReferenceName.Trim() == name) ReferenceName = "";
             Refresh();
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            ArgumentException or UnauthorizedAccessException)
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
-            if (!_closed) Status = "建立标准失败：" + error.Message;
+            if (!_closed)
+                StandardPublicationStatus = "标准建立未完成：" + error.Message;
         }
         finally
         {
