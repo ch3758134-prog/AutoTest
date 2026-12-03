@@ -516,10 +516,11 @@ public sealed partial class WaveWorkbenchViewModel
     private sealed record SessionWire(int Schema, Guid Id, DateTimeOffset StartedUtc,
         Guid[] EvidenceIds, string[] Names);
 
-    private static void SaveSessionIndex(string root, DateTimeOffset started,
+    private static Guid SaveSessionIndex(string root, DateTimeOffset started,
         IReadOnlyList<Guid> evidence, IReadOnlyList<string> names)
     {
-        if (evidence.Count == 0) return;
+        if (evidence.Count == 0)
+            throw new InvalidDataException("空采集不能创建会话。");
         var folder = Path.Combine(root, "sessions");
         Directory.CreateDirectory(folder);
         var id = Guid.NewGuid();
@@ -530,6 +531,7 @@ public sealed partial class WaveWorkbenchViewModel
             File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(
                 new SessionWire(1, id, started, evidence.ToArray(), names.ToArray())));
             File.Move(temp, path);
+            return id;
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }

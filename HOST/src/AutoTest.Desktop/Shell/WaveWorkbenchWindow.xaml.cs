@@ -46,12 +46,14 @@ public partial class WaveWorkbenchWindow : Window
                     DesktopWindowSizing.FitToVisibleWorkspace(this)), DispatcherPriority.Loaded);
         };
         _model.ChartChanged += OnChartChanged;
+        _model.StandardCaptureReady += FocusNewStandard;
         Closing += OnToolClosing;
         _previewTimer.Tick += (_, _) => _model.PollCapturePreview();
         Closed += (_, _) =>
         {
             _previewTimer.Stop();
             _model.ChartChanged -= OnChartChanged;
+            _model.StandardCaptureReady -= FocusNewStandard;
             _model.Close();
         };
         Loaded += (_, _) =>
@@ -59,6 +61,16 @@ public partial class WaveWorkbenchWindow : Window
             RenderWave();
             _previewTimer.Start();
         };
+    }
+
+    private void FocusNewStandard()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.BeginInvoke(new Action(FocusNewStandard));
+            return;
+        }
+        StandardWaveTab.IsSelected = true;
     }
 
     /// <summary>

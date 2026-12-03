@@ -82,6 +82,8 @@ public sealed partial class WaveWorkbenchViewModel
     private string? _captureManifest;
     private string? _captureRoot;
     private DateTimeOffset _captureStarted;
+    private Guid? _selectRecordedSession;
+    public event Action? StandardCaptureReady;
 
     public ObservableCollection<MappingChoice> AvailableSignals { get; } = new();
     public IReadOnlyList<WaveTimeChoice> DurationChoices { get; } =
@@ -531,6 +533,7 @@ public sealed partial class WaveWorkbenchViewModel
             timer?.Cancel();
             timer?.Dispose();
             var completed = new List<Guid>();
+            Guid? newSessionId = null;
             var names = new List<string>();
             var failures = new List<string>();
             foreach (var (id, name) in ids)
@@ -548,7 +551,7 @@ public sealed partial class WaveWorkbenchViewModel
             }
             if (completed.Count > 0 && root is not null)
             {
-                try { SaveSessionIndex(root, _captureStarted, completed, names); }
+                try { newSessionId = SaveSessionIndex(root, _captureStarted, completed, names); }
                 catch (Exception error)
                 {
                     failures.Add("成组记录索引：" + error.Message);
@@ -559,7 +562,13 @@ public sealed partial class WaveWorkbenchViewModel
             {
                 Status = "本次采集已保存 " + completed.Count + " 路真实证据" +
                     (failures.Count > 0 ? "；" + string.Join("；", failures.Take(3)) : "。");
-                if (_project.Current?.ManifestPath == manifest) Refresh();
+                if (_project.Current?.ManifestPath == manifest)
+                {
+                    // Select the real session that was just persisted, rather
+                    // than forcing the engineer to search historical records.
+                    _selectRecordedSession = newSessionId;
+                    Refresh();
+                }
             }
         }
         finally

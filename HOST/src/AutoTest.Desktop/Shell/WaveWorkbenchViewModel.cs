@@ -259,6 +259,16 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
                 ? "当前来源暂无已验证的波形证据。"
                 : "已载入 " + Items.Count + " 条已验证的波形记录；请选择一条查看。";
             if (Items.Count > 0 && !IsLiveView) Selected = Captures.FirstOrDefault() ?? Items[0];
+            if (_selectRecordedSession is { } captureId)
+            {
+                var newlySaved = Sessions.FirstOrDefault(x => x.Id == captureId);
+                _selectRecordedSession = null;
+                if (newlySaved is not null)
+                {
+                    SelectedSession = newlySaved;
+                    StandardCaptureReady?.Invoke();
+                }
+            }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         catch (Exception error)
