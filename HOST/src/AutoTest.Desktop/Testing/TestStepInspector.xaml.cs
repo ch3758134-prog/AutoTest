@@ -194,6 +194,7 @@ public partial class TestStepInspector : UserControl
     /// </summary>
     public event Action? AppliedSuccessfully;
     public bool HasPendingEdits { get; private set; }
+    public bool AddNextAfterApply { get; private set; }
     private bool _trackEdits;
 
     public void FocusName()
@@ -210,6 +211,12 @@ public partial class TestStepInspector : UserControl
         if (!_trackEdits) return;
         HasPendingEdits = true;
         ErrorText.Text = "";
+    }
+
+    private void ConfirmAndAdd_Click(object sender, RoutedEventArgs e)
+    {
+        AddNextAfterApply = true;
+        if (!TryApplyChanges()) AddNextAfterApply = false;
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
@@ -245,6 +252,8 @@ public partial class TestStepInspector : UserControl
         StepEnabledInput.IsChecked = StepExecutionPolicy.IsEnabled(editing);
         StepActionsPanel.Visibility = Visibility.Collapsed;
         ConfirmButton.Content = "完成";
+        ConfirmAndAddButton.Visibility = initialActionKey is null
+            ? Visibility.Collapsed : Visibility.Visible;
         var mapping = boundMappings.FirstOrDefault(m =>
             string.Equals(m.Name, editing.Properties.GetValueOrDefault("target", ""),
                 StringComparison.OrdinalIgnoreCase));

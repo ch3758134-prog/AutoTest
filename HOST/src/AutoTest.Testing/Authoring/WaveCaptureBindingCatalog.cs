@@ -79,7 +79,7 @@ public static class WaveCaptureBindingCatalog
             }
         }
 
-        var sources = place.Target.Type == "WaveStop"
+        WaveCaptureSource[] sources = place.Target.Type == "WaveStop"
             ? active.Where(x => !ambiguous.Contains(x.Key))
                 .Select(x => new WaveCaptureSource(x.Key, x.Value.Id, null,
                     x.Value.Name, x.Value.Properties.GetValueOrDefault("target", ""), null))

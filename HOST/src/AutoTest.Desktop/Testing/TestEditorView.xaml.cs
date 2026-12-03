@@ -144,7 +144,18 @@ public partial class TestEditorView : UserControl
             // Canonical document is already updated. Close queues one debounced
             // persist; a direct Run or Ctrl+S awaits the same save contract.
             // Do not race a second async save from this synchronous event.
+            var addNext = editor.AddNextAfterApply;
             ClosePropertyOverlay();
+            if (addNext)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    // Resolve from the inserted StepId AFTER a successful edit.
+                    _paletteAnchor = StepsList.ItemContainerGenerator.ContainerFromItem(
+                        _viewModel.SelectedRow) as FrameworkElement;
+                    if (_viewModel.AddAfterCommand.CanExecute())
+                        _viewModel.AddAfterCommand.Execute();
+                    _paletteAnchor = null;
+                }), DispatcherPriority.Background);
         };
         _inspector = editor;
         StepPropertyCard.MaxWidth = editor.PreferredEditorWidth;
