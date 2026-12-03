@@ -294,8 +294,10 @@
        <RowDefinition x:Name="BottomRow" Height="145" MinHeight="0"/>
       </Grid.RowDefinitions>
       <Grid Grid.Row="0" Background="White">
-       <ContentControl Content="{Binding ActiveEditorView}"
-        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+       <!-- Keep each open document's WPF view attached to the SAME stable
+            viewport. Case selection only changes Visibility; no unload/reload,
+            template recreation or CAN monitor lifetime change. -->
+       <Grid x:Name="EditorDocumentSurface" ClipToBounds="True"/>
        <!-- Only real project state decides the next action. No fake resources or persisted steps. -->
        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
         MaxWidth="510" Margin="30,22"

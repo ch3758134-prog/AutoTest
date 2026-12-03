@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private double _savedInspectorWidth = 410;
     private bool _canRequestedVisible = true;
     private TestEditorViewModel? _activeRunFacts;
+    private bool _lastNavigationWasTestCase;
 
     public MainWindow(MainWindowViewModel viewModel)
     {
@@ -56,6 +57,11 @@ public partial class MainWindow : Window
             EngineeringCanColumn.Width = new GridLength(_savedCanWidth);
         }
         EngineeringCanMonitor.BindSource(viewModel);
+        _viewModel.OpenEditors.CollectionChanged += OnOpenEditorsChanged;
+        // The editor viewport is permanent. Each open document has an
+        // attached view, and inactive views stay collapsed rather than being
+        // removed from the visual tree on every TEST case click.
+        RefreshDocumentSurface();
         SourceInitialized += OnSourceInitialized;
         SizeChanged += OnShellSizeChanged;
         Loaded += async (_, _) =>
@@ -76,6 +82,8 @@ public partial class MainWindow : Window
         {
             _autosaveTimer.Stop();
             _viewModel.PropertyChanged -= OnVmPropertyChanged;
+            _viewModel.OpenEditors.CollectionChanged -= OnOpenEditorsChanged;
+            EditorDocumentSurface.Children.Clear();
             if (_activeRunFacts is not null)
                 _activeRunFacts.RunFacts.CollectionChanged -= OnRunFactsChanged;
         };
@@ -261,15 +269,48 @@ public partial class MainWindow : Window
             await _viewModel.CloseEditorAsync(tab);
     }
 
+    private void OnOpenEditorsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (Dispatcher.CheckAccess()) RefreshDocumentSurface();
+        else Dispatcher.BeginInvoke(new Action(RefreshDocumentSurface));
+    }
+
+    private void RefreshDocumentSurface()
+    {
+        var active = _viewModel.ActiveEditorTab?.View;
+        var open = _viewModel.OpenEditors.Select(tab => tab.View).ToHashSet();
+        // A closed document must not keep an invisible view, timer or event
+        // listener alive just because the content presenter retained it.
+        foreach (var child in EditorDocumentSurface.Children.OfType<UserControl>().ToArray())
+            if (!open.Contains(child))
+                EditorDocumentSurface.Children.Remove(child);
+        foreach (var tab in _viewModel.OpenEditors)
+        {
+            if (EditorDocumentSurface.Children.Contains(tab.View)) continue;
+            tab.View.Visibility = Visibility.Collapsed;
+            EditorDocumentSurface.Children.Add(tab.View);
+        }
+        foreach (var child in EditorDocumentSurface.Children.OfType<UserControl>())
+        {
+            var desired = ReferenceEquals(child, active)
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (child.Visibility != desired) child.Visibility = desired;
+        }
+    }
+
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(MainWindowViewModel.ActiveEditorTab)) return;
+        RefreshDocumentSurface();
+        var nowIsCase = _viewModel.ActiveEditorTab?.Key.StartsWith(
+            "test|", StringComparison.Ordinal) == true;
+        var wasCase = _lastNavigationWasTestCase;
+        _lastNavigationWasTestCase = nowIsCase;
         var current = _viewModel.ActiveEditorTab?.Editor as TestEditorViewModel;
         if (ReferenceEquals(_activeRunFacts, current))
         {
-            // Switching between non-TEST documents keeps the same null run
-            // editor, but MUST still recalculate full-width/inspector layout.
-            ApplyPanelLayout();
+            // A TEST-to-TEST switch changes ONLY the middle document.
+            if (!(wasCase && nowIsCase)) ApplyPanelLayout();
             return;
         }
         if (_activeRunFacts is not null)
@@ -277,10 +318,10 @@ public partial class MainWindow : Window
         _activeRunFacts = current;
         if (current is not null)
             current.RunFacts.CollectionChanged += OnRunFactsChanged;
-        // TEST case navigation changes the document only. Do not resize the
-        // bottom dock based on the selected case's historical result count.
-        // New execution facts still open it through OnRunFactsChanged.
-        ApplyPanelLayout(); // no editor: do not reserve an empty 320 DIP Inspector
+        // The CAN panel and shell splitters belong to the workspace,
+        // never a case. Even TEST's bottom observation dock stays unchanged.
+        if (!(wasCase && nowIsCase))
+            ApplyPanelLayout();
     }
 
     private void OnRunFactsChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -305,11 +346,10 @@ public partial class MainWindow : Window
         // Dynamic toolbar is optional chrome. Every command remains in the
         // native File/Edit/Run/Tools menu at high DPI or limited desktop height.
         _viewModel.SetCompactShell(ActualWidth < 1150 || ActualHeight < 625);
-        // 1366×768 at 150% provides fewer than 920×500 effective DIPs.
-        // Preserve the editing surface instead of squeezing controls/fonts.
-        if (!_inspectorManualLayout) _inspectorVisible = false;
-        if (!_bottomManualLayout)
-            _bottomVisible = ActualHeight >= 690 && _activeRunFacts?.RunFacts.Count > 0;
+        // A WPF SizeChanged event also occurs during document remeasure.
+        // Never treat it as permission to reset the inspector or run dock;
+        // those panels are changed only by the explicit user action or a
+        // newly recorded TEST execution event.
         if (!_treeUserSized && ActualWidth < 1050 && !_treeAutoNarrow &&
             TreeColumn.Width.Value > 240)
         {
