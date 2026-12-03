@@ -284,8 +284,10 @@ public partial class WaveWorkbenchWindow : Window
                 var maxValue = allValues.Length == 0 ? 1 : allValues.Max();
                 if (lane.Tolerance is { } tolerance && visibleReference.Length > 0)
                 {
-                    minValue -= tolerance;
-                    maxValue += tolerance;
+                    var envelope = visibleReference.Max(point =>
+                        tolerance + Math.Abs(point.Value) * lane.RelativeTolerance);
+                    minValue -= envelope;
+                    maxValue += envelope;
                 }
                 if (maxValue - minValue < 1e-10)
                 {
@@ -338,9 +340,13 @@ public partial class WaveWorkbenchWindow : Window
                     {
                         var points = new PointCollection();
                         foreach (var point in visibleReference)
-                            points.Add(new Point(X(point.Seconds), Y(point.Value + band)));
+                            points.Add(new Point(X(point.Seconds),
+                                Y(point.Value + band +
+                                  Math.Abs(point.Value) * lane.RelativeTolerance)));
                         foreach (var point in visibleReference.Reverse())
-                            points.Add(new Point(X(point.Seconds), Y(point.Value - band)));
+                            points.Add(new Point(X(point.Seconds),
+                                Y(point.Value - band -
+                                  Math.Abs(point.Value) * lane.RelativeTolerance)));
                         WavePlot.Children.Add(new Polygon
                         {
                             Points = points,

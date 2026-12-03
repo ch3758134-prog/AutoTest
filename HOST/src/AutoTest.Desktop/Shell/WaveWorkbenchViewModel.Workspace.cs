@@ -102,7 +102,8 @@ public sealed class WaveSignalTrack : BindableBase
 /// overlay is only allowed for the same physical signal and unit.</summary>
 public sealed record WavePlotLane(string Name, string Unit, string Color,
     IReadOnlyList<WaveChartPoint> Actual, IReadOnlyList<WaveChartPoint>? Reference,
-    double? Tolerance, bool StepStyle, string Detail);
+    double? Tolerance, bool StepStyle, string Detail,
+    double RelativeTolerance = 0);
 
 public sealed record WaveTimeChoice(int Seconds, string Label);
 public sealed record WaveCompareModeChoice(WaveInterpolationMode Mode, string Label);
@@ -252,7 +253,12 @@ public sealed partial class WaveWorkbenchViewModel
     public string AbsoluteToleranceText
     {
         get => _absoluteToleranceText;
-        set { if (SetProperty(ref _absoluteToleranceText, value)) CompareCommand?.RaiseCanExecuteChanged(); }
+        set
+        {
+            if (!SetProperty(ref _absoluteToleranceText, value)) return;
+            CompareCommand?.RaiseCanExecuteChanged();
+            NotifyChartChanged();
+        }
     }
     public string MinimumCoverageText
     {
@@ -352,14 +358,26 @@ public sealed partial class WaveWorkbenchViewModel
         if (_sessionSeries.Count > 0)
         {
             var start = _sessionSeries.Min(s => s.Origin.Utc);
+            var hasTolerance = double.TryParse(AbsoluteToleranceText,
+                NumberStyles.Float, CultureInfo.InvariantCulture, out var absolute) &&
+                double.IsFinite(absolute) && absolute >= 0 &&
+                double.TryParse(StandardRelativeToleranceText,
+                    NumberStyles.Float, CultureInfo.InvariantCulture, out var relative) &&
+                double.IsFinite(relative) && relative >= 0;
             return _sessionSeries.Select((s, i) =>
             {
                 var offset = (s.Origin.Utc - start).TotalSeconds;
                 var points = WaveChartAnalysis.FromSeries(s).Select(p =>
                     new WaveChartPoint(p.Seconds + offset, p.Value)).ToArray();
+                // The recorded signal itself is the proposed standard.
+                // Preview the comparison envelope; this does NOT constitute
+                // a TEST verdict or change the saved measurement evidence.
                 return new WavePlotLane(s.Signal.SignalName, s.Signal.Unit,
-                    TraceColors[i % TraceColors.Length], points, null, null, HistoryStepStyle,
-                    DescribeQuality(s));
+                    TraceColors[i % TraceColors.Length], points,
+                    hasTolerance ? points : null,
+                    hasTolerance ? absolute : null,
+                    HistoryStepStyle, DescribeQuality(s),
+                    hasTolerance ? relative : 0);
             }).ToArray();
         }
         if (_series is null) return Array.Empty<WavePlotLane>();

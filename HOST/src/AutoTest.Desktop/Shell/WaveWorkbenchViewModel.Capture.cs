@@ -49,7 +49,11 @@ public sealed partial class WaveWorkbenchViewModel
     public string StandardRelativeToleranceText
     {
         get => _standardRelativeToleranceText;
-        set => SetProperty(ref _standardRelativeToleranceText, value);
+        set
+        {
+            if (SetProperty(ref _standardRelativeToleranceText, value))
+                NotifyChartChanged();
+        }
     }
     public string StandardMinimumPassRatioText
     {
