@@ -1,0 +1,110 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text.Json;
+using AutoTest.Core;
+
+namespace AutoTest.Testing.Authoring;
+
+/// <summary>
+/// One TEST waveform judgement: an immutable standard, an earlier ordinary
+/// step marking its recording start, and per-reference absolute tolerances.
+/// No authored WaveStart/WaveStop, extra test plan or waveform profile required.
+/// </summary>
+public static class WaveCheckScope
+{
+    public sealed record Binding(StepNode Check, StepId Start, Guid StandardId,
+        IReadOnlyDictionary<Guid, double> Tolerances, int MaximumShiftMs);
+    public sealed record StartOption(StepId Id, string Name);
+
+    public static IReadOnlyDictionary<Guid, double> ReadTolerances(string text)
+    {
+        Dictionary<string, double>? encoded;
+        try { encoded = JsonSerializer.Deserialize<Dictionary<string, double>>(text); }
+        catch (JsonException error)
+        {
+            throw new ArgumentException("波形容差格式无效。", error);
+        }
+        if (encoded is null || encoded.Count is < 1 or > 12)
+            throw new ArgumentException("必须为标准中的每一路波形设置允许偏差。");
+        var result = new Dictionary<Guid, double>();
+        foreach (var (key, value) in encoded)
+        {
+            if (!Guid.TryParse(key, out var id) || id == Guid.Empty ||
+                !double.IsFinite(value) || value < 0 || value > 1_000_000 ||
+                !result.TryAdd(id, value))
+                throw new ArgumentException("波形容差必须对应有效的参考通道，且为非负有限数值。");
+        }
+        return result;
+    }
+
+    public static IReadOnlyList<StartOption> EligibleStarts(TestDocument document, StepId checkId)
+    {
+        foreach (var phase in Enum.GetValues<TestPhase>())
+        {
+            var found = Find(document.Get(phase), checkId);
+            if (found is not null) return found;
+        }
+        return [];
+    }
+
+    private static IReadOnlyList<StartOption>? Find(
+        ImmutableArray<StepNode> nodes, StepId checkId)
+    {
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            if (nodes[i].Id == checkId)
+                return nodes.Take(i)
+                    .Where(StepExecutionPolicy.IsEnabled)
+                    .Select(x => new StartOption(x.Id, x.Name)).ToArray();
+            foreach (var children in nodes[i].Slots.Values)
+            {
+                var match = Find(children, checkId);
+                if (match is not null) return match;
+            }
+        }
+        return null;
+    }
+
+    public static IReadOnlyList<Binding> Bindings(TestDocument document)
+    {
+        var bindings = new List<Binding>();
+        foreach (var phase in Enum.GetValues<TestPhase>())
+            Visit(document.Get(phase));
+        return bindings;
+
+        void Visit(ImmutableArray<StepNode> nodes)
+        {
+            for (var i = 0; i < nodes.Length; i++)
+            {
+                var node = nodes[i];
+                if (!StepExecutionPolicy.IsEnabled(node)) continue;
+                if (node.Type == "WaveCheck")
+                {
+                    if (!Guid.TryParse(node.Properties.GetValueOrDefault("standardId", ""), out var standard) ||
+                        standard == Guid.Empty)
+                        throw new ArgumentException("步骤「" + node.Name + "」未选择有效标准波形。");
+                    if (!StepId.TryParse(node.Properties.GetValueOrDefault("startStepId", ""), out var anchor) ||
+                        !nodes.Take(i).Any(x => x.Id == anchor && StepExecutionPolicy.IsEnabled(x)))
+                        throw new ArgumentException("步骤「" + node.Name +
+                            "」采集起点必须是当前执行序列里早于判定步骤的有效步骤。");
+                    if (!int.TryParse(node.Properties.GetValueOrDefault("shiftMs", ""),
+                            NumberStyles.Integer, CultureInfo.InvariantCulture, out var shift) ||
+                        shift is < 0 or > 10000)
+                        throw new ArgumentException("步骤「" + node.Name + "」时间偏移超出 0～10000ms。");
+                    var tolerances = ReadTolerances(
+                        node.Properties.GetValueOrDefault("tolerances", ""));
+                    bindings.Add(new Binding(node, anchor, standard, tolerances, shift));
+                }
+                foreach (var children in node.Slots.Values) Visit(children);
+            }
+        }
+    }
+
+    public static IReadOnlyList<string> Validate(TestDocument document, bool incomplete = false)
+    {
+        // An unfinished new-step draft may be temporarily blank in the editor.
+        if (incomplete) return [];
+        try { _ = Bindings(document); return []; }
+        catch (ArgumentException error) { return [error.Message]; }
+    }
+}
