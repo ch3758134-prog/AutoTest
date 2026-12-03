@@ -60,6 +60,37 @@ public sealed class StationFixtureExecutionPlanTests
             (configured with { StartInput = "SCANNER_KEY" }).Validate());
     }
 
+    [Theory]
+    [InlineData("MCU:KEY1", "MCU:KEY2", "MCU:KEY3")]
+    [InlineData("MCU:KEY2", "MCU:KEY3", "MCU:KEY1")]
+    [InlineData("MCU:KEY3", "MCU:KEY1", "MCU:KEY2")]
+    public void StationAcceptsEveryDistinctPhysicalKeyMapping(
+        string start, string pause, string stop)
+    {
+        var station = ProductionFixtureConfiguration.Draft with
+        {
+            StartInput = start, PauseInput = pause, StopInput = stop
+        };
+        station.Validate();
+        Assert.Equal(start, station.WithConfirmedKeys().StartInput);
+        Assert.Equal(pause, station.WithConfirmedKeys().PauseInput);
+        Assert.Equal(stop, station.WithConfirmedKeys().StopInput);
+    }
+
+    [Theory]
+    [InlineData("MCU:KEY1", "MCU:KEY1", "MCU:KEY3")]
+    [InlineData("MCU:KEY2", "MCU:KEY3", "MCU:KEY2")]
+    [InlineData("MCU:KEY0", "MCU:KEY2", "MCU:KEY3")]
+    public void StationRejectsDuplicateOrUnwiredPhysicalRoles(
+        string start, string pause, string stop)
+    {
+        var station = ProductionFixtureConfiguration.Draft with
+        {
+            StartInput = start, PauseInput = pause, StopInput = stop
+        };
+        Assert.Throws<System.IO.InvalidDataException>(() => station.Validate());
+    }
+
     [Fact]
     public void TimeoutAndConfiguredSettlingRemainBounded()
     {

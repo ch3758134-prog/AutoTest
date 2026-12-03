@@ -6,10 +6,10 @@ using AutoTest.Devices.Usb;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// Confirmed external production inputs on ONE station:
-/// MCU:KEY1 = green START/RESUME; MCU:KEY2 = yellow PAUSE;
-/// MCU:KEY3 = red STOP (software cancellation and controlled cleanup).
-/// These are unrelated to KEY_SIM. The MCU reports debounced GPIO
+/// Three independent production input roles, resolved from the saved
+/// physical station key map (START, PAUSE, STOP). No fixed color-to-MCU
+/// numbering is assumed. These are unrelated to KEY_SIM.
+/// The MCU reports debounced GPIO
 /// levels; real key press/release polarity and response require bench testing.
 /// Red STOP is not an independent hardware emergency-stop circuit.
 /// </summary>
@@ -41,16 +41,15 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         _requestResume = requestResume ?? throw new ArgumentNullException(nameof(requestResume));
         _stationEpoch = stationEpoch > 0 ? stationEpoch :
             throw new InvalidOperationException("未建立主控实体按键的有效 USB 会话。");
-        // The physical button colors and MCU numbers are confirmed for
-        // this fixed station. Do not accept swapped or "NOT_WIRED" inputs.
-        if (startInput != ProductionFixtureConfiguration.GreenStartInput ||
-            pauseInput != ProductionFixtureConfiguration.YellowPauseInput ||
-            stopInput != ProductionFixtureConfiguration.RedStopInput)
-            throw new InvalidDataException(
-                "实体按键接线固定：KEY1 绿色 START、KEY2 黄色 PAUSE、KEY3 红色 STOP。");
+        // The station owner maps physical colors/functions to MCU input
+        // numbers once. STOP is handled by whichever input was so mapped.
         _startKey = ParseInput(startInput);
         _pauseKey = ParseInput(pauseInput);
         _stopKey = ParseInput(stopInput);
+        if (_startKey == _pauseKey || _startKey == _stopKey ||
+            _pauseKey == _stopKey)
+            throw new InvalidDataException(
+                "实体 START、PAUSE、STOP 必须是三个不同的 MCU KEY 输入。");
     }
 
     internal static byte ParseInput(string name) => name switch
@@ -61,7 +60,7 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         _ => throw new InvalidDataException("当前工位实体按键必须为 KEY1、KEY2、KEY3。")
     };
 
-    public bool HasPhysicalStart => true; // KEY1 fixed by validated station contract.
+    public bool HasPhysicalStart => true; // Saved station map requires distinct real KEY inputs.
 
     public async Task ArmAsync(CancellationToken ct)
     {

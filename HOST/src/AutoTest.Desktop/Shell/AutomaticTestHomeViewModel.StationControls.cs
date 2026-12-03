@@ -7,8 +7,8 @@ namespace AutoTest.Desktop.Shell;
 
 /// <summary>
 /// ONE ECU station, two clamps in one physical cycle, first RGB LED group.
-/// Confirmed physical inputs: KEY1 green START/RESUME, KEY2 yellow PAUSE,
-/// KEY3 red STOP. The red button triggers software cancellation/cleanup,
+/// The operator maps three real MCU KEY inputs to green START/RESUME,
+/// yellow PAUSE and red STOP in station settings. STOP triggers software cancellation/cleanup,
 /// not a certified independent hardware emergency-stop circuit.
 /// </summary>
 public sealed partial class AutomaticTestHomeViewModel

@@ -54,7 +54,7 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             var station = await StationDeviceConfigurationStore.LoadAsync();
             if (_emergencyStopLatched) return;
-            // StationDeviceConfigurationStore validates the fixed KEY1/2/3 mapping.
+            // Station configuration validates distinct saved START/PAUSE/STOP mappings.
             if (_prepared?.AcceptedScannerObservation?.ObservationId != accepted.ObservationId ||
                 IsOperatorRunning) return;
 
