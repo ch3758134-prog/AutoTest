@@ -85,7 +85,7 @@
     </Grid.RowDefinitions>
     <WrapPanel Grid.Row="0" VerticalAlignment="Center">
      <Button Content="开始观察" Command="{Binding StartObserveCommand}"
-      Style="{StaticResource AtPrimaryButton}" MinHeight="33" Padding="12,5"
+      Style="{StaticResource WaveButton}" MinHeight="33" Padding="12,5"
       Margin="0,0,7,0" ToolTip="观察真实接收信号，不自动保存为证据"/>
      <Button Content="停止观察" Command="{Binding StopObserveCommand}"
       Style="{StaticResource WaveButton}"/>

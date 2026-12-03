@@ -310,8 +310,8 @@ public partial class WaveWorkbenchWindow : Window
             var bounds = _model.VisibleTimeBounds(lanes);
             if (bounds is not { } range)
             {
-                AtText("请先在左侧添加 DBC 信号并开始观察；或打开历史真实证据。",
-                    26, 50, 15, "#60758B");
+                // The XAML empty state owns the one actionable instruction.
+                // Never paint a second instruction into the plot canvas.
                 return;
             }
             var timeSpan = Math.Max(1e-9, range.Max - range.Min);
