@@ -30,6 +30,20 @@ public sealed class StepActionPaletteCatalogTests
     }
 
     [Fact]
+    public void CompactPickerShowsFrequentActionsByDefaultAndAllActionsOnDemand()
+    {
+        var actions = TestStepInspector.PaletteActions(caseOnly: false);
+        var frequent = StepActionPaletteCatalog.Filter(actions, "常用步骤", "");
+        Assert.NotEmpty(frequent);
+        Assert.All(frequent, action => Assert.True(action.IsFrequent));
+        var all = StepActionPaletteCatalog.Filter(actions, "全部步骤", "");
+        Assert.Equal(actions.Count, all.Length);
+        Assert.Contains(all, action => action.Key == "wave-stop");
+        Assert.Contains(StepActionPaletteCatalog.Filter(actions, "常用步骤", "波形"),
+            action => action.Key == "wave-stop");
+    }
+
+    [Fact]
     public void SearchFindsRealActionWithoutRequiringUnrelatedTabAndSwitchOnlyOffersCase()
     {
         var actions = TestStepInspector.PaletteActions(caseOnly: false);

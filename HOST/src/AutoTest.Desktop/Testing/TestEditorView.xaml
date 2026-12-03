@@ -24,28 +24,10 @@
        </DataTrigger></Style.Triggers>
       </Style></TextBlock.Style>
      </TextBlock>
-     <Button Content="＋ 添加步骤" Command="{Binding AddStepCommand}"
+     <Button x:Name="AddStepButton" Content="＋ 添加步骤" Command="{Binding AddStepCommand}"
       Style="{StaticResource AtPrimaryButton}" Foreground="#FFFFFF"
       Margin="0,0,6,0"
       ToolTip="选中阶段/分支：追加；选中步骤：插入其下方"/>
-     <Menu Background="Transparent" Height="28" Margin="0,0,6,0">
-      <MenuItem Header="常用步骤 ▾" Padding="7,3" FontSize="14"
-       ToolTip="先选阶段或明确的子分支，再直接选择步骤类型">
-       <MenuItem Header="发送 CAN 报文" Command="{Binding QuickAddCommand}" CommandParameter="can"/>
-       <MenuItem Header="停止全部周期 CAN" Command="{Binding QuickAddCommand}" CommandParameter="stop-can"/>
-       <MenuItem Header="停止指定周期 CAN" Command="{Binding QuickAddCommand}" CommandParameter="stop-one-can"/>
-       <MenuItem Header="按键动作" Command="{Binding QuickAddCommand}" CommandParameter="key"/>
-       <MenuItem Header="切换 IGN" Command="{Binding QuickAddCommand}" CommandParameter="ign"/>
-       <MenuItem Header="读取 CAN 信号" Command="{Binding QuickAddCommand}" CommandParameter="read"/>
-          <MenuItem Header="CAN 信号判定" Command="{Binding QuickAddCommand}" CommandParameter="assert-signal"/>
-       <MenuItem Header="固定等待" Command="{Binding QuickAddCommand}" CommandParameter="wait"/>
-       <Separator/>
-       <MenuItem Header="IF / ELSE（变量）" Command="{Binding QuickAddCommand}" CommandParameter="if"/>
-       <MenuItem Header="IF / ELSE（DBC 信号）" Command="{Binding QuickAddCommand}" CommandParameter="if-signal"/>
-       <MenuItem Header="循环" Command="{Binding QuickAddCommand}" CommandParameter="loop"/>
-       <MenuItem Header="期望判定" Command="{Binding QuickAddCommand}" CommandParameter="expect"/>
-      </MenuItem>
-     </Menu>
      <Button Content="检查用例" Command="{Binding PreflightCommand}" Margin="0,0,6,0"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -440,123 +422,70 @@
      TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
    </DockPanel>
   </Border>
-  <!-- Wide grouped palette: common actions visible together, one click inserts a formal TEST draft. -->
-  <Popup x:Name="ActionPalette" Placement="Center"
-   PlacementTarget="{Binding ElementName=StepsList}" StaysOpen="False" AllowsTransparency="True">
-   <Border x:Name="PaletteSurface" Width="760" MaxHeight="620" Background="White"
-    CornerRadius="10" BorderBrush="#D8E2EC" BorderThickness="1" Padding="16,14">
-    <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="5" Opacity="0.20"/></Border.Effect>
-    <DockPanel LastChildFill="True">
-     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-      <Button DockPanel.Dock="Right" Content="✕" Width="32" Height="32" MinWidth="0"
-       Style="{StaticResource AtQuietButton}" Click="PaletteCancel_Click"
-       ToolTip="关闭步骤选择" Margin="12,0,0,0"/>
-      <StackPanel>
-       <TextBlock Text="添加测试步骤" FontSize="20" FontWeight="SemiBold" Foreground="#243548"/>
-       <TextBlock x:Name="PaletteHint" Text="插入位置"
-        FontSize="13" Foreground="#526579" Margin="0,4,0,0"
-        TextTrimming="CharacterEllipsis"/>
-      </StackPanel>
-     </DockPanel>
-     <Border DockPanel.Dock="Top" Background="#F8FAFC" BorderBrush="#DCE4ED"
-      BorderThickness="1" CornerRadius="7" Margin="0,0,0,10" Padding="8,2">
-      <DockPanel>
-       <TextBlock DockPanel.Dock="Left" Text="⌕" FontSize="20" Foreground="#52708F"
-        VerticalAlignment="Center" Margin="3,0,8,0"/>
-       <TextBox x:Name="PaletteSearch" TextChanged="PaletteSearch_Changed"
-        KeyDown="PaletteSearch_KeyDown" ToolTip="搜索 CAN、按键、信号、判定、流程或波形"
-        Height="40" FontSize="15" BorderThickness="0" Background="Transparent"
-        VerticalContentAlignment="Center" Padding="5,3"/>
+  <!-- Compact action menu; the insertion command owns the location. -->
+   <Popup x:Name="ActionPalette" Placement="Bottom"
+    PlacementTarget="{Binding ElementName=AddStepButton}"
+    StaysOpen="False" AllowsTransparency="True">
+    <Border x:Name="PaletteSurface" Width="386" MaxHeight="450" Background="White"
+     CornerRadius="8" BorderBrush="#CFD9E5" BorderThickness="1" Padding="10">
+     <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.16"/></Border.Effect>
+     <DockPanel LastChildFill="True">
+      <DockPanel DockPanel.Dock="Top" Margin="2,0,0,8">
+       <Button DockPanel.Dock="Right" Content="✕" Width="26" Height="26" MinWidth="0"
+        Click="PaletteCancel_Click" ToolTip="关闭"/>
+       <TextBlock x:Name="PaletteHint" FontSize="12" Foreground="#526579"
+        TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
       </DockPanel>
-     </Border>
-     <TextBlock DockPanel.Dock="Bottom" Text="Enter 添加    Esc 关闭"
-      Foreground="#61758A" FontSize="12" Margin="0,10,0,0"/>
-     <DockPanel>
-      <ListBox x:Name="PaletteCategories" DockPanel.Dock="Top" Height="42"
-       SelectionChanged="PaletteCategory_Changed" Background="#F5F8FB"
-       BorderBrush="#DCE4ED" BorderThickness="1" FontSize="14"
-       ScrollViewer.HorizontalScrollBarVisibility="Auto"
-       ScrollViewer.VerticalScrollBarVisibility="Disabled" Margin="0,0,0,9">
-       <ListBox.ItemsPanel>
-        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-       </ListBox.ItemsPanel>
-       <ListBox.ItemContainerStyle>
-        <Style TargetType="{x:Type ListBoxItem}">
-         <Setter Property="Padding" Value="13,7"/>
-         <Setter Property="Margin" Value="2,3"/>
-         <Setter Property="Height" Value="34"/>
-         <Setter Property="VerticalContentAlignment" Value="Center"/>
-         <Setter Property="Foreground" Value="#344B62"/>
-         <Setter Property="Background" Value="Transparent"/>
-         <Style.Triggers>
-          <Trigger Property="IsSelected" Value="True">
-           <Setter Property="Background" Value="#E5F0FF"/>
-           <Setter Property="Foreground" Value="#155DA8"/>
-           <Setter Property="FontWeight" Value="SemiBold"/>
-          </Trigger>
-         </Style.Triggers>
-        </Style>
-       </ListBox.ItemContainerStyle>
-      </ListBox>
+      <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top"
+       TextChanged="PaletteSearch_Changed" KeyDown="PaletteSearch_KeyDown"
+       Height="32" FontSize="14" Padding="8,4" Margin="0,0,0,6"
+       ToolTip="输入步骤名称、CAN、信号、按键或波形"/>
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
+       <Button x:Name="PaletteShowAllButton" DockPanel.Dock="Left"
+        Content="全部步骤…" Click="PaletteShowAll_Click"
+        Padding="8,4" MinWidth="82"/>
+       <TextBlock Text="Enter 添加 · Esc 关闭" FontSize="11"
+        Foreground="#8290A0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+      </DockPanel>
       <TextBlock x:Name="PaletteEmptyHint" DockPanel.Dock="Bottom"
-       Visibility="Collapsed" Text="没有匹配的可执行步骤"
-       Padding="20,20" Foreground="#526579" FontSize="14" TextAlignment="Center"/>
-      <ListBox x:Name="PaletteList" MinHeight="190" MaxHeight="430"
+       Visibility="Collapsed" Text="没有匹配的步骤"
+       Foreground="#64758C" Padding="8,12"/>
+      <ListBox x:Name="PaletteList" MaxHeight="318"
        MouseDoubleClick="PaletteList_DoubleClick" KeyDown="PaletteList_KeyDown"
        PreviewMouseLeftButtonUp="PaletteList_PreviewMouseLeftButtonUp"
        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
        ScrollViewer.VerticalScrollBarVisibility="Auto"
-       Background="#FFFFFF" BorderBrush="#DCE4ED" BorderThickness="1" FontSize="14">
-       <ListBox.ItemsPanel>
-        <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
-       </ListBox.ItemsPanel>
+       Background="White" BorderThickness="0" FontSize="13">
        <ListBox.ItemContainerStyle>
         <Style TargetType="{x:Type ListBoxItem}">
-         <Setter Property="MinHeight" Value="64"/>
-         <Setter Property="Margin" Value="4,3"/>
-         <Setter Property="Padding" Value="12,9"/>
-         <Setter Property="Background" Value="#FFFFFF"/>
-         <Setter Property="BorderBrush" Value="#E1E8EF"/>
-         <Setter Property="BorderThickness" Value="1"/>
+         <Setter Property="Height" Value="38"/>
+         <Setter Property="Padding" Value="8,4"/>
          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
          <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True">
-           <Setter Property="Background" Value="#F4F8FD"/>
-           <Setter Property="BorderBrush" Value="#A9C4E2"/>
+           <Setter Property="Background" Value="#EFF5FC"/>
           </Trigger>
           <Trigger Property="IsSelected" Value="True">
-           <Setter Property="Background" Value="#EDF4FF"/>
-           <Setter Property="BorderBrush" Value="#7DA9D9"/>
+           <Setter Property="Background" Value="#DCEBFC"/>
           </Trigger>
          </Style.Triggers>
         </Style>
        </ListBox.ItemContainerStyle>
        <ListBox.ItemTemplate>
         <DataTemplate>
-         <Grid>
-          <Grid.ColumnDefinitions>
-           <ColumnDefinition Width="*"/>
-           <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <StackPanel VerticalAlignment="Center">
-           <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
-            Foreground="#243548" FontSize="15" TextTrimming="CharacterEllipsis"/>
-           <TextBlock Text="{Binding Description}" Foreground="#526579"
-            FontSize="12.5" TextWrapping="Wrap" Margin="0,3,10,0"
-            MaxHeight="34"/>
-          </StackPanel>
-          <Border Grid.Column="1" Background="#F1F5F9" CornerRadius="5"
-           Padding="8,4" VerticalAlignment="Center">
-           <TextBlock Text="{Binding Category}" Foreground="#526579" FontSize="11"/>
-          </Border>
-         </Grid>
+         <DockPanel LastChildFill="True">
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Category}" FontSize="11"
+           Foreground="#8B98A6" VerticalAlignment="Center" Margin="8,0,0,0"/>
+          <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#273D52"
+           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+           ToolTip="{Binding Description}"/>
+         </DockPanel>
         </DataTemplate>
        </ListBox.ItemTemplate>
       </ListBox>
      </DockPanel>
-    </DockPanel>
-   </Border>
-  </Popup>
+    </Border>
+   </Popup>
 
  </Grid>
   <!-- A single explicit step transaction; no second shell inspector. -->

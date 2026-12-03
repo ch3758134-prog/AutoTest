@@ -26,9 +26,11 @@ public static class StepActionPaletteCatalog
                 ? (action.Title + " " + action.Category + " " +
                    action.Description + " " + action.Key)
                     .Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                : category == "常用步骤"
-                    ? action.IsFrequent
-                    : action.Category == category)
+                : category == "全部步骤"
+                    ? true
+                    : category == "常用步骤"
+                        ? action.IsFrequent
+                        : action.Category == category)
             .OrderByDescending(action => search.Length == 0 &&
                 category == "常用步骤" && action.IsFrequent)
             .ThenBy(action => action.Title, StringComparer.CurrentCulture)

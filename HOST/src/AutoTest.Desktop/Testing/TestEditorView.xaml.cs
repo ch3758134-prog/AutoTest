@@ -17,6 +17,8 @@ public partial class TestEditorView : UserControl
     private bool _inspectorInitialized;
     private bool _restoringStepRow;
     private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
+    private FrameworkElement? _paletteAnchor;
+    private bool _paletteShowingAll;
     private bool _focusNameOnNextInspector;
     private bool _committingQuickValue;
     private StepRowProjection? _activeQuickRow;
@@ -222,27 +224,17 @@ public partial class TestEditorView : UserControl
 
     private void OpenActionPalette(bool caseOnly)
     {
-        var shell = Window.GetWindow(this);
-        var width = shell?.ActualWidth > 0 ? shell.ActualWidth : SystemParameters.WorkArea.Width;
-        var height = shell?.ActualHeight > 0 ? shell.ActualHeight : SystemParameters.WorkArea.Height;
-        // Respect actual available editor DIPs and Windows work area.
-        // The chooser must stay wholly reachable on 1366x768 at 150% DPI.
-        PaletteSurface.Width = Math.Clamp(
-            Math.Min(width - 50, Math.Max(460, ActualWidth - 18)), 460, 760);
-        PaletteSurface.MaxHeight = Math.Clamp(
-            Math.Min(height - 85, SystemParameters.WorkArea.Height - 65), 280, 530);
-        PaletteList.MaxHeight = Math.Max(165, PaletteSurface.MaxHeight - 175);
         _paletteActions = TestStepInspector.PaletteActions(caseOnly);
-        // Tabs are derived from exactly the actions offered by the editor:
-        // no parallel UI taxonomy can produce an empty or unrelated tab.
-        PaletteCategories.ItemsSource =
-            StepActionPaletteCatalog.Categories(_paletteActions);
-        PaletteCategories.SelectedIndex = 0;
-        var target = _viewModel.SelectedItem;
-        PaletteHint.Text = DescribePaletteInsertion(target, caseOnly);
-        PaletteSearch.Text = "";
+        _paletteShowingAll = false;
+        PaletteShowAllButton.Visibility = caseOnly ? Visibility.Collapsed : Visibility.Visible;
+        PaletteShowAllButton.Content = "全部步骤…";
+        PaletteHint.Text = DescribePaletteInsertion(_viewModel.SelectedItem, caseOnly);
+        // The popup belongs to the row/phase/branch that requested insertion.
+        // WPF adjusts placement for rows near the work area's bottom edge.
+        ActionPalette.PlacementTarget = _paletteAnchor ?? AddStepButton;
+        _paletteAnchor = null;
+        PaletteSearch.Clear();
         RefreshPaletteItems("");
-        // Preserve the selected item from the currently visible category.
         ActionPalette.IsOpen = true;
         Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -269,35 +261,30 @@ public partial class TestEditorView : UserControl
 
     private void PaletteSearch_Changed(object sender, TextChangedEventArgs e)
     {
-        if (PaletteList is null) return;
-        var query = PaletteSearch.Text.Trim();
-        RefreshPaletteItems(query);
+        if (PaletteList is not null) RefreshPaletteItems(PaletteSearch.Text.Trim());
     }
 
-    private void PaletteCategory_Changed(object sender, SelectionChangedEventArgs e)
+    private void PaletteShowAll_Click(object sender, RoutedEventArgs e)
     {
-        if (PaletteCategories?.SelectedItem is not string) return;
-        if (PaletteSearch is not null && PaletteSearch.Text.Length > 0)
-            PaletteSearch.Clear();
-        else if (PaletteList is not null)
-            RefreshPaletteItems("");
+        _paletteShowingAll = !_paletteShowingAll;
+        PaletteShowAllButton.Content = _paletteShowingAll ? "常用步骤" : "全部步骤…";
+        RefreshPaletteItems(PaletteSearch.Text.Trim());
+        PaletteSearch.Focus();
     }
 
     private void RefreshPaletteItems(string query)
     {
-        var category = PaletteCategories?.SelectedItem as string ?? "常用步骤";
-        var filtered = StepActionPaletteCatalog.Filter(
-            _paletteActions, category, query);
+        // Search always includes all legal actions; no category navigation required.
+        var category = _paletteShowingAll ? "全部步骤" : "常用步骤";
+        var filtered = _paletteActions.All(x => x.ContextualOnly) && query.Length == 0
+            ? _paletteActions.ToArray()
+            : StepActionPaletteCatalog.Filter(_paletteActions, category, query);
         PaletteList.ItemsSource = filtered;
         PaletteList.SelectedItem = filtered.FirstOrDefault();
-        PaletteList.Visibility = filtered.Length == 0
-            ? Visibility.Collapsed : Visibility.Visible;
-        PaletteEmptyHint.Visibility = filtered.Length == 0
-            ? Visibility.Visible : Visibility.Collapsed;
+        PaletteList.Visibility = filtered.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        PaletteEmptyHint.Visibility = filtered.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    // HTML palette selects a type in one click; the optional confirm button
-    // remains for keyboard users. Keyboard arrow selection does not insert.
     private void PaletteList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         var origin = e.OriginalSource as DependencyObject;
@@ -368,7 +355,11 @@ public partial class TestEditorView : UserControl
         _viewModel.SelectItem(row.Item);
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
         if (_viewModel.AddAfterCommand.CanExecute())
+        {
+            _paletteAnchor = (FrameworkElement)sender;
             _viewModel.AddAfterCommand.Execute();
+            _paletteAnchor = null;
+        }
     }
 
     // A single separately executed case owns its CAN senders and cleans
@@ -409,7 +400,11 @@ public partial class TestEditorView : UserControl
         _viewModel.SelectItem(row.Item);
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
         if (_viewModel.AddChildCommand.CanExecute())
+        {
+            _paletteAnchor = (FrameworkElement)sender;
             _viewModel.AddChildCommand.Execute();
+            _paletteAnchor = null;
+        }
     }
 
     private void StepsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
