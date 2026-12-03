@@ -274,7 +274,11 @@ public sealed partial class MainWindowViewModel : BindableBase
     }
 
     public sealed record CanMonitorRow(string Time, string Port, string Id, string Format,
-        byte Dlc, string Data, long Lost, string Direction = "RX");
+        byte Dlc, string Data, long Lost, string Direction = "RX")
+    {
+        // Compact visual timestamp; full precision remains in Time and logs.
+        public string CompactTime => Time.Length > 9 ? Time[^9..] : Time;
+    }
 
     /// <summary>
     /// Independent engineering CAN monitor row. Grouping uses channel, IDE,
@@ -366,7 +370,10 @@ public sealed partial class MainWindowViewModel : BindableBase
     }
 
     public sealed record DecodedCanRow(string Time, string Target, string Value,
-        string Unit, string Status);
+        string Unit, string Status)
+    {
+        public string CompactTime => Time.Length > 9 ? Time[^9..] : Time;
+    }
     public MonitorDisplayCollection<CanMonitorRow> CanRecords { get; } = new();
     public ObservableCollection<CanIdMonitorRow> CanIdRecords { get; } = new();
     public MonitorDisplayCollection<DecodedCanRow> DecodedCanRecords { get; } = new();

@@ -44,7 +44,13 @@
                  HeadersVisibility="Column" RowHeaderWidth="0"
                  CanUserAddRows="False" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
          <DataGrid.Columns>
-           <DataGridTextColumn Header="时间" Binding="{Binding Time}" Width="115"/>
+           <DataGridTextColumn Header="时间" Binding="{Binding CompactTime}" Width="84">
+             <DataGridTextColumn.ElementStyle>
+               <Style TargetType="TextBlock">
+                 <Setter Property="ToolTip" Value="{Binding Time}"/>
+               </Style>
+             </DataGridTextColumn.ElementStyle>
+           </DataGridTextColumn>
            <DataGridTextColumn Header="映射信号" Binding="{Binding Target}" Width="*"/>
            <DataGridTextColumn Header="物理值" Binding="{Binding Value}" Width="100"/>
            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="70"/>
@@ -60,14 +66,20 @@
              ScrollViewer.CanContentScroll="True"
              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
      <DataGrid.Columns>
-       <DataGridTextColumn Header="到达时间" Binding="{Binding Time}" Width="150"/>
-       <DataGridTextColumn Header="方向" Binding="{Binding Direction}" Width="75"/>
-       <DataGridTextColumn Header="通道" Binding="{Binding Port}" Width="120"/>
-       <DataGridTextColumn Header="CAN ID" Binding="{Binding Id}" Width="120"/>
-       <DataGridTextColumn Header="帧类型" Binding="{Binding Format}" Width="100"/>
-       <DataGridTextColumn Header="DLC" Binding="{Binding Dlc}" Width="65"/>
-       <DataGridTextColumn Header="数据 (HEX)" Binding="{Binding Data}" Width="*"/>
-       <DataGridTextColumn Header="丢帧事实" Binding="{Binding Lost}" Width="95"/>
+       <DataGridTextColumn Header="CAN ID" Binding="{Binding Id}" Width="78"/>
+       <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding Data}" Width="*" MinWidth="168"/>
+       <DataGridTextColumn Header="时间" Binding="{Binding CompactTime}" Width="84">
+         <DataGridTextColumn.ElementStyle>
+           <Style TargetType="TextBlock">
+             <Setter Property="ToolTip" Value="{Binding Time}"/>
+           </Style>
+         </DataGridTextColumn.ElementStyle>
+       </DataGridTextColumn>
+       <DataGridTextColumn Header="方向" Binding="{Binding Direction}" Width="62"/>
+       <DataGridTextColumn Header="通道" Binding="{Binding Port}" Width="75"/>
+       <DataGridTextColumn Header="帧型" Binding="{Binding Format}" Width="63"/>
+       <DataGridTextColumn Header="DLC" Binding="{Binding Dlc}" Width="44"/>
+       <DataGridTextColumn Header="丢帧" Binding="{Binding Lost}" Width="55"/>
      </DataGrid.Columns>
    </DataGrid>
  </DockPanel>

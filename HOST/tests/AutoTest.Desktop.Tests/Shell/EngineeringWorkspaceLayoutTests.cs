@@ -24,5 +24,9 @@ public sealed class EngineeringWorkspaceLayoutTests
         Assert.Equal("35:42.386", row.CompactTime);
         Assert.Equal("17:35:42.386", row.Time);
         Assert.Equal(sample.Data, row.Data);
+        Assert.Equal("35:42.386", sample.CompactTime);
+        var decoded = new MainWindowViewModel.DecodedCanRow(
+            "17:35:42.386", "Speed", "0", "km/h", "Valid");
+        Assert.Equal("35:42.386", decoded.CompactTime);
     }
 }
