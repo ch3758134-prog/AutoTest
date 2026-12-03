@@ -132,4 +132,40 @@ public sealed class TestEditorWorkflowTests
         }
         finally { Directory.Delete(parent, recursive: true); }
     }
+    [Fact]
+    public async Task ResourcePreflight_ReportsOnlyDbcDependentStepAndNeverRawCan()
+    {
+        var parent = Fresh();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var project = await workspace.CreateAsync("TestResourceBinding", parent);
+            var raw = DirectCanSendMigration.DirectTarget(0x7B0, false);
+            var oldDbc = new TestTargetMapping("HydEPB.VCU_EPB_Command2",
+                TestTargetKind.CanMessage, AutoTest.Core.AssetId.New(), 1,
+                new string('a', 64), AutoTest.Contracts.BusRole.DutCan,
+                0x18FF5027, true);
+            var tx = new StepEditTransaction(TestDocument.Create("Test"));
+            var first = StepNode.Create("Write", "无需 DBC 的原始 CAN")
+                .WithProperty("target", raw.Name)
+                .WithProperty("value", "HEX:FFEE000000000000");
+            var second = StepNode.Create("Write", "旧 DBC 辅助 CAN")
+                .WithProperty("target", oldDbc.Name)
+                .WithProperty("value", "HEX:0020320000000000");
+            tx.InsertWithMapping(TestPhase.Test, null, null, 0, first, raw);
+            tx.InsertWithMapping(TestPhase.Test, null, null, 1, second, oldDbc);
+
+            var issues = TestResourceReferenceIssues.Find(tx.Current, project);
+            var issue = Assert.Single(issues);
+            Assert.Equal(oldDbc.Name, issue.Target);
+            Assert.Equal("旧 DBC 辅助 CAN", issue.StepName);
+            Assert.Contains("修复 CAN 发送", issue.Reason);
+
+            var rawOnly = TestRunStepScope.ForSingleStep(tx.Current, first.Id);
+            Assert.Empty(TestResourceReferenceIssues.Find(rawOnly, project));
+            Assert.Empty(DirectCanSendMigration.Candidates(rawOnly));
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
 }
