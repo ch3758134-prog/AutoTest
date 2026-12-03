@@ -3,7 +3,7 @@ name: R1 candidate Windows build and unit gates
 on:
   push:
     branches:
-      - feature/r1-usb-com-scan-preflight-20261122
+      - R1
   workflow_dispatch:
 
 concurrency:
