@@ -101,12 +101,12 @@ public sealed class FrozenStepEditorInteractionTests
     }
 
     [Fact]
-    public void PaletteAvoidsSecondCanSendActionButStillCanEditLegacyCanSend()
+    public void PaletteOffersOneRawCanSendAndSeparateSignalWait()
     {
         var choices = TestStepInspector.PaletteActions(false);
         Assert.Single(choices, option => option.Key == "can");
         Assert.DoesNotContain(choices, option => option.Key == "can-send");
-        Assert.Contains(choices, option => option.Key == "can-wait");
+        Assert.Contains(choices, option => option.Key == "wait-signal");
         Assert.Contains(choices, option => option.Key == "key" && option.Title == "按键动作");
     }
 
@@ -184,8 +184,9 @@ public sealed class FrozenStepEditorInteractionTests
             new StepTreeItem(StepTreeItemKind.Step, TestPhase.Test, type,
                 phase, StepUiCatalog.NewNode(type)), 0);
         Assert.Equal("Flow", Row("Loop").Category);
-        Assert.Equal("Uds", Row("UdsRequest").Category);
         Assert.Equal("Wave", Row("WaveAnalyze").Category);
-        Assert.Equal("执行未接线", Row("UdsRequest").State);
+        // UDS belongs in the separate diagnostic tool, not the TEST step palette.
+        Assert.DoesNotContain(StepUiCatalog.Choices, x => x.Type == "UdsRequest");
+        Assert.Throws<ArgumentException>(() => StepUiCatalog.NewNode("UdsRequest"));
     }
 }
