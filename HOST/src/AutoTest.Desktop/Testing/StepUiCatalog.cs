@@ -19,7 +19,7 @@ public static class StepUiCatalog
         .ToArray();
 
     public static string Label(string type) =>
-        Catalog.Actions.FirstOrDefault(x => x.StepType == type)?.Title ??
+        Catalog.EditingActions.FirstOrDefault(x => x.StepType == type)?.Title ??
         Catalog.Lookup(type)?.Type ?? type;
 
     public static string Label(StepNode node, IReadOnlyList<TestTargetMapping>? mappings = null)
