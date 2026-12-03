@@ -287,10 +287,9 @@ public partial class TestEditorView : UserControl
     private void RefreshPaletteItems(string query)
     {
         // Search always includes all legal actions; no category navigation required.
-        var category = _paletteShowingAll ? "全部步骤" : "常用步骤";
         var filtered = _paletteActions.All(x => x.ContextualOnly) && query.Length == 0
             ? _paletteActions.ToArray()
-            : StepActionPaletteCatalog.Filter(_paletteActions, category, query);
+            : StepActionPaletteCatalog.Filter(_paletteActions, _paletteShowingAll, query);
         PaletteList.ItemsSource = filtered;
         PaletteList.SelectedItem = filtered.FirstOrDefault();
         PaletteList.Visibility = filtered.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -521,7 +520,7 @@ public partial class TestEditorView : UserControl
         // SelectedValue binding completes before we commit the canonical edit.
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (row.IsInlineEditing && row.QuickValue is "ON" or "OFF")
+            if (row.IsInlineEditing && (row.QuickValue is "ON" or "OFF"))
                 CommitInlineQuickValue(row);
         }), DispatcherPriority.Background);
     }
