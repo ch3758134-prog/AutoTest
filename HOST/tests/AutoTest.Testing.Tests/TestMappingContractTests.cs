@@ -199,4 +199,94 @@ public sealed class TestMappingContractTests
         Assert.Contains(plan.Diagnostics, issue => issue.Contains("CAN 周期", StringComparison.Ordinal));
         Assert.Contains(plan.Diagnostics, issue => issue.Contains("ECU CAN", StringComparison.Ordinal));
     }
+    [Fact]
+    public void DbcAssistedCanSendConvertsToLiteralFrameWithoutChangingPayloadOrTiming()
+    {
+        var asset = AssetId.New();
+        var bound = new TestTargetMapping("HydEPB.VCU_EPB_Command2",
+            TestTargetKind.CanMessage, asset, 1, new string('A', 64),
+            BusRole.DutCan, 0x18FF5027, Extended: true);
+        var firstRaw = DirectCanSendMigration.DirectTarget(0x7B0, extended: false);
+        var tx = new StepEditTransaction(TestDocument.Create("DBC 辅助发送回归"));
+        var first = StepDescriptorCatalog.Builtins().CreateNodeForAction("can") with
+        {
+            Name = "纯字节单发"
+        };
+        first = first.WithProperty("target", firstRaw.Name)
+            .WithProperty("value", "HEX:FFEE000000000000")
+            .WithProperty("periodMs", "0");
+        var second = StepDescriptorCatalog.Builtins().CreateNodeForAction("can") with
+        {
+            Name = "DBC 辅助周期发送"
+        };
+        second = second.WithProperty("target", bound.Name)
+            .WithProperty("value", "HEX:0020320000000000")
+            .WithProperty("periodMs", "65").WithProperty("durationMs", "0");
+        tx.InsertWithMapping(TestPhase.Test, null, null, 0, first, firstRaw);
+        tx.InsertWithMapping(TestPhase.Test, null, null, 1, second, bound);
+
+        var original = TestDocumentCodec.Serialize(tx.Current);
+        Assert.Single(DirectCanSendMigration.Candidates(tx.Current));
+        Assert.Equal(1, tx.ConvertDbcCanSendsToRaw());
+
+        var changed = tx.Current;
+        var newSteps = changed.Get(TestPhase.Test);
+        Assert.Equal(first, newSteps[0]);
+        Assert.Equal(second.Id, newSteps[1].Id);
+        Assert.Equal(second.Name, newSteps[1].Name);
+        Assert.Equal("HEX:0020320000000000", newSteps[1].Properties["value"]);
+        Assert.Equal("65", newSteps[1].Properties["periodMs"]);
+        Assert.Equal("0", newSteps[1].Properties["durationMs"]);
+        Assert.Equal("RAW-ECU-CAN-0x18FF5027-EXT", newSteps[1].Properties["target"]);
+        var required = TestRunStepScope.RequiredMappings(changed);
+        Assert.Equal(2, required.Count);
+        Assert.All(required, m => Assert.Equal(TestTargetKind.RawCan, m.Kind));
+        Assert.All(required, m => Assert.Equal(Guid.Empty, m.Asset.Value));
+        Assert.Empty(new PlanCompiler().Prepare(changed, allowRealOperations: true).Diagnostics);
+
+        tx.Undo();
+        Assert.Equal(original, TestDocumentCodec.Serialize(tx.Current));
+        tx.Redo();
+        Assert.Equal("RAW-ECU-CAN-0x18FF5027-EXT",
+            tx.Current.Get(TestPhase.Test)[1].Properties["target"]);
+    }
+
+    [Fact]
+    public void LegacyDbcNonHexWriteIsNotSilentlyChanged()
+    {
+        var binding = new TestTargetMapping("HydEPB.SymbolicWrite",
+            TestTargetKind.CanMessage, AssetId.New(), 4, new string('b', 64),
+            BusRole.DutCan, 0x123);
+        var tx = new StepEditTransaction(TestDocument.Create("legacy symbolic"));
+        tx.InsertWithMapping(TestPhase.Test, null, null, 0,
+            StepNode.Create("Write").WithProperty("target", binding.Name)
+                .WithProperty("value", "KeyStat=2"), binding);
+        Assert.Empty(DirectCanSendMigration.Candidates(tx.Current));
+        Assert.Equal(0, tx.ConvertDbcCanSendsToRaw());
+        Assert.True(tx.CanUndo);
+        Assert.Equal(binding.Name,
+            tx.Current.Get(TestPhase.Test)[0].Properties["target"]);
+    }
+
+    [Fact]
+    public void SingleRawCanStepDoesNotRequireDbcMappingFromLaterSteps()
+    {
+        var direct = DirectCanSendMigration.DirectTarget(0x7B0, false);
+        var stale = new TestTargetMapping("OldDBC", TestTargetKind.CanMessage,
+            AssetId.New(), 1, new string('c', 64), BusRole.DutCan, 0x18FF5027, true);
+        var tx = new StepEditTransaction(TestDocument.Create("two independent steps"));
+        var raw = StepDescriptorCatalog.Builtins().CreateNodeForAction("can")
+            .WithProperty("target", direct.Name)
+            .WithProperty("value", "HEX:FFEE0000");
+        var db = StepDescriptorCatalog.Builtins().CreateNodeForAction("can")
+            .WithProperty("target", stale.Name)
+            .WithProperty("value", "HEX:0020320000000000");
+        tx.InsertWithMapping(TestPhase.Test, null, null, 0, raw, direct);
+        tx.InsertWithMapping(TestPhase.Test, null, null, 1, db, stale);
+        var isolated = TestRunStepScope.ForSingleStep(tx.Current, raw.Id);
+        Assert.Single(TestRunStepScope.RequiredMappings(isolated));
+        Assert.Equal(TestTargetKind.RawCan, isolated.Mappings[0].Kind);
+        Assert.Empty(new PlanCompiler().Prepare(isolated, allowRealOperations: true).Diagnostics);
+    }
+
 }
