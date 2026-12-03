@@ -559,50 +559,6 @@
           ToolTip="只保存这组真实采集波形为不可覆盖的标准，不自动生成 TEST 判定规则"/>
          <TextBlock Text="{Binding StandardPublicationStatus}" FontSize="12"
           TextWrapping="Wrap" Foreground="#3B617E" Margin="0,0,0,12"/>
-         <Expander Header="判定规则 · 需要时再应用到 TEST"
-          IsExpanded="False" FontSize="13" Foreground="#254A66"
-          Margin="0,0,0,12">
-          <StackPanel Margin="4,9,4,3">
-         <TextBlock Text="比较方式" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
-         <ComboBox ItemsSource="{Binding CompareModes}" DisplayMemberPath="Label"
-          SelectedItem="{Binding SelectedCompareMode,Mode=TwoWay}" MinHeight="30" Margin="0,0,0,8"/>
-         <Grid Margin="0,0,0,8">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <StackPanel Grid.Column="0">
-           <TextBlock Text="绝对容差（必填）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
-           <TextBox Text="{Binding AbsoluteToleranceText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-            ToolTip="信号值的绝对允许偏差；输入 0 表示无绝对放宽"/>
-          </StackPanel>
-          <StackPanel Grid.Column="2">
-           <TextBlock Text="相对容差（比例）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
-           <TextBox Text="{Binding StandardRelativeToleranceText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-            ToolTip="例如 0.05 代表相对容差 5%"/>
-          </StackPanel>
-         </Grid>
-         <Grid Margin="0,0,0,8">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <StackPanel Grid.Column="0">
-           <TextBlock Text="最低覆盖率（0～1）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
-           <TextBox Text="{Binding MinimumCoverageText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
-          </StackPanel>
-          <StackPanel Grid.Column="2">
-           <TextBlock Text="最低合格时间比例（0～1）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
-           <TextBox Text="{Binding StandardMinimumPassRatioText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
-          </StackPanel>
-         </Grid>
-         <Grid Margin="0,0,0,10">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <StackPanel Grid.Column="0">
-           <TextBlock Text="最大时间偏移（秒）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
-           <TextBox Text="{Binding StandardMaximumShiftText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
-          </StackPanel>
-          <StackPanel Grid.Column="2">
-           <TextBlock Text="最大超差持续（秒）" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
-           <TextBox Text="{Binding StandardMaximumOutsideText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
-          </StackPanel>
-         </Grid>
-          </StackPanel>
-         </Expander>
          <Separator Margin="0,0,0,10"/>
          <TextBlock Text="当前工程标准" FontWeight="SemiBold"
           FontSize="13" Margin="0,0,0,7"/>
@@ -619,11 +575,6 @@
               </StackPanel>
              </Expander.Header>
              <StackPanel>
-              <Button Content="应用判据到 TEST"
-               HorizontalAlignment="Left" Padding="9,5" Margin="0,3,0,8"
-               Command="{Binding DataContext.ApplyStandardRulesCommand,RelativeSource={RelativeSource AncestorType=Window}}"
-               CommandParameter="{Binding}"
-               ToolTip="核对该标准全部真实参考资产，使用上方当前比较规则创建或更新对应的 TEST 判定资源；不会修改参考波形"/>
              <ItemsControl ItemsSource="{Binding Channels}">
               <ItemsControl.ItemTemplate><DataTemplate>
                <DockPanel Margin="0,4,0,4">
