@@ -106,9 +106,23 @@ public sealed partial class WaveWorkbenchViewModel
                 }
             }
             if (!SetProperty(ref _selectedAcquisitionRecipe, value)) return;
+            RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
             LoadSelectedAcquisition();
         }
     }
+    // Stable ID selection avoids resetting WPF ComboBox when autosave
+    // replaces an immutable recipe record with its updated version.
+    public Guid SelectedAcquisitionRecipeId
+    {
+        get => _selectedAcquisitionRecipe?.Id ?? Guid.Empty;
+        set
+        {
+            if (value == Guid.Empty || value == _selectedAcquisitionRecipe?.Id)
+                return;
+            SelectedAcquisitionRecipe = AcquisitionRecipes.FirstOrDefault(x => x.Id == value);
+        }
+    }
+
     public string AcquisitionName
     {
         get => _acquisitionName;
@@ -231,6 +245,7 @@ public sealed partial class WaveWorkbenchViewModel
             AcquisitionRecipes.Clear();
             _selectedAcquisitionRecipe = null;
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
+            RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
             RefreshAcquisitionCommands();
             if (_project.Current is null || IsIndependentArchive) return;
             var root = ProjectWavePaths.Root(_project.Current.RootDirectory);
@@ -334,6 +349,7 @@ public sealed partial class WaveWorkbenchViewModel
             _selectedAcquisitionRecipe = replacement;
             AcquisitionRecipes[index] = replacement;
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
+            RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
             _acquisitionSaveFailed = false;
             AcquisitionStatus = "采集方案已保存。";
         }

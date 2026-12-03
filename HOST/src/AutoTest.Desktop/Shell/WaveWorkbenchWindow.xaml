@@ -126,7 +126,8 @@
        <ComboBox Width="200" Height="30" Margin="0,0,7,0"
         IsEnabled="{Binding CanEditAcquisition}"
         ItemsSource="{Binding AcquisitionRecipes}"
-        SelectedItem="{Binding SelectedAcquisitionRecipe,Mode=TwoWay}"
+        SelectedValuePath="Id"
+        SelectedValue="{Binding SelectedAcquisitionRecipeId,Mode=TwoWay}"
         DisplayMemberPath="Name"/>
        <Button Content="新建" Command="{Binding NewAcquisitionCommand}"
         Style="{StaticResource WaveButton}"/>
