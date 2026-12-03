@@ -25,7 +25,8 @@ public partial class WaveWorkbenchWindow : Window
     private bool _isRendering;
     private const double LeftMargin = 110;
     private const double RightMargin = 22;
-    private const double LaneHeight = 174;
+    // Prefer using available chart height; only scroll when many tracks exist.
+    private double _laneHeight = 174;
     private const double TopMargin = 22;
     private const double BottomMargin = 38;
     private readonly DispatcherTimer _previewTimer = new()
@@ -244,6 +245,18 @@ public partial class WaveWorkbenchWindow : Window
                 .Select(c => "K" + c.Tag));
     }
 
+    private void ToggleEvidencePanel_Click(object sender, RoutedEventArgs e) =>
+        SetEvidencePanelOpen(EvidencePanel.Visibility != Visibility.Visible);
+
+    private void SetEvidencePanelOpen(bool expanded)
+    {
+        EvidencePanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        EvidenceSplitter.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        EvidenceColumn.Width = new GridLength(expanded ? 335 : 0);
+        EvidenceSplitterColumn.Width = new GridLength(expanded ? 7 : 0);
+        RenderWave();
+    }
+
     private void FocusNewStandard()
     {
         if (!Dispatcher.CheckAccess())
@@ -251,6 +264,7 @@ public partial class WaveWorkbenchWindow : Window
             _ = Dispatcher.BeginInvoke(new Action(FocusNewStandard));
             return;
         }
+        SetEvidencePanelOpen(true);
         StandardWaveTab.IsSelected = true;
     }
 
@@ -361,6 +375,8 @@ public partial class WaveWorkbenchWindow : Window
         RenderWave();
     }
     private void WavePlot_SizeChanged(object sender, SizeChangedEventArgs e) => RenderWave();
+    private void WavePlotViewport_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        RenderWave();
 
     private static SolidColorBrush Brush(string hex)
     {
@@ -411,14 +427,18 @@ public partial class WaveWorkbenchWindow : Window
         {
             var lanes = _model.GetPlotLanes();
             var count = Math.Max(1, lanes.Count);
-            var desiredHeight = Math.Max(470, TopMargin + count * LaneHeight + BottomMargin);
+            var availableHeight = Math.Max(470, WavePlotViewport.ActualHeight);
+            _laneHeight = Math.Clamp((availableHeight - TopMargin - BottomMargin) / count,
+                174, 335);
+            var desiredHeight = Math.Max(availableHeight,
+                TopMargin + count * _laneHeight + BottomMargin);
             if (Math.Abs(WavePlot.Height - desiredHeight) > 0.5)
                 WavePlot.Height = desiredHeight;
             WavePlot.Children.Clear();
             var width = WavePlot.ActualWidth;
             if (width < LeftMargin + RightMargin + 80) return;
             var chartWidth = width - LeftMargin - RightMargin;
-            var fullHeight = TopMargin + count * LaneHeight;
+            var fullHeight = TopMargin + count * _laneHeight;
             var bounds = _model.VisibleTimeBounds(lanes);
             if (bounds is not { } range)
             {
@@ -443,9 +463,9 @@ public partial class WaveWorkbenchWindow : Window
             for (var i = 0; i < lanes.Count; i++)
             {
                 var lane = lanes[i];
-                var sectionTop = TopMargin + i * LaneHeight;
+                var sectionTop = TopMargin + i * _laneHeight;
                 var upper = sectionTop + 24;
-                var lower = sectionTop + LaneHeight - 28;
+                var lower = sectionTop + _laneHeight - 28;
                 var trackHeight = lower - upper;
                 var visibleActualRaw = lane.Actual.Where(p =>
                     double.IsFinite(p.Seconds) && p.Seconds >= range.Min &&
@@ -484,7 +504,7 @@ public partial class WaveWorkbenchWindow : Window
 
                 WavePlot.Children.Add(new Rectangle
                 {
-                    Width = width - 2, Height = LaneHeight - 2,
+                    Width = width - 2, Height = _laneHeight - 2,
                     Stroke = Brush("#DFE6EE"),
                     Fill = Brush(i % 2 == 0 ? "#FBFCFE" : "#F7FAFD"),
                     StrokeThickness = 1,
@@ -498,11 +518,11 @@ public partial class WaveWorkbenchWindow : Window
                     var time = range.Min + (range.Max - range.Min) * grid / 6d;
                     var gridX = X(time);
                     Line(gridX, sectionTop + 3, gridX,
-                        sectionTop + LaneHeight - 13, "#E4EBF2", 1, true);
+                        sectionTop + _laneHeight - 13, "#E4EBF2", 1, true);
                 }
                 AtText(lane.Name, 9, sectionTop + 13, 14, "#213F5B", true, 95);
                 AtText(lane.Unit, 9, sectionTop + 34, 12, "#52677D", false, 95);
-                AtText(lane.Detail, 9, sectionTop + LaneHeight - 35, 10,
+                AtText(lane.Detail, 9, sectionTop + _laneHeight - 35, 10,
                     "#60758B", false, 96);
                 Line(LeftMargin, lower, width - RightMargin, lower, "#B4C7D8");
                 foreach (var fraction in new[] { 0d, 0.5d, 1d })
@@ -550,8 +570,8 @@ public partial class WaveWorkbenchWindow : Window
                 else
                     AtText("无有效真实采样（信号未更新或数值无效）",
                         LeftMargin + 15, sectionTop + 71, 13, "#60758B");
-                Line(LeftMargin, sectionTop + LaneHeight - 1,
-                    width - RightMargin, sectionTop + LaneHeight - 1, "#CBD6E3");
+                Line(LeftMargin, sectionTop + _laneHeight - 1,
+                    width - RightMargin, sectionTop + _laneHeight - 1, "#CBD6E3");
             }
 
             foreach (var mark in new[] { _cursorA, _cursorB })
@@ -660,7 +680,7 @@ public partial class WaveWorkbenchWindow : Window
         if (bounds is not { } b || lanes.Count == 0 ||
             WavePlot.ActualWidth < LeftMargin + RightMargin + 50) return;
         var point = e.GetPosition(WavePlot);
-        var index = (int)Math.Floor((point.Y - TopMargin) / LaneHeight);
+        var index = (int)Math.Floor((point.Y - TopMargin) / _laneHeight);
         if (index < 0 || index >= lanes.Count || lanes[index].Actual.Count == 0) return;
         var ratio = Math.Clamp((point.X - LeftMargin) /
             (WavePlot.ActualWidth - LeftMargin - RightMargin), 0, 1);
