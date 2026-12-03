@@ -81,15 +81,9 @@ public sealed partial class WaveWorkbenchViewModel
     private bool _loadingAcquisition;
     private bool _acquisitionRunning;
     private CancellationTokenSource? _acquisitionStop;
-    private TestDocument? _preparedAcquisition;
-    private string _preparedAcquisitionConsent = "";
-    private long _preparedAcquisitionEpoch;
-    private string? _preparedAcquisitionProject;
-    private string[] _preparedAcquisitionSignals = [];
     private WaveStimulusRecipe? _selectedAcquisitionRecipe;
     private string _acquisitionName = "标准波形采集";
     private string _acquisitionStatus = "选择要采集的信号，编辑刺激动作，然后采集。";
-    private string _acquisitionConfirmation = "";
 
     public ObservableCollection<WaveStimulusRecipe> AcquisitionRecipes { get; } = new();
     public ObservableCollection<WaveStimulusRow> AcquisitionActions { get; } = new();
@@ -120,20 +114,11 @@ public sealed partial class WaveWorkbenchViewModel
         get => _acquisitionStatus;
         private set => SetProperty(ref _acquisitionStatus, value);
     }
-    public string AcquisitionConsent
-    {
-        get => _acquisitionConfirmation;
-        set
-        {
-            if (SetProperty(ref _acquisitionConfirmation, value ?? ""))
-                RunAcquisitionCommand?.RaiseCanExecuteChanged();
-        }
-    }
-    public string PreparedAcquisitionConsent
-    {
-        get => _preparedAcquisitionConsent;
-        private set => SetProperty(ref _preparedAcquisitionConsent, value);
-    }
+    // A modal acknowledgement shows the actual frozen stimulus before any
+    // physical operation. The execution fence still receives the exact
+    // fingerprint of that same prepared runtime plan.
+    public Func<string, bool>? ConfirmAcquisition { get; set; }
+
     public bool IsAcquisitionRunning => _acquisitionRunning;
     public bool CanEditAcquisition => !_acquisitionRunning && !_closed &&
         !IsObserving && !IsCapturing && !IsIndependentArchive &&
@@ -144,7 +129,6 @@ public sealed partial class WaveWorkbenchViewModel
     public DelegateCommand<WaveStimulusRow> RemoveAcquisitionStepCommand { get; private set; } = null!;
     public DelegateCommand<WaveStimulusRow> MoveAcquisitionStepUpCommand { get; private set; } = null!;
     public DelegateCommand<WaveStimulusRow> MoveAcquisitionStepDownCommand { get; private set; } = null!;
-    public DelegateCommand PrepareAcquisitionCommand { get; private set; } = null!;
     public DelegateCommand RunAcquisitionCommand { get; private set; } = null!;
     public DelegateCommand StopAcquisitionCommand { get; private set; } = null!;
 
@@ -168,8 +152,6 @@ public sealed partial class WaveWorkbenchViewModel
             row => MoveAcquisitionStep(row, -1));
         MoveAcquisitionStepDownCommand = new DelegateCommand<WaveStimulusRow>(
             row => MoveAcquisitionStep(row, 1));
-        PrepareAcquisitionCommand = new DelegateCommand(PrepareAcquisition,
-            CanPrepareAcquisition);
         RunAcquisitionCommand = new DelegateCommand(
             async () => await RunAcquisitionAsync(), CanRunAcquisition);
         StopAcquisitionCommand = new DelegateCommand(() =>
@@ -215,19 +197,9 @@ public sealed partial class WaveWorkbenchViewModel
     private void AcquisitionChanged()
     {
         if (_loadingAcquisition || _acquisitionRunning) return;
-        ClearAcquisitionApproval();
+        RefreshAcquisitionCommands();
         _acquisitionSaveTimer.Stop();
         _acquisitionSaveTimer.Start();
-    }
-    private void ClearAcquisitionApproval()
-    {
-        _preparedAcquisition = null;
-        _preparedAcquisitionEpoch = 0;
-        _preparedAcquisitionProject = null;
-        _preparedAcquisitionSignals = [];
-        PreparedAcquisitionConsent = "";
-        AcquisitionConsent = "";
-        RefreshAcquisitionCommands();
     }
     private void RefreshAcquisitionCommands()
     {
@@ -235,7 +207,6 @@ public sealed partial class WaveWorkbenchViewModel
         RaisePropertyChanged(nameof(IsAcquisitionRunning));
         NewAcquisitionCommand?.RaiseCanExecuteChanged();
         SaveAcquisitionCommand?.RaiseCanExecuteChanged();
-        PrepareAcquisitionCommand?.RaiseCanExecuteChanged();
         RunAcquisitionCommand?.RaiseCanExecuteChanged();
         StopAcquisitionCommand?.RaiseCanExecuteChanged();
     }
@@ -250,7 +221,7 @@ public sealed partial class WaveWorkbenchViewModel
             AcquisitionRecipes.Clear();
             _selectedAcquisitionRecipe = null;
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
-            ClearAcquisitionApproval();
+            RefreshAcquisitionCommands();
             if (_project.Current is null || IsIndependentArchive) return;
             var root = ProjectWavePaths.Root(_project.Current.RootDirectory);
             var saved = WaveStimulusRecipeStore.Load(root);
@@ -285,7 +256,7 @@ public sealed partial class WaveWorkbenchViewModel
                 AttachAcquisitionRow(row);
                 AcquisitionActions.Add(row);
             }
-            ClearAcquisitionApproval();
+            RefreshAcquisitionCommands();
             // Switching recipes must not silently accumulate old signals.
             if (!IsObserving && !IsCapturing)
             {
@@ -360,59 +331,74 @@ public sealed partial class WaveWorkbenchViewModel
             AcquisitionStatus = "保存采集方案失败：" + error.Message;
         }
     }
-    private bool CanPrepareAcquisition() =>
-        CanEditAcquisition && SelectedAcquisitionRecipe is not null &&
+    private bool CanRunAcquisition() =>
+        !_closed && !_acquisitionRunning && !IsIndependentArchive &&
+        _project.Current is not null && SelectedAcquisitionRecipe is not null &&
         AcquisitionActions.Count > 0 && Tracks.Count > 0 &&
         _hardware.IsConnected && !_realTest.IsRunning && !IsCapturing &&
         _hardware.IsEcuCanBitrateApplied;
-    private bool CanRunAcquisition() =>
-        CanPrepareAcquisition() && _preparedAcquisition is not null &&
-        _preparedAcquisitionEpoch == _hardware.CurrentStationEpoch &&
-        _preparedAcquisitionProject == _project.Current?.ManifestPath &&
-        AcquisitionConsent == PreparedAcquisitionConsent;
-
-    private void PrepareAcquisition()
-    {
-        if (!CanPrepareAcquisition()) return;
-        _acquisitionSaveTimer.Stop();
-        PersistAcquisition();
-        ClearAcquisitionApproval();
-        try
-        {
-            var recipe = SelectedAcquisitionRecipe ??
-                throw new InvalidDataException("没有采集方案。");
-            var program = WaveStimulusRecipeCompiler.Compile(recipe);
-            var plan = _realTest.Prepare(program);
-            if (!plan.Diagnostics.IsEmpty)
-                throw new InvalidDataException(string.Join("；", plan.Diagnostics.Take(4)));
-            _preparedAcquisition = program;
-            _preparedAcquisitionEpoch = _hardware.CurrentStationEpoch;
-            _preparedAcquisitionProject = _project.Current?.ManifestPath;
-            _preparedAcquisitionSignals = Tracks.Select(x => x.Key).ToArray();
-            PreparedAcquisitionConsent = RealTestWorkbenchService.ExpectedApproval(plan);
-            AcquisitionStatus = "刺激动作已准备。核对 ECU 后输入执行授权，即可采集真实波形。";
-        }
-        catch (Exception error) when (error is InvalidDataException or IOException or
-            ArgumentException or FormatException or InvalidOperationException)
-        {
-            AcquisitionStatus = "采集方案有问题：" + error.Message;
-        }
-        RefreshAcquisitionCommands();
-    }
 
     private async Task RunAcquisitionAsync()
     {
         if (!CanRunAcquisition()) return;
-        var program = _preparedAcquisition!;
-        var consent = PreparedAcquisitionConsent;
-        var signalKeys = _preparedAcquisitionSignals;
-        if (!signalKeys.SequenceEqual(Tracks.Select(x => x.Key),
-            StringComparer.OrdinalIgnoreCase))
+        _acquisitionSaveTimer.Stop();
+        PersistAcquisition();
+        TestDocument program;
+        string consent;
+        string[] signalKeys;
+        string manifest;
+        long stationEpoch;
+        try
         {
-            ClearAcquisitionApproval();
-            AcquisitionStatus = "观察信号已变化；请重新准备采集。";
+            var recipe = SelectedAcquisitionRecipe ??
+                throw new InvalidDataException("当前没有采集方案。");
+            program = WaveStimulusRecipeCompiler.Compile(recipe);
+            var prepared = _realTest.Prepare(program);
+            if (!prepared.Diagnostics.IsEmpty)
+                throw new InvalidDataException("刺激动作配置：" +
+                    string.Join("；", prepared.Diagnostics.Take(4)));
+            consent = RealTestWorkbenchService.ExpectedApproval(prepared);
+            signalKeys = Tracks.Select(x => x.Key).ToArray();
+            manifest = _project.Current?.ManifestPath ??
+                throw new InvalidOperationException("工程已经关闭。");
+            stationEpoch = _hardware.CurrentStationEpoch;
+
+            // This confirmation is for precisely this prepared program.
+            // No physical USB/CAN/KEY write is performed before approval.
+            var names = program.Get(TestPhase.Test).Select((step, i) =>
+                (i + 1).ToString("D2") + "  " + step.Name).ToArray();
+            var lines = string.Join(Environment.NewLine, names.Take(16));
+            var omitted = names.Length > 16
+                ? Environment.NewLine + "另有 " + (names.Length - 16) +
+                    " 步，请在上方采集方案中逐项核对。" : "";
+            var review = "即将在真实 ECU 上执行采集方案：「" + recipe.Name +
+                "」" + Environment.NewLine +
+                "记录信号：" + string.Join("、", Tracks.Select(x => x.Name)) +
+                Environment.NewLine + Environment.NewLine +
+                lines + omitted + Environment.NewLine + Environment.NewLine +
+                "KEY 组合及 MCU 周期 CAN 会按明确步骤保持或停止，" +
+                "不会在动作结束时偷偷恢复初始状态。" +
+                Environment.NewLine + "确认设备、夹具和供电安全后开始采集？";
+            if (ConfirmAcquisition?.Invoke(review) != true)
+            {
+                AcquisitionStatus = "本次采集已取消，没有发送实体动作。";
+                return;
+            }
+            if (_project.Current?.ManifestPath != manifest ||
+                !_hardware.IsConnected || _hardware.CurrentStationEpoch != stationEpoch ||
+                _realTest.IsRunning ||
+                !signalKeys.SequenceEqual(Tracks.Select(x => x.Key),
+                    StringComparer.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    "确认期间工程、USB 或采集信号已变化，请重新执行。");
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            ArgumentException or InvalidOperationException or FormatException)
+        {
+            AcquisitionStatus = "不能开始标准采集：" + error.Message;
             return;
         }
+
         _acquisitionRunning = true;
         _acquisitionStop = new CancellationTokenSource();
         RefreshAcquisitionCommands();
@@ -450,7 +436,7 @@ public sealed partial class WaveWorkbenchViewModel
             _acquisitionRunning = false;
             _acquisitionStop?.Dispose();
             _acquisitionStop = null;
-            ClearAcquisitionApproval();
+            RefreshAcquisitionCommands();
             RefreshCaptureCommands();
         }
     }

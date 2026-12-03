@@ -211,30 +211,14 @@
        </ItemsControl>
       </ScrollViewer>
       <WrapPanel VerticalAlignment="Center" Margin="0,9,0,5">
-       <Button Content="准备采集" Command="{Binding PrepareAcquisitionCommand}"
-        Style="{StaticResource WaveButton}"/>
-       <Button Content="开始采集并执行" Command="{Binding RunAcquisitionCommand}"
+       <Button Content="采集标准波形" Command="{Binding RunAcquisitionCommand}"
         Style="{StaticResource AtPrimaryButton}" MinHeight="33" Margin="0,0,7,0"/>
        <Button Content="停止" Command="{Binding StopAcquisitionCommand}"
         Style="{StaticResource WaveButton}"/>
        <TextBlock Text="{Binding AcquisitionStatus}" FontSize="12" Foreground="#4F657A"
         VerticalAlignment="Center" TextWrapping="Wrap" Margin="8,0,0,0"/>
       </WrapPanel>
-      <Expander Header="实体执行授权（沿用 TEST 执行器安全校验）"
-       Foreground="#526579" FontWeight="Normal" Margin="0,0,0,4">
-       <StackPanel Orientation="Horizontal" Margin="6,6,0,3">
-        <TextBlock Text="本次授权码" FontSize="12" VerticalAlignment="Center"
-         Margin="0,0,6,0"/>
-        <TextBox Width="320" Height="29" IsReadOnly="True" FontSize="12"
-         Text="{Binding PreparedAcquisitionConsent}" Margin="0,0,7,0"
-         VerticalContentAlignment="Center" Padding="5,3"/>
-        <TextBlock Text="输入确认" FontSize="12" VerticalAlignment="Center"
-         Margin="0,0,6,0"/>
-        <TextBox Width="320" Height="29" FontSize="12"
-         Text="{Binding AcquisitionConsent,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-         VerticalContentAlignment="Center" Padding="5,3"/>
-       </StackPanel>
-      </Expander>
+
      </StackPanel>
     </Expander>
    </Grid>

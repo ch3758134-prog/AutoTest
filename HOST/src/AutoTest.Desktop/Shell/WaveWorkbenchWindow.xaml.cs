@@ -37,6 +37,10 @@ public partial class WaveWorkbenchWindow : Window
     {
         _model = model;
         _openConfiguration = openConfiguration;
+        _model.ConfirmAcquisition = review =>
+            MessageBox.Show(this, review, "确认真实 ECU 标准波形采集",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No) == MessageBoxResult.Yes;
         DataContext = model;
         InitializeComponent();
         Loaded += (_, _) => DesktopWindowSizing.FitToVisibleWorkspace(this);
