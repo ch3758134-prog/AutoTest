@@ -104,7 +104,7 @@ public sealed class FrozenStepEditorInteractionTests
     public void PaletteAvoidsSecondCanSendActionButStillCanEditLegacyCanSend()
     {
         var choices = TestStepInspector.PaletteActions(false);
-        Assert.Single(choices.Where(option => option.Key == "can"));
+        Assert.Single(choices, option => option.Key == "can");
         Assert.DoesNotContain(choices, option => option.Key == "can-send");
         Assert.Contains(choices, option => option.Key == "can-wait");
         Assert.Contains(choices, option => option.Key == "key" && option.Title == "按键动作");
