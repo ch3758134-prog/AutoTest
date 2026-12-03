@@ -55,12 +55,12 @@ public sealed class TestProjectTreeContractTests
                 new(left, right, "A", 0),
                 new(right, left, "B", 0)
             ],
-            Packages = [new(Guid.NewGuid(), Guid.NewGuid(), "case", true, left, 0)]
+            Packages = [new(Guid.NewGuid(), Guid.NewGuid(), "case", left, 0)]
         };
         Assert.Throws<InvalidDataException>(project.Validate);
         var orphan = TestProjectDocument.Create("Orphan") with
         {
-            Packages = [new(Guid.NewGuid(), Guid.NewGuid(), "case", true,
+            Packages = [new(Guid.NewGuid(), Guid.NewGuid(), "case",
                 Guid.NewGuid(), 0)]
         };
         Assert.Throws<InvalidDataException>(orphan.Validate);
@@ -70,8 +70,9 @@ public sealed class TestProjectTreeContractTests
     public void IncompatibleSchemaIsRejectedInsteadOfUpgradedOrRebuilt()
     {
         var current = TestProjectDocument.Create("Current");
-        Assert.Equal(5, current.SchemaVersion);
+        Assert.Equal(TestProjectDocument.CurrentSchema, current.SchemaVersion);
         Assert.Throws<InvalidDataException>(() =>
-            TestProjectCodec.Encode(current with { SchemaVersion = 4 }));
+            TestProjectCodec.Encode(current with { SchemaVersion =
+                TestProjectDocument.CurrentSchema - 1 }));
     }
 }
