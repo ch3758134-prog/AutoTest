@@ -168,7 +168,8 @@ public sealed class TestEditorViewModel : BindableBase
         RedoCommand = new DelegateCommand(Redo, () => _transaction.CanRedo && !IsBusy);
         SaveCommand = new DelegateCommand(async () => await SaveAsync(), () => IsDirty && !IsBusy);
         ReloadCommand = new DelegateCommand(async () => await ReloadAsync(), () => !IsBusy);
-        PreflightCommand = new DelegateCommand(PreflightOnly, () => !IsBusy);
+        PreflightCommand = new DelegateCommand(
+            async () => await PreflightOnlyAsync(), () => !IsBusy);
         RepairLegacyCanSendsCommand = new DelegateCommand(
             RepairLegacyCanSends, () => !IsBusy && !HasNewStepDraft &&
                 HasLegacyCanSends);
@@ -1167,9 +1168,57 @@ public sealed class TestEditorViewModel : BindableBase
         }
     }
 
-    private void PreflightOnly()
+    /// <summary>
+    /// Metadata checks make mismatches visible immediately at edit time.
+    /// The explicit Check/Run operations also read actual pinned DBC bytes
+    /// and verify message/signal identities, before any physical CAN write.
+    /// </summary>
+    private async Task<bool> ValidateResourceReferencesAsync(
+        TestDocument candidate, bool blockRun)
     {
-        if (!CheckResourceReferences(_transaction.Current, false)) return;
+        if (!CheckResourceReferences(candidate, blockRun)) return false;
+        var project = _workspace.Current;
+        if (project is null) return true;
+        foreach (var mapping in TestRunStepScope.RequiredMappings(candidate))
+        {
+            if (mapping.Kind is TestTargetKind.Ignition or
+                TestTargetKind.RawCan or TestTargetKind.RawKey)
+                continue;
+            try
+            {
+                await AutomaticTestResourceContract.ValidateMappingAsync(
+                    project, mapping, CancellationToken.None);
+            }
+            catch (Exception error) when (IsEditorError(error))
+            {
+                var owner = TestRunStepScope.EnabledSteps(candidate)
+                    .FirstOrDefault(n => string.Equals(
+                        n.Properties.GetValueOrDefault("target",
+                            n.Properties.GetValueOrDefault("profile", "")),
+                        mapping.Name, StringComparison.OrdinalIgnoreCase));
+                var direct = mapping.Kind == TestTargetKind.CanMessage &&
+                    DirectCanSendMigration.Candidates(candidate)
+                        .Any(x => x.Original.Name == mapping.Name);
+                var message = "步骤「" + (owner?.Name ?? mapping.Name) +
+                    "」资源「" + mapping.Name + "」检查失败：" +
+                    error.Message + (direct
+                        ? "。可点击「修复 CAN 发送」保留原字节并解除 DBC 依赖。"
+                        : "。请双击该步骤重新选择资源并保存。");
+                StatusMessage = message;
+                if (blockRun)
+                {
+                    RunVisualStatus = "需修正";
+                    RunCurrentStep = message;
+                    RunSummary = message;
+                }
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private async Task PreflightOnlyAsync()
+    {
         if (HasNewStepDraft)
         {
             StatusMessage = "请先完成步骤编辑。";
@@ -1178,6 +1227,9 @@ public sealed class TestEditorViewModel : BindableBase
         if (IsBusy) return;
         try
         {
+            if (!await ValidateResourceReferencesAsync(
+                    _transaction.Current, blockRun: false))
+                return;
             var plan = _realTest.Prepare(_transaction.Current);
             if (!plan.Diagnostics.IsEmpty)
             {
@@ -1185,9 +1237,12 @@ public sealed class TestEditorViewModel : BindableBase
                     " 项问题；首项：" + plan.Diagnostics[0];
                 return;
             }
-            StatusMessage = "检查通过，可以运行当前用例。";
+            StatusMessage = "检查通过，可以运行当前用例。" +
+                (HasLegacyCanSends
+                    ? " 仍有旧的 DBC 辅助发送，建议点击「修复 CAN 发送」解除不必要的依赖。"
+                    : "");
         }
-        catch (Exception error)
+        catch (Exception error) when (IsEditorError(error))
         {
             StatusMessage = "运行前检查未通过：" + error.Message;
         }
@@ -1292,7 +1347,7 @@ public sealed class TestEditorViewModel : BindableBase
             if (_runLaunchCancelled) return;
             await SynchronizeSavedRevisionAsync();
             if (_runLaunchCancelled) return;
-            if (!CheckResourceReferences(_transaction.Current, true))
+            if (!await ValidateResourceReferencesAsync(_transaction.Current, true))
                 return;
             if (IsBusy || IsDirty ||
                 _workspace.Current?.Definition.Assets.SingleOrDefault(
@@ -1358,6 +1413,9 @@ public sealed class TestEditorViewModel : BindableBase
         if (IsBusy || IsDirty || _workspace.Current?.Definition.Assets.SingleOrDefault(a => a.Id == _session.AssetId)?.Revision != _session.AssetRevision) return;
         if (selected is not null && SelectedItem?.Step?.Id != selected) { StatusMessage = "用例已更新，请重新选择运行步骤。"; return; }
         if (SelectedItem?.Step is not { } step) return;
+        if (!await ValidateResourceReferencesAsync(
+                TestRunStepScope.ForSingleStep(_transaction.Current, step.Id),
+                blockRun: false)) return;
         if (!_realTest.IsHardwareConnected || _realTest.ConnectedStationEpoch <= 0)
         {
             StatusMessage = "主控未连接，无法运行步骤。";
