@@ -58,7 +58,7 @@ public sealed class StepActionCatalogContractTests
     public void ContextualCaseIsNotOfferedAsAGlobalAction()
     {
         var catalog = StepDescriptorCatalog.Builtins();
-        var caseAction = Assert.Single(catalog.Actions.Where(x => x.Key == "case"));
+        var caseAction = Assert.Single(catalog.Actions, x => x.Key == "case");
 
         Assert.True(caseAction.ContextualOnly);
         Assert.Equal("Case", caseAction.StepType);
