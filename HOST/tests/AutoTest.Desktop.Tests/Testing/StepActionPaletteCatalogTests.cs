@@ -20,6 +20,22 @@ public sealed class StepActionPaletteCatalogTests
     }
 
     [Fact]
+    public void CompactPickerDefaultsToFrequentStepsAndSearchesAll()
+    {
+        var actions = TestStepInspector.PaletteActions(caseOnly: false);
+        var common = StepActionPaletteCatalog.Filter(actions, false, "");
+        Assert.True(common.Length < actions.Count);
+        Assert.Contains(common, action => action.Key == "can");
+        Assert.Contains(common, action => action.Key == "key");
+        Assert.Contains(common, action => action.Key == "wave-start");
+        Assert.Contains(common, action => action.Key == "wave-stop");
+        Assert.Contains(common, action => action.Key == "wave-compare");
+        Assert.DoesNotContain(common, action => action.Key == "calculate");
+        Assert.Contains(StepActionPaletteCatalog.Filter(actions, false, "计算变量"),
+            action => action.Key == "calculate");
+    }
+
+    [Fact]
     public void SearchFiltersAllActionsWithoutCategories()
     {
         var actions = TestStepInspector.PaletteActions(false);
