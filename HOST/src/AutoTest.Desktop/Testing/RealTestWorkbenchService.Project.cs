@@ -27,6 +27,7 @@ public sealed partial class RealTestWorkbenchService
         var project = runProject ?? _projects.Current ??
             throw new InvalidOperationException("未打开完整 ECU 工程。");
         var waveMappings = new HashSet<TestTargetMapping>();
+        var waveStandards = new HashSet<Guid>();
         var upstreamVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var source in orderedCases)
         {
@@ -36,6 +37,8 @@ public sealed partial class RealTestWorkbenchService
                 throw new InvalidDataException("真实 TEST 执行前检查失败：" +
                     source.Name + " · " + string.Join("；", plan.Diagnostics));
             var preparedCase = plan.RestoreDocument();
+            foreach (var standard in WaveCheckScope.Bindings(preparedCase))
+                waveStandards.Add(standard.StandardId);
             foreach (var mapping in TestRunStepScope.RequiredMappings(
                          preparedCase).Where(x =>
                          x.Kind == TestTargetKind.WaveProfile))
@@ -51,10 +54,12 @@ public sealed partial class RealTestWorkbenchService
                 TestVariableFlowValidator.GuaranteedAfter(
                     preparedCase, upstreamVariables));
         }
-        if (waveMappings.Count != 0)
+        if (waveMappings.Count != 0 || waveStandards.Count != 0)
         {
             var source = new ConfiguredWavePort(_projects, _signals, project);
             await source.FreezeProfileReferencesAsync(waveMappings.ToArray(), ct)
+                .ConfigureAwait(false);
+            _ = await source.FreezeStandardsAsync(waveStandards, ct)
                 .ConfigureAwait(false);
         }
     }
@@ -120,6 +125,17 @@ public sealed partial class RealTestWorkbenchService
                         project, mapping, ct).ConfigureAwait(false);
                     maps.Add(mapping);
                 }
+            }
+            var waveSource = new ConfiguredWavePort(_projects, _signals, project);
+            var requiredStandards = executableCases.SelectMany(
+                x => WaveCheckScope.Bindings(x)).Select(x => x.StandardId).Distinct();
+            var waveformMappings = await waveSource.FreezeStandardsAsync(
+                requiredStandards, ct);
+            foreach (var mapping in waveformMappings)
+            {
+                await AutomaticTestResourceContract.ValidateMappingAsync(
+                    project, mapping, ct).ConfigureAwait(false);
+                maps.Add(mapping);
             }
             var union = maps.ToArray();
             await _signals.BindAsync(union, ct, runProject);
