@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  FontFamily="{StaticResource UiFont}" FontSize="14" Background="White" Foreground="#252C34"
  PreviewKeyDown="Editor_KeyDown">
- <Grid>
+ <Grid x:Name="EditorSurface">
   <!-- TEST editor owns steps only; CAN observation is a shell-level service. -->
   <Grid>
   <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition Height="Auto"/>
@@ -430,70 +430,45 @@
      TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
    </DockPanel>
   </Border>
-  <!-- Compact action menu; the insertion command owns the location. -->
-   <Popup x:Name="ActionPalette" Placement="Bottom"
-    PlacementTarget="{Binding ElementName=AddStepButton}"
-    StaysOpen="False" AllowsTransparency="True">
-    <Border x:Name="PaletteSurface" Width="386" MaxHeight="450" Background="White"
-     CornerRadius="8" BorderBrush="#CFD9E5" BorderThickness="1" Padding="10">
-     <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.16"/></Border.Effect>
-     <DockPanel LastChildFill="True">
-      <DockPanel DockPanel.Dock="Top" Margin="2,0,0,8">
-       <Button DockPanel.Dock="Right" Content="✕" Width="26" Height="26" MinWidth="0"
-        Click="PaletteCancel_Click" ToolTip="关闭"/>
-       <TextBlock x:Name="PaletteHint" FontSize="12" Foreground="#526579"
-        TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-      </DockPanel>
-      <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top"
-       TextChanged="PaletteSearch_Changed" KeyDown="PaletteSearch_KeyDown"
-       Height="32" FontSize="14" Padding="8,4" Margin="0,0,0,6"
-       ToolTip="输入步骤名称、CAN、信号、按键或波形"/>
-      <DockPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
-       <Button x:Name="PaletteShowAllButton" DockPanel.Dock="Left"
-        Content="全部步骤…" Click="PaletteShowAll_Click"
-        Padding="8,4" MinWidth="82"/>
-       <TextBlock Text="Enter 添加 · Esc 关闭" FontSize="11"
-        Foreground="#8290A0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-      </DockPanel>
-      <TextBlock x:Name="PaletteEmptyHint" DockPanel.Dock="Bottom"
-       Visibility="Collapsed" Text="没有匹配的步骤"
-       Foreground="#64758C" Padding="8,12"/>
-      <ListBox x:Name="PaletteList" MaxHeight="318"
-       MouseDoubleClick="PaletteList_DoubleClick" KeyDown="PaletteList_KeyDown"
-       PreviewMouseLeftButtonUp="PaletteList_PreviewMouseLeftButtonUp"
-       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-       ScrollViewer.VerticalScrollBarVisibility="Auto"
-       Background="White" BorderThickness="0" FontSize="13">
-       <ListBox.ItemContainerStyle>
-        <Style TargetType="{x:Type ListBoxItem}">
-         <Setter Property="Height" Value="38"/>
-         <Setter Property="Padding" Value="8,4"/>
-         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True">
-           <Setter Property="Background" Value="#EFF5FC"/>
-          </Trigger>
-          <Trigger Property="IsSelected" Value="True">
-           <Setter Property="Background" Value="#DCEBFC"/>
-          </Trigger>
-         </Style.Triggers>
-        </Style>
-       </ListBox.ItemContainerStyle>
-       <ListBox.ItemTemplate>
-        <DataTemplate>
-         <DockPanel LastChildFill="True">
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Category}" FontSize="11"
-           Foreground="#8B98A6" VerticalAlignment="Center" Margin="8,0,0,0"/>
-          <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#273D52"
-           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-           ToolTip="{Binding Description}"/>
-         </DockPanel>
-        </DataTemplate>
-       </ListBox.ItemTemplate>
-      </ListBox>
+  <!-- Floating chooser: visible actions in columns, no category navigation. -->
+  <Popup x:Name="ActionPalette" Placement="Relative" StaysOpen="False"
+   AllowsTransparency="True" PreviewKeyDown="PalettePopup_KeyDown">
+   <Border x:Name="PaletteSurface" Width="758" Background="White"
+    CornerRadius="8" BorderBrush="#C9D6E4" BorderThickness="1" Padding="12">
+    <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.16"/></Border.Effect>
+    <DockPanel LastChildFill="True">
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9">
+      <Button DockPanel.Dock="Right" Content="✕" Click="PaletteCancel_Click"
+       Width="26" Height="26" MinWidth="0" Padding="0" ToolTip="关闭"/>
+      <TextBlock x:Name="PaletteHint" FontSize="13" FontWeight="SemiBold"
+       TextTrimming="CharacterEllipsis" Foreground="#40566C" VerticalAlignment="Center"/>
      </DockPanel>
-    </Border>
-   </Popup>
+     <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top" Height="30"
+      Margin="0,0,0,8" Padding="8,4" FontSize="13"
+      TextChanged="PaletteSearch_Changed" KeyDown="PaletteSearch_KeyDown"
+      ToolTip="直接搜索全部步骤，不需要先选择类别"/>
+     <TextBlock x:Name="PaletteEmptyHint" DockPanel.Dock="Bottom"
+      Visibility="Collapsed" Text="没有匹配的步骤" FontSize="12"
+      Foreground="#64758C" Margin="4,8,0,0"/>
+     <ScrollViewer x:Name="PaletteScroll" MaxHeight="390"
+      HorizontalScrollBarVisibility="Disabled"
+      VerticalScrollBarVisibility="Auto" CanContentScroll="False">
+      <ItemsControl x:Name="PaletteItems">
+       <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><WrapPanel ItemWidth="181" ItemHeight="39"/></ItemsPanelTemplate>
+       </ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Button Content="{Binding Title}" Tag="{Binding}" Click="PaletteAction_Click"
+          Height="33" Margin="3" Padding="9,4" FontSize="13"
+          HorizontalContentAlignment="Left" ToolTip="{Binding Description}"/>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </ScrollViewer>
+    </DockPanel>
+   </Border>
+  </Popup>
 
  </Grid>
   <!-- A single explicit step transaction; no second shell inspector. -->

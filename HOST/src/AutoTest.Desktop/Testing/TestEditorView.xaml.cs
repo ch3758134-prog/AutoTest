@@ -18,7 +18,6 @@ public partial class TestEditorView : UserControl
     private bool _restoringStepRow;
     private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
     private FrameworkElement? _paletteAnchor;
-    private bool _paletteShowingAll;
     private bool _focusPrimaryOnNextInspector;
     private bool _committingQuickValue;
     private StepRowProjection? _activeQuickRow;
@@ -237,16 +236,34 @@ public partial class TestEditorView : UserControl
     private void OpenActionPalette(bool caseOnly)
     {
         _paletteActions = TestStepInspector.PaletteActions(caseOnly);
-        _paletteShowingAll = false;
-        PaletteShowAllButton.Visibility = caseOnly ? Visibility.Collapsed : Visibility.Visible;
-        PaletteShowAllButton.Content = "全部步骤…";
         PaletteHint.Text = DescribePaletteInsertion(_viewModel.SelectedItem, caseOnly);
-        // The popup belongs to the row/phase/branch that requested insertion.
-        // WPF adjusts placement for rows near the work area's bottom edge.
-        ActionPalette.PlacementTarget = _paletteAnchor ?? AddStepButton;
-        _paletteAnchor = null;
+
+        // The picker belongs to the TEST workspace, not to the permanent
+        // CAN monitor. Narrow windows naturally wrap actions into fewer columns.
+        PaletteSurface.Width = Math.Min(758, Math.Max(390, EditorSurface.ActualWidth - 18));
+        PaletteScroll.MaxHeight = Math.Max(120,
+            Math.Min(390, EditorSurface.ActualHeight - 116));
         PaletteSearch.Clear();
         RefreshPaletteItems("");
+
+        var anchor = _paletteAnchor ?? AddStepButton;
+        _paletteAnchor = null;
+        var bottom = anchor.TranslatePoint(new Point(0, anchor.ActualHeight), EditorSurface);
+        var columns = Math.Max(1, (int)Math.Floor((PaletteSurface.Width - 24) / 181));
+        var rows = (int)Math.Ceiling((double)Math.Max(1, _paletteActions.Count) / columns);
+        var estimatedHeight = Math.Min(EditorSurface.ActualHeight - 20,
+            88 + Math.Min(PaletteScroll.MaxHeight, rows * 39));
+        var left = Math.Clamp(bottom.X, 8,
+            Math.Max(8, EditorSurface.ActualWidth - PaletteSurface.Width - 8));
+        var top = bottom.Y + 4;
+        if (top + estimatedHeight > EditorSurface.ActualHeight - 8)
+            top = Math.Max(8, bottom.Y - anchor.ActualHeight - estimatedHeight - 4);
+        if (top + estimatedHeight > EditorSurface.ActualHeight - 8)
+            top = Math.Max(8, EditorSurface.ActualHeight - estimatedHeight - 8);
+
+        ActionPalette.PlacementTarget = EditorSurface;
+        ActionPalette.HorizontalOffset = left;
+        ActionPalette.VerticalOffset = top;
         ActionPalette.IsOpen = true;
         Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -273,63 +290,48 @@ public partial class TestEditorView : UserControl
 
     private void PaletteSearch_Changed(object sender, TextChangedEventArgs e)
     {
-        if (PaletteList is not null) RefreshPaletteItems(PaletteSearch.Text.Trim());
-    }
-
-    private void PaletteShowAll_Click(object sender, RoutedEventArgs e)
-    {
-        _paletteShowingAll = !_paletteShowingAll;
-        PaletteShowAllButton.Content = _paletteShowingAll ? "常用步骤" : "全部步骤…";
-        RefreshPaletteItems(PaletteSearch.Text.Trim());
-        PaletteSearch.Focus();
+        if (PaletteItems is not null) RefreshPaletteItems(PaletteSearch.Text);
     }
 
     private void RefreshPaletteItems(string query)
     {
-        // Search always includes all legal actions; no category navigation required.
-        var filtered = _paletteActions.All(x => x.ContextualOnly) && query.Length == 0
-            ? _paletteActions.ToArray()
-            : StepActionPaletteCatalog.Filter(_paletteActions, _paletteShowingAll, query);
-        PaletteList.ItemsSource = filtered;
-        PaletteList.SelectedItem = filtered.FirstOrDefault();
-        PaletteList.Visibility = filtered.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        PaletteEmptyHint.Visibility = filtered.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var visible = StepActionPaletteCatalog.Filter(
+            _paletteActions, showAll: true, query: query);
+        PaletteItems.ItemsSource = visible;
+        PaletteEmptyHint.Visibility = visible.Length == 0
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void PaletteList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void PalettePopup_KeyDown(object sender, KeyEventArgs e)
     {
-        var origin = e.OriginalSource as DependencyObject;
-        var item = origin is null ? null :
-            ItemsControl.ContainerFromElement(PaletteList, origin) as ListBoxItem;
-        if (item?.DataContext is not TestActionOption option) return;
-        PaletteList.SelectedItem = option;
-        if (TryChoosePaletteItem()) e.Handled = true;
+        if (e.Key != Key.Escape) return;
+        ActionPalette.IsOpen = false;
+        e.Handled = true;
     }
 
     private void PaletteSearch_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { ActionPalette.IsOpen = false; e.Handled = true; }
-        else if (e.Key == Key.Enter && TryChoosePaletteItem()) e.Handled = true;
-        else if (e.Key == Key.Down) { PaletteList.Focus(); e.Handled = true; }
+        if (e.Key == Key.Escape)
+        {
+            ActionPalette.IsOpen = false;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter &&
+            PaletteItems.ItemsSource is TestActionOption[] { Length: > 0 } actions)
+            e.Handled = TryChoosePaletteItem(actions[0]);
     }
 
-    private void PaletteList_KeyDown(object sender, KeyEventArgs e)
+    private void PaletteAction_Click(object sender, RoutedEventArgs e)
     {
-        if (e.Key == Key.Enter && TryChoosePaletteItem()) e.Handled = true;
-        else if (e.Key == Key.Escape) { ActionPalette.IsOpen = false; e.Handled = true; }
+        if (sender is Button { Tag: TestActionOption action })
+            e.Handled = TryChoosePaletteItem(action);
     }
-
-    private void PaletteList_DoubleClick(object sender, MouseButtonEventArgs e) =>
-        TryChoosePaletteItem();
 
     private void PaletteCancel_Click(object sender, RoutedEventArgs e) =>
         ActionPalette.IsOpen = false;
 
-    private bool TryChoosePaletteItem()
+    private bool TryChoosePaletteItem(TestActionOption chosen)
     {
-        if (PaletteList.SelectedItem is not TestActionOption chosen) return false;
-        // The Inspector can be published synchronously when resource choices
-        // are cached, so request focus BEFORE committing the selected type.
         _focusPrimaryOnNextInspector = true;
         if (!_viewModel.ChooseNewStepAction(chosen.Key))
         {
