@@ -79,8 +79,6 @@
 
   <Border Grid.Row="0" Background="White" BorderBrush="#E0E5E5" BorderThickness="0,0,0,1">
    <DockPanel Margin="15,10" LastChildFill="True">
-    <Button DockPanel.Dock="Right" Content="{Binding ConnectionActionLabel}" Command="{Binding ConnectCommand}"
-     Style="{StaticResource AtPrimaryButton}" Padding="15,8" Margin="9,0,0,0"/>
     <Button DockPanel.Dock="Right" Content="刷新资源" Command="{Binding ReloadProfilesCommand}"
      Padding="12,7" Margin="9,0,0,0"/>
     <StackPanel x:Name="BenchBaudStatusPanel" DockPanel.Dock="Right" Orientation="Horizontal"
