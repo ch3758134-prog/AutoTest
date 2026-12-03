@@ -130,8 +130,12 @@ public partial class WaveAcquisitionSignalPickerDialog : Window
 
     private void UpdateCount()
     {
-        CountLabel.Text = "已选 " + _all.Count(x => x.IsSelected) + "/" +
+        var selected = _all.Where(x => x.IsSelected).ToArray();
+        CountLabel.Text = "已选 " + selected.Length + "/" +
             MaxSignals + " 路 · " + Messages.Count + " 个匹配报文";
+        SelectedSummary.Text = selected.Length == 0
+            ? "已选：无"
+            : "已选：" + string.Join("、", selected.Select(x => x.DisplayName));
     }
 
     private void Confirm_Click(object sender, RoutedEventArgs e)
