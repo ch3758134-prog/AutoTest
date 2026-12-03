@@ -20,7 +20,7 @@ public sealed record DidReadResult(Outcome Outcome,string Request,string Respons
 
 /// <summary>Composition only: one existing real WinUSB link, CAN1 receive bridge,
 /// CAN lease and AutoTest UDS/ISO-TP. Never creates a second protocol stack.</summary>
-public sealed class FlashLabDeviceSession : IAsyncDisposable
+public sealed class FlashLabDeviceSession : IFlashLabDeviceSession
 {
     private readonly SemaphoreSlim _operation = new(1,1);
     private WinUsbByteLink? _link;
@@ -35,6 +35,7 @@ public sealed class FlashLabDeviceSession : IAsyncDisposable
     private int _sensitiveTrace;
     private int _programmingActive;
 
+    public bool IsHostOwned => false;
     public bool IsConnected => _usb?.State==UsbSessionState.Connected;
     // An offline window must not wait for native WinUSB/trace cleanup.
     public bool HasActiveResources => _usb is not null || _link is not null ||
