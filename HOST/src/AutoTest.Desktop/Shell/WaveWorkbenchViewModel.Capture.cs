@@ -83,6 +83,7 @@ public sealed partial class WaveWorkbenchViewModel
     private DateTimeOffset _captureStarted;
     private Guid? _selectRecordedSession;
     public event Action? StandardCaptureReady;
+    public Func<string, bool>? ConfirmApplyStandardRules { get; set; }
 
     public ObservableCollection<MappingChoice> AvailableSignals { get; } = new();
     public IReadOnlyList<WaveTimeChoice> DurationChoices { get; } =
@@ -569,6 +570,23 @@ public sealed partial class WaveWorkbenchViewModel
         try
         {
             var config = ReadStandardComparison();
+            var review = "即将为已保存的真实标准「" + group.Name +
+                "」建立 TEST 判定配置。" + Environment.NewLine +
+                "绝对偏差：" + AbsoluteToleranceText +
+                "，相对偏差：" + StandardRelativeToleranceText +
+                Environment.NewLine +
+                "覆盖率：" + MinimumCoverageText +
+                "，合格时间比例：" + StandardMinimumPassRatioText +
+                Environment.NewLine +
+                "最大时间偏移：" + StandardMaximumShiftText +
+                " 秒；最大超差持续：" + StandardMaximumOutsideText +
+                " 秒。" + Environment.NewLine +
+                "参考波形不会被改写。确认应用这些判据？";
+            if (ConfirmApplyStandardRules?.Invoke(review) != true)
+            {
+                StandardPublicationStatus = "已取消判据发布；标准波形保持不变。";
+                return;
+            }
             StandardPublicationStatus = "正在核验已有真实标准，并更新 TEST 判定配置…";
             var profileNames = await WaveStandardAuthoringService.ApplyRulesAsync(
                 _project, group, config);

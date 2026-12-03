@@ -41,6 +41,10 @@ public partial class WaveWorkbenchWindow : Window
             MessageBox.Show(this, review, "确认真实 ECU 标准波形采集",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning,
                 MessageBoxResult.No) == MessageBoxResult.Yes;
+        _model.ConfirmApplyStandardRules = review =>
+            MessageBox.Show(this, review, "确认应用波形判定规则",
+                MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) == MessageBoxResult.Yes;
         DataContext = model;
         InitializeComponent();
         Loaded += (_, _) => DesktopWindowSizing.FitToVisibleWorkspace(this);
