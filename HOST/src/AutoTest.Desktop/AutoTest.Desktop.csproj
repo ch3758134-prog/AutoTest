@@ -4,6 +4,17 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>AutoTest.Desktop</AssemblyName>
   </PropertyGroup>
+  <!-- The R1 navigation is menu-driven. Exclude removed tool-home
+       sources even if a developer's existing checkout still contains stale
+       copies. WPF's temporary markup-compilation project must not compile
+       their duplicate workspace enum or ViewModel properties. -->
+  <ItemGroup>
+    <Compile Remove="Shell/MainWindowViewModel.ToolWorkspaces.cs" />
+    <Compile Remove="Shell/SpecialistToolsHomeView.xaml.cs" />
+    <Compile Remove="Shell/EquipmentDebugHomeView.xaml.cs" />
+    <Page Remove="Shell/SpecialistToolsHomeView.xaml" />
+    <Page Remove="Shell/EquipmentDebugHomeView.xaml" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Prism.DryIoc" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
