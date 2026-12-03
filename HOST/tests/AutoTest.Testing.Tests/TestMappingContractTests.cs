@@ -84,6 +84,59 @@ public sealed class TestMappingContractTests
         Assert.Equal(revised, tx.Current.Mappings.Single());
     }
 
+    [Fact]
+    public void CompleteDbcAssistedLiteralCanBecomesIndependentRawFrameInOneUndo()
+    {
+        var mapping = new TestTargetMapping("EPB_Command",
+            TestTargetKind.CanMessage, AssetId.New(), 1, new string('A', 64),
+            BusRole.DutCan, 0x18FF5027, Extended: true);
+        var send = StepNode.Create("Write", "发送报文")
+            .WithProperty("target", mapping.Name)
+            .WithProperty("value", "HEX:0020320000000000")
+            .WithProperty("periodMs", "100")
+            .WithProperty("durationMs", "1200");
+        var tx = new StepEditTransaction(TestDocument.Create("ECU"));
+        tx.InsertWithMapping(TestPhase.Test, null, null, 0, send, mapping);
+
+        Assert.Equal(1, tx.ConvertDbcCanSendsToRaw());
+        var edited = tx.Current.Walk().Single(node => node.Id == send.Id);
+        Assert.Equal("HEX:0020320000000000", edited.Properties["value"]);
+        Assert.Equal("100", edited.Properties["periodMs"]);
+        Assert.Equal("1200", edited.Properties["durationMs"]);
+        Assert.Equal(send.Id, edited.Id);
+        var direct = tx.Current.Mappings.Single(m => m.Name == edited.Properties["target"]);
+        Assert.Equal(TestTargetKind.RawCan, direct.Kind);
+        Assert.Equal(0x18FF5027u, direct.CanId);
+        Assert.True(direct.Extended);
+        Assert.Equal(0, tx.ConvertDbcCanSendsToRaw());
+
+        tx.Undo();
+        Assert.Equal(mapping.Name, tx.Current.Walk().Single(node => node.Id == send.Id)
+            .Properties["target"]);
+        Assert.DoesNotContain(tx.Current.Mappings, m => m.Kind == TestTargetKind.RawCan);
+        tx.Redo();
+        Assert.Equal(TestTargetKind.RawCan, tx.Current.Mappings.Single(
+            m => m.Name == tx.Current.Walk().Single(node => node.Id == send.Id)
+                .Properties["target"]).Kind);
+    }
+
+    [Fact]
+    public void IncompleteOrNonLiteralDbcSendIsNeverSilentlyConverted()
+    {
+        var mapping = new TestTargetMapping("EPB_Command",
+            TestTargetKind.CanMessage, AssetId.New(), 1, new string('B', 64),
+            BusRole.DutCan, 0x123);
+        var tx = new StepEditTransaction(TestDocument.Create("ECU"));
+        var bad = StepNode.Create("Write", "不完整数据")
+            .WithProperty("target", mapping.Name)
+            .WithProperty("value", "HEX:GG");
+        tx.InsertWithMapping(TestPhase.Test, null, null, 0, bad, mapping);
+
+        Assert.Equal(0, tx.ConvertDbcCanSendsToRaw());
+        Assert.Equal(mapping.Name, tx.Current.Walk().Single().Properties["target"]);
+        Assert.Single(tx.Current.Mappings);
+    }
+
     [Theory]
     [InlineData(false, 0x7FFu, true)]
     [InlineData(false, 0x800u, false)]
