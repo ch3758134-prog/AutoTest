@@ -436,7 +436,7 @@ public sealed class StepDescriptorCatalog
             "signal", "target", StepEditorKind.WaveCapture, true);
         Action("wave-stop", "WaveStop", "波形", "结束波形采集",
             "结束同次采集并保存真实样本证据。",
-            "", "", StepEditorKind.WaveCapture);
+            "", "", StepEditorKind.WaveCapture, true);
         Action("wave-analyze", "WaveAnalyze", "波形", "分析波形",
             "使用工程内波形判定配置分析已完成的真实采集。",
             "wave", "profile", StepEditorKind.WaveAnalysis, true);
