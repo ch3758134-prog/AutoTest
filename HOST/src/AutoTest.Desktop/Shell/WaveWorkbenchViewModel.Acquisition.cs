@@ -45,9 +45,11 @@ public sealed class WaveStimulusRow : BindableBase
             if (!SetProperty(ref _kind, value)) return;
             if (value is "CanOnce" or "CanPeriodic" &&
                 !_target.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                Target = "0x123";
+                Target = "";
             else if (value == "KeyHold" && !_target.StartsWith('K'))
                 Target = "K1";
+            if (value is not ("CanOnce" or "CanPeriodic"))
+                ClearDbcSource();
             RaisePropertyChanged(nameof(HasTarget));
             RaisePropertyChanged(nameof(HasData));
             RaisePropertyChanged(nameof(HasTime));
