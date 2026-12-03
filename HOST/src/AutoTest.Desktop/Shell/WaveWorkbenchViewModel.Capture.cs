@@ -34,6 +34,9 @@ public sealed partial class WaveWorkbenchViewModel
     private string _referenceName = "";
     private bool _savingReference;
     private bool _toolUsbConnecting;
+    // A tool may disconnect only a session it explicitly opened. When the
+    // engineering shell already owns USB, the wave window is an observer.
+    private bool _toolOwnsUsbSession;
     public DelegateCommand ConnectToolUsbCommand { get; private set; } = null!;
     public DelegateCommand DisconnectToolUsbCommand { get; private set; } = null!;
     public string ToolUsbStatus => _toolUsbConnecting ? "USB 正在操作…" :
@@ -127,8 +130,8 @@ public sealed partial class WaveWorkbenchViewModel
             () => !_closed && !_toolUsbConnecting && !_hardware.HasSession);
         DisconnectToolUsbCommand = new DelegateCommand(
             async () => await DisconnectToolUsbAsync(),
-            () => !_closed && !_toolUsbConnecting && _hardware.HasSession &&
-                !IsCapturing);
+            () => !_closed && !_toolUsbConnecting && _toolOwnsUsbSession &&
+                _hardware.HasSession && !IsCapturing);
 
         ReloadSignalsCommand = new DelegateCommand(ReloadAvailableSignals,
             () => !_closed && !IsObserving && !IsCapturing);
@@ -213,6 +216,7 @@ public sealed partial class WaveWorkbenchViewModel
         try
         {
             await _hardware.ConnectAsync();
+            _toolOwnsUsbSession = true;
             if (!_hardware.IsEcuCanBitrateApplied)
                 await _hardware.ApplyRequestedEcuCanBitrateAsync();
             Status = "波形工具已手动连接真实 USB；" + _hardware.EcuCanBitrateStatus;
@@ -230,13 +234,14 @@ public sealed partial class WaveWorkbenchViewModel
 
     private async Task DisconnectToolUsbAsync()
     {
-        if (_toolUsbConnecting || IsCapturing) return;
+        if (_toolUsbConnecting || !_toolOwnsUsbSession || IsCapturing) return;
         _toolUsbConnecting = true;
         RefreshCaptureCommands();
         try
         {
             StopObservation();
             if (_hardware.HasSession) await _hardware.DisconnectAsync();
+            _toolOwnsUsbSession = false;
             Status = "波形工具已手动断开主控 USB。";
         }
         catch (Exception error) { Status = "波形工具断开失败：" + error.Message; }
@@ -249,6 +254,7 @@ public sealed partial class WaveWorkbenchViewModel
 
     private void CaptureStationChanged(long stationEpoch)
     {
+        if (stationEpoch == 0) _toolOwnsUsbSession = false;
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is null) return;
         dispatcher.BeginInvoke(new Action(() =>

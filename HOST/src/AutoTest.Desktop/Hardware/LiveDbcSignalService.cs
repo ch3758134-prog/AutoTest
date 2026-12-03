@@ -15,9 +15,9 @@ using AutoTest.Specialists.Wave;
 namespace AutoTest.Desktop.Hardware;
 
 /// <summary>
-/// Single shared live CAN-to-DBC interpretation service. Subscribes to the existing
-/// station receive feed, never opens a second USB session. All consumers see the
-/// same DBC revision, sample time and loss evidence.
+/// One independent CAN-to-DBC interpretation context. Each consumer can own
+/// its own bindings and subscriptions while observing the SAME physical CAN
+/// receive feed. No decoder opens a USB session or changes MCU state.
 /// </summary>
 public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, IDisposable
 {
@@ -51,6 +51,21 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         _hardware.FrameObserved += OnFrame;
         _hardware.ConnectionChanged += OnConnectionChanged;
         _projects.CurrentChanged += OnProjectChanged;
+    }
+
+    /// <summary>
+    /// Create an independent decoder context for another business owner.
+    /// TEST, waveform capture and specialist monitoring must never clear one
+    /// another's bindings. All forks share the same raw hardware receive feed.
+    /// Dispose the fork when its owning tool closes.
+    /// </summary>
+    public LiveDbcSignalService Fork()
+    {
+        lock (_gate)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(LiveDbcSignalService));
+        }
+        return new LiveDbcSignalService(_hardware, _projects);
     }
 
     private void OnConnectionChanged(long epoch)

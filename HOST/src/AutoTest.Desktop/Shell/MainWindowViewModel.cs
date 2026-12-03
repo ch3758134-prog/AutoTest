@@ -79,6 +79,8 @@ public sealed partial class MainWindowViewModel : BindableBase
     private readonly RealTestWorkbenchService _realTest;
     private readonly TestAuthoringUseCases _testAuthoring;
     private readonly LiveDbcSignalService _liveSignals;
+    // Specialist monitor decoding is independent of the TEST run's DBC pins.
+    private readonly LiveDbcSignalService _canMonitorSignals;
     private string? _activeEditorProjectPath;
     private string _hardwareStatus = "USB 未连接";
     private string _scanStatus = "扫码未开始";
@@ -123,6 +125,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         _realTest = realTest;
         _testAuthoring = testAuthoring;
         _liveSignals = liveSignals;
+        _canMonitorSignals = liveSignals.Fork();
         InitializeScannerWorkbench();
         InitializeProductionWorkspace();
         _newDialog = newDialog;
@@ -666,7 +669,8 @@ public sealed partial class MainWindowViewModel : BindableBase
             _waveWorkbenchWindow.Activate();
             return;
         }
-        if (!await TakeUsbForToolAsync("波形工作台")) return;
+        // Opening a READ-ONLY observer must never disconnect a live USB
+        // session. The independent wave decoder owns no USB handle.
         try
         {
             var view = new WaveWorkbenchWindow(new WaveWorkbenchViewModel(
@@ -677,14 +681,12 @@ public sealed partial class MainWindowViewModel : BindableBase
             view.Closed += async (_, _) =>
             {
                 _waveWorkbenchWindow = null;
-                await ReturnUsbFromToolAsync("波形工作台");
                 await RefreshEngineeringResourcesAsync();
             };
             view.Show();
         }
         catch (Exception error)
         {
-            await ReturnUsbFromToolAsync("波形工作台");
             StatusMessage = "波形工具未能启动：" + error.Message;
         }
     }
@@ -696,7 +698,8 @@ public sealed partial class MainWindowViewModel : BindableBase
             _manualBenchWindow.Activate();
             return;
         }
-        if (!await TakeUsbForToolAsync("手动台架")) return;
+        // The bench observes the same station; only actual WRITE operations
+        // compete for the hardware authorisation gate, not window opening.
         try
         {
             var view = new ManualBenchWindow(new ManualBenchViewModel(_workspace, _hardware));
@@ -704,7 +707,6 @@ public sealed partial class MainWindowViewModel : BindableBase
             view.Closed += async (_, _) =>
             {
                 _manualBenchWindow = null;
-                await ReturnUsbFromToolAsync("手动台架");
                 await RefreshEngineeringSetupAsync();
             };
             view.Owner = global::System.Windows.Application.Current.MainWindow;
@@ -712,7 +714,6 @@ public sealed partial class MainWindowViewModel : BindableBase
         }
         catch (Exception error)
         {
-            await ReturnUsbFromToolAsync("手动台架");
             StatusMessage = "手动台架未能启动：" + error.Message;
         }
     }
@@ -1257,6 +1258,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     {
         StopAutomaticUsbConnection();
         StopCanMonitorUi();
+        _canMonitorSignals.Dispose();
         await _automaticTestHome.StopOperatorForShutdownAsync();
         _hardware.EcuCanBitrateSelectionChanged -= OnSelectedEcuCanRateChanged;
         _automaticTestHome.Dispose();
@@ -1277,7 +1279,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             try
             {
                 var targets = await TestTargetCatalog.LoadAsync(_workspace);
-                await _liveSignals.BindAsync(targets.Select(x => x.Mapping)
+                await _canMonitorSignals.BindAsync(targets.Select(x => x.Mapping)
                     .Where(x => x.Kind == AutoTest.Testing.Authoring.TestTargetKind.Signal)
                     .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(x => x.First()));

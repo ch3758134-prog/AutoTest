@@ -161,7 +161,7 @@ public sealed partial class MainWindowViewModel
             QueueCanUi(new CanDisplayEvent(observation, null));
         _hardware.FrameTransmitAcknowledged += frame =>
             QueueCanUi(new CanDisplayEvent(null, frame));
-        _liveSignals.SignalReceived += (name, value) =>
+        _canMonitorSignals.SignalReceived += (name, value) =>
         {
             lock (_monitorDisplayGate)
             {

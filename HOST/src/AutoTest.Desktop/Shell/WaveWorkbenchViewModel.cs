@@ -94,7 +94,8 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
     {
         _project = project;
         RefreshCommand = new DelegateCommand(Refresh);
-        InitializeCapture(signals, hardware, realTest);
+        // Wave owns a decoder fork, not the shared TEST run's mutable bindings.
+        InitializeCapture(signals.Fork(), hardware, realTest);
         InitializeWorkspace();
         _project.CurrentChanged += ProjectChanged;
         Refresh();
@@ -369,10 +370,12 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
 
     public void Close()
     {
+        if (_closed) return;
         AbortCaptureForWindowClose();
         _closed = true;
         _selectionGeneration++;
         _refreshStop?.Cancel();
         _project.CurrentChanged -= ProjectChanged;
+        _liveSignals.Dispose();
     }
 }

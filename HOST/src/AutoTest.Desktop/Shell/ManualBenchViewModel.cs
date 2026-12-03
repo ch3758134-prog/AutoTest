@@ -205,7 +205,9 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
     }
 
     public bool IsConnected => _hardware.IsConnected;
-    public string ConnectionActionLabel => IsConnected ? "断开 USB" : "连接 USB";
+    public string ConnectionActionLabel => IsConnected
+        ? _ownsToolUsbSession ? "断开 USB" : "共享主工位 USB"
+        : "连接 USB";
     public string ConnectionStatus => IsConnected
         ? "USB 已连接 · G" + _hardware.CurrentStationEpoch + " · " +
           (_hardware.ConnectedDeviceIdentity ?? "设备身份未返回") +
@@ -373,7 +375,8 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         ApplyEcuCanBitrateCommand = new DelegateCommand(
             async () => await ApplyEcuCanBitrateAsync(), () => !IsBusy);
         ConnectCommand = new DelegateCommand(async () => await ToggleConnectionAsync(),
-            () => !IsBusy && !_hardware.IsTestRunApproved);
+            () => !IsBusy && !_hardware.IsTestRunApproved &&
+                (!_hardware.IsConnected || _ownsToolUsbSession));
         ReloadProfilesCommand = new DelegateCommand(async () => await ReloadResourcesAsync(), () => !IsBusy);
         SendCanCommand = new DelegateCommand(async () => await SendCanAsync(), () => !IsBusy);
         SendKeyCommand = new DelegateCommand(async () => await ApplyKeysAsync(), () => !IsBusy);
@@ -438,6 +441,7 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
 
     private void ConnectionChanged(long epoch)
     {
+        if (epoch == 0) _ownsToolUsbSession = false;
         global::System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_disposed) return;
@@ -557,16 +561,25 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         finally { IsBusy = false; }
     }
 
+    private bool _ownsToolUsbSession;
+
     private async Task ToggleConnectionAsync() => await Execute("USB", async () =>
     {
         // An explicit USB disconnect invokes the main-control firmware's
         // link-loss behavior. No separate, hidden 0x52 is sent by this view.
-        if (_hardware.IsConnected) await _hardware.DisconnectAsync();
+        if (_hardware.IsConnected)
+        {
+            // An observer cannot disconnect the host-owned shared station.
+            if (!_ownsToolUsbSession) return;
+            await _hardware.DisconnectAsync();
+            _ownsToolUsbSession = false;
+        }
         else
         {
             // Faulted still owns a USB session, even though it is not Connected.
             if (_hardware.HasSession) await _hardware.DisconnectAsync();
             await _hardware.ConnectAsync();
+            _ownsToolUsbSession = true;
         }
         RaisePropertyChanged(nameof(ConnectionStatus));
         RaisePropertyChanged(nameof(ConnectionActionLabel));
