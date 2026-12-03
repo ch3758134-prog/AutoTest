@@ -682,7 +682,15 @@ public sealed partial class WaveWorkbenchViewModel
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             if (!_closed)
+            {
                 StandardPublicationStatus = "标准建立未完成：" + error.Message;
+                // The immutable standard may already be committed even when
+                // creating one of its TEST profiles failed. Reveal that
+                // saved group so the operator can explicitly repair it here,
+                // rather than having to manually browse and rebuild files.
+                if (error.Message.StartsWith("标准波形“", StringComparison.Ordinal))
+                    Refresh();
+            }
         }
         finally
         {
