@@ -445,6 +445,19 @@ public sealed class TestEditorViewModel : BindableBase
     private bool CanProceed() => _applyingInspector || (AllowEditorAction?.Invoke() ?? true);
 
     private StepInsertionTarget? _pendingInsertion;
+    private StepTreeItem? _insertionLocation;
+    public StepRowProjection? InsertionRow => StepRows.FirstOrDefault(x => x.IsInsertionRow);
+
+    public void CancelPendingInsertion()
+    {
+        if (_pendingInsertion is null) return;
+        _pendingInsertion = null;
+        _insertionLocation = null;
+        _inspectorAdding = false;
+        var old = InsertionRow;
+        if (old is not null) StepRows.Remove(old);
+        StatusMessage = "";
+    }
     private bool _inspectorAdding;
     private StepId? _newDraftId;
     private string? _newDraftActionKey;
@@ -493,6 +506,8 @@ public sealed class TestEditorViewModel : BindableBase
         _inspectorAdding = true;
         if (string.IsNullOrWhiteSpace(actionKey))
         {
+            _insertionLocation = location;
+            RefreshRows();
             ActionPaletteRequested?.Invoke(_pendingInsertion.RequiresCase);
             StatusMessage = "选择要添加的步骤类型。";
             return;
@@ -527,6 +542,7 @@ public sealed class TestEditorViewModel : BindableBase
             _newDraftActionKey = chosen.Key;
             _inspectorAdding = false;
             _pendingInsertion = null;
+            _insertionLocation = null;
             RefreshTree(node.Id);
             StatusMessage = "步骤已添加，请编辑属性。";
             return true;
@@ -576,6 +592,7 @@ public sealed class TestEditorViewModel : BindableBase
     {
         _inspectorAdding = _selectedItem?.Kind != StepTreeItemKind.Step;
         _pendingInsertion = null;
+        _insertionLocation = null;
         _interaction.NextInspectorRequest();
         if (_selectedItem?.Step is { } draft && draft.Id == _newDraftId)
             _ = PublishInspectorAsync(draft, _newDraftActionKey);
@@ -917,7 +934,8 @@ public sealed class TestEditorViewModel : BindableBase
         }
         finally { _syncingRowSelection = wasSyncing; }
         UpdateInspector();
-        _pendingInsertion = null;
+        if (_pendingInsertion is not null)
+            CancelPendingInsertion();
         _inspectorAdding = item?.Kind != StepTreeItemKind.Step;
         // Selection is observation only. Explicit edit or a new provisional
         // step requests the property editor; ordinary navigation never loads DBC.
@@ -1648,6 +1666,41 @@ public sealed class TestEditorViewModel : BindableBase
         Mutate(() => _transaction.Rename(step.Id, name.Trim()), step.Id, "步骤已重命名；修改将自动保存。");
     }
 
+    private static bool IsDescendantOf(StepTreeItem item, StepTreeItem ancestor)
+    {
+        for (var parent = item.Parent; parent is not null; parent = parent.Parent)
+            if (ReferenceEquals(parent, ancestor)) return true;
+        return false;
+    }
+
+    private int InsertionVisualIndex(StepTreeItem location)
+    {
+        // Phases are not always rendered (the normal TEST phase has no
+        // header), so locate its end from the surrounding phase ordering.
+        if (location.Kind == StepTreeItemKind.Phase)
+        {
+            var last = 0;
+            for (var i = 0; i < StepRows.Count; ++i)
+                if (StepRows[i].Item.Phase <= location.Phase) last = i + 1;
+            return last;
+        }
+        var anchor = -1;
+        for (var i = 0; i < StepRows.Count; ++i)
+            if (ReferenceEquals(StepRows[i].Item, location))
+            {
+                anchor = i;
+                break;
+            }
+        if (anchor < 0) return StepRows.Count;
+        var position = anchor + 1;
+        // Append after a whole visible branch or after a step's children,
+        // matching the transaction's sibling/slot coordinates.
+        while (position < StepRows.Count &&
+               IsDescendantOf(StepRows[position].Item, location))
+            ++position;
+        return position;
+    }
+
     private void RefreshRows()
     {
         var wasSyncing = _syncingRowSelection;
@@ -1695,7 +1748,15 @@ public sealed class TestEditorViewModel : BindableBase
                 else if (root.Children.Count > 0)
                     Append(root, 0);
             }
-            SelectedRow = StepRows.FirstOrDefault(x =>
+            if (_pendingInsertion is { } insert && _insertionLocation is { } location)
+            {
+                var index = InsertionVisualIndex(location);
+                var level = location.Kind == StepTreeItemKind.Phase ? 0 :
+                    StepRows.FirstOrDefault(x => ReferenceEquals(x.Item, location))?.Depth ?? 0;
+                StepRows.Insert(index, new StepRowProjection(location, level,
+                    insertionRow: true, caseOnly: insert.RequiresCase));
+            }
+            SelectedRow = StepRows.FirstOrDefault(x => x.IsNormalRow &&
                 StepSelectionKey.Of(x.Item) == _interaction.Selection);
         }
         finally { _syncingRowSelection = wasSyncing; }
