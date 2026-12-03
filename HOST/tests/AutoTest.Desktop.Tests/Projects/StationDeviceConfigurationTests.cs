@@ -17,9 +17,9 @@ public sealed class StationDeviceConfigurationTests
         Assert.Equal(ProductionFixtureConfiguration.GreenStartInput, config.Fixture.StartInput);
         Assert.Equal(ProductionFixtureConfiguration.YellowPauseInput, config.Fixture.PauseInput);
         Assert.Equal(ProductionFixtureConfiguration.RedStopInput, config.Fixture.StopInput);
-        Assert.Empty(typeof(StationDeviceConfiguration).GetProperties()
-            .Where(p => p.Name is "Mode" or "Products" or "IdentityRows"
-                or "Rules" or "FixedProjectId"));
+        Assert.DoesNotContain(typeof(StationDeviceConfiguration).GetProperties(),
+            p => p.Name is "Mode" or "Products" or "IdentityRows"
+                or "Rules" or "FixedProjectId");
     }
 
     [Fact]
