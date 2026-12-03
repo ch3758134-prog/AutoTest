@@ -534,16 +534,27 @@ public partial class TestStepInspector : UserControl
         // is never adopted merely because the CAN ID matches: bit layout,
         // scaling and enum values may have changed. The operator must choose
         // a new result or use the explicit rebind action.
-        ApplyTargetFilter("", originallyBound, oldTargetName);
+        // An existing pinned WAVE profile must not automatically jump to
+        // a newer asset with the same human name. The engineer must choose
+        // the new resource explicitly from the list.
+        var oldPinnedWaveUnavailable = isWave && originallyBound is not null &&
+            !_allTargets.Any(x => x.Mapping == originallyBound);
+        ApplyTargetFilter("", originallyBound,
+            oldPinnedWaveUnavailable ? null : oldTargetName);
         if (originallyBound is not null &&
             !_catalog.Any(x => x.Mapping == originallyBound) &&
             originallyBound.Kind is not (TestTargetKind.RawCan or TestTargetKind.RawKey or
                 TestTargetKind.Ignition))
             _targetRevisionWarning = "请核对当前工程中的报文、信号或波形资源。";
-        if (!IsCanSend)
+        if (!IsCanSend && !isWave)
         {
             TargetHint.Text = _targetRevisionWarning.Trim();
             TargetHint.Visibility = TargetHint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        else if (isWave && oldPinnedWaveUnavailable)
+        {
+            TargetHint.Text = "原绑定标准的工程版本已改变；请明确重新选择已确认的判定标准。";
+            TargetHint.Visibility = Visibility.Visible;
         }
         // No pointless resource picker for the single built-in IGN or direct
         // 20-Key action. Hardware/DBC-backed choices retain their picker.
@@ -687,7 +698,8 @@ public partial class TestStepInspector : UserControl
 
     private async void ReloadWaveProfiles_Click(object sender, RoutedEventArgs e)
     {
-        if (_reloadingWaveProfiles || _selected?.TargetCategory != "wave") return;
+        if (_reloadingWaveProfiles ||
+            _selected is not { TargetCategory: "wave" } action) return;
         if (ReloadWaveProfilesAsync is null)
         {
             ErrorText.Text = "工程资源刷新入口不可用。";
@@ -701,7 +713,7 @@ public partial class TestStepInspector : UserControl
             var fresh = await ReloadWaveProfilesAsync();
             if (_selected?.TargetCategory != "wave") return;
             _catalog = fresh;
-            BuildTargets(_selected);
+            BuildTargets(action);
             if (!string.IsNullOrWhiteSpace(selectedName))
             {
                 var matching = AvailableTargets.FirstOrDefault(x =>
