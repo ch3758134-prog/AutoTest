@@ -374,12 +374,20 @@
           <TextBlock Text="{Binding CanFrameLine}" FontSize="14" Foreground="#526B84" Margin="0,3,0,0" TextWrapping="Wrap"/>
          </StackPanel>
          <TextBox Text="{Binding QuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-          Visibility="{Binding ShowInlineEditor,Converter={StaticResource BoolToVisibility}}"
+          Visibility="{Binding ShowQuickTextEditor,Converter={StaticResource BoolToVisibility}}"
           Background="White" BorderBrush="#5A9BD2" BorderThickness="1"
           Padding="4,1" Height="25" MinHeight="0" FontSize="12" Foreground="#264D74"
           VerticalAlignment="Center" VerticalContentAlignment="Center"
           ToolTip="Enter 应用到 TEST 草稿；Esc 恢复原值"
           LostFocus="QuickField_LostFocus" KeyDown="QuickField_KeyDown"/>
+         <ComboBox Visibility="{Binding ShowIgnInlineEditor,Converter={StaticResource BoolToVisibility}}"
+          SelectedValuePath="Tag"
+          SelectedValue="{Binding QuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+          SelectionChanged="QuickIgn_SelectionChanged" KeyDown="QuickIgn_KeyDown"
+          MinHeight="26" VerticalAlignment="Center" Padding="2,0">
+          <ComboBoxItem Content="IGN ON" Tag="ON"/>
+          <ComboBoxItem Content="IGN OFF" Tag="OFF"/>
+         </ComboBox>
         </Grid>
         <TextBlock Grid.Column="3" Text="{Binding ResourceDisplay}" TextTrimming="CharacterEllipsis"
          Foreground="#43566B" VerticalAlignment="Center" FontSize="13" Margin="7,0"

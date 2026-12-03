@@ -79,6 +79,28 @@ public sealed class FrozenStepEditorInteractionTests
     }
 
     [Fact]
+    public void IgnitionCanBeEditedDirectlyWithoutOpeningAnInspector()
+    {
+        var phase = new StepTreeItem(StepTreeItemKind.Phase, TestPhase.Test, "测试");
+        var ign = StepNode.Create("Write", "打开 IGN")
+            .WithProperty("target", "Station.IGN")
+            .WithProperty("value", "ON");
+        var mapping = new TestTargetMapping("Station.IGN", TestTargetKind.Ignition,
+            default, 0, "");
+        var row = new StepRowProjection(new StepTreeItem(StepTreeItemKind.Step,
+            TestPhase.Test, ign.Name, phase, ign), 0, mappings: [mapping]);
+        Assert.True(row.IsQuickEditable);
+        Assert.True(row.IsIgnQuickEditable);
+        Assert.Equal("ON", row.OriginalQuickValue);
+        row.IsInlineEditing = true;
+        Assert.True(row.ShowIgnInlineEditor);
+        Assert.False(row.ShowQuickTextEditor);
+        row.QuickValue = "OFF";
+        row.CancelQuickEdit();
+        Assert.Equal("ON", row.QuickValue);
+    }
+
+    [Fact]
     public void PaletteAvoidsSecondCanSendActionButStillCanEditLegacyCanSend()
     {
         var choices = TestStepInspector.PaletteActions(false);

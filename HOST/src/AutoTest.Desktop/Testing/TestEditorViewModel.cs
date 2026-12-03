@@ -1576,17 +1576,36 @@ public sealed class TestEditorViewModel : BindableBase
     {
         if (IsBusy || !CanProceed() || row.Item.Step is not { } step ||
             !row.IsQuickEditable) return false;
-        var key = step.Type == "Wait" ? "milliseconds" : "count";
-        var upper = step.Type == "Wait" ? 60000 : 1000;
-        if (!int.TryParse(row.QuickValue, out var value) || value < 0 || value > upper)
+
+        string key;
+        string value;
+        if (row.IsIgnQuickEditable)
         {
-            StatusMessage = "行内参数无效：请输入 0～" + upper + " 的整数；原输入仍保留，可修正或 Esc 取消。";
-            return false;
+            key = "value";
+            value = row.QuickValue.Trim();
+            if (value is not ("ON" or "OFF"))
+            {
+                StatusMessage = "IGN 只能选择开启或关闭；当前输入保留，可重新选择或 Esc 取消。";
+                return false;
+            }
         }
-        if (row.OriginalQuickValue == value.ToString()) return true;
+        else
+        {
+            key = step.Type == "Wait" ? "milliseconds" : "count";
+            var upper = step.Type == "Wait" ? 60000 : 1000;
+            if (!int.TryParse(row.QuickValue, out var number) || number < 0 || number > upper)
+            {
+                StatusMessage = "行内参数无效：请输入 0～" + upper +
+                    " 的整数；原输入仍保留，可修正或 Esc 取消。";
+                return false;
+            }
+            value = number.ToString();
+        }
+
+        if (row.OriginalQuickValue == value) return true;
         try
         {
-            _transaction.SetProperty(step.Id, key, value.ToString());
+            _transaction.SetProperty(step.Id, key, value);
             RefreshTree(step.Id);
             StatusMessage = "步骤参数已更新。";
             return true;

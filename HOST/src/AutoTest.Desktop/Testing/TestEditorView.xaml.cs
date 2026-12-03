@@ -441,13 +441,26 @@ public partial class TestEditorView : UserControl
         e.Handled = true;
         if (VisualTreeHelper.GetParent(text) is Grid grid)
         {
-            var box = grid.Children.OfType<TextBox>().FirstOrDefault();
-            if (box is not null)
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    box.Focus();
-                    box.SelectAll();
-                }), DispatcherPriority.Input);
+            if (row.IsIgnQuickEditable)
+            {
+                var picker = grid.Children.OfType<ComboBox>().FirstOrDefault();
+                if (picker is not null)
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        picker.Focus();
+                        picker.IsDropDownOpen = true;
+                    }), DispatcherPriority.Input);
+            }
+            else
+            {
+                var box = grid.Children.OfType<TextBox>().FirstOrDefault();
+                if (box is not null)
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        box.Focus();
+                        box.SelectAll();
+                    }), DispatcherPriority.Input);
+            }
         }
     }
 
@@ -489,12 +502,42 @@ public partial class TestEditorView : UserControl
         }
     }
 
+    private void QuickIgn_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ComboBox { DataContext: StepRowProjection row } ||
+            !row.IsIgnQuickEditable || !row.IsInlineEditing || _committingQuickValue)
+            return;
+        // SelectedValue binding completes before we commit the canonical edit.
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (row.IsInlineEditing && row.QuickValue is "ON" or "OFF")
+                CommitInlineQuickValue(row);
+        }), DispatcherPriority.Background);
+    }
+
+    private void QuickIgn_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not ComboBox { DataContext: StepRowProjection row }) return;
+        if (e.Key == Key.Escape)
+        {
+            row.CancelQuickEdit();
+            if (ReferenceEquals(_activeQuickRow, row)) _activeQuickRow = null;
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Enter or Key.Return)
+        {
+            if (CommitInlineQuickValue(row)) Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+    }
+
     private static bool IsTextEditorHit(DependencyObject? start)
     {
         var parent = start;
         while (parent is not null && parent is not ListBoxItem)
         {
-            if (parent is TextBoxBase) return true;
+            if (parent is TextBoxBase or ComboBox) return true;
             parent = VisualTreeHelper.GetParent(parent);
         }
         return false;
