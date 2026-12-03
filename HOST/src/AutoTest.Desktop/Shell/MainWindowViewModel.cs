@@ -678,10 +678,12 @@ public sealed partial class MainWindowViewModel : BindableBase
         }
         // Opening a READ-ONLY observer must never disconnect a live USB
         // session. The independent wave decoder owns no USB handle.
+        WaveWorkbenchViewModel? model = null;
         try
         {
-            var view = new WaveWorkbenchWindow(new WaveWorkbenchViewModel(
-                _workspace, _liveSignals, _hardware, _realTest),
+            model = new WaveWorkbenchViewModel(
+                _workspace, _liveSignals, _hardware, _realTest);
+            var view = new WaveWorkbenchWindow(model,
                 () => OpenWaveConfigCommand.Execute());
             _waveWorkbenchWindow = view;
             view.Owner = global::System.Windows.Application.Current.MainWindow;
@@ -694,6 +696,10 @@ public sealed partial class MainWindowViewModel : BindableBase
         }
         catch (Exception error)
         {
+            // A failed WPF window must not leave a decoder fork subscribed
+            // to hardware frames or project-revision events.
+            model?.Close();
+            _waveWorkbenchWindow = null;
             StatusMessage = "波形工具未能启动：" + error.Message;
         }
         return Task.CompletedTask;
@@ -708,9 +714,11 @@ public sealed partial class MainWindowViewModel : BindableBase
         }
         // The bench observes the same station; only actual WRITE operations
         // compete for the hardware authorisation gate, not window opening.
+        ManualBenchViewModel? model = null;
         try
         {
-            var view = new ManualBenchWindow(new ManualBenchViewModel(_workspace, _hardware));
+            model = new ManualBenchViewModel(_workspace, _hardware);
+            var view = new ManualBenchWindow(model);
             _manualBenchWindow = view;
             view.Closed += async (_, _) =>
             {
@@ -722,6 +730,10 @@ public sealed partial class MainWindowViewModel : BindableBase
         }
         catch (Exception error)
         {
+            // Closing a window is not the same as constructing an observer:
+            // failed window creation must dispose the partially open bench.
+            model?.Dispose();
+            _manualBenchWindow = null;
             StatusMessage = "手动台架未能启动：" + error.Message;
         }
         return Task.CompletedTask;
