@@ -1439,9 +1439,12 @@ public sealed class TestEditorViewModel : BindableBase
         var periodicOnly = step.Type == "Write" &&
             int.TryParse(step.Properties.GetValueOrDefault("periodMs", "0"),
                 out var cycleMs) && cycleMs > 0;
-        if (!_dialogs.Confirm("将对真实 ECU 执行选中步骤及其子步骤：\n" +
+        var scopeDescription = step.Type == "WaveCheck"
+            ? "将从所选采集起点开始，依次执行已有的实际动作和等待步骤，直至本波形判定完成；"
+            : "只运行此步骤及其子步骤，不运行其它测试步骤；";
+        if (!_dialogs.Confirm("将对真实 ECU 执行所选测试范围：\n" +
                 step.Name + "（" + step.Type + "）\n\n" +
-                "只运行此步骤及其子步骤，不运行其它测试步骤；" +
+                scopeDescription +
                 "结束后撤销单次 TEST 写入许可，但主控 MCU 周期 CAN 不会因此停止；前置变量或 ECU 状态仍可能影响结果。" +
                 (periodicOnly
                     ? "\n\n注意：此步骤启动主控板自主周期 CAN。单步结束后任务继续发送，" +
