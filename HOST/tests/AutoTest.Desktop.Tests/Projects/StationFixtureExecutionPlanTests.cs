@@ -51,7 +51,7 @@ public sealed class StationFixtureExecutionPlanTests
     {
         var configured = ProductionFixtureConfiguration.Draft with
         {
-            StartInput = "MCU:KEY1", StopInput = "MCU:KEY2"
+            StartInput = "MCU:KEY1", PauseInput = "MCU:KEY3", StopInput = "MCU:KEY2"
         };
         configured.Validate();
         Assert.Throws<System.IO.InvalidDataException>(() =>
