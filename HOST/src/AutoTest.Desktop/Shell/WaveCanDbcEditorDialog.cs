@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using AutoTest.Desktop.Testing;
 using AutoTest.Projects.Dbc;
+using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
 
 namespace AutoTest.Desktop.Shell;
@@ -278,7 +279,7 @@ public sealed class WaveCanDbcEditorDialog : Window
             var payload = Encode();
             _preview.Text = "DATA  " + Convert.ToHexString(payload);
         }
-        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or FormatException)
+        catch (Exception ex) when (ex is ProjectDataException or InvalidDataException or ArgumentException or FormatException)
         {
             _preview.Text = "填写完整且有效的信号物理值后显示 DATA";
         }
@@ -293,7 +294,7 @@ public sealed class WaveCanDbcEditorDialog : Window
             SelectedPayload = bytes;
             DialogResult = true;
         }
-        catch (Exception error) when (error is InvalidDataException or ArgumentException or FormatException)
+        catch (Exception error) when (error is ProjectDataException or InvalidDataException or ArgumentException or FormatException)
         {
             MessageBox.Show(this, error.Message, "DBC 信号值无效",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
