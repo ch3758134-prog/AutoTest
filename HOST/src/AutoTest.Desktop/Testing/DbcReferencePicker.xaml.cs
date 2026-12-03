@@ -138,8 +138,6 @@ public partial class DbcReferencePicker : UserControl
         }
         _messages.Sort((a, b) =>
         {
-            var first = _all.FirstOrDefault(x => x.Choice?.Mapping.Name ==
-                a.Entries[0].Choice?.Mapping.Name);
             // Use the underlying CAN ID, not the translated title, as order.
             var aId = a.Entries[0].Choice?.Mapping.CanId ??
                 a.Entries[0].BenchChoice?.Message.ArbitrationId ?? 0;
