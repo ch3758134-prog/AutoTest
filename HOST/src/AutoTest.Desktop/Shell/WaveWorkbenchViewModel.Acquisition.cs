@@ -19,6 +19,23 @@ public sealed class WaveStimulusRow : BindableBase
     private string _data = "00 00 00 00 00 00 00 00";
     private string _milliseconds = "1000";
     private bool _extended;
+    private Guid? _dbcAssetId;
+    private uint? _dbcMessageId;
+    private string? _dbcMessageTitle;
+
+    public Guid? DbcAssetId { get => _dbcAssetId; set => SetProperty(ref _dbcAssetId, value); }
+    public uint? DbcMessageId { get => _dbcMessageId; set => SetProperty(ref _dbcMessageId, value); }
+    public string? DbcMessageTitle
+    {
+        get => _dbcMessageTitle;
+        set
+        {
+            if (SetProperty(ref _dbcMessageTitle, value))
+                RaisePropertyChanged(nameof(DbcAssistLabel));
+        }
+    }
+    public string DbcAssistLabel => string.IsNullOrWhiteSpace(DbcMessageTitle)
+        ? "引用 DBC…" : "DBC · " + DbcMessageTitle;
 
     public string Kind
     {
@@ -63,11 +80,14 @@ public sealed class WaveStimulusRow : BindableBase
         _ => "等待 ms"
     };
     public WaveStimulusStepData Snapshot() =>
-        new(Kind, Target, Data, Milliseconds, Extended);
+        new(Kind, Target, Data, Milliseconds, Extended,
+            DbcAssetId, DbcMessageId, DbcMessageTitle);
     public static WaveStimulusRow From(WaveStimulusStepData data) => new()
     {
         Kind = data.Kind, Target = data.Target, Data = data.Data,
-        Milliseconds = data.Milliseconds, Extended = data.Extended
+        Milliseconds = data.Milliseconds, Extended = data.Extended,
+        DbcAssetId = data.DbcAssetId, DbcMessageId = data.DbcMessageId,
+        DbcMessageTitle = data.DbcMessageTitle
     };
 }
 
