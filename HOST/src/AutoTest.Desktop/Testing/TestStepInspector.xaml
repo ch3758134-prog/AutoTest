@@ -52,8 +52,18 @@
       <TextBlock Text="标准波形" Foreground="#42556B" FontWeight="SemiBold"
        Margin="0,0,0,5"/>
       <ComboBox x:Name="WaveStandardPicker"
-       ItemsSource="{Binding WaveStandardChoices}" DisplayMemberPath="Description"
-       MinHeight="35" SelectionChanged="WaveStandardPicker_SelectionChanged"/>
+       ItemsSource="{Binding WaveStandardChoices}"
+       MinHeight="35" SelectionChanged="WaveStandardPicker_SelectionChanged">
+       <ComboBox.ItemTemplate>
+        <DataTemplate>
+         <StackPanel>
+          <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Description}" FontSize="11"
+           Foreground="#62758C"/>
+         </StackPanel>
+        </DataTemplate>
+       </ComboBox.ItemTemplate>
+      </ComboBox>
       <TextBlock Text="实际采集从哪一步开始" Foreground="#42556B"
        FontWeight="SemiBold" Margin="0,15,0,5"/>
       <ComboBox x:Name="WaveStartPicker" ItemsSource="{Binding WaveStartChoices}"
