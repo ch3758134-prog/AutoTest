@@ -15,6 +15,18 @@ namespace AutoTest.Desktop.Hardware;
 /// </summary>
 public static class EngineeringCanDecodeCatalog
 {
+    /// <summary>Only a different DBC revision or project changes a live
+    /// CAN decoder. A TEST case save is never a decoder reset.</summary>
+    public static string Fingerprint(OpenProjectContext? project)
+    {
+        if (project is null) return "";
+        return project.Definition.Id.Value + "|" + project.ManifestPath + "|" +
+            string.Join("|", project.Definition.Assets
+                .Where(a => a.Kind == ProjectWorkspaceService.DbcKind)
+                .OrderBy(a => a.Id.Value)
+                .Select(a => a.Id.Value + ":" + a.Revision + ":" + a.Sha256));
+    }
+
     public static async Task<IReadOnlyList<TestTargetMapping>> LoadAsync(
         ProjectWorkspaceService workspace, CancellationToken ct = default)
     {

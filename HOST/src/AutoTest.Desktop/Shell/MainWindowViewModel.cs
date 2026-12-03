@@ -81,6 +81,8 @@ public sealed partial class MainWindowViewModel : BindableBase
     private readonly LiveDbcSignalService _liveSignals;
     // Specialist monitor decoding is independent of the TEST run's DBC pins.
     private readonly LiveDbcSignalService _canMonitorSignals;
+    private readonly SemaphoreSlim _canDecodeBindGate = new(1, 1);
+    private string? _canMonitorBoundDbcFingerprint;
     private string? _activeEditorProjectPath;
     private OpenProjectContext? _resourceTreeSnapshot;
     private string _hardwareStatus = "USB 未连接";
@@ -257,6 +259,10 @@ public sealed partial class MainWindowViewModel : BindableBase
                     _ = flowEditor.SynchronizeSavedRevisionAsync();
             }
             ReconcileResourceTree();
+            // A CAN tool can remain open across ECU project/DBC edits.
+            // Refresh ONLY its own decoder, without activating that tab.
+            if (OpenEditors.Any(tab => tab.Key == "can|monitor"))
+                _ = RefreshCanMonitorDecodingAsync();
             RaiseStartStateChanged();
             StatusMessage = _workspace.Current is { } current
                 ? "工程已载入：" + current.ManifestPath
@@ -1277,22 +1283,42 @@ public sealed partial class MainWindowViewModel : BindableBase
     private async Task OpenCanMonitorAsync()
     {
         if (IsAlreadyOpen("can|monitor")) return;
-        if (_workspace.Current is not null)
-        {
-            try
-            {
-                // A specialist CAN monitor enumerates DBC signals directly,
-                // never through TEST's step-target palette or test case editor.
-                var targets = await EngineeringCanDecodeCatalog.LoadAsync(_workspace);
-                await _canMonitorSignals.BindAsync(targets);
-                DecodedCanRecords.Clear();
-            }
-            catch (Exception ex)
-            {
-                StatusMessage = "DBC 实时解析未启用：" + ex.Message;
-            }
-        }
+        await RefreshCanMonitorDecodingAsync();
         ActivateEditor("can|monitor", new CanMonitorView(this), "CAN 监视", () => true);
+    }
+
+    private async Task RefreshCanMonitorDecodingAsync()
+    {
+        await _canDecodeBindGate.WaitAsync();
+        try
+        {
+            var project = _workspace.Current;
+            var signature = EngineeringCanDecodeCatalog.Fingerprint(project);
+            if (signature == _canMonitorBoundDbcFingerprint) return;
+            if (project is null)
+            {
+                // Raw CAN remains independent; only project-bound DBC labels
+                // are invalid without an engineering project.
+                _canMonitorBoundDbcFingerprint = signature;
+                DecodedCanRecords.Clear();
+                return;
+            }
+
+            // A CAN specialist reads its own DBC, never the TEST step catalog.
+            var targets = await EngineeringCanDecodeCatalog.LoadAsync(_workspace);
+            if (signature != EngineeringCanDecodeCatalog.Fingerprint(_workspace.Current))
+                return; // A newer workspace event is queued behind the gate.
+            await _canMonitorSignals.BindAsync(targets);
+            if (signature != EngineeringCanDecodeCatalog.Fingerprint(_workspace.Current))
+                return;
+            _canMonitorBoundDbcFingerprint = signature;
+            DecodedCanRecords.Clear();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StatusMessage = "CAN 监视 DBC 解码更新失败：" + error.Message;
+        }
+        finally { _canDecodeBindGate.Release(); }
     }
 
     /// <summary>Only navigation state; TEST editing and persistence stay in their sessions.</summary>

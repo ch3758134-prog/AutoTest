@@ -1,4 +1,5 @@
 using AutoTest.Desktop.Projects;
+using AutoTest.Desktop.Hardware;
 using AutoTest.Projects.Project;
 using AutoTest.Projects.Resources;
 using Xunit;
@@ -54,6 +55,43 @@ public sealed class ProjectWorkspaceChangeClassifierTests
             Context(definition), Context(updated));
         Assert.True(delta.OrderedTestChanged);
         Assert.True(delta.NeedsTreeRebuild);
+    }
+
+    [Fact]
+    public void CanMonitorDbcSignatureIgnoresTestEdits()
+    {
+        var dbc = AssetEntry.Create(ProjectResourceKinds.Dbc,
+            "ECU.dbc", "DBC/ECU.dbc", new byte[] { 1 });
+        var program = AssetEntry.Create("test-program",
+            "CASE", "TEST/CASE.json", new byte[] { 2 });
+        var definition = ProjectDefinition.Create("ECU");
+        definition = definition with { Assets = definition.Assets.Add(dbc).Add(program) };
+        var original = Context(definition);
+        var changedTest = original with
+        {
+            Definition = definition with
+            {
+                Assets = definition.Assets.SetItem(1, program with
+                {
+                    Revision = 2, Sha256 = new string('a', 64)
+                })
+            }
+        };
+        Assert.Equal(EngineeringCanDecodeCatalog.Fingerprint(original),
+            EngineeringCanDecodeCatalog.Fingerprint(changedTest));
+
+        var changedDbc = original with
+        {
+            Definition = definition with
+            {
+                Assets = definition.Assets.SetItem(0, dbc with
+                {
+                    Revision = 2, Sha256 = new string('b', 64)
+                })
+            }
+        };
+        Assert.NotEqual(EngineeringCanDecodeCatalog.Fingerprint(original),
+            EngineeringCanDecodeCatalog.Fingerprint(changedDbc));
     }
 
     [Fact]
