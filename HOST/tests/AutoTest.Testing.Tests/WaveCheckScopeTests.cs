@@ -1,0 +1,89 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using AutoTest.Testing.Authoring;
+using Xunit;
+
+namespace AutoTest.Testing.Tests;
+
+/// <summary>The physical waveform is not faked; these tests verify the
+/// authored TEST interval and per-signal tolerance contract only.</summary>
+public sealed class WaveCheckScopeTests
+{
+    private static (TestDocument Doc, StepNode Start, StepNode Wait, StepNode Check)
+        Scenario()
+    {
+        var start = StepNode.Create("Wait", "触发驻车")
+            .WithProperty("milliseconds", "100");
+        var wait = StepNode.Create("Wait", "等待驻车电流")
+            .WithProperty("milliseconds", "1000");
+        var tolerances = new Dictionary<string, double>
+        {
+            [Guid.NewGuid().ToString("D")] = 0.5,
+            [Guid.NewGuid().ToString("D")] = 0.8
+        };
+        var check = StepNode.Create("WaveCheck", "驻车电流波形判定")
+            .WithProperty("standardId", Guid.NewGuid().ToString("D"))
+            .WithProperty("standardName", "左右电机电流")
+            .WithProperty("startStepId", start.Id.ToString())
+            .WithProperty("tolerances", JsonSerializer.Serialize(tolerances))
+            .WithProperty("shiftMs", "100");
+        var doc = TestDocument.Create("驻车")
+            with { Phases = TestDocument.Create("temp").Phases };
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            ImmutableArray.Create(start, wait, check)) };
+        return (doc, start, wait, check);
+    }
+
+    [Fact]
+    public void OneJudgementCoversBothSignalsAndAnOrdinaryStepInterval()
+    {
+        var (doc, start, _, check) = Scenario();
+        Assert.Empty(StepTreeValidator.ValidateTree(doc,
+            StepDescriptorCatalog.Builtins()));
+        var result = Assert.Single(WaveCheckScope.Bindings(doc));
+        Assert.Equal(start.Id, result.Start);
+        Assert.Equal(check.Id, result.Check.Id);
+        Assert.Equal(2, result.Tolerances.Count);
+        Assert.Equal(100, result.MaximumShiftMs);
+        Assert.Single(WaveCheckScope.EligibleStarts(doc, check.Id),
+            option => option.Id == start.Id);
+    }
+
+    [Fact]
+    public void RunningJudgementIncludesActualStimulusAndWaitNotOnlyTheLastNode()
+    {
+        var (doc, start, wait, check) = Scenario();
+        var isolated = TestRunStepScope.ForSingleStep(doc, check.Id);
+        Assert.Equal(new[] { start.Id, wait.Id, check.Id },
+            isolated.Get(TestPhase.Test).Select(x => x.Id));
+        Assert.Empty(isolated.Get(TestPhase.Prepare));
+        Assert.Empty(isolated.Get(TestPhase.Cleanup));
+    }
+
+    [Fact]
+    public void StartCannotReferToLaterStepOrUnrelatedBranch()
+    {
+        var (doc, _, _, check) = Scenario();
+        var incorrect = check.WithProperty("startStepId", check.Id.ToString());
+        var invalid = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, incorrect)) };
+        Assert.Contains(StepTreeValidator.ValidateTree(invalid,
+            StepDescriptorCatalog.Builtins()), issue => issue.Contains("采集起点"));
+
+        var outside = check.WithProperty("startStepId", Guid.NewGuid().ToString("D"));
+        invalid = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, outside)) };
+        Assert.NotEmpty(WaveCheckScope.Validate(invalid));
+    }
+
+    [Fact]
+    public void InvalidPerChannelToleranceCannotProduceValidPlan()
+    {
+        var (doc, _, _, check) = Scenario();
+        var invalid = check.WithProperty("tolerances",
+            "{\"badaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\":-1}");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, invalid)) };
+        Assert.NotEmpty(WaveCheckScope.Validate(doc));
+    }
+}
