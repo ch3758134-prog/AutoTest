@@ -149,54 +149,61 @@
       BorderThickness="0" Margin="8,0,8,6" Background="White">
       <ListBox.ItemTemplate>
        <DataTemplate>
-        <Border BorderBrush="#E0E6ED" BorderThickness="0,0,0,1" Padding="5,10">
-         <Grid>
-          <Grid.ColumnDefinitions>
-           <ColumnDefinition Width="5"/>
-           <ColumnDefinition Width="*"/>
-           <ColumnDefinition Width="60"/>
-          </Grid.ColumnDefinitions>
-          <Border Grid.Column="0" Background="{Binding Color}" CornerRadius="2"/>
-          <StackPanel Grid.Column="1" Margin="10,0,3,0">
-           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"
-            Foreground="#20354B" TextTrimming="CharacterEllipsis"/>
-           <TextBlock Text="{Binding Subtitle}" Foreground="#52677D" FontSize="12"
-            TextTrimming="CharacterEllipsis"/>
-           <TextBlock Text="{Binding Latest}" FontSize="19" FontWeight="Bold"
-            Foreground="#1D4B76" Margin="0,5,0,2"/>
-           <TextBlock Text="{Binding State}" FontSize="12">
-            <TextBlock.Style><Style TargetType="TextBlock">
-             <Setter Property="Foreground" Value="#946000"/>
-             <Style.Triggers>
-              <DataTrigger Binding="{Binding State}" Value="接收正常">
-               <Setter Property="Foreground" Value="#17633B"/>
-              </DataTrigger>
-              <DataTrigger Binding="{Binding State}" Value="时间序列异常">
-               <Setter Property="Foreground" Value="#B42318"/>
-               <Setter Property="FontWeight" Value="Bold"/>
-              </DataTrigger>
-              <DataTrigger Binding="{Binding State}" Value="曾出现数据缺口">
-               <Setter Property="Foreground" Value="#B42318"/>
-              </DataTrigger>
-             </Style.Triggers>
-            </Style></TextBlock.Style>
-           </TextBlock>
-           <TextBlock Text="{Binding ClockLabel}" FontSize="11"
-            Foreground="#52677D" Margin="0,3,0,0" TextWrapping="Wrap"/>
-           <TextBlock Text="{Binding Received,StringFormat='样本 {0}'}"
-            FontSize="11" Foreground="#52677D" Margin="0,2,0,0"/>
-          </StackPanel>
-          <StackPanel Grid.Column="2" VerticalAlignment="Top">
-           <CheckBox Content="显示" IsChecked="{Binding Visible,Mode=TwoWay}"
-            FontSize="12" Margin="0,1,0,7"/>
-           <CheckBox Content="阶梯" IsChecked="{Binding StepStyle,Mode=TwoWay}"
-            FontSize="12" Margin="0,0,0,7"
-            ToolTip="离散/枚举状态建议阶梯显示；不修改实际采集证据"/>
-           <Button Content="移除" FontSize="12" Padding="4,4"
+        <Border BorderBrush="#E4EAF1" BorderThickness="0,0,0,1" Padding="6,8">
+         <StackPanel>
+          <DockPanel LastChildFill="True" Margin="0,0,0,3">
+           <Border DockPanel.Dock="Left" Background="{Binding Color}"
+            Width="4" Height="24" CornerRadius="2" Margin="0,0,8,0"/>
+           <TextBlock DockPanel.Dock="Right" Text="{Binding Latest}" FontSize="15"
+            FontWeight="Bold" Foreground="#20517D" VerticalAlignment="Center"
+            MaxWidth="94" TextTrimming="CharacterEllipsis"
+            ToolTip="{Binding Latest}" Margin="5,0,0,0"/>
+           <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+            Foreground="#20354B" TextTrimming="CharacterEllipsis"
+            VerticalAlignment="Center" ToolTip="{Binding Name}"/>
+          </DockPanel>
+          <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="#667A8E"
+           TextTrimming="CharacterEllipsis" ToolTip="{Binding Subtitle}"
+           Margin="12,0,0,5"/>
+          <DockPanel Margin="1,0,0,0" LastChildFill="True">
+           <Button DockPanel.Dock="Right" Content="移除" FontSize="11"
+            Padding="5,2" Margin="5,0,0,0"
             Command="{Binding DataContext.RemoveTrackCommand,RelativeSource={RelativeSource AncestorType=Window}}"
             CommandParameter="{Binding}" ToolTip="停止观察后可编辑信号集合"/>
-          </StackPanel>
-         </Grid>
+           <CheckBox DockPanel.Dock="Right" Content="阶梯"
+            IsChecked="{Binding StepStyle,Mode=TwoWay}" FontSize="11"
+            Margin="6,0,0,0" VerticalAlignment="Center"
+            ToolTip="离散信号按阶梯显示；原始采集不变"/>
+           <CheckBox DockPanel.Dock="Left" Content="显示"
+            IsChecked="{Binding Visible,Mode=TwoWay}" FontSize="11"
+            VerticalAlignment="Center"/>
+          </DockPanel>
+          <DockPanel Margin="0,5,0,0" LastChildFill="True">
+           <TextBlock DockPanel.Dock="Right"
+            Text="{Binding Received,StringFormat='样本 {0}'}"
+            FontSize="11" Foreground="#6E8092" Margin="8,0,0,0"/>
+           <TextBlock Text="{Binding State}" FontSize="11"
+            TextTrimming="CharacterEllipsis" ToolTip="{Binding ClockLabel}">
+            <TextBlock.Style>
+             <Style TargetType="TextBlock">
+              <Setter Property="Foreground" Value="#946000"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding State}" Value="接收正常">
+                <Setter Property="Foreground" Value="#17633B"/>
+               </DataTrigger>
+               <DataTrigger Binding="{Binding State}" Value="时间序列异常">
+                <Setter Property="Foreground" Value="#B42318"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+               </DataTrigger>
+               <DataTrigger Binding="{Binding State}" Value="曾出现数据缺口">
+                <Setter Property="Foreground" Value="#B42318"/>
+               </DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </TextBlock.Style>
+           </TextBlock>
+          </DockPanel>
+         </StackPanel>
         </Border>
        </DataTemplate>
       </ListBox.ItemTemplate>
@@ -417,7 +424,7 @@
            <TextBox Text="{Binding StandardMaximumOutsideText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
           </StackPanel>
          </Grid>
-         <Button Content="确认本次标准及判据，保存到工程"
+         <Button Content="保存为工程标准"
           Command="{Binding SaveStandardCommand}"
           Style="{StaticResource AtPrimaryButton}" Margin="0,0,0,7"
           ToolTip="仅将选中的真实同次采集设为标准；冻结当前 DBC、参考和全部比较阈值，每路生成可直接使用的 TEST 判定配置"/>
