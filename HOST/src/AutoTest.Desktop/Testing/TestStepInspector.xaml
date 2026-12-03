@@ -45,6 +45,56 @@
     </StackPanel>
     <!-- Business layout: wave standard and captured source are adjacent,
          not two distant fields in a universal vertically scrolling form. -->
+    <Border x:Name="WaveCheckPanel" Visibility="Collapsed"
+     Background="White" BorderBrush="#DFE7ED" BorderThickness="1"
+     CornerRadius="7" Padding="14" Margin="0,0,0,10">
+     <StackPanel>
+      <TextBlock Text="标准波形" Foreground="#42556B" FontWeight="SemiBold"
+       Margin="0,0,0,5"/>
+      <ComboBox x:Name="WaveStandardPicker"
+       ItemsSource="{Binding WaveStandardChoices}" DisplayMemberPath="Description"
+       MinHeight="35" SelectionChanged="WaveStandardPicker_SelectionChanged"/>
+      <TextBlock Text="实际采集从哪一步开始" Foreground="#42556B"
+       FontWeight="SemiBold" Margin="0,15,0,5"/>
+      <ComboBox x:Name="WaveStartPicker" ItemsSource="{Binding WaveStartChoices}"
+       DisplayMemberPath="Label" MinHeight="35"/>
+      <TextBlock Text="执行到本波形判定步骤时自动结束采集并比较"
+       Foreground="#62758C" FontSize="11" Margin="0,5,0,5"/>
+      <TextBlock Text="允许偏差" Foreground="#42556B"
+       FontWeight="SemiBold" Margin="0,13,0,7"/>
+      <ItemsControl ItemsSource="{Binding WaveToleranceChoices}">
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+           <ColumnDefinition Width="*"/>
+           <ColumnDefinition Width="120"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+           <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+            TextTrimming="CharacterEllipsis"/>
+           <TextBlock Text="{Binding Unit}" FontSize="11"
+            Foreground="#71839A" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+          <TextBox Grid.Column="1" Height="32" Padding="8,4"
+           Text="{Binding Value,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+         </Grid>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <DockPanel Margin="0,9,0,0">
+       <TextBlock Text="允许时间偏移（ms）" VerticalAlignment="Center"
+        Foreground="#42556B" FontWeight="SemiBold"/>
+       <TextBox x:Name="WaveCheckShiftInput" DockPanel.Dock="Right"
+        Width="110" Height="33" Padding="8,4" HorizontalAlignment="Right"/>
+      </DockPanel>
+      <TextBlock x:Name="WaveCheckStatus" Foreground="#9B642B"
+       TextWrapping="Wrap" Margin="0,9,0,0"/>
+      <Button Content="打开波形工作台" Click="OpenWaveWorkbench_Click"
+       Margin="0,11,0,0" HorizontalAlignment="Left" Padding="10,6"
+       ToolTip="采集、查看与保存标准；TEST 动作不会自动继承采集方案"/>
+     </StackPanel>
+    </Border>
     <Grid x:Name="ObjectAndWaveGrid" Margin="0,0,0,10">
      <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*"/>
