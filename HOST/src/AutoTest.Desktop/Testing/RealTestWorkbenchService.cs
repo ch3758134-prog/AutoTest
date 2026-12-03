@@ -107,7 +107,11 @@ public sealed partial class RealTestWorkbenchService
             document = plan.RestoreDocument();
             // An unused or disabled mapping must not widen a physical CAN lease
             // or break the run because its unrelated historical asset is stale.
-            var mappings = TestRunStepScope.RequiredMappings(document);
+            var wave = new ConfiguredWavePort(_projects, _signals, projectSession?.Project);
+            var standardSignalMappings = await wave.FreezeStandardsAsync(
+                WaveCheckScope.Bindings(document).Select(x => x.StandardId), ct);
+            var mappings = TestRunStepScope.RequiredMappings(document)
+                .Concat(standardSignalMappings).Distinct().ToArray();
             // TEST step mappings bind directly to pinned project resources.
             // No selected TCF or second DUT-system profile is consulted.
             // Freeze all destructive resources before the first hardware write.
@@ -154,7 +158,6 @@ public sealed partial class RealTestWorkbenchService
                 await actions.PrepareAsync(mappings, ct);
                 actions.ValidateRunSteps(document);
             }
-            var wave = new ConfiguredWavePort(_projects, _signals, projectSession?.Project);
             await wave.FreezeProfileReferencesAsync(mappings, ct);
             if (!_hardware.IsConnected ||
                 _hardware.CurrentStationEpoch != openingEpoch)
