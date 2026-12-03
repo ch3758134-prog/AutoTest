@@ -1216,6 +1216,22 @@ public sealed class TestEditorViewModel : BindableBase
                 return false;
             }
         }
+        try
+        {
+            await _realTest.ValidateWaveStandardsAsync(candidate);
+        }
+        catch (Exception error) when (IsEditorError(error))
+        {
+            var message = "波形标准或采集范围检查失败：" + error.Message;
+            StatusMessage = message;
+            if (blockRun)
+            {
+                RunVisualStatus = "需修正";
+                RunCurrentStep = message;
+                RunSummary = message;
+            }
+            return false;
+        }
         return true;
     }
 
