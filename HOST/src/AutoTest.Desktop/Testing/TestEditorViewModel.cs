@@ -129,6 +129,7 @@ public sealed class TestEditorViewModel : BindableBase
         };
         _session = session;
         _transaction = new StepEditTransaction(session.Document);
+        NormalizeLiteralCanSends();
 
         AddChildCommand = new DelegateCommand(() => BeginInsert(null),
             () => !IsBusy && StepInsertionTarget.CanAppend(SelectedItem));
@@ -170,9 +171,6 @@ public sealed class TestEditorViewModel : BindableBase
         ReloadCommand = new DelegateCommand(async () => await ReloadAsync(), () => !IsBusy);
         PreflightCommand = new DelegateCommand(
             async () => await PreflightOnlyAsync(), () => !IsBusy);
-        RepairLegacyCanSendsCommand = new DelegateCommand(
-            RepairLegacyCanSends, () => !IsBusy && !HasNewStepDraft &&
-                HasLegacyCanSends);
         CopyStepCommand = new DelegateCommand(CopyToClipboard, () => CanEditSelectedStep);
         CopyAsPublicFlowCommand = new DelegateCommand(
             async () => await CopyAsPublicFlowAsync(), () => CanEditSelectedStep);
@@ -787,9 +785,6 @@ public sealed class TestEditorViewModel : BindableBase
     public DelegateCommand SaveCommand { get; }
     public DelegateCommand ReloadCommand { get; }
     public DelegateCommand PreflightCommand { get; }
-    public DelegateCommand RepairLegacyCanSendsCommand { get; }
-    public bool HasLegacyCanSends =>
-        DirectCanSendMigration.Candidates(_transaction.Current).Count > 0;
     public DelegateCommand CopyStepCommand { get; }
     public DelegateCommand CopyAsPublicFlowCommand { get; }
     public DelegateCommand PasteStepCommand { get; }
@@ -1132,39 +1127,21 @@ public sealed class TestEditorViewModel : BindableBase
         return false;
     }
 
-    private void RepairLegacyCanSends()
+    /// <summary>
+    /// A fully specified literal CAN frame cannot depend on DBC revisions.
+    /// Normalize only independently verifiable HEX sends in the existing
+    /// undoable document transaction. Ambiguous sends remain editable and
+    /// visible to normal TEST validation; never synthesize bytes.
+    /// </summary>
+    private void NormalizeLiteralCanSends()
     {
-        if (IsBusy || HasNewStepDraft || !CanProceed()) return;
-        var candidates = DirectCanSendMigration.Candidates(_transaction.Current);
-        if (candidates.Count == 0) return;
-        var preview = string.Join(Environment.NewLine, candidates.Take(8)
-            .Select(x => "• " + x.StepName + " · 0x" +
-                x.Original.CanId.ToString("X") +
-                (x.Original.Extended ? " 扩展帧" : " 标准帧") +
-                " · " + x.HexPayload));
-        if (!_dialogs.Confirm("以下 " + candidates.Count +
-            " 个 CAN 发送步骤已存储完整的 HEX 字节，仍错误依赖 DBC 版本。" +
-            Environment.NewLine + Environment.NewLine + preview +
-            (candidates.Count > 8 ? Environment.NewLine + "……" : "") +
-            Environment.NewLine + Environment.NewLine +
-            "确定解除这些发送步骤的 DBC 绑定吗？将原样保留 CAN ID、帧格式、DATA、周期、" +
-            "持续时间和步骤顺序。真实 DBC 信号读取、判定及标准波形引用不受影响。" +
-            Environment.NewLine + "操作可撤销，修改后需保存 TEST。"))
-            return;
         try
         {
-            var selected = _selectedItem?.Step?.Id;
-            var count = _transaction.ConvertDbcCanSendsToRaw();
-            RefreshMappings();
-            RefreshTree(selected);
-            StatusMessage = "已将 " + count +
-                " 个 CAN 发送步骤改为原始字节发送；参数保持不变。" +
-                " 请核对真正需要 DBC 的信号/波形步骤。";
-            ReportResourceIssuesOnOpen();
+            _transaction.ConvertDbcCanSendsToRaw();
         }
         catch (Exception error) when (IsEditorError(error))
         {
-            StatusMessage = "修复 CAN 发送未完成：" + error.Message;
+            StatusMessage = "部分 CAN 发送配置需要核对： " + error.Message;
         }
     }
 
@@ -1196,13 +1173,10 @@ public sealed class TestEditorViewModel : BindableBase
                         n.Properties.GetValueOrDefault("target",
                             n.Properties.GetValueOrDefault("profile", "")),
                         mapping.Name, StringComparison.OrdinalIgnoreCase));
-                var direct = mapping.Kind == TestTargetKind.CanMessage &&
-                    DirectCanSendMigration.Candidates(candidate)
-                        .Any(x => x.Original.Name == mapping.Name);
                 var message = "步骤「" + (owner?.Name ?? mapping.Name) +
                     "」资源「" + mapping.Name + "」检查失败：" +
-                    error.Message + (direct
-                        ? "。可点击「修复 CAN 发送」保留原字节并解除 DBC 依赖。"
+                    error.Message + (mapping.Kind == TestTargetKind.CanMessage
+                        ? "。请双击步骤核对 CAN ID、帧格式和 DATA。"
                         : "。请双击该步骤重新选择资源并保存。");
                 StatusMessage = message;
                 if (blockRun)
@@ -1237,10 +1211,7 @@ public sealed class TestEditorViewModel : BindableBase
                     " 项问题；首项：" + plan.Diagnostics[0];
                 return;
             }
-            StatusMessage = "检查通过，可以运行当前用例。" +
-                (HasLegacyCanSends
-                    ? " 仍有旧的 DBC 辅助发送，建议点击「修复 CAN 发送」解除不必要的依赖。"
-                    : "");
+            StatusMessage = "检查通过，可以运行当前用例。";
         }
         catch (Exception error) when (IsEditorError(error))
         {
@@ -1701,7 +1672,6 @@ public sealed class TestEditorViewModel : BindableBase
         }
         finally { _syncingRowSelection = wasSyncing; }
         RaisePropertyChanged(nameof(ExpectedApproval));
-        RaisePropertyChanged(nameof(HasLegacyCanSends));
         RefreshCommands();
         QueueAutoSave();
     }
@@ -1983,6 +1953,7 @@ public sealed class TestEditorViewModel : BindableBase
         {
             _session = await _workspace.OpenTestEditorAsync(_session.AssetId);
             _transaction = new StepEditTransaction(_session.Document);
+            NormalizeLiteralCanSends();
             _preparedRunDocument = null;
             _preparedStepId = null;
             _preparedStationEpoch = 0;
@@ -2017,7 +1988,6 @@ public sealed class TestEditorViewModel : BindableBase
         SaveCommand?.RaiseCanExecuteChanged();
         ReloadCommand?.RaiseCanExecuteChanged();
         PreflightCommand?.RaiseCanExecuteChanged();
-        RepairLegacyCanSendsCommand?.RaiseCanExecuteChanged();
         CopyStepCommand?.RaiseCanExecuteChanged();
         CopyAsPublicFlowCommand?.RaiseCanExecuteChanged();
         PasteStepCommand?.RaiseCanExecuteChanged();
