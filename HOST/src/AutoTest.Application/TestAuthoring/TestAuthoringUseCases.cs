@@ -29,7 +29,7 @@ public sealed class TestAuthoringUseCases
         // The whole authored TEST model must be editable, not merely the
         // "Write" symptom. A valid runtime node with no corresponding
         // palette/editor action is a startup contract failure.
-        var actionTypes = _catalog.Actions.Select(a => a.StepType)
+        var actionTypes = _catalog.EditingActions.Select(a => a.StepType)
             .ToHashSet(StringComparer.Ordinal);
         var nonEditable = _catalog.Enumerate()
             .Where(d => d.Execution != StepExecutionCapability.Unsupported &&
@@ -53,7 +53,7 @@ public sealed class TestAuthoringUseCases
     // A node descriptor without a corresponding editor action is NOT
     // evidence that a persisted STEP can actually be reopened for editing.
     public bool SupportsEditing(string stepType) =>
-        _catalog.Actions.Any(action =>
+        _catalog.EditingActions.Any(action =>
             string.Equals(action.StepType, stepType, StringComparison.Ordinal));
 
     public StepActionDefinition? ResolveEditingAction(
