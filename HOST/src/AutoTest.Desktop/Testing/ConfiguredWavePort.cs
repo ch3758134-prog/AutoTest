@@ -4,6 +4,7 @@ using AutoTest.Core;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
+using AutoTest.Projects.Dbc;
 using AutoTest.Specialists.Wave;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
@@ -25,6 +26,11 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
     private readonly Dictionary<string, WaveCaptureId> _active = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (StepId StartStep, Guid StartOccurrence)> _captureOwner =
         new(StringComparer.OrdinalIgnoreCase);
+    private sealed record StandardChannel(WaveReferenceEntry Reference, TestTargetMapping Signal);
+    private readonly Dictionary<Guid, StandardChannel[]> _standards = new();
+    private readonly Dictionary<Guid, List<(WaveCaptureId Capture, StandardChannel Channel,
+        StepId Owner, Guid Occurrence)>> _standardCaptures = new();
+
     private StepId _currentStep;
     private Guid _currentStepOccurrence;
     private RunId? _actualRun;
@@ -52,6 +58,162 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
     // It cannot silently drift to a different reference between Start and Compare.
     private readonly Dictionary<string, WaveReferenceEntry> _frozenReferences =
         new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Resolve every channel of each referenced saved standard BEFORE any
+    /// physical TEST action. The reference remains immutable; no comparison
+    /// profile or stimulus recipe is required to use it.
+    /// </summary>
+    public async Task<IReadOnlyList<TestTargetMapping>> FreezeStandardsAsync(
+        IEnumerable<Guid> requiredIds, CancellationToken ct)
+    {
+        var project = _runProject ?? _projects.Current ??
+            throw new InvalidOperationException("工程尚未打开。");
+        var boundSignals = new List<TestTargetMapping>();
+        foreach (var id in requiredIds.Distinct())
+        {
+            ct.ThrowIfCancellationRequested();
+            var group = _catalog.ListStandards().SingleOrDefault(g =>
+                g.Channels.Count > 0 &&
+                (g.Channels[0].StandardId ??
+                    g.Channels[0].Reference.Asset.Id.Value) == id);
+            if (group is null || group.Channels.Count is < 1 or > 12)
+                throw new InvalidDataException("TEST 引用的标准波形不存在，或通道数量超出 12 路。");
+            var channels = new List<StandardChannel>();
+            foreach (var entry in group.Channels)
+            {
+                var signal = entry.Signal;
+                var dbcAsset = project.Definition.Assets.SingleOrDefault(a =>
+                    a.Id == signal.DbcAsset.Id);
+                if (dbcAsset is null ||
+                    dbcAsset.Kind != ProjectWorkspaceService.DbcKind ||
+                    dbcAsset.Revision != signal.DbcAsset.Revision.Value ||
+                    !string.Equals(dbcAsset.Sha256,
+                        signal.DbcAsset.Fingerprint.Sha256,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("标准「" + group.Name +
+                        "」的 DBC 已改变，请使用当前工程的有效标准。");
+                var file = ProjectPathPolicy.Normalize(project.RootDirectory,
+                    dbcAsset.RelativePath);
+                var bytes = await File.ReadAllBytesAsync(file, ct);
+                if (!dbcAsset.VerifyHash(bytes))
+                    throw new InvalidDataException("标准引用的 DBC 文件已发生变化。");
+                var dbc = DbcSource.Load(bytes).Parse(dbcAsset.Name);
+                var message = dbc.FindMessage(signal.FrameId);
+                if (!message.Signals.Any(x =>
+                    x.Name == signal.SignalName && x.Unit == signal.Unit))
+                    throw new InvalidDataException("标准信号「" +
+                        signal.SignalName + "」不属于当前 DBC。");
+                var reference = _catalog.Load(entry.Reference);
+                if (reference.Series.Signal != signal ||
+                    !WaveTimeQuality.Describe(reference.Series).CanJudge)
+                    throw new InvalidDataException("标准「" + group.Name +
+                        "」存在无效的参考信号或采集数据。");
+                var mapping = new TestTargetMapping(
+                    "WAVE-" + entry.Reference.Asset.Id.Value.ToString("N"),
+                    TestTargetKind.Signal, dbcAsset.Id, dbcAsset.Revision,
+                    dbcAsset.Sha256, signal.Role, signal.FrameId, message.IsExtended,
+                    signal.SignalName, signal.Unit);
+                mapping.Validate();
+                channels.Add(new StandardChannel(entry, mapping));
+                boundSignals.Add(mapping);
+            }
+            _standards.Add(id, channels.ToArray());
+        }
+        return boundSignals;
+    }
+
+    public async Task BeginStandardAsync(Guid standardId, Guid checkStepId,
+        CancellationToken ct)
+    {
+        if (_actualRun is null || _currentStep.Value == Guid.Empty ||
+            _currentStepOccurrence == Guid.Empty)
+            throw new InvalidOperationException("TEST 波形采集缺少真实运行和步骤身份。");
+        if (!_standards.TryGetValue(standardId, out var channels))
+            throw new InvalidDataException("标准波形没有在真实 TEST 开始前冻结。");
+        if (_standardCaptures.ContainsKey(checkStepId))
+            throw new InvalidOperationException("同一波形判定步骤仍有未结束采集。");
+        var started = new List<(WaveCaptureId Capture, StandardChannel Channel,
+            StepId Owner, Guid Occurrence)>();
+        _standardCaptures.Add(checkStepId, started);
+        try
+        {
+            foreach (var channel in channels)
+            {
+                var signal = _signals.ResolveSignal(channel.Signal);
+                if (signal != channel.Reference.Signal)
+                    throw new InvalidDataException("实时 DBC 与标准波形引用的信号不一致。");
+                var capture = await _capture.StartAsync(signal,
+                    new WaveCaptureConfig(TimeSpan.FromHours(1), 100000), ct);
+                started.Add((capture, channel, _currentStep, _currentStepOccurrence));
+            }
+        }
+        catch
+        {
+            foreach (var session in started)
+                try { await _capture.StopAsync(session.Capture, CancellationToken.None); }
+                catch (Exception) { /* Preserve the original start error. */ }
+            _standardCaptures.Remove(checkStepId);
+            throw;
+        }
+    }
+
+    public async Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
+        IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
+        CancellationToken ct)
+    {
+        if (!_standardCaptures.Remove(checkStepId, out var sessions))
+            return new(false, "Inconclusive", null, null,
+                "实际波形没有开始采集；请运行包含采集起点的 TEST 范围。");
+        if (_actualRun is not { } run)
+            throw new InvalidOperationException("缺少真实 TEST RunId。");
+        var expectedIds = sessions.Select(x =>
+            x.Channel.Reference.Reference.Asset.Id.Value).ToHashSet();
+        if (absoluteTolerances.Count != sessions.Count ||
+            !expectedIds.SetEquals(absoluteTolerances.Keys))
+            throw new InvalidDataException("判定通道及其容差与所选标准不一致，请重新编辑该步骤。");
+
+        var facts = new List<string>();
+        var evidenceIds = new List<string>();
+        var fail = false;
+        var inconclusive = false;
+        foreach (var session in sessions)
+        {
+            ct.ThrowIfCancellationRequested();
+            var reference = session.Channel.Reference;
+            var refId = reference.Reference.Asset.Id.Value;
+            var tolerance = absoluteTolerances[refId];
+            var config = new WaveComparisonConfig(tolerance, 0, 0.95, 1,
+                maximumShiftMs / 1000.0, 1.6, 0, 0)
+            {
+                InterpolationMode = WaveInterpolationMode.Linear
+            };
+            if (config.ValidateThresholds() is { } issue)
+                throw new InvalidDataException("波形判据无效：" + issue);
+            try
+            {
+                var captured = await _capture.StopForRunAsync(
+                    session.Capture, run, session.Owner, session.Occurrence, ct);
+                evidenceIds.Add(captured.Evidence.ToString());
+                var result = await _capture.CompareWithConfigForRunAsync(
+                    captured, reference.Reference, config, run,
+                    _currentStep, _currentStepOccurrence);
+                evidenceIds.AddRange(result.Evidence.Select(x => x.ToString()));
+                fail |= result.Verdict == Verdict.Fail;
+                inconclusive |= result.Verdict is not (Verdict.Pass or Verdict.Fail);
+                facts.Add(reference.Signal.SignalName + "：" + result.Verdict +
+                    "（" + result.Reason + "）");
+            }
+            catch (WaveCaptureException error)
+            {
+                inconclusive = true;
+                facts.Add(reference.Signal.SignalName + "：无法判定（" + error.Message + "）");
+            }
+        }
+        var code = inconclusive ? "Inconclusive" : fail ? "Fail" : "Pass";
+        return new(!inconclusive, code, code, string.Join(",", evidenceIds.Distinct()),
+            string.Join("；", facts));
+    }
 
     public async Task FreezeProfileReferencesAsync(
         IReadOnlyList<TestTargetMapping> required, CancellationToken ct)
@@ -262,6 +424,14 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
 
     public async Task CleanupAsync(CancellationToken ct)
     {
+        foreach (var sessions in _standardCaptures.Values.ToArray())
+            foreach (var session in sessions)
+            {
+                ct.ThrowIfCancellationRequested();
+                try { await _capture.StopAsync(session.Capture, ct); }
+                catch (WaveCaptureException) { /* Already invalid; never claim PASS. */ }
+            }
+        _standardCaptures.Clear();
         foreach (var key in _active.Keys.ToArray())
         {
             ct.ThrowIfCancellationRequested();
