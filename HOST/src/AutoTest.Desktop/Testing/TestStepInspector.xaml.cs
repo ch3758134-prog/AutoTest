@@ -120,14 +120,18 @@ public sealed record WaveCapturePickerOption(
 /// </summary>
 public partial class TestStepInspector : UserControl
 {
+    private static readonly StepDescriptorCatalog Catalog = StepDescriptorCatalog.Builtins();
+    private static readonly HashSet<string> NewActionKeys = Catalog.Actions
+        .Select(action => action.Key).ToHashSet(StringComparer.Ordinal);
     private static readonly IReadOnlyList<TestActionOption> Options =
-        StepDescriptorCatalog.Builtins().Actions.Select(action => new TestActionOption(
+        Catalog.EditingActions.Select(action => new TestActionOption(
             action.Key, action.Category, action.Title, action.StepType,
             action.TargetCategory, action.Description, action.IsFrequent,
             action.ContextualOnly)).ToArray();
 
     public static IReadOnlyList<TestActionOption> PaletteActions(bool caseOnly) =>
-        Options.Where(option => option.ContextualOnly == caseOnly).ToArray();
+        Options.Where(option => NewActionKeys.Contains(option.Key) &&
+            option.ContextualOnly == caseOnly).ToArray();
 
     private readonly StepNode? _editing;
     private readonly WaveCaptureOptions? _captureOptions;
