@@ -467,7 +467,7 @@ public partial class TestStepInspector : UserControl
         {
             var id = channel.Reference.Asset.Id.Value;
             var value = saved.TryGetValue(id, out var tolerance)
-                ? tolerance.ToString("R", CultureInfo.InvariantCulture) : "0.5";
+                ? tolerance.ToString("R", CultureInfo.InvariantCulture) : "";
             WaveToleranceChoices.Add(new WaveToleranceItem(id,
                 channel.Signal.SignalName, channel.Signal.Unit, value));
         }
