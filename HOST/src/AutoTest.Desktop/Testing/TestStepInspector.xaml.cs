@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using AutoTest.Specialists.Wave;
@@ -92,6 +93,22 @@ public sealed class TestSignalInputField : DbcEditableSignal
 
 public sealed record StepCompositionResult(StepNode Step, TestTargetMapping? Mapping);
 
+public sealed class WaveToleranceItem : BindableBase
+{
+    private string _value;
+    public Guid ReferenceId { get; }
+    public string Name { get; }
+    public string Unit { get; }
+    public string Value { get => _value; set => SetProperty(ref _value, value ?? ""); }
+    public WaveToleranceItem(Guid referenceId, string name, string unit, string value)
+    {
+        ReferenceId = referenceId;
+        Name = name;
+        Unit = unit;
+        _value = value;
+    }
+}
+
 // Operator-facing reference. The TEST runtime continues to use the canonical
 // captureKey supplied by a real WaveStart/WaveStop step.
 public sealed record WaveCapturePickerOption(
@@ -161,11 +178,13 @@ public partial class TestStepInspector : UserControl
     private bool _filteringTargets;
     private bool IsCanSend => _selected?.Key == "can";
     private bool IsDbcSignal => _selected?.TargetCategory == "signal";
-    public double PreferredEditorWidth => IsCanSend ? 970 :
+    public double PreferredEditorWidth => _selected?.StepType == "WaveCheck" ? 680 :
+        IsCanSend ? 970 :
         _selected?.StepType == "WaveStop" ? 450 :
         _selected?.TargetCategory == "wave" ? 960 :
         IsDbcSignal ? 880 : 620;
-    public double PreferredEditorHeight => IsCanSend ? 600 :
+    public double PreferredEditorHeight => _selected?.StepType == "WaveCheck" ? 555 :
+        IsCanSend ? 600 :
         _selected?.StepType == "WaveStop" ? 310 :
         _selected?.TargetCategory == "wave" ? 560 :
         IsDbcSignal ? 620 : 440;
@@ -179,6 +198,10 @@ public partial class TestStepInspector : UserControl
     public ObservableCollection<PublicFlowChoice> AvailableFlowChoices { get; } = new();
     public ObservableCollection<WaveCapturePickerOption> WaveCaptureSources { get; } = new();
     public ObservableCollection<TestSignalInputField> SignalValues { get; } = new();
+    public ObservableCollection<WaveStandardGroup> WaveStandardChoices { get; } = new();
+    public ObservableCollection<TestStepFieldChoice> WaveStartChoices { get; } = new();
+    public ObservableCollection<WaveToleranceItem> WaveToleranceChoices { get; } = new();
+    private bool _populatingWaveCheck;
      public StepCompositionResult? Result { get; private set; }
     public Action? OpenWaveWorkbenchRequested { get; set; }
     public Func<Task<IReadOnlyList<MappingChoice>>>? ReloadWaveProfilesAsync { get; set; }
@@ -207,6 +230,11 @@ public partial class TestStepInspector : UserControl
     {
         // The primary task is configuring an operation, not renaming it.
         if (IsCanSend) { FrameIdInput.Focus(); FrameIdInput.SelectAll(); return; }
+        if (_selected?.StepType == "WaveCheck")
+        {
+            WaveStandardPicker.Focus();
+            return;
+        }
         if (_selected?.StepType == "WaveStop")
         {
             WaveCapturePicker.Focus();
@@ -276,7 +304,9 @@ public partial class TestStepInspector : UserControl
         IReadOnlyList<PublicFlowChoice>? publicFlows = null,
         IReadOnlyList<TestStepFieldChoice>? ifVariables = null,
         string? waveCatalogError = null,
-        WaveCaptureOptions? captureOptions = null)
+        WaveCaptureOptions? captureOptions = null,
+        IReadOnlyList<WaveStandardGroup>? waveStandards = null,
+        IReadOnlyList<TestStepFieldChoice>? waveStartSteps = null)
     {
         _captureOptions = captureOptions;
         _ifVariables = ifVariables ?? [];
@@ -328,7 +358,8 @@ public partial class TestStepInspector : UserControl
             TypeIcon.Text = chosen.StepType switch
             {
                 "Write" or "Read" or "WaitUntil" or "AssertSignal" => "⇄",
-                "WaveStart" or "WaveStop" or "WaveAnalyze" or "WaveCompare" => "〰",
+                "WaveStart" or "WaveStop" or "WaveAnalyze" or "WaveCompare" or
+                    "WaveCheck" => "〰",
                 "If" or "Switch" or "Case" => "⑂",
                 "Loop" => "⟳",
                 "Wait" => "◷",
@@ -347,6 +378,7 @@ public partial class TestStepInspector : UserControl
             BuildTargets(chosen);
             BuildPublicFlowPicker(chosen, editing, publicFlows ?? []);
             InitializeWaveCaptureEditor(initialActionKey is not null);
+            InitializeWaveCheck(waveStandards ?? [], waveStartSteps ?? []);
             TargetPicker.SelectionChanged += (_, _) => UpdateWaveCaptureHint();
         }
         AddHandler(TextBox.TextChangedEvent,
@@ -373,6 +405,72 @@ public partial class TestStepInspector : UserControl
         {
             _trackEdits = true;
         };
+    }
+
+    private static Guid StandardIdentity(WaveStandardGroup group) =>
+        group.Channels[0].StandardId ?? group.Channels[0].Reference.Asset.Id.Value;
+
+    private void InitializeWaveCheck(
+        IReadOnlyList<WaveStandardGroup> standards,
+        IReadOnlyList<TestStepFieldChoice> earlierSteps)
+    {
+        var active = _selected?.StepType == "WaveCheck";
+        WaveCheckPanel.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        ObjectAndWaveGrid.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        if (!active) return;
+        _populatingWaveCheck = true;
+        try
+        {
+            WaveStandardChoices.Clear();
+            foreach (var standard in standards) WaveStandardChoices.Add(standard);
+            WaveStartChoices.Clear();
+            foreach (var step in earlierSteps) WaveStartChoices.Add(step);
+
+            var wantedStandard = _editing?.Properties.GetValueOrDefault("standardId", "");
+            var wantedStart = _editing?.Properties.GetValueOrDefault("startStepId", "");
+            WaveStandardPicker.SelectedItem = WaveStandardChoices.FirstOrDefault(x =>
+                StandardIdentity(x).ToString("D") == wantedStandard);
+            WaveStartPicker.SelectedItem = WaveStartChoices.FirstOrDefault(x =>
+                x.Value == wantedStart);
+            WaveCheckShiftInput.Text = _editing?.Properties.GetValueOrDefault(
+                "shiftMs", "100") ?? "100";
+        }
+        finally { _populatingWaveCheck = false; }
+        RefreshWaveChannelTolerances();
+        WaveCheckStatus.Text = WaveStandardChoices.Count == 0
+            ? "当前工程没有标准波形，请先在波形工作台保存一次真实采集。"
+            : WaveStartChoices.Count == 0
+                ? "请在判定步骤前先添加实际测试动作，然后选择采集起点。"
+                : "";
+    }
+
+    private void WaveStandardPicker_SelectionChanged(object sender,
+        SelectionChangedEventArgs e)
+    {
+        if (_populatingWaveCheck) return;
+        RefreshWaveChannelTolerances();
+    }
+
+    private void RefreshWaveChannelTolerances()
+    {
+        WaveToleranceChoices.Clear();
+        if (WaveStandardPicker.SelectedItem is not WaveStandardGroup group) return;
+        IReadOnlyDictionary<Guid, double> saved = new Dictionary<Guid, double>();
+        if (_editing?.Properties.GetValueOrDefault("standardId", "") ==
+            StandardIdentity(group).ToString("D"))
+        {
+            try { saved = WaveCheckScope.ReadTolerances(
+                _editing.Properties.GetValueOrDefault("tolerances", "")); }
+            catch (ArgumentException) { /* Invalid draft is editable, not silently accepted. */ }
+        }
+        foreach (var channel in group.Channels)
+        {
+            var id = channel.Reference.Asset.Id.Value;
+            var value = saved.TryGetValue(id, out var tolerance)
+                ? tolerance.ToString("R", CultureInfo.InvariantCulture) : "0.5";
+            WaveToleranceChoices.Add(new WaveToleranceItem(id,
+                channel.Signal.SignalName, channel.Signal.Unit, value));
+        }
     }
 
     private static bool IsWaveManagedParameter(string type, string property) =>
@@ -1702,6 +1800,33 @@ public partial class TestStepInspector : UserControl
             };
             foreach (var field in ParameterFields)
                 node = node.WithProperty(field.Key, field.Value.Trim());
+            if (_selected.StepType == "WaveCheck")
+            {
+                if (WaveStandardPicker.SelectedItem is not WaveStandardGroup group ||
+                    group.Channels.Count is < 1 or > 12)
+                    throw new ArgumentException("请选择当前工程已保存的标准波形。");
+                if (WaveStartPicker.SelectedItem is not TestStepFieldChoice start)
+                    throw new ArgumentException("请选择本次测试中实际波形的采集起点。");
+                if (!int.TryParse(WaveCheckShiftInput.Text.Trim(), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out var shift) || shift is < 0 or > 10000)
+                    throw new ArgumentException("允许时间偏移须为 0～10000ms。");
+                var tolerances = new Dictionary<string, double>();
+                foreach (var field in WaveToleranceChoices)
+                {
+                    if (!double.TryParse(field.Value, NumberStyles.Float,
+                            CultureInfo.InvariantCulture, out var number) ||
+                        !double.IsFinite(number) || number is < 0 or > 1_000_000)
+                        throw new ArgumentException("请填写合法的非负允许偏差：" + field.Name);
+                    tolerances.Add(field.ReferenceId.ToString("D"), number);
+                }
+                if (tolerances.Count != group.Channels.Count)
+                    throw new ArgumentException("标准波形的全部信号都必须指定允许偏差。");
+                node = node.WithProperty("standardId", StandardIdentity(group).ToString("D"))
+                    .WithProperty("standardName", group.Name)
+                    .WithProperty("startStepId", start.Value)
+                    .WithProperty("tolerances", JsonSerializer.Serialize(tolerances))
+                    .WithProperty("shiftMs", shift.ToString(CultureInfo.InvariantCulture));
+            }
             if (_selected.StepType is "WaveStop" or "WaveAnalyze" or "WaveCompare")
             {
                 if (_captureOptions?.InRepeatedLoop == true)
