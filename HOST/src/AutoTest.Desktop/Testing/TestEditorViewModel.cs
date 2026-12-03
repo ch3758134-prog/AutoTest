@@ -21,7 +21,8 @@ public sealed record StepInspectorContext(
     IReadOnlyList<TestTargetMapping> ExistingMappings,
     bool CaseOnly = false,
     IReadOnlyList<PublicFlowChoice>? PublicFlows = null,
-    IReadOnlyList<TestStepFieldChoice>? IfVariables = null);
+    IReadOnlyList<TestStepFieldChoice>? IfVariables = null,
+    string? WaveCatalogError = null);
 
 
 /// <summary>Operator-only projection; the original runtime evidence remains untouched.</summary>
@@ -606,6 +607,7 @@ public sealed class TestEditorViewModel : BindableBase
              mappedTarget?.Kind is not (TestTargetKind.Ignition or TestTargetKind.RawKey or
                  TestTargetKind.Button));
         IReadOnlyList<MappingChoice> choices;
+        string? waveCatalogError = null;
         if (original.Type is "WaveAnalyze" or "WaveCompare")
         {
             // Wave comparison is its own engineering resource line.
@@ -615,6 +617,7 @@ public sealed class TestEditorViewModel : BindableBase
             try { choices = await LoadWaveProfilesForInspectorAsync(); }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
+                waveCatalogError = error.Message;
                 StatusMessage = "无法读取工程波形判定标准：" + error.Message;
                 choices = [];
             }
@@ -646,7 +649,7 @@ public sealed class TestEditorViewModel : BindableBase
             : Array.Empty<TestStepFieldChoice>();
         InspectorRequested?.Invoke(new StepInspectorContext(original, initialActionKey,
             choices, _transaction.Current.Mappings.ToArray(), insertion?.RequiresCase == true,
-            flowChoices, ifVariables));
+            flowChoices, ifVariables, waveCatalogError));
     }
 
     public bool ApplyInspector(StepCompositionResult result)

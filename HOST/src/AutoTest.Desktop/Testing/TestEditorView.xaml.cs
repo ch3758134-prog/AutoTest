@@ -119,7 +119,7 @@ public partial class TestEditorView : UserControl
         if (_inspector?.HasPendingEdits == true && !_viewModel.IsApplyingInspector) return;
         var editor = new TestStepInspector(context.Choices, context.ExistingMappings,
             context.Original, context.InitialActionKey, context.CaseOnly,
-            context.PublicFlows, context.IfVariables);
+            context.PublicFlows, context.IfVariables, context.WaveCatalogError);
         editor.ApplyRequested = _viewModel.ApplyInspector;
         editor.OpenWaveWorkbenchRequested = () =>
         {

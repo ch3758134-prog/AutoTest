@@ -174,6 +174,7 @@ public partial class TestStepInspector : UserControl
     public Action? OpenWaveWorkbenchRequested { get; set; }
     public Func<Task<IReadOnlyList<MappingChoice>>>? ReloadWaveProfilesAsync { get; set; }
     private bool _reloadingWaveProfiles;
+    private string? _waveCatalogError;
     public Func<StepCompositionResult, bool>? ApplyRequested { get; set; }
     public Func<string>? ApplyFailureReason { get; set; }
     public Action<string>? StepActionRequested { get; set; }
@@ -212,9 +213,11 @@ public partial class TestStepInspector : UserControl
         IReadOnlyList<TestTargetMapping> boundMappings, StepNode? editing = null,
         string? initialActionKey = null, bool caseOnly = false,
         IReadOnlyList<PublicFlowChoice>? publicFlows = null,
-        IReadOnlyList<TestStepFieldChoice>? ifVariables = null)
+        IReadOnlyList<TestStepFieldChoice>? ifVariables = null,
+        string? waveCatalogError = null)
     {
         _ifVariables = ifVariables ?? [];
+        _waveCatalogError = waveCatalogError;
          _catalog = catalog;
         _boundMappings = boundMappings;
         _editing = editing;
@@ -672,7 +675,9 @@ public partial class TestStepInspector : UserControl
         var other = _catalog.Count(x =>
             x.Mapping.Kind == TestTargetKind.WaveProfile &&
             x.WaveSettings?.IsComparisonReviewCurrent != true);
-        WaveProfileStatus.Text = available == 0
+        WaveProfileStatus.Text = _waveCatalogError is not null
+            ? "工程波形资源读取失败：" + _waveCatalogError
+            : available == 0
             ? other > 0
                 ? "当前有 " + other + " 项波形配置尚未确认判据；请先在波形工作台完成标准与判据。"
                 : "当前工程尚无可用的标准波形判定配置。先采集标准并确认判据。"
@@ -716,6 +721,7 @@ public partial class TestStepInspector : UserControl
             var fresh = await ReloadWaveProfilesAsync();
             if (_selected?.TargetCategory != "wave") return;
             _catalog = fresh;
+            _waveCatalogError = null;
             BuildTargets(action);
             if (!string.IsNullOrWhiteSpace(selectedName))
             {
