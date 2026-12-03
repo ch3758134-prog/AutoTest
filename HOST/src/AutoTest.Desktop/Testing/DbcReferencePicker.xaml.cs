@@ -302,7 +302,8 @@ public partial class DbcReferencePicker : UserControl
             ChoicePanel.Visibility = Visibility.Collapsed;
             e.Handled = true;
         }
-        else if (e.Key is Key.Down or Key.Up && MessagesList.Items.Count > 0)
+        else if ((e.Key is Key.Down or Key.Up) &&
+            MessagesList.Items.Count > 0)
         {
             var direction = e.Key == Key.Down ? 1 : -1;
             MessagesList.SelectedIndex = Math.Clamp(
