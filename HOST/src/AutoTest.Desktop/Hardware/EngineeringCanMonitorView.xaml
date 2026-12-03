@@ -47,7 +47,7 @@
    VirtualizingPanel.IsVirtualizing="True"
    VirtualizingPanel.VirtualizationMode="Recycling">
    <DataGrid.Columns>
-    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="70" MinWidth="60"/>
+    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="90" MinWidth="82" ToolTip="标准帧或完整 29 位扩展帧 ID"/>
     <DataGridTextColumn Header="B0" Binding="{Binding Byte0}" Width="30"/>
     <DataGridTextColumn Header="B1" Binding="{Binding Byte1}" Width="30"/>
     <DataGridTextColumn Header="B2" Binding="{Binding Byte2}" Width="30"/>
