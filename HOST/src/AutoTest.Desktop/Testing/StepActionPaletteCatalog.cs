@@ -6,6 +6,23 @@ namespace AutoTest.Desktop.Testing;
 /// </summary>
 public static class StepActionPaletteCatalog
 {
+    // Stable, operator-oriented order. Do not alphabetize a test-program
+    // command grid: the first row contains the most frequent physical actions.
+    private static readonly string[] QuickOrder =
+    [
+        "can", "key", "ign", "wait", "read", "assert-signal",
+        "wave-start", "wave-stop", "wave-compare", "if", "loop",
+        "call-public-flow", "wait-signal", "stop-can",
+        "if-signal", "expect", "wave-analyze", "switch",
+        "variable", "calculate", "stop-one-can", "sequence", "case"
+    ];
+
+    private static int Rank(string key)
+    {
+        var position = Array.IndexOf(QuickOrder, key);
+        return position < 0 ? QuickOrder.Length : position;
+    }
+
     public static TestActionOption[] Filter(IReadOnlyList<TestActionOption> actions,
         bool showAll, string? query)
     {
@@ -16,8 +33,10 @@ public static class StepActionPaletteCatalog
                 ? (action.Title + " " + action.Category + " " +
                    action.Description + " " + action.Key)
                     .Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                : showAll || action.IsFrequent || action.ContextualOnly)
-            .OrderBy(action => action.Title, StringComparer.CurrentCulture)
+                : showAll || action.IsFrequent || action.ContextualOnly ||
+                    action.Key == "wave-stop")
+            .OrderBy(action => Rank(action.Key))
+            .ThenBy(action => action.Title, StringComparer.CurrentCulture)
             .ToArray();
     }
 }

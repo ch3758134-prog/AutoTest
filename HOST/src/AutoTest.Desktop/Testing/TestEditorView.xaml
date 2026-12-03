@@ -393,7 +393,7 @@
           <ComboBoxItem Content="IGN OFF" Tag="OFF"/>
          </ComboBox>
          <Button Grid.Column="1" Content="取消新增" Tag="{Binding}"
-          Click="CancelQuickDraft_Click"
+          Click="CancelQuickDraft_Click" Focusable="False"
           Visibility="{Binding ShowNewQuickDraftCancel,Converter={StaticResource BoolToVisibility}}"
           Padding="8,3" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12"/>
         </Grid>
