@@ -219,7 +219,6 @@ public sealed partial class MainWindowViewModel : BindableBase
         OpenNativeFlashProfileCommand = new DelegateCommand(OpenNativeFlashProfile);
         InitializeEngineeringResourceWorkbench();
         InitializeEngineeringHomeNavigation();
-        InitializeToolWorkspaces();
         // The ECU project itself is the authoring scope; no TCF/TBC
         // selection is required to begin configuring this fixed station.
         OpenFirstConfigurationCommand = new DelegateCommand(ShowProjectConfiguration);
@@ -1410,8 +1409,6 @@ public sealed partial class MainWindowViewModel : BindableBase
         RaisePropertyChanged(nameof(IsProjectActive));
         RaisePropertyChanged(nameof(IsCaseActive));
         RaisePropertyChanged(nameof(IsConfigurationActive));
-        RaisePropertyChanged(nameof(IsSpecialistWorkspace));
-        RaisePropertyChanged(nameof(IsEquipmentWorkspace));
         RaisePropertyChanged(nameof(IsEngineeringHomeSpace));
         RaisePropertyChanged(nameof(WindowTitle));
         RaiseStartStateChanged();

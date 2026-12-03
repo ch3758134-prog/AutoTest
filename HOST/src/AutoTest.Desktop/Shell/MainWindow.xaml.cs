@@ -372,26 +372,18 @@ public partial class MainWindow : Window
         // Project home/resources are full-width task surfaces, not step editors.
         // They must not inherit an empty 410px inspector or an irrelevant CAN
         // observation tray from the last TEST editor.
-        var isToolLanding = content is SpecialistToolsHomeView or EquipmentDebugHomeView;
-        EngineeringExplorer.Visibility = isToolLanding
-            ? Visibility.Collapsed : Visibility.Visible;
-        EngineeringExplorerSplitter.Visibility = isToolLanding
-            ? Visibility.Collapsed : Visibility.Visible;
-        // The case explorer belongs to ECU engineering, never to the
-        // standalone professional/equipment workspaces.
-        SetColumnWidthIfDifferent(EngineeringExplorerSplitterColumn, isToolLanding ? 0 : 4);
-        if (isToolLanding)
-        {
-            if (TreeColumn.Width.Value > 0)
-                _savedTreeWidth = TreeColumn.ActualWidth > 0
-                    ? TreeColumn.ActualWidth : TreeColumn.Width.Value;
-            SetColumnWidthIfDifferent(TreeColumn, 0);
-        }
-        else if (TreeColumn.Width.Value <= 0)
+        // The engineering explorer is stable while external tool windows are open.
+        // No tool landing page can collapse the engineer's active document.
+        if (EngineeringExplorer.Visibility != Visibility.Visible)
+            EngineeringExplorer.Visibility = Visibility.Visible;
+        if (EngineeringExplorerSplitter.Visibility != Visibility.Visible)
+            EngineeringExplorerSplitter.Visibility = Visibility.Visible;
+        SetColumnWidthIfDifferent(EngineeringExplorerSplitterColumn, 4);
+        if (TreeColumn.Width.Value <= 0)
             TreeColumn.Width = new GridLength(_savedTreeWidth);
 
         // A TEST tab switch must not change the CAN splitter width or view.
-        var showCan = !isToolLanding && _canRequestedVisible;
+        var showCan = _canRequestedVisible;
         if (showCan)
         {
             if (EngineeringCanColumn.Width.Value <= 0)
@@ -415,8 +407,7 @@ public partial class MainWindow : Window
                 EngineeringCanMonitor.Visibility = Visibility.Collapsed;
         }
         var isProjectLanding = content is ProjectOverviewView or
-            EngineeringResourcesView or ProjectConfigurationOverviewView ||
-            isToolLanding;
+            EngineeringResourcesView or ProjectConfigurationOverviewView;
         var showInspector = _inspectorVisible && !isProjectLanding &&
             (_viewModel.ActiveEditorTab?.Inspector is not null);
         if (showInspector)
@@ -480,6 +471,19 @@ public partial class MainWindow : Window
         _canRequestedVisible = !_canRequestedVisible;
         ApplyPanelLayout();
         SaveEngineeringLayout();
+    }
+
+    private void ShowEngineeringCanFromMenu_Click(object sender, RoutedEventArgs e)
+    {
+        // This is the already running engineering CAN monitor. Do not create
+        // a new editor tab, switch away from TEST, or reconnect the main USB.
+        if (!_canRequestedVisible)
+        {
+            _canRequestedVisible = true;
+            ApplyPanelLayout();
+            SaveEngineeringLayout();
+        }
+        EngineeringCanMonitor.Focus();
     }
 
     private void SaveEngineeringLayout()

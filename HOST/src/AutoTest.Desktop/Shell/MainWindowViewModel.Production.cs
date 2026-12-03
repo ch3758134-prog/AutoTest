@@ -37,10 +37,7 @@ public sealed partial class MainWindowViewModel
     public bool IsEngineerWorkspace => _activeWorkspace == AutoTestWorkspaceKind.Engineering;
     public bool IsWorkbenchWorkspace => !IsProductionWorkspace;
     public string WindowTitle => IsProductionWorkspace
-        ? "AutoTest · 生产检测"
-        : IsSpecialistWorkspace ? "AutoTest · 专业工具"
-        : IsEquipmentWorkspace ? "AutoTest · 设备调试"
-        : "AutoTest · 工程开发";
+        ? "AutoTest · 生产检测" : "AutoTest · 工程开发";
     public DelegateCommand ShowProductionWorkspaceCommand { get; private set; } = null!;
     public DelegateCommand ShowEngineerWorkspaceCommand { get; private set; } = null!;
     public DelegateCommand ConfigureAutomaticTestCommand { get; private set; } = null!;
@@ -461,15 +458,8 @@ public sealed partial class MainWindowViewModel
         }
         // Engineering is project-first: a valid recently opened TEST editor
         // is preserved; otherwise the project home owns the next actions.
-        if (_workspace.Current is not null &&
-            (OpenEditors.Count == 0 ||
-             ActiveEditorTab?.Key is "specialist-home" or "equipment-home"))
+        if (_workspace.Current is not null && OpenEditors.Count == 0)
             ShowOverview();
-        else if (_workspace.Current is null &&
-            ActiveEditorTab?.Key is "specialist-home" or "equipment-home")
-            // Engineering without a project must display its native
-            // create/open entry, not leave the previous tool home active.
-            ClearEditor();
         // Engineering and production each reopen their own saved ECU project
         // context. The selected station project never changes the editor.
         await _automaticTestHome.RestoreAsync();
@@ -511,8 +501,6 @@ public sealed partial class MainWindowViewModel
         RaisePropertyChanged(nameof(IsEngineerWorkspace));
         RaisePropertyChanged(nameof(IsWorkbenchWorkspace));
         RaisePropertyChanged(nameof(IsEngineeringHomeSpace));
-        RaisePropertyChanged(nameof(IsSpecialistWorkspace));
-        RaisePropertyChanged(nameof(IsEquipmentWorkspace));
         RaisePropertyChanged(nameof(WindowTitle));
         // Workspace transitions affect production, engineering, tool and
         // device commands together. No module-specific refresh list.
@@ -521,8 +509,6 @@ public sealed partial class MainWindowViewModel
         {
             AutoTestWorkspaceKind.Production => "生产检测",
             AutoTestWorkspaceKind.Engineering => "工程开发与调试",
-            AutoTestWorkspaceKind.Specialist => "专业工具",
-            AutoTestWorkspaceKind.Equipment => "设备调试",
             _ => "AutoTest"
         };
     }

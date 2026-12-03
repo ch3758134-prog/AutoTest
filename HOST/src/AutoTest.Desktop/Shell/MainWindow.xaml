@@ -139,30 +139,31 @@
        </Style>
       </Button.Style>
      </Button>
-     <Button Content="专业工具" Command="{Binding ShowSpecialistWorkspaceCommand}"
-      Padding="12,5" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold"
-      ToolTip="DBC、波形、UDS 和烧录">
-      <Button.Style><Style TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
-       <Style.Triggers>
-        <DataTrigger Binding="{Binding IsSpecialistWorkspace}" Value="True">
-         <Setter Property="Background" Value="#E6F1FD"/>
-         <Setter Property="Foreground" Value="#185FAD"/>
-        </DataTrigger>
-       </Style.Triggers>
-      </Style></Button.Style>
-     </Button>
-     <Button Content="设备调试" Command="{Binding ShowEquipmentWorkspaceCommand}"
-      Padding="12,5" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold"
-      ToolTip="USB、CAN、手动台架、扫码枪">
-      <Button.Style><Style TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
-       <Style.Triggers>
-        <DataTrigger Binding="{Binding IsEquipmentWorkspace}" Value="True">
-         <Setter Property="Background" Value="#E6F1FD"/>
-         <Setter Property="Foreground" Value="#185FAD"/>
-        </DataTrigger>
-       </Style.Triggers>
-      </Style></Button.Style>
-     </Button>
+     <!-- Tool names are direct dropdown commands, never full IDE workspaces.
+          Invoking a tool preserves the selected engineering document. -->
+     <Menu Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+      FontSize="13" FontWeight="SemiBold"
+      chrome:WindowChrome.IsHitTestVisibleInChrome="True">
+      <MenuItem Header="专业工具" Padding="11,5" ToolTip="直接打开专业工具窗口">
+       <MenuItem Header="DBC 编辑器">
+        <MenuItem Header="新建 DBC" Command="{Binding NewIndependentDbcCommand}"/>
+        <MenuItem Header="打开 DBC 文件" Command="{Binding OpenIndependentDbcCommand}"/>
+        <MenuItem Header="编辑当前工程 DBC" Command="{Binding OpenDbcToolCommand}"/>
+       </MenuItem>
+       <Separator/>
+       <MenuItem Header="波形工作台" Command="{Binding OpenWaveWorkbenchCommand}"/>
+       <MenuItem Header="UDS 诊断" Command="{Binding OpenUdsWorkbenchCommand}"/>
+       <MenuItem Header="ECU 烧录调试" Command="{Binding OpenFlashWorkbenchCommand}"/>
+      </MenuItem>
+      <MenuItem Header="设备调试" Padding="11,5" ToolTip="直接操作和查看真实工位硬件">
+       <MenuItem Header="手动台架" Command="{Binding OpenManualBenchCommand}"/>
+       <MenuItem Header="CAN 实时监视" Click="ShowEngineeringCanFromMenu_Click"/>
+       <MenuItem Header="扫码枪通信" Command="{Binding OpenSerialScannerCommand}"/>
+       <Separator/>
+       <MenuItem Header="ECU 工程匹配" Command="{Binding OpenProductionProjectLibraryCommand}"/>
+       <MenuItem Header="主控 USB 连接 / 断开" Command="{Binding ConnectHardwareCommand}"/>
+      </MenuItem>
+     </Menu>
      <Button Content="检测记录" Command="{Binding OpenRecordHistoryCommand}"
       Style="{StaticResource AtQuietButton}" FontSize="13"
       Padding="15,5" ToolTip="按完整扫码编号查询历次检测、证据和报告"/>
@@ -177,6 +178,7 @@
       <MenuItem Header="保存修改" Command="{Binding SaveActiveCommand}" InputGestureText="Ctrl+S"/>
       <Separator/>
       <MenuItem Header="工程资源…" Command="{Binding OpenEngineeringResourcesCommand}"/>
+      <MenuItem Header="工程 FLASH 参数" Command="{Binding OpenNativeFlashProfileCommand}"/>
       <MenuItem Header="调整测试顺序" Command="{Binding OpenFirstTestProjectCommand}"/>
       <MenuItem Header="新建测试用例" Command="{Binding NewTestProgramCommand}"/>
       <Separator/>
