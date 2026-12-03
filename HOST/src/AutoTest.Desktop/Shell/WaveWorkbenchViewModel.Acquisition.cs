@@ -80,6 +80,7 @@ public sealed partial class WaveWorkbenchViewModel
     };
     private bool _loadingAcquisition;
     private bool _acquisitionRunning;
+    private CancellationTokenSource? _acquisitionStop;
     private TestDocument? _preparedAcquisition;
     private string _preparedAcquisitionConsent = "";
     private long _preparedAcquisitionEpoch;
@@ -135,7 +136,8 @@ public sealed partial class WaveWorkbenchViewModel
     }
     public bool IsAcquisitionRunning => _acquisitionRunning;
     public bool CanEditAcquisition => !_acquisitionRunning && !_closed &&
-        !IsIndependentArchive && _project.Current is not null;
+        !IsObserving && !IsCapturing && !IsIndependentArchive &&
+        _project.Current is not null;
 
     public DelegateCommand NewAcquisitionCommand { get; private set; } = null!;
     public DelegateCommand SaveAcquisitionCommand { get; private set; } = null!;
@@ -172,6 +174,7 @@ public sealed partial class WaveWorkbenchViewModel
             async () => await RunAcquisitionAsync(), CanRunAcquisition);
         StopAcquisitionCommand = new DelegateCommand(() =>
         {
+            _acquisitionStop?.Cancel();
             _realTest.RequestStop();
             AcquisitionStatus = "正在停止刺激流程；已接收的数据将保存为真实记录。";
         }, () => _acquisitionRunning);
@@ -283,6 +286,12 @@ public sealed partial class WaveWorkbenchViewModel
                 AcquisitionActions.Add(row);
             }
             ClearAcquisitionApproval();
+            // Switching recipes must not silently accumulate old signals.
+            if (!IsObserving && !IsCapturing)
+            {
+                Tracks.Clear();
+                SelectedTrack = null;
+            }
             RestoreAcquisitionSignals();
         }
         finally { _loadingAcquisition = false; }
@@ -405,6 +414,7 @@ public sealed partial class WaveWorkbenchViewModel
             return;
         }
         _acquisitionRunning = true;
+        _acquisitionStop = new CancellationTokenSource();
         RefreshAcquisitionCommands();
         try
         {
@@ -415,7 +425,10 @@ public sealed partial class WaveWorkbenchViewModel
                 throw new IOException("真实波形采集没有启动：" + Status);
             AcquisitionStatus = "正在执行刺激动作，同时记录 " +
                 signalKeys.Length + " 路真实信号。";
-            var result = await _realTest.ExecuteAsync(program, consent);
+            if (_acquisitionStop.IsCancellationRequested)
+                throw new OperationCanceledException("采集动作已停止。");
+            var result = await _realTest.ExecuteAsync(program, consent,
+                _acquisitionStop.Token);
             AcquisitionStatus = "动作执行结束（" + result.Verdict +
                 "）。正在保存真实波形；请检查后再确认标准。";
         }
@@ -432,6 +445,8 @@ public sealed partial class WaveWorkbenchViewModel
                 AcquisitionStatus += "；波形保存失败：" + error.Message;
             }
             _acquisitionRunning = false;
+            _acquisitionStop?.Dispose();
+            _acquisitionStop = null;
             ClearAcquisitionApproval();
             RefreshCaptureCommands();
         }
@@ -440,6 +455,7 @@ public sealed partial class WaveWorkbenchViewModel
     private async Task StopAcquisitionBeforeClosingAsync()
     {
         if (!_acquisitionRunning) return;
+        _acquisitionStop?.Cancel();
         _realTest.RequestStop();
         var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
         while (_acquisitionRunning && DateTimeOffset.UtcNow < deadline)

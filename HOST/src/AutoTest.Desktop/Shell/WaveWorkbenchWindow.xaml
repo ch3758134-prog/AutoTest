@@ -124,13 +124,16 @@
       <WrapPanel VerticalAlignment="Center" Margin="0,0,0,7">
        <TextBlock Text="采集方案" Style="{StaticResource WaveLabel}" Margin="0,0,7,0"/>
        <ComboBox Width="200" Height="30" Margin="0,0,7,0"
+        IsEnabled="{Binding CanEditAcquisition}"
         ItemsSource="{Binding AcquisitionRecipes}"
         SelectedItem="{Binding SelectedAcquisitionRecipe,Mode=TwoWay}"
         DisplayMemberPath="Name"/>
        <Button Content="新建" Command="{Binding NewAcquisitionCommand}"
         Style="{StaticResource WaveButton}"/>
        <TextBlock Text="名称" Style="{StaticResource WaveLabel}" Margin="6,0,6,0"/>
-       <TextBox Width="200" Height="30" Text="{Binding AcquisitionName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+       <TextBox Width="200" Height="30"
+        IsEnabled="{Binding CanEditAcquisition}"
+        Text="{Binding AcquisitionName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
         VerticalContentAlignment="Center" Padding="7,3"/>
        <Button Content="保存" Command="{Binding SaveAcquisitionCommand}"
         Style="{StaticResource WaveButton}" Margin="8,0,0,0"/>
