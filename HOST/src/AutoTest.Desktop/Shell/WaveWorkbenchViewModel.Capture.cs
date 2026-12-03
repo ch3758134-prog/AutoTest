@@ -5,6 +5,7 @@ using System.IO;
 using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Desktop.Hardware;
+using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Testing;
 using AutoTest.Specialists.Wave;
 using AutoTest.Testing.Authoring;
