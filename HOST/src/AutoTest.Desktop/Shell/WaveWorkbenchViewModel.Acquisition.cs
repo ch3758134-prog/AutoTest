@@ -58,14 +58,33 @@ public sealed class WaveStimulusRow : BindableBase
             RaisePropertyChanged(nameof(TimeHint));
         }
     }
-    public string Target { get => _target; set => SetProperty(ref _target, value ?? ""); }
-    public string Data { get => _data; set => SetProperty(ref _data, value ?? ""); }
+    // Direct byte or CAN-ID edits supersede any remembered DBC editing source.
+    private void ClearDbcSource()
+    {
+        DbcAssetId = null;
+        DbcMessageId = null;
+        DbcMessageTitle = null;
+    }
+    public string Target
+    {
+        get => _target;
+        set { if (SetProperty(ref _target, value ?? "")) ClearDbcSource(); }
+    }
+    public string Data
+    {
+        get => _data;
+        set { if (SetProperty(ref _data, value ?? "")) ClearDbcSource(); }
+    }
     public string Milliseconds
     {
         get => _milliseconds;
         set => SetProperty(ref _milliseconds, value ?? "");
     }
-    public bool Extended { get => _extended; set => SetProperty(ref _extended, value); }
+    public bool Extended
+    {
+        get => _extended;
+        set { if (SetProperty(ref _extended, value)) ClearDbcSource(); }
+    }
     public bool HasTarget => Kind is "CanOnce" or "CanPeriodic" or "KeyHold";
     public bool HasRawTarget => Kind is "CanOnce" or "CanPeriodic";
     public bool HasParameters => Kind is "CanOnce" or "CanPeriodic" or "KeyHold" or "Wait";
