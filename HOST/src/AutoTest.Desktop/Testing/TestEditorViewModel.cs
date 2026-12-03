@@ -606,7 +606,20 @@ public sealed class TestEditorViewModel : BindableBase
              mappedTarget?.Kind is not (TestTargetKind.Ignition or TestTargetKind.RawKey or
                  TestTargetKind.Button));
         IReadOnlyList<MappingChoice> choices;
-        if (requiresCatalog)
+        if (original.Type is "WaveAnalyze" or "WaveCompare")
+        {
+            // Wave comparison is its own engineering resource line.
+            // Loading DBC messages for CAN-send/DBC actions must not suppress
+            // a real, already published waveform comparison profile.
+            if (!_applyingInspector) InspectorLoading?.Invoke(original.Name);
+            try { choices = await LoadWaveProfilesForInspectorAsync(); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                StatusMessage = "无法读取工程波形判定标准：" + error.Message;
+                choices = [];
+            }
+        }
+        else if (requiresCatalog)
         {
             if (!_applyingInspector) InspectorLoading?.Invoke(original.Name);
             choices = await AvailableObjectsAsync();
@@ -930,6 +943,9 @@ public sealed class TestEditorViewModel : BindableBase
         return Mappings.FirstOrDefault(x => x.Name == SelectedMapping?.Name && Suitable(x))?.Name
             ?? Mappings.FirstOrDefault(Suitable)?.Name ?? "";
     }
+
+    public Task<IReadOnlyList<MappingChoice>> LoadWaveProfilesForInspectorAsync() =>
+        TestTargetCatalog.LoadWaveProfilesAsync(_workspace);
 
     private async Task<IReadOnlyList<MappingChoice>> AvailableObjectsAsync()
     {

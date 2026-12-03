@@ -121,6 +121,13 @@ public partial class TestEditorView : UserControl
             context.Original, context.InitialActionKey, context.CaseOnly,
             context.PublicFlows, context.IfVariables);
         editor.ApplyRequested = _viewModel.ApplyInspector;
+        editor.OpenWaveWorkbenchRequested = () =>
+        {
+            if (_shell is null)
+                throw new InvalidOperationException("当前工程窗口没有可用的标准波形采集入口。");
+            _shell.OpenWaveWorkbenchCommand.Execute();
+        };
+        editor.ReloadWaveProfilesAsync = _viewModel.LoadWaveProfilesForInspectorAsync;
         editor.ApplyFailureReason = () => _viewModel.StatusMessage;
         editor.Cancelled += () =>
         {

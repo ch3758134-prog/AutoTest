@@ -58,6 +58,10 @@ public sealed class WaveStandardAuthoringWorkflowTests
                 .Where(x => x.Mapping.Kind == TestTargetKind.WaveProfile));
             Assert.True(mapping.WaveSettings!.IsComparisonReviewCurrent);
             Assert.Equal("MotorBrake", mapping.WaveSettings.ReferenceName);
+            var waveOnly = await TestTargetCatalog.LoadWaveProfilesAsync(project);
+            Assert.Single(waveOnly);
+            Assert.Equal(mapping.Mapping, waveOnly[0].Mapping);
+            Assert.True(waveOnly[0].WaveSettings!.IsComparisonReviewCurrent);
             Assert.Equal(savedStandard.Channels[0].Reference.Asset.Id.Value,
                 mapping.WaveSettings.ApprovedReferenceAssetId);
             Assert.Equal(dbc.Id.Value, mapping.WaveSettings.DbcAssetId);

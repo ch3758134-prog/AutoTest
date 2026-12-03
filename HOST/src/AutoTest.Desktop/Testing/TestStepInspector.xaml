@@ -56,7 +56,7 @@
      </StackPanel>
      <!-- Keep existing non-DBC KEY, IGN and wave resource edit contracts. -->
      <StackPanel x:Name="LegacyTargetPanel">
-      <TextBlock Text="操作对象" Foreground="#43566B"
+      <TextBlock x:Name="TargetTitle" Text="操作对象" Foreground="#43566B"
        FontWeight="SemiBold" FontSize="13" Margin="0,0,0,5"/>
       <TextBox x:Name="TargetSearch" TextChanged="TargetSearch_Changed"
        ToolTip="搜索 KEY、IGN 或波形资源"
@@ -64,6 +64,18 @@
       <ComboBox x:Name="TargetPicker" ItemsSource="{Binding AvailableTargets}"
        DisplayMemberPath="Label" MinHeight="34"
        SelectionChanged="TargetPicker_Changed"/>
+      <StackPanel x:Name="WaveProfileActions" Visibility="Collapsed" Margin="0,8,0,0">
+       <TextBlock x:Name="WaveProfileStatus" Foreground="#526B84"
+        FontSize="12" TextWrapping="Wrap" Margin="0,0,0,9"/>
+       <StackPanel Orientation="Horizontal">
+        <Button Content="采集 / 管理标准波形" Click="OpenWaveWorkbench_Click"
+         Padding="9,6" Margin="0,0,8,0"
+         ToolTip="打开独立的波形工作台，采集真实标准波形并确认整体比较判据"/>
+        <Button x:Name="ReloadWaveProfilesButton" Content="刷新标准列表"
+         Click="ReloadWaveProfiles_Click" Padding="9,6"
+         ToolTip="重新读取当前工程已经保存并确认的波形判定配置"/>
+       </StackPanel>
+      </StackPanel>
      </StackPanel>
      <TextBlock x:Name="TargetHint" Visibility="Collapsed" Foreground="#64758C"
       FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>

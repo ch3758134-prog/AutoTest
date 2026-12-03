@@ -24,6 +24,45 @@ public sealed record MappingChoice(string Label, TestTargetMapping Mapping, DbcM
 /// </summary>
 public static class TestTargetCatalog
 {
+    /// <summary>
+    /// Only the saved WAVE comparison resources. The TEST wave selector must
+    /// never disappear because an unrelated DBC/controller catalog fails to
+    /// parse or because its cached revision predates reference publication.
+    /// </summary>
+    public static async Task<IReadOnlyList<MappingChoice>> LoadWaveProfilesAsync(
+        ProjectWorkspaceService workspace, CancellationToken ct = default)
+    {
+        var context = workspace.Current ??
+            throw new InvalidOperationException("请先打开 ECU 工程。");
+        var choices = new List<MappingChoice>();
+        foreach (var asset in context.Definition.Assets.Where(a =>
+            a.Kind == ProjectWorkspaceService.WaveSettingsKind))
+        {
+            ct.ThrowIfCancellationRequested();
+            var path = ProjectPathPolicy.Normalize(context.RootDirectory, asset.RelativePath);
+            var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            if (!asset.VerifyHash(bytes))
+                throw new ProjectDataException("WAVE_PROFILE_CHANGED",
+                    "工程波形判定配置已被外部修改：" + asset.Name);
+            var config = (WaveSettingsDocument)ProjectConfigurationCodec.Decode(
+                asset.Kind, bytes);
+            choices.Add(new MappingChoice(
+                "波形判定 / " + asset.Name +
+                (config.IsComparisonReviewCurrent ? "" : " · 判据尚未确认") +
+                (string.IsNullOrWhiteSpace(config.SignalName) ? "" :
+                    " · " + config.SignalName),
+                new TestTargetMapping(asset.Name, TestTargetKind.WaveProfile,
+                    asset.Id, asset.Revision, asset.Sha256),
+                WaveSettings: config, WaveProjectRoot: context.RootDirectory));
+        }
+        var current = workspace.Current;
+        if (current is null || current.ManifestPath != context.ManifestPath ||
+            current.ManifestSha256 != context.ManifestSha256)
+            throw new ProjectDataException("PROJECT_CHANGED",
+                "读取波形判定标准期间工程资源已变化，请刷新列表。");
+        return choices;
+    }
+
     public static async Task<IReadOnlyList<MappingChoice>> LoadAsync(
         ProjectWorkspaceService workspace, CancellationToken ct = default,
         bool includeAllDbcSignals = false)

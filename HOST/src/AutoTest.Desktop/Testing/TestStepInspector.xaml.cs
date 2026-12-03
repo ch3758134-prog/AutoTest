@@ -109,7 +109,7 @@ public partial class TestStepInspector : UserControl
 
     private readonly StepNode? _editing;
     private readonly IReadOnlyList<TestStepFieldChoice> _ifVariables;
-     private readonly IReadOnlyList<MappingChoice> _catalog;
+     private IReadOnlyList<MappingChoice> _catalog;
     private readonly IReadOnlyList<TestTargetMapping> _boundMappings;
     private bool _ready;
     private TestActionOption? _selected;
@@ -155,8 +155,9 @@ public partial class TestStepInspector : UserControl
     private bool _filteringTargets;
     private bool IsCanSend => _selected?.Key == "can";
     private bool IsDbcSignal => _selected?.TargetCategory == "signal";
-    public double PreferredEditorWidth => IsCanSend ? 970 : IsDbcSignal || _selected?.TargetCategory == "wave" ? 880 : 620;
-    public double PreferredEditorHeight => IsCanSend ? 600 : IsDbcSignal || _selected?.TargetCategory == "wave" ? 620 : 500;
+    public double PreferredEditorWidth => IsCanSend ? 970 : IsDbcSignal ? 880 :
+        _selected?.TargetCategory == "wave" ? 680 : 620;
+    public double PreferredEditorHeight => IsCanSend ? 600 : IsDbcSignal ? 620 : 500;
     private ComboBox ActiveTargetPicker => IsCanSend ? CanTargetPicker : TargetPicker;
     private uint _selectedMask;
     private readonly CheckBox[] _rawKeys = new CheckBox[20];
@@ -167,6 +168,9 @@ public partial class TestStepInspector : UserControl
     public ObservableCollection<PublicFlowChoice> AvailableFlowChoices { get; } = new();
     public ObservableCollection<TestSignalInputField> SignalValues { get; } = new();
      public StepCompositionResult? Result { get; private set; }
+    public Action? OpenWaveWorkbenchRequested { get; set; }
+    public Func<Task<IReadOnlyList<MappingChoice>>>? ReloadWaveProfilesAsync { get; set; }
+    private bool _reloadingWaveProfiles;
     public Func<StepCompositionResult, bool>? ApplyRequested { get; set; }
     public Func<string>? ApplyFailureReason { get; set; }
     public Action<string>? StepActionRequested { get; set; }
@@ -456,7 +460,13 @@ public partial class TestStepInspector : UserControl
         TargetSearch.Text = "";
         CanTargetSearch.Text = "";
         CanSendPanel.Visibility = IsCanSend ? Visibility.Visible : Visibility.Collapsed;
-        var split = IsDbcSignal || action.TargetCategory == "wave";
+        // Wave comparison is a single resource choice, not a half-empty
+        // two-column form next to unrelated raw operation fields.
+        var split = IsDbcSignal;
+        var isWave = action.TargetCategory == "wave";
+        WaveProfileActions.Visibility = isWave ? Visibility.Visible : Visibility.Collapsed;
+        TargetTitle.Text = isWave ? "工程判定标准" : "操作对象";
+        TargetSearch.Visibility = isWave ? Visibility.Collapsed : Visibility.Visible;
         ObjectParameterLeft.Width = new GridLength(split ? 0.48 : 1, GridUnitType.Star);
         ObjectParameterGap.Width = new GridLength(split ? 18 : 0);
         ObjectParameterRight.Width = new GridLength(split ? 0.52 : 0, GridUnitType.Star);
@@ -485,7 +495,10 @@ public partial class TestStepInspector : UserControl
             "wave" => mapping.Kind == TestTargetKind.WaveProfile,
             _ => false
         };
-        foreach (var item in _catalog.Where(x => Eligible(x.Mapping))) _allTargets.Add(item);
+        foreach (var item in _catalog.Where(x =>
+            Eligible(x.Mapping) &&
+            (!isWave || x.WaveSettings?.IsComparisonReviewCurrent == true)))
+            _allTargets.Add(item);
         if (action.TargetCategory == "ign")
             _allTargets.Add(new MappingChoice("台架 / IGN",
                 new TestTargetMapping("IGN", TestTargetKind.Ignition,
@@ -500,7 +513,7 @@ public partial class TestStepInspector : UserControl
                     default, 0, "", BusRole.KeypadCan)));
 
         foreach (var mapping in _boundMappings.Where(Eligible))
-            if (!_allTargets.Any(x => x.Mapping == mapping))
+            if (!isWave && !_allTargets.Any(x => x.Mapping == mapping))
                 _allTargets.Add(new MappingChoice(mapping.Kind switch
                 {
                     TestTargetKind.RawKey => "20 Key 按键组合",
@@ -625,10 +638,88 @@ public partial class TestStepInspector : UserControl
         RefreshDbcPickers();
         if (!IsCanSend)
         {
-            TargetHint.Text = AvailableTargets.Count == 0
-                ? "没有可用对象：请检查搜索内容或导入 DBC。"
-                : _targetRevisionWarning.Trim();
-            TargetHint.Visibility = TargetHint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            TargetHint.Text = _selected?.TargetCategory == "wave"
+                ? AvailableTargets.Count == 0
+                    ? "当前没有可选的已确认标准；请在波形工作台采集并确认判据，再刷新此处。"
+                    : _targetRevisionWarning.Trim()
+                : AvailableTargets.Count == 0
+                    ? "没有可用对象：请检查搜索内容或导入 DBC。"
+                    : _targetRevisionWarning.Trim();
+            TargetHint.Visibility = TargetHint.Text.Length == 0
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (_selected?.TargetCategory == "wave")
+            UpdateWaveProfileState();
+    }
+
+    private void UpdateWaveProfileState()
+    {
+        var available = _allTargets.Count;
+        var other = _catalog.Count(x =>
+            x.Mapping.Kind == TestTargetKind.WaveProfile &&
+            x.WaveSettings?.IsComparisonReviewCurrent != true);
+        WaveProfileStatus.Text = available == 0
+            ? other > 0
+                ? "当前有 " + other + " 项波形配置尚未确认判据；请先在波形工作台完成标准与判据。"
+                : "当前工程尚无可用的标准波形判定配置。先采集标准并确认判据。"
+            : "当前工程有 " + available +
+              " 项已确认的判定标准；选定后可预览标准波形与允许偏差。";
+        TargetPicker.Visibility = available > 0
+            ? Visibility.Visible : Visibility.Collapsed;
+        ConfirmButton.IsEnabled = available > 0;
+    }
+
+    private void OpenWaveWorkbench_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (OpenWaveWorkbenchRequested is null)
+                throw new InvalidOperationException("当前工作区无法打开标准波形采集。");
+            // Do not apply/cancel a TEST draft as a side-effect of opening
+            // the independent waveform acquisition tool.
+            OpenWaveWorkbenchRequested();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            ErrorText.Text = "打开标准波形工作台失败：" + error.Message;
+        }
+    }
+
+    private async void ReloadWaveProfiles_Click(object sender, RoutedEventArgs e)
+    {
+        if (_reloadingWaveProfiles || _selected?.TargetCategory != "wave") return;
+        if (ReloadWaveProfilesAsync is null)
+        {
+            ErrorText.Text = "工程资源刷新入口不可用。";
+            return;
+        }
+        _reloadingWaveProfiles = true;
+        ReloadWaveProfilesButton.IsEnabled = false;
+        var selectedName = _selectedTarget?.Mapping.Name;
+        try
+        {
+            var fresh = await ReloadWaveProfilesAsync();
+            if (_selected?.TargetCategory != "wave") return;
+            _catalog = fresh;
+            BuildTargets(_selected);
+            if (!string.IsNullOrWhiteSpace(selectedName))
+            {
+                var matching = AvailableTargets.FirstOrDefault(x =>
+                    string.Equals(x.Mapping.Name, selectedName,
+                        StringComparison.OrdinalIgnoreCase));
+                if (matching is not null) TargetPicker.SelectedItem = matching;
+            }
+            ErrorText.Text = "";
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Do not clear current choice if a file read failed.
+            ErrorText.Text = "波形判定标准刷新失败：" + error.Message;
+        }
+        finally
+        {
+            _reloadingWaveProfiles = false;
+            ReloadWaveProfilesButton.IsEnabled = true;
         }
     }
 
