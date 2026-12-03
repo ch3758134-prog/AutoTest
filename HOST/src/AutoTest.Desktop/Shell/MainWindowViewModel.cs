@@ -661,14 +661,14 @@ public sealed partial class MainWindowViewModel : BindableBase
     private ManualBenchWindow? _manualBenchWindow;
     private WaveWorkbenchWindow? _waveWorkbenchWindow;
 
-    private async Task OpenWaveWorkbenchAsync()
+    private Task OpenWaveWorkbenchAsync()
     {
         // Wave archives can be opened without an ECU project. Live CAN capture
         // still requires a revision-checked project DBC and is not fabricated.
         if (_waveWorkbenchWindow is { IsVisible: true })
         {
             _waveWorkbenchWindow.Activate();
-            return;
+            return Task.CompletedTask;
         }
         // Opening a READ-ONLY observer must never disconnect a live USB
         // session. The independent wave decoder owns no USB handle.
@@ -690,14 +690,15 @@ public sealed partial class MainWindowViewModel : BindableBase
         {
             StatusMessage = "波形工具未能启动：" + error.Message;
         }
+        return Task.CompletedTask;
     }
 
-    private async Task OpenManualBenchAsync()
+    private Task OpenManualBenchAsync()
     {
         if (_manualBenchWindow is { IsVisible: true })
         {
             _manualBenchWindow.Activate();
-            return;
+            return Task.CompletedTask;
         }
         // The bench observes the same station; only actual WRITE operations
         // compete for the hardware authorisation gate, not window opening.
@@ -717,6 +718,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         {
             StatusMessage = "手动台架未能启动：" + error.Message;
         }
+        return Task.CompletedTask;
     }
 
     /// <summary>Open the verified FlashLab WPF workbench in-process, without
@@ -1275,15 +1277,14 @@ public sealed partial class MainWindowViewModel : BindableBase
     private async Task OpenCanMonitorAsync()
     {
         if (IsAlreadyOpen("can|monitor")) return;
-        if (!_realTest.IsRunning && _workspace.Current is not null)
+        if (_workspace.Current is not null)
         {
             try
             {
-                var targets = await TestTargetCatalog.LoadAsync(_workspace);
-                await _canMonitorSignals.BindAsync(targets.Select(x => x.Mapping)
-                    .Where(x => x.Kind == AutoTest.Testing.Authoring.TestTargetKind.Signal)
-                    .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(x => x.First()));
+                // A specialist CAN monitor enumerates DBC signals directly,
+                // never through TEST's step-target palette or test case editor.
+                var targets = await EngineeringCanDecodeCatalog.LoadAsync(_workspace);
+                await _canMonitorSignals.BindAsync(targets);
                 DecodedCanRecords.Clear();
             }
             catch (Exception ex)
