@@ -168,10 +168,11 @@ public static class WaveStimulusRecipeCompiler
                 throw new InvalidDataException("第 " + title + " 步：不支持此动作：" + kind);
             nodes.Add(node);
         }
-        return TestDocument.Create(recipe.Name) with
+        var document = TestDocument.Create(recipe.Name);
+        return document with
         {
-            Phases = TestDocument.Create(recipe.Name).Phases.SetItem(
-                TestPhase.Test, nodes.ToImmutableArray()),
+            Phases = document.Phases.SetItem(TestPhase.Test,
+                nodes.ToImmutableArray()),
             Mappings = mappings.Values.ToImmutableArray()
         };
     }

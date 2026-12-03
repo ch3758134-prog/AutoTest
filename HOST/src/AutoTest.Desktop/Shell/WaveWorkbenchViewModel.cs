@@ -48,8 +48,8 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
 
     public void OpenIndependentArchive(string folder)
     {
-        if (IsCapturing || IsObserving)
-            throw new InvalidOperationException("先停止真实采集或观察，再切换波形来源。");
+        if (IsCapturing || IsObserving || _acquisitionRunning)
+            throw new InvalidOperationException("先停止真实采集或刺激流程，再切换波形来源。");
         var root = Path.GetFullPath(folder);
         if (!Directory.Exists(root) ||
             (!Directory.Exists(Path.Combine(root, "evidence")) &&
@@ -58,6 +58,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
                 "请选择包含 evidence 或 references 子目录的既有 wave-records 目录，不能把任意文件夹当作有效波形库。");
         _independentWaveRoot = root;
         AbortCaptureForProjectChange();
+        LoadAcquisitionRecipes();
         ReloadAvailableSignals(); // no project-bound live choices while browsing an independent archive
         RaisePropertyChanged(nameof(SourceDescription));
         RaisePropertyChanged(nameof(CanEditProjectWaveSettings));
@@ -73,6 +74,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
             throw new InvalidOperationException("当前没有 ECU 工程；请先打开工程或选择独立波形目录。");
         _independentWaveRoot = null;
         AbortCaptureForProjectChange();
+        LoadAcquisitionRecipes();
         ReloadAvailableSignals(); // restore the live, revision-pinned project DBC choices
         RaisePropertyChanged(nameof(SourceDescription));
         RaisePropertyChanged(nameof(CanEditProjectWaveSettings));
@@ -97,6 +99,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
         // Wave owns a decoder fork, not the shared TEST run's mutable bindings.
         InitializeCapture(signals.Fork(), hardware, realTest);
         InitializeWorkspace();
+        InitializeAcquisition();
         _project.CurrentChanged += ProjectChanged;
         Refresh();
     }
@@ -155,6 +158,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
                 return;
             _lastManifestPath = nextPath;
             AbortCaptureForProjectChange();
+            LoadAcquisitionRecipes();
             ReloadAvailableSignals();
             Refresh();
         }));
@@ -385,6 +389,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
         _closed = true;
         _selectionGeneration++;
         _refreshStop?.Cancel();
+        _acquisitionSaveTimer.Stop();
         _project.CurrentChanged -= ProjectChanged;
         _liveSignals.Dispose();
     }

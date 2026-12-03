@@ -182,6 +182,7 @@ public sealed partial class WaveWorkbenchViewModel
                     nameof(WaveSignalTrack.StepStyle)) NotifyChartChanged();
             };
             Tracks.Add(track);
+            AcquisitionChanged();
             SelectedTrack = track;
             Status = "已加入观察列表：" + choice.Mapping.SignalName;
             RefreshCaptureCommands();
@@ -201,7 +202,7 @@ public sealed partial class WaveWorkbenchViewModel
             () => !_closed && !IsIndependentArchive && !IsCapturing && !_realTest.IsRunning &&
                 _hardware.IsConnected && Tracks.Count > 0);
         StopCaptureCommand = new DelegateCommand(async () => await StopCaptureAsync(),
-            () => !_closed && IsCapturing);
+            () => !_closed && IsCapturing && !_acquisitionRunning);
         SaveReferenceCommand = new DelegateCommand(
             async () => await SaveReferenceAsync(),
             () => !_closed && !IsCapturing && !_savingReference && _series is not null &&
@@ -236,6 +237,7 @@ public sealed partial class WaveWorkbenchViewModel
         SaveReferenceCommand?.RaiseCanExecuteChanged();
         SaveStandardCommand?.RaiseCanExecuteChanged();
         ApplyStandardRulesCommand?.RaiseCanExecuteChanged();
+        RefreshAcquisitionCommands();
     }
 
     private void CaptureStationChanged(long stationEpoch)
@@ -282,6 +284,7 @@ public sealed partial class WaveWorkbenchViewModel
             SelectedSignal = AvailableSignals.FirstOrDefault(x =>
                 string.Equals(x.Mapping.Name, previous, StringComparison.OrdinalIgnoreCase))
                 ?? AvailableSignals.FirstOrDefault();
+            RestoreAcquisitionSignals();
             if (AvailableSignals.Count == 0)
                 Status = "当前工程没有可采集的 DBC 信号；请先配置工程 DBC。";
         }
@@ -358,7 +361,7 @@ public sealed partial class WaveWorkbenchViewModel
     public void PollCapturePreview()
     {
         if (_closed || !IsObserving) return;
-        if (_realTest.IsRunning)
+        if (_realTest.IsRunning && !_acquisitionRunning)
         {
             if (IsCapturing) _ = StopCaptureAsync();
             StopObservation();
@@ -412,7 +415,8 @@ public sealed partial class WaveWorkbenchViewModel
             var service = new WaveCaptureService(_liveSignals,
                 new WaveEvidenceStore(Path.Combine(root, "evidence")),
                 new WaveReferenceRepository(Path.Combine(root, "references", "assets")));
-            var duration = CaptureDurationSeconds == 0 ? 3600 : CaptureDurationSeconds;
+            var duration = _acquisitionRunning || CaptureDurationSeconds == 0
+                ? 3600 : CaptureDurationSeconds;
             var ids = new Dictionary<WaveCaptureId, string>();
             try
             {
@@ -676,6 +680,7 @@ public sealed partial class WaveWorkbenchViewModel
 
     public async Task PrepareForToolCloseAsync()
     {
+        await StopAcquisitionBeforeClosingAsync();
         if (IsCapturing) await StopCaptureAsync();
         // Another user-triggered stop may already be finalizing the evidence.
         var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
@@ -688,7 +693,8 @@ public sealed partial class WaveWorkbenchViewModel
 
     private void AbortCaptureForProjectChange()
     {
-        if (IsCapturing) _ = StopCaptureAsync();
+        if (_acquisitionRunning) _realTest.RequestStop();
+        if (IsCapturing && !_acquisitionRunning) _ = StopCaptureAsync();
         StopObservation();
         Tracks.Clear();
         SelectedTrack = null;

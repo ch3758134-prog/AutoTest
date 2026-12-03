@@ -321,6 +321,7 @@ public sealed partial class WaveWorkbenchViewModel
         {
             if (track is null || IsObserving || IsCapturing) return;
             Tracks.Remove(track);
+            AcquisitionChanged();
             if (ReferenceEquals(SelectedTrack, track)) SelectedTrack = Tracks.FirstOrDefault();
             RefreshCaptureCommands();
             NotifyChartChanged();
