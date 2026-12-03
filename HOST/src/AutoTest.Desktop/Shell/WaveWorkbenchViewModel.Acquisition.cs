@@ -171,6 +171,14 @@ public sealed partial class WaveWorkbenchViewModel
         !IsObserving && !IsCapturing && !IsIndependentArchive &&
         _project.Current is not null;
 
+    public bool IsCurrentAcquisitionDbc(MappingChoice choice) =>
+        CanEditAcquisition &&
+        _project.Current!.Definition.Assets.Any(asset =>
+            asset.Id == choice.Mapping.Asset &&
+            asset.Revision == choice.Mapping.AssetRevision &&
+            string.Equals(asset.Sha256, choice.Mapping.AssetSha256,
+                StringComparison.OrdinalIgnoreCase));
+
     public DelegateCommand NewAcquisitionCommand { get; private set; } = null!;
     public DelegateCommand SaveAcquisitionCommand { get; private set; } = null!;
     public DelegateCommand<WaveStimulusRow> RemoveAcquisitionStepCommand { get; private set; } = null!;
