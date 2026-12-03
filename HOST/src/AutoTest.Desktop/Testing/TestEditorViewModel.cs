@@ -1874,6 +1874,9 @@ public sealed class TestEditorViewModel : BindableBase
                     step.Properties.GetValueOrDefault("timeoutMs", "") + " ms",
                 "WaveStart" => step.Properties.GetValueOrDefault("target", "") + " · " +
                     step.Properties.GetValueOrDefault("captureKey", ""),
+                "WaveCheck" => step.Properties.GetValueOrDefault("standardName", "标准波形") +
+                    " · 从步骤 " + step.Properties.GetValueOrDefault("startStepId", "")[..Math.Min(
+                        8, step.Properties.GetValueOrDefault("startStepId", "").Length)] + " 开始",
                 "WaveAnalyze" => step.Properties.GetValueOrDefault("profile", ""),
                 "Expect" => step.Properties.GetValueOrDefault("left", "") + " " +
                     step.Properties.GetValueOrDefault("operator", "") + " " +
