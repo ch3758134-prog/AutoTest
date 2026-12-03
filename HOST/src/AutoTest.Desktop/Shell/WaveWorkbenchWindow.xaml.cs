@@ -156,6 +156,43 @@ public partial class WaveWorkbenchWindow : Window
         e.Handled = true;
     }
 
+    private void EditAcquisitionCanWithDbc_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WaveStimulusRow row } ||
+            row.Kind is not ("CanOnce" or "CanPeriodic") ||
+            !_model.CanEditAcquisition) return;
+
+        if (_model.AvailableSignals.Count == 0)
+        {
+            MessageBox.Show(this, "工程中没有可用的 DBC 报文，请先导入或编辑 DBC。",
+                "CAN 发送 · DBC", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new WaveCanDbcEditorDialog(
+            _model.AvailableSignals.ToArray(), row) { Owner = this };
+        if (dialog.ShowDialog() != true ||
+            dialog.SelectedChoice is not { } choice ||
+            dialog.SelectedPayload is not { } bytes) return;
+
+        if (!_model.IsCurrentAcquisitionDbc(choice))
+        {
+            MessageBox.Show(this, "DBC 资源已变化，请刷新工程后重新选择报文。",
+                "CAN 发送 · DBC", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var message = choice.Message!;
+        // Persist and execute a concrete wire frame. DBC is only the editing
+        // reference, not a runtime requirement or a separate CAN command.
+        row.Target = "0x" + message.ArbitrationId.ToString("X");
+        row.Extended = message.IsExtended;
+        row.Data = string.Join(" ", bytes.Select(x => x.ToString("X2")));
+        row.DbcAssetId = choice.Mapping.Asset.Value;
+        row.DbcMessageId = message.Id;
+        row.DbcMessageTitle = choice.DisplayNames?.MessageLabel(message) ?? message.Name;
+    }
+
     private void ChooseAcquisitionKeys_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: WaveStimulusRow row } ||
