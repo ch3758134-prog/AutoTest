@@ -1499,7 +1499,12 @@ public sealed class TestEditorViewModel : BindableBase
         }
         finally
         {
-            RunSummary += " · " + _realTest.KeyRequestStatus;
+            // KEY status is relevant only to a run that actually operates
+            // KEY_SIM. CAN-only cases must not append an unrelated 'KEY
+            // unknown' message to a DBC resource or CAN send failure.
+            if (TestRunStepScope.RequiredMappings(candidate).Any(mapping =>
+                    mapping.Kind is TestTargetKind.RawKey or TestTargetKind.Button))
+                RunSummary += " · " + _realTest.KeyRequestStatus;
             StatusMessage = RunSummary;
             _realTest.StepReported -= OnPhysicalStep;
             _realTest.StepBegan -= OnPhysicalStepStarted;

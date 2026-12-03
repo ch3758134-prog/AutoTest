@@ -11,6 +11,7 @@ using AutoTest.Records.Exports;
 using AutoTest.Records.Model;
 using AutoTest.Records.Storage;
 using AutoTest.Desktop.Projects;
+using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Preparation;
 using AutoTest.Testing.Runtime;
@@ -117,6 +118,32 @@ public sealed partial class RealTestWorkbenchService
                  dutIdentity != dutIdentity.Trim() || dutIdentity.Length > 256 ||
                  dutIdentity.Any(char.IsControl)))
                 throw new InvalidDataException("ECU 编号如填写，必须是不含控制字符且无首尾空格的真实编号。");
+            // Verify the exact pinned resource BEFORE binding observers or
+            // granting any physical CAN/KEY/IGN operation. A DBC saved with
+            // changed aliases still changes its file SHA, and an older TEST
+            // mapping must be explicitly reviewed rather than silently
+            // upgraded to the new source.
+            if (ownsStation)
+            {
+                foreach (var mapping in mappings)
+                {
+                    try
+                    {
+                        await AutomaticTestResourceContract.ValidateMappingAsync(
+                            project, mapping, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception error) when (error is InvalidDataException or
+                        IOException or ArgumentException or ProjectDataException or
+                        FormatException or NotSupportedException)
+                    {
+                        throw new InvalidDataException(
+                            "TEST 运行前资源检查失败：「" + mapping.Name +
+                            "」：" + error.Message +
+                            "。请在 TEST 编辑器中核对该步骤绑定的当前工程资源。",
+                            error);
+                    }
+                }
+            }
             // Keep the union DBC observation binding alive for the full group.
             // Rebinding per case would drop continuous signal subscriptions.
             if (ownsStation) await _signals.BindAsync(mappings, ct);

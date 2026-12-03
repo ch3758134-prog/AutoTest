@@ -75,10 +75,14 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 continue;
             }
             var asset = project.Definition.Assets.SingleOrDefault(a => a.Id == target.Asset)
-                ?? throw new ProjectDataException("MAPPING_ASSET_MISSING", target.Name);
+                ?? throw new ProjectDataException("MAPPING_ASSET_MISSING",
+                    "目标「" + target.Name + "」所绑定的工程资源不存在，请重新选择资源。");
             if (asset.Revision != target.AssetRevision ||
                 !string.Equals(asset.Sha256, target.AssetSha256, StringComparison.OrdinalIgnoreCase))
-                throw new ProjectDataException("MAPPING_STALE", target.Name);
+                throw new ProjectDataException("MAPPING_STALE",
+                    "目标「" + target.Name +
+                    "」仍绑定旧版本资源。若刚替换或编辑 DBC，请在 TEST 步骤中" +
+                    "重新选择当前工程的 DBC 报文/信号并保存。");
             var path = ProjectPathPolicy.Normalize(project.RootDirectory, asset.RelativePath);
             var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
             if (!asset.VerifyHash(bytes))
