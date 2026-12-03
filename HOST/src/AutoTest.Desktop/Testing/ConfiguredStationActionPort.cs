@@ -336,7 +336,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 var key = (target.Role, target.Extended, target.CanId);
                 // The MCU schedules actual CAN frames; changing this ID
                 // must not interrupt the other running ID timers.
-                await _hardware.UpsertMcuBroadcastAsync(frame, period,
+                var board = await _hardware.UpsertMcuBroadcastAsync(frame, period,
                     _fingerprint, ct).ConfigureAwait(false);
                 if (_mcuPeriodic.TryGetValue(key, out var previous))
                     previous.StopWith("REPLACED");
@@ -347,7 +347,24 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                     _hardware.ScheduleTimedMcuBroadcastStop(frame, period, duration,
                         error => meter.RecordFault(error),
                         () => meter.StopWith("DURATION_ELAPSED"));
-                return Ack("MCU_CAN_PERIODIC_ACTIVE");
+                // This is the actual 0x50 frame image that TEST requested,
+                // followed by the REAL 0x53 state (running/count). It is not
+                // proof of EAL_CAN_Send success on the physical ECU bus.
+                var actualHex = string.Join(" ",
+                    frame.Data.Select(value => value.ToString("X2")));
+                var durationText = duration == 0
+                    ? "保持到显式 STOP 或 USB 断开"
+                    : duration + "ms 后停止";
+                var requested = "ECU CAN ID=0x" + frame.Id.ToString("X") +
+                    (frame.ExtendedId ? " 扩展帧" : " 标准帧") +
+                    " DLC=" + frame.Dlc + " DATA=" + actualHex +
+                    " 周期=" + period + "ms，" + durationText;
+                return new TestOperationResult(true, false,
+                    "MCU_CAN_PERIODIC_ACTIVE",
+                    requested + "；USB 0x50/0x51 已接受，MCU 0x53=RUNNING(" +
+                    board.Frames.Count +
+                    " 条)。尚未证明 CAN 总线发送成功或 ECU 已收到。",
+                    DateTimeOffset.UtcNow, requested);
             }
             if (target.Kind == TestTargetKind.Ignition)
             {

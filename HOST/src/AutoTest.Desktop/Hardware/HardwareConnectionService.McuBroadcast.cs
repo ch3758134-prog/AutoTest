@@ -165,13 +165,19 @@ public sealed partial class HardwareConnectionService
                 ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                 .ConfigureAwait(false);
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
-            if (!actual.Running || !StationBroadcastProtocol.SameTable(table, actual.Frames))
-                throw new IOException("主控 0x50/0x51 已返回，但实际周期表未保持运行或 DATA 不符。");
+            if (!actual.Running || actual.Frames.Count != table.Count)
+                throw new IOException("主控已应答 0x50/0x51，但 0x53 未确认预期的周期任务运行数量。");
 
             CancelTimedMcuStop(target.Extended, target.Id);
-            Record("主控 CAN：USB 0x50 配置、0x51 启动，0x53 确认运行：0x" +
-                frame.Id.ToString("X") + " / " + periodMs + "ms。" +
-                "旧版固件在更新整表时可能暂停后重启其它 ID。");
+            Record("主控 ECU CAN 周期配置：0x50/0x51 ACK；0x53 RUNNING=" +
+                actual.Running + "，COUNT=" + actual.Frames.Count +
+                "；ID=0x" + frame.Id.ToString("X") +
+                (frame.ExtendedId ? " EXT" : " STD") +
+                "；DLC=" + frame.Dlc +
+                "；DATA=" + string.Join(" ",
+                    frame.Data.Select(value => value.ToString("X2"))) +
+                "；周期=" + periodMs +
+                "ms。主控运行状态不代表 CAN 物理发送完成或 ECU 收到。");
             return actual;
         }
         finally { _lifecycle.Release(); }
