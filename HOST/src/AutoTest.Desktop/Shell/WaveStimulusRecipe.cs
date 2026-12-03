@@ -12,7 +12,9 @@ namespace AutoTest.Desktop.Shell;
 /// <summary>A small engineering-only stimulus recipe for collecting reference
 /// waves. It is not a TEST program and never participates in production.</summary>
 public sealed record WaveStimulusStepData(string Kind, string Target,
-    string Data, string Milliseconds, bool Extended = false);
+    string Data, string Milliseconds, bool Extended = false,
+    Guid? DbcAssetId = null, uint? DbcMessageId = null,
+    string? DbcMessageTitle = null);
 
 public sealed record WaveStimulusRecipe(Guid Id, string Name,
     WaveStimulusStepData[] Steps, string[] Signals);
