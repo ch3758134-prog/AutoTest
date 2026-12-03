@@ -68,6 +68,15 @@ public interface ITestWavePort
         string referenceKey, CancellationToken ct) =>
         Task.FromResult(new TestWaveResult(false, "PROFILE_NOT_IMPLEMENTED", null, null,
             "This wave port cannot apply a configured analysis profile."));
+    // A standard is independent from the TEST's physical stimulus actions.
+    // The host captures all its channels before the chosen ordinary step.
+    Task BeginStandardAsync(Guid standardId, Guid checkStepId, CancellationToken ct) =>
+        throw new NotSupportedException("This wave adapter cannot capture a saved standard.");
+    Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
+        IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
+        CancellationToken ct) =>
+        Task.FromResult(new TestWaveResult(false, "WAVE_UNAVAILABLE", null, null,
+            "Wave standard comparison is not implemented by this adapter."));
     Task CleanupAsync(CancellationToken ct);
 }
 
@@ -155,6 +164,9 @@ public sealed class RealRunCoordinator
         if (!prepared.ValidateFingerprint() || !prepared.Diagnostics.IsEmpty)
             throw new InvalidOperationException("Real test plan must be compiled and valid.");
         var document = prepared.RestoreDocument();
+        // Validate the authored boundaries once; execution only uses real steps.
+        var waveStarts = WaveCheckScope.Bindings(document)
+            .GroupBy(x => x.Start).ToDictionary(x => x.Key, x => x.ToArray());
         var mappings = document.Mappings.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
         TestTargetMapping Target(StepNode node) =>
             mappings.TryGetValue(Property(node, "target"), out var found) ? found
@@ -288,6 +300,14 @@ public sealed class RealRunCoordinator
                 Exception? stepFailure = null;
                 try
                 {
+                if (waveStarts.TryGetValue(node.Id, out var beginChecks))
+                    foreach (var check in beginChecks)
+                    {
+                        if (_waves is ITestStepContextPort waveContext)
+                            waveContext.BindStep(document.Id, node.Id, occurrence);
+                        await _waves.BeginStandardAsync(check.StandardId,
+                            check.Check.Id.Value, ct);
+                    }
                 var kind = node.Type;
                 switch (kind)
                 {
@@ -725,6 +745,30 @@ public sealed class RealRunCoordinator
                         failed |= !pass;
                         Fact(node, pass ? RealStepStatus.Completed : RealStepStatus.ConditionFalse,
                             expected, value, pass ? "Expectation met" : "Expectation failed");
+                        break;
+                    }
+                    case "WaveCheck":
+                    {
+                        var binding = waveStarts.Values.SelectMany(x => x)
+                            .Single(x => x.Check.Id == node.Id);
+                        if (_waves is ITestStepContextPort waveContext)
+                            waveContext.BindStep(document.Id, node.Id, occurrence);
+                        var result = await _waves.JudgeStandardAsync(node.Id.Value,
+                            binding.Tolerances, binding.MaximumShiftMs, ct);
+                        var state = result.Available && result.Code == "Pass"
+                            ? RealStepStatus.Completed
+                            : result.Available && result.Code == "Fail"
+                                ? RealStepStatus.ConditionFalse
+                                : result.Code == "Inconclusive"
+                                    ? RealStepStatus.NoData : RealStepStatus.InvalidData;
+                        if (state is RealStepStatus.Completed or RealStepStatus.ConditionFalse)
+                            asserted = true;
+                        if (state == RealStepStatus.ConditionFalse) failed = true;
+                        if (state is RealStepStatus.NoData or RealStepStatus.InvalidData)
+                            incomplete = true;
+                        Fact(node, state, expected: "Pass",
+                            actual: result.Value ?? result.Code,
+                            detail: result.Detail, evidence: result.Evidence);
                         break;
                     }
                     case "WaveStart":
