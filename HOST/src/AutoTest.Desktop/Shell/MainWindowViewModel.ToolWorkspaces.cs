@@ -22,14 +22,14 @@ public sealed partial class MainWindowViewModel
     private void InitializeToolWorkspaces()
     {
         ShowSpecialistWorkspaceCommand =
-            new DelegateCommand(async () => await ShowStandaloneToolsAsync(
+            new DelegateCommand(() => ShowStandaloneTools(
                 AutoTestWorkspaceKind.Specialist));
         ShowEquipmentWorkspaceCommand =
-            new DelegateCommand(async () => await ShowStandaloneToolsAsync(
+            new DelegateCommand(() => ShowStandaloneTools(
                 AutoTestWorkspaceKind.Equipment));
     }
 
-    private async Task ShowStandaloneToolsAsync(AutoTestWorkspaceKind destination)
+    private void ShowStandaloneTools(AutoTestWorkspaceKind destination)
     {
         if (_realTest.IsRunning || _automaticTestHome.IsOperatorRunning ||
             _hardware.IsFlashSecuritySensitive)
