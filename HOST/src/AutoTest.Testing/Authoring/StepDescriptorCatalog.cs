@@ -76,7 +76,8 @@ public sealed record StepActionDefinition(
     StepEditorKind EditorKind,
     ImmutableDictionary<string, string> DefaultProperties,
     bool IsFrequent,
-    bool ContextualOnly);
+    bool ContextualOnly,
+    bool HiddenFromPalette = false);
 
 /// <summary>
 /// The single authoritative TEST action/schema catalog. Authoring, validation,
@@ -136,12 +137,17 @@ public sealed class StepDescriptorCatalog
 
     public StepDescriptor? Lookup(string type) => _types.GetValueOrDefault(type);
     public IReadOnlyCollection<StepDescriptor> Enumerate() => _types.Values.ToArray();
-    public IReadOnlyList<StepActionDefinition> Actions => _actions.Values.ToArray();
+    // Creation palette shows only operator-facing actions; editing can still
+    // reopen executable steps stored before the compact wave-check workflow.
+    public IReadOnlyList<StepActionDefinition> Actions =>
+        _actions.Values.Where(x => !x.HiddenFromPalette).ToArray();
+    public IReadOnlyList<StepActionDefinition> EditingActions => _actions.Values.ToArray();
     public StepActionDefinition? FindAction(string key) => _actions.GetValueOrDefault(key);
 
     public StepNode CreateNodeForAction(string actionKey, string? defaultTarget = null)
     {
-        var action = FindAction(actionKey) ??
+        var action = FindAction(actionKey);
+        if (action is null || action.HiddenFromPalette)
             throw new ArgumentException("未知或尚未开放的 TEST 操作：" + actionKey, nameof(actionKey));
         var descriptor = Lookup(action.StepType) ??
             throw new InvalidOperationException("TEST 操作定义缺少节点结构：" + action.StepType);
@@ -445,6 +451,28 @@ public sealed class StepDescriptorCatalog
             "选择标准波形、采集起点和允许偏差；其余自动完成。",
             "", "", StepEditorKind.WaveAnalysis, true);
 
+        // Retain an editor for existing physical wave steps, but never put
+        // them back into the new-step palette. New authoring uses WaveCheck.
+        catalog.RegisterAction(new StepActionDefinition(
+            "wave-start", "WaveStart", "波形", "开始波形采集",
+            "编辑现有采集信号与时间。",
+            "signal", "target", StepEditorKind.WaveCapture,
+            D(), false, false, HiddenFromPalette: true));
+        catalog.RegisterAction(new StepActionDefinition(
+            "wave-stop", "WaveStop", "波形", "结束波形采集",
+            "编辑现有采集结束动作。",
+            "", "", StepEditorKind.WaveCapture,
+            D(), false, false, HiddenFromPalette: true));
+        catalog.RegisterAction(new StepActionDefinition(
+            "wave-analyze", "WaveAnalyze", "波形", "波形分析",
+            "编辑现有波形分析资源。",
+            "wave", "profile", StepEditorKind.WaveAnalysis,
+            D(), false, false, HiddenFromPalette: true));
+        catalog.RegisterAction(new StepActionDefinition(
+            "wave-compare", "WaveCompare", "波形", "波形比较",
+            "编辑现有波形比较资源。",
+            "wave", "profile", StepEditorKind.WaveAnalysis,
+            D(), false, false, HiddenFromPalette: true));
 
         return catalog;
     }
