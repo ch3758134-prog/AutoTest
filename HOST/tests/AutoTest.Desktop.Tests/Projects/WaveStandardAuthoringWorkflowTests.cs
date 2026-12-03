@@ -17,8 +17,7 @@ public sealed class WaveStandardAuthoringWorkflowTests
     {
         var quality = source == TimeSource.Replay
             ? TimeQuality.ReplayDerived : TimeQuality.HostArrivalOnly;
-        var signal = new SignalRef(new AssetRef(dbc.Id, dbc.Revision,
-            RevisionFingerprint.FromSha256(dbc.Sha256)),
+        var signal = new SignalRef(dbc.ToReference(),
             BusRole.DutCan, 0x160, "MotorCurrent", "A");
         var origin = new TimePoint(DateTimeOffset.UtcNow, 0, source, quality);
         var buffer = new WaveSampleBuffer(signal, origin, 32);
@@ -53,9 +52,8 @@ public sealed class WaveStandardAuthoringWorkflowTests
                 ProjectWavePaths.References(project.Current!.RootDirectory));
             var savedStandard = Assert.Single(references.ListStandards());
             Assert.Equal("MotorBrake", savedStandard.Name);
-            var mapping = Assert.Single(
-                (await TestTargetCatalog.LoadAsync(project))
-                .Where(x => x.Mapping.Kind == TestTargetKind.WaveProfile));
+            var mapping = Assert.Single(await TestTargetCatalog.LoadAsync(project),
+                x => x.Mapping.Kind == TestTargetKind.WaveProfile);
             Assert.True(mapping.WaveSettings!.IsComparisonReviewCurrent);
             Assert.Equal("MotorBrake", mapping.WaveSettings.ReferenceName);
             var waveOnly = await TestTargetCatalog.LoadWaveProfilesAsync(project);
@@ -76,8 +74,8 @@ public sealed class WaveStandardAuthoringWorkflowTests
             var updated = await WaveStandardAuthoringService.ApplyRulesAsync(
                 project, published.Standard, comparison with { AbsoluteTolerance = 0.8 });
             Assert.Equal(published.TestProfiles, updated);
-            var revised = Assert.Single((await TestTargetCatalog.LoadAsync(project))
-                .Where(x => x.Mapping.Kind == TestTargetKind.WaveProfile));
+            var revised = Assert.Single(await TestTargetCatalog.LoadAsync(project),
+                x => x.Mapping.Kind == TestTargetKind.WaveProfile);
             Assert.True(revised.WaveSettings!.IsComparisonReviewCurrent);
             Assert.Equal(0.8, revised.WaveSettings.Comparison.AbsoluteTolerance);
             Assert.Equal(mapping.WaveSettings.ApprovedReferenceAssetId,
