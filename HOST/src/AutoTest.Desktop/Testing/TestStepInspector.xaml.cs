@@ -1452,8 +1452,8 @@ public partial class TestStepInspector : UserControl
                 var period = 0;
                 if (periodic && (!int.TryParse(CanPeriodInput.Text.Trim(),
                         NumberStyles.None, CultureInfo.InvariantCulture, out period) ||
-                    period is < 20 or > 60000))
-                    throw new ArgumentException("主控周期必须是 20～60000 毫秒的整数。");
+                    period is < 5 or > 60000))
+                    throw new ArgumentException("主控周期必须是 5～60000 毫秒的整数。");
                 var duration = 0;
                 if (periodic && CanTimedStop.IsChecked == true &&
                     (!int.TryParse(CanDurationInput.Text.Trim(), NumberStyles.None,

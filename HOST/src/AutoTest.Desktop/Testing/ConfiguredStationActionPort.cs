@@ -141,8 +141,8 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 var periodText = node.Properties.GetValueOrDefault("periodMs", "0");
                 var durationText = node.Properties.GetValueOrDefault("durationMs", "0");
                 if (!int.TryParse(periodText, NumberStyles.None, CultureInfo.InvariantCulture,
-                    out var period) || period != 0 && period is < 20 or > 60000)
-                    throw new FormatException("CAN 周期必须为 0 或 20～60000ms。");
+                    out var period) || period != 0 && period is < 5 or > 60000)
+                    throw new FormatException("CAN 周期必须为 0（单发）或 5～60000ms。");
                 if (!int.TryParse(durationText, NumberStyles.None, CultureInfo.InvariantCulture,
                     out var duration) || duration is < 0 or > 1800000)
                     throw new FormatException("周期发送持续时间必须为 0～1800000ms。");
@@ -311,10 +311,10 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 var fields = action.Split(':', 4);
                 if (fields.Length != 4 ||
                     !int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture,
-                        out var period) || period is < 20 or > 60000 ||
+                        out var period) || period is < 5 or > 60000 ||
                     !int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture,
                         out var duration) || duration is < 0 or > 1_800_000)
-                    throw new FormatException("周期发送须设置 20～60000 毫秒周期，持续时间为 0～1800000 毫秒。");
+                    throw new FormatException("周期发送须设置 5～60000 毫秒周期，持续时间为 0～1800000 毫秒。");
                 byte[] payload;
                 if (target.Kind == TestTargetKind.CanMessage)
                 {

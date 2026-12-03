@@ -21,8 +21,8 @@ public static class StationBroadcastProtocol
         public static Entry FromFrame(CanFrame frame, int periodMs)
         {
             if (frame.Role != BusRole.DutCan ||
-                periodMs is < 20 or > 60000)
-                throw new ArgumentException("ECU CAN 主控周期必须为 20～60000ms。");
+                periodMs is < 5 or > 60000)
+                throw new ArgumentException("ECU CAN 主控周期必须为 5～60000ms（原始主控 0x50 协议）。");
             return new Entry(frame.ExtendedId, frame.Id, (ushort)periodMs, frame.Data);
         }
         public void Validate()

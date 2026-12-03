@@ -461,8 +461,8 @@ public sealed class RealRunCoordinator
                             {
                                 if (target.Kind is not (TestTargetKind.CanMessage or TestTargetKind.RawCan))
                                     throw new ArgumentException("周期发送只能用于 ECU CAN 报文。");
-                                if (interval < 20)
-                                    throw new ArgumentException("主控 MCU 周期 CAN 不能小于 20 毫秒。");
+                                if (interval < 5)
+                                    throw new ArgumentException("主控 MCU 周期 CAN 不能小于 5 毫秒。");
                                 var duration = node.Properties.TryGetValue("durationMs", out var d) &&
                                     !string.IsNullOrWhiteSpace(d)
                                     ? Milliseconds(node, "durationMs", 1_800_000) : 0;

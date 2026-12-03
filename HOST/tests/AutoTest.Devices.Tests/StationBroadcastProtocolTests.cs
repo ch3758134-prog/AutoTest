@@ -46,6 +46,22 @@ public sealed class StationBroadcastProtocolTests
     }
 
     [Fact]
+    public void OriginalFirmwareAcceptsFiveAndTenMillisecondCanCycles()
+    {
+        var frame = CanFrame.Create(BusRole.DutCan, false, 0x160,
+            new byte[] { 0, 1, 2, 3, 4, 5, 6, 7 });
+        var min = StationBroadcastProtocol.Entry.FromFrame(frame, 5);
+        var tenMs = StationBroadcastProtocol.Entry.FromFrame(frame, 10);
+        Assert.Equal((ushort)5, min.PeriodMs);
+        Assert.Equal((ushort)10, tenMs.PeriodMs);
+        Assert.Equal((ushort)5,
+            Assert.Single(StationBroadcastProtocol.Decode(
+                StationBroadcastProtocol.Encode([min]))).PeriodMs);
+        Assert.Throws<ArgumentException>(() =>
+            StationBroadcastProtocol.Entry.FromFrame(frame, 4));
+    }
+
+    [Fact]
     public void EmptyTable_IsTheExplicitLastFrameRemoval_NotAnImplicitRunCleanup()
     {
         var empty = StationBroadcastProtocol.Encode([]);
