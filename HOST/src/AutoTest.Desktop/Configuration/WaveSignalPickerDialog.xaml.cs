@@ -7,39 +7,72 @@ using AutoTest.Testing.Authoring;
 
 namespace AutoTest.Desktop.Configuration;
 
-/// <summary>Choose a DBC-backed Signal mapping, without typing arbitration IDs or units.</summary>
+public sealed record WaveSignalChoiceRow(MappingChoice Choice)
+{
+    public string Title => DbcSignalHierarchy.SignalTitle(Choice);
+    public string Detail => DbcSignalHierarchy.SignalDetail(Choice);
+}
+
+/// <summary>
+/// Choose exactly one pinned DBC signal for a waveform resource. The browser
+/// groups by physical CAN frame, but returns the unchanged signal mapping.
+/// </summary>
 public partial class WaveSignalPickerDialog : Window
 {
-    private readonly IReadOnlyList<MappingChoice> _all;
-    public ObservableCollection<MappingChoice> Filtered { get; } = new();
+    private readonly IReadOnlyList<DbcSignalGroup> _groups;
+    public ObservableCollection<DbcSignalGroup> Messages { get; } = new();
+    public ObservableCollection<WaveSignalChoiceRow> Filtered { get; } = new();
     public TestTargetMapping? Selected { get; private set; }
 
     public WaveSignalPickerDialog(IReadOnlyList<MappingChoice> choices)
     {
-        _all = choices ?? throw new ArgumentNullException(nameof(choices));
+        _groups = DbcSignalHierarchy.GroupSignals(
+            choices ?? throw new ArgumentNullException(nameof(choices)));
         InitializeComponent();
-        Loaded += (_, _) => AutoTest.Desktop.Shell.DesktopWindowSizing.FitToVisibleWorkspace(this);
         DataContext = this;
+        Loaded += (_, _) =>
+            AutoTest.Desktop.Shell.DesktopWindowSizing.FitToVisibleWorkspace(this);
         Refresh("");
     }
 
-    private void Refresh(string filter)
+    private void Refresh(string query)
     {
-        var selectedName = (SignalList.SelectedItem as MappingChoice)?.Mapping.Name;
+        var previousKey = (MessageList.SelectedItem as DbcSignalGroup)?.Key;
+        Messages.Clear();
+        foreach (var group in _groups.Where(g =>
+            DbcSignalHierarchy.VisibleSignals(g, query).Count > 0))
+            Messages.Add(group);
+        MessageList.SelectedItem = Messages.FirstOrDefault(x => x.Key == previousKey)
+            ?? Messages.FirstOrDefault();
+        RefreshSignals();
+    }
+
+    private void RefreshSignals()
+    {
+        var previousName = (SignalList.SelectedItem as WaveSignalChoiceRow)?
+            .Choice.Mapping.Name;
         Filtered.Clear();
-        foreach (var item in _all.Where(x => x.Label.Contains(filter, StringComparison.OrdinalIgnoreCase)))
-            Filtered.Add(item);
-        SignalList.SelectedItem = Filtered.FirstOrDefault(x => x.Mapping.Name == selectedName)
-            ?? Filtered.FirstOrDefault();
-        CountLabel.Text = "找到 " + Filtered.Count +
-            " 个信号。选择后会同步 DBC 资源、报文 ID、信号名及物理单位。";
+        if (MessageList.SelectedItem is DbcSignalGroup group)
+            foreach (var choice in DbcSignalHierarchy.VisibleSignals(
+                group, SearchBox.Text.Trim()))
+                Filtered.Add(new WaveSignalChoiceRow(choice));
+
+        SignalList.SelectedItem = Filtered.FirstOrDefault(x =>
+            x.Choice.Mapping.Name == previousName) ?? Filtered.FirstOrDefault();
+        CountLabel.Text = Messages.Count + " 个匹配报文 · 当前报文 " +
+            Filtered.Count + " 个信号";
     }
 
     private void Search_Changed(object sender, TextChangedEventArgs e)
     {
-        // XAML may raise a TextChanged event before later named controls exist.
-        if (SignalList is null || CountLabel is null) return;
+        if (MessageList is null || SignalList is null || CountLabel is null)
+            return;
         Refresh(SearchBox.Text.Trim());
+    }
+
+    private void Message_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (SignalList is not null && CountLabel is not null) RefreshSignals();
     }
 
     private void SignalList_DoubleClick(object sender, MouseButtonEventArgs e) =>
@@ -49,8 +82,8 @@ public partial class WaveSignalPickerDialog : Window
 
     private void Confirm()
     {
-        if (SignalList.SelectedItem is not MappingChoice item) return;
-        Selected = item.Mapping;
+        if (SignalList.SelectedItem is not WaveSignalChoiceRow row) return;
+        Selected = row.Choice.Mapping;
         DialogResult = true;
     }
 }
