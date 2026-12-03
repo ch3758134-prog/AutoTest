@@ -122,7 +122,7 @@ public partial class TestEditorView : UserControl
         var editor = new TestStepInspector(context.Choices, context.ExistingMappings,
             context.Original, context.InitialActionKey, context.CaseOnly,
             context.PublicFlows, context.IfVariables, context.WaveCatalogError,
-            context.CaptureOptions);
+            context.CaptureOptions, context.WaveStandards, context.WaveStartSteps);
         editor.ApplyRequested = _viewModel.ApplyInspector;
         editor.OpenWaveWorkbenchRequested = () =>
         {
