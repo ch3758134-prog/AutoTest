@@ -78,52 +78,111 @@ public static class WaveStandardAuthoringService
 
         ct.ThrowIfCancellationRequested();
         var standard = await Task.Run(() => catalog.SaveStandard(standardName, recorded), ct);
-        var saved = new List<string>();
-        // The physical standard index is committed before any project manifest
-        // revision, so each generated profile can pin a real immutable asset.
-        // On a later write failure the standard remains valid; never claim that
-        // uncreated TEST profiles exist. The error lists the completed profiles.
+        // Physical reference is durable before the approved TEST profiles.
+        // If a later manifest write fails, the same existing reference can
+        // be explicitly republished through ApplyRulesAsync without recapture.
         try
         {
-            for (var i = 0; i < standard.Channels.Count; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (workspace.Current?.ManifestPath != project.ManifestPath ||
-                    workspace.Current.Definition.Id != project.Definition.Id)
-                    throw new InvalidOperationException("保存判定资源期间 ECU 工程发生切换。");
-                var entry = standard.Channels[i];
-                var signal = entry.Signal;
-                var asset = entry.Reference.Asset;
-                var title = names[i];
-                var created = await workspace.CreateConfigurationAsync(
-                    ProjectWorkspaceService.WaveSettingsKind, title, ct);
-                var session = await workspace.OpenConfigurationAsync(created.Id, ct);
-                var settings = (WaveSettingsDocument.Create(title) with
-                {
-                    DbcAssetId = signal.DbcAsset.Id.Value,
-                    DbcAssetRevision = signal.DbcAsset.Revision.Value,
-                    DbcAssetFingerprint = signal.DbcAsset.Fingerprint.Sha256,
-                    Bus = signal.Role,
-                    CanId = signal.FrameId,
-                    SignalName = signal.SignalName,
-                    Unit = signal.Unit,
-                    ReferenceName = standard.Name,
-                    Comparison = comparison,
-                    ApprovedReferenceAssetId = asset.Id.Value,
-                    ApprovedReferenceAssetRevision = asset.Revision.Value,
-                    ApprovedReferenceAssetSha256 = asset.Fingerprint.Sha256
-                }).ApproveCurrentComparison();
-                await workspace.SaveConfigurationAsync(session, settings, ct);
-                saved.Add(title);
-            }
+            var saved = await ApplyRulesAsync(workspace, standard, comparison, ct);
+            return new(standard, saved);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             throw new InvalidOperationException("标准波形“" + standardName +
-                "”已真实保存，但 TEST 配置仅完成 " + saved.Count + "/" +
-                names.Length + " 项。未完成配置不能用于生产；可在工程资源中检查："+
+                "”已保存，但 TEST 判定配置未完全发布。" +
+                "请在标准波形列表选中此标准，再点击“应用判据到 TEST”修复：" +
                 error.Message, error);
         }
-        return new(standard, saved);
     }
+    /// <summary>
+    /// Explicitly publish/review an ALREADY stored reference group. Also
+    /// resumes an interrupted multi-channel publication without overwriting
+    /// reference assets or requiring another physical ECU recording.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> ApplyRulesAsync(
+        ProjectWorkspaceService workspace, WaveStandardGroup selected,
+        WaveComparisonConfig comparison, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        if (comparison.ValidateThresholds() is { } issue)
+            throw new InvalidDataException("判定条件无效：" + issue);
+        var project = workspace.Current ??
+            throw new InvalidOperationException("请先打开当前 ECU 工程。");
+        var catalog = new WaveReferenceCatalog(ProjectWavePaths.References(project.RootDirectory));
+        var group = catalog.ListStandards().SingleOrDefault(g =>
+            g.Name == selected.Name && g.Channels.Count == selected.Channels.Count &&
+            g.Channels.Select(x => x.Reference.Asset.Id.Value).SequenceEqual(
+                selected.Channels.Select(x => x.Reference.Asset.Id.Value)));
+        if (group is null || group.Channels.Count is < 1 or > 12)
+            throw new InvalidDataException("所选标准已变化或不属于当前 ECU 工程，不能继续发布。");
+        var dbc = project.Definition.Assets.SingleOrDefault(a =>
+            a.Kind == ProjectWorkspaceService.DbcKind) ??
+            throw new InvalidDataException("当前 ECU 工程尚未绑定 DBC。");
+        var published = new List<string>();
+        for (var i = 0; i < group.Channels.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (workspace.Current?.ManifestPath != project.ManifestPath ||
+                workspace.Current.Definition.Id != project.Definition.Id)
+                throw new InvalidOperationException("发布判据期间 ECU 工程已切换。");
+            var reference = group.Channels[i];
+            // Read+verify original immutable data, not just an index record.
+            var sample = catalog.Load(reference.Reference).Series;
+            if (!WaveTimeQuality.Describe(sample).CanJudge ||
+                sample.Origin.Source is not (TimeSource.HostArrival or TimeSource.DeviceSample))
+                throw new InvalidDataException("标准不是有效的实体 ECU 采集：" + reference.Signal.SignalName);
+            var signal = reference.Signal;
+            if (signal != sample.Signal ||
+                signal.DbcAsset.Id != dbc.Id || signal.DbcAsset.Revision != dbc.Revision ||
+                !string.Equals(signal.DbcAsset.Fingerprint.Sha256, dbc.Sha256,
+                    StringComparison.OrdinalIgnoreCase) ||
+                signal.Role != BusRole.DutCan)
+                throw new InvalidDataException("标准信号版本与当前 ECU DBC 不一致：" +
+                    signal.SignalName);
+            var name = ProfileName(group.Name, signal, i + 1);
+            var savedAsset = workspace.Current!.Definition.Assets.SingleOrDefault(a =>
+                a.Kind == ProjectWorkspaceService.WaveSettingsKind &&
+                string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
+            var opened = savedAsset is null
+                ? await workspace.OpenConfigurationAsync(
+                    (await workspace.CreateConfigurationAsync(
+                        ProjectWorkspaceService.WaveSettingsKind, name, ct)).Id, ct)
+                : await workspace.OpenConfigurationAsync(savedAsset.Id, ct);
+            var existing = (WaveSettingsDocument)opened.Document;
+            if (existing.DbcAssetId.HasValue &&
+                (existing.DbcAssetId != signal.DbcAsset.Id.Value ||
+                 existing.SignalName != signal.SignalName ||
+                 existing.CanId != signal.FrameId ||
+                 (existing.ReferenceName.Length > 0 &&
+                  !string.Equals(existing.ReferenceName, group.Name,
+                      StringComparison.OrdinalIgnoreCase))))
+                throw new InvalidDataException(
+                    "工程中同名判定配置已有其他信号或参考，不能擅自覆盖：" + name);
+            var referenceAsset = reference.Reference.Asset;
+            var document = (existing with
+            {
+                Name = name,
+                DbcAssetId = signal.DbcAsset.Id.Value,
+                DbcAssetRevision = signal.DbcAsset.Revision.Value,
+                DbcAssetFingerprint = signal.DbcAsset.Fingerprint.Sha256,
+                Bus = signal.Role,
+                CanId = signal.FrameId,
+                SignalName = signal.SignalName,
+                Unit = signal.Unit,
+                ReferenceName = group.Name,
+                Comparison = comparison,
+                ApprovedReferenceAssetId = referenceAsset.Id.Value,
+                ApprovedReferenceAssetRevision = referenceAsset.Revision.Value,
+                ApprovedReferenceAssetSha256 = referenceAsset.Fingerprint.Sha256,
+                // Each explicit save mints a new approval fingerprint; no
+                // previous operator approval is silently inherited.
+                ApprovedAlgorithmRevision = 0,
+                ReviewedCriteriaSha256 = null
+            }).ApproveCurrentComparison();
+            await workspace.SaveConfigurationAsync(opened, document, ct);
+            published.Add(name);
+        }
+        return published;
+    }
+
 }
