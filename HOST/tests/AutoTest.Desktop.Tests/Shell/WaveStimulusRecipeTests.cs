@@ -24,7 +24,7 @@ public sealed class WaveStimulusRecipeTests
         var program = WaveStimulusRecipeCompiler.Compile(recipe);
         var steps = program.Get(TestPhase.Test);
         Assert.Equal(
-            ["Write", "Write", "Wait", "Write", "Wait", "Write", "CanStopPeriodic"],
+            new[] { "Write", "Write", "Wait", "Write", "Wait", "Write", "CanStopPeriodic" },
             steps.Select(x => x.Type).ToArray());
         Assert.Equal("20", steps[1].Properties["periodMs"]);
         Assert.Equal("HEX:0001000000000000", steps[1].Properties["value"]);
@@ -77,7 +77,7 @@ public sealed class WaveStimulusRecipeTests
             var loaded = Assert.Single(WaveStimulusRecipeStore.Load(root));
             Assert.Equal(stored.Id, loaded.Id);
             Assert.Equal(stored.Steps, loaded.Steps);
-            Assert.Equal(["Left", "Right"], loaded.Signals);
+            Assert.Equal(new[] { "Left", "Right" }, loaded.Signals);
         }
         finally
         {
