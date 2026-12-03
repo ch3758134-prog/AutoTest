@@ -19,6 +19,6 @@ public static class CanByteDisplay
     }
 
     public static string Spaced(string? data, byte dlc) =>
-        string.Join(" ", Enumerable.Range(0, Math.Min(8, dlc))
+        string.Join(" ", Enumerable.Range(0, Math.Min(8, (int)dlc))
             .Select(i => At(data, dlc, i)));
 }
