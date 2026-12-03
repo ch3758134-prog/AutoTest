@@ -29,20 +29,6 @@
       Margin="0,0,6,0"
       ToolTip="选中阶段/分支：追加；选中步骤：插入其下方"/>
      <Button Content="检查用例" Command="{Binding PreflightCommand}" Margin="0,0,6,0"/>
-     <Button Content="修复 CAN 发送" Command="{Binding RepairLegacyCanSendsCommand}"
-      ToolTip="把旧版 DBC 绑定的 CAN 发送转换为原始字节发送，保留全部发送参数；一次操作可撤销"
-      Margin="0,0,6,0">
-      <Button.Style>
-       <Style TargetType="Button">
-        <Setter Property="Visibility" Value="Collapsed"/>
-        <Style.Triggers>
-         <DataTrigger Binding="{Binding HasLegacyCanSends}" Value="True">
-          <Setter Property="Visibility" Value="Visible"/>
-         </DataTrigger>
-        </Style.Triggers>
-       </Style>
-      </Button.Style>
-     </Button>
     </StackPanel>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock Text="{Binding DocumentName}" FontSize="14" FontWeight="SemiBold"
