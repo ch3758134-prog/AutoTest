@@ -203,6 +203,51 @@ public partial class TestStepInspector : UserControl
         NameInput.SelectAll();
     }
 
+    public void FocusPrimary()
+    {
+        // The primary task is configuring an operation, not renaming it.
+        if (IsCanSend) { FrameIdInput.Focus(); FrameIdInput.SelectAll(); return; }
+        if (_selected?.StepType == "WaveStop")
+        {
+            WaveCapturePicker.Focus();
+            return;
+        }
+        if (_selected?.TargetCategory == "wave")
+        {
+            TargetPicker.Focus();
+            return;
+        }
+        if (_selected?.TargetCategory == "signal")
+        {
+            SignalDbcPicker.Focus();
+            return;
+        }
+        if (_selected?.Key == "ign") { IgnitionState.Focus(); return; }
+        if (_selected?.Key == "key") { KeyActionInput.Focus(); return; }
+
+        // Ordinary scalar steps enter their actual parameter directly.
+        var field = FirstEditableField(ParameterList);
+        if (field is not null)
+        {
+            field.Focus();
+            if (field is TextBox text) text.SelectAll();
+            return;
+        }
+        FocusName();
+    }
+
+    private static Control? FirstEditableField(DependencyObject current)
+    {
+        if (current is TextBox { IsVisible: true } box) return box;
+        if (current is ComboBox { IsVisible: true } picker) return picker;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(current); ++i)
+        {
+            var child = FirstEditableField(VisualTreeHelper.GetChild(current, i));
+            if (child is not null) return child;
+        }
+        return null;
+    }
+
     public void ShowPendingWarning() =>
         ErrorText.Text = "请完成当前字段；有效修改将自动保存，输入有误时会保留本窗口。";
 

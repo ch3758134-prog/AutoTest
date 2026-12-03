@@ -19,7 +19,7 @@ public partial class TestEditorView : UserControl
     private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
     private FrameworkElement? _paletteAnchor;
     private bool _paletteShowingAll;
-    private bool _focusNameOnNextInspector;
+    private bool _focusPrimaryOnNextInspector;
     private bool _committingQuickValue;
     private StepRowProjection? _activeQuickRow;
     private Point _dragStart;
@@ -162,10 +162,10 @@ public partial class TestEditorView : UserControl
         StepPropertyCard.MaxHeight = editor.PreferredEditorHeight;
         StepPropertyHost.Content = editor;
         StepPropertyOverlay.Visibility = Visibility.Visible;
-        if (_focusNameOnNextInspector)
+        if (_focusPrimaryOnNextInspector)
         {
-            _focusNameOnNextInspector = false;
-            Dispatcher.BeginInvoke(new Action(editor.FocusName), DispatcherPriority.Input);
+            _focusPrimaryOnNextInspector = false;
+            Dispatcher.BeginInvoke(new Action(editor.FocusPrimary), DispatcherPriority.Input);
         }
         else StepPropertyOverlay.Focus();
     }
@@ -175,7 +175,7 @@ public partial class TestEditorView : UserControl
         StepPropertyOverlay.Visibility = Visibility.Collapsed;
         StepPropertyHost.Content = null;
         _inspector = null;
-        _focusNameOnNextInspector = false;
+        _focusPrimaryOnNextInspector = false;
         _viewModel.QueueAutoSave();
         StepsList.Focus();
     }
@@ -330,14 +330,14 @@ public partial class TestEditorView : UserControl
         if (PaletteList.SelectedItem is not TestActionOption chosen) return false;
         // The Inspector can be published synchronously when resource choices
         // are cached, so request focus BEFORE committing the selected type.
-        _focusNameOnNextInspector = true;
+        _focusPrimaryOnNextInspector = true;
         if (!_viewModel.ChooseNewStepAction(chosen.Key))
         {
-            _focusNameOnNextInspector = false;
+            _focusPrimaryOnNextInspector = false;
             return false;
         }
         ActionPalette.IsOpen = false;
-        Dispatcher.BeginInvoke(new Action(() => _inspector?.FocusName()),
+        Dispatcher.BeginInvoke(new Action(() => _inspector?.FocusPrimary()),
             DispatcherPriority.Input);
         return true;
     }
@@ -676,7 +676,7 @@ public partial class TestEditorView : UserControl
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != StepSelectionKey.Of(row.Item)) return;
         if (_viewModel.EditParametersCommand.CanExecute())
         {
-            _focusNameOnNextInspector = true;
+            _focusPrimaryOnNextInspector = true;
             _viewModel.EditParametersCommand.Execute();
             e.Handled = true;
         }
@@ -725,7 +725,7 @@ public partial class TestEditorView : UserControl
         {
             if (_viewModel.EditParametersCommand.CanExecute())
             {
-                _focusNameOnNextInspector = true;
+                _focusPrimaryOnNextInspector = true;
                 _viewModel.EditParametersCommand.Execute();
                 e.Handled = true;
             }
