@@ -82,6 +82,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     // Specialist monitor decoding is independent of the TEST run's DBC pins.
     private readonly LiveDbcSignalService _canMonitorSignals;
     private string? _activeEditorProjectPath;
+    private OpenProjectContext? _resourceTreeSnapshot;
     private string _hardwareStatus = "USB 未连接";
     private string _scanStatus = "扫码未开始";
     private bool _hardwareBusy;
@@ -255,7 +256,7 @@ public sealed partial class MainWindowViewModel : BindableBase
                 else if (projectTab.View is PublicFlowEditorView flowEditor)
                     _ = flowEditor.SynchronizeSavedRevisionAsync();
             }
-            RebuildResourceTree();
+            ReconcileResourceTree();
             RaiseStartStateChanged();
             StatusMessage = _workspace.Current is { } current
                 ? "工程已载入：" + current.ManifestPath
@@ -1920,8 +1921,37 @@ public sealed partial class MainWindowViewModel : BindableBase
                  node.Description.Contains(query, StringComparison.CurrentCultureIgnoreCase));
     }
 
+    /// <summary>
+    /// A case autosave is not an instruction to recreate the whole tree.
+    /// Only changed project identity, catalog or ordered TEST structure
+    /// requires a structural refresh. Preserve selection and expansion.
+    /// </summary>
+    private void ReconcileResourceTree()
+    {
+        var next = _workspace.Current;
+        var delta = ProjectWorkspaceChangeClassifier.Compare(_resourceTreeSnapshot, next);
+        if (delta.NeedsTreeRebuild)
+        {
+            RebuildResourceTree();
+            return;
+        }
+        if (next is not null && delta.ChangedAssetIds.Count != 0)
+        {
+            var assets = next.Definition.Assets.ToDictionary(a => a.Id.Value);
+            foreach (var node in AllNodes(ResourceNodes))
+            {
+                if (node.Asset is { } old &&
+                    delta.ChangedAssetIds.Contains(old.Id.Value) &&
+                    assets.TryGetValue(old.Id.Value, out var updated))
+                    node.UpdateAssetSnapshot(updated);
+            }
+        }
+        _resourceTreeSnapshot = next;
+    }
+
     private void RebuildResourceTree()
     {
+        _resourceTreeSnapshot = _workspace.Current;
         var selectedId = _selectedResource?.Asset?.Id;
         ResourceNodes.Clear();
         OrderedCaseNodes.Clear();

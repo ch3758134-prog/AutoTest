@@ -23,7 +23,17 @@ public sealed class ResourceTreeNode : INotifyPropertyChanged
     public string Description { get; }
     public string Category { get; }
     public string Role { get; }
-    public AssetEntry? Asset { get; }
+    public AssetEntry? Asset { get; private set; }
+
+    /// <summary>Keep the UI node while updating its persisted asset revision.</summary>
+    public void UpdateAssetSnapshot(AssetEntry current)
+    {
+        if (Asset is null || Asset.Id != current.Id)
+            throw new ArgumentException("Resource identity mismatch.", nameof(current));
+        if (Equals(Asset, current)) return;
+        Asset = current;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Asset)));
+    }
     public bool IsPlaceholder { get; }
     public ProjectRunSelectionItem? RunSelection { get; }
     public bool IsRunSelectable => RunSelection is not null;
