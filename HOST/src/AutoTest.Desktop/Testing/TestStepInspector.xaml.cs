@@ -307,9 +307,20 @@ public partial class TestStepInspector : UserControl
             if (!StepUiCatalog.IsOperatorProperty(item.Key) ||
                 (item.Key == "target" && !string.IsNullOrEmpty(action.TargetCategory)) ||
                 (item.Key == "value" && action.StepType == "Write") ||
-                (item.Key == "profile" && (action.StepType == "WaveAnalyze" ||
-                    action.StepType == "WaveCompare"))) continue;
+                ((item.Key == "profile" || item.Key == "reference") &&
+                    (action.StepType == "WaveAnalyze" ||
+                     action.StepType == "WaveCompare"))) continue;
             ParameterFields.Add(new TestStepInputField(item.Key, item.Value,
+                label: action.StepType is "WaveAnalyze" or "WaveCompare"
+                    ? item.Key switch
+                    {
+                        "captureKey" => "采集标识（与开始/结束采集一致）",
+                        "variable" => action.StepType == "WaveCompare"
+                            ? "判定结果变量（供后续步骤使用）"
+                            : "分析结果变量（供后续步骤使用）",
+                        _ => null
+                    }
+                    : null,
                 stepType: action.StepType));
         }
 
@@ -319,11 +330,21 @@ public partial class TestStepInspector : UserControl
             {
                 if (parameter.Key == "target" && !string.IsNullOrEmpty(action.TargetCategory)) continue;
                 if (parameter.Key == "value" && action.StepType == "Write") continue;
-                if (parameter.Key == "profile" &&
+                if ((parameter.Key == "profile" || parameter.Key == "reference") &&
                     (action.StepType == "WaveAnalyze" || action.StepType == "WaveCompare")) continue;
                 if (ParameterFields.Any(field => field.Key == parameter.Key)) continue;
                 ParameterFields.Add(new TestStepInputField(parameter.Key,
                     node.Properties.GetValueOrDefault(parameter.Key, parameter.DefaultValue),
+                    label: action.StepType is "WaveAnalyze" or "WaveCompare"
+                        ? parameter.Key switch
+                        {
+                            "captureKey" => "采集标识（与开始/结束采集一致）",
+                            "variable" => action.StepType == "WaveCompare"
+                                ? "判定结果变量（供后续步骤使用）"
+                                : "分析结果变量（供后续步骤使用）",
+                            _ => null
+                        }
+                        : null,
                     stepType: action.StepType));
             }
         // The flow identity/revision/SHA is selected as ONE typed resource.
@@ -1540,10 +1561,14 @@ public partial class TestStepInspector : UserControl
 
                 if (_selected.TargetCategory == "wave")
                 {
-                    node = node.WithProperty("profile", mapping?.Name ?? "");
-                    if (mapping is null)
-                        throw new ArgumentException("请先选择已复核并保存修订的 WAVE 判定配置，" +
-                            "不能只填写参考名称或临时容差进行自动 TEST。");
+                    if (mapping is null || _selectedTarget?.WaveSettings is not { } profile ||
+                        !profile.IsComparisonReviewCurrent)
+                        throw new ArgumentException(
+                            "请选择已保存、已确认判据的工程标准波形配置。先在波形工作台完成真实采集及判据确认。");
+                    // TEST owns a captured signal key and the frozen WAVE profile.
+                    // Reference name and tolerance come ONLY from that profile.
+                    node = node.WithProperty("profile", mapping.Name)
+                        .WithProperty("reference", "");
                 }
                 else if (mapping is not null)
                     node = node.WithProperty("target", mapping.Name);

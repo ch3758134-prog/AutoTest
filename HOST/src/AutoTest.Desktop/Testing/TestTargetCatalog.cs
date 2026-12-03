@@ -97,8 +97,10 @@ public static class TestTargetCatalog
                 else if (asset.Kind == ProjectWorkspaceService.WaveSettingsKind)
                 {
                     var analysis = (WaveSettingsDocument)ProjectConfigurationCodec.Decode(asset.Kind, bytes);
-                    choices.Add(new MappingChoice("波形分析方案 / " + asset.Name +
-                        (string.IsNullOrWhiteSpace(analysis.SignalName) ? "（未配置信号）" :
+                    choices.Add(new MappingChoice("波形判定 / " + asset.Name +
+                        (analysis.IsComparisonReviewCurrent ? " · 可用于 TEST" :
+                        " · 待配置判据") +
+                        (string.IsNullOrWhiteSpace(analysis.SignalName) ? "" :
                         " · " + analysis.SignalName),
                         new TestTargetMapping(asset.Name, TestTargetKind.WaveProfile,
                             asset.Id, asset.Revision, asset.Sha256),
