@@ -23,7 +23,9 @@ public sealed record StepInspectorContext(
     IReadOnlyList<PublicFlowChoice>? PublicFlows = null,
     IReadOnlyList<TestStepFieldChoice>? IfVariables = null,
     string? WaveCatalogError = null,
-    WaveCaptureOptions? CaptureOptions = null);
+    WaveCaptureOptions? CaptureOptions = null,
+    IReadOnlyList<WaveStandardGroup>? WaveStandards = null,
+    IReadOnlyList<TestStepFieldChoice>? WaveStartSteps = null);
 
 
 /// <summary>Operator-only projection; the original runtime evidence remains untouched.</summary>
@@ -617,7 +619,33 @@ public sealed class TestEditorViewModel : BindableBase
                  TestTargetKind.Button));
         IReadOnlyList<MappingChoice> choices;
         string? waveCatalogError = null;
-        if (original.Type is "WaveAnalyze" or "WaveCompare")
+        IReadOnlyList<WaveStandardGroup> waveStandards = [];
+        IReadOnlyList<TestStepFieldChoice> waveStartSteps = [];
+        if (original.Type == "WaveCheck")
+        {
+            if (!_applyingInspector) InspectorLoading?.Invoke(original.Name);
+            try
+            {
+                var project = _workspace.Current ??
+                    throw new InvalidOperationException("当前没有打开的 ECU 工程。");
+                waveStandards = await Task.Run(() =>
+                    (IReadOnlyList<WaveStandardGroup>)new WaveReferenceCatalog(
+                        ProjectWavePaths.References(project.RootDirectory)).ListStandards());
+                waveStartSteps = WaveCheckScope.EligibleStarts(_transaction.Current,
+                    original.Id).Select(x =>
+                        new TestStepFieldChoice(x.Id.ToString(), x.Name)).ToArray();
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                waveCatalogError = error.Message;
+                StatusMessage = "无法读取标准波形：" + error.Message;
+            }
+        }
+        if (original.Type == "WaveCheck")
+        {
+            choices = [];
+        }
+        else if (original.Type is "WaveAnalyze" or "WaveCompare")
         {
             // Wave comparison is its own engineering resource line.
             // Loading DBC messages for CAN-send/DBC actions must not suppress
@@ -661,7 +689,7 @@ public sealed class TestEditorViewModel : BindableBase
             flowChoices, ifVariables, waveCatalogError,
             original is { Type: "WaveStop" or "WaveAnalyze" or "WaveCompare" }
                 ? WaveCaptureBindingCatalog.Before(_transaction.Current, original.Id)
-                : null));
+                : null, waveStandards, waveStartSteps));
     }
 
     public bool ApplyInspector(StepCompositionResult result)
