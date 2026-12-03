@@ -67,7 +67,7 @@
              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
      <DataGrid.Columns>
        <DataGridTextColumn Header="CAN ID" Binding="{Binding Id}" Width="78"/>
-       <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding Data}" Width="*" MinWidth="168"/>
+       <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding SpacedData}" Width="*" MinWidth="218"/>
        <DataGridTextColumn Header="时间" Binding="{Binding CompactTime}" Width="84">
          <DataGridTextColumn.ElementStyle>
            <Style TargetType="TextBlock">

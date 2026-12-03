@@ -11,9 +11,11 @@
    <RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
   <DockPanel Grid.Row="0" Margin="10,10,8,7">
-   <Button DockPanel.Dock="Right" Content="停止周期" Click="StopMcuPeriodic_Click"
-    Padding="7,3" Margin="5,0,0,0" MinHeight="27" FontSize="11"
-    ToolTip="手动发送主控 0x52 停止周期 CAN，与当前用例无关"/>
+   <!-- CAN monitoring is read-only. STOP is a separate station operation. -->
+   <TextBlock DockPanel.Dock="Right" Text="{Binding McuBroadcastMonitorStatus}"
+    ToolTip="0x53 仅证明主控调度状态，不能证明 ECU 已收到报文"
+    MaxWidth="190" FontSize="11" VerticalAlignment="Center"
+    Foreground="#44647E" TextTrimming="CharacterEllipsis" Margin="5,0,0,0"/>
    <TextBlock x:Name="FeedStatus" DockPanel.Dock="Right"
     Foreground="#406B51" FontSize="11" MaxWidth="120"
     VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -46,10 +48,18 @@
    VirtualizingPanel.VirtualizationMode="Recycling">
    <DataGrid.Columns>
     <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="70" MinWidth="60"/>
-    <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding Data}" Width="*" MinWidth="162"/>
+    <DataGridTextColumn Header="B0" Binding="{Binding Byte0}" Width="30"/>
+    <DataGridTextColumn Header="B1" Binding="{Binding Byte1}" Width="30"/>
+    <DataGridTextColumn Header="B2" Binding="{Binding Byte2}" Width="30"/>
+    <DataGridTextColumn Header="B3" Binding="{Binding Byte3}" Width="30"/>
+    <DataGridTextColumn Header="B4" Binding="{Binding Byte4}" Width="30"/>
+    <DataGridTextColumn Header="B5" Binding="{Binding Byte5}" Width="30"/>
+    <DataGridTextColumn Header="B6" Binding="{Binding Byte6}" Width="30"/>
+    <DataGridTextColumn Header="B7" Binding="{Binding Byte7}" Width="30"/>
+    <DataGridTextColumn Header="DLC" Binding="{Binding Dlc}" Width="36"/>
     <DataGridTextColumn Header="周期" Binding="{Binding PeriodDisplay}" Width="55"/>
     <DataGridTextColumn Header="次数" Binding="{Binding CountDisplay}" Width="51"/>
-    <DataGridTextColumn Header="时间" Binding="{Binding CompactTime}" Width="74">
+    <DataGridTextColumn Header="时间" Binding="{Binding ShortTime}" Width="60">
      <DataGridTextColumn.ElementStyle>
       <Style TargetType="TextBlock">
        <Setter Property="ToolTip" Value="{Binding Time}"/>
@@ -60,6 +70,6 @@
   </DataGrid>
   <TextBlock Grid.Row="3" Margin="9,6,9,8" FontSize="11"
    Foreground="#617589" TextTrimming="CharacterEllipsis"
-   Text="接收：实际 CAN　发送确认：USB ACK　主控周期：配置状态"/>
+   Text="B0–B7 为真实 CAN 字节；— 表示 DLC 不包含。主控周期状态≠ECU 收帧。"/>
  </Grid>
 </UserControl>

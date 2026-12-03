@@ -62,21 +62,12 @@ public partial class EngineeringCanMonitorView : UserControl
         FollowCurrentObservation();
     }
 
-    private async void StopMcuPeriodic_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (_source is null || sender is not Button button) return;
-        button.IsEnabled = false;
-        try { await _source.StopStationMcuPeriodicAsync(); }
-        finally { button.IsEnabled = true; }
-    }
-
     private void FollowCurrentObservation()
     {
         if (_source is null || !IsVisible) return;
-        if (McuFilter.IsChecked == true &&
-            DateTimeOffset.UtcNow - _lastPeriodicPoll >=
-                TimeSpan.FromMilliseconds(1500))
+        // Show 0x53 scheduler state even while monitoring actual RX frames.
+        if (DateTimeOffset.UtcNow - _lastPeriodicPoll >=
+                TimeSpan.FromMilliseconds(2000))
         {
             _lastPeriodicPoll = DateTimeOffset.UtcNow;
             _ = _source.RefreshMcuBroadcastMonitorAsync();

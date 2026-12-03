@@ -412,6 +412,10 @@
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
      Visibility="{Binding IsEngineeringHomeSpace,Converter={StaticResource BoolToVisibility}}">
 
+     <Button Content="停止周期" Click="StopStationPeriodic_Click"
+      Foreground="{StaticResource Ink}" Background="Transparent" BorderThickness="0"
+      MinWidth="76" MinHeight="26" Height="26" Padding="5,0" FontSize="12"
+      Margin="0,0,5,0" ToolTip="明确发送主控原有 0x52 停止全部周期 CAN"/>
      <Button Content="CAN 监视" Click="ToggleEngineeringCan_Click"
       Foreground="{StaticResource Ink}" Background="Transparent" BorderThickness="0"
       MinWidth="74" MinHeight="26" Height="26" Padding="5,0" FontSize="12"
