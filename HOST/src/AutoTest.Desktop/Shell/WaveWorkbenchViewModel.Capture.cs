@@ -633,7 +633,7 @@ public sealed partial class WaveWorkbenchViewModel
             if (_closed || WaveSourceIdentity != identity) return;
             StandardPublicationStatus = "已保存真实标准“" + standard.Name +
                 "”（" + standard.Channels.Count +
-                " 路）。如需正式 TEST 判定，再配置比较规则并应用到 TEST。";
+                " 路）。在 TEST 中添加「波形判定」，直接选择这份标准即可。";
             if (ReferenceName.Trim() == name) ReferenceName = "";
             Refresh();
         }
