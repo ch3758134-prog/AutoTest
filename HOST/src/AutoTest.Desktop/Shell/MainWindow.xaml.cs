@@ -29,7 +29,6 @@ public partial class MainWindow : Window
     private bool _bottomVisible; // On entry: no real event rows => dock closed, tab remains recoverable.
     private bool _inspectorVisible; // Full-width test table first; inspector is opt-in.
     private bool _restoringDocumentTab;
-    private bool _inspectorManualLayout;
     private bool _bottomManualLayout;
     private bool _treeAutoNarrow;
     private bool _treeUserSized;
@@ -502,7 +501,6 @@ public partial class MainWindow : Window
     }
     private void ToggleInspector_Click(object sender, RoutedEventArgs e)
     {
-        _inspectorManualLayout = true;
         _inspectorVisible = !_inspectorVisible;
         ApplyPanelLayout();
     }
