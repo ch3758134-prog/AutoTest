@@ -387,19 +387,21 @@ public sealed class PublicFlowEditorView : UserControl
         }
         else
         {
-            // Reuse exactly the TEST action categories. A flat menu of every
-            // action is not a discoverable editor and quickly clips at 150% DPI.
-            foreach (var category in StepActionPaletteCatalog.Categories(actions))
+            // This secondary flow editor groups the canonical TEST actions
+            // directly; it must not depend on removed tab-oriented palette APIs.
+            foreach (var category in actions.GroupBy(action => action.Category))
             {
-                var group = new MenuItem { Header = category };
-                foreach (var action in StepActionPaletteCatalog.Filter(actions, category, ""))
+                var group = new MenuItem { Header = category.Key };
+                foreach (var action in category.OrderBy(
+                    action => action.Title, StringComparer.CurrentCulture))
                 {
                     var selected = action;
-                    var item = new MenuItem { Header = selected.DisplayName };
+                    var item = new MenuItem { Header = selected.Title,
+                        ToolTip = selected.Description };
                     item.Click += (_, _) => AddStep(selected, chosenPlace);
                     group.Items.Add(item);
                 }
-                if (group.HasItems) palette.Items.Add(group);
+                palette.Items.Add(group);
             }
         }
         palette.PlacementTarget = (UIElement?)owner ?? _tree;

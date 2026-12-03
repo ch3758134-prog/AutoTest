@@ -656,7 +656,7 @@ public sealed class TestEditorViewModel : BindableBase
         InspectorRequested?.Invoke(new StepInspectorContext(original, initialActionKey,
             choices, _transaction.Current.Mappings.ToArray(), insertion?.RequiresCase == true,
             flowChoices, ifVariables, waveCatalogError,
-            original.Type is "WaveStop" or "WaveAnalyze" or "WaveCompare"
+            original is { Type: "WaveStop" or "WaveAnalyze" or "WaveCompare" }
                 ? WaveCaptureBindingCatalog.Before(_transaction.Current, original.Id)
                 : null));
     }
