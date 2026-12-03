@@ -6,10 +6,10 @@ public static class StepActionPaletteCatalog
     private static readonly string[] OperatorOrder =
     [
         "can", "key", "ign", "wait",
-        "read", "assert-signal", "wave-start", "wave-stop",
-        "wave-compare", "if", "loop", "call-public-flow",
+        "read", "assert-signal", "wave-check",
+        "if", "loop", "call-public-flow",
         "wait-signal", "stop-can", "if-signal", "expect",
-        "wave-analyze", "switch", "variable", "calculate",
+        "switch", "variable", "calculate",
         "stop-one-can", "sequence", "case"
     ];
 
