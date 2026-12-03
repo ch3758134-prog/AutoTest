@@ -184,6 +184,9 @@
             <Button Content="选择 KEY…" Height="29" Margin="0,0,7,0"
              Visibility="{Binding Kind,Converter={StaticResource AcquisitionKeyVisibility}}"
              Tag="{Binding}" Click="ChooseAcquisitionKeys_Click" Padding="8,3"/>
+            <TextBlock Text="DATA" FontSize="12" Foreground="#526579"
+             VerticalAlignment="Center" Margin="0,0,4,0"
+             Visibility="{Binding HasData,Converter={StaticResource AcquisitionVisible}}"/>
             <TextBox Width="222" Height="29" Margin="0,0,7,0"
              Visibility="{Binding HasData,Converter={StaticResource AcquisitionVisible}}"
              Text="{Binding Data,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
@@ -191,6 +194,9 @@
             <CheckBox Content="扩展帧" VerticalAlignment="Center" Margin="0,0,7,0"
              Visibility="{Binding HasFrameFormat,Converter={StaticResource AcquisitionVisible}}"
              IsChecked="{Binding Extended,Mode=TwoWay}"/>
+            <TextBlock Text="{Binding TimeHint}" FontSize="12" Foreground="#526579"
+             VerticalAlignment="Center" Margin="0,0,4,0"
+             Visibility="{Binding HasTime,Converter={StaticResource AcquisitionVisible}}"/>
             <TextBox Width="91" Height="29" Margin="0,0,7,0"
              Visibility="{Binding HasTime,Converter={StaticResource AcquisitionVisible}}"
              Text="{Binding Milliseconds,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"

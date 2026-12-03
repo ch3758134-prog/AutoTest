@@ -671,6 +671,10 @@ public sealed partial class WaveWorkbenchViewModel
     public async Task PrepareForToolCloseAsync()
     {
         await StopAcquisitionBeforeClosingAsync();
+        _acquisitionSaveTimer.Stop();
+        PersistAcquisition();
+        if (_acquisitionSaveFailed)
+            throw new IOException("当前采集方案保存失败，不能直接关闭并丢弃修改。");
         if (IsCapturing) await StopCaptureAsync();
         // Another user-triggered stop may already be finalizing the evidence.
         var deadline = DateTimeOffset.UtcNow.AddSeconds(20);

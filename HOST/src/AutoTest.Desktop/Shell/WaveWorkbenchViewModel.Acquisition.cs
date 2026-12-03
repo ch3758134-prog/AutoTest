@@ -96,7 +96,15 @@ public sealed partial class WaveWorkbenchViewModel
         {
             if (ReferenceEquals(_selectedAcquisitionRecipe, value) || _acquisitionRunning)
                 return;
-            if (!_loadingAcquisition) PersistAcquisition();
+            if (!_loadingAcquisition)
+            {
+                PersistAcquisition();
+                if (_acquisitionSaveFailed)
+                {
+                    RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
+                    return;
+                }
+            }
             if (!SetProperty(ref _selectedAcquisitionRecipe, value)) return;
             LoadSelectedAcquisition();
         }
@@ -214,6 +222,7 @@ public sealed partial class WaveWorkbenchViewModel
     private void LoadAcquisitionRecipes()
     {
         _acquisitionSaveTimer.Stop();
+        _acquisitionSaveFailed = false;
         _loadingAcquisition = true;
         try
         {
@@ -288,6 +297,7 @@ public sealed partial class WaveWorkbenchViewModel
     {
         if (!CanEditAcquisition) return;
         PersistAcquisition();
+        if (_acquisitionSaveFailed) return;
         if (AcquisitionRecipes.Count >= 64)
         {
             AcquisitionStatus = "当前工程最多保存 64 个采集方案。";
