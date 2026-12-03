@@ -54,6 +54,9 @@ public static class WaveStandardAuthoringService
         {
             if (wave is null || !WaveTimeQuality.Describe(wave).CanJudge)
                 throw new InvalidDataException("存在无法判定时间质量的真实采集，不能设为标准。");
+            if (wave.Origin.Source is not (TimeSource.HostArrival or TimeSource.DeviceSample))
+                throw new InvalidDataException(
+                    "TEST 正式标准只能由实际 ECU 接收或硬件采样建立；回放/仿真数据不得直接发布为生产标准。");
             var refDbc = wave.Signal.DbcAsset;
             if (refDbc.Id != dbc[0].Id || refDbc.Revision != dbc[0].Revision ||
                 !string.Equals(refDbc.Fingerprint.Sha256, dbc[0].Sha256,

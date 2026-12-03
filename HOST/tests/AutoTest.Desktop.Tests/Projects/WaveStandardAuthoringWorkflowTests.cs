@@ -1,0 +1,93 @@
+using System.IO;
+using AutoTest.Contracts;
+using AutoTest.Core;
+using AutoTest.Desktop.Configuration;
+using AutoTest.Desktop.Projects;
+using AutoTest.Desktop.Testing;
+using AutoTest.Specialists.Wave;
+using AutoTest.Testing.Authoring;
+using Xunit;
+
+namespace AutoTest.Desktop.Tests.Projects;
+
+public sealed class WaveStandardAuthoringWorkflowTests
+{
+    private static WaveSeries RealStampedSignal(
+        AutoTest.Projects.Resources.AssetEntry dbc, TimeSource source = TimeSource.HostArrival)
+    {
+        var quality = source == TimeSource.Replay
+            ? TimeQuality.ReplayDerived : TimeQuality.HostArrivalOnly;
+        var signal = new SignalRef(new AssetRef(dbc.Id, dbc.Revision,
+            RevisionFingerprint.FromSha256(dbc.Sha256)),
+            BusRole.DutCan, 0x160, "MotorCurrent", "A");
+        var origin = new TimePoint(DateTimeOffset.UtcNow, 0, source, quality);
+        var buffer = new WaveSampleBuffer(signal, origin, 32);
+        for (var i = 1; i <= 8; i++)
+            buffer.Append(new SignalObservation(signal, i, "A",
+                new TimePoint(origin.Utc.AddMilliseconds(i * 100), i,
+                    source, quality),
+                EvidenceQuality.Derived, EvidenceRef.New(), false));
+        return buffer.Snapshot();
+    }
+
+    [Fact]
+    public async Task RecordedStandardCreatesPinnedApprovedTestProfileAndPreservesRawReferences()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "autotest-standard-" +
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var project = new ProjectWorkspaceService();
+            await project.CreateAsync("WaveECU", root);
+            var dbc = await project.CreateDbcAsync("ECU");
+            var recorded = RealStampedSignal(dbc);
+            var comparison = new WaveComparisonConfig(0.5, 0.01, 0.9,
+                0.92, 0.05, 1.6, 0, 0);
+            var published = await WaveStandardAuthoringService.SaveAndBindAsync(
+                project, "MotorBrake", [recorded], comparison);
+
+            Assert.Single(published.Standard.Channels);
+            Assert.Single(published.TestProfiles);
+            var references = new WaveReferenceCatalog(
+                ProjectWavePaths.References(project.Current!.RootDirectory));
+            var savedStandard = Assert.Single(references.ListStandards());
+            Assert.Equal("MotorBrake", savedStandard.Name);
+            var mapping = Assert.Single(
+                (await TestTargetCatalog.LoadAsync(project))
+                .Where(x => x.Mapping.Kind == TestTargetKind.WaveProfile));
+            Assert.True(mapping.WaveSettings!.IsComparisonReviewCurrent);
+            Assert.Equal("MotorBrake", mapping.WaveSettings.ReferenceName);
+            Assert.Equal(savedStandard.Channels[0].Reference.Asset.Id.Value,
+                mapping.WaveSettings.ApprovedReferenceAssetId);
+            Assert.Equal(dbc.Id.Value, mapping.WaveSettings.DbcAssetId);
+            Assert.Equal(0.5, mapping.WaveSettings.Comparison.AbsoluteTolerance);
+            Assert.True(File.Exists(Path.Combine(
+                ProjectWavePaths.References(project.Current.RootDirectory),
+                "index.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ReplayOnlySourceMustNotBePublishedAsPhysicalTestStandard()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "autotest-wave-quality-" +
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var project = new ProjectWorkspaceService();
+            await project.CreateAsync("ECU", root);
+            var dbc = await project.CreateDbcAsync("ECU");
+            var comparison = new WaveComparisonConfig(0.5, 0, 0.95,
+                0.95, 0.05, 1.6, 0, 0);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                WaveStandardAuthoringService.SaveAndBindAsync(project, "Replay",
+                    [RealStampedSignal(dbc, TimeSource.Replay)], comparison));
+            Assert.Empty(project.Current!.Definition.Assets.Where(x =>
+                x.Kind == ProjectWorkspaceService.WaveSettingsKind));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+}
