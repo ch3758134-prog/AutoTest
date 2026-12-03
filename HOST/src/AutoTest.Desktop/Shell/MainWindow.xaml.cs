@@ -276,7 +276,9 @@ public partial class MainWindow : Window
         _activeRunFacts = current;
         if (current is not null)
             current.RunFacts.CollectionChanged += OnRunFactsChanged;
-        OpenDockForRealEvents();
+        // TEST case navigation changes the document only. Do not resize the
+        // bottom dock based on the selected case's historical result count.
+        // New execution facts still open it through OnRunFactsChanged.
         ApplyPanelLayout(); // no editor: do not reserve an empty 320 DIP Inspector
     }
 
@@ -288,10 +290,12 @@ public partial class MainWindow : Window
 
     private void OpenDockForRealEvents()
     {
-        if (_bottomManualLayout) return; // the operator's explicit choice wins
-        var hasRealFacts = ActualHeight >= 690 && _activeRunFacts?.RunFacts.Count > 0;
-        if (_bottomVisible == hasRealFacts) return;
-        _bottomVisible = hasRealFacts; // only real TEST evidence; no simulated PASS
+        if (_bottomManualLayout || _bottomVisible || ActualHeight < 690 ||
+            _activeRunFacts?.RunFacts.Count is not > 0)
+            return;
+        // Open once on a NEW real runtime event; never fold the dock back
+        // simply because the engineer selected another TEST case.
+        _bottomVisible = true;
         ApplyPanelLayout();
     }
 
