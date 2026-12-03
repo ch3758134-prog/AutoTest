@@ -57,8 +57,9 @@ public partial class WaveSignalPickerDialog : Window
                 group, SearchBox.Text.Trim()))
                 Filtered.Add(new WaveSignalChoiceRow(choice));
 
-        SignalList.SelectedItem = Filtered.FirstOrDefault(x =>
-            x.Choice.Mapping.Name == previousName) ?? Filtered.FirstOrDefault();
+        // Merely browsing a message must not choose its first signal.
+        SignalList.SelectedItem = previousName is null ? null :
+            Filtered.FirstOrDefault(x => x.Choice.Mapping.Name == previousName);
         CountLabel.Text = Messages.Count + " 个匹配报文 · 当前报文 " +
             Filtered.Count + " 个信号";
     }
