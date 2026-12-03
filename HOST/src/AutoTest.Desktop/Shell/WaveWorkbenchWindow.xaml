@@ -77,44 +77,34 @@
    </Grid>
   </Border>
   <Border Grid.Row="1" Background="#FAFBFD" BorderBrush="#CBD5E1"
-   BorderThickness="0,0,0,1" Padding="12,7">
-   <Grid>
-    <Grid.RowDefinitions>
-     <RowDefinition Height="Auto"/>
-     <RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
-    <WrapPanel Grid.Row="0" VerticalAlignment="Center">
-     <Button Content="开始观察" Command="{Binding StartObserveCommand}"
-      Style="{StaticResource WaveButton}" MinHeight="33" Padding="12,5"
-      Margin="0,0,7,0" ToolTip="观察真实接收信号，不自动保存为证据"/>
-     <Button Content="停止观察" Command="{Binding StopObserveCommand}"
-      Style="{StaticResource WaveButton}"/>
-     <Button Content="手动采集" Command="{Binding StartCaptureCommand}"
-      Style="{StaticResource WaveButton}" ToolTip="保存当前信号的时间序列"/>
-     <Button Content="结束手动采集" Command="{Binding StopCaptureCommand}"
-      Style="{StaticResource WaveButton}"/>
-     <Button Content="{Binding PauseLabel}" Command="{Binding PausePreviewCommand}"
-      Style="{StaticResource WaveButton}" ToolTip="只暂停画面，不停止证据采集"/>
-    </WrapPanel>
-    <WrapPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,4,0,0">
-     <TextBlock Text="记录时长" Style="{StaticResource WaveLabel}" Margin="0,0,5,0"/>
-     <ComboBox Width="118" Height="31" ItemsSource="{Binding DurationChoices}"
-      DisplayMemberPath="Label" SelectedItem="{Binding SelectedDuration,Mode=TwoWay}"
-      ToolTip="到时自动保存证据；手动停止最长 60 分钟" Margin="0,0,14,0"/>
-     <TextBlock Text="时间窗" Style="{StaticResource WaveLabel}" Margin="0,0,5,0"/>
-     <ComboBox Width="104" Height="31" ItemsSource="{Binding WindowChoices}"
-      DisplayMemberPath="Label" SelectedItem="{Binding SelectedWindow,Mode=TwoWay}"
-      Margin="0,0,9,0"/>
-     <Button Content="◀" Command="{Binding EarlierWindowCommand}"
-      MinHeight="30" Padding="8,3" Margin="0,0,5,0"
-      ToolTip="向前浏览半个时间窗"/>
-     <Button Content="▶" Command="{Binding LaterWindowCommand}"
-      MinHeight="30" Padding="8,3" Margin="0,0,5,0"
-      ToolTip="向后浏览半个时间窗"/>
-     <Button Content="最新" Command="{Binding LatestWindowCommand}"
-      MinHeight="30" Padding="9,3" ToolTip="回到最新样本"/>
-    </WrapPanel>
-   </Grid>
+   BorderThickness="0,0,0,1" Padding="12,5">
+   <WrapPanel VerticalAlignment="Center">
+    <Button Content="开始观察" Command="{Binding StartObserveCommand}"
+     Style="{StaticResource WaveButton}" ToolTip="实时显示接收信号"/>
+    <Button Content="停止观察" Command="{Binding StopObserveCommand}"
+     Style="{StaticResource WaveButton}"/>
+    <Button Content="手动采集" Command="{Binding StartCaptureCommand}"
+     Style="{StaticResource WaveButton}"/>
+    <Button Content="结束采集" Command="{Binding StopCaptureCommand}"
+     Style="{StaticResource WaveButton}"/>
+    <Button Content="{Binding PauseLabel}" Command="{Binding PausePreviewCommand}"
+     Style="{StaticResource WaveButton}" ToolTip="仅暂停画面"/>
+    <Separator Margin="5,3,12,3" Width="1" Background="#D8E1EA"/>
+    <TextBlock Text="时长" Style="{StaticResource WaveLabel}" Margin="0,0,5,0"/>
+    <ComboBox Width="106" Height="31" ItemsSource="{Binding DurationChoices}"
+     DisplayMemberPath="Label" SelectedItem="{Binding SelectedDuration,Mode=TwoWay}"
+     Margin="0,0,12,0"/>
+    <TextBlock Text="时间窗" Style="{StaticResource WaveLabel}" Margin="0,0,5,0"/>
+    <ComboBox Width="91" Height="31" ItemsSource="{Binding WindowChoices}"
+     DisplayMemberPath="Label" SelectedItem="{Binding SelectedWindow,Mode=TwoWay}"
+     Margin="0,0,7,0"/>
+    <Button Content="◀" Command="{Binding EarlierWindowCommand}"
+     MinHeight="30" Padding="8,3" Margin="0,0,3,0" ToolTip="向前浏览"/>
+    <Button Content="▶" Command="{Binding LaterWindowCommand}"
+     MinHeight="30" Padding="8,3" Margin="0,0,3,0" ToolTip="向后浏览"/>
+    <Button Content="最新" Command="{Binding LatestWindowCommand}"
+     MinHeight="30" Padding="9,3" ToolTip="返回最新时间窗"/>
+   </WrapPanel>
   </Border>
   <Grid Grid.Row="2" Margin="10,10,10,8">
    <!-- Consistent workbench layout: signals | chart | evidence/standards. -->
