@@ -1869,13 +1869,27 @@ public sealed partial class MainWindowViewModel : BindableBase
         UpdateTree();
     }
 
+    private bool IsCurrentProjectNavigationSnapshot(
+        OpenProjectContext snapshot, AssetEntry orderedProject)
+    {
+        var current = _workspace.Current;
+        return current is not null &&
+            current.Definition.Id == snapshot.Definition.Id &&
+            string.Equals(current.ManifestPath, snapshot.ManifestPath,
+                StringComparison.OrdinalIgnoreCase) &&
+            current.Definition.Assets.Any(a => a.Id == orderedProject.Id &&
+                a.Revision == orderedProject.Revision &&
+                string.Equals(a.Sha256, orderedProject.Sha256,
+                    StringComparison.OrdinalIgnoreCase));
+    }
+
     private async Task PopulateProjectCasesAsync(OpenProjectContext snapshot,
         AssetEntry project, ResourceTreeNode node)
     {
         try
         {
             var session = await _workspace.OpenTestProjectEditorAsync(project.Id);
-            if (!ReferenceEquals(snapshot, _workspace.Current) ||
+            if (!IsCurrentProjectNavigationSnapshot(snapshot, project) ||
                 !AllNodes(ResourceNodes).Contains(node)) return;
             PopulateTestProjectTree(node, project,
                 session.Document.Folders, session.Document.Packages);
@@ -1888,7 +1902,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         catch (Exception error) when (error is IOException or InvalidDataException or
             UnauthorizedAccessException or ArgumentException or ProjectDataException)
         {
-            if (!ReferenceEquals(snapshot, _workspace.Current)) return;
+            if (!IsCurrentProjectNavigationSnapshot(snapshot, project)) return;
             node.Children.Clear();
             node.Children.Add(new ResourceTreeNode("TEST 顺序无法读取", "", error.Message,
                 role: "Placeholder", isPlaceholder: true));

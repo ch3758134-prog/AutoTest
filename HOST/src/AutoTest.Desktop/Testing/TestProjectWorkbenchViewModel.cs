@@ -1000,8 +1000,12 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         _workspace.Current?.Definition.Assets.FirstOrDefault(x =>
             x.Id.Value == row.AssetId && x.Kind == ProjectWorkspaceService.TestProgramKind);
 
+    private readonly Dictionary<Guid, (int Revision, string Sha, string Count)> _stepCountCache = new();
+    private long _stepCountRefreshGeneration;
+
     private async Task RefreshStepCountsAsync()
     {
+        var generation = ++_stepCountRefreshGeneration;
         var current = _workspace.Current;
         if (current is null) return;
         foreach (var row in Packages.ToArray())
@@ -1017,9 +1021,19 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                     row.StepCountLabel = "引用失效";
                     continue;
                 }
+                if (_stepCountCache.TryGetValue(asset.Id.Value, out var cached) &&
+                    cached.Revision == asset.Revision &&
+                    string.Equals(cached.Sha, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    row.StepCountLabel = cached.Count;
+                    continue;
+                }
                 var document = await _workspace.OpenTestEditorAsync(AssetId.Create(row.AssetId));
+                if (generation != _stepCountRefreshGeneration) return;
                 if (!Packages.Contains(row)) continue;
-                row.StepCountLabel = document.Document.Walk().Count().ToString();
+                var count = document.Document.Walk().Count().ToString();
+                _stepCountCache[asset.Id.Value] = (asset.Revision, asset.Sha256, count);
+                row.StepCountLabel = count;
             }
             catch (Exception error) when (error is IOException or InvalidDataException or
                                           ArgumentException or UnauthorizedAccessException or

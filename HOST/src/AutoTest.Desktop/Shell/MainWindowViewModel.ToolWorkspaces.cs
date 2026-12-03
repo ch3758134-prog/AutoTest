@@ -37,8 +37,9 @@ public sealed partial class MainWindowViewModel
             StatusMessage = "工位正在执行真实任务，请结束并完成收尾后切换工作区。";
             return;
         }
-        if (!await PrepareEditorsForCloseAsync()) return;
-
+        // Navigating to a tool is not closing the engineer's open documents.
+        // ActiveEditorTab navigation already validates the current inline
+        // property draft; never ask every editor to save just to view a tool.
         // These are independent real tool workspaces. They can be opened on
         // a new PC without creating an ECU engineering project, and must not
         // call ShowDeveloperAsync/RestoreLastProjectAsync or affect which ECU

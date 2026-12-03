@@ -62,6 +62,21 @@ public sealed partial class MainWindowViewModel
         ? "还没有公共流程；仅在步骤需要复用时创建"
         : "已建立 " + PublicFlowNodes.Count + " 个公共流程，可直接被 TEST 调用";
 
+    private string? _lastEngineeringResourcesFingerprint;
+
+    private static string EngineeringResourcesFingerprint(OpenProjectContext? context)
+    {
+        if (context is null) return "";
+        var assets = context.Definition.Assets.Where(asset =>
+            asset.Kind is ProjectWorkspaceService.DbcKind or
+                ProjectWorkspaceService.WaveKind or
+                ProjectWorkspaceService.WaveSettingsKind or
+                ProjectWorkspaceService.FlashSettingsKind);
+        return context.ManifestPath + "|" + string.Join("|",
+            assets.OrderBy(a => a.Id.Value).Select(a =>
+                a.Id.Value + ":" + a.Revision + ":" + a.Sha256 + ":" + a.Name));
+    }
+
     private void InitializeEngineeringResourceWorkbench()
     {
         OpenEngineeringResourcesCommand = new DelegateCommand(OpenEngineeringResources,
@@ -80,6 +95,10 @@ public sealed partial class MainWindowViewModel
             });
         _workspace.CurrentChanged += (_, _) =>
         {
+            var fingerprint = EngineeringResourcesFingerprint(_workspace.Current);
+            if (string.Equals(fingerprint, _lastEngineeringResourcesFingerprint,
+                StringComparison.Ordinal)) return;
+            _lastEngineeringResourcesFingerprint = fingerprint;
             RaisePropertyChanged(nameof(EngineeringDbcName));
             RaisePropertyChanged(nameof(CanCreateEngineeringDbc));
             RaisePropertyChanged(nameof(EngineeringDbcDescription));
@@ -112,6 +131,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var project = _workspace.Current;
+        _lastEngineeringResourcesFingerprint = EngineeringResourcesFingerprint(project);
         if (project is null)
         {
             EngineeringWaveStandards.Clear();

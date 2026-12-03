@@ -474,10 +474,29 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         }));
     }
 
+    private string? _lastBenchResourcesFingerprint;
+
+    private static string BenchResourcesFingerprint(OpenProjectContext? context)
+    {
+        if (context is null) return "";
+        var assets = context.Definition.Assets.Where(asset =>
+            asset.Kind is ProjectWorkspaceService.DbcKind or
+                ProjectWorkspaceService.ControllerKind or
+                ProjectWorkspaceService.KeyActionsKind);
+        return context.ManifestPath + "|" + string.Join("|",
+            assets.OrderBy(a => a.Id.Value).Select(a =>
+                a.Id.Value + ":" + a.Revision + ":" + a.Sha256 + ":" + a.Name));
+    }
+
     private void ProjectChanged(object? sender, EventArgs e) =>
         global::System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(async () =>
         {
             if (_disposed) return;
+            // TEST content autosave is not a new bench configuration or
+            // a reason to reset CAN send rows / KEY editor selection.
+            if (string.Equals(_lastBenchResourcesFingerprint,
+                BenchResourcesFingerprint(_projects.Current), StringComparison.Ordinal))
+                return;
             // Workspace changes only the editor data. MCU output has its
             // own persistent physical lifetime, independent of projects.
             // The new editor will reread the real MCU table below.
@@ -600,6 +619,7 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         }
         await ReloadKeyActionsAsync();
         await RefreshMcuCanRowsAsync();
+        _lastBenchResourcesFingerprint = BenchResourcesFingerprint(_projects.Current);
     }
 
     private async Task ReloadDbcAsync()
