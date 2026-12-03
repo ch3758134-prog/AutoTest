@@ -119,11 +119,11 @@
   <Grid Grid.Row="2" Margin="10,10,10,8">
    <!-- Consistent workbench layout: signals | chart | evidence/standards. -->
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="450" MinWidth="400"/>
+    <ColumnDefinition Width="390" MinWidth="355"/>
     <ColumnDefinition Width="7"/>
     <ColumnDefinition Width="*" MinWidth="420"/>
-    <ColumnDefinition Width="7"/>
-    <ColumnDefinition Width="335" MinWidth="315"/>
+    <ColumnDefinition x:Name="EvidenceSplitterColumn" Width="0"/>
+    <ColumnDefinition x:Name="EvidenceColumn" Width="0"/>
    </Grid.ColumnDefinitions>
    <!-- This is the primary standard capture workspace, not a hidden toolbar
         expander. Editing is available offline; real execution needs shared USB. -->
@@ -336,9 +336,15 @@
              Visibility="{Binding HasData,Converter={StaticResource AcquisitionVisible}}">
              <TextBlock Text="CAN DATA (HEX)" FontSize="11"
               Foreground="#62768A" Margin="0,0,0,2"/>
-             <TextBox Width="241" Height="29" Padding="6,3"
-              Text="{Binding Data,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-              ToolTip="经典 CAN 最多 8 字节，按十六进制填写"/>
+             <StackPanel Orientation="Horizontal">
+              <TextBox Width="184" Height="29" Padding="6,3"
+               Text="{Binding Data,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+               ToolTip="真实发送的 CAN 字节，始终可以直接修改"/>
+              <Button Content="DBC…" Height="29" Padding="7,3"
+               MinWidth="52" Margin="5,0,0,0"
+               Tag="{Binding}" Click="EditAcquisitionCanWithDbc_Click"
+               ToolTip="{Binding DbcAssistLabel}"/>
+             </StackPanel>
             </StackPanel>
             <StackPanel Margin="0,2,7,3"
              Visibility="{Binding HasTime,Converter={StaticResource AcquisitionVisible}}">
@@ -395,6 +401,8 @@
      <Border BorderBrush="#D8E1EB" BorderThickness="0,0,0,1">
       <DockPanel Margin="15,0">
        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Content="记录/标准" Click="ToggleEvidencePanel_Click"
+         Style="{StaticResource WaveButton}" ToolTip="打开或收起采集记录与标准"/>
         <Button Content="实时观察" Command="{Binding ShowLiveCommand}"
          Style="{StaticResource WaveButton}"/>
         <Button Content="历史分析" Command="{Binding ShowArchiveCommand}"
@@ -411,6 +419,7 @@
      </Border>
      <Grid Grid.Row="1" Margin="10,10,10,6">
       <ScrollViewer x:Name="WavePlotViewport" VerticalScrollBarVisibility="Auto"
+       SizeChanged="WavePlotViewport_SizeChanged"
        HorizontalScrollBarVisibility="Disabled" Background="#FCFDFE">
        <Canvas x:Name="WavePlot" Height="480"
         Width="{Binding ActualWidth,ElementName=WavePlotViewport}"
@@ -492,9 +501,10 @@
      </Border>
     </Grid>
    </Border>
-   <GridSplitter Grid.Column="3" Width="7" Background="Transparent"
-    ResizeDirection="Columns"/>
-   <Border Grid.Column="4" Style="{StaticResource WavePanel}">
+   <GridSplitter x:Name="EvidenceSplitter" Grid.Column="3" Width="7"
+    Visibility="Collapsed" Background="Transparent" ResizeDirection="Columns"/>
+   <Border x:Name="EvidencePanel" Grid.Column="4" Style="{StaticResource WavePanel}"
+    Visibility="Collapsed">
     <Grid>
      <Grid.RowDefinitions>
       <RowDefinition Height="46"/>
