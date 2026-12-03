@@ -16,16 +16,14 @@ public partial class TestEditorView : UserControl
     private TestStepInspector? _inspector;
     private bool _inspectorInitialized;
     private bool _restoringStepRow;
-    private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
-    private FrameworkElement? _paletteAnchor;
-    private bool _paletteShowingAll;
+    private StepRowProjection? _inlineEditorRow;
     private bool _focusPrimaryOnNextInspector;
     private bool _committingQuickValue;
     private StepRowProjection? _activeQuickRow;
     private Point _dragStart;
     private StepRowProjection? _dragSource;
     private bool _openingContinuousTestRun;
-    public bool IsPropertyEditorOpen => StepPropertyOverlay.Visibility == Visibility.Visible;
+    public bool IsPropertyEditorOpen => _inlineEditorRow is not null;
 
     public TestEditorView(TestEditorViewModel viewModel,
         MainWindowViewModel? liveCanSource = null)
@@ -100,19 +98,28 @@ public partial class TestEditorView : UserControl
         }
     }
 
+    private void PresentInlineEditor(object content)
+    {
+        if (_inlineEditorRow is null)
+        {
+            if (_viewModel.SelectedRow is not { IsStep: true } anchor) return;
+            _inlineEditorRow = new StepRowProjection(anchor.Item, anchor.Depth,
+                inlineEditorRow: true);
+            _viewModel.StepRows.Insert(_viewModel.StepRows.IndexOf(anchor) + 1,
+                _inlineEditorRow);
+        }
+        _inlineEditorRow.InlineEditorContent = content;
+        StepsList.ScrollIntoView(_inlineEditorRow);
+    }
+
     private void ShowInspectorLoading(string selectedStepName)
     {
         _inspector = null;
-        StepPropertyCard.MaxWidth = 680;
-        StepPropertyCard.MaxHeight = 350;
-        StepPropertyHost.Content = new TextBlock
+        PresentInlineEditor(new TextBlock
         {
-            Text = selectedStepName + "\n\n正在载入工程资源…",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 13, Margin = new Thickness(18)
-        };
-        StepPropertyOverlay.Visibility = Visibility.Visible;
-        StepPropertyOverlay.Focus();
+            Text = "正在加载 " + selectedStepName + " 的工程资源…",
+            FontSize = 13, Margin = new Thickness(16), TextWrapping = TextWrapping.Wrap
+        });
     }
 
     private void ShowInspector(StepInspectorContext context)
@@ -150,50 +157,35 @@ public partial class TestEditorView : UserControl
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     // Resolve from the inserted StepId AFTER a successful edit.
-                    _paletteAnchor = StepsList.ItemContainerGenerator.ContainerFromItem(
-                        _viewModel.SelectedRow) as FrameworkElement;
                     if (_viewModel.AddAfterCommand.CanExecute())
                         _viewModel.AddAfterCommand.Execute();
-                    _paletteAnchor = null;
                 }), DispatcherPriority.Background);
         };
         _inspector = editor;
-        StepPropertyCard.MaxWidth = editor.PreferredEditorWidth;
-        StepPropertyCard.MaxHeight = editor.PreferredEditorHeight;
-        StepPropertyHost.Content = editor;
-        StepPropertyOverlay.Visibility = Visibility.Visible;
+        editor.MaxHeight = Math.Min(editor.PreferredEditorHeight, 610);
+        PresentInlineEditor(editor);
         if (_focusPrimaryOnNextInspector)
         {
             _focusPrimaryOnNextInspector = false;
             Dispatcher.BeginInvoke(new Action(editor.FocusPrimary), DispatcherPriority.Input);
         }
-        else StepPropertyOverlay.Focus();
+        else Dispatcher.BeginInvoke(new Action(editor.FocusPrimary), DispatcherPriority.Input);
     }
 
     private void ClosePropertyOverlay()
     {
-        StepPropertyOverlay.Visibility = Visibility.Collapsed;
-        StepPropertyHost.Content = null;
+        var row = _inlineEditorRow;
+        _inlineEditorRow = null;
+        if (row is not null)
+        {
+            row.InlineEditorContent = null;
+            _viewModel.StepRows.Remove(row);
+        }
         _inspector = null;
         _focusPrimaryOnNextInspector = false;
         _viewModel.QueueAutoSave();
         StepsList.Focus();
     }
-
-    // Property editing is a deliberate transaction. Clicking the backdrop
-    // must never implicitly apply, cancel or dismiss edits.
-    private void StepPropertyOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (ReferenceEquals(e.OriginalSource, StepPropertyOverlay))
-        {
-            // Backdrop is not a Save/Cancel button. Keep the transaction open
-            // and avoid losing the current field focus or an invalid draft.
-            e.Handled = true;
-        }
-    }
-
-    private void FinishPropertyOverlay_Click(object sender, RoutedEventArgs e) =>
-        TryDismissPropertyEditor();
 
     public bool TryDismissPropertyEditor()
     {
@@ -236,110 +228,43 @@ public partial class TestEditorView : UserControl
 
     private void OpenActionPalette(bool caseOnly)
     {
-        _paletteActions = TestStepInspector.PaletteActions(caseOnly);
-        _paletteShowingAll = false;
-        PaletteShowAllButton.Visibility = caseOnly ? Visibility.Collapsed : Visibility.Visible;
-        PaletteShowAllButton.Content = "全部步骤…";
-        PaletteHint.Text = DescribePaletteInsertion(_viewModel.SelectedItem, caseOnly);
-        // The popup belongs to the row/phase/branch that requested insertion.
-        // WPF adjusts placement for rows near the work area's bottom edge.
-        ActionPalette.PlacementTarget = _paletteAnchor ?? AddStepButton;
-        _paletteAnchor = null;
-        PaletteSearch.Clear();
-        RefreshPaletteItems("");
-        ActionPalette.IsOpen = true;
+        var row = _viewModel.InsertionRow;
+        if (row is null) return;
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            PaletteSearch.Focus();
-            PaletteSearch.SelectAll();
-        }), DispatcherPriority.Input);
+            if (ReferenceEquals(_viewModel.InsertionRow, row))
+                StepsList.ScrollIntoView(row);
+        }), DispatcherPriority.Loaded);
     }
 
-    private static string DescribePaletteInsertion(StepTreeItem? target, bool caseOnly)
+    private void CancelInlineInsertion_Click(object sender, RoutedEventArgs e)
     {
-        if (caseOnly) return "插入位置：当前 SWITCH 的 CASE 分支";
-        if (target is null) return "插入位置：当前用例";
-        return target.Kind switch
-        {
-            StepTreeItemKind.Phase =>
-                $"插入位置：{StepUiCatalog.PhaseLabel(target.Phase)} 阶段末尾",
-            StepTreeItemKind.Slot =>
-                $"插入位置：{target.Parent?.Step?.Name ?? "流程"} / {StepUiCatalog.SlotLabel(target.SlotName ?? "")}",
-            StepTreeItemKind.Step =>
-                $"当前选中步骤：{target.Step?.Name ?? target.Label}",
-            _ => "插入位置：当前用例"
-        };
+        _viewModel.CancelPendingInsertion();
+        StepsList.Focus();
+        e.Handled = true;
     }
 
-    private void PaletteSearch_Changed(object sender, TextChangedEventArgs e)
+    private void ToggleInlineActions_Click(object sender, RoutedEventArgs e)
     {
-        if (PaletteList is not null) RefreshPaletteItems(PaletteSearch.Text.Trim());
+        if (sender is Button { Tag: StepRowProjection row } &&
+            ReferenceEquals(row, _viewModel.InsertionRow))
+            row.ToggleInsertActions();
+        e.Handled = true;
     }
 
-    private void PaletteShowAll_Click(object sender, RoutedEventArgs e)
+    private void ChooseInlineAction_Click(object sender, RoutedEventArgs e)
     {
-        _paletteShowingAll = !_paletteShowingAll;
-        PaletteShowAllButton.Content = _paletteShowingAll ? "常用步骤" : "全部步骤…";
-        RefreshPaletteItems(PaletteSearch.Text.Trim());
-        PaletteSearch.Focus();
-    }
-
-    private void RefreshPaletteItems(string query)
-    {
-        // Search always includes all legal actions; no category navigation required.
-        var filtered = _paletteActions.All(x => x.ContextualOnly) && query.Length == 0
-            ? _paletteActions.ToArray()
-            : StepActionPaletteCatalog.Filter(_paletteActions, _paletteShowingAll, query);
-        PaletteList.ItemsSource = filtered;
-        PaletteList.SelectedItem = filtered.FirstOrDefault();
-        PaletteList.Visibility = filtered.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        PaletteEmptyHint.Visibility = filtered.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void PaletteList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        var origin = e.OriginalSource as DependencyObject;
-        var item = origin is null ? null :
-            ItemsControl.ContainerFromElement(PaletteList, origin) as ListBoxItem;
-        if (item?.DataContext is not TestActionOption option) return;
-        PaletteList.SelectedItem = option;
-        if (TryChoosePaletteItem()) e.Handled = true;
-    }
-
-    private void PaletteSearch_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape) { ActionPalette.IsOpen = false; e.Handled = true; }
-        else if (e.Key == Key.Enter && TryChoosePaletteItem()) e.Handled = true;
-        else if (e.Key == Key.Down) { PaletteList.Focus(); e.Handled = true; }
-    }
-
-    private void PaletteList_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter && TryChoosePaletteItem()) e.Handled = true;
-        else if (e.Key == Key.Escape) { ActionPalette.IsOpen = false; e.Handled = true; }
-    }
-
-    private void PaletteList_DoubleClick(object sender, MouseButtonEventArgs e) =>
-        TryChoosePaletteItem();
-
-    private void PaletteCancel_Click(object sender, RoutedEventArgs e) =>
-        ActionPalette.IsOpen = false;
-
-    private bool TryChoosePaletteItem()
-    {
-        if (PaletteList.SelectedItem is not TestActionOption chosen) return false;
-        // The Inspector can be published synchronously when resource choices
-        // are cached, so request focus BEFORE committing the selected type.
+        if (sender is not Button { Tag: TestActionOption action } ||
+            _viewModel.InsertionRow is null) return;
         _focusPrimaryOnNextInspector = true;
-        if (!_viewModel.ChooseNewStepAction(chosen.Key))
+        if (!_viewModel.ChooseNewStepAction(action.Key))
         {
             _focusPrimaryOnNextInspector = false;
-            return false;
+            return;
         }
-        ActionPalette.IsOpen = false;
-        Dispatcher.BeginInvoke(new Action(() => _inspector?.FocusPrimary()),
-            DispatcherPriority.Input);
-        return true;
+        if (_viewModel.SelectedRow is { } selected)
+            StepsList.ScrollIntoView(selected);
+        e.Handled = true;
     }
 
     private void StepSearch_KeyDown(object sender, KeyEventArgs e)
@@ -366,11 +291,7 @@ public partial class TestEditorView : UserControl
         _viewModel.SelectItem(row.Item);
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
         if (_viewModel.AddAfterCommand.CanExecute())
-        {
-            _paletteAnchor = (FrameworkElement)sender;
             _viewModel.AddAfterCommand.Execute();
-            _paletteAnchor = null;
-        }
     }
 
     // A single separately executed case owns its CAN senders and cleans
@@ -411,11 +332,7 @@ public partial class TestEditorView : UserControl
         _viewModel.SelectItem(row.Item);
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
         if (_viewModel.AddChildCommand.CanExecute())
-        {
-            _paletteAnchor = (FrameworkElement)sender;
             _viewModel.AddChildCommand.Execute();
-            _paletteAnchor = null;
-        }
     }
 
     private void StepsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -568,7 +485,7 @@ public partial class TestEditorView : UserControl
             e.Handled = true; // stop WPF visually selecting a row that failed validation
             return;
         }
-        _dragSource = (container?.DataContext as StepRowProjection) is { IsStep: true } row
+        _dragSource = (container?.DataContext as StepRowProjection) is { IsStep: true, IsNormalRow: true } row
             ? row : null;
     }
 
@@ -611,7 +528,7 @@ public partial class TestEditorView : UserControl
             ItemsControl.ContainerFromElement(StepsList, source) as ListBoxItem;
         if (container is null) return;
         StepsList.SelectedItem = container.DataContext;
-        if (container.DataContext is not StepRowProjection clicked) return;
+        if (container.DataContext is not StepRowProjection { IsNormalRow: true } clicked) return;
         // If the previous Inspector contains invalid inputs, the selection is
         // deliberately rejected. The context menu must never edit a stale row.
         if (StepSelectionKey.Of(_viewModel.SelectedItem) !=
@@ -671,7 +588,7 @@ public partial class TestEditorView : UserControl
         for (var ancestor = origin; ancestor is not null; ancestor = VisualTreeHelper.GetParent(ancestor))
             if (ancestor is Button or TextBox) return;
         var container = ItemsControl.ContainerFromElement(StepsList, origin) as ListBoxItem;
-        if (container?.DataContext is not StepRowProjection { IsStep: true } row) return;
+        if (container?.DataContext is not StepRowProjection { IsStep: true, IsNormalRow: true } row) return;
         _viewModel.SelectItem(row.Item);
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != StepSelectionKey.Of(row.Item)) return;
         if (_viewModel.EditParametersCommand.CanExecute())
@@ -685,6 +602,12 @@ public partial class TestEditorView : UserControl
     private async void Editor_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Handled) return;
+        if (_viewModel.InsertionRow is not null && e.Key == Key.Escape)
+        {
+            _viewModel.CancelPendingInsertion();
+            e.Handled = true;
+            return;
+        }
         if (IsPropertyEditorOpen)
         {
             if (e.Key == Key.Escape)

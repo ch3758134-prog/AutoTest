@@ -211,6 +211,7 @@
    <ListBox.ItemTemplate>
     <DataTemplate>
      <Grid MinWidth="815">
+      <Grid Visibility="{Binding IsNormalRow,Converter={StaticResource BoolToVisibility}}">
       <!-- Separate inset phase headers; the canonical TEST phase/slot editing remains unchanged. -->
       <Border x:Name="PhaseRow" Style="{StaticResource AtTestPhaseHeader}"
        Visibility="{Binding IsPhase,Converter={StaticResource BoolToVisibility}}">
@@ -418,94 +419,59 @@
         </Border>
        </Grid>
       </Border>
+      </Grid>
+      <Border Visibility="{Binding IsInsertionRow,Converter={StaticResource BoolToVisibility}}"
+       Background="#F7FAFE" BorderBrush="#85ACD3" BorderThickness="1"
+       CornerRadius="7" Padding="12,9" Margin="8,5,8,9">
+       <StackPanel>
+        <DockPanel Margin="0,0,0,7">
+         <Button DockPanel.Dock="Right" Content="取消"
+          Click="CancelInlineInsertion_Click" Padding="8,3" FontSize="12"/>
+         <TextBlock Text="＋ 在此插入步骤" FontWeight="SemiBold"
+          FontSize="14" Foreground="#275E8C" VerticalAlignment="Center"/>
+        </DockPanel>
+        <ItemsControl ItemsSource="{Binding VisibleInsertActions}">
+         <ItemsControl.ItemsPanel><ItemsPanelTemplate>
+          <UniformGrid Columns="4"/>
+         </ItemsPanelTemplate></ItemsControl.ItemsPanel>
+         <ItemsControl.ItemTemplate><DataTemplate>
+          <Button Content="{Binding Title}" Tag="{Binding}"
+           Click="ChooseInlineAction_Click" HorizontalContentAlignment="Left"
+           Height="34" Margin="3" Padding="9,3" FontSize="12"
+           ToolTip="{Binding Description}"/>
+         </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <DockPanel Margin="3,8,3,0">
+         <Button DockPanel.Dock="Left" Content="{Binding ToggleInsertLabel}"
+          Visibility="{Binding CanExpandInsertActions,Converter={StaticResource BoolToVisibility}}"
+          Tag="{Binding}" Click="ToggleInlineActions_Click" Padding="9,4"/>
+         <TextBox Visibility="{Binding ShowInsertSearch,Converter={StaticResource BoolToVisibility}}"
+          Text="{Binding InsertQuery,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+          Height="28" VerticalContentAlignment="Center" Padding="6,2"
+          Margin="8,0,0,0" ToolTip="搜索所有步骤动作"/>
+        </DockPanel>
+       </StackPanel>
+      </Border>
+      <Border Visibility="{Binding IsInlineEditorRow,Converter={StaticResource BoolToVisibility}}"
+       Margin="8,5,8,10" Padding="6" CornerRadius="7" Background="#FBFCFE"
+       BorderBrush="#CADBEC" BorderThickness="1">
+       <ContentControl Content="{Binding InlineEditorContent}" MaxHeight="610"
+        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+      </Border>
      </Grid>
     </DataTemplate>
    </ListBox.ItemTemplate>
   </ListBox>
   <Border Grid.Row="4" Background="#FBFCFF" BorderBrush="#E1E5E9" BorderThickness="0,1,0,0">
    <DockPanel Margin="10,0">
-    <TextBlock DockPanel.Dock="Right" Text="行内＋插入 · 双击编辑 · Ctrl+Space · F9"
+    <TextBlock DockPanel.Dock="Right" Text="列表内插入 · 双击编辑 · Ctrl+Space · F9"
      FontSize="12" Foreground="#526477" VerticalAlignment="Center"/>
     <TextBlock Text="{Binding StatusMessage}" Foreground="#64758C" FontSize="12"
      TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
    </DockPanel>
   </Border>
-  <!-- Compact action menu; the insertion command owns the location. -->
-   <Popup x:Name="ActionPalette" Placement="Bottom"
-    PlacementTarget="{Binding ElementName=AddStepButton}"
-    StaysOpen="False" AllowsTransparency="True">
-    <Border x:Name="PaletteSurface" Width="386" MaxHeight="450" Background="White"
-     CornerRadius="8" BorderBrush="#CFD9E5" BorderThickness="1" Padding="10">
-     <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.16"/></Border.Effect>
-     <DockPanel LastChildFill="True">
-      <DockPanel DockPanel.Dock="Top" Margin="2,0,0,8">
-       <Button DockPanel.Dock="Right" Content="✕" Width="26" Height="26" MinWidth="0"
-        Click="PaletteCancel_Click" ToolTip="关闭"/>
-       <TextBlock x:Name="PaletteHint" FontSize="12" Foreground="#526579"
-        TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-      </DockPanel>
-      <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top"
-       TextChanged="PaletteSearch_Changed" KeyDown="PaletteSearch_KeyDown"
-       Height="32" FontSize="14" Padding="8,4" Margin="0,0,0,6"
-       ToolTip="输入步骤名称、CAN、信号、按键或波形"/>
-      <DockPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
-       <Button x:Name="PaletteShowAllButton" DockPanel.Dock="Left"
-        Content="全部步骤…" Click="PaletteShowAll_Click"
-        Padding="8,4" MinWidth="82"/>
-       <TextBlock Text="Enter 添加 · Esc 关闭" FontSize="11"
-        Foreground="#8290A0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-      </DockPanel>
-      <TextBlock x:Name="PaletteEmptyHint" DockPanel.Dock="Bottom"
-       Visibility="Collapsed" Text="没有匹配的步骤"
-       Foreground="#64758C" Padding="8,12"/>
-      <ListBox x:Name="PaletteList" MaxHeight="318"
-       MouseDoubleClick="PaletteList_DoubleClick" KeyDown="PaletteList_KeyDown"
-       PreviewMouseLeftButtonUp="PaletteList_PreviewMouseLeftButtonUp"
-       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-       ScrollViewer.VerticalScrollBarVisibility="Auto"
-       Background="White" BorderThickness="0" FontSize="13">
-       <ListBox.ItemContainerStyle>
-        <Style TargetType="{x:Type ListBoxItem}">
-         <Setter Property="Height" Value="38"/>
-         <Setter Property="Padding" Value="8,4"/>
-         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True">
-           <Setter Property="Background" Value="#EFF5FC"/>
-          </Trigger>
-          <Trigger Property="IsSelected" Value="True">
-           <Setter Property="Background" Value="#DCEBFC"/>
-          </Trigger>
-         </Style.Triggers>
-        </Style>
-       </ListBox.ItemContainerStyle>
-       <ListBox.ItemTemplate>
-        <DataTemplate>
-         <DockPanel LastChildFill="True">
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Category}" FontSize="11"
-           Foreground="#8B98A6" VerticalAlignment="Center" Margin="8,0,0,0"/>
-          <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#273D52"
-           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-           ToolTip="{Binding Description}"/>
-         </DockPanel>
-        </DataTemplate>
-       </ListBox.ItemTemplate>
-      </ListBox>
-     </DockPanel>
-    </Border>
-   </Popup>
+  
 
  </Grid>
-  <!-- A single explicit step transaction; no second shell inspector. -->
-  <Grid x:Name="StepPropertyOverlay" Panel.ZIndex="200" Visibility="Collapsed" Background="#40F1F5F9" Focusable="True" MouseLeftButtonDown="StepPropertyOverlay_MouseLeftButtonDown">
-   <Border x:Name="StepPropertyCard" MaxWidth="1120" MaxHeight="760" Margin="18" Background="#FAFBFC" BorderBrush="#DDE6ED" BorderThickness="1" CornerRadius="9" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <DockPanel Margin="14,10,14,6">
-      <TextBlock Text="步骤属性" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#34475C"/>
-     </DockPanel>
-     <ContentControl x:Name="StepPropertyHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-    </Grid>
-   </Border>
-  </Grid>
- </Grid>
+   </Grid>
 </UserControl>
