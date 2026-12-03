@@ -43,7 +43,15 @@
      <TextBlock x:Name="PublicFlowReferenceStatus" TextWrapping="Wrap"
       Foreground="#A2752D" FontSize="13" Margin="0,5,0,0"/>
     </StackPanel>
-    <Grid x:Name="ObjectParameterGrid" Margin="0,0,0,10">
+    <!-- Business layout: wave standard and captured source are adjacent,
+         not two distant fields in a universal vertically scrolling form. -->
+    <Grid x:Name="ObjectAndWaveGrid" Margin="0,0,0,10">
+     <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*"/>
+      <ColumnDefinition x:Name="WaveGapColumn" Width="0"/>
+      <ColumnDefinition x:Name="WaveRightColumn" Width="0"/>
+     </Grid.ColumnDefinitions>
+    <Grid x:Name="ObjectParameterGrid" Grid.Column="0">
      <Grid.ColumnDefinitions><ColumnDefinition x:Name="ObjectParameterLeft" Width="*"/><ColumnDefinition x:Name="ObjectParameterGap" Width="0"/><ColumnDefinition x:Name="ObjectParameterRight" Width="0"/></Grid.ColumnDefinitions>
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <StackPanel x:Name="TargetPanel" Grid.Row="0" Margin="0,0,0,13">
@@ -128,6 +136,23 @@
       </DataTemplate>
      </ItemsControl.ItemTemplate>
     </ItemsControl>
+    </Grid>
+    <StackPanel x:Name="WaveCapturePanel" Grid.Column="2" Visibility="Collapsed"
+     VerticalAlignment="Top" Margin="0,0,0,10">
+     <TextBlock x:Name="WaveCaptureHeading" Text="实测波形来源"
+      Foreground="#43566B" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
+     <ComboBox x:Name="WaveCapturePicker" ItemsSource="{Binding WaveCaptureSources}"
+      DisplayMemberPath="Label" MinHeight="34"
+      SelectionChanged="WaveCapturePicker_SelectionChanged"/>
+     <TextBlock x:Name="WaveCaptureHint" FontSize="12" Foreground="#68798B"
+      TextWrapping="Wrap" Margin="0,8,0,0"/>
+     <Expander Header="高级 · 结果变量" Margin="0,14,0,0">
+      <StackPanel Margin="0,8,0,0">
+       <TextBlock Text="写入变量" Foreground="#43566B" FontSize="12" Margin="0,0,0,4"/>
+       <TextBox x:Name="WaveResultVariableInput" MinHeight="32"/>
+      </StackPanel>
+     </Expander>
+    </StackPanel>
     </Grid>
 
     <!-- CAN remains an exact byte editor; DBC is an automatically attached

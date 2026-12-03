@@ -92,6 +92,11 @@ public sealed class TestSignalInputField : DbcEditableSignal
 
 public sealed record StepCompositionResult(StepNode Step, TestTargetMapping? Mapping);
 
+// Operator-facing reference. The TEST runtime continues to use the canonical
+// captureKey supplied by a real WaveStart/WaveStop step.
+public sealed record WaveCapturePickerOption(
+    string CaptureKey, string Label, string SignalMappingName, bool Verified);
+
 /// <summary>
 /// A single user-facing action-to-step transaction. Selection and editing are offline only;
 /// the physical execution fence remains exclusively in RealTestWorkbenchService.
@@ -108,6 +113,7 @@ public partial class TestStepInspector : UserControl
         Options.Where(option => option.ContextualOnly == caseOnly).ToArray();
 
     private readonly StepNode? _editing;
+    private readonly WaveCaptureOptions? _captureOptions;
     private readonly IReadOnlyList<TestStepFieldChoice> _ifVariables;
      private IReadOnlyList<MappingChoice> _catalog;
     private readonly IReadOnlyList<TestTargetMapping> _boundMappings;
@@ -155,12 +161,14 @@ public partial class TestStepInspector : UserControl
     private bool _filteringTargets;
     private bool IsCanSend => _selected?.Key == "can";
     private bool IsDbcSignal => _selected?.TargetCategory == "signal";
-    public double PreferredEditorWidth => IsCanSend ? 970 : IsDbcSignal ? 880 :
-        _selected?.TargetCategory == "wave" ? 680 : 620;
-    public double PreferredEditorHeight => IsCanSend ? 600 : IsDbcSignal ? 620 :
-        _selected?.TargetCategory == "wave" &&
-        !_catalog.Any(x => x.Mapping.Kind == TestTargetKind.WaveProfile &&
-            x.WaveSettings?.IsComparisonReviewCurrent == true) ? 390 : 500;
+    public double PreferredEditorWidth => IsCanSend ? 970 :
+        _selected?.StepType == "WaveStop" ? 450 :
+        _selected?.TargetCategory == "wave" ? 960 :
+        IsDbcSignal ? 880 : 620;
+    public double PreferredEditorHeight => IsCanSend ? 600 :
+        _selected?.StepType == "WaveStop" ? 310 :
+        _selected?.TargetCategory == "wave" ? 560 :
+        IsDbcSignal ? 620 : 440;
     private ComboBox ActiveTargetPicker => IsCanSend ? CanTargetPicker : TargetPicker;
     private uint _selectedMask;
     private readonly CheckBox[] _rawKeys = new CheckBox[20];
@@ -169,6 +177,7 @@ public partial class TestStepInspector : UserControl
      public ObservableCollection<MappingChoice> AvailableTargets { get; } = new();
     public ObservableCollection<TestStepInputField> ParameterFields { get; } = new();
     public ObservableCollection<PublicFlowChoice> AvailableFlowChoices { get; } = new();
+    public ObservableCollection<WaveCapturePickerOption> WaveCaptureSources { get; } = new();
     public ObservableCollection<TestSignalInputField> SignalValues { get; } = new();
      public StepCompositionResult? Result { get; private set; }
     public Action? OpenWaveWorkbenchRequested { get; set; }
@@ -214,8 +223,10 @@ public partial class TestStepInspector : UserControl
         string? initialActionKey = null, bool caseOnly = false,
         IReadOnlyList<PublicFlowChoice>? publicFlows = null,
         IReadOnlyList<TestStepFieldChoice>? ifVariables = null,
-        string? waveCatalogError = null)
+        string? waveCatalogError = null,
+        WaveCaptureOptions? captureOptions = null)
     {
+        _captureOptions = captureOptions;
         _ifVariables = ifVariables ?? [];
         _waveCatalogError = waveCatalogError;
          _catalog = catalog;
@@ -281,6 +292,8 @@ public partial class TestStepInspector : UserControl
             BuildParameters(chosen);
             BuildTargets(chosen);
             BuildPublicFlowPicker(chosen, editing, publicFlows ?? []);
+            InitializeWaveCaptureEditor(initialActionKey is not null);
+            TargetPicker.SelectionChanged += (_, _) => UpdateWaveCaptureHint();
         }
         AddHandler(TextBox.TextChangedEvent,
             new TextChangedEventHandler((sender, e) =>
@@ -308,6 +321,98 @@ public partial class TestStepInspector : UserControl
         };
     }
 
+    private static bool IsWaveManagedParameter(string type, string property) =>
+        (type is "WaveStart" or "WaveStop" or "WaveAnalyze" or "WaveCompare")
+            && property == "captureKey" ||
+        (type is "WaveStop" or "WaveAnalyze" or "WaveCompare")
+            && property == "variable";
+
+    private void InitializeWaveCaptureEditor(bool newStep)
+    {
+        if (_selected?.StepType is not ("WaveStop" or "WaveAnalyze" or "WaveCompare"))
+            return;
+
+        WaveCapturePanel.Visibility = Visibility.Visible;
+        var stopOnly = _selected.StepType == "WaveStop";
+        WaveCaptureHeading.Text = stopOnly ? "结束哪次采集" : "本次实测波形";
+        ObjectParameterGrid.Visibility = stopOnly ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumn(WaveCapturePanel, stopOnly ? 0 : 2);
+        WaveGapColumn.Width = new GridLength(stopOnly ? 0 : 12);
+        WaveRightColumn.Width = stopOnly
+            ? new GridLength(0) : new GridLength(0.9, GridUnitType.Star);
+        if (!stopOnly) ObjectAndWaveGrid.ColumnDefinitions[0].Width =
+            new GridLength(1.2, GridUnitType.Star);
+
+        var current = _editing?.Properties.GetValueOrDefault("captureKey", "") ?? "";
+        WaveCaptureSources.Clear();
+        foreach (var source in _captureOptions?.Sources ?? [])
+            WaveCaptureSources.Add(new WaveCapturePickerOption(source.CaptureKey,
+                source.Label + (source.SignalMappingName.Length > 0
+                    ? " · " + source.SignalMappingName : ""),
+                source.SignalMappingName, true));
+
+        // Preserve an existing persisted reference without pretending that its
+        // path was statically verified; never offer it as a new binding.
+        if (!newStep && current.Length > 0 &&
+            !WaveCaptureSources.Any(x => string.Equals(x.CaptureKey, current,
+                StringComparison.OrdinalIgnoreCase)))
+            WaveCaptureSources.Add(new WaveCapturePickerOption(current,
+                "原关联（当前分支无法确认）", "", false));
+
+        var saved = !newStep ? WaveCaptureSources.FirstOrDefault(x =>
+            string.Equals(x.CaptureKey, current, StringComparison.OrdinalIgnoreCase)) : null;
+        if (saved is not null)
+            WaveCapturePicker.SelectedItem = saved;
+        else if (_captureOptions?.InRepeatedLoop != true &&
+                 WaveCaptureSources.Count == 1 &&
+                 WaveCaptureSources[0].Verified &&
+                 (stopOnly || IsCompatibleWaveSignal(WaveCaptureSources[0].SignalMappingName)))
+            WaveCapturePicker.SelectedIndex = 0;
+
+        WaveResultVariableInput.Text = _editing?.Properties.GetValueOrDefault(
+            "variable", stopOnly ? "waveSamples" :
+                _selected.StepType == "WaveCompare" ? "waveVerdict" : "waveResult") ?? "";
+        UpdateWaveCaptureHint();
+    }
+
+    private bool IsCompatibleWaveSignal(string signalMappingName)
+    {
+        if (_selected?.TargetCategory != "wave" ||
+            _selectedTarget?.WaveSettings is not { } settings)
+            return true;
+        var mapping = _boundMappings.FirstOrDefault(x =>
+            x.Kind == TestTargetKind.Signal &&
+            string.Equals(x.Name, signalMappingName, StringComparison.OrdinalIgnoreCase));
+        return mapping is not null &&
+            settings.DbcAssetId == mapping.Asset.Value &&
+            settings.DbcAssetRevision == mapping.AssetRevision &&
+            string.Equals(settings.DbcAssetFingerprint, mapping.AssetSha256,
+                StringComparison.OrdinalIgnoreCase) &&
+            settings.Bus == mapping.Role && settings.CanId == mapping.CanId &&
+            settings.SignalName == mapping.SignalName && settings.Unit == mapping.Unit;
+    }
+
+    private void UpdateWaveCaptureHint()
+    {
+        if (WaveCapturePanel.Visibility != Visibility.Visible) return;
+        if (_captureOptions?.InRepeatedLoop == true)
+            WaveCaptureHint.Text =
+                "重复循环会再次使用同一采集标识，而当前运行端每次运行只允许该标识采集一次。请在循环外完成采集，不能静默绑定。";
+        else if (WaveCapturePicker.SelectedItem is WaveCapturePickerOption chosen)
+            WaveCaptureHint.Text = !chosen.Verified
+                ? "原引用没有在当前执行分支得到证明；此处保留原配置，不会自动重定向。"
+                : !IsCompatibleWaveSignal(chosen.SignalMappingName)
+                    ? "采集信号与当前判定标准的 DBC、帧或信号身份不一致，请重新选择。"
+                    : "采集来源已关联；判定使用该步骤运行时产生的真实样本。";
+        else
+            WaveCaptureHint.Text = WaveCaptureSources.Count == 0
+                ? "当前直线执行路径中没有可用采集。先添加开始/结束波形采集步骤。"
+                : "找到多次采集，请选择本步骤使用哪一次。";
+    }
+
+    private void WaveCapturePicker_SelectionChanged(object sender,
+        SelectionChangedEventArgs e) => UpdateWaveCaptureHint();
+
     private void BuildParameters(TestActionOption action)
     {
         ParameterFields.Clear();
@@ -317,6 +422,7 @@ public partial class TestStepInspector : UserControl
             if (!StepUiCatalog.IsOperatorProperty(item.Key) ||
                 (item.Key == "target" && !string.IsNullOrEmpty(action.TargetCategory)) ||
                 (item.Key == "value" && action.StepType == "Write") ||
+                IsWaveManagedParameter(action.StepType, item.Key) ||
                 ((item.Key == "profile" || item.Key == "reference") &&
                     (action.StepType == "WaveAnalyze" ||
                      action.StepType == "WaveCompare"))) continue;
@@ -340,6 +446,7 @@ public partial class TestStepInspector : UserControl
             {
                 if (parameter.Key == "target" && !string.IsNullOrEmpty(action.TargetCategory)) continue;
                 if (parameter.Key == "value" && action.StepType == "Write") continue;
+                if (IsWaveManagedParameter(action.StepType, parameter.Key)) continue;
                 if ((parameter.Key == "profile" || parameter.Key == "reference") &&
                     (action.StepType == "WaveAnalyze" || action.StepType == "WaveCompare")) continue;
                 if (ParameterFields.Any(field => field.Key == parameter.Key)) continue;
@@ -1541,6 +1648,23 @@ public partial class TestStepInspector : UserControl
             };
             foreach (var field in ParameterFields)
                 node = node.WithProperty(field.Key, field.Value.Trim());
+            if (_selected.StepType is "WaveStop" or "WaveAnalyze" or "WaveCompare")
+            {
+                if (_captureOptions?.InRepeatedLoop == true)
+                    throw new ArgumentException(
+                        "重复循环内当前不支持复用同一采集标识；请调整波形采集的执行位置。");
+                if (WaveCapturePicker.SelectedItem is not WaveCapturePickerOption capture)
+                    throw new ArgumentException(
+                        "请选择本执行分支中的有效采集来源，不能靠默认 capture1 猜测。");
+                if (capture.Verified && !IsCompatibleWaveSignal(capture.SignalMappingName))
+                    throw new ArgumentException(
+                        "实测采集信号与所选标准波形的 DBC / CAN ID / 信号身份不匹配。");
+                var resultVariable = WaveResultVariableInput.Text.Trim();
+                if (resultVariable.Length == 0)
+                    throw new ArgumentException("结果变量不能为空。");
+                node = node.WithProperty("captureKey", capture.CaptureKey)
+                    .WithProperty("variable", resultVariable);
+            }
             if (_selected.StepType == "If")
             {
                 var useSignal = _selected.Key == "if-signal";
