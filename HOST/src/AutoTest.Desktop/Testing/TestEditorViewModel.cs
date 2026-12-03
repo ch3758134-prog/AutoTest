@@ -1664,9 +1664,20 @@ public sealed class TestEditorViewModel : BindableBase
                 var collapsed = _interaction.IsCollapsed(item);
                 RealStepFact? fact = null;
                 if (item.Step is { } node) evidenceByStep.TryGetValue(node.Id, out fact);
+                string? captureLabel = null;
+                if (item.Step is { } wave &&
+                    wave.Type is "WaveStop" or "WaveAnalyze" or "WaveCompare")
+                {
+                    var key = wave.Properties.GetValueOrDefault("captureKey", "");
+                    captureLabel = WaveCaptureBindingCatalog.Before(
+                        _transaction.Current, wave.Id).Sources
+                        .FirstOrDefault(x => string.Equals(x.CaptureKey, key,
+                            StringComparison.OrdinalIgnoreCase))?.Label;
+                }
                 var row = new StepRowProjection(item, depth, collapsed, _stepFind,
                     item.Step?.Id == _newDraftId, _transaction.Current.Mappings, fact,
-                    item.Step?.Id == _newDraftId ? _newDraftActionKey : null);
+                    item.Step?.Id == _newDraftId ? _newDraftActionKey : null,
+                    captureLabel);
                 StepRows.Add(row);
                 if (!collapsed)
                     foreach (var child in item.Children)

@@ -132,6 +132,29 @@ public sealed class FrozenStepEditorInteractionTests
     }
 
     [Fact]
+    public void WaveRowSummaryDescribesOperationsRatherThanInternalCaptureKey()
+    {
+        var phase = new StepTreeItem(StepTreeItemKind.Phase, TestPhase.Test, "测试");
+        var capture = StepNode.Create("WaveStart", "采集电流")
+            .WithProperty("captureKey", "capture_ABC")
+            .WithProperty("target", "MotorCurrent")
+            .WithProperty("durationMs", "2000");
+        var start = new StepRowProjection(new StepTreeItem(StepTreeItemKind.Step,
+            TestPhase.Test, capture.Name, phase, capture), 0);
+        Assert.Contains("采集 MotorCurrent", start.Summary);
+        Assert.DoesNotContain("capture_ABC", start.Summary);
+
+        var compare = StepNode.Create("WaveCompare", "判定电流")
+            .WithProperty("captureKey", "capture_ABC")
+            .WithProperty("profile", "电流标准");
+        var row = new StepRowProjection(new StepTreeItem(StepTreeItemKind.Step,
+            TestPhase.Test, compare.Name, phase, compare), 0,
+            waveSourceLabel: "采集电流 → 停止采集");
+        Assert.Contains("采集电流 → 停止采集", row.Summary);
+        Assert.DoesNotContain("capture_ABC", row.Summary);
+    }
+
+    [Fact]
     public void CanSendStepSummaryShowsTargetPeriodAndStopCondition()
     {
         var phase = new StepTreeItem(StepTreeItemKind.Phase, TestPhase.Test, "测试");

@@ -158,7 +158,8 @@ public sealed class StepRowProjection : BindableBase
     public StepRowProjection(StepTreeItem item, int depth, bool collapsed = false,
         string? search = null, bool newDraft = false,
         IReadOnlyList<TestTargetMapping>? mappings = null,
-        RealStepFact? realFact = null, string? draftActionKey = null)
+        RealStepFact? realFact = null, string? draftActionKey = null,
+        string? waveSourceLabel = null)
     {
         Item = item;
         _mappings = mappings ?? Array.Empty<TestTargetMapping>();
@@ -227,12 +228,12 @@ public sealed class StepRowProjection : BindableBase
             "SetVariable" => Prop("variable") + " = " + Prop("value"),
             "Calculate" => "计算 " + Prop("variable") + " = " + Prop("left") +
                 " " + Prop("operator") + " " + Prop("right"),
-            "WaveStart" => "采集 " + Prop("captureKey") +
+            "WaveStart" => "采集 " + displayTarget +
                 " · " + Prop("durationMs") + " ms",
-            "WaveStop" => "停止采集 " + Prop("captureKey"),
-            "WaveAnalyze" or "WaveCompare" => "波形配置 " +
-                (Prop("profile").Length > 0 ? Prop("profile") : "未选择") +
-                " · 标准 " + Prop("reference"),
+            "WaveStop" => "结束：" + (waveSourceLabel ?? "采集来源需核对"),
+            "WaveAnalyze" or "WaveCompare" =>
+                "标准 " + (Prop("profile").Length > 0 ? Prop("profile") : "未选择") +
+                " · 实测 " + (waveSourceLabel ?? "采集来源需核对"),
                         "Sequence" => "按顺序执行子步骤",
             _ => StepUiCatalog.Label(step, _mappings) + " · 打开属性查看参数"
         };
