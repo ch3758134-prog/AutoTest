@@ -17,6 +17,7 @@ public partial class TestEditorView : UserControl
     private bool _inspectorInitialized;
     private bool _restoringStepRow;
     private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
+    private bool _paletteShowAll;
     private FrameworkElement? _paletteAnchor;
     private bool _focusPrimaryOnNextInspector;
     private bool _committingQuickValue;
@@ -236,13 +237,14 @@ public partial class TestEditorView : UserControl
     private void OpenActionPalette(bool caseOnly)
     {
         _paletteActions = TestStepInspector.PaletteActions(caseOnly);
+        _paletteShowAll = false;
         PaletteHint.Text = DescribePaletteInsertion(_viewModel.SelectedItem, caseOnly);
 
         // The picker belongs to the TEST workspace, not to the permanent
         // CAN monitor. Narrow windows naturally wrap actions into fewer columns.
-        PaletteSurface.Width = Math.Min(758, Math.Max(390, EditorSurface.ActualWidth - 18));
-        PaletteScroll.MaxHeight = Math.Max(120,
-            Math.Min(390, EditorSurface.ActualHeight - 116));
+        PaletteSurface.Width = Math.Min(420, Math.Max(220, EditorSurface.ActualWidth - 18));
+        PaletteScroll.MaxHeight = Math.Max(110,
+            Math.Min(270, EditorSurface.ActualHeight - 128));
         PaletteSearch.Clear();
         RefreshPaletteItems("");
 
@@ -250,9 +252,11 @@ public partial class TestEditorView : UserControl
         _paletteAnchor = null;
         var bottom = anchor.TranslatePoint(new Point(0, anchor.ActualHeight), EditorSurface);
         var columns = Math.Max(1, (int)Math.Floor((PaletteSurface.Width - 24) / 181));
-        var rows = (int)Math.Ceiling((double)Math.Max(1, _paletteActions.Count) / columns);
+        var visibleCount = (PaletteItems.ItemsSource as TestActionOption[])?.Length ??
+            _paletteActions.Count;
+        var rows = (int)Math.Ceiling((double)Math.Max(1, visibleCount) / columns);
         var estimatedHeight = Math.Min(EditorSurface.ActualHeight - 20,
-            88 + Math.Min(PaletteScroll.MaxHeight, rows * 39));
+            118 + Math.Min(PaletteScroll.MaxHeight, rows * 39));
         var left = Math.Clamp(bottom.X, 8,
             Math.Max(8, EditorSurface.ActualWidth - PaletteSurface.Width - 8));
         var top = bottom.Y + 4;
@@ -296,10 +300,22 @@ public partial class TestEditorView : UserControl
     private void RefreshPaletteItems(string query)
     {
         var visible = StepActionPaletteCatalog.Filter(
-            _paletteActions, showAll: true, query: query);
+            _paletteActions, showAll: _paletteShowAll, query: query);
         PaletteItems.ItemsSource = visible;
         PaletteEmptyHint.Visibility = visible.Length == 0
             ? Visibility.Visible : Visibility.Collapsed;
+        PaletteMoreButton.Visibility = string.IsNullOrWhiteSpace(query) &&
+            _paletteActions.Count > StepActionPaletteCatalog.Filter(_paletteActions,
+                showAll: false, query: "").Length
+            ? Visibility.Visible : Visibility.Collapsed;
+        PaletteMoreButton.Content = _paletteShowAll ? "收起" : "更多步骤…";
+    }
+
+    private void PaletteMore_Click(object sender, RoutedEventArgs e)
+    {
+        _paletteShowAll = !_paletteShowAll;
+        RefreshPaletteItems(PaletteSearch.Text);
+        PaletteSearch.Focus();
     }
 
     private void PalettePopup_KeyDown(object sender, KeyEventArgs e)
