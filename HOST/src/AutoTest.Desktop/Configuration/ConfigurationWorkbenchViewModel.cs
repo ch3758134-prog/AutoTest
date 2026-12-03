@@ -722,7 +722,7 @@ public sealed class ConfigurationWorkbenchViewModel : BindableBase
                     var project = _workspace.Current ??
                         throw new InvalidOperationException("请先打开当前 ECU 工程。");
                     var catalog = new WaveReferenceCatalog(Path.Combine(
-                        project.RootDirectory, "wave-records", "references"));
+                        ProjectWavePaths.Root(project.RootDirectory), "references"));
                     var matchingReferences = catalog.List().Where(entry =>
                         entry.Name == candidate.ReferenceName &&
                         entry.Signal.DbcAsset.Id.Value == candidate.DbcAssetId &&

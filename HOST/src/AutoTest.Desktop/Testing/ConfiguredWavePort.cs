@@ -108,7 +108,7 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
         _runProject = runProject;
         var context = _runProject ?? _projects.Current ??
             throw new InvalidOperationException("An open project is required for wave evidence.");
-        var root = Path.Combine(context.RootDirectory, "WAVE", "标准波形");
+        var root = ProjectWavePaths.Root(context.RootDirectory);
         _catalog = new WaveReferenceCatalog(Path.Combine(root, "references"));
         _capture = new WaveCaptureService(_signals, new WaveEvidenceStore(Path.Combine(root, "evidence")),
             new WaveReferenceRepository(Path.Combine(root, "references", "assets")));

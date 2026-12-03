@@ -905,7 +905,7 @@ public partial class TestStepInspector : UserControl
             var points = await Task.Run(() =>
             {
                 var catalog = new WaveReferenceCatalog(System.IO.Path.Combine(choice.WaveProjectRoot!,
-                    "wave-records", "references"));
+                    "WAVE", "标准波形", "references"));
                 var matches = catalog.List().Where(x =>
                     x.Name == settings.ReferenceName &&
                     x.Signal.DbcAsset.Id.Value == settings.DbcAssetId &&

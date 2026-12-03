@@ -34,7 +34,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
     // fake ECU project. All evidence is read through the same SHA-verified
     // stores as the engineering workspace.
     public string? WaveSourceRoot => _independentWaveRoot ??
-        (_project.Current is { } p ? Path.Combine(p.RootDirectory, "WAVE", "标准波形") : null);
+        (_project.Current is { } p ? ProjectWavePaths.Root(p.RootDirectory) : null);
     public string? WaveSourceIdentity => _independentWaveRoot ??
         _project.Current?.ManifestPath;
     public bool IsIndependentArchive => _independentWaveRoot is not null;
