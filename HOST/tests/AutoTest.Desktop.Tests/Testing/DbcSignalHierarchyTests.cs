@@ -1,4 +1,5 @@
 using AutoTest.Contracts;
+using AutoTest.Core;
 using AutoTest.Desktop.Testing;
 using AutoTest.Projects.Dbc;
 using AutoTest.Testing.Authoring;
@@ -62,8 +63,8 @@ public sealed class DbcSignalHierarchyTests
         Assert.Equal("Speed", speed.Mapping.SignalName);
         Assert.Single(DbcSignalHierarchy.VisibleSignals(status, "0x123 Speed"));
         Assert.Empty(DbcSignalHierarchy.VisibleSignals(status, "Current"));
-        Assert.Single(groups.Where(x =>
-            DbcSignalHierarchy.VisibleSignals(x, "Current").Count > 0));
+        Assert.Single(groups, x =>
+            DbcSignalHierarchy.VisibleSignals(x, "Current").Count > 0);
     }
 
     [Fact]
