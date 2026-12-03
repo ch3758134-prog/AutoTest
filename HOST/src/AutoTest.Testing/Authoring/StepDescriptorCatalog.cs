@@ -352,6 +352,7 @@ public sealed class StepDescriptorCatalog
         Node("WaveCheck", StepExecutionCapability.Hardware, StepEditorKind.WaveAnalysis,
             null,
             P("standardId", "标准波形", StepParameterKind.Text, ""),
+            P("standardName", "标准名称", StepParameterKind.Text, "", required: false),
             P("startStepId", "采集起点", StepParameterKind.Text, ""),
             P("tolerances", "各路允许偏差", StepParameterKind.Text, ""),
             P("shiftMs", "允许时间偏移（ms）", StepParameterKind.Integer,
