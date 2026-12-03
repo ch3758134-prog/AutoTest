@@ -157,7 +157,10 @@ public partial class TestStepInspector : UserControl
     private bool IsDbcSignal => _selected?.TargetCategory == "signal";
     public double PreferredEditorWidth => IsCanSend ? 970 : IsDbcSignal ? 880 :
         _selected?.TargetCategory == "wave" ? 680 : 620;
-    public double PreferredEditorHeight => IsCanSend ? 600 : IsDbcSignal ? 620 : 500;
+    public double PreferredEditorHeight => IsCanSend ? 600 : IsDbcSignal ? 620 :
+        _selected?.TargetCategory == "wave" &&
+        !_catalog.Any(x => x.Mapping.Kind == TestTargetKind.WaveProfile &&
+            x.WaveSettings?.IsComparisonReviewCurrent == true) ? 390 : 500;
     private ComboBox ActiveTargetPicker => IsCanSend ? CanTargetPicker : TargetPicker;
     private uint _selectedMask;
     private readonly CheckBox[] _rawKeys = new CheckBox[20];
