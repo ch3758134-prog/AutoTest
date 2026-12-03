@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     private bool _treeUserSized;
     private double _savedTreeWidth = 266;
     private double _savedCanWidth = 470;
+    private double _savedInspectorWidth = 410;
     private bool _canRequestedVisible = true;
     private TestEditorViewModel? _activeRunFacts;
 
@@ -339,13 +340,13 @@ public partial class MainWindow : Window
             ? Visibility.Collapsed : Visibility.Visible;
         // The case explorer belongs to ECU engineering, never to the
         // standalone professional/equipment workspaces.
-        EngineeringExplorerSplitterColumn.Width = new GridLength(isToolLanding ? 0 : 4);
+        SetColumnWidthIfDifferent(EngineeringExplorerSplitterColumn, isToolLanding ? 0 : 4);
         if (isToolLanding)
         {
             if (TreeColumn.Width.Value > 0)
                 _savedTreeWidth = TreeColumn.ActualWidth > 0
                     ? TreeColumn.ActualWidth : TreeColumn.Width.Value;
-            TreeColumn.Width = new GridLength(0);
+            SetColumnWidthIfDifferent(TreeColumn, 0);
         }
         else if (TreeColumn.Width.Value <= 0)
             TreeColumn.Width = new GridLength(_savedTreeWidth);
@@ -356,31 +357,57 @@ public partial class MainWindow : Window
         {
             if (EngineeringCanColumn.Width.Value <= 0)
                 EngineeringCanColumn.Width = new GridLength(_savedCanWidth);
-            EngineeringCanSplitterColumn.Width = new GridLength(5);
-            EngineeringCanSplitter.Visibility = Visibility.Visible;
-            EngineeringCanMonitor.Visibility = Visibility.Visible;
+            SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, 5);
+            if (EngineeringCanSplitter.Visibility != Visibility.Visible)
+                EngineeringCanSplitter.Visibility = Visibility.Visible;
+            if (EngineeringCanMonitor.Visibility != Visibility.Visible)
+                EngineeringCanMonitor.Visibility = Visibility.Visible;
         }
         else
         {
             if (EngineeringCanColumn.Width.Value > 0)
                 _savedCanWidth = EngineeringCanColumn.ActualWidth > 0
                     ? EngineeringCanColumn.ActualWidth : EngineeringCanColumn.Width.Value;
-            EngineeringCanColumn.Width = new GridLength(0);
-            EngineeringCanSplitterColumn.Width = new GridLength(0);
-            EngineeringCanSplitter.Visibility = Visibility.Collapsed;
-            EngineeringCanMonitor.Visibility = Visibility.Collapsed;
+            SetColumnWidthIfDifferent(EngineeringCanColumn, 0);
+            SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, 0);
+            if (EngineeringCanSplitter.Visibility != Visibility.Collapsed)
+                EngineeringCanSplitter.Visibility = Visibility.Collapsed;
+            if (EngineeringCanMonitor.Visibility != Visibility.Collapsed)
+                EngineeringCanMonitor.Visibility = Visibility.Collapsed;
         }
         var isProjectLanding = content is ProjectOverviewView or
             EngineeringResourcesView or ProjectConfigurationOverviewView ||
             isToolLanding;
         var showInspector = _inspectorVisible && !isProjectLanding &&
             (_viewModel.ActiveEditorTab?.Inspector is not null);
-        InspectorColumn.Width = new GridLength(
-            showInspector ? Math.Clamp(ActualWidth * 0.28, 350, 440) : 0);
-        InspectorSplitterColumn.Width = new GridLength(showInspector ? 4 : 0);
+        if (showInspector)
+        {
+            if (InspectorColumn.Width.Value <= 0)
+                InspectorColumn.Width = new GridLength(_savedInspectorWidth);
+        }
+        else if (InspectorColumn.Width.Value > 0)
+        {
+            _savedInspectorWidth = InspectorColumn.ActualWidth > 0
+                ? InspectorColumn.ActualWidth : InspectorColumn.Width.Value;
+            SetColumnWidthIfDifferent(InspectorColumn, 0);
+        }
+        SetColumnWidthIfDifferent(InspectorSplitterColumn, showInspector ? 4 : 0);
         var showObservation = _bottomVisible && !isProjectLanding;
-        BottomRow.Height = new GridLength(showObservation ? 180 : 0);
-        BottomSplitterRow.Height = new GridLength(showObservation ? 4 : 0);
+        SetRowHeightIfDifferent(BottomRow, showObservation ? 180 : 0);
+        SetRowHeightIfDifferent(BottomSplitterRow, showObservation ? 4 : 0);
+    }
+
+    // Avoid invalidating the WPF layout tree when only TEST content changes.
+    private static void SetColumnWidthIfDifferent(ColumnDefinition column, double pixels)
+    {
+        var desired = new GridLength(pixels);
+        if (!column.Width.Equals(desired)) column.Width = desired;
+    }
+
+    private static void SetRowHeightIfDifferent(RowDefinition row, double pixels)
+    {
+        var desired = new GridLength(pixels);
+        if (!row.Height.Equals(desired)) row.Height = desired;
     }
 
     private void EngineeringCanSplitter_DragCompleted(object sender,
