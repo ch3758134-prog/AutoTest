@@ -365,12 +365,15 @@
          </StackPanel>
         </Grid>
         <Grid Grid.Column="2" Margin="6,0">
-         <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis"
+         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+         </Grid.ColumnDefinitions>
+         <TextBlock Grid.ColumnSpan="2" Text="{Binding Summary}" TextTrimming="CharacterEllipsis"
           Foreground="#2C4055" VerticalAlignment="Center" FontSize="14"
           Visibility="{Binding ShowNormalSummary,Converter={StaticResource BoolToVisibility}}"
           MouseLeftButtonDown="QuickSummary_MouseLeftButtonDown"
           ToolTip="步骤摘要；等待时间与循环次数可双击直接修改"/>
-         <StackPanel VerticalAlignment="Center" Margin="0,5" Visibility="{Binding IsCanSendRow,Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Summary}">
+         <StackPanel Grid.ColumnSpan="2" VerticalAlignment="Center" Margin="0,5" Visibility="{Binding IsCanSendRow,Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Summary}">
           <TextBlock Text="{Binding CanDataLine}" FontFamily="Consolas" FontSize="14" Foreground="#263D55" FontWeight="Medium" TextWrapping="Wrap"/>
           <TextBlock Text="{Binding CanFrameLine}" FontSize="14" Foreground="#526B84" Margin="0,3,0,0" TextWrapping="Wrap"/>
          </StackPanel>
@@ -381,7 +384,7 @@
           VerticalAlignment="Center" VerticalContentAlignment="Center"
           ToolTip="Enter 完成并添加下一步；Esc 恢复修改或取消新建"
           LostFocus="QuickField_LostFocus" KeyDown="QuickField_KeyDown"/>
-         <ComboBox Visibility="{Binding ShowIgnInlineEditor,Converter={StaticResource BoolToVisibility}}"
+         <ComboBox Grid.Column="0" Visibility="{Binding ShowIgnInlineEditor,Converter={StaticResource BoolToVisibility}}"
           SelectedValuePath="Tag"
           SelectedValue="{Binding QuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
           SelectionChanged="QuickIgn_SelectionChanged" KeyDown="QuickIgn_KeyDown"
@@ -389,6 +392,10 @@
           <ComboBoxItem Content="IGN ON" Tag="ON"/>
           <ComboBoxItem Content="IGN OFF" Tag="OFF"/>
          </ComboBox>
+         <Button Grid.Column="1" Content="取消新增" Tag="{Binding}"
+          Click="CancelQuickDraft_Click"
+          Visibility="{Binding ShowNewQuickDraftCancel,Converter={StaticResource BoolToVisibility}}"
+          Padding="8,3" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12"/>
         </Grid>
         <TextBlock Grid.Column="3" Text="{Binding ResourceDisplay}" TextTrimming="CharacterEllipsis"
          Foreground="#43566B" VerticalAlignment="Center" FontSize="13" Margin="7,0"

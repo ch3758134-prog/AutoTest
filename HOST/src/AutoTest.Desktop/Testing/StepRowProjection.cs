@@ -118,7 +118,7 @@ public sealed class StepRowProjection : BindableBase
         !IsNewDraft && Item.Step?.Type == "Write" &&
         _targetKind == TestTargetKind.Ignition;
     public bool IsQuickEditable =>
-        Item.Step?.Type is "Wait" or "Loop" || IsIgnQuickEditable;
+        (Item.Step?.Type is "Wait" or "Loop") || IsIgnQuickEditable;
     public bool IsNotQuickEditable => !IsQuickEditable;
     private bool _inlineEditing;
     public bool IsInlineEditing
@@ -132,12 +132,14 @@ public sealed class StepRowProjection : BindableBase
             RaisePropertyChanged(nameof(ShowInlineEditor));
             RaisePropertyChanged(nameof(ShowQuickTextEditor));
             RaisePropertyChanged(nameof(ShowIgnInlineEditor));
+            RaisePropertyChanged(nameof(ShowNewQuickDraftCancel));
         }
     }
     public bool ShowQuickSummary => !IsInlineEditing;
     public bool ShowInlineEditor => IsInlineEditing && IsQuickEditable;
     public bool ShowQuickTextEditor => ShowInlineEditor && !IsIgnQuickEditable;
     public bool ShowIgnInlineEditor => ShowInlineEditor && IsIgnQuickEditable;
+    public bool ShowNewQuickDraftCancel => IsNewDraft && ShowQuickTextEditor;
     public void CancelQuickEdit()
     {
         QuickValue = OriginalQuickValue;

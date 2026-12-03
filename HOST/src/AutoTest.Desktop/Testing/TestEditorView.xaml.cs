@@ -35,7 +35,7 @@ public partial class TestEditorView : UserControl
         _viewModel.ActiveRunStepChanged += FollowCurrentRunStep;
         _viewModel.InspectorRequested += ShowInspector;
         _viewModel.InspectorLoading += ShowInspectorLoading;
-        _viewModel.ActionPaletteRequested += OpenActionPalette;
+        _viewModel.InlineInsertionRequested += ShowInlineInsertion;
         _viewModel.AllowEditorAction = TryLeaveInspector;
         _viewModel.CanAutoPersist = () =>
             !IsPropertyEditorOpen && _activeQuickRow?.IsInlineEditing != true;
@@ -226,7 +226,7 @@ public partial class TestEditorView : UserControl
         e.Handled = true;
     }
 
-    private void OpenActionPalette(bool caseOnly)
+    private void ShowInlineInsertion(bool caseOnly)
     {
         var row = _viewModel.InsertionRow;
         if (row is null) return;
@@ -385,7 +385,7 @@ public partial class TestEditorView : UserControl
     private void StepExpand_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: StepRowProjection row } &&
-            row.ExpandMark.Length > 0)
+            row.ExpandMark.Length > 0 && TryLeaveInspector())
         {
             _viewModel.ToggleExpansion(row);
             e.Handled = true;
@@ -395,7 +395,8 @@ public partial class TestEditorView : UserControl
     private void QuickSummary_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount != 2 || sender is not TextBlock text ||
-            text.DataContext is not StepRowProjection row || !row.IsQuickEditable) return;
+            text.DataContext is not StepRowProjection row || !row.IsQuickEditable ||
+            !TryLeaveInspector()) return;
         _viewModel.SelectItem(row.Item);
         if (_viewModel.SelectedItem?.Step?.Id != row.Item.Step?.Id) return;
         row.IsInlineEditing = true;
@@ -477,6 +478,17 @@ public partial class TestEditorView : UserControl
             Keyboard.ClearFocus();
             e.Handled = true;
         }
+    }
+
+    private void CancelQuickDraft_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: StepRowProjection { IsNewDraft: true } row })
+            return;
+        row.IsInlineEditing = false;
+        if (ReferenceEquals(_activeQuickRow, row)) _activeQuickRow = null;
+        _viewModel.CancelInspectorEdit();
+        StepsList.Focus();
+        e.Handled = true;
     }
 
     private void QuickIgn_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -466,7 +466,7 @@ public sealed class TestEditorViewModel : BindableBase
     private StepId? _cancelledDraftId;
     private string? _cancelledDraftActionKey;
     public bool HasNewStepDraft => _newDraftId is not null;
-    public event Action<bool>? ActionPaletteRequested;
+    public event Action<bool>? InlineInsertionRequested;
     // Inspector request versions are owned by TestEditorInteractionState.
 
     private void BeginInsert(string? actionKey) =>
@@ -497,6 +497,13 @@ public sealed class TestEditorViewModel : BindableBase
             StatusMessage = "目标分支已经变化，请重新选择插入位置。";
             return;
         }
+        if (location.Kind != StepTreeItemKind.Phase &&
+            !StepRows.Any(row => ReferenceEquals(row.Item, location)))
+        {
+            // Reveal a branch invoked from a collapsed parent before placing its row.
+            _interaction.ExpandAncestors(location);
+            RefreshRows();
+        }
         try { _pendingInsertion = StepInsertionTarget.Resolve(location, mode); }
         catch (InvalidOperationException error)
         {
@@ -508,7 +515,7 @@ public sealed class TestEditorViewModel : BindableBase
         {
             _insertionLocation = location;
             RefreshRows();
-            ActionPaletteRequested?.Invoke(_pendingInsertion.RequiresCase);
+            InlineInsertionRequested?.Invoke(_pendingInsertion.RequiresCase);
             StatusMessage = "选择要添加的步骤类型。";
             return;
         }
@@ -931,7 +938,8 @@ public sealed class TestEditorViewModel : BindableBase
         _syncingRowSelection = true;
         try
         {
-            SelectedRow = StepRows.FirstOrDefault(x => ReferenceEquals(x.Item, item));
+            SelectedRow = StepRows.FirstOrDefault(x =>
+                x.IsNormalRow && ReferenceEquals(x.Item, item));
         }
         finally { _syncingRowSelection = wasSyncing; }
         UpdateInspector();
