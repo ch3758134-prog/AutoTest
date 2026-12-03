@@ -1,0 +1,85 @@
+<Window x:Class="AutoTest.Desktop.Shell.WaveAcquisitionSignalPickerDialog"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="选择采集信号" Width="790" Height="620" MinWidth="620" MinHeight="450"
+ WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#F6F8FB"
+ Foreground="#243447" FontFamily="{StaticResource UiFont}" FontSize="13"
+ UseLayoutRounding="True" SnapsToDevicePixels="True">
+ <Grid Margin="19,15,19,16">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,0,0,13">
+   <TextBlock DockPanel.Dock="Right" Text="每次最多 12 路" FontSize="12"
+    Foreground="#64748B" VerticalAlignment="Center"/>
+   <StackPanel>
+    <TextBlock Text="选择采集信号" FontSize="18" FontWeight="SemiBold"
+     Foreground="#1E3E5B"/>
+    <TextBlock Text="搜索报文、信号、CAN ID 或中文描述，可一次勾选多路。"
+     Foreground="#60748A" FontSize="12" Margin="0,5,0,0"/>
+   </StackPanel>
+  </DockPanel>
+  <Grid Grid.Row="1" Margin="0,0,0,10">
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="*"/>
+    <ColumnDefinition Width="Auto"/>
+   </Grid.ColumnDefinitions>
+   <TextBox x:Name="SearchBox" Grid.Column="0" Height="38" Padding="10,7"
+    FontSize="14" VerticalContentAlignment="Center"
+    TextChanged="Search_Changed" ToolTip="可输入多个关键词，例如 Motor Current、EPB 或 0x123"/>
+   <CheckBox x:Name="SelectedOnlyBox" Grid.Column="1" Content="仅看已选"
+    VerticalAlignment="Center" Margin="14,0,0,0"
+    Checked="SelectedOnly_Changed" Unchecked="SelectedOnly_Changed"/>
+  </Grid>
+  <Border Grid.Row="2" Background="White" BorderBrush="#D8E1EA"
+   BorderThickness="1" CornerRadius="6">
+   <ListBox x:Name="SignalList" ItemsSource="{Binding Filtered}"
+    BorderThickness="0" Background="Transparent"
+    ScrollViewer.VerticalScrollBarVisibility="Auto"
+    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+    ScrollViewer.CanContentScroll="True"
+    VirtualizingPanel.IsVirtualizing="True"
+    VirtualizingPanel.VirtualizationMode="Recycling">
+    <ListBox.ItemContainerStyle>
+     <Style TargetType="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="5,2"/>
+     </Style>
+    </ListBox.ItemContainerStyle>
+    <ListBox.ItemTemplate>
+     <DataTemplate>
+      <Border BorderBrush="#EDF1F5" BorderThickness="0,0,0,1"
+       Padding="7,7,5,7">
+       <CheckBox IsChecked="{Binding IsSelected,Mode=TwoWay}"
+        Checked="Signal_Checked" Unchecked="Signal_Checked"
+        VerticalContentAlignment="Center">
+        <StackPanel Margin="7,0,0,0">
+         <TextBlock Text="{Binding SignalName}" FontSize="13"
+          FontWeight="SemiBold" Foreground="#244764"
+          TextTrimming="CharacterEllipsis"/>
+         <TextBlock Text="{Binding Detail}" FontSize="12"
+          Foreground="#64768B" Margin="0,3,0,0"
+          TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}"/>
+        </StackPanel>
+       </CheckBox>
+      </Border>
+     </DataTemplate>
+    </ListBox.ItemTemplate>
+   </ListBox>
+  </Border>
+  <DockPanel Grid.Row="3" LastChildFill="True" Margin="0,12,0,0">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+    <Button Content="取消" IsCancel="True" Padding="17,7" MinWidth="75"
+     Margin="0,0,10,0"/>
+    <Button Content="应用所选信号" Click="Confirm_Click"
+     Style="{StaticResource AtPrimaryButton}" Padding="17,7"
+     MinWidth="130"/>
+   </StackPanel>
+   <TextBlock x:Name="CountLabel" FontSize="12"
+    Foreground="#536B82" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+  </DockPanel>
+ </Grid>
+</Window>
