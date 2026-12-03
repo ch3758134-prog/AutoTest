@@ -118,6 +118,18 @@ public sealed class StepEditTransaction
         return doc with { Mappings = updated };
     }
 
+    /// <summary>
+    /// Engineer-approved repair of legacy DBC-backed CAN SEND nodes. All
+    /// convertible steps are changed together and one Undo restores them.
+    /// Signal reads, comparisons and other DBC-dependent steps are untouched.
+    /// </summary>
+    public int ConvertDbcCanSendsToRaw()
+    {
+        var (document, count) = DirectCanSendMigration.Convert(Current);
+        if (count > 0) Apply(document);
+        return count;
+    }
+
     public void Delete(StepId id)
     {
         var (phase, parent, slot, index) = Find(id);
