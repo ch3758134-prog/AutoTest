@@ -44,7 +44,11 @@ public static class TestResourceReferenceIssues
                 ? "DBC 信号" : mapping.Kind == TestTargetKind.WaveProfile
                 ? "波形判定" : "工程资源";
             if (mapping.Kind == TestTargetKind.CanMessage)
-                reason += "若 DATA 已是 HEX 字节，可点击「修复 CAN 发送」解除 DBC 依赖。";
+                reason += DirectCanSendMigration.Candidates(document).Any(x =>
+                    string.Equals(x.Original.Name, mapping.Name,
+                        StringComparison.OrdinalIgnoreCase))
+                    ? "可点击「修复 CAN 发送」保持原始字节并解除 DBC 依赖。"
+                    : "此步骤没有可直接转换的完整 HEX 字节；请双击步骤核对 CAN ID、帧格式和 DATA。";
             else
                 reason += "请双击相关步骤，重新选择当前工程资源后保存。";
             var owner = steps.FirstOrDefault(n =>
