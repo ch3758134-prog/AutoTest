@@ -311,6 +311,12 @@
                 TextWrapping="Wrap" Foreground="#60778C" Margin="0,3,0,0"/>
               </StackPanel>
              </Expander.Header>
+             <StackPanel>
+              <Button Content="应用判据到 TEST / 修复未完成配置"
+               HorizontalAlignment="Left" Padding="9,5" Margin="0,3,0,8"
+               Command="{Binding DataContext.ApplyStandardRulesCommand,RelativeSource={RelativeSource AncestorType=Window}}"
+               CommandParameter="{Binding}"
+               ToolTip="核对该标准全部真实参考资产，使用上方当前比较规则创建或更新对应的 TEST 判定资源；不会修改参考波形"/>
              <ItemsControl ItemsSource="{Binding Channels}">
               <ItemsControl.ItemTemplate><DataTemplate>
                <DockPanel Margin="0,4,0,4">
@@ -322,6 +328,7 @@
                </DockPanel>
               </DataTemplate></ItemsControl.ItemTemplate>
              </ItemsControl>
+             </StackPanel>
             </Expander>
            </DataTemplate>
           </ItemsControl.ItemTemplate>
