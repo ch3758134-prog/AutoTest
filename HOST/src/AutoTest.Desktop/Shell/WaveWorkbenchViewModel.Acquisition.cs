@@ -35,6 +35,8 @@ public sealed class WaveStimulusRow : BindableBase
             RaisePropertyChanged(nameof(HasData));
             RaisePropertyChanged(nameof(HasTime));
             RaisePropertyChanged(nameof(HasFrameFormat));
+            RaisePropertyChanged(nameof(HasRawTarget));
+            RaisePropertyChanged(nameof(HasParameters));
             RaisePropertyChanged(nameof(TargetHint));
             RaisePropertyChanged(nameof(TimeHint));
         }
@@ -48,6 +50,8 @@ public sealed class WaveStimulusRow : BindableBase
     }
     public bool Extended { get => _extended; set => SetProperty(ref _extended, value); }
     public bool HasTarget => Kind is "CanOnce" or "CanPeriodic" or "KeyHold";
+    public bool HasRawTarget => Kind is "CanOnce" or "CanPeriodic";
+    public bool HasParameters => Kind is "CanOnce" or "CanPeriodic" or "KeyHold" or "Wait";
     public bool HasData => Kind is "CanOnce" or "CanPeriodic";
     public bool HasFrameFormat => HasData;
     public bool HasTime => Kind is "CanPeriodic" or "KeyHold" or "Wait";
@@ -184,6 +188,35 @@ public sealed partial class WaveWorkbenchViewModel
             AcquisitionStatus = "正在停止刺激流程；已接收的数据将保存为真实记录。";
         }, () => _acquisitionRunning);
         LoadAcquisitionRecipes();
+    }
+
+    /// <summary>
+    /// Apply a single multi-selection of current project DBC choices. Existing
+    /// live tracks are retained, preserving their preview state and color.
+    /// There are no USB writes or TEST edits in this operation.
+    /// </summary>
+    public void ApplyAcquisitionSignalSelection(IReadOnlyList<MappingChoice> desired)
+    {
+        if (!CanEditAcquisition) return;
+        var available = AvailableSignals.ToDictionary(x => x.Mapping.Name,
+            StringComparer.OrdinalIgnoreCase);
+        var unique = desired.Select(x => x.Mapping.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (unique.Length > 12 || unique.Any(key => !available.ContainsKey(key)))
+            throw new InvalidDataException(
+                "已选信号超过 12 路，或工程 DBC 已变化，请重新选择。");
+        var wanted = unique.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var obsolete in Tracks.Where(t => !wanted.Contains(t.Key)).ToArray())
+            RemoveTrackCommand.Execute(obsolete);
+        foreach (var key in unique)
+        {
+            if (Tracks.Any(t => string.Equals(t.Key, key,
+                StringComparison.OrdinalIgnoreCase))) continue;
+            SelectedSignal = available[key];
+            if (AddSignalCommand.CanExecute()) AddSignalCommand.Execute();
+        }
+        AcquisitionChanged();
+        RefreshCaptureCommands();
     }
 
     public void AddAcquisitionStep(string kind)
@@ -351,7 +384,9 @@ public sealed partial class WaveWorkbenchViewModel
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
             _acquisitionSaveFailed = false;
-            AcquisitionStatus = "采集方案已保存。";
+            // Autosave should be unobtrusive; report only actions and errors.
+            if (!_acquisitionRunning && !AcquisitionStatus.StartsWith("采集", StringComparison.Ordinal))
+                AcquisitionStatus = "";
         }
         catch (Exception error) when (error is IOException or InvalidDataException or
             UnauthorizedAccessException)
