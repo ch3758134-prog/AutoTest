@@ -80,6 +80,7 @@ public sealed partial class WaveWorkbenchViewModel
     };
     private bool _loadingAcquisition;
     private bool _acquisitionRunning;
+    private bool _acquisitionSaveFailed;
     private CancellationTokenSource? _acquisitionStop;
     private WaveStimulusRecipe? _selectedAcquisitionRecipe;
     private string _acquisitionName = "标准波形采集";
@@ -323,11 +324,13 @@ public sealed partial class WaveWorkbenchViewModel
             _selectedAcquisitionRecipe = replacement;
             AcquisitionRecipes[index] = replacement;
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
+            _acquisitionSaveFailed = false;
             AcquisitionStatus = "采集方案已保存。";
         }
         catch (Exception error) when (error is IOException or InvalidDataException or
             UnauthorizedAccessException)
         {
+            _acquisitionSaveFailed = true;
             AcquisitionStatus = "保存采集方案失败：" + error.Message;
         }
     }
@@ -338,11 +341,30 @@ public sealed partial class WaveWorkbenchViewModel
         _hardware.IsConnected && !_realTest.IsRunning && !IsCapturing &&
         _hardware.IsEcuCanBitrateApplied;
 
+    private static string DescribePhysicalAction(WaveStimulusStepData step) =>
+        step.Kind switch
+        {
+            "CanPeriodic" => "周期 CAN " + step.Target +
+                (step.Extended ? " 扩展帧" : " 标准帧") +
+                " DATA " + step.Data + "，周期 " + step.Milliseconds + " ms",
+            "CanOnce" => "CAN 单发 " + step.Target +
+                (step.Extended ? " 扩展帧" : " 标准帧") + " DATA " + step.Data,
+            "KeyHold" => "保持 KEY " + step.Target + " · " +
+                step.Milliseconds + " ms（之后继续保持）",
+            "KeyRelease" => "显式释放所有 KEY",
+            "IgnOn" => "IGN ON",
+            "IgnOff" => "IGN OFF",
+            "Wait" => "等待 " + step.Milliseconds + " ms",
+            "StopCan" => "显式停止所有周期 CAN",
+            _ => step.Kind
+        };
+
     private async Task RunAcquisitionAsync()
     {
         if (!CanRunAcquisition()) return;
         _acquisitionSaveTimer.Stop();
         PersistAcquisition();
+        if (_acquisitionSaveFailed) return;
         TestDocument program;
         string consent;
         string[] signalKeys;
@@ -365,8 +387,8 @@ public sealed partial class WaveWorkbenchViewModel
 
             // This confirmation is for precisely this prepared program.
             // No physical USB/CAN/KEY write is performed before approval.
-            var names = program.Get(TestPhase.Test).Select((step, i) =>
-                (i + 1).ToString("D2") + "  " + step.Name).ToArray();
+            var names = recipe.Steps.Select((step, i) =>
+                (i + 1).ToString("D2") + "  " + DescribePhysicalAction(step)).ToArray();
             var lines = string.Join(Environment.NewLine, names.Take(16));
             var omitted = names.Length > 16
                 ? Environment.NewLine + "另有 " + (names.Length - 16) +
