@@ -347,6 +347,15 @@ public sealed class StepDescriptorCatalog
             P("canId", "CAN ID", StepParameterKind.Text, "", required: false),
             P("frameFormat", "帧格式", StepParameterKind.Choice, "Standard",
                 required: false, choices: ImmutableArray.Create("Standard", "Extended")));
+        // One operator step selects a real standard and captures from an
+        // earlier ordinary TEST step until this judgement executes.
+        Node("WaveCheck", StepExecutionCapability.Hardware, StepEditorKind.WaveAnalysis,
+            null,
+            P("standardId", "标准波形", StepParameterKind.Text, ""),
+            P("startStepId", "采集起点", StepParameterKind.Text, ""),
+            P("tolerances", "各路允许偏差", StepParameterKind.Text, ""),
+            P("shiftMs", "允许时间偏移（ms）", StepParameterKind.Integer,
+                "100", min: 0, max: 10000));
         Node("WaveStart", StepExecutionCapability.Hardware, StepEditorKind.WaveCapture,
             null, P("target", "采集信号", StepParameterKind.Mapping, ""),
             P("captureKey", "采集组", StepParameterKind.Identifier, "capture1"),
@@ -431,18 +440,10 @@ public sealed class StepDescriptorCatalog
         Action("case", "Case", "流程控制", "添加 CASE 分支",
             "仅在 SWITCH 内添加；每个 CASE 匹配一个明确值。",
             "", "", StepEditorKind.Switch, false, true);
-        Action("wave-start", "WaveStart", "波形", "开始波形采集",
-            "开始采集所选 DBC 信号，保留同次采集的时间和质量信息。",
-            "signal", "target", StepEditorKind.WaveCapture, true);
-        Action("wave-stop", "WaveStop", "波形", "结束波形采集",
-            "结束同次采集并保存真实样本证据。",
-            "", "", StepEditorKind.WaveCapture, true);
-        Action("wave-analyze", "WaveAnalyze", "波形", "分析波形",
-            "使用工程内波形判定配置分析已完成的真实采集。",
-            "wave", "profile", StepEditorKind.WaveAnalysis, true);
-        Action("wave-compare", "WaveCompare", "波形", "波形判定",
-            "将本次真实采集与工程标准比较，产生有证据的 PASS / FAIL / 无法判定。",
-            "wave", "profile", StepEditorKind.WaveAnalysis, true);
+        Action("wave-check", "WaveCheck", "分析与判断", "波形判定",
+            "选择标准波形、采集起点和允许偏差；其余自动完成。",
+            "", "", StepEditorKind.WaveAnalysis, true);
+
 
         return catalog;
     }
