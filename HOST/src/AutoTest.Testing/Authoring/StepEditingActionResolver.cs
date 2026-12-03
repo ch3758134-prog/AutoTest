@@ -18,7 +18,7 @@ public static class StepEditingActionResolver
         ArgumentNullException.ThrowIfNull(step);
         ArgumentNullException.ThrowIfNull(mappings);
 
-        var actions = catalog.Actions.Where(a =>
+        var actions = catalog.EditingActions.Where(a =>
             string.Equals(a.StepType, step.Type, StringComparison.Ordinal)).ToArray();
         if (actions.Length == 0) return null;
 
