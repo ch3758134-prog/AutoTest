@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Threading;
+using AutoTest.Specialists.Wave;
+using AutoTest.Desktop.Testing;
 using AutoTest.Testing.Authoring;
 using Prism.Commands;
 using Prism.Mvvm;

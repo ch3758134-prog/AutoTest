@@ -1,3 +1,4 @@
+using System.Windows.Controls.Primitives;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -61,6 +62,63 @@ public partial class WaveWorkbenchWindow : Window
             RenderWave();
             _previewTimer.Start();
         };
+    }
+
+    private void AddAcquisitionAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string kind })
+            _model.AddAcquisitionStep(kind);
+    }
+
+    private void ChooseAcquisitionKeys_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WaveStimulusRow row } ||
+            row.Kind != "KeyHold") return;
+        var initial = row.Target.Split([',', '，', ' ', ';', '+', '、'],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var checks = Enumerable.Range(1, 20).Select(index => new CheckBox
+        {
+            Content = "K" + index, Tag = index,
+            IsChecked = initial.Contains("K" + index, StringComparer.OrdinalIgnoreCase),
+            Margin = new Thickness(7, 8, 10, 8), FontSize = 15
+        }).ToArray();
+        var grid = new UniformGrid { Columns = 5, Rows = 4 };
+        foreach (var check in checks) grid.Children.Add(check);
+        var ok = new Button { Content = "确认按键组合", MinWidth = 110,
+            Margin = new Thickness(8), Padding = new Thickness(10, 7, 10, 7) };
+        var cancel = new Button { Content = "取消", MinWidth = 66,
+            Margin = new Thickness(8), Padding = new Thickness(10, 7, 10, 7) };
+        var commands = new StackPanel { Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right };
+        commands.Children.Add(cancel);
+        commands.Children.Add(ok);
+        var content = new StackPanel { Margin = new Thickness(16) };
+        content.Children.Add(new TextBlock
+        {
+            Text = "选中 KEY 后持续保持；保持时间到期不自动释放。需要释放请添加 KEY 释放动作。",
+            FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10)
+        });
+        content.Children.Add(grid);
+        content.Children.Add(commands);
+        var popup = new Window { Title = "选择 20 Key 按键组合",
+            Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = 490, Height = 315, MinWidth = 490, MinHeight = 315,
+            ResizeMode = ResizeMode.NoResize, Content = content };
+        cancel.Click += (_, _) => popup.DialogResult = false;
+        ok.Click += (_, _) =>
+        {
+            if (!checks.Any(x => x.IsChecked == true))
+            {
+                MessageBox.Show(popup, "请选择至少一个 KEY。释放全部按键请添加 KEY 释放动作。",
+                    "按键组合", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            popup.DialogResult = true;
+        };
+        if (popup.ShowDialog() == true)
+            row.Target = string.Join(",", checks.Where(c => c.IsChecked == true)
+                .Select(c => "K" + c.Tag));
     }
 
     private void FocusNewStandard()
