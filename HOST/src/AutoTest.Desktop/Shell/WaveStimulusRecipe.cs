@@ -89,8 +89,11 @@ public static class WaveStimulusRecipeCompiler
             StepNode node;
             if (kind is "CanOnce" or "CanPeriodic")
             {
-                if (!CanFrameIdentifier.TryParse(step.Target, step.Extended, out var id))
-                    throw new FormatException("第 " + title + " 步：CAN ID 必须为有效的十六进制 0x...。");
+                if (!step.Target.Trim().StartsWith("0x",
+                        StringComparison.OrdinalIgnoreCase) ||
+                    !CanFrameIdentifier.TryParse(step.Target, step.Extended, out var id))
+                    throw new FormatException("第 " + title +
+                        " 步：CAN ID 使用明确的十六进制 0x...；请检查标准帧/扩展帧范围。");
                 byte[] bytes;
                 try
                 {

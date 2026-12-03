@@ -61,6 +61,11 @@ public sealed class WaveStimulusRecipeTests
             Steps = [new("CanPeriodic", "0x123", "0000000000000000", "3")]
         };
         Assert.Throws<FormatException>(() => WaveStimulusRecipeCompiler.Compile(badPeriod));
+        var ambiguousId = missingId with
+        {
+            Steps = [new("CanOnce", "123", "0000000000000000", "")]
+        };
+        Assert.Throws<FormatException>(() => WaveStimulusRecipeCompiler.Compile(ambiguousId));
     }
 
     [Fact]
