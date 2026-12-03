@@ -108,6 +108,7 @@ public sealed partial class WaveWorkbenchViewModel
     public DelegateCommand StopCaptureCommand { get; private set; } = null!;
     public DelegateCommand SaveReferenceCommand { get; private set; } = null!;
     public DelegateCommand SaveStandardCommand { get; private set; } = null!;
+    public DelegateCommand<WaveStandardGroup> ApplyStandardRulesCommand { get; private set; } = null!;
 
     public MappingChoice? SelectedSignal
     {
@@ -223,6 +224,10 @@ public sealed partial class WaveWorkbenchViewModel
             () => !_closed && !IsCapturing && !_savingReference &&
                 SelectedSession is not null && _sessionSeries.Count > 0 &&
                 !string.IsNullOrWhiteSpace(ReferenceName));
+        ApplyStandardRulesCommand = new DelegateCommand<WaveStandardGroup>(
+            async group => await ApplyStandardRulesAsync(group),
+            group => !_closed && !IsCapturing && !_savingReference &&
+                !IsIndependentArchive && _project.Current is not null && group is not null);
         ReloadAvailableSignals();
     }
 
@@ -245,6 +250,7 @@ public sealed partial class WaveWorkbenchViewModel
         StopCaptureCommand?.RaiseCanExecuteChanged();
         SaveReferenceCommand?.RaiseCanExecuteChanged();
         SaveStandardCommand?.RaiseCanExecuteChanged();
+        ApplyStandardRulesCommand?.RaiseCanExecuteChanged();
     }
 
     private async Task ConnectToolUsbAsync()
@@ -590,6 +596,58 @@ public sealed partial class WaveWorkbenchViewModel
         return parsed;
     }
 
+    private WaveComparisonConfig ReadStandardComparison()
+    {
+        var config = new WaveComparisonConfig(
+            ReadStandardNumber(AbsoluteToleranceText, "允许绝对偏差"),
+            ReadStandardNumber(StandardRelativeToleranceText, "允许相对偏差"),
+            ReadStandardNumber(MinimumCoverageText, "最低有效覆盖率"),
+            ReadStandardNumber(StandardMinimumPassRatioText, "最低合格时间比例"),
+            ReadStandardNumber(StandardMaximumShiftText, "最大时间偏移"),
+            1.6,
+            ReadStandardNumber(StandardMaximumOutsideText, "允许超差持续时间"),
+            0)
+        {
+            InterpolationMode = SelectedCompareMode.Mode,
+            RequireSynchronizedHardwareTime = false
+        };
+        if (config.ValidateThresholds() is { } issue)
+            throw new ArgumentException("波形比较条件不合法：" + issue);
+        return config;
+    }
+
+    private async Task ApplyStandardRulesAsync(WaveStandardGroup? group)
+    {
+        if (group is null || _closed || _savingReference || IsCapturing ||
+            IsIndependentArchive || _project.Current is null) return;
+        _savingReference = true;
+        RefreshCaptureCommands();
+        try
+        {
+            var config = ReadStandardComparison();
+            StandardPublicationStatus = "正在核验已有真实标准，并更新 TEST 判定配置…";
+            var profileNames = await WaveStandardAuthoringService.ApplyRulesAsync(
+                _project, group, config);
+            if (_closed) return;
+            StandardPublicationStatus = "标准“" + group.Name + "”已绑定 " +
+                profileNames.Count + " 项 TEST 判定配置：" +
+                string.Join("、", profileNames.Take(4)) +
+                (profileNames.Count > 4 ? "…" : "") +
+                "。参考证据未改变，判据按本次确认重新冻结。";
+            Refresh();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (!_closed) StandardPublicationStatus =
+                "TEST 判定配置未发布完成：" + error.Message;
+        }
+        finally
+        {
+            _savingReference = false;
+            RefreshCaptureCommands();
+        }
+    }
+
     private async Task SaveStandardAsync()
     {
         if (_closed || IsCapturing || _savingReference || SelectedSession is null ||
@@ -604,22 +662,7 @@ public sealed partial class WaveWorkbenchViewModel
         SaveStandardCommand.RaiseCanExecuteChanged();
         try
         {
-            var config = new WaveComparisonConfig(
-                ReadStandardNumber(AbsoluteToleranceText, "允许绝对偏差"),
-                ReadStandardNumber(StandardRelativeToleranceText, "允许相对偏差"),
-                ReadStandardNumber(MinimumCoverageText, "最低有效覆盖率"),
-                ReadStandardNumber(StandardMinimumPassRatioText, "最低合格时间比例"),
-                ReadStandardNumber(StandardMaximumShiftText, "最大时间偏移"),
-                1.6,
-                ReadStandardNumber(StandardMaximumOutsideText, "允许超差持续时间"),
-                0)
-            {
-                InterpolationMode = SelectedCompareMode.Mode,
-                // Host-arrival timestamps cannot claim synchronized MCU time.
-                RequireSynchronizedHardwareTime = false
-            };
-            if (config.ValidateThresholds() is { } issue)
-                throw new ArgumentException("波形比较条件不合法：" + issue);
+            var config = ReadStandardComparison();
 
             var name = ReferenceName.Trim();
             var sources = _sessionSeries.ToArray();
