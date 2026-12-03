@@ -1,9 +1,7 @@
 name: R1 candidate Windows build and unit gates
 
+# On-demand only: R1 developer pushes must not start slow Windows CI.
 on:
-  push:
-    branches:
-      - R1
   workflow_dispatch:
 
 concurrency:
