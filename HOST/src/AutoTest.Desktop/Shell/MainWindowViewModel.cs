@@ -288,6 +288,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     {
         // Compact visual timestamp; full precision remains in Time and logs.
         public string CompactTime => Time.Length > 9 ? Time[^9..] : Time;
+        public string SpacedData => CanByteDisplay.Spaced(Data, Dlc);
     }
 
     /// <summary>
@@ -326,13 +327,45 @@ public sealed partial class MainWindowViewModel : BindableBase
             private set
             {
                 if (SetProperty(ref _time, value))
+                {
                     RaisePropertyChanged(nameof(CompactTime));
+                    RaisePropertyChanged(nameof(ShortTime));
+                }
             }
         }
         // Keep the full timestamp for tooltips; the live table is compact.
         public string CompactTime => Time.Length > 9 ? Time[^9..] : Time;
-        public string Data { get => _data; private set => SetProperty(ref _data, value); }
-        public byte Dlc { get => _dlc; private set => SetProperty(ref _dlc, value); }
+        // Byte0..Byte7 are visual slots, never generated physical bytes.
+        public string Byte0 => CanByteDisplay.At(Data, Dlc, 0);
+        public string Byte1 => CanByteDisplay.At(Data, Dlc, 1);
+        public string Byte2 => CanByteDisplay.At(Data, Dlc, 2);
+        public string Byte3 => CanByteDisplay.At(Data, Dlc, 3);
+        public string Byte4 => CanByteDisplay.At(Data, Dlc, 4);
+        public string Byte5 => CanByteDisplay.At(Data, Dlc, 5);
+        public string Byte6 => CanByteDisplay.At(Data, Dlc, 6);
+        public string Byte7 => CanByteDisplay.At(Data, Dlc, 7);
+        public string ShortTime => Time.Length >= 6 ? Time[^6..] : Time;
+        private void NotifyByteSlots()
+        {
+            RaisePropertyChanged(nameof(Byte0));
+            RaisePropertyChanged(nameof(Byte1));
+            RaisePropertyChanged(nameof(Byte2));
+            RaisePropertyChanged(nameof(Byte3));
+            RaisePropertyChanged(nameof(Byte4));
+            RaisePropertyChanged(nameof(Byte5));
+            RaisePropertyChanged(nameof(Byte6));
+            RaisePropertyChanged(nameof(Byte7));
+        }
+        public string Data
+        {
+            get => _data;
+            private set { if (SetProperty(ref _data, value)) NotifyByteSlots(); }
+        }
+        public byte Dlc
+        {
+            get => _dlc;
+            private set { if (SetProperty(ref _dlc, value)) NotifyByteSlots(); }
+        }
         public long Count
         {
             get => _count;
