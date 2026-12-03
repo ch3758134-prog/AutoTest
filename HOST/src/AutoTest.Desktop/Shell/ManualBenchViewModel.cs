@@ -392,7 +392,6 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         ClearLogsCommand = new DelegateCommand(() => Logs.Clear());
         InitializeCanRows();
         InitializeKeyActions();
-        InitializeExternalKeyMonitor();
         _ = ReloadResourcesAsync();
     }
 
@@ -446,7 +445,6 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         {
             if (_disposed) return;
             _connected = epoch != 0;
-            ResetExternalKeyMonitor(epoch);
             if (epoch == 0)
             {
                 // USB disconnect is handled by MCU firmware. Do not invent
@@ -1000,7 +998,6 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
         if (_disposed) return;
         _disposed = true;
         StopMonitorDispatch();
-        DisposeExternalKeyMonitor();
         DisposeCanRowView();
         DisposeKeyActions();
         _hardware.FrameObserved -= FrameObserved;
