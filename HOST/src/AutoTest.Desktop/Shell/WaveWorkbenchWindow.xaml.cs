@@ -74,8 +74,11 @@ public partial class WaveWorkbenchWindow : Window
 
     private void AddAcquisitionAction_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: string kind })
+        // Action choices live in a compact drop-down menu, never in the plot
+        // toolbar or an expanded full-width step editor.
+        if (sender is FrameworkElement { Tag: string kind })
             _model.AddAcquisitionStep(kind);
+        e.Handled = true;
     }
 
     private void ChooseAcquisitionKeys_Click(object sender, RoutedEventArgs e)
