@@ -244,7 +244,8 @@ public sealed class WaveCanDbcEditorDialog : Window
                     editor.Text = DbcSignalCodec.DecodePhysical(signal, originalBytes)
                         .ToString("R", CultureInfo.InvariantCulture);
                 }
-                catch (Exception ex) when (ex is ArgumentException or InvalidDataException)
+                catch (Exception ex) when (ex is ProjectDataException or
+                    ArgumentException or InvalidDataException)
                 {
                     editor.Text = "";
                 }
