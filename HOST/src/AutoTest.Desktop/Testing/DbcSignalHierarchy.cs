@@ -40,8 +40,7 @@ public static class DbcSignalHierarchy
                     detail + (label == message.Name ? "" : " · " + message.Name),
                     canId + " " + first.Mapping.CanId.ToString(
                         CultureInfo.InvariantCulture) + " " + label + " " +
-                        message.Name + " " + first.Mapping.Name + " " +
-                        first.Label,
+                        message.Name,
                     signals);
             })
             .OrderBy(x => x.Signals[0].Mapping.CanId)
