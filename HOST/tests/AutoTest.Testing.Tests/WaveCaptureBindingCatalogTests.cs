@@ -70,6 +70,19 @@ public sealed class WaveCaptureBindingCatalogTests
     }
 
     [Fact]
+    public void AnUnrelatedIfDoesNotEraseEarlierCompletedCapture()
+    {
+        var start = Start("capture_A");
+        var stop = Stop("capture_A");
+        var condition = StepNode.Create("If")
+            .WithSlot("then", StepNode.Create("Wait"))
+            .WithSlot("else", StepNode.Create("Write"));
+        var compare = Judge("capture_A");
+        Assert.Single(WaveCaptureBindingCatalog.Before(
+            Document(start, stop, condition, compare), compare.Id).Sources);
+    }
+
+    [Fact]
     public void ReusedKeyIsNotSuggestedAndRepeatedLoopIsRejected()
     {
         var a = Start("capture_A");

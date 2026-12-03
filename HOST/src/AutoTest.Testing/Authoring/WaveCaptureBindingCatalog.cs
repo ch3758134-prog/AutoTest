@@ -46,7 +46,7 @@ public static class WaveCaptureBindingCatalog
             // A nested flow could start, stop or replace a capture conditionally.
             // Existing links that cross this boundary are preserved elsewhere,
             // but this picker does not claim to prove their validity.
-            if (node.Slots.Count != 0 || node.Type == "CallPublicFlow")
+            if (MayChangeWaveState(node))
             {
                 active.Clear();
                 completed.Clear();
@@ -90,6 +90,15 @@ public static class WaveCaptureBindingCatalog
                 : [];
         return new WaveCaptureOptions(sources, false);
     }
+
+    // A condition or loop that only changes IGN/KEY/variables cannot erase
+    // an already-completed waveform. Unknown frozen public-flow calls remain
+    // barriers because their effect is not proven in this local document.
+    private static bool MayChangeWaveState(StepNode node) =>
+        node.Type == "CallPublicFlow" ||
+        node.Slots.Values.Any(children => children.Any(child =>
+            child.Type is "WaveStart" or "WaveStop" ||
+            MayChangeWaveState(child)));
 
     private sealed record Located(StepNode[] Siblings, int Index, StepNode Target,
         bool RepeatedLoop);
