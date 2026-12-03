@@ -22,7 +22,8 @@ public sealed record StepInspectorContext(
     bool CaseOnly = false,
     IReadOnlyList<PublicFlowChoice>? PublicFlows = null,
     IReadOnlyList<TestStepFieldChoice>? IfVariables = null,
-    string? WaveCatalogError = null);
+    string? WaveCatalogError = null,
+    WaveCaptureOptions? CaptureOptions = null);
 
 
 /// <summary>Operator-only projection; the original runtime evidence remains untouched.</summary>
@@ -513,6 +514,11 @@ public sealed class TestEditorViewModel : BindableBase
         try
         {
             var node = _authoring.CreateStepDraft(chosen.Key);
+            // A new real capture owns one identifier. The runtime rejects reuse
+            // within a RunId, so independent starts must never default to capture1.
+            if (node.Type == "WaveStart")
+                node = node.WithProperty("captureKey",
+                    "capture_" + node.Id.Value.ToString("N"));
             place.ValidateNode(node);
             _transaction.Insert(place.Phase, place.ParentId, place.Slot, place.Index, node);
             _cancelledDraftId = null;
@@ -649,7 +655,10 @@ public sealed class TestEditorViewModel : BindableBase
             : Array.Empty<TestStepFieldChoice>();
         InspectorRequested?.Invoke(new StepInspectorContext(original, initialActionKey,
             choices, _transaction.Current.Mappings.ToArray(), insertion?.RequiresCase == true,
-            flowChoices, ifVariables, waveCatalogError));
+            flowChoices, ifVariables, waveCatalogError,
+            original.Type is "WaveStop" or "WaveAnalyze" or "WaveCompare"
+                ? WaveCaptureBindingCatalog.Before(_transaction.Current, original.Id)
+                : null));
     }
 
     public bool ApplyInspector(StepCompositionResult result)
