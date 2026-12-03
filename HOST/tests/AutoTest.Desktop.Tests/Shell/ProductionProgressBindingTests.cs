@@ -20,10 +20,10 @@ public sealed class ProductionProgressBindingTests
         var xamlFile = Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
             "AutomaticTestHomeView.xaml");
         var document = XDocument.Load(xamlFile);
-        var progress = Assert.Single(document.Descendants()
-            .Where(x => x.Name.LocalName == "ProgressBar" &&
+        var progress = Assert.Single(document.Descendants(),
+            x => x.Name.LocalName == "ProgressBar" &&
                 (string?)x.Attribute("Value") is { } value &&
-                value.Contains("Binding " + property, StringComparison.Ordinal)));
+                value.Contains("Binding " + property, StringComparison.Ordinal));
         var expression = (string)progress.Attribute("Value")!;
         Assert.Contains("Mode=OneWay", expression.Replace(" ", ""));
         var viewModelProperty = typeof(AutomaticTestHomeViewModel).GetProperty(property);
