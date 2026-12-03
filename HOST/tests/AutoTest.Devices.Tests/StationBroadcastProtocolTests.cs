@@ -29,6 +29,23 @@ public sealed class StationBroadcastProtocolTests
     }
 
     [Fact]
+    public void ExactlyEightCanBytesReachOriginalMcuSetTableLayout()
+    {
+        // Original TestCtr 0x50: count(1), IDE(1), ID(4 LE),
+        // period(2 LE), DLC(1), DATA(8). Do not reverse or truncate bytes.
+        byte[] raw = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0xFF];
+        var table = StationBroadcastProtocol.Encode([E(0x160, 65, raw)]);
+        Assert.Equal(17, table.Length);
+        Assert.Equal((byte)1, table[0]);
+        Assert.Equal((byte)8, table[8]);
+        Assert.Equal(raw, table.AsSpan(9, 8).ToArray());
+        var item = Assert.Single(StationBroadcastProtocol.Decode(table));
+        Assert.Equal(0x160u, item.Id);
+        Assert.Equal((ushort)65, item.PeriodMs);
+        Assert.Equal(raw, item.Data.ToArray());
+    }
+
+    [Fact]
     public void EmptyTable_IsTheExplicitLastFrameRemoval_NotAnImplicitRunCleanup()
     {
         var empty = StationBroadcastProtocol.Encode([]);
