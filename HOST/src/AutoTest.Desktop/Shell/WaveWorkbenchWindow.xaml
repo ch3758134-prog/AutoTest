@@ -2,16 +2,16 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="AutoTest · ECU 信号波形工作台"
- Width="1420" Height="870" MinWidth="820" MinHeight="490"
+ Width="1480" Height="870" MinWidth="1180" MinHeight="650"
  WindowStartupLocation="CenterOwner" WindowState="Maximized"
  FontFamily="{StaticResource UiFont}" FontSize="14"
  Foreground="#243447" Background="#F1F5F9" UseLayoutRounding="True">
  <Window.Resources>
   <Style x:Key="WavePanel" TargetType="Border">
    <Setter Property="Background" Value="White"/>
-   <Setter Property="BorderBrush" Value="#CBD5E1"/>
+   <Setter Property="BorderBrush" Value="#D8E1EA"/>
    <Setter Property="BorderThickness" Value="1"/>
-   <Setter Property="CornerRadius" Value="5"/>
+   <Setter Property="CornerRadius" Value="7"/>
   </Style>
   <Style x:Key="WaveLabel" TargetType="TextBlock">
    <Setter Property="Foreground" Value="#42566C"/>
@@ -19,8 +19,8 @@
    <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="WaveButton" TargetType="Button">
-   <Setter Property="MinHeight" Value="36"/>
-   <Setter Property="Padding" Value="12,6"/>
+   <Setter Property="MinHeight" Value="33"/>
+   <Setter Property="Padding" Value="11,5"/>
    <Setter Property="Margin" Value="0,0,7,0"/>
    <Setter Property="FontSize" Value="14"/>
   </Style>
@@ -50,7 +50,7 @@
       TextTrimming="CharacterEllipsis" Margin="9,0,0,0"
       ToolTip="{Binding ToolUsbStatus}"/>
      <StackPanel>
-      <TextBlock Text="波形工作台" FontSize="19" FontWeight="SemiBold"
+      <TextBlock Text="波形工作台" FontSize="18" FontWeight="SemiBold"
        Foreground="#1E3E5B"/>
       <TextBlock Text="{Binding SourceDescription}" FontSize="11" Foreground="#5B7188"
        TextTrimming="CharacterEllipsis" ToolTip="{Binding SourceDescription}"/>
@@ -114,23 +114,24 @@
     </WrapPanel>
    </Grid>
   </Border>
-  <Grid Grid.Row="2" Margin="12,12,12,10">
+  <Grid Grid.Row="2" Margin="10,10,10,8">
+   <!-- Consistent workbench layout: signals | chart | evidence/standards. -->
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="260" MinWidth="220"/>
+    <ColumnDefinition Width="260" MinWidth="225"/>
     <ColumnDefinition Width="7"/>
-    <ColumnDefinition Width="*" MinWidth="440"/>
+    <ColumnDefinition Width="*" MinWidth="480"/>
+    <ColumnDefinition Width="7"/>
+    <ColumnDefinition Width="360" MinWidth="320"/>
    </Grid.ColumnDefinitions>
    <Border Grid.Column="0" Style="{StaticResource WavePanel}">
     <Grid>
      <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
-      <RowDefinition Height="2*"/>
-      <RowDefinition Height="6"/>
-      <RowDefinition Height="1.6*"/>
+      <RowDefinition Height="*"/>
      </Grid.RowDefinitions>
      <StackPanel Grid.Row="0" Margin="12,12,12,7">
       <DockPanel>
-       <TextBlock Text="当前观察信号" FontSize="17" FontWeight="Bold" Foreground="#1F3C58"/>
+       <TextBlock Text="观察信号" FontSize="16" FontWeight="SemiBold" Foreground="#1F3C58"/>
        <TextBlock DockPanel.Dock="Right" Text="{Binding LiveSourceStatus}" FontSize="12"
         Foreground="#60758B" HorizontalAlignment="Right"/>
       </DockPanel>
@@ -138,8 +139,9 @@
       <ComboBox ItemsSource="{Binding AvailableSignals}" DisplayMemberPath="Label"
        SelectedItem="{Binding SelectedSignal,Mode=TwoWay}" Height="35" IsTextSearchEnabled="True"
        ToolTip="工程 DBC 信号（不使用模拟数据）"/>
-      <Button Content="+ 添加到观察" Command="{Binding AddSignalCommand}"
-       Style="{StaticResource WaveButton}" Margin="0,8,0,0" HorizontalAlignment="Stretch"/>
+      <Button Content="＋ 添加信号" Command="{Binding AddSignalCommand}"
+       Style="{StaticResource WaveButton}" Margin="0,8,0,0"
+       HorizontalAlignment="Stretch"/>
      </StackPanel>
      <ListBox Grid.Row="1" ItemsSource="{Binding Tracks}"
       SelectedItem="{Binding SelectedTrack,Mode=TwoWay}"
@@ -199,9 +201,134 @@
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>
-     <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch"
-      ResizeDirection="Rows" Background="#D6E0EA"/>
-     <TabControl x:Name="WaveEvidenceTabs" Grid.Row="3" Margin="8,3,8,8" Background="White">
+
+    </Grid>
+   </Border>
+   <GridSplitter Grid.Column="1" Width="7" Background="Transparent"
+    ResizeDirection="Columns"/>
+   <Border Grid.Column="2" Style="{StaticResource WavePanel}">
+    <Grid>
+     <Grid.RowDefinitions>
+      <RowDefinition Height="47"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+     </Grid.RowDefinitions>
+     <Border BorderBrush="#D8E1EB" BorderThickness="0,0,0,1">
+      <DockPanel Margin="15,0">
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Content="实时观察" Command="{Binding ShowLiveCommand}"
+         Style="{StaticResource WaveButton}"/>
+        <Button Content="历史分析" Command="{Binding ShowArchiveCommand}"
+         Style="{StaticResource WaveButton}"/>
+        <CheckBox Content="历史阶梯线" IsChecked="{Binding HistoryStepStyle,Mode=TwoWay}"
+         VerticalAlignment="Center" Margin="0,0,14,0" FontSize="13"
+         ToolTip="对离散状态信号使用阶梯显示；不影响存储采样或正式判定"/>
+        <Button Content="清除游标" Click="ClearCursors_Click"
+         Style="{StaticResource WaveButton}" Margin="0"/>
+       </StackPanel>
+       <TextBlock Text="{Binding DisplayMode}" FontSize="17" FontWeight="Bold"
+        Foreground="#1F3C58" VerticalAlignment="Center"/>
+      </DockPanel>
+     </Border>
+     <Grid Grid.Row="1" Margin="10,10,10,6">
+      <ScrollViewer x:Name="WavePlotViewport" VerticalScrollBarVisibility="Auto"
+       HorizontalScrollBarVisibility="Disabled" Background="#FCFDFE">
+       <Canvas x:Name="WavePlot" Height="480"
+        Width="{Binding ActualWidth,ElementName=WavePlotViewport}"
+        Background="#FCFDFE" SizeChanged="WavePlot_SizeChanged"
+        MouseLeftButtonDown="WavePlot_Click"/>
+      </ScrollViewer>
+      <TextBlock Text="{Binding EmptyWaveMessage}"
+       HorizontalAlignment="Center" VerticalAlignment="Center"
+       TextAlignment="Center" Foreground="#627A93" FontSize="15"
+       FontWeight="SemiBold" TextWrapping="Wrap" IsHitTestVisible="False"
+       MaxWidth="510" Margin="24"/>
+     </Grid>
+     <Border Grid.Row="2" BorderBrush="#D8E1EB" BorderThickness="0,1,0,0"
+      Background="#FFFFFF" Padding="14,10">
+      <StackPanel>
+       <TextBlock Text="{Binding CursorInfo}" FontSize="13" Foreground="#295A85"
+        FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap">
+        <TextBlock.Style>
+         <Style TargetType="TextBlock">
+          <Setter Property="Visibility" Value="Collapsed"/>
+          <Style.Triggers>
+           <DataTrigger Binding="{Binding EmptyWaveMessage}" Value="">
+            <Setter Property="Visibility" Value="Visible"/>
+           </DataTrigger>
+          </Style.Triggers>
+         </Style>
+        </TextBlock.Style>
+       </TextBlock>
+       <TextBlock Text="{Binding Info}" FontSize="13" Foreground="#52677D"
+        Margin="0,0,0,5" TextWrapping="Wrap"/>
+       <TextBlock Text="{Binding DataQuality}" FontSize="12"
+        Foreground="#52677D" Margin="0,0,0,9" TextWrapping="Wrap"/>
+       <Expander Header="比较分析参数" IsExpanded="False"
+        Foreground="#35536F" FontSize="12" Margin="0,0,0,6"
+        ToolTip="人工比较的容差与采样类型，不修改原始测量及标准">
+        <StackPanel Margin="0,7,0,2">
+
+       <WrapPanel VerticalAlignment="Center" Margin="0,0,0,8">
+        <TextBlock Text="比较类型" Style="{StaticResource WaveLabel}" Margin="0,0,6,0"/>
+        <ComboBox Width="204" Height="31" ItemsSource="{Binding CompareModes}"
+         SelectedItem="{Binding SelectedCompareMode,Mode=TwoWay}"
+         DisplayMemberPath="Label" Margin="0,0,10,0"/>
+        <TextBlock Text="离散状态按实测跳变区间判定，不作中间值插值"
+         FontSize="11" Foreground="#61758A" VerticalAlignment="Center"/>
+       </WrapPanel>
+       <WrapPanel VerticalAlignment="Center">
+        <TextBlock Text="绝对容差" Style="{StaticResource WaveLabel}" Margin="0,0,6,0"/>
+        <TextBox Width="77" Style="{StaticResource WaveInput}" Margin="0,0,13,0"
+         Text="{Binding AbsoluteToleranceText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+        <TextBlock Text="最小覆盖率" Style="{StaticResource WaveLabel}" Margin="0,0,6,0"/>
+        <TextBox Width="70" Style="{StaticResource WaveInput}" Margin="0,0,10,0"
+         Text="{Binding MinimumCoverageText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+        <Button Content="与所选参考比较" Command="{Binding CompareCommand}"
+         Style="{StaticResource WaveButton}"/>
+        <Button Content="清除叠加" Command="{Binding ClearComparisonCommand}"
+         Style="{StaticResource WaveButton}"/>
+       </WrapPanel>
+        </StackPanel>
+       </Expander>
+       <TextBlock Text="{Binding ComparisonSummary}" FontSize="13" FontWeight="SemiBold"
+        Margin="0,7,0,0" TextWrapping="Wrap">
+        <TextBlock.Style><Style TargetType="TextBlock">
+         <Setter Property="Foreground" Value="#35536F"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding ComparisonTone}" Value="Pass">
+           <Setter Property="Foreground" Value="#17633B"/>
+          </DataTrigger>
+          <DataTrigger Binding="{Binding ComparisonTone}" Value="Fail">
+           <Setter Property="Foreground" Value="#B42318"/>
+          </DataTrigger>
+          <DataTrigger Binding="{Binding ComparisonTone}" Value="Warning">
+           <Setter Property="Foreground" Value="#9A5600"/>
+          </DataTrigger>
+         </Style.Triggers>
+        </Style></TextBlock.Style>
+       </TextBlock>
+
+      </StackPanel>
+     </Border>
+    </Grid>
+   </Border>
+   <GridSplitter Grid.Column="3" Width="7" Background="Transparent"
+    ResizeDirection="Columns"/>
+   <Border Grid.Column="4" Style="{StaticResource WavePanel}">
+    <Grid>
+     <Grid.RowDefinitions>
+      <RowDefinition Height="46"/>
+      <RowDefinition Height="*"/>
+     </Grid.RowDefinitions>
+     <Border BorderBrush="#D8E1EB" BorderThickness="0,0,0,1"
+      Background="#FFFFFF">
+      <DockPanel Margin="12,0" LastChildFill="True">
+       <TextBlock Text="采集记录与标准" FontSize="15" FontWeight="SemiBold"
+        Foreground="#1F3C58" VerticalAlignment="Center"/>
+      </DockPanel>
+     </Border>
+     <TabControl x:Name="WaveEvidenceTabs" Grid.Row="1" Margin="5,5,5,5" Background="White">
       <TabItem Header="同次采集">
        <ListBox ItemsSource="{Binding Sessions}"
         SelectedItem="{Binding SelectedSession,Mode=TwoWay}" BorderThickness="0"
@@ -337,105 +464,6 @@
        </ScrollViewer>
       </TabItem>
      </TabControl>
-    </Grid>
-   </Border>
-   <GridSplitter Grid.Column="1" Width="7" Background="Transparent"
-    ResizeDirection="Columns"/>
-   <Border Grid.Column="2" Style="{StaticResource WavePanel}">
-    <Grid>
-     <Grid.RowDefinitions>
-      <RowDefinition Height="47"/>
-      <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
-     </Grid.RowDefinitions>
-     <Border BorderBrush="#D8E1EB" BorderThickness="0,0,0,1">
-      <DockPanel Margin="15,0">
-       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="实时观察" Command="{Binding ShowLiveCommand}"
-         Style="{StaticResource WaveButton}"/>
-        <Button Content="历史分析" Command="{Binding ShowArchiveCommand}"
-         Style="{StaticResource WaveButton}"/>
-        <CheckBox Content="历史阶梯线" IsChecked="{Binding HistoryStepStyle,Mode=TwoWay}"
-         VerticalAlignment="Center" Margin="0,0,14,0" FontSize="13"
-         ToolTip="对离散状态信号使用阶梯显示；不影响存储采样或正式判定"/>
-        <Button Content="清除游标" Click="ClearCursors_Click"
-         Style="{StaticResource WaveButton}" Margin="0"/>
-       </StackPanel>
-       <TextBlock Text="{Binding DisplayMode}" FontSize="17" FontWeight="Bold"
-        Foreground="#1F3C58" VerticalAlignment="Center"/>
-      </DockPanel>
-     </Border>
-     <Grid Grid.Row="1" Margin="10,10,10,6">
-      <ScrollViewer x:Name="WavePlotViewport" VerticalScrollBarVisibility="Auto"
-       HorizontalScrollBarVisibility="Disabled" Background="#FCFDFE">
-       <Canvas x:Name="WavePlot" Height="480"
-        Width="{Binding ActualWidth,ElementName=WavePlotViewport}"
-        Background="#FCFDFE" SizeChanged="WavePlot_SizeChanged"
-        MouseLeftButtonDown="WavePlot_Click"/>
-      </ScrollViewer>
-      <TextBlock Text="{Binding EmptyWaveMessage}"
-       HorizontalAlignment="Center" VerticalAlignment="Center"
-       TextAlignment="Center" Foreground="#627A93" FontSize="16"
-       FontWeight="SemiBold" TextWrapping="Wrap" IsHitTestVisible="False"
-       MaxWidth="510" Margin="24"/>
-     </Grid>
-     <Border Grid.Row="2" BorderBrush="#D8E1EB" BorderThickness="0,1,0,0"
-      Background="#FFFFFF" Padding="14,10">
-      <StackPanel>
-       <TextBlock Text="{Binding CursorInfo}" FontSize="13" Foreground="#295A85"
-        FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap"/>
-       <TextBlock Text="{Binding Info}" FontSize="13" Foreground="#52677D"
-        Margin="0,0,0,5" TextWrapping="Wrap"/>
-       <TextBlock Text="{Binding DataQuality}" FontSize="12"
-        Foreground="#52677D" Margin="0,0,0,9" TextWrapping="Wrap"/>
-       <Expander Header="比较分析参数" IsExpanded="False"
-        Foreground="#35536F" FontSize="12" Margin="0,0,0,6"
-        ToolTip="人工比较的容差与采样类型，不修改原始测量及标准">
-        <StackPanel Margin="0,7,0,2">
-
-       <WrapPanel VerticalAlignment="Center" Margin="0,0,0,8">
-        <TextBlock Text="比较类型" Style="{StaticResource WaveLabel}" Margin="0,0,6,0"/>
-        <ComboBox Width="204" Height="31" ItemsSource="{Binding CompareModes}"
-         SelectedItem="{Binding SelectedCompareMode,Mode=TwoWay}"
-         DisplayMemberPath="Label" Margin="0,0,10,0"/>
-        <TextBlock Text="离散状态按实测跳变区间判定，不作中间值插值"
-         FontSize="11" Foreground="#61758A" VerticalAlignment="Center"/>
-       </WrapPanel>
-       <WrapPanel VerticalAlignment="Center">
-        <TextBlock Text="绝对容差" Style="{StaticResource WaveLabel}" Margin="0,0,6,0"/>
-        <TextBox Width="77" Style="{StaticResource WaveInput}" Margin="0,0,13,0"
-         Text="{Binding AbsoluteToleranceText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
-        <TextBlock Text="最小覆盖率" Style="{StaticResource WaveLabel}" Margin="0,0,6,0"/>
-        <TextBox Width="70" Style="{StaticResource WaveInput}" Margin="0,0,10,0"
-         Text="{Binding MinimumCoverageText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
-        <Button Content="与所选参考比较" Command="{Binding CompareCommand}"
-         Style="{StaticResource WaveButton}"/>
-        <Button Content="清除叠加" Command="{Binding ClearComparisonCommand}"
-         Style="{StaticResource WaveButton}"/>
-       </WrapPanel>
-        </StackPanel>
-       </Expander>
-       <TextBlock Text="{Binding ComparisonSummary}" FontSize="13" FontWeight="SemiBold"
-        Margin="0,7,0,0" TextWrapping="Wrap">
-        <TextBlock.Style><Style TargetType="TextBlock">
-         <Setter Property="Foreground" Value="#35536F"/>
-         <Style.Triggers>
-          <DataTrigger Binding="{Binding ComparisonTone}" Value="Pass">
-           <Setter Property="Foreground" Value="#17633B"/>
-          </DataTrigger>
-          <DataTrigger Binding="{Binding ComparisonTone}" Value="Fail">
-           <Setter Property="Foreground" Value="#B42318"/>
-          </DataTrigger>
-          <DataTrigger Binding="{Binding ComparisonTone}" Value="Warning">
-           <Setter Property="Foreground" Value="#9A5600"/>
-          </DataTrigger>
-         </Style.Triggers>
-        </Style></TextBlock.Style>
-       </TextBlock>
-       <TextBlock Text="此处为分析结果；正式检测使用工程内的判定条件。"
-        Foreground="#61758A" FontSize="12" Margin="0,5,0,0"/>
-      </StackPanel>
-     </Border>
     </Grid>
    </Border>
   </Grid>
