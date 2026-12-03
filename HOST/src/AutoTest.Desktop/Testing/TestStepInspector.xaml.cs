@@ -933,7 +933,7 @@ public partial class TestStepInspector : UserControl
         {
             _canSignalError = "";
             CanRebindButton.Visibility = Visibility.Collapsed;
-            CanTargetHint.Text = "CAN ID 与 DATA 始终可以直接编辑；输入 ID 后自动寻找匹配的 DBC 报文。";
+            CanTargetHint.Text = "发送只使用 CAN ID、帧格式和 DATA；DBC 仅辅助编辑字节，不参与运行时绑定。";
             CanPreviewIssue.Text = "";
             CanFramePreview.Text = "填写 CAN ID 和 DATA";
             _loadingCanData = true;
@@ -1028,7 +1028,7 @@ public partial class TestStepInspector : UserControl
                 FrameIdInput.Text = mapping.Kind == TestTargetKind.RawCan && !sameSaved
                     ? previousTarget is not null ? enteredId : ""
                     : "0x" + mapping.CanId.ToString("X");
-                FrameIdInput.IsReadOnly = isDbc;
+                FrameIdInput.IsReadOnly = isDbc && definition is not null;
                 RawCanDataInput.Text = bytesText;
                 CanDlcInput.Text = (definition?.Dlc ?? 8)
                     .ToString(CultureInfo.InvariantCulture);
@@ -1039,7 +1039,7 @@ public partial class TestStepInspector : UserControl
             {
                 if (definition is null)
                 {
-                    CanTargetHint.Text = "原 DBC 版本失效；重新关联有效定义，或主动选择无 DBC 编辑。";
+                    CanTargetHint.Text = "原 DBC 辅助版本已更新，不能编辑旧信号值；CAN ID 和 DATA 仍可正常保存为原始发送，不依赖 DBC。需要信号辅助时可重新选择当前 DBC。";
                     var candidates = CurrentCanRebindCandidates();
                     CanRebindButton.Visibility = candidates.Length == 1 ?
                         Visibility.Visible : Visibility.Collapsed;
@@ -1784,33 +1784,24 @@ public partial class TestStepInspector : UserControl
                     _selected.TargetCategory != "wave")
                     throw new ArgumentException("还没有可用操作对象。请导入 DBC 或创建 ECU 输入配置。");
                 mapping = _selectedTarget?.Mapping;
-                if (mapping?.Kind == TestTargetKind.RawCan)
+                if (IsCanSend && mapping?.Kind is
+                    (TestTargetKind.RawCan or TestTargetKind.CanMessage))
                 {
+                    // A DBC is only a byte-editor/decoder. Sending a fully
+                    // specified CAN frame must NOT pin DBC file revision/SHA.
+                    // This also repairs an older CanMessage-bound Write when
+                    // the engineer opens and saves its preserved HEX bytes.
                     var hex = FrameIdInput.Text.Trim();
-                    if (hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) hex = hex[2..];
+                    if (hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                        hex = hex[2..];
                     if (!uint.TryParse(hex, NumberStyles.HexNumber,
-                        CultureInfo.InvariantCulture, out var id))
+                            CultureInfo.InvariantCulture, out var id))
                         throw new ArgumentException("请填写合法 CAN ID（十六进制）。");
-                    var ext = GetCanFrameExtended();
-                    if (id > (ext ? 0x1FFFFFFFu : 0x7FFu))
-                        throw new ArgumentException("CAN ID 超出所选标准/扩展帧范围。");
+                    var extended = GetCanFrameExtended();
                     var bytes = ParseHex(RawCanDataInput.Text, 8);
-                    mapping = mapping with { Name = "RAW-ECU-CAN-0x" + id.ToString("X") +
-                        (ext ? "-EXT" : "-STD"), CanId = id, Extended = ext };
-                    node = node.WithProperty("value", "HEX:" + Convert.ToHexString(bytes));
-                }
-                else if (mapping?.Kind == TestTargetKind.CanMessage)
-                {
-                    var message = _selectedTarget?.Message ??
-                        throw new ArgumentException("DBC 资源失效，必须重新关联。");
-                    var data = ParseHex(RawCanDataInput.Text, 8);
-                    if (data.Length != message.Dlc)
-                        throw new ArgumentException("DATA 必须填写 DBC 规定的 " +
-                            message.Dlc + " 字节。");
-                    var payload = "HEX:" + Convert.ToHexString(data);
-                    // DBC is a helper: execution persists the exact visible bytes.
-                    _ = DbcCanMessageEncoder.Encode(message, payload);
-                    node = node.WithProperty("value", payload);
+                    mapping = DirectCanSendMigration.DirectTarget(id, extended);
+                    node = node.WithProperty("value",
+                        "HEX:" + Convert.ToHexString(bytes));
                 }
                 else if (mapping?.Kind is TestTargetKind.Button or TestTargetKind.RawKey)
                 {

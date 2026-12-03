@@ -245,7 +245,7 @@
       <DockPanel Margin="0,0,0,7">
         <Button DockPanel.Dock="Right" Content="清除辅助" Click="ClearCanDbc_Click"
          Padding="9,4" MinWidth="80" ToolTip="解除 DBC 关联；保留 CAN ID、帧格式、DATA 和发送方式"/>
-        <TextBlock Text="DBC 信号辅助" FontWeight="SemiBold" Foreground="#475668"
+        <TextBlock Text="DBC 信号辅助（可选，不参与发送绑定）" FontWeight="SemiBold" Foreground="#475668"
          VerticalAlignment="Center"/>
        </DockPanel>
       <testing:DbcReferencePicker x:Name="CanDbcPicker" Margin="0,0,0,6"
