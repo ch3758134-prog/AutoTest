@@ -169,6 +169,9 @@ public sealed class TestEditorViewModel : BindableBase
         SaveCommand = new DelegateCommand(async () => await SaveAsync(), () => IsDirty && !IsBusy);
         ReloadCommand = new DelegateCommand(async () => await ReloadAsync(), () => !IsBusy);
         PreflightCommand = new DelegateCommand(PreflightOnly, () => !IsBusy);
+        RepairLegacyCanSendsCommand = new DelegateCommand(
+            RepairLegacyCanSends, () => !IsBusy && !HasNewStepDraft &&
+                HasLegacyCanSends);
         CopyStepCommand = new DelegateCommand(CopyToClipboard, () => CanEditSelectedStep);
         CopyAsPublicFlowCommand = new DelegateCommand(
             async () => await CopyAsPublicFlowAsync(), () => CanEditSelectedStep);
@@ -200,6 +203,7 @@ public sealed class TestEditorViewModel : BindableBase
         }, () => IsBusy || _runLaunchPending);
         RefreshMappings();
         RefreshTree(null);
+        ReportResourceIssuesOnOpen();
     }
 
     public ObservableCollection<StepTreeItem> StepRoots { get; } = new();
@@ -782,6 +786,9 @@ public sealed class TestEditorViewModel : BindableBase
     public DelegateCommand SaveCommand { get; }
     public DelegateCommand ReloadCommand { get; }
     public DelegateCommand PreflightCommand { get; }
+    public DelegateCommand RepairLegacyCanSendsCommand { get; }
+    public bool HasLegacyCanSends =>
+        DirectCanSendMigration.Candidates(_transaction.Current).Count > 0;
     public DelegateCommand CopyStepCommand { get; }
     public DelegateCommand CopyAsPublicFlowCommand { get; }
     public DelegateCommand PasteStepCommand { get; }
@@ -1098,8 +1105,71 @@ public sealed class TestEditorViewModel : BindableBase
         catch (Exception e) when (IsEditorError(e)) { _dialogs.ShowError(e.Message); }
     }
 
+    private void ReportResourceIssuesOnOpen()
+    {
+        var issues = TestResourceReferenceIssues.Find(_transaction.Current,
+            _workspace.Current);
+        if (issues.Count == 0) return;
+        StatusMessage = "用例有 " + issues.Count +
+            " 处需要修正的资源绑定。首项：" + issues[0];
+        RunSummary = "运行前需要修正资源引用：" + issues[0];
+    }
+
+    private bool CheckResourceReferences(TestDocument candidate, bool blockRun)
+    {
+        var issues = TestResourceReferenceIssues.Find(candidate, _workspace.Current);
+        if (issues.Count == 0) return true;
+        var description = issues.Count + " 处步骤资源需要修正。首项：" +
+            issues[0];
+        StatusMessage = description;
+        if (blockRun)
+        {
+            RunVisualStatus = "需修正";
+            RunCurrentStep = description;
+            RunSummary = description;
+        }
+        return false;
+    }
+
+    private void RepairLegacyCanSends()
+    {
+        if (IsBusy || HasNewStepDraft || !CanProceed()) return;
+        var candidates = DirectCanSendMigration.Candidates(_transaction.Current);
+        if (candidates.Count == 0) return;
+        var preview = string.Join(Environment.NewLine, candidates.Take(8)
+            .Select(x => "• " + x.StepName + " · 0x" +
+                x.Original.CanId.ToString("X") +
+                (x.Original.Extended ? " 扩展帧" : " 标准帧") +
+                " · " + x.HexPayload));
+        if (!_dialogs.Confirm("以下 " + candidates.Count +
+            " 个 CAN 发送步骤已存储完整的 HEX 字节，仍错误依赖 DBC 版本。" +
+            Environment.NewLine + Environment.NewLine + preview +
+            (candidates.Count > 8 ? Environment.NewLine + "……" : "") +
+            Environment.NewLine + Environment.NewLine +
+            "确定解除这些发送步骤的 DBC 绑定吗？将原样保留 CAN ID、帧格式、DATA、周期、" +
+            "持续时间和步骤顺序。真实 DBC 信号读取、判定及标准波形引用不受影响。" +
+            Environment.NewLine + "操作可撤销，修改后需保存 TEST。"))
+            return;
+        try
+        {
+            var selected = _selectedItem?.Step?.Id;
+            var count = _transaction.ConvertDbcCanSendsToRaw();
+            RefreshMappings();
+            RefreshTree(selected);
+            StatusMessage = "已将 " + count +
+                " 个 CAN 发送步骤改为原始字节发送；参数保持不变。" +
+                " 请核对真正需要 DBC 的信号/波形步骤。";
+            ReportResourceIssuesOnOpen();
+        }
+        catch (Exception error) when (IsEditorError(error))
+        {
+            StatusMessage = "修复 CAN 发送未完成：" + error.Message;
+        }
+    }
+
     private void PreflightOnly()
     {
+        if (!CheckResourceReferences(_transaction.Current, false)) return;
         if (HasNewStepDraft)
         {
             StatusMessage = "请先完成步骤编辑。";
@@ -1154,6 +1224,7 @@ public sealed class TestEditorViewModel : BindableBase
             var runDocument = singleStep is { } id
                 ? TestRunStepScope.ForSingleStep(_transaction.Current, id)
                 : _transaction.Current;
+            if (!CheckResourceReferences(runDocument, false)) return;
             var plan = _realTest.Prepare(runDocument);
             if (!plan.Diagnostics.IsEmpty)
             {
@@ -1221,6 +1292,8 @@ public sealed class TestEditorViewModel : BindableBase
             if (_runLaunchCancelled) return;
             await SynchronizeSavedRevisionAsync();
             if (_runLaunchCancelled) return;
+            if (!CheckResourceReferences(_transaction.Current, true))
+                return;
             if (IsBusy || IsDirty ||
                 _workspace.Current?.Definition.Assets.SingleOrDefault(
                     a => a.Id == _session.AssetId)?.Revision != _session.AssetRevision)
@@ -1570,6 +1643,7 @@ public sealed class TestEditorViewModel : BindableBase
         }
         finally { _syncingRowSelection = wasSyncing; }
         RaisePropertyChanged(nameof(ExpectedApproval));
+        RaisePropertyChanged(nameof(HasLegacyCanSends));
         RefreshCommands();
         QueueAutoSave();
     }
@@ -1885,6 +1959,7 @@ public sealed class TestEditorViewModel : BindableBase
         SaveCommand?.RaiseCanExecuteChanged();
         ReloadCommand?.RaiseCanExecuteChanged();
         PreflightCommand?.RaiseCanExecuteChanged();
+        RepairLegacyCanSendsCommand?.RaiseCanExecuteChanged();
         CopyStepCommand?.RaiseCanExecuteChanged();
         CopyAsPublicFlowCommand?.RaiseCanExecuteChanged();
         PasteStepCommand?.RaiseCanExecuteChanged();
