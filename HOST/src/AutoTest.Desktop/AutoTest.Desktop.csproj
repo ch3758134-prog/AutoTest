@@ -20,6 +20,7 @@
     <Page Remove="Shell/StationEcuProjectsWindow.xaml" />
     <Page Remove="Shell/StationBarcodeBindingsWindow.xaml" />
     <Compile Remove="Shell/StationBarcodeBindingsWindow.xaml.cs" />
+    <Compile Remove="Shell/StationProjectAssociation.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Prism.DryIoc" />

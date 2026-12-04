@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Prevent obsolete untracked local scanner code from rejoining SDK globs. -->
+  <ItemGroup>
+    <Compile Remove="Production/FixedMarkerBarcode.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../AutoTest.Contracts/AutoTest.Contracts.csproj" />
     <ProjectReference Include="../AutoTest.Projects/AutoTest.Projects.csproj" />
