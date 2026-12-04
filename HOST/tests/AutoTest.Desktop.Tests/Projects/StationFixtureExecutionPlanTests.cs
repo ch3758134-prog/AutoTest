@@ -6,18 +6,14 @@ namespace AutoTest.Desktop.Tests.Projects;
 public sealed class StationFixtureExecutionPlanTests
 {
     [Fact]
-    public void FixedStationAlwaysPressesBothInOrderAndReleasesInReverse()
+    public void FixedStationActuatesOnlyPhysicalClamp1()
     {
         var plan = StationFixtureExecutionPlan.From(ProductionFixtureConfiguration.Draft);
-        Assert.Equal((byte)3, plan.AllowedOutputMask);
-        Assert.Equal(new[]
-        {
-            new StationClampAction(1, true), new StationClampAction(2, true)
-        }, plan.Press);
-        Assert.Equal(new[]
-        {
-            new StationClampAction(2, false), new StationClampAction(1, false)
-        }, plan.Release);
+        Assert.Equal((byte)1, plan.AllowedOutputMask);
+        Assert.Equal(new[] { new StationClampAction(1, true) }, plan.Press);
+        Assert.Equal(new[] { new StationClampAction(1, false) }, plan.Release);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            plan.OutputLevelHigh(new StationClampAction(2, true)));
     }
 
     [Fact]
@@ -37,13 +33,15 @@ public sealed class StationFixtureExecutionPlanTests
     {
         var invalid = ProductionFixtureConfiguration.Draft with
         {
-            Clamp1PressHigh = false, Clamp2PressHigh = false
+            Clamp1PressHigh = false
         };
         Assert.Throws<System.IO.InvalidDataException>(() =>
             StationFixtureExecutionPlan.From(invalid));
         var plan = StationFixtureExecutionPlan.From(ProductionFixtureConfiguration.Draft);
         Assert.All(plan.Press, x => Assert.True(plan.OutputLevelHigh(x)));
         Assert.All(plan.Release, x => Assert.False(plan.OutputLevelHigh(x)));
+        Assert.DoesNotContain(plan.Press, x => x.Clamp == 2);
+        Assert.DoesNotContain(plan.Release, x => x.Clamp == 2);
     }
 
     [Fact]
