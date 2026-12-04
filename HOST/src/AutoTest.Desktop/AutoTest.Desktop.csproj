@@ -3,6 +3,15 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <AssemblyName>AutoTest.Desktop</AssemblyName>
+    <!--
+      The WPF generated *_wpftmp project must see the current public API from
+      AutoTest.Projects/AutoTest.Application.  In existing R1 checkouts their
+      obj/ref assemblies can lag the rebuilt implementation assemblies,
+      yielding false CS1061/CS0103 on CustomerCode and EcuProductionBarcode.
+      Compile this WPF consumer against the project implementation assemblies.
+      Do not change the referenced libraries or any ECU project content.
+    -->
+    <CompileUsingReferenceAssemblies>false</CompileUsingReferenceAssemblies>
   </PropertyGroup>
   <!-- The R1 navigation is menu-driven. Exclude removed tool-home
        sources even if a developer's existing checkout still contains stale
