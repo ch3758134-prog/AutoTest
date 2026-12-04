@@ -88,6 +88,12 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         switch (selected)
         {
             case AutomaticTestCase testCase:
+                for (var i = 0; i < Cases.Count; i++)
+                    if (ReferenceEquals(Cases[i], testCase))
+                    {
+                        _selectedOperatorCaseIndex = i;
+                        break;
+                    }
                 InspectedNode = testCase.Name;
                 InspectedStatus = testCase.State;
                 break;
