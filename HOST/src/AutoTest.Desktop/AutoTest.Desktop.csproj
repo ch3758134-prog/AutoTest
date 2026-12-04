@@ -22,35 +22,6 @@
     <Compile Remove="Shell/StationBarcodeBindingsWindow.xaml.cs" />
     <Compile Remove="Shell/StationProjectAssociation.cs" />
   </ItemGroup>
-  <!--
-    WPF builds a separate *_wpftmp.csproj for local XAML types. Its assembly
-    references must use the same Configuration/TargetFramework as the outer
-    Desktop build. Stale Debug library paths can otherwise hide public APIs
-    newly added to Projects/Application even after a Release rebuild.
-    This target changes ONLY the references passed into temporary WPF
-    compilation; ordinary ProjectReference build dependencies remain intact.
-  -->
-  <Target Name="AutoTest_AlignWpfTempReferences"
-          BeforeTargets="GenerateTemporaryTargetAssembly"
-          Condition="'$(IsCrossTargetingBuild)' != 'true'">
-    <PropertyGroup>
-      <_AutoTestProjectsWpfAssembly>$(MSBuildProjectDirectory)/../AutoTest.Projects/bin/$(Configuration)/$(TargetFramework)/AutoTest.Projects.dll</_AutoTestProjectsWpfAssembly>
-      <_AutoTestApplicationWpfAssembly>$(MSBuildProjectDirectory)/../AutoTest.Application/bin/$(Configuration)/$(TargetFramework)/AutoTest.Application.dll</_AutoTestApplicationWpfAssembly>
-    </PropertyGroup>
-    <Error Condition="!Exists('$(_AutoTestProjectsWpfAssembly)')"
-           Text="WPF 编译前没有找到本次 $(Configuration) 的 AutoTest.Projects.dll：$(_AutoTestProjectsWpfAssembly)" />
-    <Error Condition="!Exists('$(_AutoTestApplicationWpfAssembly)')"
-           Text="WPF 编译前没有找到本次 $(Configuration) 的 AutoTest.Application.dll：$(_AutoTestApplicationWpfAssembly)" />
-    <ItemGroup>
-      <_AutoTestOriginalWpfReferences Include="@(ReferencePath)"
-          Condition="'%(ReferencePath.Filename)' == 'AutoTest.Projects' or '%(ReferencePath.Filename)' == 'AutoTest.Application'" />
-      <ReferencePath Remove="@(_AutoTestOriginalWpfReferences)" />
-      <ReferencePath Include="$(_AutoTestProjectsWpfAssembly)" />
-      <ReferencePath Include="$(_AutoTestApplicationWpfAssembly)" />
-    </ItemGroup>
-    <Message Importance="High"
-             Text="WPF 临时编译使用 $(Configuration) 工程 DLL：$(_AutoTestProjectsWpfAssembly)；$(_AutoTestApplicationWpfAssembly)" />
-  </Target>
   <ItemGroup>
     <PackageReference Include="Prism.DryIoc" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
