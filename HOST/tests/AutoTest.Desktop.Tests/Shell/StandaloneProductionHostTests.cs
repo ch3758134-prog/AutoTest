@@ -30,8 +30,8 @@ public sealed class StandaloneProductionHostTests
     public void InstalledEcuProjectWindowCanLoadItsCompiledWpfMarkup()
     {
         // Reproduces the real production "工程" button's window creation.
-        // The actual compiled BAML must match the generated Connect(...) code.
-        // A stale TextBox/Button connection ID fails at InitializeComponent().
+        // Window controls are now constructed in C# without BAML or pack URI.
+        // This test creates the exact window opened by the production UI.
         Exception? failure = null;
         var initialized = false;
         var thread = new Thread(() =>

@@ -1,5 +1,8 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using Microsoft.Win32;
@@ -10,12 +13,14 @@ namespace AutoTest.Desktop.Shell;
 /// A compact list of ECU projects installed at this station.
 /// Barcode input never opens this window; routine production only scans.
 /// </summary>
-public partial class StationEcuProjectsWindow : Window
+public sealed class StationEcuProjectsWindow : Window
 {
     private readonly StationEcuProjectRegistry _registry;
     private readonly Func<bool> _canEdit;
     private readonly Action _changed;
     private bool _busy;
+    private readonly DataGrid ProjectsGrid = new();
+    private readonly TextBlock StatusText = new();
 
     public StationEcuProjectsWindow(StationEcuProjectRegistry registry,
         Func<bool> canEdit, Action changed)
@@ -23,7 +28,131 @@ public partial class StationEcuProjectsWindow : Window
         _registry = registry;
         _canEdit = canEdit;
         _changed = changed;
-        InitializeComponent();
+        InitializeVisualTree();
+        Loaded += Window_Loaded;
+    }
+
+    /// <summary>
+    /// 本窗口不再使用 XAML/BAML 生成连接表。
+    /// 历史版本曾将 TextBox 改为 Button，导致生成的 connectionId 类型不一致；
+    /// 后续重命名又造成 pack URI 找不到资源。这里直接构建唯一的控件树，
+    /// 不改变工程绑定和扫码匹配逻辑。
+    /// </summary>
+    private void InitializeVisualTree()
+    {
+        Title = "ECU 工程";
+        Width = 670;
+        Height = 470;
+        MinWidth = 570;
+        MinHeight = 380;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = ColorBrush(0xF5, 0xF7, 0xFA);
+        Foreground = ColorBrush(0x25, 0x39, 0x4D);
+        FontFamily = new FontFamily("Microsoft YaHei UI");
+        FontSize = 13;
+
+        var grid = new Grid { Margin = new Thickness(18) };
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 15) };
+        var add = MakeButton("添加工程", AddProject_Click);
+        add.Padding = new Thickness(16, 9, 16, 9);
+        add.Background = ColorBrush(0x19, 0x6D, 0xB0);
+        add.Foreground = Brushes.White;
+        add.BorderThickness = new Thickness(0);
+        add.FontWeight = FontWeights.SemiBold;
+        DockPanel.SetDock(add, Dock.Right);
+        header.Children.Add(add);
+        header.Children.Add(new TextBlock
+        {
+            Text = "ECU 工程",
+            FontSize = 20,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        Grid.SetRow(header, 0);
+        grid.Children.Add(header);
+
+        var separator = new Border
+        {
+            Height = 1,
+            Background = ColorBrush(0xDA, 0xE3, 0xEC),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        Grid.SetRow(separator, 1);
+        grid.Children.Add(separator);
+
+        ProjectsGrid.AutoGenerateColumns = false;
+        ProjectsGrid.IsReadOnly = true;
+        ProjectsGrid.CanUserAddRows = false;
+        ProjectsGrid.RowHeaderWidth = 0;
+        ProjectsGrid.ColumnHeaderHeight = 38;
+        ProjectsGrid.RowHeight = 43;
+        ProjectsGrid.SelectionMode = DataGridSelectionMode.Single;
+        ProjectsGrid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
+        ProjectsGrid.HorizontalGridLinesBrush = ColorBrush(0xE4, 0xEA, 0xF0);
+        ProjectsGrid.BorderBrush = ColorBrush(0xDA, 0xE3, 0xEC);
+        ProjectsGrid.Background = Brushes.White;
+        ProjectsGrid.Columns.Add(new DataGridTextColumn
+        {
+            Header = "ECU 工程",
+            Width = new DataGridLength(1, DataGridLengthUnitType.Star),
+            Binding = new Binding("Project.ProjectName")
+        });
+        ProjectsGrid.Columns.Add(new DataGridTextColumn
+        {
+            Header = "扫码型号标记",
+            Width = new DataGridLength(200),
+            Binding = new Binding("Marker")
+        });
+        Grid.SetRow(ProjectsGrid, 2);
+        grid.Children.Add(ProjectsGrid);
+
+        StatusText.Foreground = ColorBrush(0xA3, 0x33, 0x2C);
+        StatusText.Margin = new Thickness(0, 10, 0, 2);
+        StatusText.TextWrapping = TextWrapping.Wrap;
+        Grid.SetRow(StatusText, 3);
+        grid.Children.Add(StatusText);
+
+        var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var close = MakeButton("关闭", Close_Click);
+        close.Padding = new Thickness(18, 8, 18, 8);
+        DockPanel.SetDock(close, Dock.Right);
+        footer.Children.Add(close);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        var edit = MakeButton("修改型号标记", EditMarker_Click);
+        edit.Padding = new Thickness(13, 8, 13, 8);
+        edit.Margin = new Thickness(0, 0, 9, 0);
+        actions.Children.Add(edit);
+        var remove = MakeButton("移除工程", RemoveProject_Click);
+        remove.Padding = new Thickness(13, 8, 13, 8);
+        remove.Foreground = ColorBrush(0xA3, 0x33, 0x2C);
+        actions.Children.Add(remove);
+        footer.Children.Add(actions);
+        Grid.SetRow(footer, 4);
+        grid.Children.Add(footer);
+
+        Content = grid;
+    }
+
+    private static SolidColorBrush ColorBrush(byte red, byte green, byte blue) =>
+        new(Color.FromRgb(red, green, blue));
+
+    private static Button MakeButton(string title, RoutedEventHandler handler)
+    {
+        var button = new Button
+        {
+            Content = title,
+            Background = Brushes.White,
+            BorderBrush = ColorBrush(0xCA, 0xD7, 0xE4)
+        };
+        button.Click += handler;
+        return button;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e) =>
