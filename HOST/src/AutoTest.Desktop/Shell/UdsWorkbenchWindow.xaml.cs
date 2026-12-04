@@ -3,640 +3,307 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
-using AutoTest.Specialists.Uds.Workbench;
-using AutoTest.Specialists.Uds;
-using AutoTest.Desktop.Hardware;
-using AutoTest.Devices.Usb;
 using AutoTest.Contracts;
-using AutoTest.Core;
+using AutoTest.Desktop.Hardware;
+using AutoTest.Specialists.Uds;
+using AutoTest.Specialists.Uds.Workbench;
 using Microsoft.Win32;
 using Prism.Mvvm;
 
 namespace AutoTest.Desktop.Shell;
 
-/// <summary>Editable view of the existing, validated UDS sequence document.</summary>
+/// <summary>一条可编辑的诊断请求。执行状态与响应不会回写进请求配置文件。</summary>
 public sealed class UdsServiceEditRow : BindableBase
 {
     private string _name;
     private string _request;
     private string _expected;
+    private string _status = "待执行";
+    private string _responsePreview = "";
     public UdsServiceEditRow(string name, string request, string expected)
     {
-        _name = name; _request = request; _expected = expected;
+        _name = name;
+        _request = request;
+        _expected = expected;
     }
     public string Name { get => _name; set => SetProperty(ref _name, value ?? ""); }
     public string RequestHex { get => _request; set => SetProperty(ref _request, value ?? ""); }
     public string ExpectedHex { get => _expected; set => SetProperty(ref _expected, value ?? ""); }
+    public string Status { get => _status; set => SetProperty(ref _status, value); }
+    public string ResponsePreview
+    {
+        get => _responsePreview;
+        set => SetProperty(ref _responsePreview, value);
+    }
+    public StationUdsRead? LastExchange { get; set; }
 }
 
 /// <summary>
-/// Independent UDS sequence editor with offline replay and one separately
-/// authorized, physical 0x22 DID diagnostic over the main station USB/CAN.
-/// File replay cannot be represented as a live ECU response; neither path
-/// publishes a TEST/production verdict.
+/// 独立工程 UDS 工作台：同一请求定义用于单次执行和连续执行。
+/// ECU 真正的收发数据始终来自 HardwareConnectionService，绝不使用回放模拟现场。
 /// </summary>
 public partial class UdsWorkbenchWindow : Window
 {
     public ObservableCollection<UdsServiceEditRow> ServiceRows { get; } = new();
-    private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromSeconds(4) };
+    public ObservableCollection<string> TraceRows { get; } = new();
+
     private readonly HardwareConnectionService _hardware;
-    private CancellationTokenSource? _didCancel;
-    private StationDidRead? _lastDidEvidence;
-    private DateTimeOffset _lastDidObservedUtc;
-    private ushort _lastDidIdentifier;
-    private uint _lastDidTxId, _lastDidRxId;
-    private string _lastDidExpectedHex = "";
-    private bool? _lastDidExpectedMatch;
-    private UdsReplayWorkspace? _replay;
+    private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly DispatcherTimer _testerPresent = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly List<object> _runEvidence = new();
+    private CancellationTokenSource? _runCancel;
     private string? _documentPath;
     private string? _loadedSha;
     private DateTime _lastEditUtc = DateTime.UtcNow;
+    private DateTimeOffset _lastRequestUtc;
     private bool _loading;
     private bool _busy;
     private bool _dirty;
+    private bool _keepaliveBusy;
+    private bool _sessionActive;
     private bool _closing;
     private bool _closeApproved;
-    private bool? _compactLayout;
-    private bool _showReplayInCompact;
-    private long _documentRevision;
-    private long _replayRevision;
 
     public UdsWorkbenchWindow(HardwareConnectionService hardware)
     {
         _hardware = hardware ?? throw new ArgumentNullException(nameof(hardware));
-        _hardware.ConnectionChanged += OnDidStationChanged;
-        _hardware.EcuCanBitrateSelectionChanged += OnDidBitrateChanged;
         _loading = true;
         InitializeComponent();
-        Loaded += (_, _) => AutoTest.Desktop.Shell.DesktopWindowSizing.FitToVisibleWorkspace(this);
         DataContext = this;
-        P2Input.Text = "50";
-        P2StarInput.Text = "5000";
+        TraceList.ItemsSource = TraceRows;
+        ServiceRows.CollectionChanged += (_, _) => MarkDirty();
+        ApplySettings(new UdsToolProfile("UDS 诊断序列", "ECU",
+            0x7E0, 0x7E8, 50, 5000, Transport: new UdsTransportSettings()));
         _loading = false;
+        UpdateActions();
+        Loaded += (_, _) =>
+        {
+            DesktopWindowSizing.FitToVisibleWorkspace(this);
+            _autosave.Start();
+            _testerPresent.Start();
+        };
         _autosave.Tick += async (_, _) =>
         {
-            if (!_dirty || _documentPath is null || _busy || _closing || !IsActive ||
+            if (!_dirty || _documentPath is null || _busy || _closing ||
                 DateTime.UtcNow - _lastEditUtc < TimeSpan.FromSeconds(2)) return;
-            try { await SaveCurrentAsync(_documentPath, silent: true); }
-            catch (Exception error) { StatusText.Text = "自动保存未完成：" + error.Message; }
+            await SaveCurrentAsync(_documentPath, silent: true);
         };
-        Loaded += (_, _) => { _autosave.Start(); ApplyResponsiveLayout(); };
-        SizeChanged += (_, _) => ApplyResponsiveLayout();
+        _testerPresent.Tick += TesterPresent_Tick;
+        _hardware.ConnectionChanged += StationChanged;
+        _hardware.EcuCanBitrateSelectionChanged += BitrateChanged;
         Closing += ClosingGuard;
         Closed += (_, _) =>
         {
-            _hardware.ConnectionChanged -= OnDidStationChanged;
-            _hardware.EcuCanBitrateSelectionChanged -= OnDidBitrateChanged;
-            _didCancel?.Cancel();
             _autosave.Stop();
+            _testerPresent.Stop();
+            _runCancel?.Cancel();
+            _hardware.ConnectionChanged -= StationChanged;
+            _hardware.EcuCanBitrateSelectionChanged -= BitrateChanged;
         };
-        ServiceRows.CollectionChanged += (_, _) =>
-        {
-            MarkDirty();
-            UpdateReplayAvailability();
-            UpdateDidScope();
-        };
-        UpdateDidScope();
     }
 
-    private void ApplyResponsiveLayout()
-    {
-        if (!IsLoaded || ActualWidth <= 0) return;
-        var compact = ActualWidth < 1120 || ActualHeight < 690;
-        if (_compactLayout == compact) return;
-        _compactLayout = compact;
-        // Keep the operator's endpoint-panel choice when resizing the window.
-        // A wide layout must not unexpectedly reopen low-frequency settings
-        // and steal height from the editable UDS service sequence.
-        if (compact)
-        {
-            UdsEditorColumn.Width = new GridLength(1, GridUnitType.Star);
-            UdsGapColumn.Width = new GridLength(0);
-            UdsReplayColumn.Width = new GridLength(0);
-            UdsPrimaryRow.Height = new GridLength(1, GridUnitType.Star);
-            UdsReplayRow.Height = new GridLength(0);
-            UdsColumnSplitter.Visibility = Visibility.Collapsed;
-            UdsRowSplitter.Visibility = Visibility.Collapsed;
-            UdsCompactNavigation.Visibility = Visibility.Visible;
-            Grid.SetRow(UdsReplayPanel, 0);
-            Grid.SetColumn(UdsReplayPanel, 0);
-            UdsReplayPanel.Margin = new Thickness(0);
-            ApplyCompactTab();
-        }
-        else
-        {
-            UdsEditorColumn.Width = new GridLength(1.15, GridUnitType.Star);
-            UdsGapColumn.Width = new GridLength(7);
-            UdsReplayColumn.Width = new GridLength(1, GridUnitType.Star);
-            UdsPrimaryRow.Height = new GridLength(1, GridUnitType.Star);
-            UdsReplayRow.Height = new GridLength(0);
-            UdsColumnSplitter.Visibility = Visibility.Visible;
-            UdsRowSplitter.Visibility = Visibility.Collapsed;
-            UdsCompactNavigation.Visibility = Visibility.Collapsed;
-            Grid.SetRow(UdsReplayPanel, 0);
-            Grid.SetColumn(UdsReplayPanel, 2);
-            UdsReplayPanel.Margin = new Thickness(0);
-            UdsEditorPanel.Visibility = Visibility.Visible;
-            UdsReplayPanel.Visibility = Visibility.Visible;
-        }
-    }
-
-    private void UdsServicesTab_Click(object sender, RoutedEventArgs e)
-    {
-        _showReplayInCompact = false;
-        ApplyCompactTab();
-    }
-
-    private void UdsReplayTab_Click(object sender, RoutedEventArgs e)
-    {
-        _showReplayInCompact = true;
-        ApplyCompactTab();
-    }
-
-    private void ApplyCompactTab()
-    {
-        if (_compactLayout != true) return;
-        UdsEditorPanel.Visibility = _showReplayInCompact ? Visibility.Collapsed : Visibility.Visible;
-        UdsReplayPanel.Visibility = _showReplayInCompact ? Visibility.Visible : Visibility.Collapsed;
-        UdsServicesTab.FontWeight = _showReplayInCompact ? FontWeights.Normal : FontWeights.SemiBold;
-        UdsReplayTab.FontWeight = _showReplayInCompact ? FontWeights.SemiBold : FontWeights.Normal;
-        UdsServicesTab.Background = _showReplayInCompact
-            ? System.Windows.Media.Brushes.White
-            : new System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(230, 241, 255));
-        UdsReplayTab.Background = _showReplayInCompact
-            ? new System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(230, 241, 255))
-            : System.Windows.Media.Brushes.White;
-    }
-
-    private void SetEditorInputsEnabled(bool enabled)
-    {
-        SequenceName.IsEnabled = enabled;
-        EcuIdentity.IsEnabled = enabled;
-        RequestCanId.IsEnabled = enabled;
-        ResponseCanId.IsEnabled = enabled;
-        P2Input.IsEnabled = enabled;
-        P2StarInput.IsEnabled = enabled;
-        ServiceGrid.IsEnabled = enabled;
-    }
-
-    private void Workbench_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (_busy) return;
-        if (Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            switch (e.Key)
-            {
-                case Key.S:
-                    SaveDocument_Click(this, new RoutedEventArgs());
-                    e.Handled = true;
-                    return;
-                case Key.O:
-                    OpenDocument_Click(this, new RoutedEventArgs());
-                    e.Handled = true;
-                    return;
-                case Key.N:
-                    NewDocument_Click(this, new RoutedEventArgs());
-                    e.Handled = true;
-                    return;
-                case Key.D when ServiceGrid.IsKeyboardFocusWithin:
-                    CopyService_Click(this, new RoutedEventArgs());
-                    e.Handled = true;
-                    return;
-            }
-        }
-        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) &&
-            e.Key == Key.S)
-        {
-            SaveAsDocument_Click(this, new RoutedEventArgs());
-            e.Handled = true;
-            return;
-        }
-        if (!ServiceGrid.IsKeyboardFocusWithin || e.OriginalSource is TextBoxBase)
-            return;
-        if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Insert)
-        {
-            AddService_Click(this, new RoutedEventArgs());
-            e.Handled = true;
-        }
-        else if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Delete &&
-            SelectedRow is not null)
-        {
-            DeleteService_Click(this, new RoutedEventArgs());
-            e.Handled = true;
-        }
-    }
-
-    private void MarkDirty()
-    {
-        if (_loading) return;
-        _dirty = true;
-        _documentRevision++;
-        if (_replay is not null && _replayRevision != _documentRevision)
-        {
-            ReplayOutcome.Text = "序列已编辑；旧回放匹配不再有效";
-            ReplayExplanation.Text = "请重新载入对应的真实回放记录后再次逐项核对。";
-            UpdateReplayAvailability();
-        }
-        _lastEditUtc = DateTime.UtcNow;
-        SourceLabel.Text = (_documentPath ?? "未保存的独立 UDS 序列") + " · 已修改";
-    }
-    private void Profile_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        MarkDirty();
-        UpdateDidScope();
-    }
-
-    private void AddRow(UdsServiceEditRow row)
-    {
-        row.PropertyChanged += (_, _) =>
-        {
-            MarkDirty();
-            UpdateDidScope();
-        };
-        ServiceRows.Add(row);
-    }
-    private UdsServiceEditRow? SelectedRow => ServiceGrid.SelectedItem as UdsServiceEditRow;
-    private bool FinishGrid() =>
-        ServiceGrid.CommitEdit(DataGridEditingUnit.Cell, true) &&
-        ServiceGrid.CommitEdit(DataGridEditingUnit.Row, true);
-
-    private bool ConfirmReplaceDraft() =>
-        !_dirty || MessageBox.Show(this,
-            "当前诊断序列存在尚未保存的修改。确认放弃这些修改并继续？",
-            "未保存的 UDS 草稿", MessageBoxButton.YesNo,
-            MessageBoxImage.Question) == MessageBoxResult.Yes;
-
-    private void NewDocument_Click(object sender, RoutedEventArgs e)
-    {
-        if (_busy || !FinishGrid() || !ConfirmReplaceDraft()) return;
-        _loading = true;
-        try
-        {
-            ServiceRows.Clear();
-            SequenceName.Text = "";
-            EcuIdentity.Text = "";
-            RequestCanId.Text = "";
-            ResponseCanId.Text = "";
-            P2Input.Text = "50";
-            P2StarInput.Text = "5000";
-            _documentPath = null; _loadedSha = null; _dirty = false;
-            SourceLabel.Text = "新建独立 UDS 诊断序列 · 未保存";
-            StatusText.Text = "请填写 ECU 标识、请求/响应 CAN ID 和实际服务请求，再保存序列。";
-            ClearReplay();
-        }
-        finally { _loading = false; }
-    }
-
-    private async void OpenDocument_Click(object sender, RoutedEventArgs e)
-    {
-        if (_busy || !FinishGrid() || !ConfirmReplaceDraft()) return;
-        var picker = new OpenFileDialog
-        {
-            Title = "打开真实 UDS 诊断序列文档",
-            Filter = "UDS 序列 (*.json)|*.json|全部文件 (*.*)|*.*",
-            CheckFileExists = true
-        };
-        if (picker.ShowDialog(this) != true) return;
-        _busy = true;
-        SetEditorInputsEnabled(false);
-        try
-        {
-            var source = Path.GetFullPath(picker.FileName);
-            var snapshot = await UdsToolDocumentStore.LoadSnapshotAsync(source);
-            var loaded = snapshot.Document;
-            _loading = true;
-            try
-            {
-                ServiceRows.Clear();
-                foreach (var item in loaded.Services)
-                    AddRow(new UdsServiceEditRow(item.Name, item.RequestHex, item.ExpectedHex));
-                SequenceName.Text = loaded.Profile.Name;
-                EcuIdentity.Text = loaded.Profile.EcuIdentity;
-                RequestCanId.Text = "0x" + loaded.Profile.TxId.ToString("X");
-                ResponseCanId.Text = "0x" + loaded.Profile.RxId.ToString("X");
-                P2Input.Text = loaded.Profile.P2Ms.ToString(CultureInfo.InvariantCulture);
-                P2StarInput.Text = loaded.Profile.P2StarMs.ToString(CultureInfo.InvariantCulture);
-                _documentPath = source;
-                _loadedSha = snapshot.Sha256;
-                _dirty = false;
-                SourceLabel.Text = source + " · 独立序列";
-                ClearReplay();
-                StatusText.Text = "已加载 " + ServiceRows.Count + " 个有效服务；未连接或发送 ECU CAN。";
-            }
-            finally { _loading = false; }
-        }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            UnauthorizedAccessException or ArgumentException or FormatException or
-            NotSupportedException or KeyNotFoundException or System.Text.Json.JsonException)
-        {
-            StatusText.Text = "打开 UDS 文档失败，原草稿未被覆盖：" + error.Message;
-        }
-        finally { SetEditorInputsEnabled(true); _busy = false; }
-    }
-
-    private bool TryGetDidScope(out UdsEndpointProfile endpoint,
-        out ushort did, out string confirmation)
-    {
-        endpoint = null!;
-        did = 0;
-        confirmation = "";
-        if (SelectedRow is not { } selected) return false;
-        try
-        {
-            var pdu = UdsHex.Parse(selected.RequestHex);
-            if (pdu.Length != 3 || pdu[0] != 0x22) return false;
-            var tx = ParseHexCanId(RequestCanId.Text, "请求 CAN ID");
-            var rx = ParseHexCanId(ResponseCanId.Text, "响应 CAN ID");
-            if (!int.TryParse(P2Input.Text, NumberStyles.None,
-                    CultureInfo.InvariantCulture, out var p2) ||
-                !int.TryParse(P2StarInput.Text, NumberStyles.None,
-                    CultureInfo.InvariantCulture, out var p2Star)) return false;
-            endpoint = UdsToolDocumentStore.ToEndpoint(new UdsToolProfile(
-                SequenceName.Text.Trim(), EcuIdentity.Text.Trim(),
-                tx, rx, p2, p2Star));
-            did = (ushort)((pdu[1] << 8) | pdu[2]);
-            confirmation = PhysicalCommandFence.ReadDidConfirmation(tx, rx, did);
-            return true;
-        }
-        catch (Exception error) when (error is FormatException or InvalidDataException or
-            ArgumentException or NotSupportedException) { return false; }
-    }
-
-    private void UpdateDidScope()
-    {
-        // XAML TextChanged may run during InitializeComponent before these
-        // named controls have been constructed.
-        if (DidScopeText is null || DidConsentInput is null ||
-            ReadDidButton is null || DidHardwareStatus is null) return;
-        DidHardwareStatus.Text = !_hardware.IsConnected
-            ? "主控 USB 未连接，无法实体发送"
-            : !_hardware.IsEcuCanBitrateApplied
-                ? "主控已连接；先应用并读回 ECU CAN 码率"
-                : "主控 USB 和 ECU CAN 码率已确认（不代表 ECU 已响应）";
-        if (!TryGetDidScope(out _, out _, out var confirmation))
-        {
-            DidScopeText.Text = "仅支持选中 22 HH LL，请设置合法的 ECU CAN 请求/响应 ID 和 P2 超时。";
-            ReadDidButton.IsEnabled = false;
-            return;
-        }
-        DidScopeText.Text = confirmation;
-        ReadDidButton.IsEnabled = !_busy && _didCancel is null &&
-            _hardware.IsConnected && _hardware.IsEcuCanBitrateApplied &&
-            string.Equals(DidConsentInput.Text, confirmation, StringComparison.Ordinal);
-    }
-
-    private void DidConsentChanged(object sender, TextChangedEventArgs e) => UpdateDidScope();
-
-    private void OnDidStationChanged(long stationEpoch)
+    private void StationChanged(long epoch)
     {
         if (Dispatcher.HasShutdownStarted) return;
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (!IsLoaded) return;
-            if (stationEpoch == 0) _didCancel?.Cancel();
-            UpdateDidScope();
+            if (epoch == 0)
+            {
+                _sessionActive = false;
+                _runCancel?.Cancel();
+            }
+            UpdateActions();
         }));
     }
 
-    private void OnDidBitrateChanged(int kbps)
+    private void BitrateChanged(int value)
     {
-        if (Dispatcher.HasShutdownStarted) return;
-        _ = Dispatcher.BeginInvoke(new Action(UpdateDidScope));
+        if (!Dispatcher.HasShutdownStarted)
+            _ = Dispatcher.BeginInvoke(new Action(UpdateActions));
     }
 
-    private void CopyDidAuthorization_Click(object sender, RoutedEventArgs e)
+    private void MarkDirty()
     {
-        if (!TryGetDidScope(out _, out _, out var authorization))
-        {
-            StatusText.Text = "先选中完整的 22 HH LL 服务并填写有效的 ECU CAN 端点。";
-            return;
-        }
-        try
-        {
-            Clipboard.SetText(authorization);
-            StatusText.Text = "已复制本次精确 DID 授权文本；粘贴到输入框后可明确执行一次。";
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            StatusText.Text = "复制授权文本失败：" + error.Message;
-        }
+        if (_loading || _busy) return;
+        _dirty = true;
+        _lastEditUtc = DateTime.UtcNow;
+        SourceText.Text = (_documentPath ?? "未保存的 UDS 诊断序列") + " · 已修改";
     }
 
-    private async void ReadDid_Click(object sender, RoutedEventArgs e)
-    {
-        if (_busy || _didCancel is not null || !FinishGrid() ||
-            !TryGetDidScope(out var endpoint, out var did, out var authorization))
-        {
-            StatusText.Text = "请选择合法的单次只读 22 HH LL 服务和 ECU CAN 端点。";
-            return;
-        }
-        if (!string.Equals(DidConsentInput.Text, authorization, StringComparison.Ordinal))
-        {
-            StatusText.Text = "实体 DID 读取需要完整输入本次端点和 DID 的授权文本。";
-            return;
-        }
-        if (!_hardware.IsConnected || !_hardware.IsEcuCanBitrateApplied)
-        {
-            StatusText.Text = "先在主窗口连接真实主控、应用并读回 ECU CAN 码率。";
-            return;
-        }
-        var expectedHex = SelectedRow?.ExpectedHex ?? "";
-        byte[]? expectedResponse = null;
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(expectedHex))
-                expectedResponse = UdsHex.Parse(expectedHex);
-        }
-        catch (FormatException error)
-        {
-            StatusText.Text = "期望响应的十六进制格式有误，未发送实体诊断：" + error.Message;
-            return;
-        }
-        _busy = true;
-        _lastDidEvidence = null;
-        ExportDidReportButton.IsEnabled = false;
-        _didCancel = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        SetEditorInputsEnabled(false);
-        DidConsentInput.IsEnabled = false;
-        ReadDidButton.IsEnabled = false;
-        CancelDidButton.IsEnabled = true;
-        DidFrames.ItemsSource = null;
-        DidResponseText.Text = "";
-        DidOutcomeText.Text = "正在经真实 USB / ECU CAN 读取 DID 0x" +
-            did.ToString("X4", CultureInfo.InvariantCulture) + "…";
-        StatusText.Text = "物理授权仅涵盖本次 0x22 DID 与真实 ECU 响应流控；没有发送其他 UDS 服务。";
-        try
-        {
-            var observed = await _hardware.ReadOnlyDidAsync(
-                endpoint, did, authorization, _didCancel.Token);
-            _lastDidEvidence = observed;
-            _lastDidObservedUtc = DateTimeOffset.UtcNow;
-            _lastDidIdentifier = did;
-            _lastDidTxId = endpoint.RequestCanId;
-            _lastDidRxId = endpoint.ResponseCanId;
-            ExportDidReportButton.IsEnabled = true;
-            var exchange = observed.Exchange;
-            DidFrames.ItemsSource = observed.CanFrames;
-            DidResponseText.Text = "请求  " + UdsHex.Format(exchange.RequestPdu) +
-                "\n响应  " + (exchange.ResponsePdu.IsDefaultOrEmpty
-                    ? "（未取得可确认的 ECU 响应）" : UdsHex.Format(exchange.ResponsePdu));
-            bool? expectedMatch = expectedResponse is null ? null :
-                exchange.ResponsePdu.SequenceEqual(expectedResponse);
-            _lastDidExpectedHex = expectedHex;
-            _lastDidExpectedMatch = expectedMatch;
-            var detail = exchange.Outcome switch
-            {
-                Outcome.Accepted => "真实 ECU 正响应（不是正式检测 PASS）",
-                Outcome.Rejected => "真实 ECU 拒绝 / NRC 0x" +
-                    (exchange.NegativeResponseCode?.ToString("X2", CultureInfo.InvariantCulture) ?? "??"),
-                _ => "结果不确定，不能认定 DID 读取成功"
-            };
-            DidOutcomeText.Text = "DID 0x" + did.ToString("X4", CultureInfo.InvariantCulture) +
-                " · " + detail +
-                (expectedMatch is null ? " · 未设置期望响应" :
-                    expectedMatch.Value ? " · 与编辑期望相符" : " · 与编辑期望不符") +
-                (string.IsNullOrWhiteSpace(observed.Error) ? "" : " · " + observed.Error);
-            StatusText.Text = "已结束单次真实 DID 交换；收发记录来自当前主控会话，不生成生产 PASS。";
-            _showReplayInCompact = true;
-            ApplyCompactTab();
-        }
-        catch (OperationCanceledException)
-        {
-            DidOutcomeText.Text = "操作员停止或 30 秒安全期限到期；不能判定 ECU 已回复。";
-            StatusText.Text = "DID 读取取消。物理授权已撤销；如有迟到报文不会作为本次成功。";
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            DidOutcomeText.Text = "实体 DID 读取失败：" + error.Message;
-            StatusText.Text = "未形成可信诊断结果；请检查 USB/ECU CAN、端点、P2 与实体授权。";
-        }
-        finally
-        {
-            _didCancel?.Dispose();
-            _didCancel = null;
-            _busy = false;
-            SetEditorInputsEnabled(true);
-            DidConsentInput.IsEnabled = true;
-            DidConsentInput.Clear(); // A second physical request requires new consent.
-            CancelDidButton.IsEnabled = false;
-            UpdateDidScope();
-        }
-    }
+    private void SettingsChanged(object sender, TextChangedEventArgs e) => MarkDirty();
+    private void SettingsSelectionChanged(object sender, SelectionChangedEventArgs e) => MarkDirty();
+    private void SettingsCheckChanged(object sender, RoutedEventArgs e) => MarkDirty();
 
-    private async void ExportDidReport_Click(object sender, RoutedEventArgs e)
+    private void AddRow(UdsServiceEditRow row)
     {
-        if (_busy || _lastDidEvidence is not { } observation) return;
-        var picker = new SaveFileDialog
+        row.PropertyChanged += (_, e) =>
         {
-            Title = "导出本次真实 CAN1 / UDS DID 诊断记录",
-            FileName = "UDS_DID_" + _lastDidIdentifier.ToString("X4") + "_" +
-                _lastDidObservedUtc.ToLocalTime().ToString("yyyyMMdd_HHmmss"),
-            Filter = "只读 DID 诊断 JSON (*.json)|*.json",
-            AddExtension = true, OverwritePrompt = false
-        };
-        if (picker.ShowDialog(this) != true) return;
-        var destination = Path.GetFullPath(picker.FileName);
-        if (File.Exists(destination))
-        {
-            StatusText.Text = "同名诊断记录已存在，禁止覆盖原证据；请选择其他文件名。";
-            return;
-        }
-        _busy = true;
-        UpdateDidScope();
-        try
-        {
-            // Export only the frozen facts from this one actual WinUSB exchange,
-            // never make it a production RECORD, a synthetic response or PASS.
-            var data = new
+            if (e.PropertyName is nameof(UdsServiceEditRow.Name) or
+                nameof(UdsServiceEditRow.RequestHex) or nameof(UdsServiceEditRow.ExpectedHex))
             {
-                Schema = 1,
-                Kind = "ENGINEERING_UDS_READ_DID_NOT_PRODUCTION_RECORD",
-                Source = "REAL_USB_0x41_ECU_CAN1_HOST_OBSERVED",
-                ObservedUtc = _lastDidObservedUtc,
-                StationEpoch = observation.StationEpoch,
-                Device = observation.UsbDeviceIdentity,
-                TxCanId = "0x" + _lastDidTxId.ToString("X"),
-                RxCanId = "0x" + _lastDidRxId.ToString("X"),
-                Did = "0x" + _lastDidIdentifier.ToString("X4"),
-                Result = observation.Exchange.Outcome.ToString(),
-                RequestPduHex = UdsHex.Format(observation.Exchange.RequestPdu),
-                ResponsePduHex = UdsHex.Format(observation.Exchange.ResponsePdu),
-                NegativeResponseCode = observation.Exchange.NegativeResponseCode is { } nrc
-                    ? "0x" + nrc.ToString("X2") : null,
-                Error = observation.Error,
-                AuthoredExpectedHex = _lastDidExpectedHex,
-                AuthoredExpectedMatched = _lastDidExpectedMatch,
-                ActualFrames = observation.CanFrames
-            };
-            var json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data,
-                new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-            // A destination that appears during the save must never be
-            // overwritten. Write a private temp first, then atomically move
-            // with overwrite=false, and clean incomplete temp files.
-            var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                await File.WriteAllBytesAsync(temp, json);
-                File.Move(temp, destination, overwrite: false);
+                row.Status = "待执行";
+                row.ResponsePreview = "";
+                row.LastExchange = null;
+                MarkDirty();
+                ShowSelectedResponse();
             }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
-            StatusText.Text = "已导出本次真实诊断事实（非正式生产报告）：" + destination;
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            StatusText.Text = "诊断记录导出失败，原始数据显示仍保留：" + error.Message;
-        }
-        finally
-        {
-            _busy = false;
-            UpdateDidScope();
-        }
+        };
+        ServiceRows.Add(row);
     }
 
-    private void CancelDid_Click(object sender, RoutedEventArgs e)
+    private UdsServiceEditRow? SelectedRow => ServiceGrid.SelectedItem as UdsServiceEditRow;
+    private bool FinishEdit() =>
+        ServiceGrid.CommitEdit(DataGridEditingUnit.Cell, true) &&
+        ServiceGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+    private static uint ParseCanId(string source)
     {
-        if (_didCancel is null) return;
-        CancelDidButton.IsEnabled = false;
-        StatusText.Text = "正在取消实体 DID 交换并撤销授权…";
-        _didCancel.Cancel();
+        var text = source.Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) text = text[2..];
+        if (!uint.TryParse(text, NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture, out var id) || id > 0x1FFFFFFF)
+            throw new InvalidDataException("请填写有效的 11/29 位十六进制 CAN ID。");
+        return id;
     }
 
-    private static uint ParseHexCanId(string text, string name)
+    private static int ParseInt(TextBox input, string name, int min, int max)
     {
-        var raw = text.Trim();
-        if (raw.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) raw = raw[2..];
-        if (!uint.TryParse(raw, NumberStyles.AllowHexSpecifier,
-                CultureInfo.InvariantCulture, out var value) || value > 0x1FFFFFFF)
-            throw new InvalidDataException(name + " 必须是合法的 11/29 位 CAN ID（十六进制）。");
-        return value;
+        if (!int.TryParse(input.Text, NumberStyles.None, CultureInfo.InvariantCulture,
+                out var result) || result < min || result > max)
+            throw new InvalidDataException(name + " 必须为 " + min + "～" + max + "。");
+        return result;
+    }
+
+    private UdsToolProfile CaptureProfile()
+    {
+        var dlc = FlowDlcCombo.SelectedItem is ComboBoxItem selected &&
+                  selected.Content?.ToString() == "3" ? (byte)3 : (byte)8;
+        var settings = new UdsTransportSettings(
+            FrameTimeoutMs: ParseInt(FrameTimeoutInput, "ISO-TP 帧超时", 20, 30000),
+            ReceiveBlockSize: (byte)ParseInt(BlockSizeInput, "BlockSize", 0, 255),
+            ReceiveStMin: (byte)ParseInt(StMinInput, "STmin（ms）", 0, 127),
+            FlowControlDlc: dlc,
+            PadRequestToEight: PadRequestCheck.IsChecked == true,
+            S3ClientMs: ParseInt(S3ClientInput, "S3 Client", 100, 60000),
+            S3ServerMs: ParseInt(S3ServerInput, "S3 Server", 100, 120000),
+            AutoTesterPresent: AutoTesterPresentCheck.IsChecked == true,
+            SuppressTesterPresentResponse: NoResponseCheck.IsChecked == true);
+        settings.Validate();
+        var profile = new UdsToolProfile(SequenceName.Text.Trim(),
+            EcuIdentity.Text.Trim(), ParseCanId(RequestCanId.Text),
+            ParseCanId(ResponseCanId.Text),
+            ParseInt(P2Input, "P2", 1, 60000),
+            ParseInt(P2StarInput, "P2*", 1, 120000),
+            Transport: settings);
+        _ = UdsToolDocumentStore.ToEndpoint(profile);
+        return profile;
     }
 
     private UdsToolDocument CaptureDocument()
     {
-        if (!FinishGrid()) throw new InvalidDataException("请先完成正在编辑的表格单元格。");
-        var requestId = ParseHexCanId(RequestCanId.Text, "请求 CAN ID");
-        var responseId = ParseHexCanId(ResponseCanId.Text, "响应 CAN ID");
-        if (!int.TryParse(P2Input.Text, NumberStyles.None,
-                CultureInfo.InvariantCulture, out var p2) ||
-            !int.TryParse(P2StarInput.Text, NumberStyles.None,
-                CultureInfo.InvariantCulture, out var p2star))
-            throw new InvalidDataException("请填写合法的 P2/P2* 毫秒整数。");
-        var document = new UdsToolDocument(1,
-            new UdsToolProfile(SequenceName.Text.Trim(), EcuIdentity.Text.Trim(),
-                requestId, responseId, p2, p2star),
+        if (!FinishEdit())
+            throw new InvalidDataException("请先完成当前单元格编辑。");
+        var document = new UdsToolDocument(1, CaptureProfile(),
             ServiceRows.Select(r => new UdsServiceDefinition(
                 r.Name.Trim(), r.RequestHex.Trim(), r.ExpectedHex.Trim())).ToList());
         UdsToolDocumentStore.Validate(document);
         return document;
     }
-    private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+
+    private void ApplySettings(UdsToolProfile profile)
+    {
+        _loading = true;
+        try
+        {
+            SequenceName.Text = profile.Name;
+            EcuIdentity.Text = profile.EcuIdentity;
+            RequestCanId.Text = "0x" + profile.TxId.ToString("X");
+            ResponseCanId.Text = "0x" + profile.RxId.ToString("X");
+            P2Input.Text = profile.P2Ms.ToString(CultureInfo.InvariantCulture);
+            P2StarInput.Text = profile.P2StarMs.ToString(CultureInfo.InvariantCulture);
+            var s = profile.EffectiveTransport;
+            FrameTimeoutInput.Text = s.FrameTimeoutMs.ToString(CultureInfo.InvariantCulture);
+            BlockSizeInput.Text = s.ReceiveBlockSize.ToString(CultureInfo.InvariantCulture);
+            StMinInput.Text = s.ReceiveStMin.ToString(CultureInfo.InvariantCulture);
+            FlowDlcCombo.SelectedIndex = s.FlowControlDlc == 3 ? 0 : 1;
+            PadRequestCheck.IsChecked = s.PadRequestToEight;
+            S3ClientInput.Text = s.S3ClientMs.ToString(CultureInfo.InvariantCulture);
+            S3ServerInput.Text = s.S3ServerMs.ToString(CultureInfo.InvariantCulture);
+            AutoTesterPresentCheck.IsChecked = s.AutoTesterPresent;
+            NoResponseCheck.IsChecked = s.SuppressTesterPresentResponse;
+        }
+        finally { _loading = false; }
+    }
+
+    private bool ConfirmDiscard() =>
+        !_dirty || MessageBox.Show(this, "当前诊断序列尚未保存，确定放弃修改？",
+            "UDS 诊断", MessageBoxButton.YesNo, MessageBoxImage.Question) ==
+            MessageBoxResult.Yes;
+
+    private void New_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !ConfirmDiscard()) return;
+        _sessionActive = false;
+        _loading = true;
+        try
+        {
+            ServiceRows.Clear();
+            ApplySettings(new UdsToolProfile("UDS 诊断序列", "ECU",
+                0x7E0, 0x7E8, 50, 5000, Transport: new UdsTransportSettings()));
+            _documentPath = null;
+            _loadedSha = null;
+            _dirty = false;
+            SourceText.Text = "未保存的 UDS 诊断序列";
+            StatusText.Text = "新建诊断序列；添加请求后可运行或保存。";
+            ShowSelectedResponse();
+        }
+        finally { _loading = false; }
+    }
+
+    private async void Open_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !ConfirmDiscard()) return;
+        var dlg = new OpenFileDialog
+        {
+            Title = "打开 UDS 诊断序列",
+            Filter = "UDS 序列 (*.json)|*.json",
+            CheckFileExists = true
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var snapshot = await UdsToolDocumentStore.LoadSnapshotAsync(dlg.FileName);
+            _sessionActive = false;
+            _loading = true;
+            try
+            {
+                ServiceRows.Clear();
+                ApplySettings(snapshot.Document.Profile);
+                foreach (var entry in snapshot.Document.Services)
+                    AddRow(new UdsServiceEditRow(entry.Name,
+                        entry.RequestHex, entry.ExpectedHex));
+                _documentPath = Path.GetFullPath(dlg.FileName);
+                _loadedSha = snapshot.Sha256;
+                _dirty = false;
+                SourceText.Text = _documentPath;
+                StatusText.Text = "诊断序列已打开，共 " + ServiceRows.Count + " 项。";
+                if (ServiceRows.Count > 0) ServiceGrid.SelectedIndex = 0;
+                ShowSelectedResponse();
+            }
+            finally { _loading = false; }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StatusText.Text = "打开失败，原始文件未修改：" + error.Message;
+        }
+    }
 
     private async Task<bool> SaveCurrentAsync(string destination, bool silent = false)
     {
@@ -645,251 +312,422 @@ public partial class UdsWorkbenchWindow : Window
         try
         {
             var document = CaptureDocument();
-            // Capture the committed edit before the first await. Prevent
-            // further typing from being lost when the async save finishes
-            // and clears the dirty flag.
-            SetEditorInputsEnabled(false);
-            var absolute = Path.GetFullPath(destination);
-            if (File.Exists(absolute))
+            var target = Path.GetFullPath(destination);
+            if (File.Exists(target))
             {
-                var currentSha = Hash(await File.ReadAllBytesAsync(absolute));
-                if (_loadedSha is null || !string.Equals(
-                        _documentPath, absolute, StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(_loadedSha, currentSha, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("文件已有内容或已被其他程序修改，拒绝覆盖。请选择新的文件名。");
+                var sha = Convert.ToHexString(SHA256.HashData(
+                    await File.ReadAllBytesAsync(target)));
+                if (_loadedSha is null || !string.Equals(_documentPath, target,
+                        StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(sha, _loadedSha, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("目标文件已经存在或被外部修改，请另存为其他名称。");
             }
-            else if (_documentPath is not null &&
-                     string.Equals(_documentPath, absolute, StringComparison.OrdinalIgnoreCase))
-                throw new FileNotFoundException("已打开的序列文件已被移走，不能静默重建。", absolute);
-            await UdsToolDocumentStore.SaveAsync(absolute, document);
-            var verified = await UdsToolDocumentStore.LoadSnapshotAsync(absolute);
-            if (verified.Document.Schema != document.Schema ||
-                verified.Document.Profile != document.Profile ||
-                !verified.Document.Services.SequenceEqual(document.Services))
-                throw new InvalidDataException("UDS 序列保存后回读内容不一致。");
-            _loadedSha = verified.Sha256;
-            _documentPath = absolute;
+            await UdsToolDocumentStore.SaveAsync(target, document);
+            var snapshot = await UdsToolDocumentStore.LoadSnapshotAsync(target);
+            _loadedSha = snapshot.Sha256;
+            _documentPath = target;
             _dirty = false;
-            SourceLabel.Text = absolute + " · 独立序列";
-            StatusText.Text = "已保存 " + document.Services.Count + " 个真实配置的 UDS 服务；未发送任何 ECU 指令。";
+            SourceText.Text = target;
+            StatusText.Text = "诊断序列已保存：" + document.Services.Count + " 条请求。";
             return true;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-            ArgumentException or InvalidDataException or FormatException or NotSupportedException or
-            KeyNotFoundException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
-            StatusText.Text = (silent ? "自动保存失败：" : "无法保存 UDS 序列：") +
-                error.Message + "；草稿仍保留。";
+            StatusText.Text = (silent ? "自动保存失败：" : "保存失败：") + error.Message;
             return false;
         }
-        finally { SetEditorInputsEnabled(true); _busy = false; }
+        finally { _busy = false; UpdateActions(); }
     }
 
-    private async void SaveDocument_Click(object sender, RoutedEventArgs e)
+    private async void Save_Click(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         if (_documentPath is null) await SaveAsAsync();
         else await SaveCurrentAsync(_documentPath);
     }
-    private async void SaveAsDocument_Click(object sender, RoutedEventArgs e) => await SaveAsAsync();
+
+    private async void SaveAs_Click(object sender, RoutedEventArgs e) => await SaveAsAsync();
+
     private async Task SaveAsAsync()
     {
         if (_busy) return;
-        var picker = new SaveFileDialog
+        var dlg = new SaveFileDialog
         {
-            Title = "保存独立 UDS 服务序列",
-            Filter = "UDS 序列 JSON (*.json)|*.json",
-            FileName = "诊断服务序列.uds.json",
-            OverwritePrompt = false, AddExtension = true
+            Title = "保存 UDS 诊断序列",
+            Filter = "UDS 序列 (*.json)|*.json",
+            FileName = "诊断序列.uds.json",
+            AddExtension = true,
+            OverwritePrompt = false
         };
-        if (picker.ShowDialog(this) != true) return;
-        // Always reject overwriting a different existing file, even if the
-        // standard SaveFileDialog was configured not to prompt.
-        await SaveCurrentAsync(picker.FileName);
+        if (dlg.ShowDialog(this) == true) await SaveCurrentAsync(dlg.FileName);
     }
 
-    private void AddService_Click(object sender, RoutedEventArgs e)
+    private void Add_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || !FinishGrid()) return;
+        if (_busy || !FinishEdit()) return;
         var n = ServiceRows.Count + 1;
-        var name = "服务 " + n.ToString("D2", CultureInfo.InvariantCulture);
-        while (ServiceRows.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
-            name = "服务 " + (++n).ToString("D2", CultureInfo.InvariantCulture);
-        var row = new UdsServiceEditRow(name, "", "");
+        var name = "请求 " + n.ToString("D2", CultureInfo.InvariantCulture);
+        while (ServiceRows.Any(x => x.Name == name))
+            name = "请求 " + (++n).ToString("D2", CultureInfo.InvariantCulture);
+        var row = new UdsServiceEditRow(name, "22 F1 90", "");
         AddRow(row);
         ServiceGrid.SelectedItem = row;
         ServiceGrid.ScrollIntoView(row);
-        StatusText.Text = "已在序列中加入服务；填写实际请求 PDU，保存时进行 ISO-TP/UDS 参数校验。";
+        ServiceGrid.CurrentCell = new DataGridCellInfo(row, ServiceGrid.Columns[1]);
+        ServiceGrid.BeginEdit();
+        StatusText.Text = "在列表中直接编辑请求 PDU；可连续运行全部请求。";
     }
-    private void CopyService_Click(object sender, RoutedEventArgs e)
+
+    private void Copy_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || !FinishGrid() || SelectedRow is not { } src) return;
-        var name = src.Name + " 副本";
-        while (ServiceRows.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
-            name += " 2";
-        var copy = new UdsServiceEditRow(name, src.RequestHex, src.ExpectedHex);
-        ServiceRows.Insert(ServiceRows.IndexOf(src) + 1, copy);
-        copy.PropertyChanged += (_, _) =>
+        if (_busy || !FinishEdit() || SelectedRow is not { } row) return;
+        var copy = new UdsServiceEditRow(row.Name + " 副本", row.RequestHex, row.ExpectedHex);
+        ServiceRows.Insert(ServiceRows.IndexOf(row) + 1, copy);
+        copy.PropertyChanged += (_, a) =>
         {
-            MarkDirty();
-            UpdateDidScope();
+            if (a.PropertyName is nameof(UdsServiceEditRow.Name) or
+                nameof(UdsServiceEditRow.RequestHex) or nameof(UdsServiceEditRow.ExpectedHex))
+                MarkDirty();
         };
         ServiceGrid.SelectedItem = copy;
     }
-    private void MoveUp_Click(object sender, RoutedEventArgs e) => MoveSelected(-1);
-    private void MoveDown_Click(object sender, RoutedEventArgs e) => MoveSelected(1);
-    private void MoveSelected(int delta)
+
+    private void Up_Click(object sender, RoutedEventArgs e) => Move(-1);
+    private void Down_Click(object sender, RoutedEventArgs e) => Move(1);
+    private void Move(int delta)
     {
-        if (_busy || !FinishGrid() || SelectedRow is not { } row) return;
-        var a = ServiceRows.IndexOf(row);
-        var b = a + delta;
-        if (b < 0 || b >= ServiceRows.Count) return;
-        ServiceRows.Move(a, b);
+        if (_busy || !FinishEdit() || SelectedRow is not { } row) return;
+        var index = ServiceRows.IndexOf(row);
+        if (index + delta < 0 || index + delta >= ServiceRows.Count) return;
+        ServiceRows.Move(index, index + delta);
         ServiceGrid.SelectedItem = row;
     }
-    private void DeleteService_Click(object sender, RoutedEventArgs e)
+
+    private void Delete_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || SelectedRow is not { } row) return;
-        if (MessageBox.Show(this, "从当前序列移除“" + row.Name +
-                "”？已归档的独立诊断回放不会被删除。",
-                "删除诊断服务", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-            return;
         ServiceRows.Remove(row);
-    }
-    private void ServiceGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        UpdateReplayAvailability();
-        UpdateDidScope();
+        ShowSelectedResponse();
     }
 
-    private async void LoadReplay_Click(object sender, RoutedEventArgs e)
+    private void Selected_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (_busy || !FinishGrid()) return;
-        var picker = new OpenFileDialog
+        if (ResponseHexView is not null) ShowSelectedResponse();
+    }
+
+    private static string HexDump(IEnumerable<byte> source)
+    {
+        var bytes = source.ToArray();
+        if (bytes.Length == 0) return "未取得 ECU 响应";
+        var text = new StringBuilder();
+        for (var i = 0; i < bytes.Length; i += 8)
         {
-            Title = "载入已有的 UDS 诊断交换记录（只做离线回放）",
-            Filter = "UDS 回放 JSON (*.json)|*.json",
-            CheckFileExists = true
-        };
-        if (picker.ShowDialog(this) != true) return;
+            text.Append(i.ToString("X4", CultureInfo.InvariantCulture));
+            text.Append("  ");
+            text.AppendLine(UdsHex.Format(bytes.Skip(i).Take(8)));
+        }
+        return text.ToString();
+    }
+
+    private void ShowSelectedResponse()
+    {
+        var row = SelectedRow;
+        if (row is null)
+        {
+            SelectedStatusText.Text = "选择一条诊断请求";
+            RequestHexView.Text = "";
+            ResponseMetaText.Text = "";
+            ResponseHexView.Text = "尚无 ECU 响应";
+            return;
+        }
+        SelectedStatusText.Text = row.Name + " · " + row.Status;
+        RequestHexView.Text = "请求　" + row.RequestHex;
+        if (row.LastExchange is { } item)
+        {
+            ResponseMetaText.Text = "响应 " + item.Exchange.ResponsePdu.Length +
+                " 字节 · " + item.ElapsedMilliseconds + " ms" +
+                (item.Exchange.NegativeResponseCode is { } nrc
+                    ? " · NRC 0x" + nrc.ToString("X2") : "");
+            ResponseHexView.Text = HexDump(item.Exchange.ResponsePdu);
+        }
+        else
+        {
+            ResponseMetaText.Text = "";
+            ResponseHexView.Text = row.ResponsePreview.Length == 0
+                ? "尚无 ECU 响应" : row.ResponsePreview;
+        }
+    }
+
+    private void UpdateActions()
+    {
+        if (RunAllBtn is null) return;
+        var connected = _hardware.IsConnected && _hardware.IsEcuCanBitrateApplied;
+        RunAllBtn.IsEnabled = !_busy && connected && ServiceRows.Count > 0;
+        RunSelectedBtn.IsEnabled = !_busy && connected && SelectedRow is not null;
+        StopBtn.IsEnabled = _runCancel is not null;
+        ExportBtn.IsEnabled = _runEvidence.Count > 0 && !_busy;
+        ServiceGrid.IsReadOnly = _busy;
+        if (!connected && !_busy)
+            StatusText.Text = "连接主控并确认 ECU CAN 波特率后，可执行真实 UDS 请求。";
+    }
+
+    private void RunAll_Click(object sender, RoutedEventArgs e) => _ = RunAsync(false);
+    private void RunSelected_Click(object sender, RoutedEventArgs e) => _ = RunAsync(true);
+
+    private async Task RunAsync(bool selectedOnly)
+    {
+        if (_busy || !FinishEdit() || !(_hardware.IsConnected &&
+            _hardware.IsEcuCanBitrateApplied)) return;
+        UdsToolDocument document;
+        try { document = CaptureDocument(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StatusText.Text = "请求或通信参数不正确：" + error.Message;
+            SettingsExpander.IsExpanded = true;
+            return;
+        }
+        var running = (selectedOnly
+            ? ServiceRows.Where(r => ReferenceEquals(r, SelectedRow))
+            : ServiceRows).ToArray();
+        if (running.Length == 0) return;
+        var payloads = running.Select(x => UdsHex.Parse(x.RequestHex)).ToArray();
+        var catalog = new UdsServiceCatalog();
+        var mayChangeEcu = payloads.Any(p => catalog.GetRiskLevel(p[0]) != UdsRiskLevel.ReadOnly);
+        if (mayChangeEcu && MessageBox.Show(this,
+            "序列包含会话切换、写入、例程或其他改变 ECU 状态的诊断服务。\n" +
+            "确认在当前真实 ECU 上执行选中的 " + running.Length + " 条请求？",
+            "执行真实 UDS 诊断", MessageBoxButton.YesNo, MessageBoxImage.Warning) !=
+            MessageBoxResult.Yes) return;
+
         _busy = true;
-        SetEditorInputsEnabled(false);
+        _sessionActive = false; // 新执行从当前实际 ECU 响应重新确认会话。
+        _runCancel = new CancellationTokenSource();
+        foreach (var row in running)
+        {
+            row.Status = "等待";
+            row.ResponsePreview = "";
+            row.LastExchange = null;
+        }
+        TraceRows.Add("--- " + DateTimeOffset.Now.ToString("HH:mm:ss") +
+            " 开始真实诊断 · " + running.Length + " 项 ---");
+        UpdateActions();
         try
         {
-            var replay = new UdsReplayWorkspace();
-            await replay.LoadAsync(picker.FileName);
-            _replay = replay;
-            _replayRevision = _documentRevision;
-            ReplayFileLabel.Text = Path.GetFullPath(picker.FileName) + " · " +
-                replay.Count + " 项录制交换";
-            ReplayOutcome.Text = "文件回放已载入；尚未进行请求匹配";
-            ReplayResponse.Text = "";
-            ReplayExplanation.Text = "核对将按服务序列顺序使用文件中记录，不会发送 USB/CAN 请求。";
-            ReplayFrames.ItemsSource = null;
-            StatusText.Text = "已载入诊断记录；其来源真实性需由采集记录和现场证据另行核验。";
-            UpdateReplayAvailability();
+            await _hardware.ExecuteUdsSequenceAsync(document.Profile, payloads,
+                async update =>
+                {
+                    if (Dispatcher.HasShutdownStarted) return;
+                    if (!Dispatcher.CheckAccess())
+                        await Dispatcher.InvokeAsync(() => DisplayUpdate(running[update.Index],
+                            payloads[update.Index], update));
+                    else
+                        DisplayUpdate(running[update.Index], payloads[update.Index], update);
+                }, _runCancel.Token);
+            StatusText.Text = "诊断序列已结束；逐项结果见列表和收发记录。";
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-            InvalidDataException or FormatException or ArgumentException or
-            System.Text.Json.JsonException)
+        catch (OperationCanceledException)
         {
-            StatusText.Text = "回放文件无法使用，原序列未修改：" + error.Message;
+            StatusText.Text = "诊断已停止，后续请求没有发送。";
         }
-        finally { SetEditorInputsEnabled(true); _busy = false; }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StatusText.Text = "诊断没有完成：" + error.Message;
+        }
+        finally
+        {
+            _runCancel?.Dispose();
+            _runCancel = null;
+            _busy = false;
+            UpdateActions();
+        }
     }
-    private void UpdateReplayAvailability() =>
-        ReplayNext.IsEnabled = _replay is not null && _replayRevision == _documentRevision &&
-            _replay.Position < _replay.Count && _replay.Position < ServiceRows.Count;
 
-    private void NextReplay_Click(object sender, RoutedEventArgs e)
+    private void DisplayUpdate(UdsServiceEditRow row, byte[] request,
+        StationUdsStepUpdate update)
     {
-        if (_replay is null || _replayRevision != _documentRevision ||
-            !FinishGrid() || _replay.Position >= ServiceRows.Count) return;
+        if (update.Running)
+        {
+            row.Status = "执行中";
+            ServiceGrid.SelectedItem = row;
+            ServiceGrid.ScrollIntoView(row);
+            StatusText.Text = "正在发送 " + UdsHex.Format(request);
+            return;
+        }
+        if (update.Result is { } item)
+        {
+            row.LastExchange = item;
+            var exchange = item.Exchange;
+            row.ResponsePreview = UdsHex.Format(exchange.ResponsePdu);
+            row.Status = exchange.Outcome switch
+            {
+                Outcome.Accepted => "正响应",
+                Outcome.Rejected => "NRC " +
+                    (exchange.NegativeResponseCode?.ToString("X2") ?? "??"),
+                _ when request is [0x3E, 0x80] => "已发送（免正响应）",
+                _ => "未确认 / 超时"
+            };
+            _lastRequestUtc = DateTimeOffset.UtcNow;
+            if (exchange.Outcome == Outcome.Accepted && request.Length >= 2 &&
+                request[0] == 0x10)
+                _sessionActive = (request[1] & 0x7F) != 1;
+            if (request[0] == 0x11 && exchange.Outcome == Outcome.Accepted)
+                _sessionActive = false;
+            TraceRows.Add("请求　" + row.Name + " · " + UdsHex.Format(request));
+            TraceRows.Add("响应　" + (row.ResponsePreview.Length == 0
+                ? "无正响应数据" : row.ResponsePreview) + " · " + row.Status);
+            foreach (var frame in item.CanFrames)
+                TraceRows.Add(frame);
+            _runEvidence.Add(new
+            {
+                TimeUtc = item.StartedUtc,
+                Name = row.Name, Status = row.Status,
+                RequestHex = UdsHex.Format(request),
+                ResponseHex = row.ResponsePreview,
+                item.ElapsedMilliseconds, item.Error,
+                item.StationEpoch, CanFrames = item.CanFrames
+            });
+        }
+        else
+        {
+            row.Status = update.Error is "已停止" ? "已停止" : "通信失败";
+            TraceRows.Add(row.Name + " · " + row.Status + " · " + update.Error);
+            _sessionActive = false;
+        }
+        ShowSelectedResponse();
+        if (TraceRows.Count > 0) TraceList.ScrollIntoView(TraceRows[^1]);
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        _sessionActive = false;
+        _runCancel?.Cancel();
+        StatusText.Text = "正在取消当前请求和后续诊断操作。";
+    }
+
+    private async void TesterPresent_Tick(object? sender, EventArgs e)
+    {
+        if (_busy || _keepaliveBusy || !_sessionActive || _closing ||
+            !_hardware.IsConnected || !_hardware.IsEcuCanBitrateApplied) return;
+        UdsToolProfile profile;
+        try { profile = CaptureProfile(); }
+        catch { _sessionActive = false; return; }
+        var settings = profile.EffectiveTransport;
+        if (!settings.AutoTesterPresent ||
+            DateTimeOffset.UtcNow - _lastRequestUtc <
+            TimeSpan.FromMilliseconds(settings.S3ClientMs)) return;
+        _keepaliveBusy = true;
         try
         {
-            var position = _replay.Position;
-            var step = ServiceRows[position];
-            var exchange = _replay.Consume(step.RequestHex, step.ExpectedHex);
-            ReplayOutcome.Text = (position + 1) + ". " + step.Name + " · " +
-                exchange.Outcome + " · NRC " + exchange.Nrc;
-            ReplayResponse.Text = "REQ  " + exchange.RequestHex + "\nRSP  " + exchange.ResponseHex;
-            ReplayExplanation.Text = "期望响应：" +
-                (exchange.ExpectedMatched is null ? "未设置" :
-                    exchange.ExpectedMatched.Value ? "匹配" : "不匹配") +
-                " · 来源：" + exchange.Source +
-                " · " + exchange.ErrorCode + "（来自所选回放文件，非实时 ECU 回复）";
-            ReplayFrames.ItemsSource = exchange.Frames.Select(f =>
-                f.Direction + "  " + f.Hex).ToArray();
-            StatusText.Text = "已核对回放中的第 " + (position + 1) +
-                " 项；此操作不会生成测试 PASS 或执行 CAN 发送。";
-            UpdateReplayAvailability();
+            byte[] request = settings.SuppressTesterPresentResponse
+                ? [0x3E, 0x80] : [0x3E, 0x00];
+            var result = await _hardware.ExecuteUdsRequestAsync(profile, request);
+            if (!settings.SuppressTesterPresentResponse &&
+                result.Exchange.Outcome != Outcome.Accepted)
+                throw new IOException("TesterPresent 未获得有效正响应。");
+            _lastRequestUtc = DateTimeOffset.UtcNow;
+            TraceRows.Add("TesterPresent TX　" + UdsHex.Format(request) +
+                (settings.SuppressTesterPresentResponse
+                    ? " · 已发送（不要求正响应）" : " · 正响应"));
+            foreach (var frame in result.CanFrames) TraceRows.Add(frame);
         }
-        catch (Exception error) when (error is EndOfStreamException or InvalidOperationException or
-            ArgumentException or FormatException)
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
-            StatusText.Text = "回放未通过一致性检查，位置保持不变：" + error.Message;
+            _sessionActive = false;
+            StatusText.Text = "会话保持已停止：" + error.Message;
         }
-    }
-    private void ClearReplay_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_busy) ClearReplay();
-    }
-    private void ClearReplay()
-    {
-        _replay = null;
-        ReplayFileLabel.Text = "尚未加载回放文件";
-        ReplayOutcome.Text = "暂无诊断结果";
-        ReplayResponse.Text = "";
-        ReplayExplanation.Text = "";
-        ReplayFrames.ItemsSource = null;
-        UpdateReplayAvailability();
+        finally { _keepaliveBusy = false; }
     }
 
-    /// <summary>Parent shutdown needs a synchronous completion result, not a pending child Closing event.</summary>
+    private async void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _runEvidence.Count == 0) return;
+        var dlg = new SaveFileDialog
+        {
+            Title = "导出真实 UDS 收发记录",
+            Filter = "诊断记录 (*.json)|*.json",
+            FileName = "UDS_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json",
+            AddExtension = true,
+            OverwritePrompt = false
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var target = Path.GetFullPath(dlg.FileName);
+            if (File.Exists(target))
+                throw new IOException("同名记录已存在，请另选文件名。");
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                Kind = "ENGINEERING_UDS_NOT_PRODUCTION_RESULT",
+                ExportedUtc = DateTimeOffset.UtcNow,
+                Records = _runEvidence
+            }, new JsonSerializerOptions { WriteIndented = true });
+            var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temp, bytes);
+                File.Move(temp, target, overwrite: false);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+            StatusText.Text = "诊断记录已导出：" + target;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StatusText.Text = "记录导出失败：" + error.Message;
+        }
+    }
+
+    private void Workbench_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_busy && e.Key == Key.Escape)
+        {
+            Stop_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
+        if (_busy) return;
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            switch (e.Key)
+            {
+                case Key.S: Save_Click(sender, new RoutedEventArgs()); e.Handled = true; break;
+                case Key.O: Open_Click(sender, new RoutedEventArgs()); e.Handled = true; break;
+                case Key.N: New_Click(sender, new RoutedEventArgs()); e.Handled = true; break;
+                case Key.Enter: RunSelected_Click(sender, new RoutedEventArgs()); e.Handled = true; break;
+            }
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.F5)
+        {
+            RunAll_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (ServiceGrid.IsKeyboardFocusWithin && e.OriginalSource is not TextBoxBase)
+        {
+            if (e.Key == Key.Insert) { Add_Click(sender, new RoutedEventArgs()); e.Handled = true; }
+            if (e.Key == Key.Delete) { Delete_Click(sender, new RoutedEventArgs()); e.Handled = true; }
+        }
+    }
+
     public async Task<bool> PrepareForParentShutdownAsync()
     {
-        if (_busy || _closing || !FinishGrid()) return false;
-        if (_dirty)
-        {
-            if (_documentPath is null)
-            {
-                if (!ConfirmReplaceDraft()) return false;
-            }
-            else if (!await SaveCurrentAsync(_documentPath))
-                return false;
-        }
-        _closeApproved = true;
-        Close();
-        return !IsVisible;
+        _sessionActive = false;
+        _runCancel?.Cancel();
+        if (_busy) return true;
+        if (_dirty && _documentPath is not null)
+            return await SaveCurrentAsync(_documentPath, silent: true);
+        return ConfirmDiscard();
     }
 
     private async void ClosingGuard(object? sender, CancelEventArgs e)
     {
-        if (_closeApproved) return;
-        if (_busy) { e.Cancel = true; StatusText.Text = "正在保存或读取真实序列，尚不能关闭。"; return; }
-        if (!FinishGrid())
-        {
-            e.Cancel = true;
-            StatusText.Text = "当前服务单元格仍无法结束编辑；请先修正或取消编辑。";
-            return;
-        }
-        if (!_dirty) { _closeApproved = true; return; }
-        if (_documentPath is null)
-        {
-            if (!ConfirmReplaceDraft()) { e.Cancel = true; return; }
-            _closeApproved = true;
-            return;
-        }
-        // Saved documents auto-persist; a validation or disk error leaves the
-        // editor open with its draft and a visible corrective action.
+        if (_closeApproved || _closing) return;
         e.Cancel = true;
-        if (_closing) return;
         _closing = true;
         try
         {
-            if (await SaveCurrentAsync(_documentPath))
+            if (await PrepareForParentShutdownAsync())
             {
                 _closeApproved = true;
-                _ = Dispatcher.BeginInvoke(new Action(Close), DispatcherPriority.Background);
+                Close();
             }
         }
         finally { _closing = false; }
