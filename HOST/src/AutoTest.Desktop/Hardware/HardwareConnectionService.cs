@@ -307,6 +307,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
         " / 监视交付=" + Interlocked.Read(ref _canMonitorDelivered) +
         " / 视图处理异常=" + Interlocked.Read(ref _canMonitorObserverErrors);
     public long RawCanIndicationCount => _usb?.ReceivedCanIndications ?? 0;
+    public long CanIngressDropped => _bridge?.DroppedBeforeDecode ?? 0;
     private long _epochCounter;
     private long _currentEpoch;
     public long CurrentStationEpoch => Interlocked.Read(ref _currentEpoch);
