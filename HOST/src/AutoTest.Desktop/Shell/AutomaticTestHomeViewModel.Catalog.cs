@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using AutoTest.Application.Production;
 using AutoTest.Desktop.Projects;
 
 namespace AutoTest.Desktop.Shell;
@@ -42,46 +41,15 @@ public sealed partial class AutomaticTestHomeViewModel
 
             var matched = await _stationProjects.ResolveAsync(raw);
             if (!CurrentScan()) return;
-            if (!matched.Accepted && matched.Code == "MARKER_UNBOUND" &&
-                _directProductionSelection is { } selected)
-            {
-                // A leading segment is only an editable suggestion, never
-                // the authoritative model. One explicit operator confirmation
-                // sets the actual marker for this saved ECU project.
-                var entry = new ResourceNameDialog(
-                    "首次关联 " + selected.ProjectName + " · 输入识别标记",
-                    matched.Marker)
-                {
-                    Owner = global::System.Windows.Application.Current?.MainWindow
-                };
-                if (entry.ShowDialog() != true)
-                {
-                    Reject("已收到扫码原文；未建立型号关联，未启动检测。");
-                    return;
-                }
-                var marker = FixedMarkerBarcode.NormalizeMarker(entry.ResourceName);
-                if (!CurrentScan()) return;
-                if (!FixedMarkerBarcode.MatchesConfiguredMarker(raw, marker))
-                {
-                    Reject("识别标记必须出现在本次完整编号中，且编号应能区分单台 ECU。");
-                    return;
-                }
-                await _stationProjects.BindAsync(marker, selected);
-                // This one-time candidate has been used. It must not
-                // accidentally become the answer to later unknown labels.
-                _directProductionSelection = null;
-                matched = await _stationProjects.ResolveAsync(raw);
-                if (!CurrentScan()) return;
-            }
+            // Unknown barcodes never open setup dialogs in production.
+            // Project/marker association is completed when adding a project.
             if (!matched.Accepted || matched.Project is null)
             {
                 Reject(matched.Message);
                 return;
             }
-            // A known scanned marker chooses its own established ECU project,
-            // irrespective of what the operator imported earlier. Never keep
-            // the earlier model as a silent next-unknown-barcode candidate.
-            _directProductionSelection = null;
+            // A scanned marker selects the configured project, not whichever
+            // engineering file was opened last.
             if (StationActuationRecoveryStore.ReadPending() is { } pending)
             {
                 Reject("上一台 " + pending.Dut + " 的夹具尚未确认释放；" +
