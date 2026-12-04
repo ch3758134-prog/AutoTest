@@ -23,7 +23,8 @@ public sealed record SerialScannerPortSettings(string PortName, int BaudRate = 9
 /// <summary>
 /// Real Windows USB-serial scanner input. Uses a dedicated short-timeout blocking
 /// reader, not DataReceived event counts or SerialPort.BaseStream async cancellation.
-/// The port is opened only after the operator selects it; no automatic reconnect.
+/// The port is opened on the stored or explicitly selected COM; read bytes
+/// independently of ECU project and production preparation.
 /// </summary>
 public sealed class SerialPortBarcodeLineSource : IVerifiedBarcodeLineSource, IAsyncDisposable
 {
@@ -52,7 +53,8 @@ public sealed class SerialPortBarcodeLineSource : IVerifiedBarcodeLineSource, IA
             Handshake = Handshake.None,
             ReadTimeout = 150,
             WriteTimeout = 500,
-            DtrEnable = false,
+            // Restore the DTR line used by the last field-proven COM reader.
+            DtrEnable = true,
             RtsEnable = false
         };
         try
