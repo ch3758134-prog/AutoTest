@@ -412,11 +412,11 @@
        <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
       <StackPanel VerticalAlignment="Center">
-       <TextBlock Text="测试序列" FontSize="17" FontWeight="Bold"
+       <TextBlock Text="检测项目" FontSize="17" FontWeight="Bold"
         Foreground="#223D55"/>
       </StackPanel>
       <CheckBox Grid.Column="1" x:Name="OperatorFollowExecution"
-       Content="跟随执行" IsChecked="True" FontSize="12"
+       Content="跟随当前项目" IsChecked="True" FontSize="12"
        VerticalAlignment="Center" Foreground="#6B8195" Margin="0,0,16,0"/>
       <TextBlock Grid.Column="2" Text="{Binding ProductionCaseProgressLabel}"
        FontSize="12" Foreground="#56728B" VerticalAlignment="Center"/>
@@ -433,7 +433,7 @@
       </Grid.ColumnDefinitions>
       <TextBlock Grid.Column="0" Text="序号" Style="{StaticResource OperatorCaption}"
        VerticalAlignment="Center" Margin="14,0,0,0"/>
-      <TextBlock Grid.Column="1" Text="用例 / 步骤" Style="{StaticResource OperatorCaption}"
+      <TextBlock Grid.Column="1" Text="检测项目" Style="{StaticResource OperatorCaption}"
        VerticalAlignment="Center"/>
       <TextBlock Grid.Column="2" Text="执行结果" Style="{StaticResource OperatorCaption}"
        VerticalAlignment="Center" TextAlignment="Right" Margin="0,0,16,0"/>
@@ -445,7 +445,7 @@
       ScrollViewer.VerticalScrollBarVisibility="Auto">
       <TreeView.ItemContainerStyle>
        <Style TargetType="TreeViewItem">
-        <Setter Property="IsExpanded" Value="{Binding IsExpanded,Mode=OneWay}"/>
+        <Setter Property="IsExpanded" Value="False"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="Margin" Value="0"/>
@@ -470,8 +470,7 @@
           <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,4,6,4">
            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
             Foreground="#253E53" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-           <TextBlock Text="{Binding StepCountLabel}" FontSize="11"
-            Foreground="#8195A6" Margin="0,3,0,0"/>
+ 
           </StackPanel>
           <StackPanel Grid.Column="3" Orientation="Horizontal"
            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0">
@@ -543,191 +542,70 @@
     </Grid>
    </Border>
 
-   <!-- Live current facts and chronological events: fixed two-panel stack. -->
-   <Grid Grid.Column="1">
-    <Grid.RowDefinitions>
-     <RowDefinition Height="5*" MinHeight="212"/>
-     <RowDefinition Height="14"/>
-     <RowDefinition Height="4*" MinHeight="202"/>
-    </Grid.RowDefinitions>
-
-    <Border Grid.Row="0" Background="White" BorderBrush="#DEE7F1"
-     BorderThickness="1" CornerRadius="10">
-     <Grid>
-      <Grid.RowDefinitions>
-       <RowDefinition Height="62"/>
-       <RowDefinition Height="1"/>
-       <RowDefinition Height="*"/>
-      </Grid.RowDefinitions>
-      <DockPanel Grid.Row="0" Margin="20,0" LastChildFill="True">
-       <StackPanel VerticalAlignment="Center">
-        <TextBlock Text="当前执行" FontSize="17" FontWeight="Bold"
-         Foreground="#243F58"/>
-       </StackPanel>
-      </DockPanel>
-      <Border Grid.Row="1" Background="#E8EEF5"/>
-      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
-       HorizontalScrollBarVisibility="Disabled">
-       <StackPanel Margin="20,18,20,16">
-        <TextBlock Text="{Binding ProductionDisplayStage}" FontSize="11"
-         FontWeight="SemiBold" Foreground="#367CB8" TextTrimming="CharacterEllipsis"
-         Margin="0,0,0,8"/>
-        <StackPanel Visibility="{Binding HasTestStepFacts,Converter={StaticResource BoolToVisibility}}">
-         <TextBlock Text="{Binding ProductionCurrentCase}" FontSize="18"
-          FontWeight="Bold" Foreground="#213B54"
-          TextWrapping="Wrap" Margin="0,0,0,4"/>
-         <TextBlock Text="{Binding ProductionCurrentStep}" FontSize="13"
-          Foreground="#688196" TextWrapping="Wrap" Margin="0,0,0,7"/>
-         <TextBlock Text="{Binding ProductionStepStatus}" FontSize="12"
-          Foreground="#3479B6" FontWeight="SemiBold" Margin="0,0,0,11"/>
-         <Grid>
+   <!-- Production is about CASE status, not a live source-code trace. -->
+   <Border Grid.Column="1" Background="White" BorderBrush="#DEE7F1"
+    BorderThickness="1" CornerRadius="10">
+    <Grid>
+     <Grid.RowDefinitions>
+      <RowDefinition Height="62"/>
+      <RowDefinition Height="1"/>
+      <RowDefinition Height="*"/>
+     </Grid.RowDefinitions>
+     <TextBlock Grid.Row="0" Text="检测详情" FontSize="17" FontWeight="Bold"
+      Foreground="#243F58" Margin="20,0" VerticalAlignment="Center"/>
+     <Border Grid.Row="1" Background="#E8EEF5"/>
+     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="20,20,20,18">
+       <TextBlock Text="{Binding ProductionCurrentCase}" FontSize="19"
+        FontWeight="SemiBold" Foreground="#203B55" TextWrapping="Wrap"
+        Visibility="{Binding HasTestStepFacts,Converter={StaticResource BoolToVisibility}}"/>
+       <TextBlock Text="{Binding ProductionGuidance}" FontSize="13"
+        Foreground="#60798D" TextWrapping="Wrap" Margin="0,12,0,0"/>
+       <TextBlock Text="{Binding ProductionFailure}" FontSize="13"
+        Foreground="#B64142" FontWeight="SemiBold" TextWrapping="Wrap"
+        Margin="0,14,0,0"/>
+       <TextBlock Text="{Binding ProductionAlert}" FontSize="13"
+        Foreground="#B64142" FontWeight="SemiBold" TextWrapping="Wrap"
+        Margin="0,10,0,0"/>
+       <Border Visibility="{Binding HasInspectedNode,Converter={StaticResource BoolToVisibility}}"
+        Margin="0,20,0,0" Padding="0,14,0,0"
+        BorderBrush="#E5ECF2" BorderThickness="0,1,0,0">
+        <StackPanel>
+         <TextBlock Text="所选检测项目" FontSize="11" Foreground="#7A8FA1"/>
+         <TextBlock Text="{Binding InspectedNode}" FontSize="15"
+          FontWeight="SemiBold" Foreground="#294D6D" Margin="0,5,0,0"
+          TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding InspectedStatus}" FontSize="13"
+          Foreground="#60798D" Margin="0,5,0,0" TextWrapping="Wrap"/>
+         <Grid Visibility="{Binding HasInspectedExecutionFact,Converter={StaticResource BoolToVisibility}}"
+          Margin="0,12,0,0">
           <Grid.ColumnDefinitions>
            <ColumnDefinition Width="*"/>
            <ColumnDefinition Width="12"/>
            <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
-          <Border Grid.Column="0" Background="#F7FAFD" BorderBrush="#E2EAF2"
-           BorderThickness="1" CornerRadius="7" Padding="14,11">
-           <StackPanel>
-            <TextBlock Text="实测值" Style="{StaticResource OperatorCaption}"
-             FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding ProductionMeasuredValue}" FontSize="23"
-             FontWeight="Bold" Foreground="#203B55" Margin="0,5,0,0"
-             TextTrimming="CharacterEllipsis" ToolTip="{Binding ProductionMeasuredValue}"/>
-           </StackPanel>
-          </Border>
-          <Border Grid.Column="2" Background="#F7FAFD" BorderBrush="#E2EAF2"
-           BorderThickness="1" CornerRadius="7" Padding="14,11">
-           <StackPanel>
-            <TextBlock Text="期望值" Style="{StaticResource OperatorCaption}"
-             FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding ProductionExpectedValue}" FontSize="20"
-             FontWeight="Bold" Foreground="#294863" Margin="0,5,0,0"
-             TextTrimming="CharacterEllipsis" ToolTip="{Binding ProductionExpectedValue}"/>
-           </StackPanel>
-          </Border>
+          <StackPanel Grid.Column="0">
+           <TextBlock Text="实测数据" Style="{StaticResource OperatorCaption}"/>
+           <TextBlock Text="{Binding InspectedActual}" FontSize="13"
+            Foreground="#294863" TextWrapping="Wrap" Margin="0,5,0,0"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+           <TextBlock Text="合格要求" Style="{StaticResource OperatorCaption}"/>
+           <TextBlock Text="{Binding InspectedExpected}" FontSize="13"
+            Foreground="#294863" TextWrapping="Wrap" Margin="0,5,0,0"/>
+          </StackPanel>
          </Grid>
-         <TextBlock Text="{Binding ProductionFailure}" FontSize="12"
-          Foreground="#C3474A" FontWeight="SemiBold" TextWrapping="Wrap"
-          Margin="0,10,0,0"/>
+         <TextBlock Text="{Binding InspectedFailure}" Foreground="#B64142"
+          FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
         </StackPanel>
-
-        <Border Visibility="{Binding HasTestStepFacts,Converter={StaticResource OperatorInverseBoolToVisibilityConverter}}"
-         Background="#F8FAFD" CornerRadius="6" Padding="13,15,13,15">
-         <StackPanel>
-           <TextBlock Text="{Binding ProductionGuidance}" FontSize="13"
-            Foreground="#60798D" TextWrapping="Wrap"/>
-         </StackPanel>
-        </Border>
-
-        <StackPanel Visibility="{Binding HasRealFlashProgress,Converter={StaticResource BoolToVisibility}}"
-         Margin="0,14,0,0">
-         <TextBlock Text="FLASH 已应答传输" FontSize="12" FontWeight="SemiBold"
-          Foreground="#49748F" Margin="0,0,0,7"/>
-         <ProgressBar Minimum="0" Maximum="100" Height="7"
-          Value="{Binding ProductionFlashProgressValue,Mode=OneWay}"
-          Foreground="#C28B24" Background="#EDF2F7" BorderThickness="0"/>
-         <TextBlock Text="{Binding ProductionFlashTransferLabel}" FontSize="11"
-          Foreground="#728A9E" Margin="0,5,0,0" TextWrapping="Wrap"/>
-        </StackPanel>
-
-        <Border Visibility="{Binding HasInspectedNode,Converter={StaticResource BoolToVisibility}}"
-         Margin="0,13,0,0" BorderBrush="#E1E8F0" BorderThickness="0,1,0,0"
-         Padding="0,11,0,0">
-         <StackPanel>
-          <TextBlock Text="查看已选择的用例 / 步骤" FontSize="11"
-           Foreground="#8A9BAC" Margin="0,0,0,6"/>
-          <TextBlock Text="{Binding InspectedNode}" FontSize="13"
-           FontWeight="SemiBold" Foreground="#294D6D" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding InspectedStatus}" FontSize="12"
-           Foreground="#6B8297" TextWrapping="Wrap" Margin="0,3,0,0"/>
-          <Grid Visibility="{Binding HasInspectedExecutionFact,Converter={StaticResource BoolToVisibility}}"
-           Margin="0,9,0,0">
-           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="12"/>
-            <ColumnDefinition Width="*"/>
-           </Grid.ColumnDefinitions>
-           <StackPanel>
-            <TextBlock Text="最近一次实测" Style="{StaticResource OperatorCaption}"/>
-            <TextBlock Text="{Binding InspectedActual}" FontSize="14"
-             FontWeight="SemiBold" Foreground="#294863" TextWrapping="Wrap"
-             Margin="0,3,0,0"/>
-           </StackPanel>
-           <StackPanel Grid.Column="2">
-            <TextBlock Text="期望条件" Style="{StaticResource OperatorCaption}"/>
-            <TextBlock Text="{Binding InspectedExpected}" FontSize="14"
-             Foreground="#294863" TextWrapping="Wrap" Margin="0,3,0,0"/>
-           </StackPanel>
-          </Grid>
-          <TextBlock Text="{Binding InspectedFailure}" Foreground="#C3474A"
-           FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0"/>
-         </StackPanel>
-        </Border>
-        <TextBlock Text="{Binding ProductionAlert}" FontSize="12"
-         FontWeight="SemiBold" Foreground="#C3474A"
-         TextWrapping="Wrap" Margin="0,12,0,0"/>
-       </StackPanel>
-      </ScrollViewer>
-     </Grid>
-    </Border>
-
-    <Border Grid.Row="2" Background="White" BorderBrush="#DEE7F1"
-     BorderThickness="1" CornerRadius="10">
-     <Grid>
-      <Grid.RowDefinitions>
-       <RowDefinition Height="62"/>
-       <RowDefinition Height="1"/>
-       <RowDefinition Height="*"/>
-      </Grid.RowDefinitions>
-      <DockPanel Grid.Row="0" Margin="20,0" LastChildFill="True">
-       <CheckBox x:Name="OperatorFollowEvents" DockPanel.Dock="Right"
-        Content="跟随最新" IsChecked="True" FontSize="12"
-        Foreground="#72879B" VerticalAlignment="Center"/>
-       <StackPanel VerticalAlignment="Center">
-        <TextBlock Text="执行事件" FontSize="17" FontWeight="Bold"
-         Foreground="#243F58"/>
-       </StackPanel>
-      </DockPanel>
-      <Border Grid.Row="1" Background="#E8EEF5"/>
-      <ListBox x:Name="OperatorTrace" Grid.Row="2"
-       ItemsSource="{Binding OperatorEvents}" Background="White"
-       BorderThickness="0" Padding="10,5,10,5"
-       SelectionMode="Single"
-       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-       ScrollViewer.VerticalScrollBarVisibility="Auto">
-       <ListBox.ItemContainerStyle>
-        <Style TargetType="ListBoxItem">
-         <Setter Property="Padding" Value="0"/>
-         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-         <Setter Property="BorderBrush" Value="#EBF0F5"/>
-         <Setter Property="BorderThickness" Value="0,0,0,1"/>
-         <Setter Property="Background" Value="White"/>
-        </Style>
-       </ListBox.ItemContainerStyle>
-       <ListBox.ItemTemplate>
-        <DataTemplate>
-         <Grid MinHeight="53" Margin="5,5">
-          <Grid.ColumnDefinitions>
-           <ColumnDefinition Width="75"/>
-           <ColumnDefinition Width="17"/>
-           <ColumnDefinition Width="*"/>
-          </Grid.ColumnDefinitions>
-          <TextBlock Text="{Binding Converter={StaticResource OperatorEventTimeConverter}}"
-           Grid.Column="0" FontSize="11" Foreground="#8195A9"
-           VerticalAlignment="Top" Margin="0,8,0,0"/>
-          <Ellipse Grid.Column="1" Width="7" Height="7" Fill="#357EC1"
-           HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,10,0,0"/>
-          <TextBlock Grid.Column="2"
-           Text="{Binding Converter={StaticResource OperatorEventMessageConverter}}"
-           FontSize="12" Foreground="#3F5B72" TextWrapping="Wrap"
-           LineHeight="19" VerticalAlignment="Center" Margin="4,0,0,0"/>
-         </Grid>
-        </DataTemplate>
-       </ListBox.ItemTemplate>
-      </ListBox>
-     </Grid>
-    </Border>
+       </Border>
+       <TextBlock Text="详细步骤与 CAN 通信请到检测记录中查看。"
+        Foreground="#8A9BAC" FontSize="11" TextWrapping="Wrap"
+        Margin="0,24,0,0"/>
+      </StackPanel>
+     </ScrollViewer>
+    </Grid>
+   </Border>
    </Grid>
   </Grid>
  </Grid>
