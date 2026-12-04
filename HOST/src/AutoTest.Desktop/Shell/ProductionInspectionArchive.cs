@@ -56,7 +56,7 @@ public static class ProductionInspectionArchive
     /// </summary>
     public static void CommitTerminal(DateTimeOffset startedUtc, Guid runId,
         string terminalOutcome, string? root = null,
-        bool requireArchive = false)
+        bool requireArchive = true)
     {
         if (runId == Guid.Empty || string.IsNullOrWhiteSpace(terminalOutcome) ||
             terminalOutcome == "执行中")
