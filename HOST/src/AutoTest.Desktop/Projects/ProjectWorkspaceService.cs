@@ -733,23 +733,35 @@ public sealed partial class ProjectWorkspaceService
     }
 
     /// <summary>
-    /// 修改工程显示名称，不移动工程目录或 .autotest 文件。
-    /// ProjectId 和所有资源字节保持不变。
+    /// 唯一工程信息保存入口。名称、型号、客户一次写入同一份 .autotest。
+    /// 不移动目录、不改资源文件；保留工程身份与资产引用。
     /// </summary>
-    public async Task RenameProjectAsync(string name, CancellationToken ct = default)
+    public async Task SaveProjectInfoAsync(string name, string? modelCode,
+        string? customerCode, CancellationToken ct = default)
     {
         name = name?.Trim() ?? "";
+        modelCode = modelCode?.Trim();
+        customerCode = customerCode?.Trim();
         if (name.Length is < 1 or > 100 || name.Any(char.IsControl))
             throw new ArgumentException("工程名称必须为 1～100 个可见字符。", nameof(name));
         await _writeLock.WaitAsync(ct);
         try
         {
             var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
-            if (string.Equals(current.Definition.Name, name, StringComparison.Ordinal))
+            var next = (current.Definition with
+            {
+                Name = name,
+                EcuModelCode = modelCode,
+                CustomerCode = customerCode
+            }).Validate();
+            if (next.Name == current.Definition.Name &&
+                next.EcuModelCode == current.Definition.EcuModelCode &&
+                next.CustomerCode == current.Definition.CustomerCode)
                 return;
+
             await EnsureManifestUnchangedAsync(current, ct);
-            var changed = (current.Definition with { Name = name }).WithRevision().Validate();
-            await ProjectRepository.SaveDefinitionAsync(changed, current.ManifestPath, ct);
+            next = next.WithRevision().Validate();
+            await ProjectRepository.SaveDefinitionAsync(next, current.ManifestPath, ct);
             var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
             var hash = await HashFileAsync(current.ManifestPath, ct);
             Current = new OpenProjectContext(verified, current.ManifestPath, hash);
@@ -758,36 +770,18 @@ public sealed partial class ProjectWorkspaceService
         finally { _writeLock.Release(); }
     }
 
-    /// <summary>
-    /// 固定编码的型号和客户代码属于工程本身；一次写入工程定义，
-    /// 不修改工位配置和 TEST、DBC、FLASH、波形资源。
-    /// </summary>
-    public async Task SaveEcuIdentityAsync(string modelCode, string customerCode,
+    public Task RenameProjectAsync(string name, CancellationToken ct = default)
+    {
+        var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
+        return SaveProjectInfoAsync(name, current.Definition.EcuModelCode,
+            current.Definition.CustomerCode, ct);
+    }
+
+    public Task SaveEcuIdentityAsync(string modelCode, string customerCode,
         CancellationToken ct = default)
     {
-        modelCode = modelCode?.Trim() ?? "";
-        customerCode = customerCode?.Trim() ?? "";
-        await _writeLock.WaitAsync(ct);
-        try
-        {
-            var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
-            var changed = (current.Definition with
-            {
-                EcuModelCode = modelCode,
-                CustomerCode = customerCode
-            }).Validate();
-            if (changed.EcuModelCode == current.Definition.EcuModelCode &&
-                changed.CustomerCode == current.Definition.CustomerCode)
-                return;
-            await EnsureManifestUnchangedAsync(current, ct);
-            changed = changed.WithRevision().Validate();
-            await ProjectRepository.SaveDefinitionAsync(changed, current.ManifestPath, ct);
-            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
-            var hash = await HashFileAsync(current.ManifestPath, ct);
-            Current = new OpenProjectContext(verified, current.ManifestPath, hash);
-            NotifyCurrentChanged();
-        }
-        finally { _writeLock.Release(); }
+        var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
+        return SaveProjectInfoAsync(current.Definition.Name, modelCode, customerCode, ct);
     }
 
     public async Task RenameAssetAsync(AssetId id, string name,
