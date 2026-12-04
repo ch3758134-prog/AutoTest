@@ -167,14 +167,6 @@ public sealed class StationEcuProjectRegistry
         }
     }
 
-    /// <summary>
-    /// 工程开发端修改身份前也检查当前工位是否已使用同一型号+客户，
-    /// 但不会因此把工程自动添加进生产工位。
-    /// </summary>
-    public Task ValidateIdentityAsync(Guid projectId, string modelCode,
-        string customerCode, CancellationToken ct = default) =>
-        EnsureUniquePairAsync(projectId, modelCode, customerCode, ct);
-
     /// <summary>型号与客户是工程自己的属性；修改不写另一份工位配置。</summary>
     public async Task<StationEcuProject> SetIdentityAsync(Guid projectId,
         string modelCode, string customerCode, CancellationToken ct = default)
