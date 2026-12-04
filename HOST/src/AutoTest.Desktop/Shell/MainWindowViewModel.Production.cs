@@ -196,8 +196,7 @@ public sealed partial class MainWindowViewModel
                 return;
 
             var selected = await _stationProjects.ImportFileAsync(dialog.FileName);
-            if (!await ActivateStationEcuProjectAsync(selected))
-                throw new InvalidOperationException("工位尚不能切换到导入的工程。");
+            // 工程加入目录不等于启动运行，不强制提前加载 FLASH/TEST。
             if (!await StationProjectAssociation.EnsureRegisteredAsync(
                     _stationProjects, selected,
                     global::System.Windows.Application.Current?.MainWindow))

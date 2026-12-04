@@ -40,7 +40,6 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private bool _scannerDisposed;
     private bool _hardwareDisposed;
     private bool _importing;
-    private bool _activatingImportedProject;
     private bool _started;
     private int _connectionFailures;
     private DateTimeOffset _nextConnectAttempt = DateTimeOffset.MinValue;
@@ -122,7 +121,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     /// </summary>
     private async Task<bool> ActivateProjectAsync(StationEcuProject selected)
     {
-        if (PhysicalStationIsBusy || _importing && !_activatingImportedProject)
+        if (PhysicalStationIsBusy || _importing)
             throw new InvalidOperationException("当前工位正在执行真实任务，不能切换 ECU 工程。");
 
         var exact = await StationEcuProjectRegistry.OpenProjectAsync(selected.ManifestPath);
@@ -208,9 +207,8 @@ public sealed class ProductionStationHostViewModel : BindableBase
             };
             if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true) return;
             var project = await _projects.ImportFileAsync(dialog.FileName);
-            // Add the project once and associate its project ID here,
-            // never in response to a routine ECU scan.
-            await ActivateImportedProjectAsync(project);
+            // 仅登记工程。真正的 FLASH/TEST 资源加载由下一次扫码触发；
+            // 初次添加时即使资源尚未完整，也允许先编辑工程型号与客户。
             if (!await StationProjectAssociation.EnsureRegisteredAsync(_projects,
                     project, global::System.Windows.Application.Current?.MainWindow))
             {
@@ -232,19 +230,6 @@ public sealed class ProductionStationHostViewModel : BindableBase
             _importing = false;
             Operator.SetProductionImportInProgress(false);
         }
-    }
-
-    private async Task ActivateImportedProjectAsync(StationEcuProject project)
-    {
-        // Permit only this project activation while the import gate remains
-        // CLOSED to physical scanner input and START. No transient scanning.
-        _activatingImportedProject = true;
-        try
-        {
-            if (!await ActivateProjectAsync(project))
-                throw new InvalidOperationException("无法选择当前 ECU 工程。");
-        }
-        finally { _activatingImportedProject = false; }
     }
 
     private void OpenScannerSettings()
