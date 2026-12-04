@@ -7,6 +7,7 @@ using System.Threading.Channels;
 using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Desktop.Hardware;
+using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Can;
 using AutoTest.FlashLab.Programming;
 using AutoTest.Projects.Project;
