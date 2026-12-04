@@ -67,18 +67,18 @@ public sealed class ProjectRepositoryContractTests
             await File.WriteAllBytesAsync(file, ntfsRecord);
             var error = await Assert.ThrowsAsync<ProjectDataException>(() =>
                 ProjectRepository.OpenDefinitionAsync(file));
-            Assert.Equal("PROJECT_CONTENT_REPLACED", error.Code);
-            Assert.Contains("NTFS INDX", error.Message);
+            Assert.Equal("PROJECT_CORRUPT", error.Code);
+            Assert.Contains("工程入口文件内容无法解析", error.Message);
             Assert.Equal(ntfsRecord, await File.ReadAllBytesAsync(file));
         }
         finally { if (File.Exists(file)) File.Delete(file); }
     }
 
     [Fact]
-    public async Task EveryProjectEditKeepsPreviousValidManifestAsHistory()
+    public async Task EveryProjectEditAtomicallyKeepsOnePreviousValidManifest()
     {
         var root = Path.Combine(Path.GetTempPath(),
-            "autotest-history-" + Guid.NewGuid().ToString("N"));
+            "autotest-project-save-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
@@ -88,18 +88,18 @@ public sealed class ProjectRepositoryContractTests
             var originalBytes = await File.ReadAllBytesAsync(file);
 
             await ProjectRepository.SaveDefinitionAsync(original.WithRevision(), file);
-            var history = Directory.GetFiles(Path.Combine(root, ".autotest-history"),
-                "HydEPB.autotest.*.json");
-            Assert.Single(history);
-            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(history[0]));
+            var previousFile = file + ".bak";
+            Assert.True(File.Exists(previousFile));
+            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(previousFile));
 
-            // A failed load must never rewrite either valid history or the
-            // actual corrupt bytes. Recovery runs only against a new copy.
-            await File.WriteAllBytesAsync(file, [(byte)'I', (byte)'N', (byte)'D', (byte)'X']);
+            // Unreadable input is NEVER overwritten by another save.
+            var corrupt = new byte[] { (byte)'I', (byte)'N', (byte)'D', (byte)'X' };
+            await File.WriteAllBytesAsync(file, corrupt);
             var exception = await Assert.ThrowsAsync<ProjectDataException>(() =>
-                ProjectRepository.OpenDefinitionAsync(file));
-            Assert.Equal("PROJECT_CONTENT_REPLACED", exception.Code);
-            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(history[0]));
+                ProjectRepository.SaveDefinitionAsync(original.WithRevision(), file));
+            Assert.Equal("PROJECT_CORRUPT", exception.Code);
+            Assert.Equal(corrupt, await File.ReadAllBytesAsync(file));
+            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(previousFile));
         }
         finally { Directory.Delete(root, true); }
     }
