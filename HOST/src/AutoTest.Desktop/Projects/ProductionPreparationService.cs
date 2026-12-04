@@ -74,6 +74,48 @@ public static class ProductionPreparationService
         }
     }
 
+    /// <summary>
+    /// Same already-frozen ECU resources, a different physical ECU barcode.
+    /// No firmware/TEST file is reread here. Before any fixture/IGN/FLASH
+    /// action, StartOperatorVerificationAsync calls PrepareAsync again and
+    /// compares this exact fingerprint against the current physical files.
+    /// </summary>
+    public static FrozenProductionPreparation ForBarcode(
+        FrozenProductionPreparation verified, string marker, string barcode)
+    {
+        ArgumentNullException.ThrowIfNull(verified);
+        if (string.IsNullOrWhiteSpace(barcode) || barcode.Length > 129 ||
+            barcode.Any(char.IsControl))
+            throw new InvalidDataException("本次 ECU 编号无效。");
+        var fingerprint = ComputeFingerprint(marker, barcode, verified.ProjectId,
+            verified.ManifestSha256, verified.TestProjectAssetId,
+            verified.TestProjectSha256, verified.NativeProfileSha256,
+            verified.JobFingerprint, verified.OrderedCases);
+        return verified with
+        {
+            RecognitionMarker = marker,
+            FullBarcode = barcode,
+            PreparationFingerprint = fingerprint,
+            AcceptedScannerObservation = null
+        };
+    }
+
+    private static string ComputeFingerprint(
+        string marker, string barcode, Guid projectId, string manifestSha,
+        Guid testProjectId, string testProjectSha, string profileSha,
+        string jobFingerprint, IReadOnlyList<FrozenProductionCase> cases)
+    {
+        var pinned = string.Join("\n",
+            "AUTOTEST-PRODUCTION-PREPARE-V2",
+            marker, barcode, projectId.ToString("D"), manifestSha,
+            testProjectId.ToString("D"), testProjectSha,
+            profileSha, jobFingerprint,
+            string.Join("\n", cases.Select(c =>
+                c.EntryId.ToString("D") + ":" + c.TestAssetId.ToString("D") +
+                ":" + c.Revision + ":" + c.Sha256)));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pinned)));
+    }
+
     private static async Task<FrozenProductionPreparation> FreezeAsync(
         OpenProjectContext opened, string recognitionMarker, string fullBarcode,
         CancellationToken ct)
@@ -127,16 +169,9 @@ public static class ProductionPreparationService
         var frozenJob = await Task.Run(() =>
             NativeFlashJobBuilder.Freeze(profile, opened.RootDirectory),
             ct).ConfigureAwait(false);
-        var pinned = string.Join("\n",
-            "AUTOTEST-PRODUCTION-PREPARE-V2",
-            recognitionMarker, fullBarcode, actual.Id.Value.ToString("D"), manifestSha,
-            testAsset.Id.Value.ToString("D"), testAsset.Sha256,
-            profileSha, frozenJob.Fingerprint,
-            string.Join("\n", frozenCases.Select(c =>
-                c.EntryId.ToString("D") + ":" + c.TestAssetId.ToString("D") +
-                ":" + c.Revision + ":" + c.Sha256)));
-        var fingerprint = Convert.ToHexString(
-            SHA256.HashData(Encoding.UTF8.GetBytes(pinned)));
+        var fingerprint = ComputeFingerprint(recognitionMarker, fullBarcode,
+            actual.Id.Value, manifestSha, testAsset.Id.Value, testAsset.Sha256,
+            profileSha, frozenJob.Fingerprint, frozenCases);
         if (!string.Equals(Convert.ToHexString(
                 SHA256.HashData(await File.ReadAllBytesAsync(opened.ManifestPath, ct)
                     .ConfigureAwait(false))),
