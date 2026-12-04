@@ -30,6 +30,18 @@ public partial class ResourceNameDialog : Window
             ErrorText.Text = "请输入有效名称，不能包含 Windows 文件名非法字符。";
             return;
         }
+        if (Title.Contains("识别标记", StringComparison.Ordinal))
+        {
+            try
+            {
+                _ = AutoTest.Application.Production.FixedMarkerBarcode.NormalizeMarker(text);
+            }
+            catch (System.IO.InvalidDataException error)
+            {
+                ErrorText.Text = error.Message;
+                return;
+            }
+        }
         DialogResult = true;
     }
 }
