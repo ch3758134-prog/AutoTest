@@ -55,6 +55,40 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void NewInspectionPassRequiresIntactEvidenceZip()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-archive-integrity-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(8), "ECU-ARCHIVE", false);
+            Assert.Throws<IOException>(() => ProductionInspectionArchive.CommitTerminal(
+                started, id, "生产检测 PASS", root, requireArchive: true));
+
+            var archive = Path.Combine(folder, id.ToString("N") + ".zip");
+            using (var output = File.Create(archive))
+            using (var zip = new System.IO.Compression.ZipArchive(
+                       output, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(zip.CreateEntry("can.jsonl").Open());
+                writer.WriteLine("{\"Kind\":\"CAN_RX_OBSERVED\"}");
+            }
+            ProductionInspectionArchive.CommitTerminal(
+                started, id, "生产检测 PASS", root, requireArchive: true);
+            Assert.Equal(1, ProductionInspectionArchive
+                .ReadDay(started.LocalDateTime.Date, root).Passed);
+            File.AppendAllText(archive, "tamper");
+            Assert.Equal(1, ProductionInspectionArchive
+                .ReadDay(started.LocalDateTime.Date, root).Corrupt);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void CandidatePassWithoutMarkerMustNeverCountAsPass()
     {
         var root = Path.Combine(Path.GetTempPath(),
