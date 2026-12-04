@@ -92,7 +92,7 @@
        ScrollViewer.VerticalScrollBarVisibility="Auto">
        <DataGrid.Columns>
         <DataGridTextColumn Header="用例" Binding="{Binding Name}" Width="*"/>
-        <DataGridTextColumn Header="结果" Binding="{Binding Verdict}" Width="94"/>
+        <DataGridTextColumn Header="结果" Binding="{Binding VerdictLabel}" Width="94"/>
        </DataGrid.Columns>
       </DataGrid>
       <TextBlock Text="本台完整 CAN 通信及步骤数据已关联归档。"
