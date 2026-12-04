@@ -2,8 +2,8 @@ using System.IO;
 
 namespace AutoTest.Desktop.Projects;
 
-/// <summary>One DUT position with two optional clamp outputs. An output ACK
-/// is not evidence of mechanical closure. START is not a safety interlock.</summary>
+/// <summary>One DUT position, fixed physical clamp output 1 only.
+/// A GPIO ACK is not mechanical closure proof or a safety interlock.</summary>
 public sealed record ProductionFixtureConfiguration(
     string StationSlotId, bool UseClamp1, bool UseClamp2,
     string Clamp1Output, string Clamp2Output, string ClampClosedFeedback,
@@ -26,11 +26,11 @@ public sealed record ProductionFixtureConfiguration(
     public ProductionFixtureConfiguration WithConfirmedKeys() => this;
 
     public static ProductionFixtureConfiguration Draft => new(
-        "SLOT-01", true, true, "MCU:PTB1/J1-B5",
+        "SLOT-01", true, false, "MCU:PTB1/J1-B5",
         "MCU:PTC2/J1-B4", "NOT_WIRED", "NOT_WIRED",
         GreenStartInput, RedStopInput, "NOT_WIRED", 3000,
         "AFTER_DURABLE_RECORD_AND_SAFE_RELEASE_CONFIRMATION",
-        1, true, true, 0, true); // One fixed two-actuator station; real START still required.
+        1, true, true, 0, true); // Only physical clamp 1 is actuated.
 
     public void Validate()
     {
@@ -42,12 +42,11 @@ public sealed record ProductionFixtureConfiguration(
             SettleDelayMs is < 0 or > 30000 ||
             ReleasePolicy != "AFTER_DURABLE_RECORD_AND_SAFE_RELEASE_CONFIRMATION")
             throw new InvalidDataException("工位槽位、夹具通道或安全释放合同无效。");
-        // This station has one physically wired two-output fixture, not a
-        // configurable per-product clamp program. Reject impossible settings
-        // instead of silently ignoring them when energized.
-        if (!AutoClampEnabled || !UseClamp1 || !UseClamp2 || FirstClamp != 1 ||
-            !Clamp1PressHigh || !Clamp2PressHigh)
-            throw new InvalidDataException("当前固定工位只能按夹具1→夹具2高电平压紧、反序低电平释放；不能保存无效的可选夹具参数。");
+        // Single fixed output: no operator choice and no clamp 2 command.
+        // Keep stored fields only to read previously saved station settings.
+        if (!AutoClampEnabled || !UseClamp1 || UseClamp2 || FirstClamp != 1 ||
+            !Clamp1PressHigh)
+            throw new InvalidDataException("当前工位固定使用夹具 1（PTB1 / J1-B5），不能控制夹具 2。");
         if (StartInput is null || StopInput is null || PauseInput is null ||
             InterlockInput is null || ClampClosedFeedback is null ||
             ClampOpenFeedback is null)
