@@ -23,7 +23,7 @@ public sealed class ProductionInspectionArchiveTests
             File.WriteAllText(Path.Combine(folder, id.ToString("N") + ".html"),
                 "<html lang=\"zh-CN\"><body>Inspection " + outcome + "</body></html>");
             if (commit) ProductionInspectionArchive.CommitTerminal(startedAt, id, outcome,
-                Path.GetDirectoryName(folder));
+                Path.GetDirectoryName(folder), requireArchive: false);
         }
         return id;
     }
@@ -106,7 +106,8 @@ public sealed class ProductionInspectionArchiveTests
             var before = ProductionInspectionArchive.ReadDay(started.LocalDateTime.Date, root);
             Assert.Equal(0, before.Passed);
             Assert.Equal(1, before.Incomplete);
-            ProductionInspectionArchive.CommitTerminal(started, id, "生产检测 PASS", root);
+            ProductionInspectionArchive.CommitTerminal(started, id, "生产检测 PASS", root,
+                requireArchive: false);
             Assert.Equal(1, ProductionInspectionArchive
                 .ReadDay(started.LocalDateTime.Date, root).Passed);
             File.AppendAllText(Path.Combine(folder, id.ToString("N") + ".html"), "tamper");
