@@ -28,6 +28,9 @@ public static class StationDeviceConfigurationStore
             throw new InvalidDataException("工位设备设置大小无效。");
         var config = JsonSerializer.Deserialize<StationDeviceConfiguration>(bytes, Json)
             ?? throw new InvalidDataException("工位设备设置为空。");
+        // Earlier builds saved both clamps as enabled. Clamp 2 is not wired
+        // for this station: silently retire that stale setting; never actuate it.
+        config = config with { Fixture = config.Fixture with { UseClamp2 = false } };
         config.Validate();
         return config;
     }
