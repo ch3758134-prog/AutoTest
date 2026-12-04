@@ -25,29 +25,35 @@ public sealed class ProductionCatalogContractTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    [Fact]
-    public void LabelMarkerMayNotIncludeSeparatorOrWhitespace()
+    [Theory]
+    [InlineData("HYDEPB-LvTong-20261130-00001")]
+    [InlineData("HYDEPB-LvTong-20240229-99999")]
+    [InlineData("ABS-Customer_2-20261203-00000")]
+    public void FixedFourFieldBarcodeKeepsIdentityAndLeadingZeroes(string raw)
     {
-        Assert.Equal("HYDEP", FixedMarkerBarcode.NormalizeMarker("hydep"));
-        Assert.Throws<InvalidDataException>(() =>
-            FixedMarkerBarcode.NormalizeMarker("EPB-A"));
-        Assert.Throws<InvalidDataException>(() =>
-            FixedMarkerBarcode.NormalizeMarker(" HYDEP"));
+        Assert.True(EcuProductionBarcode.TryParse(raw, out var parsed, out var reason), reason);
+        Assert.NotNull(parsed);
+        Assert.Equal(raw, parsed!.FullBarcode);
+        Assert.Equal(raw.Split('-')[0], parsed.ModelCode);
+        Assert.Equal(raw.Split('-')[1], parsed.CustomerCode);
+        Assert.Equal(raw.Split('-')[2], parsed.ProductionDate);
+        Assert.Equal(raw.Split('-')[3], parsed.Sequence);
     }
 
     [Theory]
-    [InlineData("EPB000128", "EPB", true)]
-    [InlineData("2026EPB000128", "EPB", true)]
-    [InlineData("EPB-000128", "EPB", true)]
-    [InlineData("EPB/000128", "EPB", true)]
-    [InlineData("EPB", "EPB", false)]
-    [InlineData("EPB-", "EPB", false)]
-    [InlineData("OTHER000128", "EPB", false)]
-    public void OneMarkerRuleIsUsedForRoutingAndFormalTest(
-        string barcode, string marker, bool expected)
+    [InlineData("HYDEPB-LvTong-20261130-0001")]
+    [InlineData("HYDEPB-LvTong-20261130-000001")]
+    [InlineData("HYDEPB-LvTong-20260230-00001")]
+    [InlineData("HYDEPB-LvTong-20261130-0000A")]
+    [InlineData("HYDEPB-LvTong-20261130")]
+    [InlineData("HYDEPB-LvTong-20261130-00001-extra")]
+    [InlineData("hydepb-LvTong-20261130-00001")]
+    [InlineData("HYDEPB-LvTong-20261130-00001 ")]
+    [InlineData("HYDEPB--20261130-00001")]
+    public void IncorrectBarcodeNeverPassesFixedParser(string raw)
     {
-        Assert.Equal(expected,
-            FixedMarkerBarcode.MatchesConfiguredMarker(barcode, marker));
+        Assert.False(EcuProductionBarcode.TryParse(raw, out var parsed, out _));
+        Assert.Null(parsed);
     }
 
     [Fact]
