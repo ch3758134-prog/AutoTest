@@ -1,4 +1,5 @@
 using System.IO;
+using AutoTest.Application.Production;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Threading;
@@ -158,9 +159,21 @@ public sealed class ProductionStationHostViewModel : BindableBase
         var prior = _plans.Current?.Project;
         try
         {
-            await _plans.RestoreAsync(context);
-            if (_plans.Current?.Project.Definition.Id.Value != selected.ProjectId)
-                throw new InvalidDataException("工程 TEST 无法读取：" + _plans.Issue);
+            // Scanning another ECU of the SAME saved revision must not rebuild
+            // the TEST tree or invalidate an already displayed scan. Resource
+            // bytes are still verified by PrepareAsync and again before START.
+            var sameProject = _plans.Current is { ResourceReady: true } current &&
+                current.Project.Definition.Id.Value == exact.ProjectId &&
+                string.Equals(current.Project.ManifestPath, exact.ManifestPath,
+                    StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(current.Project.ManifestSha256, context.ManifestSha256,
+                    StringComparison.OrdinalIgnoreCase);
+            if (!sameProject)
+            {
+                await _plans.RestoreAsync(context);
+                if (_plans.Current?.Project.Definition.Id.Value != selected.ProjectId)
+                    throw new InvalidDataException("工程 TEST 无法读取：" + _plans.Issue);
+            }
             await _projects.SelectAsync(exact);
         }
         catch
@@ -196,11 +209,41 @@ public sealed class ProductionStationHostViewModel : BindableBase
             };
             if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true) return;
             var project = await _projects.ImportFileAsync(dialog.FileName);
-            // The import gate belongs to this method; activation is allowed
-            // while importing, but no physical test is allowed.
+            // Installation is a station setup action. Establish the route HERE
+            // instead of interrupting the operator's first physical scan.
+            var linked = (await _projects.ListAsync())
+                .Where(x => x.Project.ProjectId == project.ProjectId).ToArray();
+            string? newMarker = null;
+            if (linked.Length == 0)
+            {
+                var definition = await ProjectRepository.OpenDefinitionAsync(
+                    project.ManifestPath);
+                var suggestion = "";
+                try { suggestion = FixedMarkerBarcode.NormalizeMarker(
+                    definition.EcuModelCode); }
+                catch (InvalidDataException) { /* The operator names the real barcode marker. */ }
+                var markerDialog = new ResourceNameDialog(
+                    "设置此 ECU 工程的扫码识别标记", suggestion)
+                {
+                    Owner = global::System.Windows.Application.Current?.MainWindow
+                };
+                if (markerDialog.ShowDialog() != true)
+                {
+                    Operator.ReportProductionImportError(
+                        "未设置型号标记。工程未加入扫码对应关系。");
+                    return;
+                }
+                newMarker = FixedMarkerBarcode.NormalizeMarker(
+                    markerDialog.ResourceName);
+            }
+            // The import gate belongs to this method: no physical START or
+            // competing scan may run during activation and association.
             await ActivateImportedProjectAsync(project);
+            if (newMarker is not null)
+                await _projects.BindAsync(newMarker, project);
             Operator.SelectProductionProjectAfterImport(project);
-            Status = "工程已选择：" + project.ProjectName + " · 请扫描本台 ECU";
+            Status = "工程已加入：" + project.ProjectName +
+                " · 扫描本台 ECU 即可匹配。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
