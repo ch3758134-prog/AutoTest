@@ -81,6 +81,9 @@ public sealed class ProductionInspectionArchiveTests
                 started, id, "生产检测 PASS", root, requireArchive: true);
             Assert.Equal(1, ProductionInspectionArchive
                 .ReadDay(started.LocalDateTime.Date, root).Passed);
+            var saved = Assert.Single(ProductionInspectionArchive.ReadHistory(
+                "ECU-ARCHIVE", 20, root));
+            Assert.Equal(archive, saved.EvidenceArchivePath);
             File.AppendAllText(archive, "tamper");
             Assert.Equal(1, ProductionInspectionArchive
                 .ReadDay(started.LocalDateTime.Date, root).Corrupt);
