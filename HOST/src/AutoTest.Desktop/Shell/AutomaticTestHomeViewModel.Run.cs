@@ -820,6 +820,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
         var fixtureScopeRevoked = false;
         ProductionPhysicalKeyGate? physicalInputs =
             formalProduction ? TakePhysicalGateForRun() : null;
+        ProductionInspectionCapture? inspectionCapture = null;
         var ignOnAttempted = false;
         // Until an IGN ON command is attempted there is no new IGN state to undo.
         // After that attempt, both production and engineering must prove IGN OFF.
@@ -905,6 +906,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
 
         try
         {
+            // Begin full-DUT capture before any clamp, IGN, FLASH or TEST action.
+            if (formalProduction)
+                inspectionCapture = new ProductionInspectionCapture(
+                    _hardware, started, _operatorRunId);
             outcome = "执行中";
             Snapshot();
             OperatorRecordState = "已创建本台 ECU 过程记录";
@@ -1462,6 +1467,28 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 Cases[activeCaseIndex].State == "执行中")
                 ChangeCaseState(activeCaseIndex, operatorCancelled
                     ? "已停止" : "执行异常");
+            // Close continuous CAN recording after the physical station cleanup.
+            // Missing packets or an archive writer failure cannot certify PASS.
+            if (formalProduction)
+            {
+                try
+                {
+                    if (inspectionCapture is null)
+                        throw new IOException("本台未能建立连续 CAN 检测档案。");
+                    await inspectionCapture.CloseAsync();
+                    if (inspectionCapture.Dropped > 0)
+                        throw new IOException("本台 CAN 记录不完整：丢失 " +
+                            inspectionCapture.Dropped + " 条事件；保留已采集数据。");
+                }
+                catch (Exception captureError)
+                {
+                    productionOutcomeCandidate = null;
+                    outcome = "检测证据记录不完整";
+                    failure = (failure is null ? "" : failure + "；") +
+                        captureError.Message;
+                    AddOperatorEvent(failure);
+                }
+            }
             var jsonSaved = false;
             try
             {
@@ -1495,8 +1522,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 // JSON and HTML are both verified by one durable terminal
                 // marker. A crash between writes can never count as PASS.
                 if (formalProduction)
+                {
+                    if (inspectionCapture is null)
+                        throw new IOException("本台检测缺少完整归档采集器。");
+                    await inspectionCapture.PackageAsync(
+                        Path.Combine(ProductionInspectionArchive.FolderFor(started),
+                            _operatorRunId.ToString("N") + ".json"),
+                        htmlReport, opened,
+                        results.Select(x => (x.RunId, x.ReportFile)).ToArray(),
+                        frozen.PreparationFingerprint, frozen.FirmwareSha256);
                     ProductionInspectionArchive.CommitTerminal(
                         started, _operatorRunId, outcome);
+                }
                 OperatorHtmlReportPath = htmlReport;
                 OperatorRecordState = formalProduction
                     ? "生产检测记录与报告已保存" : "工程测试记录与报告已保存";
@@ -1533,6 +1570,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     if (formalProduction) _productionVerdict = "记录失败";
                     OperatorRecordState = "测试记录保存失败：" + error.Message;
                     AddOperatorEvent("本次真实运行汇总未能归档：" + error.Message);
+                }
+            }
+            if (inspectionCapture is not null)
+            {
+                try { await inspectionCapture.DisposeAsync(); }
+                catch (Exception error)
+                {
+                    AddOperatorEvent("连续 CAN 档案关闭异常：" + error.Message);
+                    if (formalProduction) _productionVerdict = "记录失败";
                 }
             }
             _flashTelemetryOpen = false;
