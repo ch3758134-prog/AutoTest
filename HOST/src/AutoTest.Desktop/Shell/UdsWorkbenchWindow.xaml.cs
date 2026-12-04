@@ -194,6 +194,17 @@ public partial class UdsWorkbenchWindow : Window
         return result;
     }
 
+    private static byte ParseHexByte(TextBox input)
+    {
+        var text = input.Text.Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) text = text[2..];
+        if (text.Length is < 1 or > 2 ||
+            !byte.TryParse(text, NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture, out var value))
+            throw new InvalidDataException("填充字节必须是 00～FF 的 HEX。");
+        return value;
+    }
+
     private UdsToolProfile CaptureProfile()
     {
         var dlc = FlowDlcCombo.SelectedItem is ComboBoxItem selected &&
@@ -204,6 +215,7 @@ public partial class UdsWorkbenchWindow : Window
             ReceiveStMin: (byte)ParseInt(StMinInput, "STmin（ms）", 0, 127),
             FlowControlDlc: dlc,
             PadRequestToEight: PadRequestCheck.IsChecked == true,
+            PaddingByte: ParseHexByte(PaddingByteInput),
             S3ClientMs: ParseInt(S3ClientInput, "S3 Client", 100, 60000),
             S3ServerMs: ParseInt(S3ServerInput, "S3 Server", 100, 120000),
             AutoTesterPresent: AutoTesterPresentCheck.IsChecked == true,
@@ -247,6 +259,7 @@ public partial class UdsWorkbenchWindow : Window
             StMinInput.Text = s.ReceiveStMin.ToString(CultureInfo.InvariantCulture);
             FlowDlcCombo.SelectedIndex = s.FlowControlDlc == 3 ? 0 : 1;
             PadRequestCheck.IsChecked = s.PadRequestToEight;
+            PaddingByteInput.Text = s.PaddingByte.ToString("X2");
             S3ClientInput.Text = s.S3ClientMs.ToString(CultureInfo.InvariantCulture);
             S3ServerInput.Text = s.S3ServerMs.ToString(CultureInfo.InvariantCulture);
             AutoTesterPresentCheck.IsChecked = s.AutoTesterPresent;

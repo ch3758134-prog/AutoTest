@@ -119,7 +119,7 @@
       <TextBox x:Name="S3ClientInput" Style="{StaticResource UdsInput}" TextChanged="SettingsChanged"/>
      </StackPanel>
      <StackPanel Grid.Row="3" Grid.Column="1">
-      <TextBlock Text="S3 Server（ms）" Style="{StaticResource UdsLabel}"/>
+      <TextBlock Text="S3 Server 参考值（ms）" Style="{StaticResource UdsLabel}"/>
       <TextBox x:Name="S3ServerInput" Style="{StaticResource UdsInput}" TextChanged="SettingsChanged"/>
      </StackPanel>
      <StackPanel Grid.Row="3" Grid.Column="2">
@@ -132,9 +132,14 @@
       <CheckBox x:Name="NoResponseCheck" Content="抑制正响应（3E 80）"
         Checked="SettingsCheckChanged" Unchecked="SettingsCheckChanged" Margin="0,7,0,0"/>
      </StackPanel>
-     <TextBlock Grid.Row="4" Grid.ColumnSpan="4"
-       Text="经典 CAN · ECU CAN1 · 仅 Normal 寻址；P2/P2*、流控和会话参数将应用于实际诊断。"
-       FontSize="11" Foreground="#63758B" Margin="0,1,0,0"/>
+     <StackPanel Grid.Row="4" Grid.Column="0">
+      <TextBlock Text="CAN 填充字节（HEX）" Style="{StaticResource UdsLabel}"/>
+      <TextBox x:Name="PaddingByteInput" Style="{StaticResource UdsInput}"
+       TextChanged="SettingsChanged" FontFamily="Consolas"/>
+     </StackPanel>
+     <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,16,0,0"
+       Text="经典 CAN · ECU CAN1 · 仅 Normal 寻址；S3 Server 是 ECU 超时参考值，并非写入 ECU 的配置。"
+       FontSize="11" Foreground="#63758B" TextWrapping="Wrap"/>
     </Grid>
    </Expander>
   </Border>
