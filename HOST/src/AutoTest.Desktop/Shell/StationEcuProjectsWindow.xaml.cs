@@ -10,14 +10,14 @@ namespace AutoTest.Desktop.Shell;
 /// A compact list of ECU projects installed at this station.
 /// Barcode input never opens this window; routine production only scans.
 /// </summary>
-public partial class StationBarcodeBindingsWindow : Window
+public partial class StationEcuProjectsWindow : Window
 {
     private readonly StationEcuProjectRegistry _registry;
     private readonly Func<bool> _canEdit;
     private readonly Action _changed;
     private bool _busy;
 
-    public StationBarcodeBindingsWindow(StationEcuProjectRegistry registry,
+    public StationEcuProjectsWindow(StationEcuProjectRegistry registry,
         Func<bool> canEdit, Action changed)
     {
         _registry = registry;

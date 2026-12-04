@@ -32,7 +32,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
         Interval = TimeSpan.FromSeconds(3)
     };
     private SerialScannerWindow? _scannerWindow;
-    private StationBarcodeBindingsWindow? _bindingsWindow;
+    private StationEcuProjectsWindow? _bindingsWindow;
     private ProductionInspectionHistoryWindow? _historyWindow;
     private bool _closing;
     private bool _shutdownCompleted;
@@ -273,7 +273,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
             current.Activate();
             return;
         }
-        var window = new StationBarcodeBindingsWindow(_projects,
+        var window = new StationEcuProjectsWindow(_projects,
             () => !StationIsBusy,
             Operator.OnPublishedConfigurationChanged)
         {

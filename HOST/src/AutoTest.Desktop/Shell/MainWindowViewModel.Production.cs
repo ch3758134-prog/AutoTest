@@ -55,7 +55,7 @@ public sealed partial class MainWindowViewModel
     /// then opens the single preparation workbench; it never creates a recipe.</summary>
     public DelegateCommand NavigateProductionPreparationCommand { get; private set; } = null!;
     private ProductionPreparationWindow? _productionPreparationWindow;
-    private StationBarcodeBindingsWindow? _barcodeBindingsWindow;
+    private StationEcuProjectsWindow? _barcodeBindingsWindow;
     private readonly StationEcuProjectRegistry _stationProjects = new();
     private bool _operatorProjectImportBusy;
     public DelegateCommand OpenProductionProjectLibraryCommand { get; private set; } = null!;
@@ -230,7 +230,7 @@ public sealed partial class MainWindowViewModel
             existing.Activate();
             return;
         }
-        var window = new StationBarcodeBindingsWindow(_stationProjects,
+        var window = new StationEcuProjectsWindow(_stationProjects,
             () => !_realTest.IsRunning &&
                 !_automaticTestHome.IsOperatorRunning,
             () => _automaticTestHome.OnPublishedConfigurationChanged())

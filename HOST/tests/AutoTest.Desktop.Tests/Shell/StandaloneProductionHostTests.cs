@@ -41,7 +41,7 @@ public sealed class StandaloneProductionHostTests
                 var registry = new StationEcuProjectRegistry(
                     Path.Combine(Path.GetTempPath(),
                         "autotest-window-smoke-" + Guid.NewGuid().ToString("N") + ".json"));
-                var window = new StationBarcodeBindingsWindow(registry, () => true, () => { });
+                var window = new StationEcuProjectsWindow(registry, () => true, () => { });
                 initialized = window.Content is not null;
                 window.Close();
             }
