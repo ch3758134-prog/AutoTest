@@ -223,9 +223,18 @@ public sealed class StationEcuProjectRegistry
     public async Task UnbindAsync(string marker, CancellationToken ct = default)
     {
         marker = FixedMarkerBarcode.NormalizeMarker(marker);
-        await MutateAsync(d => d with
+        await MutateAsync(d =>
         {
-            Routes = d.Routes.Where(x => x.Marker != marker).ToArray()
+            var removed = d.Routes.FirstOrDefault(x => x.Marker == marker);
+            if (removed is null) return d;
+            var remaining = d.Routes.Where(x => x.Marker != marker).ToArray();
+            var selectedRemoved = d.Selected?.ProjectId == removed.Project.ProjectId &&
+                !remaining.Any(x => x.Project.ProjectId == removed.Project.ProjectId);
+            return d with
+            {
+                Routes = remaining,
+                Selected = selectedRemoved ? null : d.Selected
+            };
         }, ct);
     }
 
