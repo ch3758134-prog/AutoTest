@@ -87,6 +87,49 @@ public sealed class UdsDiagnosticFenceTests
     }
 
     [Fact]
+    public void AuthenticatedCanFlowControlUnlocksOnlyTheRemainingRequestCF()
+    {
+        var fence = new PhysicalCommandFence();
+        var pdu = Enumerable.Range(0, 20).Select(i => (byte)i).ToArray();
+        pdu[0] = 0x2E;
+        fence.AuthorizeDiagnosticRequest(0x7E0, 0x7E8, pdu,
+            8, 0, 8, false, 0, 19);
+        var ff = new byte[] { 0x10, 0x14 }.Concat(pdu.Take(6)).ToArray();
+        fence.AssertAllowedAndConsume(UsbTx(0x7E0, ff), 19);
+
+        // 只有真实 USB 0x41 观察入口能赋予下一批请求帧发送额度。
+        fence.ObserveAuthenticatedCanRx(CanUsb(0x7E8, 0x30, 0x02, 0x00), 19);
+        var cf1 = new byte[] { 0x21 }.Concat(pdu.Skip(6).Take(7)).ToArray();
+        var cf2 = new byte[] { 0x22 }.Concat(pdu.Skip(13).Take(7)).ToArray();
+        fence.AssertAllowedAndConsume(UsbTx(0x7E0, cf1), 19);
+        fence.AssertAllowedAndConsume(UsbTx(0x7E0, cf2), 19);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(UsbTx(0x7E0, cf2), 19));
+    }
+
+    [Fact]
+    public void ResponseFlowControlRequiresRealMatchingFirstFrame()
+    {
+        var fence = new PhysicalCommandFence();
+        fence.AuthorizeDiagnosticRequest(0x7E0, 0x7E8, [0x22, 0xF1, 0x90],
+            8, 0, 8, false, 0, 77);
+        fence.AssertAllowedAndConsume(UsbTx(0x7E0, 3, 0x22, 0xF1, 0x90), 77);
+        byte[] flow = [0x30, 8, 0, 0, 0, 0, 0, 0];
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(UsbTx(0x7E0, flow), 77));
+        // 不属于当前 DID 的响应不能授权 FC。
+        fence.ObserveAuthenticatedCanRx(
+            CanUsb(0x7E8, 0x10, 0x14, 0x62, 0xF1, 0x91, 0x31, 0x32, 0x33), 77);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(UsbTx(0x7E0, flow), 77));
+        fence.ObserveAuthenticatedCanRx(
+            CanUsb(0x7E8, 0x10, 0x14, 0x62, 0xF1, 0x90, 0x31, 0x32, 0x33), 77);
+        fence.AssertAllowedAndConsume(UsbTx(0x7E0, flow), 77);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(UsbTx(0x7E0, flow), 77));
+    }
+
+    [Fact]
     public void CanPaddingDlcMustAgreeWithAuthorizedSettings()
     {
         var fence = new PhysicalCommandFence();

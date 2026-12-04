@@ -167,6 +167,13 @@ public sealed partial class PhysicalCommandFence
                 (frame[2] != (byte)(g.RequestPdu[0] + 0x40) &&
                  !(frame[2] == 0x7F && frame[3] == g.RequestPdu[0])))
                 return;
+            // DID 响应必须属于本次请求，不能向同一 RX ID 的错误 DID
+            // 首帧发送流控并接收一段无关的 ECU 数据。
+            if (frame[2] != 0x7F &&
+                (g.RequestPdu[0] is 0x22 or 0x2E or 0x2F) &&
+                (g.RequestPdu.Length < 3 ||
+                 frame[3] != g.RequestPdu[1] || frame[4] != g.RequestPdu[2]))
+                return;
             g.ResponseFrames = (length - 6 + 6) / 7;
             g.ExpectedSequence = 1;
             g.SinceFlow = 0;

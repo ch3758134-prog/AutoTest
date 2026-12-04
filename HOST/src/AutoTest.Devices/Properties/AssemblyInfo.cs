@@ -1,2 +1,1 @@
-using System.Runtime.CompilerServices;
-[assembly: InternalsVisibleTo("AutoTest.Devices.Tests")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("AutoTest.Devices.Tests")]
