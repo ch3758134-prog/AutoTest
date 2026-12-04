@@ -10,6 +10,9 @@ public sealed partial class AutomaticTestHomeViewModel
     // Loading a different project because of THIS scan is not an external
     // editor change and must not invalidate the scan that requested it.
     private Guid? _projectSelectedByScan;
+    // One verified resource snapshot per currently active model. The barcode
+    // itself is always fresh; START will re-read real files before any output.
+    private FrozenProductionPreparation? _cachedModelPreparation;
 
     /// <summary>
     /// Scanner input is ONLY a DUT observation and a project lookup. All
@@ -88,10 +91,31 @@ public sealed partial class AutomaticTestHomeViewModel
             var station = await StationDeviceConfigurationStore.LoadAsync();
             station.Fixture.Validate();
             _ = StationFixtureExecutionPlan.From(station.Fixture);
-            // One saved project supplies FLASH, DBC, complete TEST, wave and
-            // public flows. No per-resource barcode bindings exist.
-            var prepared = await ProductionPreparationService.PrepareAsync(
-                plan.Project, matched.Marker, matched.FullBarcode);
+            // Do not reread the same firmware and complete TEST program for
+            // each physical barcode of the same model. A fresh per-ECU pinned
+            // identity is derived from the verified resource snapshot; the
+            // real START path still rechecks ALL files before physical output.
+            var cached = _cachedModelPreparation;
+            ProductionPreparationDecision prepared;
+            if (cached is not null &&
+                cached.ProjectId == plan.Project.Definition.Id.Value &&
+                string.Equals(cached.ManifestPath, plan.Project.ManifestPath,
+                    StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(cached.ManifestSha256, plan.Project.ManifestSha256,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                prepared = new("PRODUCTION_CONFIG_PREPARED",
+                    ProductionPreparationService.ForBarcode(
+                        cached, matched.Marker, matched.FullBarcode),
+                    "沿用已加载的同型号工程资源，START 前再核对实际文件。");
+            }
+            else
+            {
+                prepared = await ProductionPreparationService.PrepareAsync(
+                    plan.Project, matched.Marker, matched.FullBarcode);
+                if (prepared.ConfigurationReady)
+                    _cachedModelPreparation = prepared.Preparation;
+            }
             if (!prepared.ConfigurationReady || prepared.Preparation is null)
             {
                 Reject("ECU 工程无法执行：" + prepared.Explanation);
