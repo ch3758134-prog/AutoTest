@@ -963,8 +963,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 plan.Project, scan.RecognitionMarker, scan.RawBarcode, ct);
             if (!validated.ConfigurationReady ||
                 validated.Preparation?.PreparationFingerprint != frozen.PreparationFingerprint)
+            {
+                // Do not offer this stale model snapshot to the next ECU.
+                // No fixture, IGN, or FLASH output has occurred at this point.
+                _cachedModelPreparation = null;
                 throw new InvalidDataException(
                     "真实运行前工程或烧录资源已变化：" + validated.Explanation);
+            }
             if (!_hardware.IsConnected || _hardware.CurrentStationEpoch != sessionEpoch ||
                 _hardware.ConfirmedEcuCanBitrateKbps != frozen.EcuCanKbps)
                 throw new InvalidOperationException(
