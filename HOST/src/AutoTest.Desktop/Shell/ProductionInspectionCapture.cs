@@ -1,0 +1,235 @@
+using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
+using AutoTest.Desktop.Hardware;
+using AutoTest.Devices.Can;
+using AutoTest.Projects.Project;
+
+namespace AutoTest.Desktop.Shell;
+
+/// <summary>
+/// One inspection, one continuous disk-backed CAN capture. It starts before the
+/// first station operation and ends after cleanup, not at TEST-case boundaries.
+/// TX rows mean MCU USB acknowledgement, NOT observed wire transmission.
+/// </summary>
+internal sealed class ProductionInspectionCapture : IAsyncDisposable
+{
+    private readonly HardwareConnectionService _hardware;
+    private readonly Channel<string> _queue = Channel.CreateBounded<string>(
+        new BoundedChannelOptions(32768)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+    private readonly Task _writer;
+    private readonly string _rawPath;
+    private readonly string _archivePath;
+    private readonly Guid _inspectionId;
+    private long _dropped;
+    private long _received;
+    private long _transmitAcknowledged;
+    private int _closed;
+
+    public string ArchivePath => _archivePath;
+    public long Dropped => Interlocked.Read(ref _dropped);
+    public long Received => Interlocked.Read(ref _received);
+
+    public ProductionInspectionCapture(HardwareConnectionService hardware,
+        DateTimeOffset startedUtc, Guid inspectionId)
+    {
+        _hardware = hardware;
+        _inspectionId = inspectionId;
+        var folder = ProductionInspectionArchive.FolderFor(startedUtc);
+        Directory.CreateDirectory(folder);
+        var stem = inspectionId.ToString("N");
+        _rawPath = Path.Combine(folder, stem + ".can.jsonl");
+        _archivePath = Path.Combine(folder, stem + ".zip");
+        if (File.Exists(_rawPath) || File.Exists(_archivePath))
+            throw new IOException("本次检测档案 ID 已存在，不允许覆盖。");
+        // Reserve the target before subscribing to live hardware events.
+        using (File.Create(_rawPath)) { }
+        _writer = WriteAsync();
+        _hardware.FrameObserved += OnFrame;
+        _hardware.FrameTransmitAcknowledged += OnTransmitAcknowledged;
+    }
+
+    private void Append(object row)
+    {
+        if (Volatile.Read(ref _closed) != 0) return;
+        if (!_queue.Writer.TryWrite(JsonSerializer.Serialize(row)))
+            Interlocked.Increment(ref _dropped);
+    }
+
+    private void OnFrame(CanObservation observation)
+    {
+        Interlocked.Increment(ref _received);
+        var frame = observation.Frame;
+        Append(new
+        {
+            TimeUtc = observation.Time.Utc,
+            Kind = "CAN_RX_OBSERVED",
+            Bus = frame.Role.ToString(),
+            frame.Id,
+            frame.ExtendedId,
+            frame.Dlc,
+            Data = Convert.ToHexString(frame.Data.ToArray()),
+            observation.LostFrames
+        });
+    }
+
+    private void OnTransmitAcknowledged(CanFrame frame)
+    {
+        Interlocked.Increment(ref _transmitAcknowledged);
+        Append(new
+        {
+            TimeUtc = DateTimeOffset.UtcNow,
+            Kind = "CAN_TX_USB_ACK_NOT_BUS_PROOF",
+            Bus = frame.Role.ToString(),
+            frame.Id,
+            frame.ExtendedId,
+            frame.Dlc,
+            Data = Convert.ToHexString(frame.Data.ToArray())
+        });
+    }
+
+    private async Task WriteAsync()
+    {
+        await using var stream = new FileStream(_rawPath, FileMode.Append,
+            FileAccess.Write, FileShare.Read, 65536,
+            FileOptions.Asynchronous | FileOptions.WriteThrough);
+        await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+        await foreach (var line in _queue.Reader.ReadAllAsync())
+            await writer.WriteLineAsync(line);
+        await writer.FlushAsync();
+        stream.Flush(flushToDisk: true);
+    }
+
+    public async Task CloseAsync()
+    {
+        if (Interlocked.Exchange(ref _closed, 1) == 0)
+        {
+            _hardware.FrameObserved -= OnFrame;
+            _hardware.FrameTransmitAcknowledged -= OnTransmitAcknowledged;
+            _queue.Writer.TryComplete();
+        }
+        await _writer;
+        if (Dropped != 0)
+            throw new IOException("本台 CAN 档案写入队列溢出，丢失 " + Dropped + " 条事件。");
+    }
+
+    /// <summary>
+    /// Create a single independently inspectable ZIP after its JSON and HTML
+    /// have been saved. Only copy exact files within the frozen project root.
+    /// Raw CAN remains on disk if packaging fails, to aid recovery.
+    /// </summary>
+    public async Task<string> PackageAsync(string parentJson, string parentHtml,
+        OpenProjectContext project,
+        IReadOnlyList<(Guid RunId, string ReportFile)> cases,
+        string testFingerprint, string firmwareSha,
+        CancellationToken ct = default)
+    {
+        await CloseAsync();
+        var temp = _archivePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var sourceRoot = Path.GetFullPath(project.RootDirectory);
+        var rootPrefix = Path.TrimEndingDirectorySeparator(sourceRoot) +
+            Path.DirectorySeparatorChar;
+        var files = new List<object>();
+        try
+        {
+            await using (var output = new FileStream(temp, FileMode.CreateNew,
+                FileAccess.Write, FileShare.None, 65536,
+                FileOptions.Asynchronous | FileOptions.WriteThrough))
+            {
+                using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    async Task AddAsync(string source, string entryName, string? expectedSha = null)
+                    {
+                        if (!File.Exists(source))
+                            throw new FileNotFoundException("检测证据不存在：" + entryName, source);
+                        var entry = zip.CreateEntry(entryName.Replace('\\', '/'),
+                            CompressionLevel.Optimal);
+                        await using var input = File.OpenRead(source);
+                        await using var target = entry.Open();
+                        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                        var buffer = new byte[65536];
+                        int read;
+                        long size = 0;
+                        while ((read = await input.ReadAsync(buffer, ct)) != 0)
+                        {
+                            await target.WriteAsync(buffer.AsMemory(0, read), ct);
+                            sha.AppendData(buffer, 0, read);
+                            size += read;
+                        }
+                        var hash = Convert.ToHexString(sha.GetHashAndReset());
+                        if (expectedSha is not null &&
+                            !string.Equals(hash, expectedSha, StringComparison.OrdinalIgnoreCase))
+                            throw new IOException("工程快照资源 SHA256 不一致：" + entryName);
+                        files.Add(new { Name = entryName, Bytes = size, Sha256 = hash });
+                    }
+
+                    await AddAsync(parentJson, "inspection.json");
+                    await AddAsync(parentHtml, "report.html");
+                    await AddAsync(_rawPath, "can/inspection.jsonl");
+                    await AddAsync(project.ManifestPath, "snapshot/project.autotest",
+                        project.ManifestSha256);
+
+                    foreach (var asset in project.Definition.Assets)
+                    {
+                        var relative = asset.RelativePath.Replace('\\', '/');
+                        var full = Path.GetFullPath(Path.Combine(sourceRoot, relative));
+                        if (!full.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                            throw new IOException("工程资源路径超出项目目录。");
+                        await AddAsync(full, "snapshot/assets/" + relative, asset.Sha256);
+                    }
+
+                    for (var index = 0; index < cases.Count; index++)
+                    {
+                        var item = cases[index];
+                        var name = "cases/" + (index + 1).ToString("D2");
+                        await AddAsync(item.ReportFile, name + "-report.html");
+                        var raw = Path.Combine(sourceRoot, "test-records",
+                            item.RunId.ToString("N") + ".json");
+                        await AddAsync(raw, name + "-steps-and-can.json");
+                    }
+
+                    var manifest = zip.CreateEntry("archive-manifest.json",
+                        CompressionLevel.Optimal);
+                    await using var destination = manifest.Open();
+                    await JsonSerializer.SerializeAsync(destination, new
+                    {
+                        Schema = "AutoTest.ProductionInspectionArchive/2",
+                        InspectionId = _inspectionId,
+                        DutProject = project.Definition.Name,
+                        TestFingerprint = testFingerprint,
+                        FirmwareSha256 = firmwareSha,
+                        CanReceived = Received,
+                        CanTxUsbAcknowledged = Interlocked.Read(ref _transmitAcknowledged),
+                        DroppedEvents = Dropped,
+                        TimestampNote = "Host arrival and observation timestamps; TX USB ACK is not bus TX proof",
+                        Files = files
+                    }, cancellationToken: ct);
+                }
+                output.Flush(flushToDisk: true);
+            }
+            if (File.Exists(_archivePath))
+                throw new IOException("检测档案已存在，不允许覆盖。");
+            File.Move(temp, _archivePath);
+            // Keep only the atomic ZIP after a successful package.
+            File.Delete(_rawPath);
+            return _archivePath;
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await CloseAsync();
+    }
+}
