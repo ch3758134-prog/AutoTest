@@ -109,6 +109,9 @@ public sealed partial class MainWindowViewModel : BindableBase
     private readonly RecentProjectStore _recentProjects;
     private readonly RecentEditorDocumentStore _recentEditors = new();
     private string _statusMessage = "尚未打开工程";
+    private string _engineeringNameDraft = "";
+    private string _engineeringModelDraft = "";
+    private string _engineeringCustomerDraft = "";
     private bool _isBusy;
     private ResourceTreeNode? _selectedResource;
     private AssetId? _lastTestCaseAssetId;
@@ -167,6 +170,9 @@ public sealed partial class MainWindowViewModel : BindableBase
         OpenTestProgramCommand = new DelegateCommand(async () => await OpenSelectedTestProgramAsync(),
             () => SelectedResourceIsTestProgram && !IsBusy);
         RenameProjectCommand = new DelegateCommand(async () => await RenameProjectAsync(),
+            () => HasProject && !IsBusy);
+        SaveEngineeringProjectInfoCommand = new DelegateCommand(
+            async () => await SaveEngineeringProjectInfoAsync(),
             () => HasProject && !IsBusy);
         RenameCurrentDbcCommand = new DelegateCommand(async () => await RenameCurrentDbcAsync(),
             () => HasProject && !IsBusy);
@@ -242,6 +248,7 @@ public sealed partial class MainWindowViewModel : BindableBase
                 ClearEditor();
             RaisePropertyChanged(nameof(HasProject));
             RaisePropertyChanged(nameof(CurrentProjectName));
+            SyncEngineeringProjectInfoDraft();
             RaisePropertyChanged(nameof(CurrentProjectPath));
             RaisePropertyChanged(nameof(AssetCount));
             RaisePropertyChanged(nameof(TestProjectCount));
@@ -1562,6 +1569,28 @@ public sealed partial class MainWindowViewModel : BindableBase
     }
     public bool HasProject => _workspace.Current is not null;
     public string CurrentProjectName => _workspace.Current?.Definition.Name ?? "未打开工程";
+    public string EngineeringNameDraft
+    {
+        get => _engineeringNameDraft;
+        set => SetProperty(ref _engineeringNameDraft, value);
+    }
+    public string EngineeringModelDraft
+    {
+        get => _engineeringModelDraft;
+        set => SetProperty(ref _engineeringModelDraft, value);
+    }
+    public string EngineeringCustomerDraft
+    {
+        get => _engineeringCustomerDraft;
+        set => SetProperty(ref _engineeringCustomerDraft, value);
+    }
+    private void SyncEngineeringProjectInfoDraft()
+    {
+        var current = _workspace.Current?.Definition;
+        EngineeringNameDraft = current?.Name ?? "";
+        EngineeringModelDraft = current?.EcuModelCode ?? "";
+        EngineeringCustomerDraft = current?.CustomerCode ?? "";
+    }
     public string CurrentProjectPath => _workspace.Current?.ManifestPath ?? "";
     public int AssetCount => _workspace.Current?.Definition.Assets.Length ?? 0;
     public string SelectedConfigurationSummary =>
@@ -1614,6 +1643,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     public DelegateCommand OpenDbcCommand { get; }
     public DelegateCommand OpenTestProgramCommand { get; }
     public DelegateCommand RenameProjectCommand { get; }
+    public DelegateCommand SaveEngineeringProjectInfoCommand { get; }
     public DelegateCommand RenameCurrentDbcCommand { get; }
     public DelegateCommand RenameResourceCommand { get; }
     public DelegateCommand RemoveReferenceCommand { get; }
@@ -2685,6 +2715,42 @@ public sealed partial class MainWindowViewModel : BindableBase
             }
         }
         return true;
+    }
+
+    /// <summary>
+    /// 工程开发端也可直接维护一套工程身份；不需到生产端重复配置。
+    /// </summary>
+    private async Task SaveEngineeringProjectInfoAsync()
+    {
+        if (_workspace.Current is null) return;
+        if (_realTest.IsRunning || _hardware.IsTestRunApproved ||
+            (_automaticTestHome?.IsOperatorRunning ?? false))
+        {
+            StatusMessage = "正在执行真实检测，完成本台 ECU 后再修改工程信息。";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(EngineeringModelDraft) ||
+            string.IsNullOrWhiteSpace(EngineeringCustomerDraft))
+        {
+            StatusMessage = "请填写工程产品型号和客户代码。";
+            return;
+        }
+        // 与现有资源编辑器共享工程修订，先处理可能未保存的编辑草稿。
+        if (!await PrepareEditorsForCloseAsync() ||
+            !await PrepareToolWindowsForCloseAsync()) return;
+        foreach (var tab in OpenEditors.ToArray())
+            if (!CloseEditor(tab, alreadyConfirmed: true)) return;
+
+        var saved = false;
+        await RunOperationAsync(async () =>
+        {
+            await _workspace.SaveProjectInfoAsync(EngineeringNameDraft,
+                EngineeringModelDraft, EngineeringCustomerDraft);
+            saved = true;
+        });
+        if (!saved) return;
+        StatusMessage = "工程名称、型号和客户已保存；工程文件及全部资源原样保留。";
+        ShowOverview();
     }
 
     private async Task RenameProjectAsync()
