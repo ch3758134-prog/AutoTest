@@ -21,7 +21,8 @@ public static class ProductionInspectionArchive
             System.Globalization.CultureInfo.InvariantCulture));
 
     private sealed record TerminalCommit(int SchemaVersion, Guid VerificationId,
-        string Outcome, string ReceiptSha256, string HtmlSha256);
+        string Outcome, string ReceiptSha256, string HtmlSha256,
+        string? ArchiveSha256 = null);
 
     public sealed record DaySummary(int Passed, int Failed, int Incomplete,
         int Active, int Corrupt)
@@ -37,6 +38,13 @@ public static class ProductionInspectionArchive
 
     private static string MarkerPath(string folder, Guid id) =>
         Path.Combine(folder, id.ToString("N") + ".committed.json");
+    private static string ArchivePath(string folder, Guid id) =>
+        Path.Combine(folder, id.ToString("N") + ".zip");
+    private static string FileSha(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
 
     private static string Sha(byte[] bytes) =>
         Convert.ToHexString(SHA256.HashData(bytes));
@@ -47,7 +55,8 @@ public static class ProductionInspectionArchive
     /// publication boundary; no prior intermediate file is a production PASS.
     /// </summary>
     public static void CommitTerminal(DateTimeOffset startedUtc, Guid runId,
-        string terminalOutcome, string? root = null)
+        string terminalOutcome, string? root = null,
+        bool requireArchive = false)
     {
         if (runId == Guid.Empty || string.IsNullOrWhiteSpace(terminalOutcome) ||
             terminalOutcome == "执行中")
@@ -69,8 +78,12 @@ public static class ProductionInspectionArchive
         }
         if (html.Length == 0)
             throw new InvalidDataException("单台正式检测 HTML 报告为空，禁止提交。");
-        var commit = new TerminalCommit(1, runId, terminalOutcome,
-            Sha(json), Sha(html));
+        var archive = ArchivePath(folder, runId);
+        if (requireArchive && !File.Exists(archive))
+            throw new IOException("本次检测的完整 CAN/用例档案尚未生成，不能提交结果。");
+        var archiveSha = requireArchive ? FileSha(archive) : null;
+        var commit = new TerminalCommit(requireArchive ? 2 : 1,
+            runId, terminalOutcome, Sha(json), Sha(html), archiveSha);
         Directory.CreateDirectory(folder);
         var marker = MarkerPath(folder, runId);
         if (File.Exists(marker))
@@ -101,12 +114,18 @@ public static class ProductionInspectionArchive
         var data = File.ReadAllBytes(path);
         if (data.Length is < 1 or > 8192) return false;
         var saved = JsonSerializer.Deserialize<TerminalCommit>(data);
-        return saved is { SchemaVersion: 1 } &&
+        return saved is { SchemaVersion: 1 or 2 } &&
                saved.VerificationId == id && saved.Outcome == outcome &&
                string.Equals(saved.ReceiptSha256, receiptSha,
                    StringComparison.OrdinalIgnoreCase) &&
                string.Equals(saved.HtmlSha256, htmlSha,
-                   StringComparison.OrdinalIgnoreCase);
+                   StringComparison.OrdinalIgnoreCase) &&
+               (saved.SchemaVersion == 1 ||
+                File.Exists(ArchivePath(folder, id)) &&
+                !string.IsNullOrWhiteSpace(saved.ArchiveSha256) &&
+                string.Equals(saved.ArchiveSha256,
+                    FileSha(ArchivePath(folder, id)),
+                    StringComparison.OrdinalIgnoreCase));
     }
 
     public static DaySummary ReadDay(DateTime? localDate = null,
@@ -228,6 +247,7 @@ public static class ProductionInspectionArchive
         public string CaseCountLabel => Cases.Count + " 个用例";
         public string ErrorLabel => string.IsNullOrWhiteSpace(Error) ? "无失败说明" : Error;
         public bool HasCertifiedReport => ReportPath is not null;
+        public string? EvidenceArchivePath { get; init; }
         public string InspectionNumber => InspectionId.ToString("N");
         public string StartSourceLabel => StartSource switch
         {
@@ -334,7 +354,12 @@ public static class ProductionInspectionArchive
                         Field(row, "ProjectName"), Field(row, "ProjectPath"),
                         Field(row, "FlashState"), Field(row, "Error"),
                         cases, events, file, certified ? html : null,
-                        Field(row, "StartSource")));
+                        Field(row, "StartSource"))
+                    {
+                        EvidenceArchivePath = certified &&
+                            File.Exists(ArchivePath(day, id))
+                            ? ArchivePath(day, id) : null
+                    });
                 }
                 catch (Exception error) when (error is IOException or
                     UnauthorizedAccessException or JsonException or
