@@ -620,8 +620,10 @@ public sealed partial class AutomaticTestHomeViewModel
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    // Human-readable projection of a REAL engineering verification receipt.
-    // It is never a production Inspection or permission to release the DUT.
+    /// <summary>
+    /// An inspection report is a human-readable RESULT, never a raw event dump.
+    /// Complete CAN and occurrence evidence is stored in the sibling ZIP archive.
+    /// </summary>
     private static string SaveOperatorHtmlReceipt(
         string root, RealOperatorRunReceipt receipt)
     {
@@ -630,91 +632,140 @@ public sealed partial class AutomaticTestHomeViewModel
             : Path.Combine(root, "test-records", "operator-verifications");
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, receipt.VerificationId.ToString("N") + ".html");
-        Func<string, string> e = value =>
-            System.Net.WebUtility.HtmlEncode(value) ?? "";
+        static string H(string? value) =>
+            System.Net.WebUtility.HtmlEncode(value ?? "");
+        static string CaseVerdict(string verdict) => verdict switch
+        {
+            nameof(RealTestVerdict.Passed) => "通过",
+            nameof(RealTestVerdict.Failed) => "不通过",
+            nameof(RealTestVerdict.CompletedNoAssertion) => "动作完成（无功能判定）",
+            nameof(RealTestVerdict.Inconclusive) => "未得结论",
+            nameof(RealTestVerdict.Aborted) => "已停止",
+            _ => "执行异常"
+        };
+
+        var formal = receipt.Mode == "PRODUCTION";
+        var passed = receipt.Outcome == "生产检测 PASS";
+        var failed = receipt.Outcome == "生产检测 FAIL";
+        var verdict = passed ? "PASS" : failed ? "FAIL" : "未完成";
+        var completed = receipt.Cases.Count(x =>
+            x.Verdict is nameof(RealTestVerdict.Passed) or
+                nameof(RealTestVerdict.CompletedNoAssertion));
         var html = new System.Text.StringBuilder(4096);
         html.Append("""
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AutoTest ECU 检测报告</title>
-<style>
-body{font:14px/1.65 "Microsoft YaHei","Segoe UI",sans-serif;margin:0;background:#f5f7f9;color:#22384b}
-main{max-width:1050px;margin:30px auto;padding:28px 34px;background:white;border:1px solid #dfe8ef;border-radius:12px}
-h1{font-size:24px;margin:0}h2{font-size:18px;margin-top:28px;border-bottom:1px solid #e2e9ef;padding-bottom:8px}
-.muted,dt{color:#617588}.note{padding:12px;background:#fff5e8;border-left:4px solid #c78a39;margin:16px 0}
-dl{display:grid;grid-template-columns:170px 1fr;gap:7px 15px}dd{margin:0;overflow-wrap:anywhere}
-table{border-collapse:collapse;width:100%}th,td{padding:10px;border-bottom:1px solid #e4ecf2;text-align:left;vertical-align:top}
-th{background:#f1f5f8}code{font:12px Consolas,monospace;overflow-wrap:anywhere}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;border:1px solid #e4ecf2}
+<title>ECU 检测报告</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#23384a;
+font:14px/1.7 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+main{max-width:930px;margin:28px auto;padding:38px 46px;background:white;
+box-shadow:0 2px 16px #14283b14}
+h1{font-size:25px;margin:0}h2{font-size:17px;margin:28px 0 10px}
+.small{font-size:12px;color:#748597}.head{display:flex;justify-content:space-between;
+gap:20px;align-items:center;border-bottom:1px solid #e3e9ef;padding-bottom:20px}
+.verdict{font-size:34px;font-weight:800} .ok{color:#177a51}.bad{color:#bd3f43}
+.meta{display:grid;grid-template-columns:140px 1fr;gap:5px 16px;margin:18px 0}
+dt{color:#697f92}dd{margin:0;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse}th{text-align:left;background:#f1f5f8;
+color:#536b80;font-weight:600}td,th{padding:11px 13px;border-bottom:1px solid #e8eef3}
+.note{border-left:3px solid #d29a40;padding:10px 13px;background:#fff8ea;
+white-space:pre-wrap;overflow-wrap:anywhere}
+.measure{margin:8px 0 0 0;padding:8px 12px;background:#f7f9fb}
+.measure strong{display:block} .measure span{display:block;color:#536b80}
+footer{margin-top:28px;border-top:1px solid #e4ebf1;padding-top:14px;color:#748597;
+font-size:12px}details{margin-top:14px;color:#667b8e}
+@media print{body{background:white}main{margin:0;box-shadow:none;padding:12px 18px}
+details{display:none}} 
 </style></head><body><main>
-<h1>ECU 整组工程验证报告</h1>
-<div class="note"><strong>非正式生产记录。</strong> 本报告仅汇总真实工程验证事实，不构成出厂 PASS 或工位放行许可；没有实测的数据不作推断。</div>
 """);
-        void Pair(string label, string value) => html.Append("<dt>")
-            .Append(e(label)).Append("</dt><dd>").Append(e(value)).Append("</dd>");
-        if (receipt.Mode == "PRODUCTION")
-            html.Replace("ECU 整组工程验证报告", "ECU 出厂检测报告")
-                .Replace("非正式生产记录。</strong> 本报告仅汇总真实工程验证事实，不构成出厂 PASS 或工位放行许可；没有实测的数据不作推断。",
-                    "正式检测记录。</strong> 结果基于真实 FLASH、TEST 和归档事实，机械安全由实际工位设施独立保证。");
-        html.Append("<h2>本台 ECU 与运行事实</h2><dl>");
-        Pair(receipt.Mode == "PRODUCTION" ? "检测 ID" : "工程验证 ID",
-            receipt.VerificationId.ToString("D"));
+        html.Append("<div class=\"head\"><div><h1>")
+            .Append(formal ? "ECU 出厂检测报告" : "ECU 工程验证报告")
+            .Append("</h1><div class=\"small\">单台 ECU · 单次检测</div></div><div class=\"verdict ")
+            .Append(passed ? "ok" : "bad").Append("\">")
+            .Append(verdict).Append("</div></div>");
+        void Pair(string label, string? value) =>
+            html.Append("<dt>").Append(H(label)).Append("</dt><dd>")
+                .Append(H(value)).Append("</dd>");
+        html.Append("<dl class=\"meta\">");
         Pair("ECU 编号", receipt.DutSerial);
-        Pair("开始 UTC", receipt.StartedUtc.ToString("O"));
-        Pair("结束 UTC", receipt.EndedUtc?.ToString("O") ?? "尚未结束");
-        Pair("整组执行结果", receipt.Outcome);
-        Pair("实际 START 来源", receipt.StartSource switch
-        {
-            "PHYSICAL_START" => "主控实体 START 真实事件",
-            "SOFTWARE_START" => "操作员界面 START",
-            _ => receipt.StartSource
-        });
-        Pair("前置 FLASH", receipt.FlashState);
-        Pair("工程清单", receipt.ProjectPath);
-        Pair("真实 USB 设备", receipt.UsbIdentity);
-        Pair("USB 会话代次", receipt.UsbEpoch.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Pair("扫码端口", receipt.ScannerPort);
-        Pair("扫码观察 ID", receipt.ScanObservation.ToString("D"));
+        Pair("检测工程", receipt.ProjectName);
+        Pair("检测时间", receipt.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"));
+        Pair("完成时间", receipt.EndedUtc?.ToLocalTime()
+            .ToString("yyyy-MM-dd HH:mm:ss") ?? "未结束");
+        Pair("检测结论", verdict);
+        Pair("测试项目", completed + " / " + receipt.Cases.Count + " 项完成");
+        Pair("烧录情况", receipt.FlashState.Contains("烧录完成", StringComparison.Ordinal)
+            ? "烧录完成" : receipt.FlashState);
         html.Append("</dl>");
+
         if (!string.IsNullOrWhiteSpace(receipt.Error))
-            html.Append("<div class=\"note\"><strong>异常/失败：</strong>")
-                .Append(e(receipt.Error)).Append("</div>");
-        html.Append("<h2>有序用例与独立结果</h2><p class=\"muted\">共记录 ")
-            .Append(receipt.Cases.Count)
-            .Append(" 个执行实例。逐步实测值和原始证据请查看每项对应的 RECORD 文件。</p>");
-        html.Append("<table><thead><tr><th>序号</th><th>用例</th><th>判定</th><th>RunId</th><th>证据文件</th></tr></thead><tbody>");
-        for (var i = 0; i < receipt.Cases.Count; i++)
+            html.Append("<h2>异常说明</h2><p class=\"note\">")
+                .Append(H(receipt.Error)).Append("</p>");
+
+        html.Append("<h2>检测项目与判定</h2><table><thead><tr>")
+            .Append("<th style=\"width:60px\">序号</th><th>检测项目</th>")
+            .Append("<th style=\"width:190px\">结果</th></tr></thead><tbody>");
+        for (var index = 0; index < receipt.Cases.Count; index++)
         {
-            var item = receipt.Cases[i];
-            html.Append("<tr><td>").Append(i + 1).Append("</td><td>")
-                .Append(e(item.Name)).Append("</td><td>").Append(e(item.Verdict))
-                .Append("</td><td><code>").Append(e(item.RunId.ToString("D")))
-                .Append("</code></td><td><code>")
-                .Append(e(string.IsNullOrWhiteSpace(item.ReportFile)
-                    ? "无已确认的证据文件路径" : item.ReportFile))
-                .Append("</code></td></tr>");
+            var item = receipt.Cases[index];
+            html.Append("<tr><td>").Append(index + 1).Append("</td><td>")
+                .Append(H(item.Name)).Append("</td><td>")
+                .Append(H(CaseVerdict(item.Verdict))).Append("</td></tr>");
         }
-        html.Append("</tbody></table><h2>真实运行事件</h2><p class=\"muted\">总计 ")
-            .Append(receipt.EventCount).Append(" 条，实时列表裁剪 ")
-            .Append(receipt.EventsEvictedFromLiveView)
-            .Append(" 条；下方只显示收据中保留的事件。</p><pre>");
-        foreach (var item in receipt.ObservedEvents)
-            html.Append(e(item)).Append('\n');
-        html.Append("</pre><p class=\"muted\">本 HTML 与原始 JSON 位于同一目录。请按报告模式识别正式检测或工程调试记录。</p></main></body></html>");
-        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        html.Append("</tbody></table>");
+
+        foreach (var item in receipt.Cases.Where(x =>
+                     x.Verdict is nameof(RealTestVerdict.Failed) or
+                         nameof(RealTestVerdict.Inconclusive) or
+                         nameof(RealTestVerdict.Error)))
+        {
+            html.Append("<h2>").Append(H(item.Name)).Append(" · ")
+                .Append(H(CaseVerdict(item.Verdict))).Append("</h2>");
+            var noteworthy = item.Findings.Where(x =>
+                x.Status is not ("已完成" or "已跳过" or "条件不成立"))
+                .Take(8).ToArray();
+            if (noteworthy.Length == 0)
+                noteworthy = item.Findings.Take(5).ToArray();
+            if (noteworthy.Length == 0)
+                html.Append("<p>此用例未生成可直接展示的异常测量项，请查看完整档案。</p>");
+            foreach (var finding in noteworthy)
+            {
+                html.Append("<div class=\"measure\"><strong>")
+                    .Append(H(finding.Item)).Append(" · ")
+                    .Append(H(finding.Status)).Append("</strong>");
+                if (!string.IsNullOrWhiteSpace(finding.Actual))
+                    html.Append("<span>实测：").Append(H(finding.Actual)).Append("</span>");
+                if (!string.IsNullOrWhiteSpace(finding.Expected))
+                    html.Append("<span>要求：").Append(H(finding.Expected)).Append("</span>");
+                if (!string.IsNullOrWhiteSpace(finding.Detail))
+                    html.Append("<span>").Append(H(finding.Detail)).Append("</span>");
+                html.Append("</div>");
+            }
+        }
+        html.Append("<footer>报告仅呈现检测结论及关键异常。完整步骤、CAN 通信")
+            .Append("和本次工程资源快照保存在同一检测档案中，可从检测记录导出。")
+            .Append("<details><summary>检测追溯信息</summary><div>")
+            .Append("记录 ID：").Append(H(receipt.VerificationId.ToString("D")))
+            .Append("</div><div>启动方式：")
+            .Append(H(receipt.StartSource == "PHYSICAL_START" ? "实体绿色按键" :
+                receipt.StartSource == "SOFTWARE_START" ? "软件开始" : "工程启动"))
+            .Append("</div></details></footer></main></body></html>");
+
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            using (var stream = new FileStream(tmp, FileMode.CreateNew,
-                FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
+            using (var stream = new FileStream(temp, FileMode.CreateNew,
+                FileAccess.Write, FileShare.None, 65536,
+                FileOptions.WriteThrough))
             using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false)))
             {
                 writer.Write(html.ToString());
                 writer.Flush();
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(tmp, path, overwrite: true);
+            File.Move(temp, path, overwrite: true);
         }
-        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
         return path;
     }
 
