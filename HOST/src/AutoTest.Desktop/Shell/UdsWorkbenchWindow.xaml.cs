@@ -141,9 +141,18 @@ public partial class UdsWorkbenchWindow : Window
         SourceText.Text = (_documentPath ?? "未保存的 UDS 诊断序列") + " · 已修改";
     }
 
-    private void SettingsChanged(object sender, TextChangedEventArgs e) => MarkDirty();
-    private void SettingsSelectionChanged(object sender, SelectionChangedEventArgs e) => MarkDirty();
-    private void SettingsCheckChanged(object sender, RoutedEventArgs e) => MarkDirty();
+    private void ChangedSettings()
+    {
+        if (!_loading)
+        {
+            // 端点与定时参数已变，旧 ECU 会话不能继续发送自动保活。
+            _sessionActive = false;
+            MarkDirty();
+        }
+    }
+    private void SettingsChanged(object sender, TextChangedEventArgs e) => ChangedSettings();
+    private void SettingsSelectionChanged(object sender, SelectionChangedEventArgs e) => ChangedSettings();
+    private void SettingsCheckChanged(object sender, RoutedEventArgs e) => ChangedSettings();
 
     private void AddRow(UdsServiceEditRow row)
     {
@@ -373,7 +382,7 @@ public partial class UdsWorkbenchWindow : Window
         var name = "请求 " + n.ToString("D2", CultureInfo.InvariantCulture);
         while (ServiceRows.Any(x => x.Name == name))
             name = "请求 " + (++n).ToString("D2", CultureInfo.InvariantCulture);
-        var row = new UdsServiceEditRow(name, "22 F1 90", "");
+        var row = new UdsServiceEditRow(name, "", "");
         AddRow(row);
         ServiceGrid.SelectedItem = row;
         ServiceGrid.ScrollIntoView(row);
@@ -487,19 +496,27 @@ public partial class UdsWorkbenchWindow : Window
     {
         if (_busy || !FinishEdit() || !(_hardware.IsConnected &&
             _hardware.IsEcuCanBitrateApplied)) return;
-        UdsToolDocument document;
-        try { document = CaptureDocument(); }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            StatusText.Text = "请求或通信参数不正确：" + error.Message;
-            SettingsExpander.IsExpanded = true;
-            return;
-        }
         var running = (selectedOnly
             ? ServiceRows.Where(r => ReferenceEquals(r, SelectedRow))
             : ServiceRows).ToArray();
         if (running.Length == 0) return;
-        var payloads = running.Select(x => UdsHex.Parse(x.RequestHex)).ToArray();
+        UdsToolProfile profile;
+        byte[][] payloads;
+        try
+        {
+            // 单项运行只检查选中项，其他尚在编辑中的请求不会妨碍调试。
+            profile = CaptureProfile();
+            var selectedDocument = new UdsToolDocument(1, profile,
+                running.Select(r => new UdsServiceDefinition(r.Name.Trim(),
+                    r.RequestHex.Trim(), r.ExpectedHex.Trim())).ToList());
+            UdsToolDocumentStore.Validate(selectedDocument);
+            payloads = running.Select(r => UdsHex.Parse(r.RequestHex)).ToArray();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StatusText.Text = "请求或通信参数不正确：" + error.Message;
+            return;
+        }
         var catalog = new UdsServiceCatalog();
         var mayChangeEcu = payloads.Any(p => catalog.GetRiskLevel(p[0]) != UdsRiskLevel.ReadOnly);
         if (mayChangeEcu && MessageBox.Show(this,
@@ -514,7 +531,6 @@ public partial class UdsWorkbenchWindow : Window
             return;
         }
         _busy = true;
-        _sessionActive = false; // 新执行从当前实际 ECU 响应重新确认会话。
         _runCancel = new CancellationTokenSource();
         foreach (var row in running)
         {
@@ -527,7 +543,7 @@ public partial class UdsWorkbenchWindow : Window
         UpdateActions();
         try
         {
-            await _hardware.ExecuteUdsSequenceAsync(document.Profile, payloads,
+            await _hardware.ExecuteUdsSequenceAsync(profile, payloads,
                 async update =>
                 {
                     if (Dispatcher.HasShutdownStarted) return;
