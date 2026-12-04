@@ -46,6 +46,14 @@ public sealed class StationDeviceConfigurationTests
     }
 
     [Fact]
+    public void SecondClampCannotBeEnabledInFixedProductionStation()
+    {
+        var station = ProductionFixtureConfiguration.Draft with { UseClamp2 = true };
+        Assert.Throws<InvalidDataException>(() => station.Validate());
+        Assert.Throws<InvalidDataException>(() => StationFixtureExecutionPlan.From(station));
+    }
+
+    [Fact]
     public void PhysicalKeysUseConfirmedColourAndNumberMapping()
     {
         var device = StationDeviceConfiguration.New();
