@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Windows;
 using AutoTest.Contracts;
-using AutoTest.Desktop.Projects;
 using AutoTest.Specialists.Scan;
 using Prism.Commands;
 using Prism.Mvvm;
@@ -31,8 +30,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private SerialPortBarcodeLineSource? _source;
     private CancellationTokenSource? _readStop;
     private Task? _readTask;
-    private StationScannerDeviceBinding.Saved? _boundDevice;
     private int _handling, _autoConnecting;
+    private bool _autoConnectEnabled = true;
     private bool _disposed;
     private bool _isConnected;
     private string _selectedPort = "";
@@ -40,10 +39,14 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private int _baudRate = 9600;
     private string _lastRaw = "";
     private string _lastHex = "";
-    private string _status = "正在自动发现扫码设备";
-    private string _deviceStatus = "自动寻找唯一 USB 串口扫码设备";
+    private string _status = "正在连接上次使用的扫码枪 COM";
+    private string _deviceStatus = "直接读取扫码枪 COM 数据";
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    // Prefer the previously working COM selection. Newer settings remain a fallback.
     private static readonly string SettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AutoTest", "scanner-com.json");
+    private static readonly string NewerSettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "AutoTest", "scanner-serial-v2.json");
 
@@ -68,14 +71,14 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         RefreshPortsCommand = new DelegateCommand(RefreshPorts);
         ConnectCommand = new DelegateCommand(async () => await ConnectAsync());
         DisconnectCommand = new DelegateCommand(async () => await DisconnectAsync());
-        BindScannerDeviceCommand = new DelegateCommand(BindDevice);
-        ReplaceScannerDeviceCommand = new DelegateCommand(UnbindDevice);
         try
         {
-            if (File.Exists(SettingsPath))
+            var existingSettings = File.Exists(SettingsPath)
+                ? SettingsPath : NewerSettingsPath;
+            if (File.Exists(existingSettings))
             {
                 var settings = JsonSerializer.Deserialize<SerialScannerPortSettings>(
-                    File.ReadAllText(SettingsPath), Json);
+                    File.ReadAllText(existingSettings), Json);
                 settings?.Validate();
                 if (settings is not null)
                 {
@@ -83,12 +86,11 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                     _baudRate = settings.BaudRate;
                 }
             }
-            _boundDevice = StationScannerDeviceBinding.Load();
         }
         catch (Exception error) when (error is IOException or
             JsonException or ArgumentException or UnauthorizedAccessException)
         {
-            DeviceStatus = "扫码枪设备设置需要重新确认：" + error.Message;
+            DeviceStatus = "历史 COM 设置不可用，可直接选择串口：" + error.Message;
         }
         RefreshPorts();
         _deviceWatch.Tick += async (_, _) =>
@@ -111,8 +113,6 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     public DelegateCommand RefreshPortsCommand { get; }
     public DelegateCommand ConnectCommand { get; }
     public DelegateCommand DisconnectCommand { get; }
-    public DelegateCommand BindScannerDeviceCommand { get; }
-    public DelegateCommand ReplaceScannerDeviceCommand { get; }
 
     public string SelectedPort
     {
@@ -179,61 +179,22 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             var ports = SerialPortBarcodeLineSource.GetAvailablePortNames();
             AvailablePorts.Clear();
             foreach (var port in ports) AvailablePorts.Add(port);
-            if (_boundDevice is not null)
+            // Reuse the saved, proven COM. With a single port, no additional
+            // registration or device-identity configuration is needed.
+            if (!ports.Contains(SelectedPort, StringComparer.OrdinalIgnoreCase))
             {
-                var current = StationScannerDeviceBinding.Match(_boundDevice);
-                if (current is not null)
-                {
-                    SelectedPort = current.PortName;
-                    DeviceStatus = "已识别绑定的 USB 扫码枪：" + current.PortName;
-                }
-                else DeviceStatus = "已绑定扫码枪未连接；不会猜测其它 COM。";
+                if (ports.Length == 1) SelectedPort = ports[0];
             }
-            else DeviceStatus = ports.Length == 0
-                ? "没有可用串口，请检查扫码枪或驱动。"
-                : "尚未选择本工位扫码枪；连接并扫码后可保存设备。";
+            DeviceStatus = ports.Length == 0
+                ? "未发现 COM 端口，请检查扫码枪连接。"
+                : ports.Contains(SelectedPort, StringComparer.OrdinalIgnoreCase)
+                    ? "扫码枪串口：" + SelectedPort
+                    : "请从串口列表选择扫码枪 COM。";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
             or InvalidOperationException or System.ComponentModel.Win32Exception
             or System.Security.SecurityException)
-        { Say("扫码设备枚举失败：" + error.Message); }
-    }
-
-    private void BindDevice()
-    {
-        if (!IsConnected || string.IsNullOrWhiteSpace(LastRaw))
-        {
-            DeviceStatus = "先连接扫码枪并扫码一次，再确认实体设备。";
-            return;
-        }
-        try
-        {
-            _boundDevice = StationScannerDeviceBinding.Bind(ConnectedPort);
-            DeviceStatus = "已绑定本台 USB 扫码枪，重插后自动识别实际 COM。";
-        }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            UnauthorizedAccessException or ArgumentException or
-            System.ComponentModel.Win32Exception or System.Security.SecurityException)
-        { DeviceStatus = "绑定失败：" + error.Message; }
-    }
-
-    private void UnbindDevice()
-    {
-        if (IsConnected)
-        {
-            DeviceStatus = "更换扫码枪前请先断开当前设备。";
-            return;
-        }
-        try
-        {
-            StationScannerDeviceBinding.Unbind();
-            _boundDevice = null;
-            SelectedPort = "";
-            DeviceStatus = "已解除实体绑定；首次扫码将重新确认设备。";
-            RefreshPorts();
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { DeviceStatus = "无法解除绑定：" + error.Message; }
+        { Say("串口枚举失败：" + error.Message); }
     }
 
     public async Task RetryAutoConnectAsync()
@@ -246,57 +207,29 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     private async Task TryAutoConnectAsync()
     {
-        if (Interlocked.Exchange(ref _autoConnecting, 1) != 0) return;
+        if (!_autoConnectEnabled || Interlocked.Exchange(ref _autoConnecting, 1) != 0)
+            return;
         try
         {
             await Task.Yield();
             if (_disposed || IsConnected) return;
-            if (_boundDevice is null)
-            {
-                // Never seize the main controller or open every COM.
-                var candidates = StationScannerDeviceBinding.DetectUsbSerialDevices();
-                if (candidates.Count != 1)
-                {
-                    DeviceStatus = candidates.Count == 0
-                        ? "没有发现 USB 串口扫码设备。"
-                        : "发现多个 USB 串口设备，首次需在设备窗口确认实际扫码枪。";
-                    return;
-                }
-                SelectedPort = candidates[0].PortName;
-                await ConnectAsync();
-                return;
-            }
-            var matched = StationScannerDeviceBinding.Match(_boundDevice);
-            if (matched is null)
-            {
-                DeviceStatus = "绑定的 USB 扫码枪未连接。";
-                return;
-            }
-            SelectedPort = matched.PortName;
+            RefreshPorts();
+            if (!AvailablePorts.Contains(SelectedPort)) return;
             await ConnectAsync();
         }
-        catch (Exception error) when (error is IOException or InvalidDataException
-            or UnauthorizedAccessException or ArgumentException or
-            System.Security.SecurityException)
-        { DeviceStatus = "自动连接失败：" + error.Message; }
         finally { Interlocked.Exchange(ref _autoConnecting, 0); }
     }
 
     private async Task ConnectAsync()
     {
+        // Manual connect uses the selected COM directly, even if other COM
+        // devices are connected to Windows.
+        _autoConnectEnabled = true;
         await _portGate.WaitAsync();
         try
         {
             if (_disposed) return;
             if (_source is not null) await StopInsideGateAsync();
-            if (_boundDevice is not null)
-            {
-                var matched = StationScannerDeviceBinding.Match(_boundDevice)
-                    ?? throw new IOException("已绑定扫码枪未找到，拒绝使用其它 COM。");
-                if (!string.Equals(matched.PortName, SelectedPort,
-                        StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("选择的 COM 与已绑定实体设备不一致。");
-            }
             var settings = new SerialScannerPortSettings(SelectedPort, BaudRate);
             settings.Validate();
             _source = SerialPortBarcodeLineSource.Open(settings);
@@ -306,6 +239,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             _readStop = new CancellationTokenSource();
             ConnectedPort = settings.PortName;
             IsConnected = true;
+            _autoConnectEnabled = true;
+            DeviceStatus = "扫码枪串口已连接：" + settings.PortName;
             _readTask = Task.Run(() => ReadLoopAsync(_readStop.Token));
             try
             {
@@ -394,8 +329,6 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                 {
                     LastRaw = complete;
                     LastHex = hex;
-                    if (_boundDevice is null && !_disposed)
-                        BindDevice();
                     Status = _mayAcceptScan()
                         ? "已收到扫码：" + complete
                         : "已收到扫码：" + complete + " · 工位忙碌，不启动新检测。";
@@ -411,6 +344,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     private async Task DisconnectAsync()
     {
+        // Explicit disconnect stays disconnected until the operator connects.
+        _autoConnectEnabled = false;
         await _portGate.WaitAsync();
         try
         {
