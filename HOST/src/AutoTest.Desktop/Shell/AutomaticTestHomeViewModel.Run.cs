@@ -572,8 +572,14 @@ public sealed partial class AutomaticTestHomeViewModel
                 "与请求不一致；不能继续 FLASH/TEST。该回读仍不是 ECU 端子电压。");
     }
 
+    private sealed record RealOperatorJudgementEvidence(string Item, string Status,
+        string Expected, string Actual, string Detail);
     private sealed record RealOperatorCaseEvidence(string Name, Guid RunId,
-        string Verdict, string ReportFile);
+        string Verdict, string ReportFile)
+    {
+        public IReadOnlyList<RealOperatorJudgementEvidence> Findings { get; init; } =
+            Array.Empty<RealOperatorJudgementEvidence>();
+    }
     private sealed record RealOperatorRunReceipt(Guid VerificationId, string Mode,
         DateTimeOffset StartedUtc, DateTimeOffset? EndedUtc,
         string DutSerial, Guid ScanObservation,
@@ -1186,8 +1192,24 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                         RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
                         OperatorFailure = lastMeasured.Detail;
                 }
+                // A compact human-readable projection of actual measured facts;
+                // full step occurrences remain in the independently stored RECORD.
+                var findings = run.Facts.Where(f =>
+                        !string.IsNullOrWhiteSpace(f.Actual) ||
+                        !string.IsNullOrWhiteSpace(f.Expected) ||
+                        f.Status is not (RealStepStatus.Completed or
+                            RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
+                    .Select(f => new RealOperatorJudgementEvidence(
+                        item.Program.Walk().FirstOrDefault(n => n.Id == f.Step)?.Name ??
+                            f.Type,
+                        ActualStepStateLabel(f.Status),
+                        f.Expected, f.Actual, f.Detail))
+                    .Take(60).ToArray();
                 results.Add(new RealOperatorCaseEvidence(item.Entry.DisplayName,
-                    run.Run.Value, run.Verdict.ToString(), run.EvidencePath ?? ""));
+                    run.Run.Value, run.Verdict.ToString(), run.EvidencePath ?? "")
+                {
+                    Findings = findings
+                });
                 var caseState = run.Verdict switch
                 {
                     RealTestVerdict.Passed => "实测通过",
