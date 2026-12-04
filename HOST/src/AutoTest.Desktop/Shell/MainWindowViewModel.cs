@@ -2744,6 +2744,9 @@ public sealed partial class MainWindowViewModel : BindableBase
         var saved = false;
         await RunOperationAsync(async () =>
         {
+            await new StationEcuProjectRegistry().ValidateIdentityAsync(
+                _workspace.Current!.Definition.Id.Value,
+                EngineeringModelDraft.Trim(), EngineeringCustomerDraft.Trim());
             await _workspace.SaveProjectInfoAsync(EngineeringNameDraft,
                 EngineeringModelDraft, EngineeringCustomerDraft);
             saved = true;
