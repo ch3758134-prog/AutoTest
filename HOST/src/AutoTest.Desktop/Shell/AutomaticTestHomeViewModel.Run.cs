@@ -1532,7 +1532,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                         results.Select(x => (x.RunId, x.ReportFile)).ToArray(),
                         frozen.PreparationFingerprint, frozen.FirmwareSha256);
                     ProductionInspectionArchive.CommitTerminal(
-                        started, _operatorRunId, outcome);
+                        started, _operatorRunId, outcome, requireArchive: true);
                 }
                 OperatorHtmlReportPath = htmlReport;
                 OperatorRecordState = formalProduction
