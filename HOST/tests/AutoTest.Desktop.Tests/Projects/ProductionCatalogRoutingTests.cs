@@ -21,7 +21,7 @@ public sealed class ProductionCatalogRoutingTests
             var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
                 StationEcuProjectRegistry.OpenProjectAsync(invalid));
             Assert.Contains("HydEPB.autotest", error.Message);
-            Assert.Contains("不是有效的 AutoTest ECU 工程", error.Message);
+            Assert.Contains("无法读取 ECU 工程", error.Message);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -117,6 +117,40 @@ public sealed class ProductionCatalogRoutingTests
             await Assert.ThrowsAsync<InvalidDataException>(() =>
                 registry.BindAsync("EPB", otherProject));
             Assert.Single(await registry.ListAsync());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task EditingModelMarkerIsAtomicAndUpdatesTheSameProjectRoute()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var editor = new ProjectWorkspaceService();
+            var epb = await editor.CreateAsync("HydEPB", root);
+            var other = await editor.CreateAsync("HydABS", root);
+            var registry = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
+            await registry.BindAsync("HYDEPB",
+                await StationEcuProjectRegistry.OpenProjectAsync(epb.ManifestPath));
+            await registry.BindAsync("HYDABS",
+                await StationEcuProjectRegistry.OpenProjectAsync(other.ManifestPath));
+            var oldProject = (await registry.ResolveAsync("HYDEPB-LvTong-001")).Project;
+
+            // An overlapping change is rejected WITHOUT losing the old link.
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                registry.RenameMarkerAsync("HYDEPB", "ABS"));
+            Assert.Equal(oldProject!.ProjectId,
+                (await registry.ResolveAsync("HYDEPB-LvTong-001")).Project!.ProjectId);
+            Assert.Equal(2, (await registry.ListAsync()).Count);
+
+            await registry.RenameMarkerAsync("HYDEPB", "EPBHYD");
+            Assert.Equal("MARKER_UNBOUND",
+                (await registry.ResolveAsync("HYDEPB-LvTong-001")).Code);
+            var changed = await registry.ResolveAsync("EPBHYD-LvTong-001");
+            Assert.True(changed.Accepted, changed.Message);
+            Assert.Equal(oldProject.ProjectId, changed.Project!.ProjectId);
+            Assert.Equal(2, (await registry.ListAsync()).Count);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
