@@ -311,13 +311,15 @@ public sealed partial class MainWindowViewModel
                 var projects = await _stationProjects.ListAsync();
                 var registered = projects.Any(x =>
                     x.ProjectId == project.Definition.Id.Value);
-                var model = project.Definition.EcuModelCode;
-                var customer = project.Definition.CustomerCode;
+                var ecuModelCode = project.Definition.EcuModelCode;
+                var ecuCustomerCode = project.Definition.CustomerCode;
                 productionPin = !registered
                     ? "当前工程尚未加入生产工位，可在 ECU 工程管理中添加。"
-                    : string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(customer)
+                    : string.IsNullOrWhiteSpace(ecuModelCode) ||
+                      string.IsNullOrWhiteSpace(ecuCustomerCode)
                         ? "工程已加入工位，请填写产品型号与客户代码后使用扫码匹配。"
-                        : "工位已关联本工程；扫码匹配：" + model + "-" + customer +
+                        : "工位已关联本工程；扫码匹配：" +
+                          ecuModelCode + "-" + ecuCustomerCode +
                           "。日期与五位流水号用于单台 ECU 追溯。";
             }
             catch (Exception error) when (error is IOException or InvalidDataException or
