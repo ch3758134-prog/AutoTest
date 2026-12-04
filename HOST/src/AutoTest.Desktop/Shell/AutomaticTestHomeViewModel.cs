@@ -25,7 +25,6 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     private readonly Action _openScannerSettings;
     private readonly Action _openProductionLibrary;
     private readonly Func<Task> _importProductionProject;
-    private StationEcuProject? _directProductionSelection;
     private bool _productionImportInProgress;
     internal bool IsProductionImportInProgress => _productionImportInProgress;
     public string ProductionImportStatus { get; private set; } = "可以直接扫码匹配已有工程，也可以导入完整 ECU 工程。";
@@ -161,10 +160,6 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public DelegateCommand OpenProductionLibraryCommand { get; }
     public DelegateCommand ImportProductionProjectCommand { get; }
 
-    /// <summary>Only an explicitly chosen import may offer one-time marker binding
-    /// on the next physical barcode. An installed version alone never creates a route.</summary>
-    internal StationEcuProject? DirectProductionSelection => _directProductionSelection;
-
     internal void SetProductionImportInProgress(bool inProgress)
     {
         _productionImportInProgress = inProgress;
@@ -184,7 +179,6 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     internal void SelectProductionProjectAfterImport(StationEcuProject package)
     {
-        _directProductionSelection = package;
         _productionVerdict = "等待检测结果";
         _activeRunBarcode = "";
         _lastObservedBarcode = "";
@@ -192,7 +186,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         OperatorHtmlReportPath = "";
         InvalidateScan("检测工程已导入，请扫描本台 ECU 编号。", requiresAttention: false);
         ProductionImportStatus = "已导入：" + package.ProjectName +
-            "。直接扫码即可继续；首次使用这个型号标记时确认一次对应关系。";
+            "。型号识别标记已关联，直接扫码即可开始准备。";
         Notify();
     }
 
@@ -427,7 +421,6 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     : _draftIssue;
     public string ProjectName => _scanAlertRequired && !IsOperatorRunning
         ? "当前编号未匹配工程" : _plans.Current?.Project.Definition.Name ??
-        _directProductionSelection?.ProjectName ??
         (_isProductionWorkspace() ? "正式检测工程未确认" :
             _draftPreview?.Project.Definition.Name ?? "未打开工程");
     public bool MainControllerConnected => _hardware.IsConnected;
@@ -543,7 +536,6 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     var selected = await _stationProjects.GetSelectedAsync();
                     if (selected is null)
                     {
-                        _directProductionSelection = null;
                         _plans.ClearForProductionScan();
                         ProductionImportStatus = "导入完整 ECU 工程，或直接扫描已匹配型号的 ECU。";
                     }
@@ -551,11 +543,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     {
                         if (!await _activateProject(selected))
                             throw new InvalidOperationException("工位忙碌，暂时不能恢复选中的工程。");
-                        // The last station selection is for display/inspection,
-                        // NOT a fresh one-time authorization to assign an
-                        // unknown barcode. Only an explicit user selection in
-                        // this session may offer a first-marker association.
-                        _directProductionSelection = null;
+                        // Restoring the selected project does not authorize
+                        // any ECU identity; only a new physical scan can.
                         ProductionImportStatus = "当前工程：" + selected.ProjectName +
                             "。扫码后使用当前 TEST 和前置 FLASH。";
                     }
@@ -571,7 +560,6 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     // forgot to save anything or silently rebind a barcode.
                     AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
                         "Restore production station ECU project", error);
-                    _directProductionSelection = null;
                     _plans.ClearForProductionScan();
                     ProductionImportStatus = "当前工位无法恢复上次选择的工程：" +
                         error.Message + "。可重新选择实际 ECU 工程；扫码标记不会被覆盖。";
