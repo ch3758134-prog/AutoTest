@@ -29,6 +29,46 @@ public sealed class ProjectEcuModelIdentityTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task EngineeringNameAndCustomerRoundTripWithoutRenamingManifest()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-customer-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var manifest = Path.Combine(root, "original.autotest");
+            var original = ProjectDefinition.Create("HydEPB_绿通");
+            await ProjectRepository.SaveDefinitionAsync(original, manifest);
+            var changed = (original with
+            {
+                Name = "绿通 EPB",
+                EcuModelCode = "HYDEPB",
+                CustomerCode = "LvTong"
+            }).WithRevision().Validate();
+            await ProjectRepository.SaveDefinitionAsync(changed, manifest);
+            var opened = await ProjectRepository.OpenDefinitionAsync(manifest);
+            Assert.Equal(original.Id, opened.Id);
+            Assert.Equal("绿通 EPB", opened.Name);
+            Assert.Equal("HYDEPB", opened.EcuModelCode);
+            Assert.Equal("LvTong", opened.CustomerCode);
+            Assert.True(File.Exists(manifest));
+            Assert.False(File.Exists(Path.Combine(root, "绿通 EPB.autotest")));
+            Assert.True(original.Assets.SequenceEqual(opened.Assets));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("Lv-Tong")]
+    [InlineData("客户")]
+    [InlineData("")]
+    public void CustomerCodeCannotContainBarcodeSeparatorOrBeEmpty(string code)
+    {
+        var project = ProjectDefinition.Create("任意工程") with { CustomerCode = code };
+        Assert.Throws<ProjectDataException>(() => project.Validate());
+    }
+
     [Theory]
     [InlineData("epba")]
     [InlineData("EPB-A")]
