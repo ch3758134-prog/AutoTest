@@ -52,7 +52,17 @@ public sealed class ProjectRepository : IProjectService
         {
             var full = Path.GetFullPath(path);
             var bytes = await File.ReadAllBytesAsync(full, ct);
-            if (bytes.Length > 16 * 1024 * 1024) throw new ProjectDataException("PROJECT_TOO_LARGE", "Project manifest exceeds size limit.");
+            if (bytes.Length > 16 * 1024 * 1024)
+                throw new ProjectDataException("PROJECT_TOO_LARGE", "工程文件超出允许大小。");
+            // INDX is an NTFS directory-index record, not a project manifest.
+            // Never attempt a silent conversion or overwrite: the original
+            // project JSON cannot be reconstructed from these unrelated bytes.
+            if (bytes.Length >= 4 && bytes[0] == (byte)'I' &&
+                bytes[1] == (byte)'N' && bytes[2] == (byte)'D' &&
+                bytes[3] == (byte)'X')
+                throw new ProjectDataException("PROJECT_CONTENT_REPLACED",
+                    "此文件当前包含 NTFS INDX 目录索引数据，而不是 AutoTest 工程内容。" +
+                    "请保留文件，并从工程原目录、历史版本或备份找回原工程。");
             var stored = JsonSerializer.Deserialize<StoredProject>(bytes, Json)
                 ?? throw new ProjectDataException("PROJECT_CORRUPT", "Project JSON is null.");
             if (stored.SchemaVersion != ProjectDefinition.CurrentSchema)
