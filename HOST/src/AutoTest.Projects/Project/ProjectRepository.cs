@@ -41,32 +41,21 @@ public sealed class ProjectRepository : IProjectService
                 stream.Flush(flushToDisk: true);
             }
             ct.ThrowIfCancellationRequested();
-            // Every successful edit must leave a recoverable prior manifest.
-            // A corrupt/foreign file is never considered a valid backup.
             if (File.Exists(full))
             {
-                var previous = await File.ReadAllBytesAsync(full, ct);
-                StoredProject? old = null;
-                try { old = JsonSerializer.Deserialize<StoredProject>(previous, Json); }
-                catch (JsonException) { /* Keep the malformed original untouched. */ }
-                if (old is not null &&
-                    old.SchemaVersion == ProjectDefinition.CurrentSchema &&
-                    ProjectId.TryParse(old.Id, out _) &&
-                    old.Assets is not null && old.Dependencies is not null &&
-                    !previous.AsSpan().SequenceEqual(bytes))
-                {
-                    var history = Path.Combine(dir, ".autotest-history");
-                    Directory.CreateDirectory(history);
-                    var saved = Path.Combine(history,
-                        Path.GetFileName(full) + "." +
-                        DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") +
-                        "." + Guid.NewGuid().ToString("N") + ".json");
-                    await File.WriteAllBytesAsync(saved, previous, ct);
-                }
+                // Saving is a replacement of THIS project, never a migration
+                // or a rewrite of an unreadable file. Preserve exactly one
+                // last-known-good copy using Windows' atomic File.Replace.
+                var previous = await OpenDefinitionAsync(full, ct);
+                if (previous.Id != project.Id)
+                    throw new ProjectDataException("PROJECT_ID_CHANGED",
+                        "目标路径已有另一个 ECU 工程，禁止覆盖。");
+                File.Replace(temporary, full, full + ".bak");
             }
-            ct.ThrowIfCancellationRequested();
-            // Same-directory rename provides atomic content replacement on the supported Windows host.
-            File.Move(temporary, full, true);
+            else
+            {
+                File.Move(temporary, full);
+            }
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
@@ -78,15 +67,6 @@ public sealed class ProjectRepository : IProjectService
             var bytes = await File.ReadAllBytesAsync(full, ct);
             if (bytes.Length > 16 * 1024 * 1024)
                 throw new ProjectDataException("PROJECT_TOO_LARGE", "工程文件超出允许大小。");
-            // INDX is an NTFS directory-index record, not a project manifest.
-            // Never attempt a silent conversion or overwrite: the original
-            // project JSON cannot be reconstructed from these unrelated bytes.
-            if (bytes.Length >= 4 && bytes[0] == (byte)'I' &&
-                bytes[1] == (byte)'N' && bytes[2] == (byte)'D' &&
-                bytes[3] == (byte)'X')
-                throw new ProjectDataException("PROJECT_CONTENT_REPLACED",
-                    "此文件当前包含 NTFS INDX 目录索引数据，而不是 AutoTest 工程内容。" +
-                    "请保留文件，并从工程原目录、历史版本或备份找回原工程。");
             var stored = JsonSerializer.Deserialize<StoredProject>(bytes, Json)
                 ?? throw new ProjectDataException("PROJECT_CORRUPT", "Project JSON is null.");
             if (stored.SchemaVersion != ProjectDefinition.CurrentSchema)
@@ -108,7 +88,7 @@ public sealed class ProjectRepository : IProjectService
             return new ProjectDefinition(id, stored.SchemaVersion, stored.Revision, stored.Name, assets, dependencies,
                 stored.EcuModelCode, stored.BarcodeExpectation).Validate();
         }
-        catch (JsonException e) { throw new ProjectDataException("PROJECT_CORRUPT", $"Invalid project JSON: {e.Message}"); }
+        catch (JsonException e) { throw new ProjectDataException("PROJECT_CORRUPT", "工程入口文件内容无法解析：" + e.Message); }
     }
     public async ValueTask<OperationResult<ProjectSnapshot>> OpenAsync(string path, CancellationToken ct)
     {
