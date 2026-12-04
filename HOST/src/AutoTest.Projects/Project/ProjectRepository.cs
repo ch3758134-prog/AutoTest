@@ -125,7 +125,8 @@ public sealed class ProjectRepository : IProjectService
             // NO resource kinds, names, paths, dependency links or scan rules.
             // It must never be serialized as a replacement for the full
             // ProjectDefinition (that would destroy a real ECU project).
-            if (stored.Id != expected.Id ||
+            if (!expected.Fingerprint.Matches(fingerprint) ||
+                stored.Id != expected.Id ||
                 stored.SchemaVersion != expected.SchemaVersion ||
                 stored.Revision != expected.Revision.Value ||
                 expected.Assets.IsDefault ||
@@ -135,8 +136,14 @@ public sealed class ProjectRepository : IProjectService
                     "工程快照与磁盘上的完整工程定义不一致，请重新打开后编辑。");
 
             // Idempotent save: the complete definition is already durable.
-            // Actual resource edits are persisted through SaveDefinitionAsync,
-            // where the full definition and its dependencies are available.
+            // Check again because OpenDefinitionAsync reads the path separately;
+            // a concurrent edit must not receive an accepted stale receipt.
+            var after = await File.ReadAllBytesAsync(path, ct);
+            if (!bytes.AsSpan().SequenceEqual(after))
+                return OperationResult<SaveReceipt>.Rejected("PROJECT_CONFLICT",
+                    "工程在保存核对期间发生变化，请重新打开工程。");
+            // Actual resource edits use SaveDefinitionAsync, where the full
+            // definition and its dependency information are available.
             return OperationResult<SaveReceipt>.Accepted(
                 new SaveReceipt(stored.Id, fingerprint, true, path));
         }
