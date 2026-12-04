@@ -1014,7 +1014,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                     allowIgn: true, ct: ct);
                 fixtureScopeGranted = true;
                 OperatorRunState = "正在压紧夹具";
-                ProductionFixtureState = "正在请求夹具 1、2 压紧";
+                ProductionFixtureState = "正在请求夹具 1 压紧";
                 foreach (var action in fixturePlan.Press)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -1481,8 +1481,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fa;padding:12px;
                 {
                     if (!_hardware.IsConnected ||
                         _hardware.CurrentStationEpoch != sessionEpoch ||
-                        (await _hardware.ReadClampLevelsAsync() & 0x03) != 0)
-                        throw new IOException("夹具释放后无法再次确认两路主控 GPIO 为 LOW；工位保持待核查。");
+                        (await _hardware.ReadClampLevelsAsync() & fixturePlan.AllowedOutputMask) != 0)
+                        throw new IOException("夹具 1 释放后 MCU GPIO 未回到 LOW；工位保持待核查。");
                     StationActuationRecoveryStore.CompleteNormalRelease(_operatorRunId);
                     fixtureRecoveryArmed = false;
                 }
