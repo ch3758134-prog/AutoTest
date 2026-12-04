@@ -109,24 +109,43 @@ public sealed class ProjectRepository : IProjectService
         try
         {
             var path = Path.GetFullPath(request.Path);
-            if (File.Exists(path))
-            {
-                var hash = RevisionFingerprint.FromBytes(await File.ReadAllBytesAsync(path, ct));
-                if (!hash.Matches(request.ExpectedOnDisk))
-                    return OperationResult<SaveReceipt>.Rejected("PROJECT_CONFLICT", "Project has changed on disk.");
-            }
-            else if (!string.IsNullOrEmpty(request.ExpectedOnDisk.Sha256))
-                return OperationResult<SaveReceipt>.Rejected("PROJECT_CONFLICT", "Expected project file is missing.");
-            var assets = request.ExpectedSnapshot.Assets.Select((a, i) => new AssetEntry(a.Id, a.Revision.Value,
-                "external", "Asset " + (i + 1), "assets/" + a.Id.Value.ToString("N"), a.Fingerprint.Sha256)).ToImmutableArray();
-            var project = new ProjectDefinition(request.ExpectedSnapshot.Id, request.ExpectedSnapshot.SchemaVersion,
-                request.ExpectedSnapshot.Revision.Value, "AutoTest", assets, ImmutableArray<AssetDependency>.Empty);
-            await SaveDefinitionAsync(project, path, ct);
-            var written = RevisionFingerprint.FromBytes(await File.ReadAllBytesAsync(path, ct));
-            return OperationResult<SaveReceipt>.Accepted(new SaveReceipt(project.Id, written, true, path));
+            if (!File.Exists(path))
+                return OperationResult<SaveReceipt>.Rejected("PROJECT_DEFINITION_REQUIRED",
+                    "无法从资源快照创建 ECU 工程。请使用完整的工程定义保存。");
+
+            var bytes = await File.ReadAllBytesAsync(path, ct);
+            var fingerprint = RevisionFingerprint.FromBytes(bytes);
+            if (!fingerprint.Matches(request.ExpectedOnDisk))
+                return OperationResult<SaveReceipt>.Rejected("PROJECT_CONFLICT",
+                    "ECU 工程已在磁盘上发生变化，请重新打开工程。");
+
+            var stored = await OpenDefinitionAsync(path, ct);
+            var expected = request.ExpectedSnapshot;
+            // ProjectSnapshot contains only IDs, revisions and hashes. It has
+            // NO resource kinds, names, paths, dependency links or scan rules.
+            // It must never be serialized as a replacement for the full
+            // ProjectDefinition (that would destroy a real ECU project).
+            if (stored.Id != expected.Id ||
+                stored.SchemaVersion != expected.SchemaVersion ||
+                stored.Revision != expected.Revision.Value ||
+                expected.Assets.IsDefault ||
+                !stored.Assets.Select(asset => asset.ToReference())
+                    .SequenceEqual(expected.Assets))
+                return OperationResult<SaveReceipt>.Rejected("PROJECT_CONFLICT",
+                    "工程快照与磁盘上的完整工程定义不一致，请重新打开后编辑。");
+
+            // Idempotent save: the complete definition is already durable.
+            // Actual resource edits are persisted through SaveDefinitionAsync,
+            // where the full definition and its dependencies are available.
+            return OperationResult<SaveReceipt>.Accepted(
+                new SaveReceipt(stored.Id, fingerprint, true, path));
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or ProjectDataException)
-        { return OperationResult<SaveReceipt>.Rejected(e is ProjectDataException x ? x.Code : "PROJECT_IO", e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or
+            ArgumentException or ProjectDataException or JsonException)
+        {
+            return OperationResult<SaveReceipt>.Rejected(
+                e is ProjectDataException x ? x.Code : "PROJECT_IO", e.Message);
+        }
     }
 }
