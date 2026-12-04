@@ -27,14 +27,15 @@
     adds its already-resolved ReferencePath assemblies. It also leaves the
     original ProjectReference items in the temporary *_wpftmp.csproj.
     Resolving them again inside that independent build can select a different
-    Configuration and hide recently added public members.
+    Configuration and hide recently added public members. Remove these items
+    before AssignProjectConfiguration creates cached project-reference lists.
 
     Only for the generated WPF temporary project: use the ReferencePath
     passed by the parent build, without re-resolving ProjectReference.
     The real Desktop project keeps all normal ProjectReference dependencies.
   -->
   <Target Name="AutoTest_UseResolvedReferencesInWpfTemp"
-          BeforeTargets="ResolveProjectReferences"
+          BeforeTargets="AssignProjectConfiguration"
           Condition="'$(_TargetAssemblyProjectName)' == 'AutoTest.Desktop'">
     <ItemGroup>
       <ProjectReference Remove="@(ProjectReference)" />
