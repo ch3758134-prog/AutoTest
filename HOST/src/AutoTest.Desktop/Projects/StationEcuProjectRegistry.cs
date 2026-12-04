@@ -186,6 +186,40 @@ public sealed class StationEcuProjectRegistry
         }, ct);
     }
 
+    /// <summary>
+    /// Edit a model marker without ever deleting its current relationship
+    /// before the new one has passed collision checks. One atomic station
+    /// write preserves the old route if this operation fails.
+    /// </summary>
+    public async Task RenameMarkerAsync(string oldMarker, string newMarker,
+        CancellationToken ct = default)
+    {
+        oldMarker = FixedMarkerBarcode.NormalizeMarker(oldMarker);
+        newMarker = FixedMarkerBarcode.NormalizeMarker(newMarker);
+        if (oldMarker == newMarker) return;
+        await MutateAsync(d =>
+        {
+            var selected = d.Routes.SingleOrDefault(x => x.Marker == oldMarker)
+                ?? throw new InvalidDataException("原有 ECU 型号关系不存在，请刷新工程列表。");
+            var conflict = d.Routes.FirstOrDefault(x =>
+                x.Marker != oldMarker &&
+                (x.Marker == newMarker ||
+                 x.Project.ProjectId != selected.Project.ProjectId &&
+                 (x.Marker.Contains(newMarker, StringComparison.Ordinal) ||
+                  newMarker.Contains(x.Marker, StringComparison.Ordinal))));
+            if (conflict is not null)
+                throw new InvalidDataException("新型号标记与已有工程 " +
+                    conflict.Project.ProjectName + " 的标记 " + conflict.Marker +
+                    " 冲突，请填写能明确区分产品的标记。");
+            return d with
+            {
+                Routes = d.Routes.Select(route => route.Marker == oldMarker
+                    ? route with { Marker = newMarker } : route)
+                    .OrderBy(x => x.Marker, StringComparer.Ordinal).ToArray()
+            };
+        }, ct);
+    }
+
     public async Task UnbindAsync(string marker, CancellationToken ct = default)
     {
         marker = FixedMarkerBarcode.NormalizeMarker(marker);
