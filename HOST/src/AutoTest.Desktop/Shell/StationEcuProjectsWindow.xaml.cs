@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Threading;
+using Prism.Mvvm;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using Microsoft.Win32;
@@ -21,6 +23,32 @@ public sealed class StationEcuProjectsWindow : Window
     private bool _busy;
     private readonly DataGrid ProjectsGrid = new();
     private readonly TextBlock StatusText = new();
+    private readonly DataGridTextColumn _nameColumn = new();
+    private readonly DataGridTextColumn _markerColumn = new();
+
+    // Editable UI projection only. The persisted station route and actual
+    // project manifest are changed by their services after cell commit.
+    private sealed class EditableRoute(StationEcuRoute route) : BindableBase
+    {
+        private string _name = route.Project.ProjectName;
+        private string _marker = route.Marker;
+        public StationEcuRoute Original { get; } = route;
+        public string Name
+        {
+            get => _name;
+            set => SetProperty(ref _name, value);
+        }
+        public string Marker
+        {
+            get => _marker;
+            set => SetProperty(ref _marker, value);
+        }
+        public void Restore()
+        {
+            Name = Original.Project.ProjectName;
+            Marker = Original.Marker;
+        }
+    }
 
     public StationEcuProjectsWindow(StationEcuProjectRegistry registry,
         Func<bool> canEdit, Action changed)
@@ -40,7 +68,7 @@ public sealed class StationEcuProjectsWindow : Window
     /// </summary>
     private void InitializeVisualTree()
     {
-        Title = "ECU 工程";
+        Title = "ECU 工程管理";
         Width = 670;
         Height = 470;
         MinWidth = 570;
@@ -87,7 +115,7 @@ public sealed class StationEcuProjectsWindow : Window
         grid.Children.Add(separator);
 
         ProjectsGrid.AutoGenerateColumns = false;
-        ProjectsGrid.IsReadOnly = true;
+        ProjectsGrid.IsReadOnly = false;
         ProjectsGrid.CanUserAddRows = false;
         ProjectsGrid.RowHeaderWidth = 0;
         ProjectsGrid.ColumnHeaderHeight = 38;
@@ -97,18 +125,27 @@ public sealed class StationEcuProjectsWindow : Window
         ProjectsGrid.HorizontalGridLinesBrush = ColorBrush(0xE4, 0xEA, 0xF0);
         ProjectsGrid.BorderBrush = ColorBrush(0xDA, 0xE3, 0xEC);
         ProjectsGrid.Background = Brushes.White;
-        ProjectsGrid.Columns.Add(new DataGridTextColumn
+        // WPF DataGrid enters edit mode on double click or F2.
+        // Text changes are committed on leaving the cell or pressing Enter;
+        // Escape cancels them without writing any file.
+        _nameColumn.Header = "工程名称（双击修改）";
+        _nameColumn.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
+        _nameColumn.Binding = new Binding(nameof(EditableRoute.Name))
         {
-            Header = "ECU 工程",
-            Width = new DataGridLength(1, DataGridLengthUnitType.Star),
-            Binding = new Binding("Project.ProjectName")
-        });
-        ProjectsGrid.Columns.Add(new DataGridTextColumn
+            Mode = BindingMode.TwoWay,
+            UpdateSourceTrigger = UpdateSourceTrigger.LostFocus
+        };
+        _markerColumn.Header = "扫码识别标记（双击修改）";
+        _markerColumn.Width = new DataGridLength(220);
+        _markerColumn.Binding = new Binding(nameof(EditableRoute.Marker))
         {
-            Header = "扫码型号标记",
-            Width = new DataGridLength(200),
-            Binding = new Binding("Marker")
-        });
+            Mode = BindingMode.TwoWay,
+            UpdateSourceTrigger = UpdateSourceTrigger.LostFocus
+        };
+        ProjectsGrid.Columns.Add(_nameColumn);
+        ProjectsGrid.Columns.Add(_markerColumn);
+        ProjectsGrid.BeginningEdit += ProjectsGrid_BeginningEdit;
+        ProjectsGrid.CellEditEnding += ProjectsGrid_CellEditEnding;
         Grid.SetRow(ProjectsGrid, 2);
         grid.Children.Add(ProjectsGrid);
 
@@ -125,10 +162,6 @@ public sealed class StationEcuProjectsWindow : Window
         footer.Children.Add(close);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        var edit = MakeButton("修改型号标记", EditMarker_Click);
-        edit.Padding = new Thickness(13, 8, 13, 8);
-        edit.Margin = new Thickness(0, 0, 9, 0);
-        actions.Children.Add(edit);
         var remove = MakeButton("移除工程", RemoveProject_Click);
         remove.Padding = new Thickness(13, 8, 13, 8);
         remove.Foreground = ColorBrush(0xA3, 0x33, 0x2C);
@@ -162,7 +195,13 @@ public sealed class StationEcuProjectsWindow : Window
     {
         try
         {
-            ProjectsGrid.ItemsSource = await _registry.ListAsync();
+            var selectedProjectId = (ProjectsGrid.SelectedItem as EditableRoute)?
+                .Original.Project.ProjectId;
+            var rows = (await _registry.ListAsync()).Select(route => new EditableRoute(route))
+                .ToArray();
+            ProjectsGrid.ItemsSource = rows;
+            ProjectsGrid.SelectedItem = rows.FirstOrDefault(row =>
+                row.Original.Project.ProjectId == selectedProjectId);
             StatusText.Text = "";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
@@ -200,34 +239,83 @@ public sealed class StationEcuProjectsWindow : Window
         });
     }
 
-    private async void EditMarker_Click(object sender, RoutedEventArgs e)
+    private void ProjectsGrid_BeginningEdit(object sender, DataGridBeginningEditEventArgs e)
     {
-        if (ProjectsGrid.SelectedItem is not StationEcuRoute selected)
+        if (!_busy && _canEdit()) return;
+        e.Cancel = true;
+        StatusText.Text = "正在执行检测，结束后才能修改 ECU 工程。";
+    }
+
+    private void ProjectsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction != DataGridEditAction.Commit ||
+            e.Row.Item is not EditableRoute row ||
+            e.EditingElement is not TextBox input)
+            return;
+
+        var renameProject = ReferenceEquals(e.Column, _nameColumn);
+        var renameMarker = ReferenceEquals(e.Column, _markerColumn);
+        if (!renameProject && !renameMarker) return;
+        var proposed = input.Text.Trim();
+
+        // Wait for the DataGrid cell to finish its own edit transaction before
+        // replacing ItemsSource. This also avoids readonly record TwoWay errors.
+        Dispatcher.BeginInvoke(new Action(() =>
         {
-            StatusText.Text = "先选中要修改的 ECU 工程。";
+            _ = SaveEditedCellAsync(row, renameProject, proposed);
+        }), DispatcherPriority.Background);
+    }
+
+    private async Task SaveEditedCellAsync(EditableRoute row, bool renameProject,
+        string proposed)
+    {
+        var existing = renameProject ? row.Original.Project.ProjectName : row.Original.Marker;
+        if (string.Equals(proposed, existing, StringComparison.Ordinal))
+        {
+            row.Restore();
             return;
         }
         if (_busy || !_canEdit())
         {
-            StatusText.Text = "正在执行检测，结束后再修改型号标记。";
+            row.Restore();
+            StatusText.Text = "正在执行检测，结束后才能修改 ECU 工程。";
             return;
         }
-        var dialog = new ResourceNameDialog("设置扫码识别标记", selected.Marker)
+
+        _busy = true;
+        ProjectsGrid.IsEnabled = false;
+        try
         {
-            Owner = this
-        };
-        if (dialog.ShowDialog() != true) return;
-        await ModifyAsync(async () =>
-        {
-            await _registry.RenameMarkerAsync(selected.Marker, dialog.ResourceName);
-            await RefreshAsync();
+            if (renameProject)
+            {
+                // Changes the REAL .autotest project name and its path, then
+                // repairs station references while retaining the marker.
+                await _registry.RenameProjectAsync(row.Original.Project, proposed);
+            }
+            else
+            {
+                await _registry.RenameMarkerAsync(row.Original.Marker, proposed);
+            }
+
             _changed();
-        });
+            await RefreshAsync();
+            StatusText.Text = "已保存。";
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            row.Restore();
+            StatusText.Text = "修改未保存：" + error.Message;
+        }
+        finally
+        {
+            ProjectsGrid.IsEnabled = true;
+            _busy = false;
+        }
     }
 
     private async void RemoveProject_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectsGrid.SelectedItem is not StationEcuRoute selected)
+        if (ProjectsGrid.SelectedItem is not EditableRoute row)
         {
             StatusText.Text = "先选中要移除的 ECU 工程。";
             return;
@@ -238,14 +326,14 @@ public sealed class StationEcuProjectsWindow : Window
             return;
         }
         if (MessageBox.Show(this,
-            "移除 " + selected.Project.ProjectName + " 的扫码对应关系？" +
+            "移除 " + row.Original.Project.ProjectName + " 的扫码对应关系？" +
             "\n不会删除工程文件。",
             "移除工程", MessageBoxButton.YesNo, MessageBoxImage.Question,
             MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
         await ModifyAsync(async () =>
         {
-            await _registry.UnbindAsync(selected.Marker);
+            await _registry.UnbindAsync(row.Original.Marker);
             await RefreshAsync();
             _changed();
         });
@@ -259,9 +347,7 @@ public sealed class StationEcuProjectsWindow : Window
         {
             await action();
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            ProjectDataException or UnauthorizedAccessException or ArgumentException or
-            FormatException)
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
             StatusText.Text = "操作未完成：" + error.Message;
         }
