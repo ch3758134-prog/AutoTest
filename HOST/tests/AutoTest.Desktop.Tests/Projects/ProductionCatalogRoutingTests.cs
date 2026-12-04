@@ -180,6 +180,67 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task InlineProjectRenameUpdatesRealManifestAndPreservesBarcodeAndAssets()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("HydEPB_绿通", root);
+            var before = await ProjectRepository.OpenDefinitionAsync(created.ManifestPath);
+            var registry = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
+            var source = await StationEcuProjectRegistry.OpenProjectAsync(created.ManifestPath);
+            await registry.BindAsync("LVTONG", source);
+            await registry.SelectAsync(source);
+
+            var renamed = await registry.RenameProjectAsync(source, "绿通制动 ECU");
+            var after = await ProjectRepository.OpenDefinitionAsync(renamed.ManifestPath);
+
+            Assert.Equal(source.ProjectId, renamed.ProjectId);
+            Assert.Equal("绿通制动 ECU", renamed.ProjectName);
+            Assert.Equal("绿通制动 ECU", after.Name);
+            Assert.True(after.Assets.SequenceEqual(before.Assets));
+            Assert.True(after.Dependencies.SequenceEqual(before.Dependencies));
+            Assert.False(File.Exists(created.ManifestPath));
+            Assert.True(File.Exists(renamed.ManifestPath));
+            Assert.Equal("绿通制动 ECU", (await registry.GetSelectedAsync())!.ProjectName);
+
+            var link = Assert.Single(await registry.ListAsync());
+            Assert.Equal("LVTONG", link.Marker);
+            Assert.Equal(renamed.ManifestPath, link.Project.ManifestPath);
+            var matched = await registry.ResolveAsync("HYDEPB-LvTong-20261130-00001");
+            Assert.True(matched.Accepted, matched.Message);
+            Assert.Equal(source.ProjectId, matched.Project!.ProjectId);
+            Assert.Equal("绿通制动 ECU", matched.Project.ProjectName);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ConflictingProjectNameCannotDestroyOriginalBarcodeLink()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("HydEPB", root);
+            await workspace.CreateAsync("Existing", root);
+            var registry = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
+            var source = await StationEcuProjectRegistry.OpenProjectAsync(created.ManifestPath);
+            await registry.BindAsync("HYDEPB", source);
+
+            await Assert.ThrowsAsync<IOException>(() =>
+                registry.RenameProjectAsync(source, "Existing"));
+            Assert.True(File.Exists(created.ManifestPath));
+            var matched = await registry.ResolveAsync("HYDEPB-20261130-00001");
+            Assert.True(matched.Accepted, matched.Message);
+            Assert.Equal(source.ProjectId, matched.Project!.ProjectId);
+            Assert.Equal("HydEPB", matched.Project.ProjectName);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task RenamedOrMovedSameProjectKeepsOriginalMarker()
     {
         var root = TempDirectory();
