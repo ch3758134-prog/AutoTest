@@ -5,8 +5,43 @@ namespace AutoTest.Specialists.Uds.Workbench;
 
 // A document is a diagnostic resource, not a DBC resource. This is a local
 // import/export boundary; PROJECT/INTEGRATION may store the same JSON as an asset.
+/// <summary>
+/// 上位机诊断传输设置。各项属于同一 ECU 连接配置，避免把传输参数重复写进每个请求。
+/// 采用经典 CAN、ISO-TP Normal 寻址；未支持的模式不提供虚假选项。
+/// </summary>
+public sealed record UdsTransportSettings(
+    int FrameTimeoutMs = 1000,
+    byte ReceiveBlockSize = 8,
+    byte ReceiveStMin = 0,
+    byte FlowControlDlc = 8,
+    bool PadRequestToEight = false,
+    byte PaddingByte = 0,
+    int S3ClientMs = 2000,
+    int S3ServerMs = 5000,
+    bool AutoTesterPresent = true,
+    bool SuppressTesterPresentResponse = true)
+{
+    public void Validate()
+    {
+        if (FrameTimeoutMs is < 20 or > 30000 ||
+            FlowControlDlc is not (3 or 8) ||
+            S3ClientMs is < 100 or > 60000 ||
+            S3ServerMs is < 100 or > 120000 ||
+            S3ClientMs >= S3ServerMs)
+            throw new InvalidDataException("ISO-TP 帧超时、FC DLC 或 S3 时序无效。");
+        _ = IsoTpFrameCodec.DecodeStMin(ReceiveStMin);
+    }
+
+    public IsoTpOptions ToIsoTpOptions() =>
+        new(TimeSpan.FromMilliseconds(FrameTimeoutMs), ReceiveBlockSize, ReceiveStMin);
+}
+
 public sealed record UdsToolProfile(string Name, string EcuIdentity, uint TxId, uint RxId,
-    int P2Ms, int P2StarMs, string Addressing = "Normal");
+    int P2Ms, int P2StarMs, string Addressing = "Normal",
+    UdsTransportSettings? Transport = null)
+{
+    public UdsTransportSettings EffectiveTransport => Transport ?? new UdsTransportSettings();
+}
 public sealed record UdsServiceDefinition(string Name, string RequestHex, string ExpectedHex);
 public sealed record UdsToolDocument(int Schema, UdsToolProfile Profile,
     List<UdsServiceDefinition> Services);
@@ -48,6 +83,8 @@ public static class UdsToolDocumentStore
             string.IsNullOrWhiteSpace(document.Profile.EcuIdentity))
             throw new InvalidDataException("Invalid UDS service document schema/profile.");
         _ = ToEndpoint(document.Profile);
+        if (document.Services.Count == 0)
+            throw new InvalidDataException("诊断序列至少需要一条请求。");
         var catalog = new UdsServiceCatalog();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var service in document.Services)
@@ -65,6 +102,7 @@ public static class UdsToolDocumentStore
     {
         if (profile.P2Ms is < 1 or > 60000 || profile.P2StarMs < profile.P2Ms ||
             profile.P2StarMs > 120000) throw new ArgumentOutOfRangeException(nameof(profile), "Invalid P2/P2* bounds.");
+        profile.EffectiveTransport.Validate();
         var endpoint = new UdsEndpointProfile(BusRole.DutCan, profile.TxId, profile.RxId,
             TimeSpan.FromMilliseconds(profile.P2Ms), TimeSpan.FromMilliseconds(profile.P2StarMs),
             profile.Addressing);

@@ -24,7 +24,8 @@ public sealed class UdsClient : IUdsClient
     private readonly UdsServiceCatalog _catalog;
     private readonly SemaphoreSlim _exchangeLock = new(1,1);
     public UdsTrace Trace { get; }
-    public int MaxResponsePending { get; init; } = 8;
+    public int MaxResponsePending { get; init; } = 16;
+    public bool AllowConfiguredRequests { get; init; } = false;
     public UdsClient(IUdsMessageChannel channel, UdsServiceCatalog? catalog = null, UdsTrace? trace = null)
     {
         _channel = channel ?? throw new ArgumentNullException(nameof(channel));
@@ -41,7 +42,9 @@ public sealed class UdsClient : IUdsClient
         if (pdu.Length < service.MinimumRequestLength)
             throw new ArgumentException($"Malformed {service.Name} request.");
         if (MaxResponsePending < 0) throw new InvalidOperationException("Invalid pending limit.");
-        if (service.Risk != UdsRiskLevel.ReadOnly)
+        // 默认 API 仍是只读。只有持有真实设备诊断请求权限的调用方，
+        // 才能为已显式配置的 UDS 请求打开此选项。
+        if (service.Risk != UdsRiskLevel.ReadOnly && !AllowConfiguredRequests)
             return Result(Outcome.Rejected,pdu,[],null);
         if (!await _exchangeLock.WaitAsync(0,ct).ConfigureAwait(false))
         {
@@ -72,6 +75,10 @@ public sealed class UdsClient : IUdsClient
                 // policy; never misinterpret timeout as an acknowledged ECU response.
                 if (response.Length < 1 || response[0] != (byte)(pdu[0]+0x40))
                     throw new IsoTpProtocolException("Response SID/NRC does not match request.");
+                if (pdu[0] is 0x22 or 0x2E or 0x2F &&
+                    (response.Length < 3 || pdu.Length < 3 ||
+                     response[1] != pdu[1] || response[2] != pdu[2]))
+                    throw new IsoTpProtocolException("Response DID does not match request.");
                 return Result(Outcome.Accepted,pdu,response,null);
             }
         }
@@ -83,6 +90,30 @@ public sealed class UdsClient : IUdsClient
         }
         finally { _exchangeLock.Release(); }
     }
+    /// <summary>
+    /// 仅适用于明确抑制正响应的 TesterPresent（3E 80）。
+    /// USB 发送成功不是 ECU 响应；结果刻意标记为 Uncertain，不伪造正响应。
+    /// </summary>
+    public async ValueTask<UdsExchangeResult> SendSuppressedTesterPresentAsync(
+        UdsEndpointProfile profile, CancellationToken ct)
+    {
+        UdsEndpointProfileValidator.ValidateAddressing(profile);
+        if (!AllowConfiguredRequests)
+            throw new UnauthorizedAccessException("普通只读 UDS 客户端不可发送会话保持。");
+        if (!await _exchangeLock.WaitAsync(0, ct).ConfigureAwait(false))
+            throw new InvalidOperationException("诊断连接正忙，不能并发 TesterPresent。");
+        var pdu = new byte[] { 0x3E, 0x80 };
+        var correlation = Guid.NewGuid();
+        try
+        {
+            Trace.AppendRequest(correlation, pdu);
+            await _channel.SendPduAsync(pdu, ct).ConfigureAwait(false);
+            Trace.AppendError(correlation, "SUPPRESSED_POSITIVE_RESPONSE_NOT_CONFIRMED");
+            return Result(Outcome.Uncertain, pdu, [], null);
+        }
+        finally { _exchangeLock.Release(); }
+    }
+
     private static UdsExchangeResult Result(Outcome outcome, byte[] request, byte[] response, byte? nrc)
     {
         var point = TimePoint.FromHostArrival(DateTimeOffset.UtcNow, 0);
