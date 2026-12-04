@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
+using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -97,9 +99,10 @@ public partial class ProductionInspectionHistoryWindow : Window
         SelectedStart.Text = "START：" + (row?.StartSourceLabel ?? "—");
         SelectedError.Text = row?.ErrorLabel ?? "—";
         CaseGrid.ItemsSource = row?.Cases;
-        EventList.ItemsSource = row?.Events;
         OpenReceiptButton.IsEnabled = row is not null &&
             File.Exists(row.ReceiptPath);
+        ExportArchiveButton.IsEnabled = row?.EvidenceArchivePath is { } archive &&
+            File.Exists(archive);
         OpenReportButton.IsEnabled = row is { HasCertifiedReport: true } &&
             File.Exists(row.ReportPath);
         var projectRoot = row is null ? null : Path.GetDirectoryName(row.ProjectPath);
@@ -153,6 +156,55 @@ public partial class ProductionInspectionHistoryWindow : Window
         {
             MessageBox.Show(this, error.Message, "打开原始记录失败",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void ExportArchive_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } selected) return;
+        try
+        {
+            // Always recheck the committed parent marker and ZIP digest before export.
+            var latest = ProductionInspectionArchive.ReadHistory(
+                selected.DutSerial, 500).FirstOrDefault(x =>
+                    x.InspectionId == selected.InspectionId);
+            if (latest?.EvidenceArchivePath is not { } source || !File.Exists(source))
+                throw new InvalidDataException("本次完整检测档案不存在或未通过校验。");
+            var dialog = new SaveFileDialog
+            {
+                Title = "导出本台 ECU 完整检测档案",
+                Filter = "检测档案 (*.zip)|*.zip",
+                FileName = selected.InspectionId.ToString("N") + ".zip",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            if (string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(source),
+                    StringComparison.OrdinalIgnoreCase))
+                return;
+            ExportArchiveButton.IsEnabled = false;
+            var destination = dialog.FileName;
+            await Task.Run(() =>
+            {
+                File.Copy(source, destination, overwrite: true);
+                using var original = File.OpenRead(source);
+                using var exported = File.OpenRead(destination);
+                if (!SHA256.HashData(original).AsSpan().SequenceEqual(
+                        SHA256.HashData(exported)))
+                    throw new IOException("检测档案复制后校验失败，请重新导出。");
+            });
+            StatusText.Text = "检测档案已导出：" + destination;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            MessageBox.Show(this, error.Message, "检测档案导出失败",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            ExportArchiveButton.IsEnabled = _selected?.EvidenceArchivePath is { } path &&
+                File.Exists(path);
         }
     }
 
