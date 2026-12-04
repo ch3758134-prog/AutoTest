@@ -41,6 +41,30 @@ public sealed class ProjectRepository : IProjectService
                 stream.Flush(flushToDisk: true);
             }
             ct.ThrowIfCancellationRequested();
+            // Every successful edit must leave a recoverable prior manifest.
+            // A corrupt/foreign file is never considered a valid backup.
+            if (File.Exists(full))
+            {
+                var previous = await File.ReadAllBytesAsync(full, ct);
+                StoredProject? old = null;
+                try { old = JsonSerializer.Deserialize<StoredProject>(previous, Json); }
+                catch (JsonException) { /* Keep the malformed original untouched. */ }
+                if (old is not null &&
+                    old.SchemaVersion == ProjectDefinition.CurrentSchema &&
+                    ProjectId.TryParse(old.Id, out _) &&
+                    old.Assets is not null && old.Dependencies is not null &&
+                    !previous.AsSpan().SequenceEqual(bytes))
+                {
+                    var history = Path.Combine(dir, ".autotest-history");
+                    Directory.CreateDirectory(history);
+                    var saved = Path.Combine(history,
+                        Path.GetFileName(full) + "." +
+                        DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") +
+                        "." + Guid.NewGuid().ToString("N") + ".json");
+                    await File.WriteAllBytesAsync(saved, previous, ct);
+                }
+            }
+            ct.ThrowIfCancellationRequested();
             // Same-directory rename provides atomic content replacement on the supported Windows host.
             File.Move(temporary, full, true);
         }
