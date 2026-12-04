@@ -1,5 +1,4 @@
 using System.IO;
-using AutoTest.Application.Production;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Threading;
@@ -209,38 +208,16 @@ public sealed class ProductionStationHostViewModel : BindableBase
             };
             if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true) return;
             var project = await _projects.ImportFileAsync(dialog.FileName);
-            // Installation is a station setup action. Establish the route HERE
-            // instead of interrupting the operator's first physical scan.
-            var linked = (await _projects.ListAsync())
-                .Where(x => x.Project.ProjectId == project.ProjectId).ToArray();
-            string? newMarker = null;
-            if (linked.Length == 0)
-            {
-                var definition = await ProjectRepository.OpenDefinitionAsync(
-                    project.ManifestPath);
-                var suggestion = "";
-                try { suggestion = FixedMarkerBarcode.NormalizeMarker(
-                    definition.EcuModelCode); }
-                catch (InvalidDataException) { /* The operator names the real barcode marker. */ }
-                var markerDialog = new ResourceNameDialog(
-                    "设置此 ECU 工程的扫码识别标记", suggestion)
-                {
-                    Owner = global::System.Windows.Application.Current?.MainWindow
-                };
-                if (markerDialog.ShowDialog() != true)
-                {
-                    Operator.ReportProductionImportError(
-                        "未设置型号标记。工程未加入扫码对应关系。");
-                    return;
-                }
-                newMarker = FixedMarkerBarcode.NormalizeMarker(
-                    markerDialog.ResourceName);
-            }
-            // The import gate belongs to this method: no physical START or
-            // competing scan may run during activation and association.
+            // Add the project once and associate its model marker here,
+            // never in response to a routine ECU scan.
             await ActivateImportedProjectAsync(project);
-            if (newMarker is not null)
-                await _projects.BindAsync(newMarker, project);
+            if (!await StationProjectAssociation.EnsureRegisteredAsync(_projects,
+                    project, global::System.Windows.Application.Current?.MainWindow))
+            {
+                Operator.ReportProductionImportError(
+                    "未设置型号标记，当前工程不会匹配扫码。");
+                return;
+            }
             Operator.SelectProductionProjectAfterImport(project);
             Status = "工程已加入：" + project.ProjectName +
                 " · 扫描本台 ECU 即可匹配。";
