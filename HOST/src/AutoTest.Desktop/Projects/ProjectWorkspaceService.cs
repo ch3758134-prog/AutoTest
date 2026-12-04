@@ -232,12 +232,6 @@ public sealed partial class ProjectWorkspaceService
                 throw new ProjectDataException("PROJECT_LAYOUT",
                     "请选择工程根目录中的 .autotest 文件；不再使用内部 JSON 清单入口。");
             var definition = await ProjectRepository.OpenDefinitionAsync(full, ct).ConfigureAwait(false);
-            if (!string.Equals(Path.GetFileName(full),
-                    ProjectStorageLayout.ProjectFileName(definition.Name),
-                    StringComparison.OrdinalIgnoreCase))
-                throw new ProjectDataException("PROJECT_LAYOUT",
-                    "工程入口文件名与工程名称不一致，应为：" +
-                    ProjectStorageLayout.ProjectFileName(definition.Name));
             await ValidateEngineeringProjectAsync(definition, Path.GetDirectoryName(full)!, ct)
                 .ConfigureAwait(false);
             var hash = await HashFileAsync(full, ct).ConfigureAwait(false);
@@ -739,76 +733,59 @@ public sealed partial class ProjectWorkspaceService
     }
 
     /// <summary>
-    /// Rename the actual ECU project directory AND the single .autotest entry.
-    /// No folder alias or duplicate manifest is left behind on success.
-    /// Asset IDs, relative paths and bytes are preserved. A failure before
-    /// commit restores the previous directory and manifest.
-    /// The IDE must save and close active editors BEFORE calling this method:
-    /// open per-file sessions capture their original physical paths.
+    /// 修改工程显示名称，不移动工程目录或 .autotest 文件。
+    /// ProjectId 和所有资源字节保持不变。
     /// </summary>
     public async Task RenameProjectAsync(string name, CancellationToken ct = default)
     {
-        ValidateResourceName(name);
-        ProjectStorageLayout.ValidateFileStem(name);
+        name = name?.Trim() ?? "";
+        if (name.Length is < 1 or > 100 || name.Any(char.IsControl))
+            throw new ArgumentException("工程名称必须为 1～100 个可见字符。", nameof(name));
         await _writeLock.WaitAsync(ct);
         try
         {
             var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
-            var oldRoot = current.RootDirectory;
-            var oldManifest = current.ManifestPath;
-            var oldName = current.Definition.Name;
-            if (string.Equals(oldName, name, StringComparison.Ordinal)) return;
+            if (string.Equals(current.Definition.Name, name, StringComparison.Ordinal))
+                return;
             await EnsureManifestUnchangedAsync(current, ct);
+            var changed = (current.Definition with { Name = name }).WithRevision().Validate();
+            await ProjectRepository.SaveDefinitionAsync(changed, current.ManifestPath, ct);
+            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
+            var hash = await HashFileAsync(current.ManifestPath, ct);
+            Current = new OpenProjectContext(verified, current.ManifestPath, hash);
+            NotifyCurrentChanged();
+        }
+        finally { _writeLock.Release(); }
+    }
 
-            var parent = Path.GetDirectoryName(oldRoot)
-                ?? throw new IOException("工程没有可重命名的上级目录。");
-            var newRoot = Path.Combine(parent, name);
-            var newManifest = ProjectStorageLayout.ManifestPath(newRoot, name);
-            if (Directory.Exists(newRoot) || File.Exists(newRoot))
-                throw new IOException("同名工程文件夹已经存在：" + newRoot);
-            if (!string.Equals(Path.GetFileName(oldManifest),
-                    ProjectStorageLayout.ProjectFileName(oldName),
-                    StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException(
-                    "当前工程入口文件与工程名称不一致，不能执行目录重命名。");
-
-            // Only file location and display name change, not the ECU identity.
-            // An existing production barcode route can retain ProjectId.
-            var renamed = (current.Definition with { Name = name })
-                .WithRevision().Validate();
-            var moved = false;
-            var committed = false;
-            try
+    /// <summary>
+    /// 固定编码的型号和客户代码属于工程本身；一次写入工程定义，
+    /// 不修改工位配置和 TEST、DBC、FLASH、波形资源。
+    /// </summary>
+    public async Task SaveEcuIdentityAsync(string modelCode, string customerCode,
+        CancellationToken ct = default)
+    {
+        modelCode = modelCode?.Trim() ?? "";
+        customerCode = customerCode?.Trim() ?? "";
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
+            var changed = (current.Definition with
             {
-                // Same-volume rename, not a recursive file copy.
-                Directory.Move(oldRoot, newRoot);
-                moved = true;
-                ct.ThrowIfCancellationRequested();
-                await ProjectRepository.SaveDefinitionAsync(renamed, newManifest, ct);
-                var verified = await ProjectRepository.OpenDefinitionAsync(newManifest,
-                    CancellationToken.None);
-                if (verified.Id != current.Definition.Id ||
-                    verified.Name != name || verified.Revision != renamed.Revision)
-                    throw new IOException("工程重命名后的入口文件验证失败。");
-                var newHash = await HashFileAsync(newManifest, CancellationToken.None);
-                var movedOriginal = Path.Combine(newRoot, Path.GetFileName(oldManifest));
-                File.Delete(movedOriginal);
-                committed = true;
-                Current = new OpenProjectContext(verified, newManifest, newHash);
-                NotifyCurrentChanged();
-            }
-            catch
-            {
-                if (moved && !committed && Directory.Exists(newRoot) &&
-                    !Directory.Exists(oldRoot))
-                {
-                    // The old manifest is retained until the new one has
-                    // been verified, so a recoverable rollback has one source.
-                    if (File.Exists(newManifest)) File.Delete(newManifest);
-                    Directory.Move(newRoot, oldRoot);
-                }
-                throw;
-            }
+                EcuModelCode = modelCode,
+                CustomerCode = customerCode
+            }).Validate();
+            if (changed.EcuModelCode == current.Definition.EcuModelCode &&
+                changed.CustomerCode == current.Definition.CustomerCode)
+                return;
+            await EnsureManifestUnchangedAsync(current, ct);
+            changed = changed.WithRevision().Validate();
+            await ProjectRepository.SaveDefinitionAsync(changed, current.ManifestPath, ct);
+            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
+            var hash = await HashFileAsync(current.ManifestPath, ct);
+            Current = new OpenProjectContext(verified, current.ManifestPath, hash);
+            NotifyCurrentChanged();
         }
         finally { _writeLock.Release(); }
     }

@@ -5,7 +5,8 @@ namespace AutoTest.Projects.Project;
 
 public sealed record ProjectDefinition(ProjectId Id, int SchemaVersion, int Revision,
     string Name, ImmutableArray<Resources.AssetEntry> Assets, ImmutableArray<Resources.AssetDependency> Dependencies,
-    string? EcuModelCode = null, ProjectBarcodeExpectation? BarcodeExpectation = null)
+    string? EcuModelCode = null, ProjectBarcodeExpectation? BarcodeExpectation = null,
+    string? CustomerCode = null)
 {
     public const int CurrentSchema = 1;
     public static ProjectDefinition Create(string name) => new ProjectDefinition(ProjectId.New(), CurrentSchema, 1,
@@ -20,7 +21,14 @@ public sealed record ProjectDefinition(ProjectId Id, int SchemaVersion, int Revi
                 TimeSpan.FromMilliseconds(100)))
             throw new ProjectDataException("PROJECT_MODEL_CODE",
                 "工程 ECU 型号代码仅允许 2～16 位大写字母和数字。");
-        BarcodeExpectation?.Validate(EcuModelCode);
+        // 固定格式扫码仅使用型号与客户。历史扩展扫码字段不再参与生产匹配。
+        if (CustomerCode is not null &&
+            !System.Text.RegularExpressions.Regex.IsMatch(CustomerCode,
+                @"^[A-Za-z0-9_]{1,32}$",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+                TimeSpan.FromMilliseconds(100)))
+            throw new ProjectDataException("PROJECT_CUSTOMER_CODE",
+                "客户代码必须为 1～32 位英文字母、数字或下划线。");
         if (Assets.IsDefault || Dependencies.IsDefault || Assets.Any(a => a is null))
             throw new ProjectDataException("PROJECT_SCHEMA", "Project collections are absent or malformed.");
         foreach (var asset in Assets) asset.Validate();
