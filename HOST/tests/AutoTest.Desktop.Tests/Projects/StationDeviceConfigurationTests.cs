@@ -13,7 +13,8 @@ public sealed class StationDeviceConfigurationTests
         config.Validate();
         Assert.Equal(3, config.SchemaVersion);
         Assert.True(config.Fixture.AutoClampEnabled);
-        Assert.True(config.Fixture.UseClamp1 && config.Fixture.UseClamp2);
+        Assert.True(config.Fixture.UseClamp1);
+        Assert.False(config.Fixture.UseClamp2);
         Assert.Equal(ProductionFixtureConfiguration.GreenStartInput, config.Fixture.StartInput);
         Assert.Equal(ProductionFixtureConfiguration.YellowPauseInput, config.Fixture.PauseInput);
         Assert.Equal(ProductionFixtureConfiguration.RedStopInput, config.Fixture.StopInput);
