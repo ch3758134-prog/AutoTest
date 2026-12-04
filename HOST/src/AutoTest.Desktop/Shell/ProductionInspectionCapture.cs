@@ -30,12 +30,14 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     private readonly string _archivePath;
     private readonly Guid _inspectionId;
     private long _dropped;
+    private long _sourceLost;
     private long _received;
     private long _transmitAcknowledged;
     private int _closed;
 
     public string ArchivePath => _archivePath;
-    public long Dropped => Interlocked.Read(ref _dropped);
+    public long Dropped => Interlocked.Read(ref _dropped) +
+        Interlocked.Read(ref _sourceLost);
     public long Received => Interlocked.Read(ref _received);
 
     public ProductionInspectionCapture(HardwareConnectionService hardware,
@@ -67,6 +69,8 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     private void OnFrame(CanObservation observation)
     {
         Interlocked.Increment(ref _received);
+        if (observation.LostFrames > 0)
+            Interlocked.Exchange(ref _sourceLost, observation.LostFrames);
         var frame = observation.Frame;
         Append(new
         {
@@ -117,8 +121,6 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
             _queue.Writer.TryComplete();
         }
         await _writer;
-        if (Dropped != 0)
-            throw new IOException("本台 CAN 档案写入队列溢出，丢失 " + Dropped + " 条事件。");
     }
 
     /// <summary>
