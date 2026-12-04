@@ -25,6 +25,8 @@ public sealed class StationEcuProjectRegistry
         IReadOnlyList<StationEcuProject> Projects)
     {
         public static Document Empty => new(2, null, []);
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool WasLegacy { get; init; }
     }
 
     // 仅用于无提示读入本机已经保存的工位工程路径；不保留旧标记匹配。
@@ -339,7 +341,7 @@ public sealed class StationEcuProjectRegistry
                     .GroupBy(x => x.ProjectId)
                     .Select(g => g.First())
                     .OrderBy(p => p.ProjectName, StringComparer.Ordinal).ToArray();
-                return new Document(2, previous.Selected, projects);
+                return new Document(2, previous.Selected, projects) { WasLegacy = true };
             }
             if (schema != 2)
                 throw new InvalidDataException("工位工程列表格式无效。");
@@ -366,7 +368,8 @@ public sealed class StationEcuProjectRegistry
         {
             var current = await ReadAsync(ct);
             var next = change(current);
-            if (ReferenceEquals(current, next)) return;
+            if (ReferenceEquals(current, next) && !current.WasLegacy) return;
+            next = next with { WasLegacy = false };
             var dir = Path.GetDirectoryName(_file)!;
             Directory.CreateDirectory(dir);
             var temp = _file + "." + Guid.NewGuid().ToString("N") + ".tmp";
