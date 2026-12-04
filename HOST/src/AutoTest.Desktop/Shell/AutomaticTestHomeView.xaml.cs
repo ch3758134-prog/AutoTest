@@ -28,8 +28,7 @@ public partial class AutomaticTestHomeView : UserControl
     }
 
     // The independent production station has a deliberately stable layout.
-    // Its TEST, live execution and event panels are always visible, with
-    // local scrolling instead of automatic panel movement/resizing.
+    // TEST cases remain visible without exposing low-level execution logs.
 
     private void AttachCaseChanges()
     {
@@ -41,7 +40,6 @@ public partial class AutomaticTestHomeView : UserControl
         if (_observedModel is not null)
         {
             _observedModel.Cases.CollectionChanged += OnCasePresentationChanged;
-            _observedModel.OperatorEvents.CollectionChanged += OnOperatorEventAppended;
         }
     }
 
@@ -50,21 +48,8 @@ public partial class AutomaticTestHomeView : UserControl
         if (_observedModel is not null)
         {
             _observedModel.Cases.CollectionChanged -= OnCasePresentationChanged;
-            _observedModel.OperatorEvents.CollectionChanged -= OnOperatorEventAppended;
         }
         _observedModel = null;
-    }
-
-    private void OnOperatorEventAppended(object? sender,
-        NotifyCollectionChangedEventArgs e)
-    {
-        if (!IsLoaded || e.Action is not NotifyCollectionChangedAction.Add ||
-            OperatorFollowEvents.IsChecked != true) return;
-        _ = Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (OperatorFollowEvents.IsChecked == true && OperatorTrace.Items.Count > 0)
-                OperatorTrace.ScrollIntoView(OperatorTrace.Items[OperatorTrace.Items.Count - 1]);
-        }), DispatcherPriority.Loaded);
     }
 
     private void OnCasePresentationChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -88,43 +73,9 @@ public partial class AutomaticTestHomeView : UserControl
         if (active is null) return;
         if (CasesTree.ItemContainerGenerator.ContainerFromItem(active)
             is not TreeViewItem caseRow) return;
-        caseRow.IsExpanded = true;
+        // Follow only the case. Steps are intentionally collapsed in
+        // production; a running action must not unfold the TEST source tree.
         caseRow.BringIntoView();
-
-        // The row hierarchy projects real authored StepId states. Only a
-        // currently running step is focused; no result or CAN action occurs.
-        static AutomaticTestStep? FindRunning(IEnumerable<AutomaticTestStep> source)
-        {
-            foreach (var item in source)
-            {
-                if (item.State == "执行中") return item;
-                if (FindRunning(item.Children) is { } nested) return nested;
-            }
-            return null;
-        }
-        var target = FindRunning(active.Children);
-        if (target is null) return;
-        caseRow.UpdateLayout();
-        static bool BringStep(ItemsControl parent,
-            IEnumerable<AutomaticTestStep> children, AutomaticTestStep target)
-        {
-            foreach (var item in children)
-            {
-                var view = parent.ItemContainerGenerator.ContainerFromItem(item) as TreeViewItem;
-                if (view is null) continue;
-                if (ReferenceEquals(item, target))
-                {
-                    view.BringIntoView();
-                    return true;
-                }
-                if (item.Children.Count == 0) continue;
-                view.IsExpanded = true;
-                view.UpdateLayout();
-                if (BringStep(view, item.Children, target)) return true;
-            }
-            return false;
-        }
-        BringStep(caseRow, active.Children, target);
     }
 
     private void CasesTree_SelectedItemChanged(object sender,
