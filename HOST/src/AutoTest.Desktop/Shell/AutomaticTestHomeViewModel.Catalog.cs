@@ -112,15 +112,6 @@ public sealed partial class AutomaticTestHomeViewModel
             var station = await StationDeviceConfigurationStore.LoadAsync();
             station.Fixture.Validate();
             _ = StationFixtureExecutionPlan.From(station.Fixture);
-            var scannerIdentity = await Task.Run(() =>
-            {
-                var saved = StationScannerDeviceBinding.Load();
-                return saved is null ? null : StationScannerDeviceBinding.Match(saved);
-            });
-            if (scannerIdentity is not null && !string.Equals(
-                    scannerIdentity.PortName, port,
-                    StringComparison.OrdinalIgnoreCase))
-                scannerIdentity = null;
             // One saved project supplies FLASH, DBC, complete TEST, wave and
             // public flows. No per-resource barcode bindings exist.
             var prepared = await ProductionPreparationService.PrepareAsync(
@@ -158,7 +149,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     Guid.NewGuid(), observedAt, port, raw,
                     FrozenScanSource.ProductionFixedMarker,
                     matched.Marker, station.Fixture.StationSlotId,
-                    scannerIdentity?.PnpInstanceId ?? "",
+                    "", // COM reception is not dependent on a USB PnP binding.
                     FingerprintEngineeringFixture(station.Fixture))
             };
             _productionVerdict = "等待检测结果";
