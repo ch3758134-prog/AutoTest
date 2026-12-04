@@ -34,6 +34,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     private readonly string _archivePath;
     private readonly Guid _inspectionId;
     private readonly long _initialIngressDropped;
+    private readonly long _initialSubscriptionDropped;
     private long _dropped;
     private long _sourceLost;
     private long _received;
@@ -44,8 +45,9 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     // MCU bridge drop counts are cumulative over the USB session, not over
     // this inspection. Subtract the counter captured at physical START.
     public long Dropped => Interlocked.Read(ref _dropped) +
-        Math.Max(0, Math.Max(Interlocked.Read(ref _sourceLost),
-            _hardware.CanIngressDropped) - _initialIngressDropped);
+        Math.Max(0, _hardware.CanIngressDropped - _initialIngressDropped) +
+        Math.Max(0, _hardware.CanSubscriptionDropped -
+            _initialSubscriptionDropped);
     public long Received => Interlocked.Read(ref _received);
 
     public ProductionInspectionCapture(HardwareConnectionService hardware,
@@ -53,6 +55,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     {
         _hardware = hardware;
         _initialIngressDropped = hardware.CanIngressDropped;
+        _initialSubscriptionDropped = hardware.CanSubscriptionDropped;
         _inspectionId = inspectionId;
         var folder = ProductionInspectionArchive.FolderFor(startedUtc);
         Directory.CreateDirectory(folder);
@@ -294,7 +297,8 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
                         CanReceived = Received,
                         CanTxUsbAcknowledged = Interlocked.Read(ref _transmitAcknowledged),
                         DroppedEvents = Dropped,
-                        TimestampNote = "Host arrival and observation timestamps; TX USB ACK is not bus TX proof",
+                        TimestampNote = "Host arrival timestamps; TX USB ACK is not bus TX proof",
+                        CaptureScope = "MCU observed ECU/KEY CAN frames excluding security-sensitive FLASH frames suppressed by the hardware monitor",
                         Files = files
                     }, cancellationToken: ct);
                 }
