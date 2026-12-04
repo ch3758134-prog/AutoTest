@@ -239,6 +239,7 @@ public sealed partial class AutomaticTestHomeViewModel
             RaisePropertyChanged(nameof(ProductionDisplayStage));
             RaisePropertyChanged(nameof(HasFormalExecutionFacts));
             RaisePropertyChanged(nameof(HasTestStepFacts));
+            RaisePropertyChanged(nameof(HasCurrentProductionCase));
             RaisePropertyChanged(nameof(ProductionResultLabel));
             RaisePropertyChanged(nameof(ProductionStopVisibility));
             RaisePropertyChanged(nameof(ProductionReportButtonText));
