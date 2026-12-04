@@ -232,7 +232,16 @@ public static class ProductionInspectionArchive
     public sealed record InspectionCaseSummary(string Name, string Verdict,
         string RunId, string ReportFile)
     {
-        public string Label => Name + " · " + Verdict;
+        public string VerdictLabel => Verdict switch
+        {
+            "Passed" => "通过",
+            "Failed" => "不通过",
+            "CompletedNoAssertion" => "动作完成",
+            "Inconclusive" => "未得结论",
+            "Aborted" => "已停止",
+            _ => "执行异常"
+        };
+        public string Label => Name + " · " + VerdictLabel;
     }
 
     public sealed record InspectionHistoryEntry(
