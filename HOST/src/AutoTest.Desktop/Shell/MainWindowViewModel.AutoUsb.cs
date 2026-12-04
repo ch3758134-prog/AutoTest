@@ -115,7 +115,8 @@ public sealed partial class MainWindowViewModel
         catch (Exception error)
         {
             _autoUsbFailures++;
-            var retrySeconds = Math.Min(30, 3 * (1 << Math.Min(_autoUsbFailures, 3)));
+            // Connection faults do not warrant a growing 6–30 second wait.
+            const int retrySeconds = 3;
             _nextAutoUsbAttempt = DateTimeOffset.UtcNow.AddSeconds(retrySeconds);
             HardwareStatus = "主控自动连接未完成：" + error.Message;
             StatusMessage = HardwareStatus + "；" + retrySeconds + " 秒后再次尝试。";
