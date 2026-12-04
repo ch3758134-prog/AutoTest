@@ -95,8 +95,8 @@ public partial class ProductionInspectionHistoryWindow : Window
                     : System.Windows.Media.Color.FromRgb(80, 102, 120));
         SelectedProject.Text = "工程：" +
             (string.IsNullOrWhiteSpace(row?.ProjectName) ? "未记录" : row.ProjectName);
-        SelectedFlash.Text = "FLASH：" + (row?.FlashState ?? "—");
-        SelectedStart.Text = "START：" + (row?.StartSourceLabel ?? "—");
+        SelectedFlash.Text = "烧录：" + (row?.FlashState ?? "—");
+        SelectedStart.Text = "启动方式：" + (row?.StartSourceLabel ?? "—");
         SelectedError.Text = row?.ErrorLabel ?? "—";
         CaseGrid.ItemsSource = row?.Cases;
         OpenReceiptButton.IsEnabled = row is not null &&
