@@ -98,8 +98,14 @@ public static class AutomaticTestResourceContract
                 // Preserve the authored TEST mapping pins verbatim. Any
                 // change in DBC/wave resource SHA or revision must produce a
                 // preflight issue, not an automatic binding to the newest file.
-                var program = TestDocumentCodec.Deserialize(
+                var authored = TestDocumentCodec.Deserialize(
                     new UTF8Encoding(false, true).GetString(source));
+                // A Write containing complete literal HEX bytes must run as
+                // raw ECU CAN, even if its authoring target once came from a
+                // DBC picker. Convert only unambiguous literal sends in memory;
+                // keep the original saved TEST bytes and SHA unchanged.
+                // Signal reads, assertions and wave references stay DBC-pinned.
+                var (program, _) = DirectCanSendMigration.Convert(authored);
                 // Compile first, but DO NOT replace a case's authoring tree or
                 // infer a successful test from absence of execution errors.
                 var effective = PublicFlowRuntimeExpander.Expand(project, program);
