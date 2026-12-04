@@ -209,6 +209,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
                         }
                     }
 
+                    var waveIds = new HashSet<Guid>();
                     for (var index = 0; index < cases.Count; index++)
                     {
                         var item = cases[index];
@@ -217,36 +218,51 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
                         var raw = Path.Combine(sourceRoot, "test-records",
                             item.RunId.ToString("N") + ".json");
                         await AddAsync(raw, name + "-steps-and-can.json");
+
+                        // Read only this case's immutable step evidence refs.
+                        // Never scan or accidentally import a different DUT's
+                        // captured waveforms from the shared project folder.
+                        using var caseFacts = JsonDocument.Parse(
+                            await File.ReadAllBytesAsync(raw, ct));
+                        if (!caseFacts.RootElement.TryGetProperty("Facts", out var facts) ||
+                            facts.ValueKind != JsonValueKind.Array)
+                            throw new InvalidDataException("用例缺少真实步骤事实：" + name);
+                        foreach (var fact in facts.EnumerateArray())
+                        {
+                            if (fact.ValueKind != JsonValueKind.Object ||
+                                !fact.TryGetProperty("Type", out var kind) ||
+                                kind.GetString() is not ("WaveStop" or "WaveAnalyze" or "WaveCompare") ||
+                                !fact.TryGetProperty("Evidence", out var value) ||
+                                value.ValueKind != JsonValueKind.String)
+                                continue;
+                            foreach (var token in (value.GetString() ?? "").Split(',',
+                                         StringSplitOptions.TrimEntries |
+                                         StringSplitOptions.RemoveEmptyEntries))
+                                if (Guid.TryParse(token, out var evidenceId) &&
+                                    evidenceId != Guid.Empty)
+                                    waveIds.Add(evidenceId);
+                        }
                     }
 
-                    // Only the captured wave documents belonging to this
-                    // inspection's real case RunIds may enter its archive.
+                    // Verified capture/comparison pairs from this run only.
                     var caseRuns = cases.Select(x => x.RunId).ToHashSet();
                     var waveFolder = Path.Combine(sourceRoot, "wave-records", "evidence");
-                    if (Directory.Exists(waveFolder))
+                    foreach (var waveId in waveIds)
                     {
-                        foreach (var wavePath in Directory.EnumerateFiles(
-                                     waveFolder, "*.wave.json"))
-                        {
-                            var bytes = await File.ReadAllBytesAsync(wavePath, ct);
-                            using var wire = JsonDocument.Parse(bytes);
-                            if (!wire.RootElement.TryGetProperty("run", out var runField) ||
-                                !runField.TryGetGuid(out var waveRun) ||
-                                !caseRuns.Contains(waveRun))
-                                continue;
-                            var verified = WaveEvidenceCodec.Read(bytes);
-                            if (!WaveEvidenceCodec.Verify(verified) ||
-                                verified.Run?.Value != waveRun)
-                                throw new IOException("本次波形证据内容不完整：" +
-                                    Path.GetFileName(wavePath));
-                            var sidecar = wavePath + ".sha256";
-                            var expectedSha = (await File.ReadAllTextAsync(
-                                sidecar, ct)).Trim();
-                            await AddAsync(wavePath,
-                                "waves/" + Path.GetFileName(wavePath), expectedSha);
-                            await AddAsync(sidecar,
-                                "waves/" + Path.GetFileName(sidecar));
-                        }
+                        var name = waveId.ToString("N") + ".wave.json";
+                        var wavePath = Path.Combine(waveFolder, name);
+                        var bytes = await File.ReadAllBytesAsync(wavePath, ct);
+                        var verified = WaveEvidenceCodec.Read(bytes);
+                        if (!WaveEvidenceCodec.Verify(verified) ||
+                            verified.Id.Value != waveId ||
+                            verified.Run is not { } waveRun ||
+                            !caseRuns.Contains(waveRun.Value))
+                            throw new IOException("本次波形证据无效：" + name);
+                        var sidecar = wavePath + ".sha256";
+                        var expectedSha = (await File.ReadAllTextAsync(
+                            sidecar, ct)).Trim();
+                        await AddAsync(wavePath, "waves/" + name, expectedSha);
+                        await AddAsync(sidecar, "waves/" + name + ".sha256");
                     }
 
                     var manifest = zip.CreateEntry("archive-manifest.json",
