@@ -181,10 +181,10 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             foreach (var port in ports) AvailablePorts.Add(port);
             // Reuse the saved, proven COM. With a single port, no additional
             // registration or device-identity configuration is needed.
-            if (!ports.Contains(SelectedPort, StringComparer.OrdinalIgnoreCase))
-            {
-                if (ports.Length == 1) SelectedPort = ports[0];
-            }
+            var selected = ports.FirstOrDefault(port =>
+                string.Equals(port, SelectedPort, StringComparison.OrdinalIgnoreCase));
+            if (selected is not null) SelectedPort = selected;
+            else if (ports.Length == 1) SelectedPort = ports[0];
             DeviceStatus = ports.Length == 0
                 ? "未发现 COM 端口，请检查扫码枪连接。"
                 : ports.Contains(SelectedPort, StringComparer.OrdinalIgnoreCase)
@@ -201,6 +201,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     {
         if (_disposed) return;
         if (IsConnected) { DeviceStatus = "扫码枪已连接：" + ConnectedPort; return; }
+        _autoConnectEnabled = true;
         RefreshPorts();
         await TryAutoConnectAsync();
     }
