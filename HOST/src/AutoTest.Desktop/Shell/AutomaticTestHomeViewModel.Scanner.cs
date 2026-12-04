@@ -32,7 +32,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _prepared?.AcceptedScannerObservation is not { } observed ? "" :
         observed.Source == FrozenScanSource.ProductionFixedMarker
             ? "ECU 编号：" + observed.RawBarcode +
-              " · 识别标记：" + observed.RecognitionMarker
+              " · 型号/客户：" + observed.RecognitionMarker
             : "工程实测编号：" + observed.RawBarcode;
 
     private void OnScannerPropertyChanged(object? sender, PropertyChangedEventArgs e)

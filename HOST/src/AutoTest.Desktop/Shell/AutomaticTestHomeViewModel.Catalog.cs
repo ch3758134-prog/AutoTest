@@ -48,13 +48,13 @@ public sealed partial class AutomaticTestHomeViewModel
             var matched = await _stationProjects.ResolveAsync(raw);
             if (!CurrentScan()) return;
             // Unknown barcodes never open setup dialogs in production.
-            // Project/marker association is completed when adding a project.
+            // Project association is completed when adding a project.
             if (!matched.Accepted || matched.Project is null)
             {
                 Reject(matched.Message);
                 return;
             }
-            // A scanned marker selects the configured project, not whichever
+            // The parsed model/customer pair selects the configured project, not whichever
             // engineering file was opened last.
             if (StationActuationRecoveryStore.ReadPending() is { } pending)
             {
@@ -106,13 +106,13 @@ public sealed partial class AutomaticTestHomeViewModel
             {
                 prepared = new("PRODUCTION_CONFIG_PREPARED",
                     ProductionPreparationService.ForBarcode(
-                        cached, matched.Marker, matched.FullBarcode),
+                        cached, matched.MatchKey, matched.FullBarcode),
                     "沿用已加载的同型号工程资源，START 前再核对实际文件。");
             }
             else
             {
                 prepared = await ProductionPreparationService.PrepareAsync(
-                    plan.Project, matched.Marker, matched.FullBarcode);
+                    plan.Project, matched.MatchKey, matched.FullBarcode);
                 if (prepared.ConfigurationReady)
                     _cachedModelPreparation = prepared.Preparation;
             }
@@ -137,7 +137,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 !string.Equals(latest.Project.ManifestPath,
                     matched.Project.ManifestPath, StringComparison.OrdinalIgnoreCase))
             {
-                Reject("本次 ECU 型号对应关系已经变化，请重新扫码。");
+                Reject("本次 ECU 工程对应关系已经变化，请重新扫码。");
                 return;
             }
             _acceptedStationEpoch = epoch;
@@ -148,7 +148,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 AcceptedScannerObservation = new FrozenScanIdentity(
                     Guid.NewGuid(), observedAt, port, raw,
                     FrozenScanSource.ProductionFixedMarker,
-                    matched.Marker, station.Fixture.StationSlotId,
+                    matched.MatchKey, station.Fixture.StationSlotId,
                     "", // COM reception is not dependent on a USB PnP binding.
                     FingerprintEngineeringFixture(station.Fixture))
             };

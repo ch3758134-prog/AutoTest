@@ -152,7 +152,7 @@ public sealed partial class MainWindowViewModel
             // reported on scan/START rather than inventing an approval gate.
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
             StatusMessage = "生产检测当前使用：" + selected.ProjectName +
-                "。型号已关联，直接扫码并等待 START。";
+                "。核对工程型号和客户后扫码，等待 START。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -203,7 +203,7 @@ public sealed partial class MainWindowViewModel
                     global::System.Windows.Application.Current?.MainWindow))
             {
                 _automaticTestHome.ReportProductionImportError(
-                    "未设置型号标记，当前工程不会匹配扫码。");
+                    "请先在 ECU 工程管理中填写产品型号和客户代码。");
                 return;
             }
             _automaticTestHome.SelectProductionProjectAfterImport(selected);

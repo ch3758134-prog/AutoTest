@@ -1,15 +1,11 @@
-using System.IO;
 using System.Windows;
-using AutoTest.Application.Production;
 using AutoTest.Desktop.Projects;
-using AutoTest.Projects.Project;
 
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// One-time station setup when an ECU project is added. Barcode reception
-/// never opens this dialog; a physical scan only resolves saved associations.
-/// Both Desktop and the independent Production executable use this same path.
+/// 添加 ECU 工程只是关联本机已保存的工程。型号和客户属于 .autotest，
+/// 不再要求操作员填写任意关键词或另外设置生产发布状态。
 /// </summary>
 internal static class StationProjectAssociation
 {
@@ -18,26 +14,7 @@ internal static class StationProjectAssociation
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(project);
-        var associated = await registry.ListAsync();
-        if (associated.Any(x => x.Project.ProjectId == project.ProjectId))
-            return true;
-
-        var definition = await ProjectRepository.OpenDefinitionAsync(project.ManifestPath);
-        var suggestion = "";
-        try
-        {
-            suggestion = FixedMarkerBarcode.NormalizeMarker(definition.EcuModelCode);
-        }
-        catch (InvalidDataException)
-        {
-            // An engineering project name is not a barcode rule. Let the
-            // operator enter the actual stable marker on this one occasion.
-        }
-
-        var dialog = new ResourceNameDialog(
-            "设置扫码识别标记", suggestion) { Owner = owner };
-        if (dialog.ShowDialog() != true) return false;
-        await registry.BindAsync(dialog.ResourceName, project);
+        await registry.AddAsync(project);
         return true;
     }
 }

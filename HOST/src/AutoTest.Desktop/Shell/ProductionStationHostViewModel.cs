@@ -208,7 +208,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
             };
             if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true) return;
             var project = await _projects.ImportFileAsync(dialog.FileName);
-            // Add the project once and associate its model marker here,
+            // Add the project once and associate its project ID here,
             // never in response to a routine ECU scan.
             await ActivateImportedProjectAsync(project);
             if (!await StationProjectAssociation.EnsureRegisteredAsync(_projects,
@@ -220,7 +220,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
             }
             Operator.SelectProductionProjectAfterImport(project);
             Status = "工程已加入：" + project.ProjectName +
-                " · 扫描本台 ECU 即可匹配。";
+                " · 核对型号和客户后即可扫码。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
