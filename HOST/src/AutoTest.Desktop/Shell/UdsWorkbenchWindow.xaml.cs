@@ -11,6 +11,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using AutoTest.Contracts;
+using AutoTest.Core;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Specialists.Uds;
 using AutoTest.Specialists.Uds.Workbench;
