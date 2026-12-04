@@ -7,6 +7,8 @@ using AutoTest.Core;
 using AutoTest.Devices.Can;
 using AutoTest.Devices.Usb;
 using AutoTest.Specialists.Uds;
+using AutoTest.Specialists.Uds.Workbench;
+using System.Diagnostics;
 
 namespace AutoTest.Desktop.Hardware;
 
@@ -21,8 +23,145 @@ public sealed record StationDidRead(
     long StationEpoch,
     string? Error);
 
+/// <summary>真实诊断交换，不代表任何生产测试 PASS。</summary>
+public sealed record StationUdsRead(UdsExchangeResult Exchange,
+    IReadOnlyList<string> CanFrames, DateTimeOffset StartedUtc,
+    long ElapsedMilliseconds, string? Error, long StationEpoch);
+
+public sealed record StationUdsStepUpdate(int Index, bool Running,
+    StationUdsRead? Result, string? Error);
+
 public sealed partial class HardwareConnectionService
 {
+    /// <summary>
+    /// 全序列持有同一把硬件锁；不会在两条请求间让 TEST、FLASH 或手动 CAN 抢占。
+    /// 每条 PDU 单独授予一次物理权限，接收真实 ECU 响应后立刻撤销。
+    /// </summary>
+    public async Task<IReadOnlyList<StationUdsRead>> ExecuteUdsSequenceAsync(
+        UdsToolProfile profile, IReadOnlyList<byte[]> requests,
+        Func<StationUdsStepUpdate, Task>? report = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(requests);
+        if (requests.Count is < 1 or > 200)
+            throw new ArgumentException("UDS 序列必须包含 1～200 条请求。", nameof(requests));
+        var endpoint = UdsToolDocumentStore.ToEndpoint(profile);
+        var settings = profile.EffectiveTransport;
+        settings.Validate();
+        // 冻结操作员点击运行时的全部请求内容，执行中 UI 不得更改实际发送字节。
+        var frozen = requests.Select(bytes => (bytes ?? throw new ArgumentException(
+            "诊断请求不能为空。")).ToArray()).ToArray();
+        foreach (var pdu in frozen)
+        {
+            if (pdu.Length is < 1 or > IsoTpFrameCodec.MaxClassicPdu)
+                throw new InvalidDataException("UDS 请求 PDU 长度超过经典 CAN ISO-TP 限制。");
+            var service = new UdsServiceCatalog().Get(pdu[0]);
+            if (pdu.Length < service.MinimumRequestLength)
+                throw new InvalidDataException("UDS 0x" + pdu[0].ToString("X2") +
+                    " 请求参数不完整。");
+            // 刷写事务属于独立 FLASH 工具，不能在普通诊断窗口中混入固件传输。
+            if (pdu[0] is 0x34 or 0x35 or 0x36 or 0x37 or 0x38 or 0x3D)
+                throw new NotSupportedException("固件传输服务请使用 FLASH 工具。");
+        }
+        if (!await _lifecycle.WaitAsync(0, ct))
+            throw new InvalidOperationException("实体工位忙，不能并发启动 UDS 诊断。");
+        try
+        {
+            ValidateUdsStationReady();
+            var results = new List<StationUdsRead>();
+            for (int i = 0; i < frozen.Length; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (report is not null)
+                    await report(new StationUdsStepUpdate(i, true, null, null));
+                try
+                {
+                    var result = await ExecuteUdsCoreAsync(endpoint, settings, frozen[i], ct);
+                    results.Add(result);
+                    if (report is not null)
+                        await report(new StationUdsStepUpdate(i, false, result, null));
+                    if (result.Exchange.Outcome != Outcome.Accepted) break;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    if (report is not null)
+                        await report(new StationUdsStepUpdate(i, false, null, "已停止"));
+                    throw;
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    if (report is not null)
+                        await report(new StationUdsStepUpdate(i, false, null, error.Message));
+                    break;
+                }
+            }
+            return results;
+        }
+        finally { _lifecycle.Release(); }
+    }
+
+    private void ValidateUdsStationReady()
+    {
+        if (_usb?.State != UsbSessionState.Connected || _link is null ||
+            _bridge is null || _hub is null || CurrentStationEpoch <= 0)
+            throw new IOException("请先连接同一台真实 USB 主控板。");
+        if (_testRunApproved || _manualCanBatchApproved || _manualKeyActionApproved ||
+            !_manualCanRows.IsEmpty || IsFlashSecuritySensitive)
+            throw new InvalidOperationException("TEST、FLASH 或手动 CAN/KEY 正在占用工位。");
+        RequireConfiguredEcuCanBitrate();
+    }
+
+    /// <summary>单条诊断共用上面的精确授权/通信实现，供主动 TesterPresent 使用。</summary>
+    public async Task<StationUdsRead> ExecuteUdsRequestAsync(
+        UdsToolProfile profile, byte[] request, CancellationToken ct = default)
+    {
+        var updates = await ExecuteUdsSequenceAsync(profile, [request], ct: ct);
+        return updates.Count == 1 ? updates[0] :
+            throw new IOException("诊断请求未能取得响应结果。");
+    }
+
+    private async Task<StationUdsRead> ExecuteUdsCoreAsync(
+        UdsEndpointProfile endpoint, UdsTransportSettings settings, byte[] request,
+        CancellationToken ct)
+    {
+        ValidateUdsStationReady();
+        var epoch = CurrentStationEpoch;
+        var generation = _usb!.Generation;
+        var started = DateTimeOffset.UtcNow;
+        var watch = Stopwatch.StartNew();
+        using var link = new StationDidIsoTpLink(this, endpoint, settings, generation);
+        var client = new UdsClient(new IsoTpUdsMessageChannel(
+            new IsoTpConversation(link, settings.ToIsoTpOptions())))
+        {
+            AllowConfiguredRequests = true
+        };
+        _link!.AuthorizeDiagnosticRequest(endpoint.RequestCanId, endpoint.ResponseCanId,
+            request, settings.ReceiveBlockSize, settings.ReceiveStMin,
+            settings.FlowControlDlc, settings.PadRequestToEight, settings.PaddingByte);
+        try
+        {
+            UdsExchangeResult result;
+            if (request.Length == 2 && request[0] == 0x3E && request[1] == 0x80)
+                result = await client.SendSuppressedTesterPresentAsync(endpoint, ct);
+            else
+                result = await client.RequestAsync(
+                    new UdsRequest(ImmutableArray.CreateRange(request), Guid.NewGuid()),
+                    endpoint, ct);
+            if (CurrentStationEpoch != epoch || _usb.Generation != generation ||
+                link.HasLostFrames)
+                throw new IOException("USB 连接状态变化或 CAN 丢帧；本次响应无效。");
+            var error = client.Trace.Snapshot()
+                .LastOrDefault(x => x.Direction == UdsTraceDirection.Error)?.Note;
+            Record("UDS " + UdsHex.Format(request) + "，" + result.Outcome +
+                "（工程诊断，非生产判定）");
+            return new StationUdsRead(result, link.TraceSnapshot(), started,
+                watch.ElapsedMilliseconds, error, epoch);
+        }
+        finally { _link.RevokeDiagnosticRequest(); }
+    }
+
+
     public async Task<StationDidRead> ReadOnlyDidAsync(
         UdsEndpointProfile endpoint, ushort did, string typedConfirmation,
         CancellationToken ct = default)
@@ -90,6 +229,8 @@ public sealed partial class HardwareConnectionService
         private readonly UdsEndpointProfile _endpoint;
         private readonly long _generation;
         private readonly ushort _did;
+        private readonly bool _generic;
+        private readonly UdsTransportSettings? _transport;
         private int _requestIssued;
         private int _flowCount;
         private DateTimeOffset _requestStartedUtc;
@@ -104,6 +245,14 @@ public sealed partial class HardwareConnectionService
         private readonly ConcurrentQueue<string> _trace = new();
         private int _disposed;
         private int _failed;
+
+        public StationDidIsoTpLink(HardwareConnectionService owner,
+            UdsEndpointProfile endpoint, UdsTransportSettings transport, long usbGeneration)
+            : this(owner, endpoint, 0, usbGeneration)
+        {
+            _generic = true;
+            _transport = transport;
+        }
 
         public StationDidIsoTpLink(HardwareConnectionService owner,
             UdsEndpointProfile endpoint, ushort did, long usbGeneration)
@@ -159,23 +308,39 @@ public sealed partial class HardwareConnectionService
         {
             if (Volatile.Read(ref _disposed) != 0 || HasLostFrames)
                 throw new IOException("诊断发送通路已关闭或接收存在丢帧。");
-            // An operator-authorized DID read permits exactly one 0x22 SF,
-            // followed only by the authenticated response's ISO-TP FC frames.
-            // The hardware fence is a SECOND independent byte-level check.
             var raw = bytes.ToArray();
-            if (Volatile.Read(ref _requestIssued) == 0)
+            if (_generic)
             {
-                if (raw.Length != 4 || raw[0] != 3 || raw[1] != 0x22 ||
-                    raw[2] != (byte)(_did >> 8) || raw[3] != (byte)_did)
-                    throw new UnauthorizedAccessException("只允许已确认的单次 0x22 DID 读取。");
-                _requestStartedUtc = DateTimeOffset.UtcNow;
-                Volatile.Write(ref _requestIssued, 1);
+                // 独立的 USB PhysicalCommandFence 验证每个真实帧；
+                // 界面无法借此跳过第二道鉴权。
+                if (Volatile.Read(ref _requestIssued) == 0)
+                {
+                    _requestStartedUtc = DateTimeOffset.UtcNow;
+                    Volatile.Write(ref _requestIssued, 1);
+                }
+                var isFlow = (raw[0] & 0xF0) == 0x30;
+                var length = isFlow ? _transport!.FlowControlDlc :
+                    _transport!.PadRequestToEight ? 8 : raw.Length;
+                if (length == 8 && raw.Length < 8)
+                {
+                    var padded = Enumerable.Repeat(_transport.PaddingByte, 8).ToArray();
+                    raw.CopyTo(padded, 0);
+                    raw = padded;
+                }
             }
             else
             {
-                if (raw.Length != 3 || raw[0] != 0x30 || raw[1] != 8 ||
-                    raw[2] != 0 || ++_flowCount > 75)
-                    throw new UnauthorizedAccessException("DID 会话仅允许有界的 0x30 08 00 流控。");
+                if (Volatile.Read(ref _requestIssued) == 0)
+                {
+                    if (raw.Length != 4 || raw[0] != 3 || raw[1] != 0x22 ||
+                        raw[2] != (byte)(_did >> 8) || raw[3] != (byte)_did)
+                        throw new UnauthorizedAccessException("仅允许已经确认的单次 0x22 DID。");
+                    _requestStartedUtc = DateTimeOffset.UtcNow;
+                    Volatile.Write(ref _requestIssued, 1);
+                }
+                else if (raw.Length != 3 || raw[0] != 0x30 || raw[1] != 8 ||
+                         raw[2] != 0 || ++_flowCount > 75)
+                    throw new UnauthorizedAccessException("读取 DID 仅允许精确的响应流控。");
             }
             var frame = CanFrame.Create(BusRole.DutCan,
                 _endpoint.RequestCanId > 0x7FF, _endpoint.RequestCanId, raw);
