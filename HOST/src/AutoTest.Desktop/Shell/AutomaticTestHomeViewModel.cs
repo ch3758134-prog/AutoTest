@@ -259,7 +259,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         "Flash" => "正在检测",
         "Running" when _pauseActive => "已暂停",
         "Running" => "正在检测",
-        "Ready" => "等待 START",
+        "Ready" => "等待开始",
         "Attention" => "检查工程",
         _ => _scanner.IsConnected && _hardware.IsConnected ? "等待扫码" : "待连接"
     };
