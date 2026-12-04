@@ -108,6 +108,7 @@ public sealed partial class AutomaticTestHomeViewModel
         RaisePropertyChanged(nameof(ProductionCompletedCaseCount));
         RaisePropertyChanged(nameof(ProductionCaseProgressLabel));
         RaisePropertyChanged(nameof(ProductionCaseProgressValue));
+        RaisePropertyChanged(nameof(HasCurrentProductionCase));
     }
 
     private void RefreshFlashProgress()
