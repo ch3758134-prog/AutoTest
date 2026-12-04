@@ -748,6 +748,13 @@ public partial class UdsWorkbenchWindow : Window
             return;
         }
         if (_busy) return;
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) &&
+            e.Key == Key.S)
+        {
+            SaveAs_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             switch (e.Key)

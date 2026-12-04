@@ -140,7 +140,8 @@ public sealed partial class HardwareConnectionService
         {
             AllowConfiguredRequests = true
         };
-        _link!.AuthorizeDiagnosticRequest(endpoint.RequestCanId, endpoint.ResponseCanId,
+        var physicalLink = _link ?? throw new IOException("USB 诊断通路已断开。");
+        physicalLink.AuthorizeDiagnosticRequest(endpoint.RequestCanId, endpoint.ResponseCanId,
             request, settings.ReceiveBlockSize, settings.ReceiveStMin,
             settings.FlowControlDlc, settings.PadRequestToEight, settings.PaddingByte);
         try
@@ -162,7 +163,7 @@ public sealed partial class HardwareConnectionService
             return new StationUdsRead(result, link.TraceSnapshot(), started,
                 watch.ElapsedMilliseconds, error, epoch);
         }
-        finally { _link.RevokeDiagnosticRequest(); }
+        finally { physicalLink.RevokeDiagnosticRequest(); }
     }
 
 

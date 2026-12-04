@@ -17,7 +17,8 @@ public sealed class UdsServiceCatalog
         Register(0x24,"ReadScalingDataByIdentifier",3,UdsRiskLevel.ReadOnly);
         Register(0x27,"SecurityAccess",2,UdsRiskLevel.Programming);
         Register(0x28,"CommunicationControl",3,UdsRiskLevel.StateChanging);
-        Register(0x2A,"ReadDataByPeriodicIdentifier",3,UdsRiskLevel.ReadOnly);
+        // 0x2A 可以改变 ECU 后续周期诊断输出，不应视为无副作用的普通读数。
+        Register(0x2A,"ReadDataByPeriodicIdentifier",3,UdsRiskLevel.StateChanging);
         Register(0x2C,"DynamicallyDefineDataIdentifier",2,UdsRiskLevel.StateChanging);
         Register(0x2E,"WriteDataByIdentifier",4,UdsRiskLevel.StateChanging);
         Register(0x2F,"InputOutputControlByIdentifier",4,UdsRiskLevel.StateChanging);
