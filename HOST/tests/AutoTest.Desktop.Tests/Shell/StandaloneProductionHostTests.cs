@@ -1,4 +1,6 @@
 using System.Runtime.ExceptionServices;
+using System.Reflection;
+using System.Windows.Controls;
 using System.Threading;
 using AutoTest.Desktop.Shell;
 using AutoTest.Desktop.Hardware;
@@ -42,7 +44,13 @@ public sealed class StandaloneProductionHostTests
                     Path.Combine(Path.GetTempPath(),
                         "autotest-window-smoke-" + Guid.NewGuid().ToString("N") + ".json"));
                 var window = new StationEcuProjectsWindow(registry, () => true, () => { });
-                initialized = window.Content is not null;
+                var visualTree = Assert.IsType<Grid>(window.Content);
+                var projects = Assert.Single(visualTree.Children.OfType<DataGrid>());
+                Assert.Equal(2, projects.Columns.Count);
+                Assert.Null(typeof(StationEcuProjectsWindow).GetMethod(
+                    "InitializeComponent",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));
+                initialized = true;
                 window.Close();
             }
             catch (Exception error)
