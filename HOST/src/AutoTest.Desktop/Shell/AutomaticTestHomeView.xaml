@@ -268,7 +268,7 @@
     </Grid.ColumnDefinitions>
     <StackPanel Grid.Column="0" VerticalAlignment="Center"
      Margin="24,12,18,12">
-     <TextBlock Text="本台 ECU / SERIAL NUMBER" Style="{StaticResource OperatorCaption}"
+     <TextBlock Text="当前 ECU 编号" Style="{StaticResource OperatorCaption}"
       FontWeight="Bold"/>
      <TextBlock Text="{Binding ProductionVisualSerial}" FontSize="25"
       FontWeight="Bold" Foreground="#1B3550" Margin="0,7,0,12"
@@ -414,8 +414,6 @@
       <StackPanel VerticalAlignment="Center">
        <TextBlock Text="测试序列" FontSize="17" FontWeight="Bold"
         Foreground="#223D55"/>
-       <TextBlock Text="工程内完整 TEST" FontSize="11" Foreground="#8497A9"
-        Margin="0,3,0,0"/>
       </StackPanel>
       <CheckBox Grid.Column="1" x:Name="OperatorFollowExecution"
        Content="跟随执行" IsChecked="True" FontSize="12"
@@ -562,13 +560,9 @@
        <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
       <DockPanel Grid.Row="0" Margin="20,0" LastChildFill="True">
-       <TextBlock DockPanel.Dock="Right" Text="{Binding ProductionVisualKicker}"
-        FontSize="11" Foreground="#7C91A3" VerticalAlignment="Center"/>
        <StackPanel VerticalAlignment="Center">
         <TextBlock Text="当前执行" FontSize="17" FontWeight="Bold"
          Foreground="#243F58"/>
-        <TextBlock Text="实际执行事实 / 测量与判定" FontSize="11"
-         Foreground="#8295A8" Margin="0,3,0,0"/>
        </StackPanel>
       </DockPanel>
       <Border Grid.Row="1" Background="#E8EEF5"/>
@@ -595,7 +589,7 @@
           <Border Grid.Column="0" Background="#F7FAFD" BorderBrush="#E2EAF2"
            BorderThickness="1" CornerRadius="7" Padding="14,11">
            <StackPanel>
-            <TextBlock Text="实测值 / ACTUAL" Style="{StaticResource OperatorCaption}"
+            <TextBlock Text="实测值" Style="{StaticResource OperatorCaption}"
              FontWeight="SemiBold"/>
             <TextBlock Text="{Binding ProductionMeasuredValue}" FontSize="23"
              FontWeight="Bold" Foreground="#203B55" Margin="0,5,0,0"
@@ -605,7 +599,7 @@
           <Border Grid.Column="2" Background="#F7FAFD" BorderBrush="#E2EAF2"
            BorderThickness="1" CornerRadius="7" Padding="14,11">
            <StackPanel>
-            <TextBlock Text="期望值 / EXPECTED" Style="{StaticResource OperatorCaption}"
+            <TextBlock Text="期望值" Style="{StaticResource OperatorCaption}"
              FontWeight="SemiBold"/>
             <TextBlock Text="{Binding ProductionExpectedValue}" FontSize="20"
              FontWeight="Bold" Foreground="#294863" Margin="0,5,0,0"
@@ -621,10 +615,8 @@
         <Border Visibility="{Binding HasTestStepFacts,Converter={StaticResource OperatorInverseBoolToVisibilityConverter}}"
          Background="#F8FAFD" CornerRadius="6" Padding="13,15,13,15">
          <StackPanel>
-          <TextBlock Text="{Binding ProductionVisualTitle}" FontSize="19"
-           FontWeight="Bold" Foreground="#365873"/>
-          <TextBlock Text="{Binding ProductionVisualDescription}" FontSize="12"
-           Foreground="#768DA0" TextWrapping="Wrap" Margin="0,7,0,0"/>
+           <TextBlock Text="{Binding ProductionGuidance}" FontSize="13"
+            Foreground="#60798D" TextWrapping="Wrap"/>
          </StackPanel>
         </Border>
 
@@ -695,8 +687,6 @@
        <StackPanel VerticalAlignment="Center">
         <TextBlock Text="执行事件" FontSize="17" FontWeight="Bold"
          Foreground="#243F58"/>
-        <TextBlock Text="真实工位事件" FontSize="11"
-         Foreground="#8195A8" Margin="0,3,0,0"/>
        </StackPanel>
       </DockPanel>
       <Border Grid.Row="1" Background="#E8EEF5"/>
