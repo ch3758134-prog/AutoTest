@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using AutoTest.Desktop.Projects;
+using AutoTest.Projects.Project;
 using Microsoft.Win32;
 
 namespace AutoTest.Desktop.Shell;
@@ -29,7 +30,7 @@ public partial class StationBarcodeBindingsWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e) =>
         await RefreshAsync();
 
-    private void ChooseProject_Click(object sender, RoutedEventArgs e)
+    private async void ChooseProject_Click(object sender, RoutedEventArgs e)
     {
         var choose = new OpenFileDialog
         {
@@ -38,8 +39,23 @@ public partial class StationBarcodeBindingsWindow : Window
             CheckFileExists = true,
             Multiselect = false
         };
-        if (choose.ShowDialog(this) == true)
-            ProjectPath.Text = choose.FileName;
+        if (choose.ShowDialog(this) != true) return;
+        ProjectPath.Text = choose.FileName;
+        try
+        {
+            // Inspect the chosen file immediately. A mislabeled or damaged
+            // JSON document must never silently become a barcode route.
+            var project = await StationEcuProjectRegistry.OpenProjectAsync(
+                choose.FileName);
+            StatusText.Text = "已读取 ECU 工程：" + project.ProjectName +
+                "。填写识别标记并保存对应关系。";
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            ProjectDataException or UnauthorizedAccessException or ArgumentException or
+            FormatException)
+        {
+            StatusText.Text = "无法读取所选工程：" + error.Message;
+        }
     }
 
     private async Task RefreshAsync()
@@ -50,7 +66,7 @@ public partial class StationBarcodeBindingsWindow : Window
             StatusText.Text = "这里只管理型号与工程的对应关系；日常扫码不需要设置。";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or
-            InvalidDataException or ArgumentException)
+            InvalidDataException or ProjectDataException or ArgumentException)
         {
             StatusText.Text = "无法读取工位型号关系：" + e.Message;
         }
@@ -94,7 +110,8 @@ public partial class StationBarcodeBindingsWindow : Window
             _changed();
         }
         catch (Exception error) when (error is IOException or InvalidDataException or
-            UnauthorizedAccessException or ArgumentException or FormatException)
+            ProjectDataException or UnauthorizedAccessException or ArgumentException or
+            FormatException)
         {
             StatusText.Text = "未保存：" + error.Message;
         }
