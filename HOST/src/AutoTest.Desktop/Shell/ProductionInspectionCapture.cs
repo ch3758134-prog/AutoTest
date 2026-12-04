@@ -74,7 +74,18 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     {
         Interlocked.Increment(ref _received);
         if (observation.LostFrames > 0)
-            Interlocked.Exchange(ref _sourceLost, observation.LostFrames);
+        {
+            // The adapter reports cumulative ingress loss. Never let a later
+            // clean frame erase evidence of an earlier dropped frame.
+            long seen;
+            do
+            {
+                seen = Interlocked.Read(ref _sourceLost);
+                if (observation.LostFrames <= seen) break;
+            }
+            while (Interlocked.CompareExchange(
+                       ref _sourceLost, observation.LostFrames, seen) != seen);
+        }
         var frame = observation.Frame;
         Append(new
         {
