@@ -22,6 +22,25 @@
     <Compile Remove="Shell/StationBarcodeBindingsWindow.xaml.cs" />
     <Compile Remove="Shell/StationProjectAssociation.cs" />
   </ItemGroup>
+  <!--
+    WPF GenerateTemporaryTargetAssembly copies the full Desktop project and
+    adds its already-resolved ReferencePath assemblies. It also leaves the
+    original ProjectReference items in the temporary *_wpftmp.csproj.
+    Resolving them again inside that independent build can select a different
+    Configuration and hide recently added public members.
+
+    Only for the generated WPF temporary project: use the ReferencePath
+    passed by the parent build, without re-resolving ProjectReference.
+    The real Desktop project keeps all normal ProjectReference dependencies.
+  -->
+  <Target Name="AutoTest_UseResolvedReferencesInWpfTemp"
+          BeforeTargets="ResolveProjectReferences"
+          Condition="'$(_TargetAssemblyProjectName)' == 'AutoTest.Desktop'">
+    <ItemGroup>
+      <ProjectReference Remove="@(ProjectReference)" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Prism.DryIoc" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
