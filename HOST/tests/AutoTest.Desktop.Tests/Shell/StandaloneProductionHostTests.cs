@@ -47,6 +47,8 @@ public sealed class StandaloneProductionHostTests
                 var visualTree = Assert.IsType<Grid>(window.Content);
                 var projects = Assert.Single(visualTree.Children.OfType<DataGrid>());
                 Assert.Equal(2, projects.Columns.Count);
+                Assert.False(projects.IsReadOnly);
+                Assert.All(projects.Columns, column => Assert.False(column.IsReadOnly));
                 Assert.Null(typeof(StationEcuProjectsWindow).GetMethod(
                     "InitializeComponent",
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));
