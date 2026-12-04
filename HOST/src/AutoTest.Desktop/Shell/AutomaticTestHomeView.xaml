@@ -558,7 +558,7 @@
       <StackPanel Margin="20,20,20,18">
        <TextBlock Text="{Binding ProductionCurrentCase}" FontSize="19"
         FontWeight="SemiBold" Foreground="#203B55" TextWrapping="Wrap"
-        Visibility="{Binding HasTestStepFacts,Converter={StaticResource BoolToVisibility}}"/>
+        Visibility="{Binding HasCurrentProductionCase,Converter={StaticResource BoolToVisibility}}"/>
        <TextBlock Text="{Binding ProductionGuidance}" FontSize="13"
         Foreground="#60798D" TextWrapping="Wrap" Margin="0,12,0,0"/>
        <TextBlock Text="{Binding ProductionFailure}" FontSize="13"
