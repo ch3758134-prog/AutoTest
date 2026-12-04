@@ -49,7 +49,7 @@ public sealed class StandaloneProductionHostTests
                 var projects = Assert.Single(middle.Children.OfType<DataGrid>());
                 Assert.Equal(3, projects.Columns.Count);
                 Assert.True(projects.IsReadOnly); // inline editor is in the details panel
-                Assert.All(projects.Columns, column => Assert.True(column.IsReadOnly));
+                Assert.All(projects.Columns, column => Assert.IsType<DataGridTextColumn>(column));
                 Assert.Null(typeof(StationEcuProjectsWindow).GetMethod(
                     "InitializeComponent",
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));

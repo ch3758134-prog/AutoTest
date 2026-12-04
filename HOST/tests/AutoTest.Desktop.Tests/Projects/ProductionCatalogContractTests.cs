@@ -17,10 +17,10 @@ public sealed class ProductionCatalogContractTests
         try
         {
             var registry = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
-            var result = await registry.ResolveAsync("HYDEP-00012345");
+            var result = await registry.ResolveAsync("HYDEPB-LvTong-20261130-00001");
             Assert.False(result.Accepted);
             Assert.Null(result.Project);
-            Assert.Equal("MARKER_UNBOUND", result.Code);
+            Assert.Equal("PROJECT_UNBOUND", result.Code);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
