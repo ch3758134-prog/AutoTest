@@ -6,7 +6,7 @@ using Prism.Commands;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// ONE ECU station, two clamps in one physical cycle, first RGB LED group.
+/// ONE ECU station, clamp 1 only, first RGB LED group.
 /// The operator maps three real MCU KEY inputs to green START/RESUME,
 /// yellow PAUSE and red STOP in station settings. STOP triggers software cancellation/cleanup,
 /// not a certified independent hardware emergency-stop circuit.
@@ -194,8 +194,8 @@ public sealed partial class AutomaticTestHomeViewModel
             }
             if (StationActuationRecoveryStore.ReadPending() is not null)
                 throw new IOException("仍有未完成的夹具释放核查，请先在工位设置恢复。");
-            if ((await _hardware.ReadClampLevelsAsync() & 0x03) != 0)
-                throw new IOException("两路夹具 GPIO 仍有压紧请求。");
+            if ((await _hardware.ReadClampLevelsAsync() & 0x01) != 0)
+                throw new IOException("夹具 1 GPIO 仍有压紧请求。");
             if (await _hardware.ReadIgnLevelAsync())
                 throw new IOException("IGN MCU GPIO 仍为 ON。");
             _emergencyStopLatched = false;
