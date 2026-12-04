@@ -1,4 +1,6 @@
 using System.IO;
+using AutoTest.Contracts;
+using AutoTest.Core;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Testing;
 using AutoTest.Projects.Project;
@@ -132,6 +134,50 @@ public sealed class TestEditorWorkflowTests
         }
         finally { Directory.Delete(parent, recursive: true); }
     }
+    [Fact]
+    public async Task ProductionResourceClosureExecutesLiteralCanWithoutDbcDependency()
+    {
+        var root = Fresh();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var project = await workspace.CreateAsync("HydEPB", root);
+            var caseAsset = project.Definition.Assets.Single(
+                a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+            var editor = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var oldDbc = new TestTargetMapping("历史 DBC 辅助发送",
+                TestTargetKind.CanMessage, AssetId.New(), 1, new string('a', 64),
+                BusRole.DutCan, 0x321, false);
+            var original = StepNode.Create("Write", "发送独立字节")
+                .WithProperty("target", oldDbc.Name)
+                .WithProperty("value", "HEX:0020320000000000");
+            var tx = new StepEditTransaction(editor.Document);
+            tx.InsertWithMapping(TestPhase.Test, null, null, 0, original, oldDbc);
+            await workspace.SaveTestEditorAsync(editor, tx.Current);
+
+            var resolved = await AutomaticTestResourceContract.ResolveAsync(workspace.Current!);
+            Assert.Empty(resolved.Issues);
+            var program = Assert.Single(resolved.Cases).Program;
+            var send = Assert.Single(program.Walk(), x => x.Id == original.Id);
+            Assert.Equal("HEX:0020320000000000", send.Properties["value"]);
+            var target = program.Mappings.Single(x =>
+                x.Name == send.Properties["target"]);
+            Assert.Equal(TestTargetKind.RawCan, target.Kind);
+            Assert.Equal(0x321u, target.CanId);
+            Assert.False(target.Extended);
+            Assert.DoesNotContain(
+                TestRunStepScope.RequiredMappings(program),
+                x => x.Kind == TestTargetKind.CanMessage);
+
+            // Production normalizes the executable view only. It must not
+            // silently rewrite the engineer's saved TEST file or asset hash.
+            var persisted = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var saved = persisted.Document.Walk().Single(x => x.Id == original.Id);
+            Assert.Equal(oldDbc.Name, saved.Properties["target"]);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task ResourcePreflight_ReportsOnlyDbcDependentStepAndNeverRawCan()
     {
