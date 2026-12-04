@@ -135,6 +135,10 @@ public sealed partial class MainWindowViewModel
                 throw new InvalidOperationException("当前 ECU 工程已关闭。");
             var selected = await StationEcuProjectRegistry.OpenProjectAsync(
                 source.ManifestPath);
+            if (!await StationProjectAssociation.EnsureRegisteredAsync(
+                    _stationProjects, selected,
+                    global::System.Windows.Application.Current?.MainWindow))
+                return;
             await _stationProjects.SelectAsync(selected);
             await ShowAutomaticTestAsync();
             if (!IsProductionWorkspace) return;
@@ -148,7 +152,7 @@ public sealed partial class MainWindowViewModel
             // reported on scan/START rather than inventing an approval gate.
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
             StatusMessage = "生产检测当前使用：" + selected.ProjectName +
-                "。直接扫描本台 ECU；未关联的型号标记首次确认一次。";
+                "。型号已关联，直接扫码并等待 START。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -191,15 +195,20 @@ public sealed partial class MainWindowViewModel
             if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true)
                 return;
 
-            var isArchive = string.Equals(Path.GetExtension(dialog.FileName), ".atpkg",
-                StringComparison.OrdinalIgnoreCase);
             var selected = await _stationProjects.ImportFileAsync(dialog.FileName);
             if (!await ActivateStationEcuProjectAsync(selected))
                 throw new InvalidOperationException("工位尚不能切换到导入的工程。");
-
+            if (!await StationProjectAssociation.EnsureRegisteredAsync(
+                    _stationProjects, selected,
+                    global::System.Windows.Application.Current?.MainWindow))
+            {
+                _automaticTestHome.ReportProductionImportError(
+                    "未设置型号标记，当前工程不会匹配扫码。");
+                return;
+            }
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
-            StatusMessage = "已导入检测工程：" + selected.ProjectName +
-                "。现在直接扫描本台 ECU；首次扫描会确认型号标记。";
+            StatusMessage = "已添加 ECU 工程：" + selected.ProjectName +
+                "。直接扫码，匹配后等待 START。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -313,18 +322,31 @@ public sealed partial class MainWindowViewModel
         if (native is not null && _hardware.IsConnected)
         {
             _hardware.SelectRequestedEcuCanBitrate(native.Profile.EcuCanKbps);
-            var applied = await _hardware.ApplyRequestedEcuCanBitrateAsync();
-            if (applied != native.Profile.EcuCanKbps)
-                throw new IOException("ECU CAN 波特率设置失败，当前不能开始真实检测。");
+            if (!_hardware.IsEcuCanBitrateApplied ||
+                _hardware.ConfirmedEcuCanBitrateKbps != native.Profile.EcuCanKbps)
+            {
+                var applied = await _hardware.ApplyRequestedEcuCanBitrateAsync();
+                if (applied != native.Profile.EcuCanKbps)
+                    throw new IOException("ECU CAN 波特率设置失败，当前不能开始真实检测。");
+            }
         }
         var prior = _automaticTestPlans.Current?.Project;
         try
         {
-            await _automaticTestPlans.RestoreAsync(context);
-            if (_automaticTestPlans.Current?.Project.Definition.Id.Value !=
-                selected.ProjectId)
-                throw new InvalidDataException(
-                    "工程 TEST 无法读取：" + _automaticTestPlans.Issue);
+            var sameProject = _automaticTestPlans.Current is { ResourceReady: true } current &&
+                current.Project.Definition.Id.Value == selected.ProjectId &&
+                string.Equals(current.Project.ManifestPath, context.ManifestPath,
+                    StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(current.Project.ManifestSha256, context.ManifestSha256,
+                    StringComparison.OrdinalIgnoreCase);
+            if (!sameProject)
+            {
+                await _automaticTestPlans.RestoreAsync(context);
+                if (_automaticTestPlans.Current?.Project.Definition.Id.Value !=
+                    selected.ProjectId)
+                    throw new InvalidDataException(
+                        "工程 TEST 无法读取：" + _automaticTestPlans.Issue);
+            }
             await _stationProjects.SelectAsync(projectRef);
         }
         catch
