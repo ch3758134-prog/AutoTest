@@ -30,7 +30,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private SerialPortBarcodeLineSource? _source;
     private CancellationTokenSource? _readStop;
     private Task? _readTask;
-    private int _handling, _autoConnecting;
+    private int _autoConnecting;
     private bool _autoConnectEnabled = true;
     private bool _disposed;
     private bool _isConnected;
@@ -172,6 +172,16 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     }
     private void Say(string message) => OnUi(() => Status = message);
 
+    private void ReportSubscriberFailure(string stage, Exception error)
+    {
+        // A broken consumer must never make a physical scan disappear.
+        // Preserve the original bytes for diagnosis and show the actual
+        // dispatch failure instead of silently swallowing the exception.
+        AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+            "Scanner callback: " + stage, error);
+        Status = "扫码已接收，但交给检测入口失败：" + error.Message;
+    }
+
     public void RefreshPorts()
     {
         try
@@ -290,7 +300,11 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                     if (invalidRaw.Length > 0)
                     {
                         LastRaw = invalidRaw;
-                        try { RawBarcodeObserved?.Invoke(invalidRaw); } catch { }
+                        try { RawBarcodeObserved?.Invoke(invalidRaw); }
+                        catch (Exception error) when (error is not OutOfMemoryException)
+                        {
+                            ReportSubscriberFailure("rejected raw observation", error);
+                        }
                     }
                     Status = "已显示被串口解析拒绝的原文：" + error.Message;
                 });
@@ -311,33 +325,35 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                 {
                     LastRaw = raw;
                     LastHex = hex;
-                    try { RawBarcodeObserved?.Invoke(raw); } catch { }
+                    try { RawBarcodeObserved?.Invoke(raw); }
+                    catch (Exception error) when (error is not OutOfMemoryException)
+                    {
+                        ReportSubscriberFailure("raw observation", error);
+                    }
                 });
             if (!result.Accepted || result.Event is null)
             {
                 Say("扫码原文已接收，但本次未被生产入口接受：" + result.Code);
                 continue;
             }
-            if (Interlocked.Exchange(ref _handling, 1) != 0)
-            {
-                Say("正在核对前一条扫码；本次原文已显示，不启动新检测。");
-                continue;
-            }
+            // Every complete physical scan is delivered to the station
+            // interpreter in order. A previous UI callback still queued on
+            // the dispatcher must not cause the next barcode to be dropped.
+            // The production interpreter itself serializes project matching
+            // and prevents a running ECU's identity from being replaced.
             var complete = result.Event.Scan.Text;
             OnUi(() =>
             {
-                try
+                LastRaw = complete;
+                LastHex = hex;
+                Status = _mayAcceptScan()
+                    ? "已收到扫码：" + complete
+                    : "已收到扫码：" + complete + " · 工位忙碌，不启动新检测。";
+                try { CompleteBarcodeReceived?.Invoke(complete); }
+                catch (Exception error) when (error is not OutOfMemoryException)
                 {
-                    LastRaw = complete;
-                    LastHex = hex;
-                    Status = _mayAcceptScan()
-                        ? "已收到扫码：" + complete
-                        : "已收到扫码：" + complete + " · 工位忙碌，不启动新检测。";
-                    // Only the station's authoritative interpreter may decide
-                    // which frozen ProjectId the operator is permitted to use.
-                    try { CompleteBarcodeReceived?.Invoke(complete); } catch { }
+                    ReportSubscriberFailure("complete barcode", error);
                 }
-                finally { Interlocked.Exchange(ref _handling, 0); }
             });
         }
         OnUi(() => IsConnected = false);
