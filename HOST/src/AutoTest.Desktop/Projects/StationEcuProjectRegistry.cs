@@ -333,7 +333,9 @@ public sealed class StationEcuProjectRegistry
                     ?? throw new InvalidDataException("工位工程列表为空。");
                 var projects = (previous.Routes ?? [])
                     .Select(x => x.Project)
-                    .Concat(previous.Selected is null ? [] : [previous.Selected])
+                    .Concat(previous.Selected is null
+                        ? Enumerable.Empty<StationEcuProject>()
+                        : new[] { previous.Selected })
                     .GroupBy(x => x.ProjectId)
                     .Select(g => g.First())
                     .OrderBy(p => p.ProjectName, StringComparer.Ordinal).ToArray();

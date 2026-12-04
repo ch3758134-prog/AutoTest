@@ -288,11 +288,20 @@ public sealed class StationEcuProjectsWindow : Window
                 var testCount = assets.Count(a => a.Kind == ProjectWorkspaceService.TestProgramKind);
                 var dbc = assets.FirstOrDefault(a => a.Kind == ProjectWorkspaceService.DbcKind);
                 var waves = assets.Count(a => a.Kind.StartsWith("wave", StringComparison.Ordinal));
-                var flash = await NativeFlashProfileStore.LoadAsync(
-                    Path.GetDirectoryName(project.ManifestPath)!);
+                var flashStatus = "未配置";
+                try
+                {
+                    var flash = await NativeFlashProfileStore.LoadAsync(
+                        Path.GetDirectoryName(project.ManifestPath)!);
+                    if (flash is not null) flashStatus = "已配置";
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    flashStatus = "无法读取：" + error.Message;
+                }
                 var resourceText = "TEST：" + testCount + " 个用例" +
                     "\nDBC：" + (dbc?.Name ?? "未绑定") +
-                    "\nFLASH：" + (flash is null ? "未配置" : "已配置") +
+                    "\nFLASH：" + flashStatus +
                     "\n波形相关资源：" + waves + " 项";
                 rows.Add(new ProjectRow(detail.Project, detail.Project.ProjectName,
                     detail.ModelCode, detail.CustomerCode, resourceText,

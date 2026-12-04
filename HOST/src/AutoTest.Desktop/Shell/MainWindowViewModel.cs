@@ -2693,40 +2693,24 @@ public sealed partial class MainWindowViewModel : BindableBase
         if (_realTest.IsRunning || _hardware.IsTestRunApproved ||
             (_automaticTestHome?.IsOperatorRunning ?? false))
         {
-            StatusMessage = "真实设备正在运行；请完成本次操作后再重命名工程。";
+            StatusMessage = "真实设备正在运行，完成本台后再重命名工程。";
             return;
         }
         var name = _fileDialogs.AskResourceName("重命名 ECU 工程", project.Definition.Name);
         if (name is null || name == project.Definition.Name) return;
-        // An editor session captures physical paths. Save and close EVERY
-        // project-owned editor before moving the whole folder. This avoids
-        // stale writes into the old location after a successful rename.
+        // 工程名称写入清单，不再移动工程目录；仍处理未保存的编辑器草稿。
         if (!await PrepareEditorsForCloseAsync() ||
             !await PrepareToolWindowsForCloseAsync()) return;
         foreach (var tab in OpenEditors.ToArray())
             if (!CloseEditor(tab, alreadyConfirmed: true)) return;
-
-        var previousPath = project.ManifestPath;
-        var projectId = project.Definition.Id.Value;
-        var renamed = false;
+        var updated = false;
         await RunOperationAsync(async () =>
         {
             await _workspace.RenameProjectAsync(name);
-            renamed = true;
+            updated = true;
         });
-        if (!renamed || _workspace.Current is not { } current) return;
-        _recentProjects.Remember(current.ManifestPath);
-        try
-        {
-            await new StationEcuProjectRegistry().RefreshProjectLocationAsync(
-                projectId, previousPath, current.ManifestPath);
-            StatusMessage = "工程已重命名，文件夹和 .autotest 文件已同步：" + name;
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            StatusMessage = "工程已重命名，但本机工位对应关系未能同步：" +
-                error.Message + "。请在生产端重新选择该工程。";
-        }
+        if (!updated) return;
+        StatusMessage = "工程名称已保存，目录和资源文件保持不变：" + name;
         ShowOverview();
     }
 
