@@ -28,8 +28,10 @@ public sealed class StationActuationRecoveryStoreTests
             Assert.Throws<IOException>(() =>
                 StationActuationRecoveryStore.ConfirmManuallyRecovered(
                     Guid.NewGuid(), 0x00, true, root));
+            // Clamp 2 is unused; its unconnected output does not prevent
+            // confirming the sole real clamp 1 is released.
             StationActuationRecoveryStore.ConfirmManuallyRecovered(
-                first, 0x00, true, root);
+                first, 0x02, true, root);
             Assert.Null(StationActuationRecoveryStore.ReadPending(root));
             Assert.Single(Directory.GetFiles(root, "fixture-clear-*.json"));
         }
