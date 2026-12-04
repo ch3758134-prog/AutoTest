@@ -83,6 +83,9 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
                 _startBaseline = Level(snapshot.Levels, _startKey);
                 _pauseBaseline = Level(snapshot.Levels, _pauseKey);
                 _stopBaseline = Level(snapshot.Levels, _stopKey);
+                // The second snapshot is the freshness boundary. Any buffered
+                // event with a later sequence is already a valid START candidate.
+                _waiting = true;
                 _armed = true;
                 foreach (var evt in _receivedDuringSnapshot)
                 {
@@ -94,9 +97,6 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
                     }
                 }
                 _receivedDuringSnapshot.Clear();
-                // Begin accepting fresh START edges before leaving this lock.
-                // A press between ArmAsync and WaitForStartAsync must not vanish.
-                if (!_failed) _waiting = true;
             }
             if (abort is not null) _requestStop(abort, stopLevel);
         }
