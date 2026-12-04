@@ -220,8 +220,8 @@ public sealed partial class AutomaticTestHomeViewModel
             _selectedOperatorCaseIndex < Cases.Count &&
             Cases[_selectedOperatorCaseIndex].State == "功能判定失败";
         InspectedFailure = fact is null ||
-            !caseFailed && fact.Status is RealStepStatus.Completed or
-                RealStepStatus.Skipped or RealStepStatus.ConditionFalse
+            (!caseFailed && fact.Status is (RealStepStatus.Completed or
+                RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
             ? "" : fact.Detail;
         RaisePropertyChanged(nameof(HasInspectedExecutionFact));
         RaisePropertyChanged(nameof(InspectedActual));
@@ -750,8 +750,10 @@ details{display:none}}
                 html.Append("</div>");
             }
         }
-        html.Append("<footer>报告仅呈现检测结论及关键异常。完整步骤、CAN 通信")
-            .Append("和本次工程资源快照保存在同一检测档案中，可从检测记录导出。")
+        html.Append("<footer>报告仅呈现检测结论及关键异常。")
+            .Append(formal
+                ? "完整步骤、CAN 通信和本次资源快照可从检测记录导出。"
+                : "工程验证记录不作为出厂放行依据；详细事实可在工程 RECORD 中查看。")
             .Append("<details><summary>检测追溯信息</summary><div>")
             .Append("记录 ID：").Append(H(receipt.VerificationId.ToString("D")))
             .Append("</div><div>启动方式：")
