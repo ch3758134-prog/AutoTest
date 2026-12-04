@@ -207,9 +207,30 @@ public sealed class StationEcuProjectRegistry
         await workspace.RenameProjectAsync(name, ct);
         var manifest = workspace.Current?.ManifestPath ??
             throw new InvalidDataException("工程重命名后未得到有效的新路径。");
-        await RefreshProjectLocationAsync(current.ProjectId, current.ManifestPath,
-            manifest, ct);
-        return await OpenProjectAsync(manifest, ct);
+        try
+        {
+            var renamed = await OpenProjectAsync(manifest, ct);
+            await RefreshProjectLocationAsync(current.ProjectId, current.ManifestPath,
+                manifest, ct);
+            return renamed;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // 工程已经被移动，若工位关系更新失败必须将工程移回原位置。
+            // 否则下次扫码会沿旧路径查找，导致 ECU 工程突然失效。
+            try
+            {
+                await workspace.RenameProjectAsync(current.ProjectName,
+                    CancellationToken.None);
+            }
+            catch (Exception rollbackError) when (rollbackError is not OutOfMemoryException)
+            {
+                throw new IOException("工程已重命名，但工位关系未能同步且回退失败；" +
+                    "请保留工程数据并检查当前位置：" + manifest,
+                    new AggregateException(error, rollbackError));
+            }
+            throw;
+        }
     }
 
     /// <summary>
