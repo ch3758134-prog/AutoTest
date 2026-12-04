@@ -2,9 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
-using Prism.Mvvm;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using Microsoft.Win32;
@@ -12,43 +11,29 @@ using Microsoft.Win32;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// A compact list of ECU projects installed at this station.
-/// Barcode input never opens this window; routine production only scans.
+/// 生产端 ECU 工程管理：一行一份工程，右侧直接修改基本信息。
+/// 所有资源只从原始 .autotest 读取，绝不创建另一套测试配方。
 /// </summary>
 public sealed class StationEcuProjectsWindow : Window
 {
     private readonly StationEcuProjectRegistry _registry;
     private readonly Func<bool> _canEdit;
     private readonly Action _changed;
+    private readonly DataGrid _projects = new();
+    private readonly TextBox _name = new();
+    private readonly TextBox _model = new();
+    private readonly TextBox _customer = new();
+    private readonly TextBlock _resources = new();
+    private readonly TextBlock _location = new();
+    private readonly TextBlock _status = new();
+    private readonly Button _save;
+    private readonly Button _relocate;
+    private readonly Button _remove;
     private bool _busy;
-    private readonly DataGrid ProjectsGrid = new();
-    private readonly TextBlock StatusText = new();
-    private readonly DataGridTextColumn _nameColumn = new();
-    private readonly DataGridTextColumn _markerColumn = new();
 
-    // Editable UI projection only. The persisted station route and actual
-    // project manifest are changed by their services after cell commit.
-    public sealed class EditableRoute(StationEcuRoute route) : BindableBase
-    {
-        private string _name = route.Project.ProjectName;
-        private string _marker = route.Marker;
-        public StationEcuRoute Original { get; } = route;
-        public string Name
-        {
-            get => _name;
-            set => SetProperty(ref _name, value);
-        }
-        public string Marker
-        {
-            get => _marker;
-            set => SetProperty(ref _marker, value);
-        }
-        public void Restore()
-        {
-            Name = Original.Project.ProjectName;
-            Marker = Original.Marker;
-        }
-    }
+    // 仅 UI 投影。工程身份和内容均以实际磁盘文件为准。
+    public sealed record ProjectRow(StationEcuProject Project,
+        string Name, string Model, string Customer, string Resources, string Location);
 
     public StationEcuProjectsWindow(StationEcuProjectRegistry registry,
         Func<bool> canEdit, Action changed)
@@ -56,127 +41,217 @@ public sealed class StationEcuProjectsWindow : Window
         _registry = registry;
         _canEdit = canEdit;
         _changed = changed;
-        InitializeVisualTree();
-        Loaded += Window_Loaded;
+        _save = MakeButton("保存修改", Save_Click);
+        _relocate = MakeButton("重新定位", Relocate_Click);
+        _remove = MakeButton("移除工程", Remove_Click);
+        BuildWindow();
+        Loaded += async (_, _) => await RefreshAsync();
     }
 
-    /// <summary>
-    /// 本窗口不再使用 XAML/BAML 生成连接表。
-    /// 历史版本曾将 TextBox 改为 Button，导致生成的 connectionId 类型不一致；
-    /// 后续重命名又造成 pack URI 找不到资源。这里直接构建唯一的控件树，
-    /// 不改变工程绑定和扫码匹配逻辑。
-    /// </summary>
-    private void InitializeVisualTree()
+    private void BuildWindow()
     {
         Title = "ECU 工程管理";
-        Width = 670;
-        Height = 470;
-        MinWidth = 570;
-        MinHeight = 380;
+        Width = 980;
+        Height = 600;
+        MinWidth = 780;
+        MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = ColorBrush(0xF5, 0xF7, 0xFA);
         Foreground = ColorBrush(0x25, 0x39, 0x4D);
         FontFamily = new FontFamily("Microsoft YaHei UI");
         FontSize = 13;
 
-        var grid = new Grid { Margin = new Thickness(18) };
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var root = new Grid { Margin = new Thickness(18) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 15) };
-        var add = MakeButton("添加工程", AddProject_Click);
-        add.Padding = new Thickness(16, 9, 16, 9);
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+        var add = MakeButton("添加工程", Add_Click);
+        add.Padding = new Thickness(17, 9, 17, 9);
         add.Background = ColorBrush(0x19, 0x6D, 0xB0);
         add.Foreground = Brushes.White;
         add.BorderThickness = new Thickness(0);
-        add.FontWeight = FontWeights.SemiBold;
         DockPanel.SetDock(add, Dock.Right);
         header.Children.Add(add);
         header.Children.Add(new TextBlock
         {
             Text = "ECU 工程",
-            FontSize = 20,
+            FontSize = 21,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         });
         Grid.SetRow(header, 0);
-        grid.Children.Add(header);
+        root.Children.Add(header);
 
-        var separator = new Border
+        var center = new Grid();
+        center.ColumnDefinitions.Add(new ColumnDefinition
+        {
+            Width = new GridLength(47, GridUnitType.Star)
+        });
+        center.ColumnDefinitions.Add(new ColumnDefinition
+        {
+            Width = new GridLength(12)
+        });
+        center.ColumnDefinitions.Add(new ColumnDefinition
+        {
+            Width = new GridLength(53, GridUnitType.Star)
+        });
+
+        _projects.AutoGenerateColumns = false;
+        _projects.IsReadOnly = true;
+        _projects.CanUserAddRows = false;
+        _projects.RowHeaderWidth = 0;
+        _projects.ColumnHeaderHeight = 38;
+        _projects.RowHeight = 41;
+        _projects.SelectionMode = DataGridSelectionMode.Single;
+        _projects.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
+        _projects.HorizontalGridLinesBrush = ColorBrush(0xE4, 0xEA, 0xF0);
+        _projects.BorderBrush = ColorBrush(0xDA, 0xE3, 0xEC);
+        _projects.Background = Brushes.White;
+        _projects.Columns.Add(new DataGridTextColumn
+        {
+            Header = "工程名称",
+            Width = new DataGridLength(1, DataGridLengthUnitType.Star),
+            Binding = new Binding(nameof(ProjectRow.Name))
+        });
+        _projects.Columns.Add(new DataGridTextColumn
+        {
+            Header = "产品型号",
+            Width = new DataGridLength(100),
+            Binding = new Binding(nameof(ProjectRow.Model))
+        });
+        _projects.Columns.Add(new DataGridTextColumn
+        {
+            Header = "客户",
+            Width = new DataGridLength(90),
+            Binding = new Binding(nameof(ProjectRow.Customer))
+        });
+        _projects.SelectionChanged += async (_, _) => await ShowSelectionAsync();
+        _projects.MouseDoubleClick += (_, _) =>
+        {
+            // 双击列表直接定位到右侧可编辑内容，不弹出第二个窗口。
+            if (_projects.CurrentColumn == _projects.Columns[1]) _model.Focus();
+            else if (_projects.CurrentColumn == _projects.Columns[2]) _customer.Focus();
+            else _name.Focus();
+            Keyboard.Focus(_projects.CurrentColumn == _projects.Columns[1] ? _model :
+                _projects.CurrentColumn == _projects.Columns[2] ? _customer : _name);
+        };
+        Grid.SetColumn(_projects, 0);
+        center.Children.Add(_projects);
+
+        var details = new Border
+        {
+            Background = Brushes.White,
+            BorderBrush = ColorBrush(0xDA, 0xE3, 0xEC),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(7),
+            Padding = new Thickness(16)
+        };
+        Grid.SetColumn(details, 2);
+        center.Children.Add(details);
+        var detailStack = new StackPanel();
+        details.Child = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = detailStack
+        };
+        detailStack.Children.Add(new TextBlock
+        {
+            Text = "工程信息",
+            FontSize = 17,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 12)
+        });
+
+        detailStack.Children.Add(Field("工程名称", _name));
+        detailStack.Children.Add(Field("产品型号", _model));
+        detailStack.Children.Add(Field("客户代码", _customer));
+        detailStack.Children.Add(new TextBlock
+        {
+            Text = "扫码固定为：型号-客户-YYYYMMDD-五位流水号",
+            Foreground = ColorBrush(0x61, 0x78, 0x8B),
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Margin = new Thickness(0, 0, 0, 11)
+        });
+
+        _save.Padding = new Thickness(18, 8, 18, 8);
+        _save.Background = ColorBrush(0x19, 0x6D, 0xB0);
+        _save.Foreground = Brushes.White;
+        _save.BorderThickness = new Thickness(0);
+        _save.HorizontalAlignment = HorizontalAlignment.Left;
+        detailStack.Children.Add(_save);
+
+        detailStack.Children.Add(new Border
         {
             Height = 1,
-            Background = ColorBrush(0xDA, 0xE3, 0xEC),
-            Margin = new Thickness(0, 0, 0, 10)
-        };
-        Grid.SetRow(separator, 1);
-        grid.Children.Add(separator);
-
-        ProjectsGrid.AutoGenerateColumns = false;
-        ProjectsGrid.IsReadOnly = false;
-        ProjectsGrid.CanUserAddRows = false;
-        ProjectsGrid.RowHeaderWidth = 0;
-        ProjectsGrid.ColumnHeaderHeight = 38;
-        ProjectsGrid.RowHeight = 43;
-        ProjectsGrid.SelectionMode = DataGridSelectionMode.Single;
-        ProjectsGrid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
-        ProjectsGrid.HorizontalGridLinesBrush = ColorBrush(0xE4, 0xEA, 0xF0);
-        ProjectsGrid.BorderBrush = ColorBrush(0xDA, 0xE3, 0xEC);
-        ProjectsGrid.Background = Brushes.White;
-        // WPF DataGrid enters edit mode on double click or F2.
-        // Text changes are committed on leaving the cell or pressing Enter;
-        // Escape cancels them without writing any file.
-        _nameColumn.Header = "工程名称（双击修改）";
-        _nameColumn.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
-        _nameColumn.Binding = new Binding(nameof(EditableRoute.Name))
+            Background = ColorBrush(0xE0, 0xE8, 0xF0),
+            Margin = new Thickness(0, 17, 0, 14)
+        });
+        detailStack.Children.Add(new TextBlock
         {
-            Mode = BindingMode.TwoWay,
-            UpdateSourceTrigger = UpdateSourceTrigger.LostFocus
-        };
-        _markerColumn.Header = "扫码识别标记（双击修改）";
-        _markerColumn.Width = new DataGridLength(220);
-        _markerColumn.Binding = new Binding(nameof(EditableRoute.Marker))
+            Text = "工程资源",
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 8)
+        });
+        _resources.TextWrapping = TextWrapping.Wrap;
+        _resources.Foreground = ColorBrush(0x46, 0x5C, 0x70);
+        _resources.Margin = new Thickness(0, 0, 0, 14);
+        detailStack.Children.Add(_resources);
+
+        detailStack.Children.Add(new TextBlock
         {
-            Mode = BindingMode.TwoWay,
-            UpdateSourceTrigger = UpdateSourceTrigger.LostFocus
-        };
-        ProjectsGrid.Columns.Add(_nameColumn);
-        ProjectsGrid.Columns.Add(_markerColumn);
-        ProjectsGrid.BeginningEdit += ProjectsGrid_BeginningEdit;
-        ProjectsGrid.CellEditEnding += ProjectsGrid_CellEditEnding;
-        Grid.SetRow(ProjectsGrid, 2);
-        grid.Children.Add(ProjectsGrid);
+            Text = "工程文件",
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+        _location.TextWrapping = TextWrapping.Wrap;
+        _location.Foreground = ColorBrush(0x61, 0x78, 0x8B);
+        _location.FontSize = 12;
+        _location.Margin = new Thickness(0, 0, 0, 10);
+        detailStack.Children.Add(_location);
+        var maintenance = new StackPanel { Orientation = Orientation.Horizontal };
+        _relocate.Margin = new Thickness(0, 0, 9, 0);
+        _relocate.Padding = new Thickness(11, 7, 11, 7);
+        _remove.Padding = new Thickness(11, 7, 11, 7);
+        _remove.Foreground = ColorBrush(0xA3, 0x33, 0x2C);
+        maintenance.Children.Add(_relocate);
+        maintenance.Children.Add(_remove);
+        detailStack.Children.Add(maintenance);
 
-        StatusText.Foreground = ColorBrush(0xA3, 0x33, 0x2C);
-        StatusText.Margin = new Thickness(0, 10, 0, 2);
-        StatusText.TextWrapping = TextWrapping.Wrap;
-        Grid.SetRow(StatusText, 3);
-        grid.Children.Add(StatusText);
+        Grid.SetRow(center, 1);
+        root.Children.Add(center);
 
-        var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var close = MakeButton("关闭", Close_Click);
-        close.Padding = new Thickness(18, 8, 18, 8);
-        DockPanel.SetDock(close, Dock.Right);
-        footer.Children.Add(close);
+        _status.Margin = new Thickness(0, 11, 0, 0);
+        _status.Foreground = ColorBrush(0xA3, 0x33, 0x2C);
+        _status.TextWrapping = TextWrapping.Wrap;
+        Grid.SetRow(_status, 2);
+        root.Children.Add(_status);
+        Content = root;
+        SetEditorEnabled(false);
+    }
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        var remove = MakeButton("移除工程", RemoveProject_Click);
-        remove.Padding = new Thickness(13, 8, 13, 8);
-        remove.Foreground = ColorBrush(0xA3, 0x33, 0x2C);
-        actions.Children.Add(remove);
-        footer.Children.Add(actions);
-        Grid.SetRow(footer, 4);
-        grid.Children.Add(footer);
-
-        Content = grid;
+    private static StackPanel Field(string title, TextBox input)
+    {
+        input.MinHeight = 32;
+        input.Padding = new Thickness(8, 5, 8, 5);
+        input.Margin = new Thickness(0, 3, 0, 10);
+        input.BorderBrush = ColorBrush(0xCA, 0xD7, 0xE4);
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock
+        {
+            Text = title,
+            Foreground = ColorBrush(0x4C, 0x64, 0x79)
+        });
+        stack.Children.Add(input);
+        return stack;
     }
 
     private static SolidColorBrush ColorBrush(byte red, byte green, byte blue) =>
         new(Color.FromRgb(red, green, blue));
 
-    private static Button MakeButton(string title, RoutedEventHandler handler)
+    private static Button MakeButton(string title, RoutedEventHandler clicked)
     {
         var button = new Button
         {
@@ -184,159 +259,145 @@ public sealed class StationEcuProjectsWindow : Window
             Background = Brushes.White,
             BorderBrush = ColorBrush(0xCA, 0xD7, 0xE4)
         };
-        button.Click += handler;
+        button.Click += clicked;
         return button;
     }
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e) =>
-        await RefreshAsync();
+    private ProjectRow? Selected => _projects.SelectedItem as ProjectRow;
 
-    private async Task RefreshAsync()
+    private void SetEditorEnabled(bool value)
     {
-        try
-        {
-            var selectedProjectId = (ProjectsGrid.SelectedItem as EditableRoute)?
-                .Original.Project.ProjectId;
-            var rows = (await _registry.ListAsync()).Select(route => new EditableRoute(route))
-                .ToArray();
-            ProjectsGrid.ItemsSource = rows;
-            ProjectsGrid.SelectedItem = rows.FirstOrDefault(row =>
-                row.Original.Project.ProjectId == selectedProjectId);
-            StatusText.Text = "";
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-            InvalidDataException or ProjectDataException or ArgumentException)
-        {
-            StatusText.Text = "无法读取已添加工程：" + error.Message;
-        }
+        _name.IsEnabled = value;
+        _model.IsEnabled = value;
+        _customer.IsEnabled = value;
+        _save.IsEnabled = value;
+        _relocate.IsEnabled = value;
+        _remove.IsEnabled = value;
     }
 
-    private async void AddProject_Click(object sender, RoutedEventArgs e)
+    private async Task RefreshAsync(Guid? preferId = null)
     {
-        if (_busy || !_canEdit())
+        preferId ??= Selected?.Project.ProjectId;
+        var rows = new List<ProjectRow>();
+        foreach (var project in await _registry.ListAsync())
         {
-            StatusText.Text = "正在执行检测，结束后再修改 ECU 工程。";
-            return;
+            try
+            {
+                var detail = await _registry.GetDetailsAsync(project);
+                var assets = detail.Definition.Assets;
+                var testCount = assets.Count(a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+                var dbc = assets.FirstOrDefault(a => a.Kind == ProjectWorkspaceService.DbcKind);
+                var waves = assets.Count(a => a.Kind.StartsWith("wave", StringComparison.Ordinal));
+                var flash = await NativeFlashProfileStore.LoadAsync(
+                    Path.GetDirectoryName(project.ManifestPath)!);
+                var resourceText = "TEST：" + testCount + " 个用例" +
+                    "\nDBC：" + (dbc?.Name ?? "未绑定") +
+                    "\nFLASH：" + (flash is null ? "未配置" : "已配置") +
+                    "\n波形相关资源：" + waves + " 项";
+                rows.Add(new ProjectRow(detail.Project, detail.Project.ProjectName,
+                    detail.ModelCode, detail.CustomerCode, resourceText,
+                    detail.Project.ManifestPath));
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                rows.Add(new ProjectRow(project, project.ProjectName, "", "",
+                    "无法读取工程：" + error.Message, project.ManifestPath));
+            }
         }
+        _projects.ItemsSource = rows;
+        _projects.SelectedItem = rows.FirstOrDefault(x => x.Project.ProjectId == preferId)
+            ?? rows.FirstOrDefault();
+        if (rows.Count == 0) await ShowSelectionAsync();
+    }
 
+    private Task ShowSelectionAsync()
+    {
+        var selected = Selected;
+        var enabled = selected is not null && !_busy;
+        SetEditorEnabled(enabled);
+        _name.Text = selected?.Name ?? "";
+        _model.Text = selected?.Model ?? "";
+        _customer.Text = selected?.Customer ?? "";
+        _resources.Text = selected?.Resources ?? "添加 ECU 工程后可查看资源。";
+        _location.Text = selected?.Location ?? "";
+        return Task.CompletedTask;
+    }
+
+    private bool CanChange()
+    {
+        if (!_busy && _canEdit()) return true;
+        _status.Text = "工位正在执行检测，完成本台 ECU 后再修改工程。";
+        return false;
+    }
+
+    private async void Add_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanChange()) return;
         var dialog = new OpenFileDialog
         {
             Title = "添加 ECU 工程",
-            Filter = "ECU 工程 (*.autotest)|*.autotest|" +
-                "完整 ECU 工程包 (*.atpkg)|*.atpkg",
-            CheckFileExists = true,
-            Multiselect = false
+            Filter = "ECU 工程 (*.autotest)|*.autotest|完整工程包 (*.atpkg)|*.atpkg",
+            CheckFileExists = true
         };
         if (dialog.ShowDialog(this) != true) return;
         await ModifyAsync(async () =>
         {
             var project = await _registry.ImportFileAsync(dialog.FileName);
-            if (!await StationProjectAssociation.EnsureRegisteredAsync(
-                    _registry, project, this))
-                return;
-            await RefreshAsync();
+            await _registry.AddAsync(project);
+            await RefreshAsync(project.ProjectId);
+            _status.Text = "已添加工程。请核对产品型号与客户代码。";
             _changed();
         });
     }
 
-    private void ProjectsGrid_BeginningEdit(object sender, DataGridBeginningEditEventArgs e)
+    private async void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (!_busy && _canEdit()) return;
-        e.Cancel = true;
-        StatusText.Text = "正在执行检测，结束后才能修改 ECU 工程。";
-    }
-
-    private void ProjectsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
-    {
-        if (e.EditAction != DataGridEditAction.Commit ||
-            e.Row.Item is not EditableRoute row ||
-            e.EditingElement is not TextBox input)
-            return;
-
-        var renameProject = ReferenceEquals(e.Column, _nameColumn);
-        var renameMarker = ReferenceEquals(e.Column, _markerColumn);
-        if (!renameProject && !renameMarker) return;
-        var proposed = input.Text.Trim();
-
-        // Wait for the DataGrid cell to finish its own edit transaction before
-        // replacing ItemsSource. This also avoids readonly record TwoWay errors.
-        Dispatcher.BeginInvoke(new Action(() =>
+        if (!CanChange() || Selected is not { } row) return;
+        var name = _name.Text;
+        var model = _model.Text;
+        var customer = _customer.Text;
+        await ModifyAsync(async () =>
         {
-            _ = SaveEditedCellAsync(row, renameProject, proposed);
-        }), DispatcherPriority.Background);
-    }
-
-    private async Task SaveEditedCellAsync(EditableRoute row, bool renameProject,
-        string proposed)
-    {
-        var existing = renameProject ? row.Original.Project.ProjectName : row.Original.Marker;
-        if (string.Equals(proposed, existing, StringComparison.Ordinal))
-        {
-            row.Restore();
-            return;
-        }
-        if (_busy || !_canEdit())
-        {
-            row.Restore();
-            StatusText.Text = "正在执行检测，结束后才能修改 ECU 工程。";
-            return;
-        }
-
-        _busy = true;
-        ProjectsGrid.IsEnabled = false;
-        try
-        {
-            if (renameProject)
-            {
-                // Changes the REAL .autotest project name and its path, then
-                // repairs station references while retaining the marker.
-                await _registry.RenameProjectAsync(row.Original.Project, proposed);
-            }
-            else
-            {
-                await _registry.RenameMarkerAsync(row.Original.Marker, proposed);
-            }
-
+            await _registry.UpdateProjectAsync(row.Project.ProjectId, name, model, customer);
             _changed();
-            await RefreshAsync();
-            if (StatusText.Text.Length == 0)
-                StatusText.Text = "已保存。";
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            row.Restore();
-            StatusText.Text = "修改未保存：" + error.Message;
-        }
-        finally
-        {
-            ProjectsGrid.IsEnabled = true;
-            _busy = false;
-        }
+            await RefreshAsync(row.Project.ProjectId);
+            _status.Text = "工程名称、型号和客户已保存。";
+        });
     }
 
-    private async void RemoveProject_Click(object sender, RoutedEventArgs e)
+    private async void Relocate_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectsGrid.SelectedItem is not EditableRoute row)
+        if (!CanChange() || Selected is not { } row) return;
+        var dialog = new OpenFileDialog
         {
-            StatusText.Text = "先选中要移除的 ECU 工程。";
-            return;
-        }
-        if (_busy || !_canEdit())
+            Title = "重新定位原 ECU 工程",
+            Filter = "ECU 工程 (*.autotest)|*.autotest",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await ModifyAsync(async () =>
         {
-            StatusText.Text = "正在执行检测，结束后再修改 ECU 工程。";
-            return;
-        }
-        if (MessageBox.Show(this,
-            "移除 " + row.Original.Project.ProjectName + " 的扫码对应关系？" +
-            "\n不会删除工程文件。",
-            "移除工程", MessageBoxButton.YesNo, MessageBoxImage.Question,
-            MessageBoxResult.No) != MessageBoxResult.Yes)
+            await _registry.RelocateAsync(row.Project.ProjectId, dialog.FileName);
+            _changed();
+            await RefreshAsync(row.Project.ProjectId);
+            _status.Text = "工程已重新定位。";
+        });
+    }
+
+    private async void Remove_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanChange() || Selected is not { } row) return;
+        if (MessageBox.Show(this, "从当前工位移除工程“" + row.Name +
+                "”？\n不会删除工程文件及其资源。",
+                "移除工程", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
         await ModifyAsync(async () =>
         {
-            await _registry.UnbindAsync(row.Original.Marker);
-            await RefreshAsync();
+            await _registry.RemoveAsync(row.Project.ProjectId);
             _changed();
+            await RefreshAsync();
+            _status.Text = "已移除工位关联，工程文件没有删除。";
         });
     }
 
@@ -344,16 +405,17 @@ public sealed class StationEcuProjectsWindow : Window
     {
         if (_busy) return;
         _busy = true;
-        try
-        {
-            await action();
-        }
+        SetEditorEnabled(false);
+        _status.Text = "";
+        try { await action(); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            StatusText.Text = "操作未完成：" + error.Message;
+            _status.Text = "操作未保存：" + error.Message;
         }
-        finally { _busy = false; }
+        finally
+        {
+            _busy = false;
+            SetEditorEnabled(Selected is not null);
+        }
     }
-
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
 }
