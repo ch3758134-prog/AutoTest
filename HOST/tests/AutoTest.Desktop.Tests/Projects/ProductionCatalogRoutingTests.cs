@@ -81,8 +81,10 @@ public sealed class ProductionCatalogRoutingTests
             var registry = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
             await registry.BindAsync("HYDEPB",
                 await StationEcuProjectRegistry.OpenProjectAsync(epb.ManifestPath));
-            await Assert.ThrowsAsync<InvalidDataException>(() => registry.BindAsync(
-                "EPB", await StationEcuProjectRegistry.OpenProjectAsync(other.ManifestPath)));
+            var otherProject = await StationEcuProjectRegistry.OpenProjectAsync(
+                other.ManifestPath);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                registry.BindAsync("EPB", otherProject));
             Assert.Single(await registry.ListAsync());
         }
         finally { Directory.Delete(root, recursive: true); }
