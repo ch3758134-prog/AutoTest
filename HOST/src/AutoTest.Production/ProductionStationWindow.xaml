@@ -20,7 +20,7 @@
  <Grid>
   <Grid.RowDefinitions>
    <RowDefinition Height="66"/>
-   <RowDefinition Height="4"/>
+   <RowDefinition Height="0"/>
    <RowDefinition Height="*"/>
    <RowDefinition Height="34"/>
   </Grid.RowDefinitions>
@@ -52,18 +52,12 @@
      <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
       <TextBlock Text="生产检测  /  单工位" FontSize="17"
        FontWeight="Bold" Foreground="#213B54"/>
-      <TextBlock Text="AutoTest · EPB EOL Test Station" FontSize="11"
+      <TextBlock Text="ECU 出厂检测" FontSize="11"
        Foreground="#879BAD" Margin="0,3,0,0"/>
      </StackPanel>
     </StackPanel>
    </DockPanel>
   </Border>
-
-  <!-- Visual TEST progress only. FLASH and fixture do not fabricate a percentage. -->
-  <ProgressBar Grid.Row="1" Minimum="0" Maximum="100" Height="4"
-   Value="{Binding Operator.ProductionCaseProgressValue,Mode=OneWay}"
-   Foreground="#236CC8" Background="#E2EAF3" BorderThickness="0"
-   ToolTip="仅表示本台已执行 TEST 用例，不代表 FLASH 或工位总体进度"/>
 
   <shell:AutomaticTestHomeView Grid.Row="2" DataContext="{Binding Operator}"/>
 
