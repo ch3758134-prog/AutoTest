@@ -36,12 +36,7 @@
        <Button Content="断开" Command="{Binding DisconnectCommand}"
          IsEnabled="{Binding IsConnected}" Padding="12,7" Margin="0,0,8,8"/>
       </WrapPanel>
-      <WrapPanel>
-       <Button Content="设为本工位扫码枪" Command="{Binding BindScannerDeviceCommand}"
-         Padding="12,7" Margin="0,0,8,8"/>
-       <Button Content="更换扫码枪" Command="{Binding ReplaceScannerDeviceCommand}"
-         Padding="12,7"/>
-      </WrapPanel>
+
      </StackPanel>
     </Border>
     <Border Background="White" Padding="15" BorderBrush="#DFE8EF"
@@ -59,7 +54,7 @@
          Padding="10" Margin="0,6,0,0"/>
        </StackPanel>
       </Expander>
-      <TextBlock Text="检测工程的关联方式可在“工位设置”中修改。"
+      <TextBlock Text="扫码数据会直接显示，与 ECU 工程匹配无关。"
        Foreground="#657B8D" TextWrapping="Wrap"/>
      </StackPanel>
     </Border>
