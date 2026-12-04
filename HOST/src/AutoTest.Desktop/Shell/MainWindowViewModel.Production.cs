@@ -135,10 +135,7 @@ public sealed partial class MainWindowViewModel
                 throw new InvalidOperationException("当前 ECU 工程已关闭。");
             var selected = await StationEcuProjectRegistry.OpenProjectAsync(
                 source.ManifestPath);
-            if (!await StationProjectAssociation.EnsureRegisteredAsync(
-                    _stationProjects, selected,
-                    global::System.Windows.Application.Current?.MainWindow))
-                return;
+            await _stationProjects.AddAsync(selected);
             await _stationProjects.SelectAsync(selected);
             await ShowAutomaticTestAsync();
             if (!IsProductionWorkspace) return;
@@ -197,14 +194,7 @@ public sealed partial class MainWindowViewModel
 
             var selected = await _stationProjects.ImportFileAsync(dialog.FileName);
             // 工程加入目录不等于启动运行，不强制提前加载 FLASH/TEST。
-            if (!await StationProjectAssociation.EnsureRegisteredAsync(
-                    _stationProjects, selected,
-                    global::System.Windows.Application.Current?.MainWindow))
-            {
-                _automaticTestHome.ReportProductionImportError(
-                    "请先在 ECU 工程管理中填写产品型号和客户代码。");
-                return;
-            }
+            await _stationProjects.AddAsync(selected);
             _automaticTestHome.SelectProductionProjectAfterImport(selected);
             StatusMessage = "已添加 ECU 工程：" + selected.ProjectName +
                 "。直接扫码，匹配后等待 START。";

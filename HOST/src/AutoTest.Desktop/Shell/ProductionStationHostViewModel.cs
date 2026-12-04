@@ -209,13 +209,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
             var project = await _projects.ImportFileAsync(dialog.FileName);
             // 仅登记工程。真正的 FLASH/TEST 资源加载由下一次扫码触发；
             // 初次添加时即使资源尚未完整，也允许先编辑工程型号与客户。
-            if (!await StationProjectAssociation.EnsureRegisteredAsync(_projects,
-                    project, global::System.Windows.Application.Current?.MainWindow))
-            {
-                Operator.ReportProductionImportError(
-                    "未设置型号标记，当前工程不会匹配扫码。");
-                return;
-            }
+            await _projects.AddAsync(project);
             Operator.SelectProductionProjectAfterImport(project);
             Status = "工程已加入：" + project.ProjectName +
                 " · 核对型号和客户后即可扫码。";
