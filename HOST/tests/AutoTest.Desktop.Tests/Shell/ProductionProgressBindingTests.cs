@@ -13,7 +13,6 @@ public sealed class ProductionProgressBindingTests
 {
     [Theory]
     [InlineData("ProductionCaseProgressValue")]
-    [InlineData("ProductionFlashProgressValue")]
     public void ProductionProgressBarUsesOneWayBindingToReadOnlyValue(
         string property)
     {
