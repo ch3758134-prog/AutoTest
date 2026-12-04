@@ -42,6 +42,20 @@ public sealed class ProductionOperatorViewContractTests
     }
 
     [Fact]
+    public void ProductionViewPrioritizesCaseResultsOverLiveDebugTrace()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeView.xaml");
+        var document = System.Xml.Linq.XDocument.Load(path);
+        var content = document.ToString();
+        Assert.Contains("检测项目", content);
+        Assert.Contains("检测详情", content);
+        Assert.DoesNotContain("执行事件", content);
+        Assert.DoesNotContain("OperatorTrace", content);
+        Assert.DoesNotContain("ProductionFlashProgressValue", content);
+    }
+
+    [Fact]
     public async Task ProductionStepTreeShowsPinnedFlowChildrenNotOpaquePlaceholder()
     {
         var root = Path.Combine(Path.GetTempPath(),
