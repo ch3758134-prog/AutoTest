@@ -60,7 +60,7 @@ public static class StationActuationRecoveryStore
         {
             var pending = ReadRequired(attempt, overrideRoot);
             PreserveRecoveryFact(pending, "NORMAL_RELEASE_GPIO_ACKED",
-                "夹具两路释放命令已得到 MCU GPIO 低电平回读；不是机械位置传感器。", overrideRoot);
+                "夹具 1 释放命令已得到 MCU GPIO 低电平回读；不是机械位置传感器。", overrideRoot);
             File.Delete(PendingPath(overrideRoot));
         }
     }
@@ -73,9 +73,9 @@ public static class StationActuationRecoveryStore
     public static void ConfirmManuallyRecovered(Guid attempt, byte clampGpio,
         bool physicalReleaseConfirmed, string? overrideRoot = null)
     {
-        if (!physicalReleaseConfirmed || (clampGpio & 0x03) != 0)
+        if (!physicalReleaseConfirmed || (clampGpio & 0x01) != 0)
             throw new InvalidOperationException(
-                "夹具未同时满足 MCU 两路低电平回读与操作员实际机械松开确认，禁止解除工位异常。");
+                "夹具 1 未同时满足 MCU 低电平回读与实际机械松开确认，禁止解除工位异常。");
         lock (Gate)
         {
             var pending = ReadRequired(attempt, overrideRoot);
