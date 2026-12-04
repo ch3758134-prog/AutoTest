@@ -395,13 +395,8 @@ public partial class UdsWorkbenchWindow : Window
     {
         if (_busy || !FinishEdit() || SelectedRow is not { } row) return;
         var copy = new UdsServiceEditRow(row.Name + " 副本", row.RequestHex, row.ExpectedHex);
-        ServiceRows.Insert(ServiceRows.IndexOf(row) + 1, copy);
-        copy.PropertyChanged += (_, a) =>
-        {
-            if (a.PropertyName is nameof(UdsServiceEditRow.Name) or
-                nameof(UdsServiceEditRow.RequestHex) or nameof(UdsServiceEditRow.ExpectedHex))
-                MarkDirty();
-        };
+        AddRow(copy);
+        ServiceRows.Move(ServiceRows.IndexOf(copy), ServiceRows.IndexOf(row) + 1);
         ServiceGrid.SelectedItem = copy;
     }
 
@@ -475,6 +470,25 @@ public partial class UdsWorkbenchWindow : Window
         }
     }
 
+    private void CopyResponse_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedRow?.LastExchange is not { } exchange ||
+            exchange.Exchange.ResponsePdu.IsDefaultOrEmpty)
+        {
+            StatusText.Text = "选中请求还没有可复制的实际响应数据。";
+            return;
+        }
+        try
+        {
+            Clipboard.SetText(UdsHex.Format(exchange.Exchange.ResponsePdu));
+            StatusText.Text = "已复制 ECU 完整响应 HEX。";
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StatusText.Text = "无法复制响应数据：" + error.Message;
+        }
+    }
+
     private void UpdateActions()
     {
         if (RunAllBtn is null) return;
@@ -518,6 +532,11 @@ public partial class UdsWorkbenchWindow : Window
             return;
         }
         var catalog = new UdsServiceCatalog();
+        if (payloads.Any(p => p[0] is 0x34 or 0x35 or 0x36 or 0x37 or 0x38 or 0x3D))
+        {
+            StatusText.Text = "固件下载/上传/传输相关服务使用独立 FLASH 工具。";
+            return;
+        }
         var mayChangeEcu = payloads.Any(p => catalog.GetRiskLevel(p[0]) != UdsRiskLevel.ReadOnly);
         if (mayChangeEcu && MessageBox.Show(this,
             "序列包含会话切换、写入、例程或其他改变 ECU 状态的诊断服务。\n" +
@@ -600,7 +619,8 @@ public partial class UdsWorkbenchWindow : Window
             if (exchange.Outcome == Outcome.Accepted && request.Length >= 2 &&
                 request[0] == 0x10)
                 _sessionActive = (request[1] & 0x7F) != 1;
-            if (request[0] == 0x11 && exchange.Outcome == Outcome.Accepted)
+            if ((request[0] == 0x11 && exchange.Outcome == Outcome.Accepted) ||
+                (request[0] == 0x10 && exchange.Outcome != Outcome.Accepted))
                 _sessionActive = false;
             TraceRows.Add("请求　" + row.Name + " · " + UdsHex.Format(request));
             TraceRows.Add("响应　" + (row.ResponsePreview.Length == 0

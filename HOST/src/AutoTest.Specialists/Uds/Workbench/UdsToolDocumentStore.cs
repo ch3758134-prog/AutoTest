@@ -40,6 +40,7 @@ public sealed record UdsToolProfile(string Name, string EcuIdentity, uint TxId, 
     int P2Ms, int P2StarMs, string Addressing = "Normal",
     UdsTransportSettings? Transport = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
     public UdsTransportSettings EffectiveTransport => Transport ?? new UdsTransportSettings();
 }
 public sealed record UdsServiceDefinition(string Name, string RequestHex, string ExpectedHex);
