@@ -28,7 +28,7 @@ public sealed class StationEcuProjectsWindow : Window
 
     // Editable UI projection only. The persisted station route and actual
     // project manifest are changed by their services after cell commit.
-    private sealed class EditableRoute(StationEcuRoute route) : BindableBase
+    public sealed class EditableRoute(StationEcuRoute route) : BindableBase
     {
         private string _name = route.Project.ProjectName;
         private string _marker = route.Marker;
