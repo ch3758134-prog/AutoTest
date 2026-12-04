@@ -270,10 +270,9 @@ public sealed partial class MainWindowViewModel
 
             try
             {
-                // Scanner markers point to saved ECU engineering projects,
-                // never to installed versions or firmware hashes.
-                var routes = await _stationProjects.ListAsync();
-                scan = routes.Count + " 个 ECU 型号标记已关联工程；" +
+                // 工位保存工程 ProjectId 与路径；型号及客户归工程本身。
+                var projects = await _stationProjects.ListAsync();
+                scan = projects.Count + " 个 ECU 工程已加入工位；" +
                     (_scannerWorkbench.IsConnected ? "扫码枪 COM 已连接。" :
                         "扫码枪 COM 未连接。");
             }
@@ -309,14 +308,17 @@ public sealed partial class MainWindowViewModel
 
             try
             {
-                var routes = await _stationProjects.ListAsync();
-                var related = routes.Where(x =>
-                    x.Project.ProjectId == project.Definition.Id.Value)
-                    .Select(x => x.Marker).ToArray();
-                productionPin = related.Length > 0
-                    ? "本工程对应扫码标记：" + string.Join("、", related) +
-                      "。工程修改并保存后不需要重新关联。"
-                    : "当前工程已保存，可直接在生产检测使用；首次扫码时关联型号。";
+                var projects = await _stationProjects.ListAsync();
+                var registered = projects.Any(x =>
+                    x.ProjectId == project.Definition.Id.Value);
+                var model = project.Definition.EcuModelCode;
+                var customer = project.Definition.CustomerCode;
+                productionPin = !registered
+                    ? "当前工程尚未加入生产工位，可在 ECU 工程管理中添加。"
+                    : string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(customer)
+                        ? "工程已加入工位，请填写产品型号与客户代码后使用扫码匹配。"
+                        : "工位已关联本工程；扫码匹配：" + model + "-" + customer +
+                          "。日期与五位流水号用于单台 ECU 追溯。";
             }
             catch (Exception error) when (error is IOException or InvalidDataException or
                 UnauthorizedAccessException or ArgumentException or NotSupportedException or
