@@ -147,7 +147,7 @@ public partial class ProductionPreparationWindow : Window
 
     private void RefreshFixture()
     {
-        FixtureSummary.Text = "固定两路夹具 · ECU CAN 通信反馈 · START " +
+        FixtureSummary.Text = "固定夹具 1 · ECU CAN 通信反馈 · START " +
             SelectedPhysicalKey(StartKeyInput) + " · PAUSE " +
             SelectedPhysicalKey(PauseKeyInput) + " · STOP " +
             SelectedPhysicalKey(StopKeyInput);
@@ -185,7 +185,7 @@ public partial class ProductionPreparationWindow : Window
             var pending = StationActuationRecoveryStore.ReadPending();
             if (pending is null) { RefreshRecoveryStatus(); return; }
             if (MessageBox.Show(this,
-                    "请现场核对上一台 ECU 和两路夹具均已真实松开，且运动区域无人。\\n" +
+                    "请现场核对上一台 ECU 和夹具 1 已真实松开，且运动区域无人。\\n" +
                     "仅点击确认或读取 MCU GPIO 并不能证明机械状态。\\n\\n" +
                     "已经人工检查机械释放，继续核对主控 GPIO 吗？",
                     "异常工位恢复", MessageBoxButton.YesNo, MessageBoxImage.Warning)
@@ -198,7 +198,7 @@ public partial class ProductionPreparationWindow : Window
                 pending.AttemptId, gpio, physicalReleaseConfirmed: true);
             RefreshRecoveryStatus();
             _configurationChanged();
-            Say("异常工位已恢复：实际机械释放经人工确认，主控两路 GPIO 回读均为 LOW。");
+            Say("异常工位已恢复：夹具 1 实际机械释放已确认，主控夹具 1 GPIO 为 LOW。");
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -212,7 +212,7 @@ public partial class ProductionPreparationWindow : Window
         var fixture = _draft.Fixture with
         {
             AutoClampEnabled = true,
-            UseClamp1 = true, UseClamp2 = true,
+            UseClamp1 = true, UseClamp2 = false,
             FirstClamp = 1,
             Clamp1PressHigh = true, Clamp2PressHigh = true,
             StartInput = SelectedPhysicalKey(StartKeyInput),
