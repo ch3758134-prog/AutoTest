@@ -95,15 +95,16 @@ public sealed class ProductionStationHostViewModel : BindableBase
     {
         if (_started || _closing) return;
         _started = true;
-        // Startup may restore the station's last selected project for display,
-        // but does NOT fabricate a fresh scan or physical START.
+        // USB is a device connection, not a project resource. Start it now,
+        // without waiting for the last project's TEST/FLASH files to load.
+        _usbRetry.Start();
+        _ = MaintainUsbAsync();
+        // Restoring a project does NOT fabricate a scan or a physical START.
         try { await Operator.RestoreAsync(); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             Status = "生产工程读取失败：" + error.Message;
         }
-        _usbRetry.Start();
-        await MaintainUsbAsync();
     }
 
     private bool PhysicalStationIsBusy =>
@@ -132,12 +133,26 @@ public sealed class ProductionStationHostViewModel : BindableBase
         var context = new OpenProjectContext(definition, exact.ManifestPath,
             Convert.ToHexString(SHA256.HashData(manifest)));
         var flash = await NativeFlashProfileStore.LoadAsync(context.RootDirectory);
-        if (flash is not null && _hardware.IsConnected)
+        if (flash is not null)
         {
-            _hardware.SelectRequestedEcuCanBitrate(flash.Profile.EcuCanKbps);
-            var actual = await _hardware.ApplyRequestedEcuCanBitrateAsync();
-            if (actual != flash.Profile.EcuCanKbps)
-                throw new IOException("真实主控 ECU CAN 波特率配置失败，不能开始检测。");
+            // Initial USB discovery may be running in parallel with project
+            // restoration. Use the existing USB gate before touching its CAN
+            // configuration, so a project switch cannot race the connection.
+            await _usbGate.WaitAsync();
+            try
+            {
+                if (_hardware.IsConnected)
+                {
+                    _hardware.SelectRequestedEcuCanBitrate(flash.Profile.EcuCanKbps);
+                    if (!_hardware.IsEcuCanBitrateApplied)
+                    {
+                        var actual = await _hardware.ApplyRequestedEcuCanBitrateAsync();
+                        if (actual != flash.Profile.EcuCanKbps)
+                            throw new IOException("真实主控 ECU CAN 波特率配置失败，不能开始检测。");
+                    }
+                }
+            }
+            finally { _usbGate.Release(); }
         }
 
         var prior = _plans.Current?.Project;
@@ -302,8 +317,8 @@ public sealed class ProductionStationHostViewModel : BindableBase
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             _connectionFailures++;
-            var seconds = Math.Min(30, 3 * (1 << Math.Min(_connectionFailures, 3)));
-            _nextConnectAttempt = DateTimeOffset.UtcNow.AddSeconds(seconds);
+            // A temporary USB timeout must not make the operator wait 30s.
+            _nextConnectAttempt = DateTimeOffset.UtcNow.AddSeconds(3);
             Operator.PublishUsbAutoStatus("主控连接失败，自动重试");
             Status = "主控连接失败：" + error.Message;
         }
