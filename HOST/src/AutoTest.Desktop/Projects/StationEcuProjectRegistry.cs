@@ -61,8 +61,8 @@ public sealed class StationEcuProjectRegistry
         catch (ProjectDataException error)
         {
             throw new InvalidDataException(
-                "文件“" + Path.GetFileName(full) + "”不是有效的 AutoTest ECU 工程，" +
-                "请使用软件创建的工程入口文件。详细原因：" + error.Message, error);
+                "无法读取 ECU 工程“" + Path.GetFileName(full) + "”：" +
+                error.Message, error);
         }
     }
 
