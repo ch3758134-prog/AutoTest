@@ -6,11 +6,10 @@ using AutoTest.Devices.Usb;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// Three independent production input roles, resolved from the saved
-/// physical station key map (START, PAUSE, STOP). No fixed color-to-MCU
-/// numbering is assumed. These are unrelated to KEY_SIM.
-/// The MCU reports debounced GPIO
-/// levels; real key press/release polarity and response require bench testing.
+/// Three independent production inputs: KEY1 green START/RESUME,
+/// KEY2 yellow PAUSE and KEY3 red STOP. These are unrelated to KEY_SIM.
+/// The MCU reports debounced GPIO edges. The first stable released
+/// level is learned from the station snapshot, not assumed by the host.
 /// Red STOP is not an independent hardware emergency-stop circuit.
 /// </summary>
 internal sealed class ProductionPhysicalKeyGate : IDisposable
@@ -28,7 +27,7 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
     private ushort _sequence;
     private bool _snapshotOverflow;
     private byte _startBaseline, _pauseBaseline, _stopBaseline;
-    private bool _armed, _waiting, _startPressed, _runAccepted, _failed, _disposed;
+    private bool _armed, _waiting, _runAccepted, _failed, _disposed;
 
     public ProductionPhysicalKeyGate(HardwareConnectionService hardware,
         string startInput, string pauseInput, string stopInput,
@@ -97,6 +96,9 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
                     }
                 }
                 _receivedDuringSnapshot.Clear();
+                // Begin accepting fresh START edges before leaving this lock.
+                // A press between ArmAsync and WaitForStartAsync must not vanish.
+                if (!_failed) _waiting = true;
             }
             if (abort is not null) _requestStop(abort, stopLevel);
         }
@@ -117,8 +119,9 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
             if (!_armed || _disposed || _failed ||
                 _hardware.CurrentStationEpoch != _stationEpoch)
                 throw new IOException("实体 START 输入不可用。");
-            _waiting = true;
-            _startPressed = false;
+            // ArmAsync already entered the waiting state atomically.
+            // Do not reset it: an immediately following press may have
+            // completed _start before this continuation resumes.
         }
         await _start.Task.WaitAsync(ct);
     }
@@ -133,7 +136,6 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
                 throw new IOException("实体 KEY 会话不可用，不得继承按键事件。");
             _runAccepted = true;
             _waiting = false;
-            _startPressed = false;
         }
     }
 
@@ -179,25 +181,19 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         if (_pauseKey != 0 && evt.Key == _pauseKey &&
             evt.Level != _pauseBaseline && _runAccepted)
             return (null, true, false, null);
-        if (_startKey != 0 && evt.Key == _startKey)
+        // Green START/RESUME uses the same fresh press edge as PAUSE/STOP.
+        // Never wait for release; the MCU has already debounced this edge.
+        if (evt.Key == _startKey && evt.Level != _startBaseline)
         {
-            if (evt.Level != _startBaseline)
+            if (_waiting)
             {
-                _startPressed = true;
+                _waiting = false;
+                _runAccepted = true;
+                _start.TrySetResult(true);
             }
-            else if (_startPressed)
+            else if (_runAccepted)
             {
-                _startPressed = false;
-                if (_waiting)
-                {
-                    _waiting = false;
-                    _runAccepted = true;
-                    _start.TrySetResult(true);
-                }
-                else if (_runAccepted)
-                {
-                    return (null, false, true, null);
-                }
+                return (null, false, true, null);
             }
         }
         return default;
