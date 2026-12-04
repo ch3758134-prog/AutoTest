@@ -39,6 +39,56 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task RealEcuBarcodeSelectsOneProjectAndKeepsTheCompleteSerial()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var editor = new ProjectWorkspaceService();
+            var epb = await editor.CreateAsync("HydEPB", root);
+            var registry = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
+            var project = await StationEcuProjectRegistry.OpenProjectAsync(epb.ManifestPath);
+            await registry.BindAsync("HYDEPB", project);
+
+            var raw = "HYDEPB-LvTong-20261130-00001";
+            var first = await registry.ResolveAsync(raw);
+            Assert.True(first.Accepted, first.Message);
+            Assert.Equal(raw, first.FullBarcode);
+            Assert.Equal("HYDEPB", first.Marker);
+            Assert.Equal(project.ProjectId, first.Project!.ProjectId);
+
+            // Same model, second ECU: no additional association or setup.
+            var second = await registry.ResolveAsync("HYDEPB-LvTong-20261130-00002");
+            Assert.True(second.Accepted, second.Message);
+            Assert.Single(await registry.ListAsync());
+            Assert.Equal(project.ProjectId, second.Project!.ProjectId);
+            var unknown = await registry.ResolveAsync("HYABS-LvTong-20261130-00001");
+            Assert.Equal("MARKER_UNBOUND", unknown.Code);
+            Assert.Single(await registry.ListAsync());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ShortOverlappingMarkerCannotBeAssignedToAnotherProject()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var editor = new ProjectWorkspaceService();
+            var epb = await editor.CreateAsync("HydEPB", root);
+            var other = await editor.CreateAsync("Other", root);
+            var registry = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
+            await registry.BindAsync("HYDEPB",
+                await StationEcuProjectRegistry.OpenProjectAsync(epb.ManifestPath));
+            await Assert.ThrowsAsync<InvalidDataException>(() => registry.BindAsync(
+                "EPB", await StationEcuProjectRegistry.OpenProjectAsync(other.ManifestPath)));
+            Assert.Single(await registry.ListAsync());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task SwitchingSelectedEngineeringProjectDoesNotStealExistingMarker()
     {
         var root = TempDirectory();
