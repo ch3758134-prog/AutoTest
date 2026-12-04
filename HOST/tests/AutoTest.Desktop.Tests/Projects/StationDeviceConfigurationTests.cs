@@ -77,6 +77,24 @@ public sealed class StationDeviceConfigurationTests
     }
 
     [Fact]
+    public void ConfirmedPhysicalKeyOrderCorrectsOnlyKeyAssignments()
+    {
+        var expected = ProductionFixtureConfiguration.Draft;
+        var swapped = expected with
+        {
+            StartInput = ProductionFixtureConfiguration.YellowPauseInput,
+            PauseInput = ProductionFixtureConfiguration.GreenStartInput
+        };
+
+        // Existing stored KEY1/KEY2 role swaps must not leave green inert
+        // during production, but no clamp or IGN settings may be changed.
+        Assert.Throws<InvalidDataException>(() => swapped.Validate());
+        var corrected = swapped.WithConfirmedKeys();
+        corrected.Validate();
+        Assert.Equal(expected, corrected);
+    }
+
+    [Fact]
     public void StationDeviceSetupCannotClaimPhysicalProof()
     {
         var config = StationDeviceConfiguration.New();
