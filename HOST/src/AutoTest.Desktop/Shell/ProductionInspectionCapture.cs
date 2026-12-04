@@ -8,7 +8,9 @@ using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Devices.Can;
+using AutoTest.FlashLab.Programming;
 using AutoTest.Projects.Project;
+using AutoTest.Specialists.Wave;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -105,8 +107,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     private async Task WriteAsync()
     {
         await using var stream = new FileStream(_rawPath, FileMode.Append,
-            FileAccess.Write, FileShare.Read, 65536,
-            FileOptions.Asynchronous | FileOptions.WriteThrough);
+            FileAccess.Write, FileShare.Read, 65536, FileOptions.Asynchronous);
         await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
         await foreach (var line in _queue.Reader.ReadAllAsync())
             await writer.WriteLineAsync(line);
@@ -190,6 +191,24 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
                         await AddAsync(full, "snapshot/assets/" + relative, asset.Sha256);
                     }
 
+                    // Freeze the exact programming profile and reference
+                    // waveform catalog, rather than relying on future edits.
+                    var flashProfile = Path.Combine(sourceRoot,
+                        NativeFlashProfileStore.RelativeProfilePath);
+                    await AddAsync(flashProfile, "snapshot/flash-profile.json");
+                    var references = Path.Combine(sourceRoot,
+                        "WAVE", "标准波形", "references");
+                    if (Directory.Exists(references))
+                    {
+                        foreach (var reference in Directory.EnumerateFiles(
+                                     references, "*", SearchOption.AllDirectories))
+                        {
+                            var relative = Path.GetRelativePath(references, reference)
+                                .Replace('\\', '/');
+                            await AddAsync(reference, "snapshot/wave-standards/" + relative);
+                        }
+                    }
+
                     for (var index = 0; index < cases.Count; index++)
                     {
                         var item = cases[index];
@@ -198,6 +217,36 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
                         var raw = Path.Combine(sourceRoot, "test-records",
                             item.RunId.ToString("N") + ".json");
                         await AddAsync(raw, name + "-steps-and-can.json");
+                    }
+
+                    // Only the captured wave documents belonging to this
+                    // inspection's real case RunIds may enter its archive.
+                    var caseRuns = cases.Select(x => x.RunId).ToHashSet();
+                    var waveFolder = Path.Combine(sourceRoot, "wave-records", "evidence");
+                    if (Directory.Exists(waveFolder))
+                    {
+                        foreach (var wavePath in Directory.EnumerateFiles(
+                                     waveFolder, "*.wave.json"))
+                        {
+                            var bytes = await File.ReadAllBytesAsync(wavePath, ct);
+                            using var wire = JsonDocument.Parse(bytes);
+                            if (!wire.RootElement.TryGetProperty("run", out var runField) ||
+                                !runField.TryGetGuid(out var waveRun) ||
+                                !caseRuns.Contains(waveRun))
+                                continue;
+                            var verified = WaveEvidenceCodec.Read(bytes);
+                            if (!WaveEvidenceCodec.Verify(verified) ||
+                                verified.Run?.Value != waveRun)
+                                throw new IOException("本次波形证据内容不完整：" +
+                                    Path.GetFileName(wavePath));
+                            var sidecar = wavePath + ".sha256";
+                            var expectedSha = (await File.ReadAllTextAsync(
+                                sidecar, ct)).Trim();
+                            await AddAsync(wavePath,
+                                "waves/" + Path.GetFileName(wavePath), expectedSha);
+                            await AddAsync(sidecar,
+                                "waves/" + Path.GetFileName(sidecar));
+                        }
                     }
 
                     var manifest = zip.CreateEntry("archive-manifest.json",
