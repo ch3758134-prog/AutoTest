@@ -47,10 +47,23 @@ public sealed class StationEcuProjectRegistry
         CancellationToken ct = default)
     {
         var full = Path.GetFullPath(manifest);
+        if (!string.Equals(Path.GetExtension(full), ProjectStorageLayout.ProjectExtension,
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(
+                "请选择工程根目录里的 *.autotest 文件，不能用配置文件、DBC 或其他资源代替 ECU 工程。");
         if (!File.Exists(full))
             throw new FileNotFoundException("ECU 工程文件不存在，请重新选择工程。", full);
-        var definition = await ProjectRepository.OpenDefinitionAsync(full, ct);
-        return new StationEcuProject(definition.Id.Value, definition.Name, full);
+        try
+        {
+            var definition = await ProjectRepository.OpenDefinitionAsync(full, ct);
+            return new StationEcuProject(definition.Id.Value, definition.Name, full);
+        }
+        catch (ProjectDataException error)
+        {
+            throw new InvalidDataException(
+                "文件“" + Path.GetFileName(full) + "”不是有效的 AutoTest ECU 工程，" +
+                "请使用软件创建的工程入口文件。详细原因：" + error.Message, error);
+        }
     }
 
     /// <summary>External .atpkg is an optional file-transfer format only,
