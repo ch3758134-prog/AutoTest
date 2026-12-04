@@ -182,6 +182,7 @@ public sealed partial class AutomaticTestHomeViewModel
     // UI-only lookup of the latest real occurrence for each authored step.
     // Repeats/loops are not merged into fabricated PASS values.
     private readonly Dictionary<(int CaseIndex, StepId Step), RealStepFact> _operatorLastStepByAuthoredId = new();
+    private readonly Dictionary<int, RealStepFact> _operatorCaseSummaryFacts = new();
     private Task? _operatorExecutionTask;
 
     private void ClearDisplayedOperatorFactsForNewPlan()
@@ -189,6 +190,7 @@ public sealed partial class AutomaticTestHomeViewModel
         // A different TEST/resource revision must not inherit measurements or
         // a PASS banner from the last DUT. Its archived report stays available.
         _operatorLastStepByAuthoredId.Clear();
+        _operatorCaseSummaryFacts.Clear();
         _operatorActiveCaseIndex = -1;
         _operatorActiveStepId = null;
         OperatorCurrentCase = "—";
@@ -209,12 +211,18 @@ public sealed partial class AutomaticTestHomeViewModel
         RealStepFact? fact = null;
         if (_selectedOperatorStepId is StepId id && _selectedOperatorCaseIndex >= 0)
             _operatorLastStepByAuthoredId.TryGetValue((_selectedOperatorCaseIndex, id), out fact);
+        else if (_selectedOperatorCaseIndex >= 0)
+            _operatorCaseSummaryFacts.TryGetValue(_selectedOperatorCaseIndex, out fact);
         HasInspectedExecutionFact = fact is not null;
         InspectedActual = string.IsNullOrWhiteSpace(fact?.Actual) ? "—" : fact.Actual;
         InspectedExpected = string.IsNullOrWhiteSpace(fact?.Expected) ? "—" : fact.Expected;
+        var caseFailed = _selectedOperatorCaseIndex >= 0 &&
+            _selectedOperatorCaseIndex < Cases.Count &&
+            Cases[_selectedOperatorCaseIndex].State == "功能判定失败";
         InspectedFailure = fact is null ||
-            fact.Status is RealStepStatus.Completed or RealStepStatus.Skipped or
-                RealStepStatus.ConditionFalse ? "" : fact.Detail;
+            !caseFailed && fact.Status is RealStepStatus.Completed or
+                RealStepStatus.Skipped or RealStepStatus.ConditionFalse
+            ? "" : fact.Detail;
         RaisePropertyChanged(nameof(HasInspectedExecutionFact));
         RaisePropertyChanged(nameof(InspectedActual));
         RaisePropertyChanged(nameof(InspectedExpected));
@@ -910,6 +918,7 @@ details{display:none}}
         OperatorEvents.Clear();
         _operatorEventTotal = 0;
         _operatorLastStepByAuthoredId.Clear();
+        _operatorCaseSummaryFacts.Clear();
         RefreshSelectedOperatorEvidence();
         OperatorHtmlReportPath = "";
         OperatorRunEvidence = "记录号 " + _operatorRunId.ToString("N");
@@ -1270,7 +1279,18 @@ details{display:none}}
                     RealTestVerdict.Aborted => "已停止",
                     _ => "执行异常"
                 };
+                var highlighted = run.Verdict == RealTestVerdict.Failed
+                    ? run.Facts.FirstOrDefault(f =>
+                        f.Status is not (RealStepStatus.Completed or
+                            RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
+                    : null;
+                highlighted ??= lastMeasured;
+                if (highlighted is not null)
+                    _operatorCaseSummaryFacts[i] = highlighted;
                 ChangeCaseState(i, caseState);
+                if (_selectedOperatorCaseIndex == i &&
+                    _selectedOperatorStepId is null)
+                    RefreshSelectedOperatorEvidence();
                 _operatorActiveStepId = null;
                 Snapshot();
                 AddOperatorEvent("用例完成 · " + item.Entry.DisplayName +
