@@ -11,6 +11,37 @@ namespace AutoTest.Desktop.Tests.Projects;
 public sealed class ProductionCatalogRoutingTests
 {
     [Fact]
+    public async Task InvalidTextDisguisedAsProjectIsRejectedBeforeBarcodeBinding()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var invalid = Path.Combine(root, "HydEPB.autotest");
+            await File.WriteAllTextAsync(invalid, "Invalid project file");
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                StationEcuProjectRegistry.OpenProjectAsync(invalid));
+            Assert.Contains("HydEPB.autotest", error.Message);
+            Assert.Contains("不是有效的 AutoTest ECU 工程", error.Message);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task NonProjectConfigurationFileCannotBeAssignedAsEcuProject()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var config = Path.Combine(root, "config.json");
+            await File.WriteAllTextAsync(config, "{\"SchemaVersion\": 1}");
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                StationEcuProjectRegistry.OpenProjectAsync(config));
+            Assert.Contains("*.autotest", error.Message);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ScannerMarkerResolvesTheSavedEcuProjectNotAFileVersion()
     {
         var root = TempDirectory();
