@@ -8,8 +8,8 @@ namespace AutoTest.Desktop.Shell;
 /// <summary>
 /// Three independent production inputs: KEY1 green START/RESUME,
 /// KEY2 yellow PAUSE and KEY3 red STOP. These are unrelated to KEY_SIM.
-/// The MCU reports debounced GPIO edges. The first stable released
-/// level is learned from the station snapshot, not assumed by the host.
+/// The MCU reports debounced GPIO edges. The resting level is inferred
+/// from a stable station snapshot; the host assumes no fixed polarity.
 /// Red STOP is not an independent hardware emergency-stop circuit.
 /// </summary>
 internal sealed class ProductionPhysicalKeyGate : IDisposable
@@ -40,15 +40,13 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         _requestResume = requestResume ?? throw new ArgumentNullException(nameof(requestResume));
         _stationEpoch = stationEpoch > 0 ? stationEpoch :
             throw new InvalidOperationException("未建立主控实体按键的有效 USB 会话。");
-        // The station owner maps physical colors/functions to MCU input
-        // numbers once. STOP is handled by whichever input was so mapped.
+        // One confirmed physical order is used for this station's inputs.
         _startKey = ParseInput(startInput);
         _pauseKey = ParseInput(pauseInput);
         _stopKey = ParseInput(stopInput);
-        if (_startKey == _pauseKey || _startKey == _stopKey ||
-            _pauseKey == _stopKey)
+        if (_startKey != 1 || _pauseKey != 2 || _stopKey != 3)
             throw new InvalidDataException(
-                "实体 START、PAUSE、STOP 必须是三个不同的 MCU KEY 输入。");
+                "本工位实体按键固定为 KEY1 绿色开始、KEY2 黄色暂停、KEY3 红色中止。");
     }
 
     internal static byte ParseInput(string name) => name switch
@@ -59,7 +57,7 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
         _ => throw new InvalidDataException("当前工位实体按键必须为 KEY1、KEY2、KEY3。")
     };
 
-    public bool HasPhysicalStart => true; // Saved station map requires distinct real KEY inputs.
+    public bool HasPhysicalStart => true; // A real MCU KEY1 input is required.
 
     public async Task ArmAsync(CancellationToken ct)
     {
