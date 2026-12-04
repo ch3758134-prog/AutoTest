@@ -53,6 +53,27 @@ public sealed class ProjectRepositoryContractTests
         }
         finally { File.Delete(path); }
     }
+    [Fact]
+    public async Task NtfsIndexRecordCannotBeTreatedAsAnEcuProject()
+    {
+        var file = Path.Combine(Path.GetTempPath(),
+            "autotest-indx-" + Guid.NewGuid().ToString("N") + ".autotest");
+        // Same magic as the uploaded damaged project file. The application
+        // must not overwrite or "repair" a manifest from unrelated NTFS bytes.
+        var ntfsRecord = new byte[] { (byte)'I', (byte)'N', (byte)'D', (byte)'X',
+            0x28, 0x00, 0x09, 0x00, 0x00, 0x00 };
+        try
+        {
+            await File.WriteAllBytesAsync(file, ntfsRecord);
+            var error = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                ProjectRepository.OpenDefinitionAsync(file));
+            Assert.Equal("PROJECT_CONTENT_REPLACED", error.Code);
+            Assert.Contains("NTFS INDX", error.Message);
+            Assert.Equal(ntfsRecord, await File.ReadAllBytesAsync(file));
+        }
+        finally { if (File.Exists(file)) File.Delete(file); }
+    }
+
     [Fact] public void Verify_B1_T05()
     {
         var catalog = new AssetCatalog();
