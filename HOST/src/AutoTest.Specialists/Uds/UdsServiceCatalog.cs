@@ -42,6 +42,12 @@ public sealed class UdsServiceCatalog
     }
     public UdsServiceDescriptor Get(byte sid) => _entries.TryGetValue(sid, out var result)
         ? result : throw new NotSupportedException($"UDS service 0x{sid:X2} is not in the approved catalog.");
-    public UdsRiskLevel GetRiskLevel(byte sid) => Get(sid).Risk;
+    /// <summary>支持 OEM 自定义 SID；未知服务按可能改变 ECU 状态提示操作者。</summary>
+    public UdsServiceDescriptor Resolve(byte sid) =>
+        _entries.TryGetValue(sid, out var found) ? found :
+            new UdsServiceDescriptor(sid, "自定义服务 0x" + sid.ToString("X2"),
+                1, UdsRiskLevel.StateChanging);
+
+    public UdsRiskLevel GetRiskLevel(byte sid) => Resolve(sid).Risk;
     public IReadOnlyCollection<UdsServiceDescriptor> All => _entries.Values.ToArray();
 }

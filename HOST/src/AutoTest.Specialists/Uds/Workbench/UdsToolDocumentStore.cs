@@ -92,7 +92,7 @@ public static class UdsToolDocumentStore
             if (service is null || string.IsNullOrWhiteSpace(service.Name) ||
                 !names.Add(service.Name)) throw new InvalidDataException("Invalid/duplicate service name.");
             var request = UdsHex.Parse(service.RequestHex);
-            var descriptor = catalog.Get(request[0]);
+            var descriptor = catalog.Resolve(request[0]);
             if (request.Length < descriptor.MinimumRequestLength)
                 throw new InvalidDataException($"Request too short: {service.Name}");
             if (!string.IsNullOrWhiteSpace(service.ExpectedHex)) _ = UdsHex.Parse(service.ExpectedHex);

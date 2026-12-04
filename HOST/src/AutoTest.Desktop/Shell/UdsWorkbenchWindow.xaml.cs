@@ -78,7 +78,11 @@ public partial class UdsWorkbenchWindow : Window
         InitializeComponent();
         DataContext = this;
         TraceList.ItemsSource = TraceRows;
-        ServiceRows.CollectionChanged += (_, _) => MarkDirty();
+        ServiceRows.CollectionChanged += (_, _) =>
+        {
+            MarkDirty();
+            UpdateActions();
+        };
         ApplySettings(new UdsToolProfile("UDS 诊断序列", "ECU",
             0x7E0, 0x7E8, 50, 5000, Transport: new UdsTransportSettings()));
         _loading = false;
@@ -412,7 +416,11 @@ public partial class UdsWorkbenchWindow : Window
 
     private void Selected_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (ResponseHexView is not null) ShowSelectedResponse();
+        if (ResponseHexView is not null)
+        {
+            ShowSelectedResponse();
+            UpdateActions();
+        }
     }
 
     private static string HexDump(IEnumerable<byte> source)
@@ -462,8 +470,9 @@ public partial class UdsWorkbenchWindow : Window
     {
         if (RunAllBtn is null) return;
         var connected = _hardware.IsConnected && _hardware.IsEcuCanBitrateApplied;
-        RunAllBtn.IsEnabled = !_busy && connected && ServiceRows.Count > 0;
-        RunSelectedBtn.IsEnabled = !_busy && connected && SelectedRow is not null;
+        RunAllBtn.IsEnabled = !_busy && !_keepaliveBusy && connected && ServiceRows.Count > 0;
+        RunSelectedBtn.IsEnabled = !_busy && !_keepaliveBusy && connected &&
+            SelectedRow is not null;
         StopBtn.IsEnabled = _runCancel is not null;
         ExportBtn.IsEnabled = _runEvidence.Count > 0 && !_busy;
         ServiceGrid.IsReadOnly = _busy;
@@ -499,6 +508,11 @@ public partial class UdsWorkbenchWindow : Window
             "执行真实 UDS 诊断", MessageBoxButton.YesNo, MessageBoxImage.Warning) !=
             MessageBoxResult.Yes) return;
 
+        if (_keepaliveBusy)
+        {
+            StatusText.Text = "正在进行会话维持，稍后可重新运行。";
+            return;
+        }
         _busy = true;
         _sessionActive = false; // 新执行从当前实际 ECU 响应重新确认会话。
         _runCancel = new CancellationTokenSource();

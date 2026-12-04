@@ -38,7 +38,8 @@ public sealed class UdsClient : IUdsClient
         if (request.Pdu.IsDefaultOrEmpty || request.CorrelationId == Guid.Empty)
             throw new ArgumentException("Nonempty UDS PDU and correlation ID required.");
         var pdu = request.Pdu.ToArray();
-        var service = _catalog.Get(pdu[0]);
+        var service = AllowConfiguredRequests ? _catalog.Resolve(pdu[0]) :
+            _catalog.Get(pdu[0]);
         if (pdu.Length < service.MinimumRequestLength)
             throw new ArgumentException($"Malformed {service.Name} request.");
         if (MaxResponsePending < 0) throw new InvalidOperationException("Invalid pending limit.");
@@ -75,7 +76,7 @@ public sealed class UdsClient : IUdsClient
                 // policy; never misinterpret timeout as an acknowledged ECU response.
                 if (response.Length < 1 || response[0] != (byte)(pdu[0]+0x40))
                     throw new IsoTpProtocolException("Response SID/NRC does not match request.");
-                if (pdu[0] is 0x22 or 0x2E or 0x2F &&
+                if ((pdu[0] is 0x22 or 0x2E or 0x2F) &&
                     (response.Length < 3 || pdu.Length < 3 ||
                      response[1] != pdu[1] || response[2] != pdu[2]))
                     throw new IsoTpProtocolException("Response DID does not match request.");

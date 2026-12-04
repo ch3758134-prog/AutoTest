@@ -56,7 +56,7 @@ public sealed partial class HardwareConnectionService
         {
             if (pdu.Length is < 1 or > IsoTpFrameCodec.MaxClassicPdu)
                 throw new InvalidDataException("UDS 请求 PDU 长度超过经典 CAN ISO-TP 限制。");
-            var service = new UdsServiceCatalog().Get(pdu[0]);
+            var service = new UdsServiceCatalog().Resolve(pdu[0]);
             if (pdu.Length < service.MinimumRequestLength)
                 throw new InvalidDataException("UDS 0x" + pdu[0].ToString("X2") +
                     " 请求参数不完整。");
@@ -81,7 +81,11 @@ public sealed partial class HardwareConnectionService
                     results.Add(result);
                     if (report is not null)
                         await report(new StationUdsStepUpdate(i, false, result, null));
-                    if (result.Exchange.Outcome != Outcome.Accepted) break;
+                    // 3E 80 免正响应：发送成功不能认作 ECU ACK，但不必阻断下一项。
+                    if (result.Exchange.Outcome != Outcome.Accepted &&
+                        !(frozen[i] is [0x3E, 0x80] &&
+                          result.Error == "SUPPRESSED_POSITIVE_RESPONSE_NOT_CONFIRMED"))
+                        break;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
