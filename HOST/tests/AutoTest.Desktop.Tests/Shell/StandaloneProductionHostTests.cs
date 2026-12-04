@@ -45,10 +45,11 @@ public sealed class StandaloneProductionHostTests
                         "autotest-window-smoke-" + Guid.NewGuid().ToString("N") + ".json"));
                 var window = new StationEcuProjectsWindow(registry, () => true, () => { });
                 var visualTree = Assert.IsType<Grid>(window.Content);
-                var projects = Assert.Single(visualTree.Children.OfType<DataGrid>());
-                Assert.Equal(2, projects.Columns.Count);
-                Assert.False(projects.IsReadOnly);
-                Assert.All(projects.Columns, column => Assert.False(column.IsReadOnly));
+                var middle = Assert.Single(visualTree.Children.OfType<Grid>());
+                var projects = Assert.Single(middle.Children.OfType<DataGrid>());
+                Assert.Equal(3, projects.Columns.Count);
+                Assert.True(projects.IsReadOnly); // inline editor is in the details panel
+                Assert.All(projects.Columns, column => Assert.True(column.IsReadOnly));
                 Assert.Null(typeof(StationEcuProjectsWindow).GetMethod(
                     "InitializeComponent",
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));
