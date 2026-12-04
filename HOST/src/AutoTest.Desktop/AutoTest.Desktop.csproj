@@ -14,6 +14,12 @@
     <Compile Remove="Shell/EquipmentDebugHomeView.xaml.cs" />
     <Page Remove="Shell/SpecialistToolsHomeView.xaml" />
     <Page Remove="Shell/EquipmentDebugHomeView.xaml" />
+    <!-- Old local checkouts may retain XAML files deleted from R1.
+         WPF SDK wildcard includes them as Page items and generates a
+         conflicting partial class even when the new window is C#-only. -->
+    <Page Remove="Shell/StationEcuProjectsWindow.xaml" />
+    <Page Remove="Shell/StationBarcodeBindingsWindow.xaml" />
+    <Compile Remove="Shell/StationBarcodeBindingsWindow.xaml.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Prism.DryIoc" />
