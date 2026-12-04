@@ -89,7 +89,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         {
             case AutomaticTestCase testCase:
                 InspectedNode = testCase.Name;
-                InspectedStatus = testCase.Children.Count + " 个步骤 · " + testCase.State;
+                InspectedStatus = testCase.State;
                 break;
             case AutomaticTestStep step:
                 _selectedOperatorStepId = step.AuthoredStepId;
@@ -223,8 +223,6 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _productionVerdict is "FAIL" or "记录失败" or "检测未完成"
             ? "Fail" :
         !IsOperatorRunning && _productionVerdict == "PASS" ? "Pass" :
-        IsOperatorRunning && (OperatorRunState.Contains("烧录", StringComparison.Ordinal) ||
-                              _flashTelemetryOpen) ? "Flash" :
         IsOperatorRunning ? "Running" :
         IdentityAccepted && CanBitrateReady ? "Ready" :
         _plans.Current is { ResourceReady: false } ? "Attention" : "Idle";
@@ -239,7 +237,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     {
         "Pass" => "最终检测结果",
         "Fail" => _emergencyStopLatched ? "工位中止" : "检测异常",
-        "Flash" => "前置 FLASH",
+        "Flash" => "正在检测",
         "Running" => "工位正在执行",
         "Ready" => "已准备就绪",
         "Attention" => "工程需要处理",
@@ -252,11 +250,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         "Fail" when _productionVerdict == "FAIL" => "FAIL",
         "Fail" when _emergencyStopLatched => "中止锁定",
         "Fail" => "无法放行",
-        "Flash" => "FLASH",
+        "Flash" => "正在检测",
         "Running" when _pauseActive => "已暂停",
-        "Running" when _operatorActiveCaseIndex >= 0 && Cases.Count > 0 =>
-            "TEST " + (_operatorActiveCaseIndex + 1).ToString("D2") +
-            " / " + Cases.Count.ToString("D2"),
         "Running" => "正在检测",
         "Ready" => "等待 START",
         "Attention" => "检查工程",
@@ -269,8 +264,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         "Fail" when _productionVerdict == "FAIL" => "本台检测不合格 · 查看失败步骤",
         "Fail" when _emergencyStopLatched => "停止已锁定 · 核查设备和夹具状态",
         "Fail" => "当前编号或检测结果无法放行",
-        "Flash" => "每台正式检测均重新烧录",
-        "Running" => OperatorRunState,
+        "Flash" => "检测进行中",
+        "Running" => "已完成 " + ProductionCompletedCaseCount + " / " +
+                     Cases.Count + " 项检测",
         "Ready" => "工程与编号已匹配 · 等待启动",
         "Attention" => "当前 TEST 或资源需要检查",
         _ => _scanner.IsConnected && _hardware.IsConnected
@@ -317,17 +313,21 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         IsOperatorRunning && !_physicalStartConfirmed && !_softwareStartConfirmed &&
             _isProductionWorkspace()
             ? OperatorRunState :
-        IsOperatorRunning ? OperatorCurrentCase + " · " + OperatorCurrentStep :
+        IsOperatorRunning && _operatorActiveCaseIndex >= 0
+            ? "当前：" + OperatorCurrentCase + "。请等待检测结果。" :
+        IsOperatorRunning ? "正在执行自动检测，请等待。" :
         _scanAlertRequired ? _scanStatus :
         _productionVerdict != "等待检测结果" ? "报告与详细证据请查看本次检测记录。" :
         _prepared is null ? _scanStatus :
         !CanBitrateReady ? _hardware.EcuCanBitrateStatus :
-        "ECU 与工程已匹配；按实体 START 或点击开始检测后才会压紧夹具、打开 IGN。";
+        "ECU 已就绪；按绿色开始键或点击开始检测。";
 
     public bool HasFormalExecutionFacts => _isProductionWorkspace() &&
         (IsOperatorRunning || _productionVerdict != "等待检测结果");
     // The fixture and FLASH stages have no TEST step facts yet. Showing
     // placeholders there would imply a step had actually been evaluated.
+    public bool HasCurrentProductionCase =>
+        IsOperatorRunning && _operatorActiveCaseIndex >= 0;
     public bool HasTestStepFacts => HasFormalExecutionFacts &&
         OperatorCurrentStep != "—" && OperatorStepStatus != "未执行";
     public string ProductionCurrentCase => OperatorCurrentCase;
@@ -378,7 +378,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             // The operator starts one physical cycle explicitly. No scan
             // callback is allowed to trigger clamp, IGN, FLASH or TEST.
             if (TryStartProduction("SOFTWARE_START"))
-                StartRequestStatus = "收到 START，开始夹具、IGN、FLASH 和完整 TEST。";
+                StartRequestStatus = "已开始本台 ECU 自动检测。";
             else
                 StartRequestStatus = "本台已有 START 或正执行检测，请查看当前运行状态。";
             return;
