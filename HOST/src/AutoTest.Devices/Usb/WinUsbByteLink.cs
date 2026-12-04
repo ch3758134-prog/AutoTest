@@ -227,6 +227,24 @@ public sealed class WinUsbByteLink : IUsbByteLink
     }
     public void RevokeReadOnlyDid() { lock (_sync) _fence.RevokeReadOnlyDid(); }
 
+    /// <summary>One exact diagnostic PDU, tied to current connected physical CAN1.</summary>
+    public void AuthorizeDiagnosticRequest(uint txId, uint rxId, byte[] pdu,
+        byte blockSize, byte stMin, byte flowDlc, bool padRequest, byte padding)
+    {
+        lock (_sync)
+        {
+            if (_state != WinUsbLinkState.Connected)
+                throw new IOException("Connect before starting an ECU diagnostic request.");
+            _fence.AuthorizeDiagnosticRequest(txId, rxId, pdu,
+                blockSize, stMin, flowDlc, padRequest, padding, _epoch);
+        }
+    }
+
+    public void RevokeDiagnosticRequest()
+    {
+        lock (_sync) _fence.RevokeDiagnosticRequest();
+    }
+
     // Called exclusively by UsbSessionService's actual decoded USB receive loop.
     internal void ObserveAuthenticatedCanIndication(ReadOnlySpan<byte> payload)
     {

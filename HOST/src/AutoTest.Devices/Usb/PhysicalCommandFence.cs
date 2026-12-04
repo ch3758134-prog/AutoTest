@@ -4,7 +4,7 @@ namespace AutoTest.Devices.Usb;
 
 /// <summary>Transport-level fail-closed guard. It applies even when a caller bypasses the debug UI
 /// and calls UsbSessionService directly. A CAN lease is NOT physical authorization.</summary>
-public sealed class PhysicalCommandFence
+public sealed partial class PhysicalCommandFence
 {
     private readonly object _sync = new();
     private byte[]? _singleCanPayload;
@@ -179,6 +179,7 @@ public sealed class PhysicalCommandFence
     {
         public required uint TxId, RxId;
         public required ushort Did;
+        public DiagnosticExchangeGrant? Diagnostic;
         public required long Generation;
         public required DateTimeOffset Expires;
         public bool RequestSent;
@@ -227,6 +228,11 @@ public sealed class PhysicalCommandFence
                 payload[0] != 1 || payload[1] != (d.RxId > 0x7FFu ? 1 : 0) ||
                 BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(2,4)) != d.RxId)
                 return;
+            if (d.Diagnostic is { } general)
+            {
+                ObserveDiagnosticCanRx(general, payload);
+                return;
+            }
             int dlc=payload[6];
             if (dlc is < 1 or > 8) { _didGrant=null; return; }
             byte pci=payload[7];
@@ -259,6 +265,8 @@ public sealed class PhysicalCommandFence
     private bool TryConsumeReadDid(UsbRequest request,long generation)
     {
         var d=_didGrant;
+        if (d?.Diagnostic is { } general)
+            return TryConsumeDiagnostic(general, request, generation);
         if (d is null || d.Generation!=generation || DateTimeOffset.UtcNow>=d.Expires ||
             request.Command!=MainControllerCodec.CanSend || request.Payload.Length!=15)
             return false;
