@@ -33,6 +33,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     private readonly string _rawPath;
     private readonly string _archivePath;
     private readonly Guid _inspectionId;
+    private readonly long _initialIngressDropped;
     private long _dropped;
     private long _sourceLost;
     private long _received;
@@ -40,14 +41,18 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     private int _closed;
 
     public string ArchivePath => _archivePath;
+    // MCU bridge drop counts are cumulative over the USB session, not over
+    // this inspection. Subtract the counter captured at physical START.
     public long Dropped => Interlocked.Read(ref _dropped) +
-        Interlocked.Read(ref _sourceLost);
+        Math.Max(0, Math.Max(Interlocked.Read(ref _sourceLost),
+            _hardware.CanIngressDropped) - _initialIngressDropped);
     public long Received => Interlocked.Read(ref _received);
 
     public ProductionInspectionCapture(HardwareConnectionService hardware,
         DateTimeOffset startedUtc, Guid inspectionId)
     {
         _hardware = hardware;
+        _initialIngressDropped = hardware.CanIngressDropped;
         _inspectionId = inspectionId;
         var folder = ProductionInspectionArchive.FolderFor(startedUtc);
         Directory.CreateDirectory(folder);
