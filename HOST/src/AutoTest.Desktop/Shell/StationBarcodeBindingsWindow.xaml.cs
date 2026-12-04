@@ -47,7 +47,7 @@ public partial class StationBarcodeBindingsWindow : Window
         try
         {
             BindingsGrid.ItemsSource = await _registry.ListAsync();
-            StatusText.Text = "标记只关联 ECU 工程；修改固件、DBC 或 TEST 不需重新关联。";
+            StatusText.Text = "这里只管理型号与工程的对应关系；日常扫码不需要设置。";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or
             InvalidDataException or ArgumentException)
