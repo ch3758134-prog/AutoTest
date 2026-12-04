@@ -13,7 +13,7 @@ public sealed record ProductionFixtureConfiguration(
     bool Clamp1PressHigh = true, bool Clamp2PressHigh = true,
     int SettleDelayMs = 0, bool AutoClampEnabled = true)
 {
-    // Defaults for a not-yet-calibrated station, NOT verified color wiring.
+    // Fixed station wiring confirmed for this production bench.
     // These are independent physical KEY inputs, not KEY_SIM actions.
     public const string GreenStartInput = "MCU:KEY1";
     public const string YellowPauseInput = "MCU:KEY2";
@@ -21,9 +21,14 @@ public sealed record ProductionFixtureConfiguration(
 
     public string PauseInput { get; init; } = YellowPauseInput;
 
-    // Physical KEY colors are assigned by the operator's saved station
-    // configuration. Never silently overwrite a measured KEY-to-color map.
-    public ProductionFixtureConfiguration WithConfirmedKeys() => this;
+    // Retire an outdated saved key order without changing clamp/IGN settings.
+    // The physical KEY1/KEY2/KEY3 colour assignments are fixed at this station.
+    public ProductionFixtureConfiguration WithConfirmedKeys() => this with
+    {
+        StartInput = GreenStartInput,
+        PauseInput = YellowPauseInput,
+        StopInput = RedStopInput
+    };
 
     public static ProductionFixtureConfiguration Draft => new(
         "SLOT-01", true, false, "MCU:PTB1/J1-B5",
@@ -60,10 +65,10 @@ public sealed record ProductionFixtureConfiguration(
             value is "MCU:KEY1" or "MCU:KEY2" or "MCU:KEY3";
         if (!IsExternalKey(StartInput) || !IsExternalKey(PauseInput) ||
             !IsExternalKey(StopInput) ||
-            StartInput == PauseInput || StartInput == StopInput ||
-            PauseInput == StopInput)
+            StartInput != GreenStartInput || PauseInput != YellowPauseInput ||
+            StopInput != RedStopInput)
             throw new InvalidDataException(
-                "实体 START、PAUSE、STOP 必须分别映射到不同的 MCU:KEY1～KEY3；请按现场实际接线保存。");
+                "本工位实体按键固定为 KEY1 绿色开始/继续、KEY2 黄色暂停、KEY3 红色中止。");
     }
 
     public IReadOnlyList<string> PhysicalBlockers()
