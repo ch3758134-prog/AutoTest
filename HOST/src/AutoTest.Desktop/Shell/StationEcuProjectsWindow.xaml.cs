@@ -299,7 +299,8 @@ public sealed class StationEcuProjectsWindow : Window
 
             _changed();
             await RefreshAsync();
-            StatusText.Text = "已保存。";
+            if (StatusText.Text.Length == 0)
+                StatusText.Text = "已保存。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
