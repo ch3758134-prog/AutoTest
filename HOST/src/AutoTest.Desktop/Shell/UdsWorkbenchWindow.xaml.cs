@@ -550,7 +550,10 @@ public partial class UdsWorkbenchWindow : Window
             StatusText.Text = "固件下载/上传/传输相关服务使用独立 FLASH 工具。";
             return;
         }
-        var mayChangeEcu = payloads.Any(p => catalog.GetRiskLevel(p[0]) != UdsRiskLevel.ReadOnly);
+        // 进入会话与会话保持是常规诊断操作，不要每次运行都额外弹授权。
+        // 清 DTC、写 DID、执行例程等有实体副作用的操作整组确认一次。
+        var mayChangeEcu = payloads.Any(p =>
+            catalog.GetRiskLevel(p[0]) is UdsRiskLevel.StateChanging or UdsRiskLevel.Programming);
         if (mayChangeEcu && MessageBox.Show(this,
             "序列包含会话切换、写入、例程或其他改变 ECU 状态的诊断服务。\n" +
             "确认在当前真实 ECU 上执行选中的 " + running.Length + " 条请求？",
@@ -575,7 +578,7 @@ public partial class UdsWorkbenchWindow : Window
         UpdateActions();
         try
         {
-            await _hardware.ExecuteUdsSequenceAsync(profile, payloads,
+            var completed = await _hardware.ExecuteUdsSequenceAsync(profile, payloads,
                 async update =>
                 {
                     if (Dispatcher.HasShutdownStarted) return;
@@ -585,7 +588,12 @@ public partial class UdsWorkbenchWindow : Window
                     else
                         DisplayUpdate(running[update.Index], payloads[update.Index], update);
                 }, _runCancel.Token);
-            StatusText.Text = "诊断序列已结束；逐项结果见列表和收发记录。";
+            var firstFailed = running.FirstOrDefault(row =>
+                row.Status is "通信失败" or "未确认 / 超时" ||
+                row.Status.StartsWith("NRC ", StringComparison.Ordinal));
+            StatusText.Text = firstFailed is not null
+                ? "诊断在“" + firstFailed.Name + "”处停止；原因见当前行和收发记录。"
+                : "本次交互结束：" + completed.Count + " 项，实际响应见列表与记录。";
         }
         catch (OperationCanceledException)
         {
