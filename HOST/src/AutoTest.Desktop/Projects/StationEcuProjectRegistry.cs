@@ -187,6 +187,32 @@ public sealed class StationEcuProjectRegistry
     }
 
     /// <summary>
+    /// 工位直接修改真实 ECU 工程名称：复用工程编辑器的目录及入口文件重命名，
+    /// 不复制工程、不改 ProjectId，也不更改 DBC、TEST、FLASH 资源。
+    /// 完成后同步工位上的原有扫码关系，标记本身保持不变。
+    /// </summary>
+    public async Task<StationEcuProject> RenameProjectAsync(
+        StationEcuProject original, string name, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        name = ProjectStorageLayout.ValidateFileStem(name.Trim());
+        var current = await OpenSameProjectAsync(original, ct);
+        if (string.Equals(current.ProjectName, name, StringComparison.Ordinal))
+            return current;
+
+        // 使用既有工程重命名事务，不能仅修改 station JSON 里的显示文字，
+        // 否则工程重新加载后又会恢复旧名称。
+        var workspace = new ProjectWorkspaceService();
+        await workspace.OpenAsync(current.ManifestPath, ct);
+        await workspace.RenameProjectAsync(name, ct);
+        var manifest = workspace.Current?.ManifestPath ??
+            throw new InvalidDataException("工程重命名后未得到有效的新路径。");
+        await RefreshProjectLocationAsync(current.ProjectId, current.ManifestPath,
+            manifest, ct);
+        return await OpenProjectAsync(manifest, ct);
+    }
+
+    /// <summary>
     /// Edit a model marker without ever deleting its current relationship
     /// before the new one has passed collision checks. One atomic station
     /// write preserves the old route if this operation fails.
