@@ -519,6 +519,12 @@ public sealed partial class AutomaticTestHomeViewModel
     {
         if (index < 0 || index >= Cases.Count) return;
         Cases[index] = Cases[index] with { State = status };
+        if (_selectedOperatorCaseIndex == index &&
+            _selectedOperatorStepId is null)
+        {
+            InspectedStatus = status;
+            RefreshSelectedOperatorEvidence();
+        }
         RefreshCaseProgress();
     }
 
