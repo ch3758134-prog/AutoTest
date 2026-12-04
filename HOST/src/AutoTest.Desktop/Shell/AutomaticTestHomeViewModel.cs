@@ -601,6 +601,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             _runProjectChangedWhileActive = true;
             return;
         }
+        // Changing the loaded project invalidates its cached resources,
+        // even when the switch was initiated by the current barcode.
+        _cachedModelPreparation = null;
         // A legitimate barcode-driven model switch refreshes the visible
         // TEST tree, but must NOT revoke that very barcode while it is being
         // matched. An unrelated engineer/station change still invalidates START.
