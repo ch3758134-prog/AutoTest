@@ -7,6 +7,9 @@ namespace AutoTest.Desktop.Shell;
 public sealed partial class AutomaticTestHomeViewModel
 {
     private readonly SemaphoreSlim _catalogScanGate = new(1, 1);
+    // Loading a different project because of THIS scan is not an external
+    // editor change and must not invalidate the scan that requested it.
+    private Guid? _projectSelectedByScan;
 
     /// <summary>
     /// Scanner input is ONLY a DUT observation and a project lookup. All
@@ -57,11 +60,16 @@ public sealed partial class AutomaticTestHomeViewModel
                 return;
             }
 
-            if (!await _activateProject(matched.Project))
+            _projectSelectedByScan = matched.Project.ProjectId;
+            try
             {
-                Reject("当前工位正在执行任务，不能切换检测工程。");
-                return;
+                if (!await _activateProject(matched.Project))
+                {
+                    Reject("当前工位正在执行任务，不能切换检测工程。");
+                    return;
+                }
             }
+            finally { _projectSelectedByScan = null; }
             // Loading the project raises the shared plan-changed event;
             // the newest physical observation remains the identity authority.
             if (!_isProductionWorkspace() || !_scanner.IsConnected ||
