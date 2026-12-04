@@ -152,6 +152,17 @@ public sealed class StationEcuProjectRegistry
             if (old is not null && old.Project.ProjectId != project.ProjectId)
                 throw new InvalidDataException("识别标记 " + marker +
                     " 已对应其他 ECU 工程；生产扫码不能覆盖原有型号关系。");
+            // A short marker included in another model's marker would make
+            // some physical barcodes match TWO projects. Reject at setup time
+            // instead of discovering the conflict after a production scan.
+            var overlap = d.Routes.FirstOrDefault(x =>
+                x.Project.ProjectId != project.ProjectId &&
+                (x.Marker.Contains(marker, StringComparison.Ordinal) ||
+                 marker.Contains(x.Marker, StringComparison.Ordinal)));
+            if (overlap is not null)
+                throw new InvalidDataException("型号标记 " + marker +
+                    " 与 " + overlap.Marker + " 重叠，且属于不同 ECU 工程。" +
+                    "请使用能唯一识别型号的完整标记。");
             return d with
             {
                 Selected = project,
