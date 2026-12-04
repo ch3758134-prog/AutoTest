@@ -188,6 +188,34 @@ public sealed class StationEcuProjectRegistry
         return await OpenSameProjectAsync(target, ct);
     }
 
+    /// <summary>
+    /// 工程管理界面的一次保存：名称+型号+客户整体提交。
+    /// 型号/客户必须完整、在本机唯一；工程资源和文件路径均不变化。
+    /// </summary>
+    public async Task<StationEcuProject> UpdateProjectAsync(Guid projectId,
+        string name, string modelCode, string customerCode, CancellationToken ct = default)
+    {
+        var target = (await ListAsync(ct)).SingleOrDefault(p => p.ProjectId == projectId)
+            ?? throw new InvalidDataException("请先添加 ECU 工程。");
+        name = name?.Trim() ?? "";
+        modelCode = modelCode?.Trim() ?? "";
+        customerCode = customerCode?.Trim() ?? "";
+        if (string.IsNullOrEmpty(modelCode) || string.IsNullOrEmpty(customerCode))
+            throw new InvalidDataException("请填写产品型号和客户代码，生产扫码依靠这两个字段唯一匹配。");
+        var detail = await GetDetailsAsync(target, ct);
+        _ = (detail.Definition with
+        {
+            Name = name,
+            EcuModelCode = modelCode,
+            CustomerCode = customerCode
+        }).Validate();
+        await EnsureUniquePairAsync(projectId, modelCode, customerCode, ct);
+        var workspace = new ProjectWorkspaceService();
+        await workspace.OpenAsync(target.ManifestPath, ct);
+        await workspace.SaveProjectInfoAsync(name, modelCode, customerCode, ct);
+        return await OpenSameProjectAsync(target, ct);
+    }
+
     /// <summary>真实工程只更新 Name 字段；原位置、资源及扫码匹配不变。</summary>
     public async Task<StationEcuProject> RenameProjectAsync(
         StationEcuProject original, string name, CancellationToken ct = default)
