@@ -139,8 +139,8 @@ public sealed class ProjectRepositoryContractTests
             var loaded = await ProjectRepository.OpenDefinitionAsync(file);
             Assert.Equal("HydEPB", loaded.Name);
             Assert.Equal("HYDEPB", loaded.EcuModelCode);
-            Assert.Equal(project.Assets, loaded.Assets);
-            Assert.Equal(project.Dependencies, loaded.Dependencies);
+            Assert.True(project.Assets.SequenceEqual(loaded.Assets));
+            Assert.True(project.Dependencies.SequenceEqual(loaded.Dependencies));
 
             var changed = snapshot with { Revision = new ProjectRevision(snapshot.Revision.Value + 1) };
             var refused = await service.SaveAsync(new ProjectSaveRequest(changed, file, hash),
