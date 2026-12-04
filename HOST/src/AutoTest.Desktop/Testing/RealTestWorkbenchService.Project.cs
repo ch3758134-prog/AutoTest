@@ -75,13 +75,6 @@ public sealed partial class RealTestWorkbenchService
         bool allowOrderedSubset = false, bool productionRun = false,
         string? scannerMarker = null, OpenProjectContext? runProject = null)
     {
-        // Production identity is the real full barcode and its ECU marker,
-        // NOT a hash of a package or an arbitrary scanner configuration.
-        // The station has already matched the full barcode to one project.
-        // Never extract the model a second time by requiring '-' at TEST start.
-        if (productionRun &&
-            !FixedMarkerBarcode.MatchesConfiguredMarker(dutIdentity, scannerMarker))
-            throw new ArgumentException("正式生产的 ECU 完整编号与工位识别标记不一致。");
         if (projectRunId == Guid.Empty || orderedCases.Count == 0 ||
             !allowOrderedSubset && string.IsNullOrWhiteSpace(dutIdentity))
             throw new ArgumentException("整组运行需要项目运行号、DUT 编号和有序 TEST 用例。");
@@ -93,6 +86,22 @@ public sealed partial class RealTestWorkbenchService
         {
             var project = runProject ?? _projects.Current ??
                 throw new InvalidOperationException("ECU 工程尚未打开。");
+            // 正式生产只能使用唯一固定格式，匹配号必须来自已经选定的工程。
+            // 不能使用包含任意关键词的旧判断，否则可能烧录错误产品。
+            if (productionRun)
+            {
+                if (!EcuProductionBarcode.TryParse(dutIdentity, out var barcode,
+                        out var reason) || barcode is null)
+                    throw new ArgumentException("正式生产的 ECU 编号无效：" + reason);
+                if (!string.Equals(scannerMarker, barcode.MatchKey,
+                        StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(project.Definition.EcuModelCode, barcode.ModelCode,
+                        StringComparison.Ordinal) ||
+                    !string.Equals(project.Definition.CustomerCode, barcode.CustomerCode,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException(
+                        "正式生产扫码型号/客户与当前 ECU 工程不一致，禁止启动 TEST。");
+            }
             var epoch = _hardware.CurrentStationEpoch;
             if (!_hardware.IsConnected || epoch <= 0)
                 throw new IOException("整组 TEST 必须绑定已连接的真实主控 USB 会话。");
