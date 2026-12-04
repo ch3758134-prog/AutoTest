@@ -70,6 +70,9 @@ public sealed class ProductionCatalogRoutingTests
             Assert.Equal("HYDEPB", definition.EcuModelCode);
             Assert.Equal("LvTong", definition.CustomerCode);
             Assert.Single(definition.Assets.Where(a => a.Kind == ProjectWorkspaceService.TestProjectKind));
+            var reloaded = await new ProjectWorkspaceService().OpenAsync(epb.ManifestPath);
+            Assert.Equal("绿通 EPB 工程", reloaded.Definition.Name);
+            Assert.Equal(epb.ManifestPath, reloaded.ManifestPath);
 
             var matched = await registry.ResolveAsync("HYDEPB-LvTong-20261130-00001");
             Assert.True(matched.Accepted, matched.Message);
