@@ -160,7 +160,7 @@
        <MenuItem Header="CAN 实时监视" Click="ShowEngineeringCanFromMenu_Click"/>
        <MenuItem Header="扫码枪通信" Command="{Binding OpenSerialScannerCommand}"/>
        <Separator/>
-       <MenuItem Header="ECU 工程匹配" Command="{Binding OpenProductionProjectLibraryCommand}"/>
+       <MenuItem Header="生产 ECU 工程" Command="{Binding OpenProductionProjectLibraryCommand}"/>
        <MenuItem Header="主控 USB 连接 / 断开" Command="{Binding ConnectHardwareCommand}"/>
       </MenuItem>
      </Menu>
