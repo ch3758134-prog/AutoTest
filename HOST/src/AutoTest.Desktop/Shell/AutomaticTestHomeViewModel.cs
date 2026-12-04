@@ -601,6 +601,16 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             _runProjectChangedWhileActive = true;
             return;
         }
+        // A legitimate barcode-driven model switch refreshes the visible
+        // TEST tree, but must NOT revoke that very barcode while it is being
+        // matched. An unrelated engineer/station change still invalidates START.
+        if (_isProductionWorkspace() && _projectSelectedByScan is Guid target &&
+            _plans.Current?.Project.Definition.Id.Value == target)
+        {
+            RebuildCases();
+            UpdateConnection();
+            return;
+        }
         _engineeringVerificationArmed = false;
         var waitingForProductionProject = _isProductionWorkspace() && _plans.Current is null;
         InvalidateScan(waitingForProductionProject
