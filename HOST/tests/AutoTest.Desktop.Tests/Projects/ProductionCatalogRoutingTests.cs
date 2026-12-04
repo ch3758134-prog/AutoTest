@@ -217,6 +217,44 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task FailedStationWriteRollsBackRealProjectRename()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var project = await workspace.CreateAsync("HydEPB", root);
+            var original = await StationEcuProjectRegistry.OpenProjectAsync(project.ManifestPath);
+            var stationFile = Path.Combine(root, "station.json");
+            var registry = new StationEcuProjectRegistry(stationFile);
+            await registry.BindAsync("HYDEPB", original);
+
+            // Simulate station storage becoming unreadable after the barcode
+            // association is initially saved, just as a rename commits.
+            File.Move(stationFile, stationFile + ".safe");
+            Directory.CreateDirectory(stationFile);
+            try
+            {
+                await Assert.ThrowsAnyAsync<Exception>(() =>
+                    registry.RenameProjectAsync(original, "HydEPB_Renamed"));
+                Assert.True(File.Exists(project.ManifestPath));
+                Assert.False(Directory.Exists(Path.Combine(root, "HydEPB_Renamed")));
+            }
+            finally
+            {
+                Directory.Delete(stationFile);
+                File.Move(stationFile + ".safe", stationFile);
+            }
+
+            var current = await registry.ResolveAsync("HYDEPB-20261130-00001");
+            Assert.True(current.Accepted, current.Message);
+            Assert.Equal(original.ProjectId, current.Project!.ProjectId);
+            Assert.Equal(original.ManifestPath, current.Project.ManifestPath);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ConflictingProjectNameCannotDestroyOriginalBarcodeLink()
     {
         var root = TempDirectory();
