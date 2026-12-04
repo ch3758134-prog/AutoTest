@@ -41,7 +41,7 @@ public partial class App : PrismApplication
         {
             MessageBox.Show(
                 "本次生产界面操作发生异常，不能据此认定检测完成。\n" +
-                "实际错误：" + e.Exception.Message + "\n" +
+                "实际原因：" + UiExceptionReporter.Describe(e.Exception) + "\n" +
                 "日志：" + (log ?? "无法写入错误日志") + "\n" +
                 "如已启动真实检测，请核对夹具、IGN、FLASH 和工位状态。",
                 "生产检测异常", MessageBoxButton.OK, MessageBoxImage.Error);
