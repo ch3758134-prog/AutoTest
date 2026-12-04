@@ -606,7 +606,6 @@
      </ScrollViewer>
     </Grid>
    </Border>
-   </Grid>
   </Grid>
  </Grid>
 </UserControl>
