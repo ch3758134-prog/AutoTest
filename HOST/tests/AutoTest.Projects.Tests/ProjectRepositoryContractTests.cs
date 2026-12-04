@@ -74,6 +74,36 @@ public sealed class ProjectRepositoryContractTests
         finally { if (File.Exists(file)) File.Delete(file); }
     }
 
+    [Fact]
+    public async Task EveryProjectEditKeepsPreviousValidManifestAsHistory()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-history-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var file = ProjectStorageLayout.ManifestPath(root, "HydEPB");
+            var original = ProjectDefinition.Create("HydEPB");
+            await ProjectRepository.SaveDefinitionAsync(original, file);
+            var originalBytes = await File.ReadAllBytesAsync(file);
+
+            await ProjectRepository.SaveDefinitionAsync(original.WithRevision(), file);
+            var history = Directory.GetFiles(Path.Combine(root, ".autotest-history"),
+                "HydEPB.autotest.*.json");
+            Assert.Single(history);
+            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(history[0]));
+
+            // A failed load must never rewrite either valid history or the
+            // actual corrupt bytes. Recovery runs only against a new copy.
+            await File.WriteAllBytesAsync(file, [(byte)'I', (byte)'N', (byte)'D', (byte)'X']);
+            var exception = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                ProjectRepository.OpenDefinitionAsync(file));
+            Assert.Equal("PROJECT_CONTENT_REPLACED", exception.Code);
+            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(history[0]));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Fact] public void Verify_B1_T05()
     {
         var catalog = new AssetCatalog();
