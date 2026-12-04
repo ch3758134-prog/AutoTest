@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using AutoTest.Core;
+using AutoTest.Contracts;
 using AutoTest.Projects.Project;
 using AutoTest.Projects.Resources;
 using Xunit;
@@ -102,6 +103,68 @@ public sealed class ProjectRepositoryContractTests
             Assert.Equal(originalBytes, await File.ReadAllBytesAsync(previousFile));
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task SnapshotSavePreservesTheCompleteEcuProjectWithoutRewritingIt()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "autotest-snapshot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var file = ProjectStorageLayout.ManifestPath(root, "HydEPB");
+            var dbc = AssetEntry.Create("dbc", "HydEPB 数据库", "assets/HydEPB.dbc", [1, 2, 3]);
+            var test = AssetEntry.Create("test-program", "驻车功能", "assets/parking.test", [4, 5]);
+            var project = (ProjectDefinition.Create("HydEPB") with
+            {
+                EcuModelCode = "HYDEPB",
+                Assets = ImmutableArray.Create(dbc, test),
+                Dependencies = ImmutableArray.Create(
+                    new AssetDependency(test.Id, dbc.Id, dbc.Revision, "signal"))
+            }).Validate();
+            await ProjectRepository.SaveDefinitionAsync(project, file);
+            var before = await File.ReadAllBytesAsync(file);
+            var hash = RevisionFingerprint.FromBytes(before);
+            var snapshot = new ProjectSnapshot(project.Id, new ProjectRevision(project.Revision),
+                hash, project.Assets.Select(a => a.ToReference()).ToImmutableArray(),
+                project.SchemaVersion);
+
+            var service = new ProjectRepository();
+            var receipt = await service.SaveAsync(new ProjectSaveRequest(snapshot, file, hash),
+                CancellationToken.None);
+            Assert.Equal(Outcome.Accepted, receipt.Outcome);
+            Assert.Equal(before, await File.ReadAllBytesAsync(file));
+            Assert.False(File.Exists(file + ".bak"));
+
+            var loaded = await ProjectRepository.OpenDefinitionAsync(file);
+            Assert.Equal("HydEPB", loaded.Name);
+            Assert.Equal("HYDEPB", loaded.EcuModelCode);
+            Assert.Equal(project.Assets, loaded.Assets);
+            Assert.Equal(project.Dependencies, loaded.Dependencies);
+
+            var changed = snapshot with { Revision = new ProjectRevision(snapshot.Revision.Value + 1) };
+            var refused = await service.SaveAsync(new ProjectSaveRequest(changed, file, hash),
+                CancellationToken.None);
+            Assert.Equal(Outcome.Rejected, refused.Outcome);
+            Assert.Equal("PROJECT_CONFLICT", refused.FailureCode);
+            Assert.Equal(before, await File.ReadAllBytesAsync(file));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task SnapshotCannotCreateAPlaceholderEcuProject()
+    {
+        var file = Path.Combine(Path.GetTempPath(),
+            "autotest-no-synthetic-" + Guid.NewGuid().ToString("N") + ".autotest");
+        var project = ProjectDefinition.Create("HydEPB");
+        var snapshot = new ProjectSnapshot(project.Id, new ProjectRevision(project.Revision),
+            default, ImmutableArray<AssetRef>.Empty, project.SchemaVersion);
+        var result = await new ProjectRepository().SaveAsync(
+            new ProjectSaveRequest(snapshot, file, default), CancellationToken.None);
+        Assert.Equal(Outcome.Rejected, result.Outcome);
+        Assert.Equal("PROJECT_DEFINITION_REQUIRED", result.FailureCode);
+        Assert.False(File.Exists(file));
     }
 
     [Fact] public void Verify_B1_T05()
