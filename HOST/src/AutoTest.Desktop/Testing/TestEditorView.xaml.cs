@@ -308,7 +308,7 @@ public partial class TestEditorView : UserControl
 
         if (ActionPalette?.IsOpen != true) return;
         // 缩放时保持选择窗与 TEST 编辑器居中，避免弹窗超界或挤压选择项。
-        var caseOnly = _paletteActions.Length == 1 &&
+        var caseOnly = _paletteActions.Count == 1 &&
             _paletteActions[0].Key == "case";
         FitPaletteSurface(caseOnly);
         if (PaletteCategoryPane.Visibility != Visibility.Visible)
