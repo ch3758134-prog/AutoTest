@@ -245,9 +245,6 @@ public partial class WaveWorkbenchWindow : Window
                 .Select(c => "K" + c.Tag));
     }
 
-    private void ToggleEvidencePanel_Click(object sender, RoutedEventArgs e) =>
-        SetEvidencePanelOpen(EvidencePanel.Visibility != Visibility.Visible);
-
     private void SetEvidencePanelOpen(bool expanded)
     {
         EvidencePanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
