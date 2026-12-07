@@ -432,6 +432,11 @@
      </Grid.RowDefinitions>
      <Border BorderBrush="#D8E1EB" BorderThickness="0,0,0,1">
       <DockPanel Margin="15,0">
+       <TextBlock x:Name="WaveRuntimeHint" DockPanel.Dock="Right"
+        Text="{Binding AcquisitionStatus}" Visibility="Collapsed"
+        TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+        Foreground="#526F86" MaxWidth="350" Margin="10,0,8,0"
+        FontSize="12" ToolTip="{Binding AcquisitionStatus}"/>
        <CheckBox DockPanel.Dock="Right" Content="历史阶梯线"
         IsChecked="{Binding HistoryStepStyle,Mode=TwoWay}"
         VerticalAlignment="Center" Margin="0" FontSize="12"
@@ -454,6 +459,18 @@
         Background="#FCFDFE" SizeChanged="WavePlot_SizeChanged"
         MouseLeftButtonDown="WavePlot_Click"/>
       </ScrollViewer>
+      <Border x:Name="WaveAwaitingDataHint" Background="#F8FBFEEA"
+       Visibility="Collapsed" Panel.ZIndex="4" IsHitTestVisible="False"
+       Padding="22">
+       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+        MaxWidth="520">
+        <TextBlock Text="等待 ECU 真实信号" Foreground="#254D71"
+         FontSize="22" FontWeight="SemiBold" TextAlignment="Center"/>
+        <TextBlock Text="{Binding AcquisitionStatus}" Foreground="#647E94"
+         FontSize="13" Margin="0,12,0,0" TextAlignment="Center"
+         TextWrapping="Wrap" MaxWidth="430"/>
+       </StackPanel>
+      </Border>
       <Border x:Name="WaveLandingSurface" Background="#FFFFFF"
        Visibility="Visible" Panel.ZIndex="5" Padding="20">
        <Grid>
