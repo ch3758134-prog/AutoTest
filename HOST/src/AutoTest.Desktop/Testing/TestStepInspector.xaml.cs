@@ -24,6 +24,10 @@ public sealed record TestActionOption(string Key, string Category, string Title,
 {
     public string DisplayName => Category + "  /  " + Title;
     public string Group => Category;
+    // UI-only descriptions; the canonical TEST action descriptor owns the
+    // real step type, parameters, defaults and execution capabilities.
+    public string PaletteHint => StepActionPaletteCatalog.Hint(Key, Description);
+    public string PaletteAccent => StepActionPaletteCatalog.Accent(Key);
 }
 
 public sealed record TestStepFieldChoice(string Value, string Label);
