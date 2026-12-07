@@ -259,8 +259,8 @@ public partial class TestEditorView : UserControl
         // The right-hand CAN monitor is outside this editor surface.
         var availableWidth = Math.Max(310, EditorSurface.ActualWidth);
         var availableHeight = Math.Max(330, EditorSurface.ActualHeight);
-        PaletteSurface.Width = Math.Min(680, availableWidth - 20);
-        PaletteSurface.Height = Math.Min(500, availableHeight - 20);
+        PaletteSurface.Width = Math.Min(caseOnly ? 460 : 680, availableWidth - 20);
+        PaletteSurface.Height = Math.Min(caseOnly ? 320 : 500, availableHeight - 20);
         var showRail = !caseOnly && PaletteSurface.Width >= 535;
         PaletteCategoryColumn.Width = new GridLength(showRail ? 158 : 0);
         PaletteCategoryPane.Visibility =
