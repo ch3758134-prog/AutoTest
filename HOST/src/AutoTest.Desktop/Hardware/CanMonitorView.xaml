@@ -37,24 +37,57 @@
    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}"
            BorderThickness="1" Padding="8" Margin="0,8,0,0">
      <DockPanel>
-       <TextBlock DockPanel.Dock="Top" Text="DBC 实时解析"
-                  FontWeight="SemiBold" Margin="0,0,0,7"/>
-       <DataGrid ItemsSource="{Binding DecodedCanRecords}" Height="168"
+       <StackPanel DockPanel.Dock="Top" Margin="0,0,0,7">
+        <DockPanel>
+         <TextBlock DockPanel.Dock="Left" Text="DBC 信号 · 按 CAN ID 查看"
+          FontWeight="SemiBold" Foreground="#254867"
+          VerticalAlignment="Center" Margin="0,0,10,0"/>
+         <ComboBox ItemsSource="{Binding CanIdRecords}" MinWidth="190"
+          MaxWidth="430" Height="30" HorizontalAlignment="Left"
+          SelectedItem="{Binding SelectedCanMonitorFrame,Mode=TwoWay}"
+          ToolTip="按 CAN ID 与帧格式选择报文。原始 RX 数据仍显示在下方。">
+          <ComboBox.ItemTemplate>
+           <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+             <TextBlock Text="{Binding Id}" FontFamily="Consolas"
+              Foreground="#2B5275" FontWeight="SemiBold"/>
+             <TextBlock Text="{Binding Format}" Foreground="#62788E"
+              Margin="10,0,0,0"/>
+             <TextBlock Text="{Binding Direction}" Foreground="#62788E"
+              Margin="9,0,0,0"/>
+            </StackPanel>
+           </DataTemplate>
+          </ComboBox.ItemTemplate>
+         </ComboBox>
+        </DockPanel>
+        <TextBlock Text="{Binding MonitorSelectedFrameTitle}"
+         Foreground="#365774" FontSize="12" FontWeight="SemiBold"
+         Margin="0,7,0,0" TextTrimming="CharacterEllipsis"
+         ToolTip="{Binding MonitorSelectedFrameDetail}"/>
+       </StackPanel>
+       <DataGrid ItemsSource="{Binding MonitorSelectedSignals}" Height="168"
                  AutoGenerateColumns="False" IsReadOnly="True"
                  HeadersVisibility="Column" RowHeaderWidth="0"
-                 CanUserAddRows="False" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                 CanUserAddRows="False"
+                 VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling">
          <DataGrid.Columns>
-           <DataGridTextColumn Header="时间" Binding="{Binding CompactTime}" Width="84">
-             <DataGridTextColumn.ElementStyle>
-               <Style TargetType="TextBlock">
-                 <Setter Property="ToolTip" Value="{Binding Time}"/>
-               </Style>
-             </DataGridTextColumn.ElementStyle>
+           <DataGridTextColumn Header="信号" Binding="{Binding Name}" Width="*">
+            <DataGridTextColumn.ElementStyle>
+             <Style TargetType="TextBlock">
+              <Setter Property="ToolTip" Value="{Binding RawName}"/>
+             </Style>
+            </DataGridTextColumn.ElementStyle>
            </DataGridTextColumn>
-           <DataGridTextColumn Header="映射信号" Binding="{Binding Target}" Width="*"/>
            <DataGridTextColumn Header="物理值" Binding="{Binding Value}" Width="100"/>
            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="70"/>
-           <DataGridTextColumn Header="质量" Binding="{Binding Status}" Width="105"/>
+           <DataGridTextColumn Header="状态" Binding="{Binding Quality}" Width="105">
+            <DataGridTextColumn.ElementStyle>
+             <Style TargetType="TextBlock">
+              <Setter Property="ToolTip" Value="{Binding Time}"/>
+             </Style>
+            </DataGridTextColumn.ElementStyle>
+           </DataGridTextColumn>
          </DataGrid.Columns>
        </DataGrid>
      </DockPanel>
