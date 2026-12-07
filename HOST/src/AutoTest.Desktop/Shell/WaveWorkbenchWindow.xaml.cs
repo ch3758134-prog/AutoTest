@@ -20,6 +20,7 @@ public partial class WaveWorkbenchWindow : Window
     private readonly Action _openConfiguration;
     private double? _cursorA;
     private double? _cursorB;
+    private Guid? _lastCropSessionId;
     private int _cursorLane;
     // 0 = no drag; 1 = start cursor A; 2 = end cursor B.
     private int _movingCropCursor;
@@ -295,7 +296,9 @@ public partial class WaveWorkbenchWindow : Window
         // visibly instead of flashing a new-capture overlay.
         var landing = _isCaptureTask && !busy && !hasActualData &&
             _model.SelectedSession is null;
-        var showPreparation = _isCaptureTask && !busy;
+        // Recorded waveform owns the entire plot width while cropping.
+        var showPreparation = _isCaptureTask && !busy &&
+            _model.SelectedSession is null;
 
         if (_lastPreparationVisible != showPreparation ||
             (CapturePreparationPanel.Visibility == Visibility.Visible) != showPreparation)
@@ -312,7 +315,8 @@ public partial class WaveWorkbenchWindow : Window
         if (WaveAwaitingDataHint.Visibility != waitingVisibility)
             WaveAwaitingDataHint.Visibility = waitingVisibility;
         WaveRuntimeHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        WaveHeaderStartButton.Visibility = _isCaptureTask && !busy && !landing
+        WaveHeaderStartButton.Visibility = _isCaptureTask && !busy && !landing &&
+            _model.SelectedSession is null
             ? Visibility.Visible : Visibility.Collapsed;
         // Stop remains reachable even if the user navigates to another task.
         WaveHeaderStopButton.Visibility = _model.IsAcquisitionRunning
@@ -436,8 +440,8 @@ public partial class WaveWorkbenchWindow : Window
         // them as a standard. Saving a standard is a separate user choice.
         _isCaptureTask = true;
         HighlightMode(CaptureModeButton);
-        SetEvidencePanelOpen(true);
-        SameCaptureTab.IsSelected = true;
+        // Recorded signal stays in the center for immediate crop and save.
+        SetEvidencePanelOpen(false);
         UpdateWaveVisualFocus();
     }
 
@@ -539,9 +543,11 @@ public partial class WaveWorkbenchWindow : Window
             return;
         }
         if (!IsLoaded) return;
-        if (_lastLiveMode != _model.IsLiveView)
+        if (_lastLiveMode != _model.IsLiveView ||
+            _lastCropSessionId != _model.SelectedSession?.Id)
         {
             _lastLiveMode = _model.IsLiveView;
+            _lastCropSessionId = _model.SelectedSession?.Id;
             _cursorA = null;
             _cursorB = null;
         }
@@ -992,6 +998,29 @@ public partial class WaveWorkbenchWindow : Window
                 e.Handled = true;
                 return;
             }
+        }
+        // Two clicks select crop A/B; Shift-click retains measurement mode.
+        if (_model.SelectedSession is not null &&
+            Keyboard.Modifiers != ModifierKeys.Shift)
+        {
+            if (_cursorA is null || _cursorB is not null)
+            {
+                _cursorA = seconds;
+                _cursorB = null;
+                _cursorLane = index;
+                _model.CursorInfo = "已设置截取起点 A；再次点击选取终点 B。";
+            }
+            else
+            {
+                _cursorB = seconds;
+                _model.SelectCropInterval(_cursorA.Value, _cursorB.Value);
+                _cursorA = null;
+                _cursorB = null;
+                _model.CursorInfo = _model.CropStatus;
+            }
+            RenderWave();
+            e.Handled = true;
+            return;
         }
         if (_cursorA is null || _cursorB is not null || _cursorLane != index)
         {

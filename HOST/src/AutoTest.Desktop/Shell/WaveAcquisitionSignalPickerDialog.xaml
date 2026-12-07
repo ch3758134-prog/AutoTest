@@ -14,7 +14,7 @@
    <RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
   <DockPanel Grid.Row="0" Margin="0,0,0,11">
-   <TextBlock DockPanel.Dock="Right" Text="最多 12 路"
+   <TextBlock DockPanel.Dock="Right" Text="每次采集 1 路"
     FontSize="12" Foreground="#64748B" VerticalAlignment="Center"/>
    <TextBlock Text="选择采集信号" FontSize="18" FontWeight="SemiBold"
     Foreground="#1E3E5B"/>
@@ -70,7 +70,7 @@
    <Border Grid.Column="2" Background="White" BorderBrush="#D8E1EA"
     BorderThickness="1" CornerRadius="6" Padding="6">
     <DockPanel>
-     <TextBlock DockPanel.Dock="Top" Text="报文内信号（可多选）"
+     <TextBlock DockPanel.Dock="Top" Text="报文内信号（单选）"
       FontWeight="SemiBold" Foreground="#526C83" Margin="7,5,0,7"/>
      <ListBox x:Name="SignalList" ItemsSource="{Binding Filtered}"
       BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -107,7 +107,7 @@
    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
     <Button Content="取消" IsCancel="True" Padding="17,7" MinWidth="75"
      Margin="0,0,10,0"/>
-    <Button Content="应用所选信号" Click="Confirm_Click"
+    <Button Content="确定信号" Click="Confirm_Click"
      Style="{StaticResource AtPrimaryButton}" Padding="17,7" MinWidth="130"/>
    </StackPanel>
    <TextBlock x:Name="CountLabel" Foreground="#536B82"

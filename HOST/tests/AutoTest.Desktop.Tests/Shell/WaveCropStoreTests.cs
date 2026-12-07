@@ -55,6 +55,52 @@ public sealed class WaveCropStoreTests
     }
 
     [Fact]
+    public void OneWaveCanBeTrimmedAndSavedWithoutChangingOriginalCapture()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-one-wave-crop-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var session = Guid.NewGuid();
+            var evidence = Guid.NewGuid();
+            var evidenceFolder = Path.Combine(root, "evidence");
+            Directory.CreateDirectory(evidenceFolder);
+            var raw = Path.Combine(evidenceFolder, evidence.ToString("N") + ".wave.json");
+            File.WriteAllText(raw, "real-captured-samples");
+            var originalBytes = File.ReadAllBytes(raw);
+
+            // Completion after the user's stop is independent of whether the
+            // response-boundary detection happened to be confident.
+            var suggested = new WaveCropRecord(1, session, [evidence],
+                0.1, 5.8, false, false, true,
+                "完整实测区间", [], DateTimeOffset.UtcNow);
+            WaveCropStore.Save(root, suggested);
+            var reviewed = suggested with
+            {
+                StartSeconds = 0.5,
+                EndSeconds = 4.2,
+                ManuallyAdjusted = true,
+                Note = "人工微调 A/B"
+            };
+            WaveCropStore.Save(root, reviewed);
+
+            var stored = WaveCropStore.Read(root, session, [evidence]);
+            Assert.NotNull(stored);
+            Assert.Single(stored.EvidenceIds);
+            Assert.Equal(0.5, stored.StartSeconds);
+            Assert.Equal(4.2, stored.EndSeconds);
+            Assert.True(stored.HasSelection);
+            Assert.True(stored.ManuallyAdjusted);
+            Assert.True(stored.CaptureComplete);
+            Assert.Equal(originalBytes, File.ReadAllBytes(raw));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void IncompleteRecordingCannotPretendToBeAutomaticallyLocated()
     {
         var root = Path.Combine(Path.GetTempPath(),

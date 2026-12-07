@@ -194,9 +194,9 @@ public sealed partial class WaveWorkbenchViewModel
                 Status = "该信号已经在观察列表中。";
                 return;
             }
-            if (Tracks.Count >= 12)
+            if (Tracks.Count >= 1)
             {
-                Status = "当前工作台最多同时观察 12 路 DBC 信号。";
+                Status = "每次只采集一条波形，请在信号选择器中更换。";
                 return;
             }
             var track = new WaveSignalTrack(choice, TraceColors[Tracks.Count % TraceColors.Length]);
@@ -224,7 +224,7 @@ public sealed partial class WaveWorkbenchViewModel
         }, () => !_closed && IsObserving);
         StartCaptureCommand = new DelegateCommand(async () => await StartCaptureAsync(),
             () => !_closed && !IsIndependentArchive && !IsCapturing && !_realTest.IsRunning &&
-                _hardware.IsConnected && Tracks.Count > 0);
+                _hardware.IsConnected && Tracks.Count == 1);
         StopCaptureCommand = new DelegateCommand(async () => await StopCaptureAsync(),
             () => !_closed && IsCapturing && !_acquisitionRunning);
         SaveReferenceCommand = new DelegateCommand(
@@ -234,7 +234,7 @@ public sealed partial class WaveWorkbenchViewModel
                 !string.IsNullOrWhiteSpace(ReferenceName));
         SaveStandardCommand = new DelegateCommand(async () => await SaveStandardAsync(),
             () => !_closed && !IsCapturing && !_savingReference &&
-                SelectedSession is not null && _sessionSeries.Count > 0 &&
+                SelectedSession is not null && _sessionSeries.Count == 1 &&
                 CanPublishSelectedCrop && !string.IsNullOrWhiteSpace(ReferenceName));
         ApplyStandardRulesCommand = new DelegateCommand<WaveStandardGroup>(
             async group => await ApplyStandardRulesAsync(group),
@@ -250,6 +250,7 @@ public sealed partial class WaveWorkbenchViewModel
         RaisePropertyChanged(nameof(PauseLabel));
         RaisePropertyChanged(nameof(CaptureDurationLabel));
         RaisePropertyChanged(nameof(ToolUsbStatus));
+        RaisePropertyChanged(nameof(AcquisitionStopLabel));
         ReloadSignalsCommand?.RaiseCanExecuteChanged();
         AddSignalCommand?.RaiseCanExecuteChanged();
         RemoveTrackCommand?.RaiseCanExecuteChanged();
@@ -377,7 +378,7 @@ public sealed partial class WaveWorkbenchViewModel
         }
     }
 
-    private void StopObservation()
+    private void StopObservation(bool preserveStatus = false)
     {
         _liveSignals.SignalReceived -= OnLiveSignal;
         if (!IsObserving) return;
@@ -385,7 +386,8 @@ public sealed partial class WaveWorkbenchViewModel
         IsPreviewPaused = false;
         while (_observations.TryDequeue(out _)) { }
         Interlocked.Exchange(ref _queuedObservations, 0);
-        Status = "实时观察已停止。已保存的采集记录不受影响。";
+        if (!preserveStatus)
+            Status = "实时观察已停止。已保存的采集记录不受影响。";
         RefreshCaptureCommands();
     }
 
@@ -439,7 +441,7 @@ public sealed partial class WaveWorkbenchViewModel
 
     private async Task StartCaptureAsync()
     {
-        if (_closed || IsCapturing || Tracks.Count == 0) return;
+        if (_closed || IsCapturing || Tracks.Count != 1) return;
         if (!IsObserving && !await StartObservationAsync()) return;
         if (IsIndependentArchive || _project.Current is not { } project || !_hardware.IsConnected) return;
         try
@@ -566,6 +568,9 @@ public sealed partial class WaveWorkbenchViewModel
             if (!_closed)
             {
                 _latestCaptureSessionId = newSessionId;
+                if (newSessionId is not null && string.IsNullOrWhiteSpace(ReferenceName))
+                    ReferenceName = "标准_" + _captureStarted.ToLocalTime()
+                        .ToString("yyyyMMdd_HHmmss");
                 RaisePropertyChanged(nameof(HasLatestCapture));
                 RaisePropertyChanged(nameof(LatestCaptureSessionId));
                 LatestCaptureSummary = newSessionId is null
@@ -673,7 +678,7 @@ public sealed partial class WaveWorkbenchViewModel
     private async Task SaveStandardAsync()
     {
         if (_closed || IsCapturing || _savingReference || SelectedSession is null ||
-            _sessionSeries.Count == 0 || !CanPublishSelectedCrop ||
+            _sessionSeries.Count != 1 || !CanPublishSelectedCrop ||
             string.IsNullOrWhiteSpace(ReferenceName))
             return;
         if (IsIndependentArchive || _project.Current is null)
@@ -697,11 +702,16 @@ public sealed partial class WaveWorkbenchViewModel
             var standard = await WaveStandardAuthoringService.SaveReferenceOnlyAsync(
                 _project, name, sources);
             if (_closed || WaveSourceIdentity != identity) return;
-            StandardPublicationStatus = "已按确认的 A/B 光标区间保存标准“" +
-                standard.Name + "”（" + standard.Channels.Count +
-                " 路），原始采集数据未改动。可在 TEST 中选择此标准判定。";
+            StandardPublicationStatus = "已保存 1 条标准波形“" +
+                standard.Name + "”，完整原始记录已保留。";
+            Status = StandardPublicationStatus;
+            if (!Standards.Any(x => string.Equals(x.Name, standard.Name,
+                StringComparison.OrdinalIgnoreCase)))
+                Standards.Add(standard);
             if (ReferenceName.Trim() == name) ReferenceName = "";
-            Refresh();
+            // Keep the acquired waveform on screen. Refreshing the whole
+            // workbench here would erase the crop the engineer just checked.
+            RefreshCaptureCommands();
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

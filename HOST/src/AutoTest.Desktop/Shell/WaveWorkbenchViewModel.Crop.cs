@@ -16,7 +16,7 @@ public sealed partial class WaveWorkbenchViewModel
     private readonly List<PhysicalActionTime> _recordedActions = new();
     private bool _cropRunCompletedNormally;
     private WaveCropRecord? _currentCrop;
-    private string _cropStatus = "采集结束后自动识别响应区间。";
+    private string _cropStatus = "结束采集后自动截取；可以在图上拖动 A/B 光标。";
 
     internal WaveCropRecord? CurrentCrop => _currentCrop;
     public bool HasCropSelection => _currentCrop?.HasSelection == true;
@@ -24,7 +24,7 @@ public sealed partial class WaveWorkbenchViewModel
         { HasSelection: true } crop &&
         crop.CaptureComplete &&
         (crop.AutomaticallyLocated || crop.ManuallyAdjusted) &&
-        SelectedSession is not null;
+        SelectedSession is not null && _sessionSeries.Count == 1;
     public string CropStatus
     {
         get => _cropStatus;
@@ -81,7 +81,10 @@ public sealed partial class WaveWorkbenchViewModel
             if (end <= start) { start = null; end = null; }
         }
         return new WaveCropRecord(1, sessionId, evidenceIds,
-            start, end, suggestion.Reliable, false, true, suggestion.Reason,
+            start, end, suggestion.Reliable, false, true,
+            suggestion.Reliable
+                ? "已自动截取响应区间；可拖动 A/B 光标微调。"
+                : "已保留完整采样区间；请拖动 A/B 光标微调后保存。",
             markers, DateTimeOffset.UtcNow);
     }
 
@@ -158,6 +161,52 @@ public sealed partial class WaveWorkbenchViewModel
         RaisePropertyChanged(nameof(CropActionMarkers));
         SaveStandardCommand?.RaiseCanExecuteChanged();
         NotifyChartChanged();
+    }
+
+    /// <summary>
+    /// Choose an A/B interval on the already recorded signal. The only saved
+    /// change is the crop range, not the original ECU samples.
+    /// </summary>
+    public void SelectCropInterval(double first, double second)
+    {
+        if (SelectedSession is not { } session ||
+            _sessionSeries.Count != 1 || WaveSourceRoot is not { } root ||
+            IsCapturing || !double.IsFinite(first) || !double.IsFinite(second))
+            return;
+
+        var series = _sessionSeries[0];
+        if (series.Samples.Length < 2)
+        {
+            CropStatus = "没有足够的真实采样点，无法截取波形。";
+            return;
+        }
+        var min = (series.Samples[0].Sample.Time.Utc - series.Origin.Utc).TotalSeconds;
+        var max = (series.Samples[^1].Sample.Time.Utc - series.Origin.Utc).TotalSeconds;
+        var begin = Math.Max(min, Math.Min(first, second));
+        var end = Math.Min(max, Math.Max(first, second));
+        if (!double.IsFinite(min) || !double.IsFinite(max) || end - begin < 0.01)
+        {
+            CropStatus = "所选的时间范围内没有足够的采样，请重新选择。";
+            return;
+        }
+        var selected = new WaveCropRecord(1, session.Id, session.EvidenceIds,
+            begin, end, false, true, _currentCrop?.CaptureComplete == true,
+            "已选取区间，原始采样保留。",
+            _currentCrop?.Actions ?? [], DateTimeOffset.UtcNow);
+        try
+        {
+            WaveCropStore.Save(root, selected);
+            _currentCrop = selected;
+            CropStatus = "已截取 " + begin.ToString("F3", CultureInfo.InvariantCulture) +
+                "—" + end.ToString("F3", CultureInfo.InvariantCulture) +
+                " 秒，可微调 A/B 光标后直接保存。";
+            NotifyCropChanged();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException ||
+            InvalidDataException)
+        {
+            CropStatus = "截取区间无法保存：" + error.Message;
+        }
     }
 
     public void PreviewCropCursor(bool startCursor, double seconds)

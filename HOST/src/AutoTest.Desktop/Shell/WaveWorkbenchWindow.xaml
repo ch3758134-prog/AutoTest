@@ -148,7 +148,7 @@
         <RowDefinition Height="Auto"/>
        <RowDefinition Height="Auto"/>
        </Grid.RowDefinitions>
-       <TextBlock Grid.Row="0" Text="采集方案" FontSize="15" FontWeight="SemiBold"
+       <TextBlock Grid.Row="0" Text="采集动作方案" FontSize="15" FontWeight="SemiBold"
         Foreground="#254867" Margin="0,0,0,8"/>
        <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
@@ -168,7 +168,7 @@
          IsEnabled="{Binding CanEditAcquisition}" Click="RenameAcquisition_Click"
          Style="{StaticResource WaveButton}" Padding="10,5" Margin="0"/>
        </Grid>
-       <DockPanel Grid.Row="2" Margin="0,10,0,0">
+       <DockPanel Grid.Row="2" Margin="0,10,0,0" Visibility="Collapsed">
         <TextBlock DockPanel.Dock="Left" Text="结束方式" FontSize="12"
          Foreground="#52677D" VerticalAlignment="Center" Margin="0,0,10,0"/>
         <ComboBox Height="31" ItemsSource="{Binding ResponseTailChoices}"
@@ -191,7 +191,7 @@
          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-         <TextBlock Text="采集信号" FontSize="14" FontWeight="SemiBold"
+         <TextBlock Text="采集信号 · 每次 1 路" FontSize="14" FontWeight="SemiBold"
           Foreground="#254867"/>
          <TextBlock Text="{Binding Tracks.Count,StringFormat= · {0} 路}"
           Foreground="#657A90" FontSize="12" Margin="6,2,0,0"/>
@@ -234,7 +234,7 @@
          </Style>
         </ListBox.Style>
        </ListBox>
-       <TextBlock Text="点击“选择信号”搜索并勾选要采集的 DBC 信号。"
+       <TextBlock Text="选择一条 DBC 信号，动作执行时记录实际响应。"
         Foreground="#7B8BA0" FontSize="12" TextWrapping="Wrap"
         Margin="4,6,0,2">
         <TextBlock.Style>
@@ -400,7 +400,7 @@
       <StackPanel>
        <TextBlock Text="{Binding AcquisitionStatus}" FontSize="12"
         Foreground="#526B80" Margin="0,0,0,6" TextWrapping="Wrap" MaxHeight="56"/>
-       <Expander Header="其他方式：实时观察 / 仅记录" IsExpanded="False"
+       <Expander Header="高级：仅观察或不执行动作的记录" IsExpanded="False"
         FontSize="12" Foreground="#526B83">
         <StackPanel Margin="0,9,0,1">
          <TextBlock Text="实时观察：只查看，不保存" FontSize="12"
@@ -531,7 +531,7 @@
            </Canvas>
           </Viewbox>
          </Border>
-         <TextBlock Text="采集 ECU 真实波形" FontSize="25"
+         <TextBlock Text="记录一条真实波形" FontSize="25"
           FontWeight="SemiBold" Foreground="#1B3D5B"
           HorizontalAlignment="Center" TextAlignment="Center"/>
          <TextBlock Text="{Binding CaptureOverview}" FontSize="14"
@@ -547,7 +547,7 @@
           Foreground="#637E93" MaxWidth="440" TextAlignment="Center"
           HorizontalAlignment="Center" Margin="14,14,14,0"
           TextWrapping="Wrap"/>
-         <TextBlock Text="{Binding ResponseEndDescription}" FontSize="12"
+         <TextBlock Text="先设置动作并开始；动作执行后由你结束采集，自动截取，微调 A/B 再保存。" FontSize="12"
           Foreground="#627B90" MaxWidth="460" TextAlignment="Center"
           HorizontalAlignment="Center" Margin="12,8,12,0"
           TextWrapping="Wrap"/>
@@ -569,7 +569,7 @@
          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <StackPanel Grid.Column="0" Margin="0,0,15,0">
-         <TextBlock Text="本次采集结果" FontSize="13" FontWeight="SemiBold"
+         <TextBlock Text="本次波形 · 拖动 A/B 光标微调" FontSize="13" FontWeight="SemiBold"
           Foreground="#254867"/>
          <TextBlock Text="{Binding LatestCaptureSummary}" FontSize="12"
           Foreground="#526B83" Margin="0,3,0,0" TextWrapping="Wrap"/>
@@ -580,17 +580,16 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal"
          VerticalAlignment="Center">
-         <Button Content="确认当前区间" Click="ConfirmCrop_Click"
+         <Button Content="恢复自动截取" Click="RestoreAutoCrop_Click"
           IsEnabled="{Binding HasCropSelection}" Style="{StaticResource WaveButton}"
-          ToolTip="确认当前 A/B 范围可用于建立标准；完整原始数据始终保留"/>
-         <Button Content="恢复自动识别" Click="RestoreAutoCrop_Click"
-          IsEnabled="{Binding HasCropSelection}" Style="{StaticResource WaveButton}"
-          ToolTip="恢复原始记录上软件建议的 A/B 区间，不覆盖原始数据"/>
-         <Button Content="查看本次记录" Click="ShowLatestCapture_Click"
-          IsEnabled="{Binding HasLatestCapture}" Style="{StaticResource WaveButton}"/>
-         <Button Content="保存为标准" Click="GoSaveStandard_Click"
-          IsEnabled="{Binding HasLatestCapture}" Style="{StaticResource WaveButton}"
-          Margin="0"/>
+          Margin="0,0,8,0" ToolTip="恢复自动识别的 A/B 区间"/>
+         <TextBlock Text="名称" FontSize="12" Foreground="#526B83"
+          VerticalAlignment="Center" Margin="0,0,5,0"/>
+         <TextBox Width="148" Height="33" VerticalContentAlignment="Center"
+          Text="{Binding ReferenceName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+          Margin="0,0,8,0"/>
+         <Button Content="保存这条波形" Command="{Binding SaveStandardCommand}"
+          Style="{StaticResource AtPrimaryButton}" Margin="0"/>
         </StackPanel>
        </Grid>
        <TextBlock Text="{Binding CursorInfo}" FontSize="13" Foreground="#295A85"

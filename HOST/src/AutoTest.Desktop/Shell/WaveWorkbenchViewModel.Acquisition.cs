@@ -194,7 +194,7 @@ public sealed partial class WaveWorkbenchViewModel
         ? "结束采集并保存" : "中止动作并保存已采数据";
     private WaveStimulusRecipe? _selectedAcquisitionRecipe;
     private string _acquisitionName = "标准波形采集";
-    private string _acquisitionStatus = "选择信号与动作后开始采集。";
+    private string _acquisitionStatus = "配置一条信号及动作，开始记录，动作完成后手动结束。";
 
     /// <summary>One visible preflight reason matching the actual run gate.</summary>
     public string CapturePreparationText
@@ -208,7 +208,7 @@ public sealed partial class WaveWorkbenchViewModel
             if (IsIndependentArchive) return "当前是独立记录目录；切回工程才能采集。";
             if (_project.Current is null) return "请先打开 ECU 工程。";
             if (SelectedAcquisitionRecipe is null) return "请先选择采集方案。";
-            if (Tracks.Count == 0) return "请先选择至少 1 路采集信号。";
+            if (Tracks.Count != 1) return "请先选择一条采集信号。";
             if (AcquisitionActions.Count == 0) return "请先添加至少 1 个采集动作。";
             if (_acquisitionSaveFailed) return "采集方案保存失败，请检查下方提示。";
             if (!_hardware.IsConnected) return "主控 USB 未连接，请先连接设备。";
@@ -222,8 +222,7 @@ public sealed partial class WaveWorkbenchViewModel
         ? "正在采集波形…" : "开始采集波形";
     public string CaptureOverview =>
         (string.IsNullOrWhiteSpace(AcquisitionName) ? "未命名方案" : AcquisitionName) +
-        "  ·  " + Tracks.Count + " 路信号  ·  " +
-        AcquisitionActions.Count + " 个动作";
+        " · 1 路波形 · " + AcquisitionActions.Count + " 个动作";
 
     public ObservableCollection<WaveStimulusRecipe> AcquisitionRecipes { get; } = new();
     public ObservableCollection<WaveStimulusRow> AcquisitionActions { get; } = new();
@@ -288,12 +287,7 @@ public sealed partial class WaveWorkbenchViewModel
         _project.Current is not null;
 
     public bool IsCurrentAcquisitionDbc(MappingChoice choice) =>
-        CanEditAcquisition &&
-        _project.Current!.Definition.Assets.Any(asset =>
-            asset.Id == choice.Mapping.Asset &&
-            asset.Revision == choice.Mapping.AssetRevision &&
-            string.Equals(asset.Sha256, choice.Mapping.AssetSha256,
-                StringComparison.OrdinalIgnoreCase));
+        CanEditAcquisition && AvailableSignals.Contains(choice);
 
     public DelegateCommand NewAcquisitionCommand { get; private set; } = null!;
     public DelegateCommand SaveAcquisitionCommand { get; private set; } = null!;
@@ -356,9 +350,9 @@ public sealed partial class WaveWorkbenchViewModel
             StringComparer.OrdinalIgnoreCase);
         var unique = desired.Select(x => x.Mapping.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (unique.Length > 12 || unique.Any(key => !available.ContainsKey(key)))
+        if (unique.Length != 1 || unique.Any(key => !available.ContainsKey(key)))
             throw new InvalidDataException(
-                "已选信号超过 12 路，或工程 DBC 已变化，请重新选择。");
+                "每次只采集一条真实 DBC 信号，请重新选择。");
         var wanted = unique.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var obsolete in Tracks.Where(t => !wanted.Contains(t.Key)).ToArray())
             RemoveTrackCommand.Execute(obsolete);
@@ -468,7 +462,9 @@ public sealed partial class WaveWorkbenchViewModel
             foreach (var row in AcquisitionActions) DetachAcquisitionRow(row);
             AcquisitionActions.Clear();
             AcquisitionName = SelectedAcquisitionRecipe?.Name ?? "标准波形采集";
-            _responseTailSeconds = SelectedAcquisitionRecipe?.ResponseTailSeconds ?? 0;
+            // Minimal standard capture: the operator ends recording after
+            // the configured actions and the actual ECU response are visible.
+            _responseTailSeconds = 0;
             RaisePropertyChanged(nameof(SelectedResponseTail));
             RaisePropertyChanged(nameof(ResponseEndDescription));
             foreach (var step in SelectedAcquisitionRecipe?.Steps ?? [])
@@ -494,7 +490,7 @@ public sealed partial class WaveWorkbenchViewModel
         if (SelectedAcquisitionRecipe is not { } recipe || IsObserving || IsCapturing)
             return;
         if (AvailableSignals.Count == 0) return;
-        foreach (var signal in recipe.Signals)
+        foreach (var signal in recipe.Signals.Take(1))
         {
             if (Tracks.Any(t => string.Equals(t.Key, signal,
                 StringComparison.OrdinalIgnoreCase))) continue;
@@ -566,7 +562,7 @@ public sealed partial class WaveWorkbenchViewModel
         !_closed && !_acquisitionRunning && !_acquisitionSaveFailed &&
         !IsIndependentArchive &&
         _project.Current is not null && SelectedAcquisitionRecipe is not null &&
-        AcquisitionActions.Count > 0 && Tracks.Count > 0 &&
+        AcquisitionActions.Count > 0 && Tracks.Count == 1 &&
         _hardware.IsConnected && !_realTest.IsRunning && !IsCapturing &&
         _hardware.IsEcuCanBitrateApplied;
 
@@ -603,6 +599,8 @@ public sealed partial class WaveWorkbenchViewModel
         {
             var recipe = SelectedAcquisitionRecipe ??
                 throw new InvalidDataException("当前没有采集方案。");
+            if (Tracks.Count != 1)
+                throw new InvalidDataException("一次只能记录一条波形，请先选择一个信号。");
             program = WaveStimulusRecipeCompiler.Compile(recipe);
             var prepared = _realTest.Prepare(program);
             if (!prepared.Diagnostics.IsEmpty)
@@ -670,7 +668,11 @@ public sealed partial class WaveWorkbenchViewModel
         {
             // The recorded waveform is a candidate, not an automatically
             // accepted standard. Pre-fill its human name for later review.
-            ReferenceName = AcquisitionName.Trim();
+            // Each physical capture gets its own editable default name, so
+            // repeated acquisitions do not collide with prior standards.
+            var stem = AcquisitionName.Trim();
+            if (stem.Length > 60) stem = stem[..60].TrimEnd();
+            ReferenceName = stem + "_" + DateTimeOffset.Now.ToString("yyyyMMdd_HHmmss");
             // Capture/subscribe first, then stimulate the DUT on the SAME
             // host-owned WinUSB station through its existing TEST run gate.
             await StartCaptureAsync();
@@ -749,6 +751,9 @@ public sealed partial class WaveWorkbenchViewModel
             {
                 AcquisitionStatus += "；波形保存失败：" + error.Message;
             }
+            // Observation was only a preview of this physical capture.
+            // Leaving it active hides the saved result as "still busy".
+            StopObservation(preserveStatus: true);
             _acquisitionActionsComplete = false;
             _cropRunCompletedNormally = false;
             _acquisitionRunning = false;
