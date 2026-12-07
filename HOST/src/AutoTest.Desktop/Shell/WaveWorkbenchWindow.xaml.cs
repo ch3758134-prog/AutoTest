@@ -285,9 +285,7 @@ public partial class WaveWorkbenchWindow : Window
         if (!IsLoaded || WaveLandingSurface is null) return;
         var busy = _model.IsAcquisitionRunning || _model.IsCapturing ||
             _model.IsObserving;
-        var lanes = _model.GetPlotLanes();
-        var hasActualData = lanes.Any(x => x.Actual.Count > 0 ||
-            (x.Reference?.Count ?? 0) > 0);
+        var hasActualData = _model.HasVisibleWaveSamples;
         var landing = _isCaptureTask && !busy && !hasActualData &&
             !_model.HasLatestCapture;
         var showPreparation = _isCaptureTask && !busy;
@@ -301,25 +299,23 @@ public partial class WaveWorkbenchWindow : Window
         var newLandingVisibility = landing ? Visibility.Visible : Visibility.Collapsed;
         if (WaveLandingSurface.Visibility != newLandingVisibility)
             WaveLandingSurface.Visibility = newLandingVisibility;
-        var waitingForSamples = busy && !hasActualData;
+        var waitingForSamples = _isCaptureTask && busy && !hasActualData;
         var waitingVisibility = waitingForSamples
             ? Visibility.Visible : Visibility.Collapsed;
         if (WaveAwaitingDataHint.Visibility != waitingVisibility)
             WaveAwaitingDataHint.Visibility = waitingVisibility;
         WaveRuntimeHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        if (WavePlotViewport.Visibility !=
-            (landing ? Visibility.Collapsed : Visibility.Visible))
-            WavePlotViewport.Visibility = landing
-                ? Visibility.Collapsed : Visibility.Visible;
         var showResult = !busy && (_model.HasLatestCapture || !_isCaptureTask);
         var newResultVisibility = showResult ? Visibility.Visible : Visibility.Collapsed;
         if (WaveResultPanel.Visibility != newResultVisibility)
             WaveResultPanel.Visibility = newResultVisibility;
-        WaveChartHeading.Text = busy
+        var heading = busy
             ? _model.IsAcquisitionRunning ? "正在采集真实波形" : "正在接收 ECU 信号"
             : _isCaptureTask
                 ? _model.HasLatestCapture ? "本次波形" : "波形采集"
                 : "波形查看";
+        if (WaveChartHeading.Text != heading)
+            WaveChartHeading.Text = heading;
     }
 
     private void HighlightMode(Button selected)
