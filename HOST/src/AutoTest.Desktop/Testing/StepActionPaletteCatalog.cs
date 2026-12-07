@@ -37,7 +37,10 @@ public static class StepActionPaletteCatalog
         return index >= 0 ? index : OperatorOrder.Length;
     }
 
-    public static string SectionOf(TestActionOption action) => action.Key switch
+    public static string SectionOf(TestActionOption action) =>
+        SectionOfKey(action.Key, action.Category);
+
+    private static string SectionOfKey(string key, string fallbackCategory) => key switch
     {
         "can" or "stop-can" or "stop-one-can" => "can",
         "key" or "ign" => "bench",
@@ -48,7 +51,7 @@ public static class StepActionPaletteCatalog
             "sequence" or "call-public-flow" or "wait" => "flow",
         // Future canonical actions remain discoverable instead of silently
         // disappearing because the palette does not know their group.
-        _ => action.Category
+        _ => fallbackCategory
     };
 
     public static string Hint(string key, string description) => key switch
@@ -76,8 +79,7 @@ public static class StepActionPaletteCatalog
         _ => description
     };
 
-    public static string Accent(string key) => SectionOf(new TestActionOption(
-        key, "", "", "", "", "")) switch
+    public static string Accent(string key) => SectionOfKey(key, "") switch
     {
         "can" => "#2478B8",
         "bench" => "#C78A36",
