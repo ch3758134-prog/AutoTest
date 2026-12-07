@@ -146,7 +146,20 @@ public sealed partial class WaveWorkbenchViewModel
     public bool IsCapturing
     {
         get => _isCapturing;
-        private set { if (SetProperty(ref _isCapturing, value)) RefreshCaptureCommands(); }
+        private set
+        {
+            if (!SetProperty(ref _isCapturing, value)) return;
+            // If the USB session, capture timer or recorder ended while the
+            // operator was still observing the ECU response, wake the recipe
+            // run rather than leaving it waiting for a button indefinitely.
+            if (!value && _acquisitionRunning && _acquisitionActionsComplete &&
+                _finishCaptureRequested is { Task.IsCompleted: false } requested)
+            {
+                _captureEndedUnexpectedly = true;
+                requested.TrySetResult(false);
+            }
+            RefreshCaptureCommands();
+        }
     }
     public bool IsPreviewPaused
     {
@@ -494,7 +507,9 @@ public sealed partial class WaveWorkbenchViewModel
 
     private async Task StopCaptureAsync()
     {
-        if (!await _captureGate.WaitAsync(0)) return;
+        // A second caller (USB disconnect / run finalizer / timer) must wait
+        // for the first saver, not return while evidence is still being written.
+        await _captureGate.WaitAsync();
         try
         {
             var service = _captureService;
