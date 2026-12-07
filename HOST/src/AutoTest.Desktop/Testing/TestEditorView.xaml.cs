@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -17,7 +18,7 @@ public partial class TestEditorView : UserControl
     private bool _inspectorInitialized;
     private bool _restoringStepRow;
     private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
-    private bool _paletteShowAll;
+    private TestActionOption[] _visiblePaletteActions = [];
     private FrameworkElement? _paletteAnchor;
     private bool _focusPrimaryOnNextInspector;
     private bool _committingQuickValue;
@@ -237,14 +238,13 @@ public partial class TestEditorView : UserControl
     private void OpenActionPalette(bool caseOnly)
     {
         _paletteActions = TestStepInspector.PaletteActions(caseOnly);
-        _paletteShowAll = false;
         PaletteHint.Text = DescribePaletteInsertion(_viewModel.SelectedItem, caseOnly);
 
         // The picker belongs to the TEST workspace, not to the permanent
         // CAN monitor. Narrow windows naturally wrap actions into fewer columns.
         PaletteSurface.Width = Math.Min(420, Math.Max(220, EditorSurface.ActualWidth - 18));
         PaletteScroll.MaxHeight = Math.Max(110,
-            Math.Min(270, EditorSurface.ActualHeight - 128));
+            Math.Min(350, EditorSurface.ActualHeight - 128));
         PaletteSearch.Clear();
         RefreshPaletteItems("");
 
@@ -252,11 +252,10 @@ public partial class TestEditorView : UserControl
         _paletteAnchor = null;
         var bottom = anchor.TranslatePoint(new Point(0, anchor.ActualHeight), EditorSurface);
         var columns = Math.Max(1, (int)Math.Floor((PaletteSurface.Width - 24) / 181));
-        var visibleCount = (PaletteItems.ItemsSource as TestActionOption[])?.Length ??
-            _paletteActions.Count;
+        var visibleCount = _visiblePaletteActions.Length;
         var rows = (int)Math.Ceiling((double)Math.Max(1, visibleCount) / columns);
         var estimatedHeight = Math.Min(EditorSurface.ActualHeight - 20,
-            118 + Math.Min(PaletteScroll.MaxHeight, rows * 39));
+            128 + Math.Min(PaletteScroll.MaxHeight, rows * 55 + 85));
         var left = Math.Clamp(bottom.X, 8,
             Math.Max(8, EditorSurface.ActualWidth - PaletteSurface.Width - 8));
         var top = bottom.Y + 4;
@@ -287,7 +286,7 @@ public partial class TestEditorView : UserControl
             StepTreeItemKind.Slot =>
                 $"插入位置：{target.Parent?.Step?.Name ?? "流程"} / {StepUiCatalog.SlotLabel(target.SlotName ?? "")}",
             StepTreeItemKind.Step =>
-                $"当前选中步骤：{target.Step?.Name ?? target.Label}",
+                $"插入位置：在“{target.Step?.Name ?? target.Label}”之后",
             _ => "插入位置：当前用例"
         };
     }
@@ -299,23 +298,17 @@ public partial class TestEditorView : UserControl
 
     private void RefreshPaletteItems(string query)
     {
-        var visible = StepActionPaletteCatalog.Filter(
-            _paletteActions, showAll: _paletteShowAll, query: query);
-        PaletteItems.ItemsSource = visible;
-        PaletteEmptyHint.Visibility = visible.Length == 0
+        // The canonical TEST action catalog owns available step kinds.
+        // Categories are only one grouped presentation, not a second
+        // step registry or a hidden 'More steps' level.
+        _visiblePaletteActions = StepActionPaletteCatalog.Filter(
+            _paletteActions, showAll: true, query: query);
+        var grouped = new ListCollectionView(_visiblePaletteActions);
+        grouped.GroupDescriptions.Add(
+            new PropertyGroupDescription(nameof(TestActionOption.Group)));
+        PaletteItems.ItemsSource = grouped;
+        PaletteEmptyHint.Visibility = _visiblePaletteActions.Length == 0
             ? Visibility.Visible : Visibility.Collapsed;
-        PaletteMoreButton.Visibility = string.IsNullOrWhiteSpace(query) &&
-            _paletteActions.Count > StepActionPaletteCatalog.Filter(_paletteActions,
-                showAll: false, query: "").Length
-            ? Visibility.Visible : Visibility.Collapsed;
-        PaletteMoreButton.Content = _paletteShowAll ? "收起" : "更多步骤…";
-    }
-
-    private void PaletteMore_Click(object sender, RoutedEventArgs e)
-    {
-        _paletteShowAll = !_paletteShowAll;
-        RefreshPaletteItems(PaletteSearch.Text);
-        PaletteSearch.Focus();
     }
 
     private void PalettePopup_KeyDown(object sender, KeyEventArgs e)
@@ -332,9 +325,8 @@ public partial class TestEditorView : UserControl
             ActionPalette.IsOpen = false;
             e.Handled = true;
         }
-        else if (e.Key == Key.Enter &&
-            PaletteItems.ItemsSource is TestActionOption[] { Length: > 0 } actions)
-            e.Handled = TryChoosePaletteItem(actions[0]);
+        else if (e.Key == Key.Enter && _visiblePaletteActions.Length > 0)
+            e.Handled = TryChoosePaletteItem(_visiblePaletteActions[0]);
     }
 
     private void PaletteAction_Click(object sender, RoutedEventArgs e)
