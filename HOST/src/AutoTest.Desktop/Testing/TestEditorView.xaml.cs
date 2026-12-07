@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -19,7 +18,9 @@ public partial class TestEditorView : UserControl
     private bool _restoringStepRow;
     private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
     private TestActionOption[] _visiblePaletteActions = [];
-    private FrameworkElement? _paletteAnchor;
+    private StepPaletteSection[] _paletteSections = [];
+    private string _paletteSection = "common";
+    private bool _changingPaletteCategory;
     private bool _focusPrimaryOnNextInspector;
     private bool _committingQuickValue;
     private StepRowProjection? _activeQuickRow;
@@ -148,12 +149,10 @@ public partial class TestEditorView : UserControl
             if (addNext)
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    // Resolve from the inserted StepId AFTER a successful edit.
-                    _paletteAnchor = StepsList.ItemContainerGenerator.ContainerFromItem(
-                        _viewModel.SelectedRow) as FrameworkElement;
+                    // The insertion target comes from the selected TEST row;
+                    // the centered chooser no longer anchors itself to a row button.
                     if (_viewModel.AddAfterCommand.CanExecute())
                         _viewModel.AddAfterCommand.Execute();
-                    _paletteAnchor = null;
                 }), DispatcherPriority.Background);
         };
         _inspector = editor;
@@ -251,35 +250,39 @@ public partial class TestEditorView : UserControl
     private void OpenActionPalette(bool caseOnly)
     {
         _paletteActions = TestStepInspector.PaletteActions(caseOnly);
+        _paletteSections = StepActionPaletteCatalog.Sections(_paletteActions);
+        _paletteSection = caseOnly ? "all" : "common";
         PaletteHint.Text = DescribePaletteInsertion(_viewModel.SelectedItem, caseOnly);
 
-        // The picker belongs to the TEST workspace, not to the permanent
-        // CAN monitor. Narrow windows naturally wrap actions into fewer columns.
-        PaletteSurface.Width = Math.Min(420, Math.Max(220, EditorSurface.ActualWidth - 18));
-        PaletteScroll.MaxHeight = Math.Max(110,
-            Math.Min(350, EditorSurface.ActualHeight - 128));
-        PaletteSearch.Clear();
+        // Float at the center of the TEST editor instead of following the
+        // toolbar or an inline '+' button into a narrow, clipped corner.
+        // The right-hand CAN monitor is outside this editor surface.
+        var availableWidth = Math.Max(310, EditorSurface.ActualWidth);
+        var availableHeight = Math.Max(330, EditorSurface.ActualHeight);
+        PaletteSurface.Width = Math.Min(680, availableWidth - 20);
+        PaletteSurface.Height = Math.Min(500, availableHeight - 20);
+        var showRail = !caseOnly && PaletteSurface.Width >= 535;
+        PaletteCategoryColumn.Width = new GridLength(showRail ? 158 : 0);
+        PaletteCategoryPane.Visibility =
+            showRail ? Visibility.Visible : Visibility.Collapsed;
+        if (!showRail) _paletteSection = "all";
+
+        _changingPaletteCategory = true;
+        try
+        {
+            PaletteCategories.ItemsSource = _paletteSections;
+            PaletteCategories.SelectedItem = _paletteSections.FirstOrDefault(
+                section => section.Key == _paletteSection);
+            PaletteSearch.Clear();
+        }
+        finally { _changingPaletteCategory = false; }
         RefreshPaletteItems("");
 
-        var anchor = _paletteAnchor ?? AddStepButton;
-        _paletteAnchor = null;
-        var bottom = anchor.TranslatePoint(new Point(0, anchor.ActualHeight), EditorSurface);
-        var columns = Math.Max(1, (int)Math.Floor((PaletteSurface.Width - 24) / 181));
-        var visibleCount = _visiblePaletteActions.Length;
-        var rows = (int)Math.Ceiling((double)Math.Max(1, visibleCount) / columns);
-        var estimatedHeight = Math.Min(EditorSurface.ActualHeight - 20,
-            128 + Math.Min(PaletteScroll.MaxHeight, rows * 55 + 85));
-        var left = Math.Clamp(bottom.X, 8,
-            Math.Max(8, EditorSurface.ActualWidth - PaletteSurface.Width - 8));
-        var top = bottom.Y + 4;
-        if (top + estimatedHeight > EditorSurface.ActualHeight - 8)
-            top = Math.Max(8, bottom.Y - anchor.ActualHeight - estimatedHeight - 4);
-        if (top + estimatedHeight > EditorSurface.ActualHeight - 8)
-            top = Math.Max(8, EditorSurface.ActualHeight - estimatedHeight - 8);
-
         ActionPalette.PlacementTarget = EditorSurface;
-        ActionPalette.HorizontalOffset = left;
-        ActionPalette.VerticalOffset = top;
+        ActionPalette.HorizontalOffset = Math.Max(0,
+            (EditorSurface.ActualWidth - PaletteSurface.Width) / 2);
+        ActionPalette.VerticalOffset = Math.Max(0,
+            (EditorSurface.ActualHeight - PaletteSurface.Height) / 2);
         ActionPalette.IsOpen = true;
         Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -304,22 +307,52 @@ public partial class TestEditorView : UserControl
         };
     }
 
+    private void PaletteCategory_SelectionChanged(object sender,
+        SelectionChangedEventArgs e)
+    {
+        if (_changingPaletteCategory ||
+            PaletteCategories.SelectedItem is not StepPaletteSection selected)
+            return;
+        _paletteSection = selected.Key;
+        // Choosing a category is a deliberate navigation choice. Clear an
+        // old global search rather than hiding its category-filtered results.
+        if (!string.IsNullOrWhiteSpace(PaletteSearch.Text))
+            PaletteSearch.Clear();
+        else
+            RefreshPaletteItems("");
+    }
+
     private void PaletteSearch_Changed(object sender, TextChangedEventArgs e)
     {
-        if (PaletteItems is not null) RefreshPaletteItems(PaletteSearch.Text);
+        if (PaletteItems is null || PaletteCategories is null ||
+            _changingPaletteCategory) return;
+        if (!string.IsNullOrWhiteSpace(PaletteSearch.Text) &&
+            _paletteSection != "all")
+        {
+            _paletteSection = "all";
+            _changingPaletteCategory = true;
+            try
+            {
+                PaletteCategories.SelectedItem = _paletteSections.FirstOrDefault(
+                    section => section.Key == "all");
+            }
+            finally { _changingPaletteCategory = false; }
+        }
+        RefreshPaletteItems(PaletteSearch.Text);
     }
 
     private void RefreshPaletteItems(string query)
     {
-        // The canonical TEST action catalog owns available step kinds.
-        // Categories are only one grouped presentation, not a second
-        // step registry or a hidden 'More steps' level.
-        _visiblePaletteActions = StepActionPaletteCatalog.Filter(
-            _paletteActions, showAll: true, query: query);
-        var grouped = new ListCollectionView(_visiblePaletteActions);
-        grouped.GroupDescriptions.Add(
-            new PropertyGroupDescription(nameof(TestActionOption.Group)));
-        PaletteItems.ItemsSource = grouped;
+        // Search always sees every canonical action. Category choice only
+        // filters their presentation and never changes the insertion target.
+        _visiblePaletteActions = StepActionPaletteCatalog.ForSection(
+            _paletteActions, _paletteSection, query);
+        PaletteItems.ItemsSource = _visiblePaletteActions;
+        PaletteSectionTitle.Text = !string.IsNullOrWhiteSpace(query)
+            ? "搜索结果"
+            : _paletteSections.FirstOrDefault(
+                section => section.Key == _paletteSection)?.Title ?? "全部步骤";
+        PaletteMatchCount.Text = _visiblePaletteActions.Length + " 项";
         PaletteEmptyHint.Visibility = _visiblePaletteActions.Length == 0
             ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -389,11 +422,7 @@ public partial class TestEditorView : UserControl
         _viewModel.SelectItem(row.Item);
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
         if (_viewModel.AddAfterCommand.CanExecute())
-        {
-            _paletteAnchor = (FrameworkElement)sender;
             _viewModel.AddAfterCommand.Execute();
-            _paletteAnchor = null;
-        }
     }
 
     // A single separately executed case owns its CAN senders and cleans
@@ -434,11 +463,7 @@ public partial class TestEditorView : UserControl
         _viewModel.SelectItem(row.Item);
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
         if (_viewModel.AddChildCommand.CanExecute())
-        {
-            _paletteAnchor = (FrameworkElement)sender;
             _viewModel.AddChildCommand.Execute();
-            _paletteAnchor = null;
-        }
     }
 
     private void CompactStepsList_SelectionChanged(object sender,
