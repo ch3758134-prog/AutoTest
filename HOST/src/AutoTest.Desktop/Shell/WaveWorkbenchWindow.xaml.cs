@@ -286,8 +286,11 @@ public partial class WaveWorkbenchWindow : Window
         var busy = _model.IsAcquisitionRunning || _model.IsCapturing ||
             _model.IsObserving;
         var hasActualData = _model.HasVisibleWaveSamples;
+        // Opening a new capture shows its central action even if an earlier
+        // capture remains available in history. A selected record still loads
+        // visibly instead of flashing a new-capture overlay.
         var landing = _isCaptureTask && !busy && !hasActualData &&
-            !_model.HasLatestCapture;
+            _model.SelectedSession is null;
         var showPreparation = _isCaptureTask && !busy;
 
         if (_lastPreparationVisible != showPreparation ||
@@ -354,8 +357,12 @@ public partial class WaveWorkbenchWindow : Window
     {
         _isCaptureTask = true;
         HighlightMode(CaptureModeButton);
-        if (!_model.IsCapturing && !_model.IsAcquisitionRunning)
+        if (!_model.IsCapturing && !_model.IsAcquisitionRunning &&
+            !_model.IsObserving)
+        {
+            _model.SelectedSession = null;
             _model.ShowLiveCommand?.Execute();
+        }
         SetEvidencePanelOpen(false);
         UpdateWaveVisualFocus();
     }
