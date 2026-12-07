@@ -4,8 +4,13 @@
  FontFamily="{StaticResource UiFont}" FontSize="14" Background="White" Foreground="#252C34"
  PreviewKeyDown="Editor_KeyDown">
  <Grid x:Name="EditorSurface">
-  <!-- TEST editor owns steps only; CAN observation is a shell-level service. -->
-  <Grid>
+  <Grid.ColumnDefinitions>
+   <ColumnDefinition Width="*" MinWidth="280"/>
+   <ColumnDefinition x:Name="StepPropertyColumn" Width="0"/>
+  </Grid.ColumnDefinitions>
+  <!-- The TEST list always stays visible, including while editing a step.
+       CAN observation remains a completely separate shell-level service. -->
+  <Grid x:Name="TestListSurface" Grid.Column="0">
   <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition Height="Auto"/>
    <RowDefinition Height="45"/><RowDefinition Height="*"/>
    <RowDefinition Height="30"/></Grid.RowDefinitions>
@@ -491,12 +496,16 @@
   </Popup>
 
  </Grid>
-  <!-- A single explicit step transaction; no second shell inspector. -->
-  <Grid x:Name="StepPropertyOverlay" Panel.ZIndex="200" Visibility="Collapsed" Background="#40F1F5F9" Focusable="True" MouseLeftButtonDown="StepPropertyOverlay_MouseLeftButtonDown">
-   <Border x:Name="StepPropertyCard" MaxWidth="1120" MaxHeight="760" Margin="18" Background="#FAFBFC" BorderBrush="#DDE6ED" BorderThickness="1" CornerRadius="9" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+  <!-- Inspector is a contextual dock, never a modal window over the TEST list. -->
+  <Grid x:Name="StepPropertyOverlay" Grid.Column="1" Visibility="Collapsed"
+   Background="White" Focusable="True">
+   <Border x:Name="StepPropertyCard" Margin="0" Background="#FAFBFC"
+    BorderBrush="#DDE6ED" BorderThickness="1,0,0,0"
+    HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <DockPanel Margin="14,10,14,6">
-      <TextBlock Text="步骤属性" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#34475C"/>
+      <TextBlock Text="当前步骤属性" FontSize="16" FontWeight="SemiBold"
+       VerticalAlignment="Center" Foreground="#254867"/>
      </DockPanel>
      <ContentControl x:Name="StepPropertyHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </Grid>
