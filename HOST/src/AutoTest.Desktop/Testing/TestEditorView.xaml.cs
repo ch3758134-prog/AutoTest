@@ -111,7 +111,7 @@ public partial class TestEditorView : UserControl
             TextWrapping = TextWrapping.Wrap,
             FontSize = 13, Margin = new Thickness(18)
         };
-        SetInspectorDockOpen(true);
+        SetInspectorPopupOpen(true);
         StepPropertyOverlay.Focus();
     }
 
@@ -157,7 +157,7 @@ public partial class TestEditorView : UserControl
         };
         _inspector = editor;
         StepPropertyHost.Content = editor;
-        SetInspectorDockOpen(true);
+        SetInspectorPopupOpen(true);
         if (_focusPrimaryOnNextInspector)
         {
             _focusPrimaryOnNextInspector = false;
@@ -168,7 +168,7 @@ public partial class TestEditorView : UserControl
 
     private void ClosePropertyOverlay()
     {
-        SetInspectorDockOpen(false);
+        SetInspectorPopupOpen(false);
         StepPropertyHost.Content = null;
         _inspector = null;
         _focusPrimaryOnNextInspector = false;
@@ -177,32 +177,32 @@ public partial class TestEditorView : UserControl
     }
 
     /// <summary>
-    /// Contextual property dock rather than a modal sheet covering the TEST
-    /// list. Both list projections use the same StepRows/SelectedRow transaction;
-    /// the CAN monitoring dock in the shell is never recreated.
+    /// Floating editor sizing follows the existing step-specific inspector
+    /// contract, without modifying TEST list width, scroll, selection or CAN
+    /// observation. A draft must still pass the original apply/cancel contract.
     /// </summary>
-    private void SetInspectorDockOpen(bool open)
+    private void SetInspectorPopupOpen(bool open)
     {
         if (open)
         {
-            var available = Math.Max(630, EditorSurface.ActualWidth);
-            var preferred = _inspector?.PreferredEditorWidth ?? 540;
-            var width = Math.Min(Math.Max(420, preferred),
-                Math.Max(350, available - 340));
-            StepPropertyColumn.Width = new GridLength(width);
-            StepPropertyCard.MaxWidth = double.PositiveInfinity;
-            StepPropertyCard.MaxHeight = double.PositiveInfinity;
-        }
-        else
-        {
-            StepPropertyColumn.Width = new GridLength(0);
+            var width = Math.Max(360, EditorSurface.ActualWidth - 36);
+            var height = Math.Max(320, EditorSurface.ActualHeight - 36);
+            StepPropertyCard.Width = Math.Min(
+                _inspector?.PreferredEditorWidth ?? 620, width);
+            StepPropertyCard.Height = Math.Min(
+                _inspector?.PreferredEditorHeight ?? 420, height);
         }
         StepPropertyOverlay.Visibility = open
             ? Visibility.Visible : Visibility.Collapsed;
-        StepsList.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-        CompactStepsList.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        FullStepHeader.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-        CompactListHeader.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void StepPropertyOverlay_MouseLeftButtonDown(
+        object sender, MouseButtonEventArgs e)
+    {
+        // An outside click is not Apply or Cancel. This protects unfinished
+        // physical CAN/KEY/Wave parameters and validation errors.
+        if (ReferenceEquals(e.OriginalSource, StepPropertyOverlay))
+            e.Handled = true;
     }
 
     private void FinishPropertyOverlay_Click(object sender, RoutedEventArgs e) =>
@@ -464,50 +464,6 @@ public partial class TestEditorView : UserControl
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
         if (_viewModel.AddChildCommand.CanExecute())
             _viewModel.AddChildCommand.Execute();
-    }
-
-    private void CompactStepsList_SelectionChanged(object sender,
-        SelectionChangedEventArgs e)
-    {
-        if (_restoringStepRow ||
-            !ReferenceEquals(e.OriginalSource, CompactStepsList)) return;
-        var next = CompactStepsList.SelectedItem as StepRowProjection;
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (!ReferenceEquals(CompactStepsList.SelectedItem, _viewModel.SelectedRow))
-            {
-                _restoringStepRow = true;
-                try { CompactStepsList.SelectedItem = _viewModel.SelectedRow; }
-                finally { _restoringStepRow = false; }
-                return;
-            }
-            if (next is { IsStep: true } &&
-                _viewModel.SelectedItem?.Step?.Id == next.Item.Step?.Id &&
-                !IsPropertyEditorOpen && _viewModel.EditParametersCommand.CanExecute())
-                _viewModel.EditParametersCommand.Execute();
-        }), DispatcherPriority.Background);
-    }
-
-    private void CompactStepsList_DoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left) return;
-        var origin = e.OriginalSource as DependencyObject;
-        if (origin is null) return;
-        for (var node = origin; node is not null;
-            node = VisualTreeHelper.GetParent(node))
-            if (node is Button or TextBox) return;
-        var selected = ItemsControl.ContainerFromElement(
-            CompactStepsList, origin) as ListBoxItem;
-        if (selected?.DataContext is not StepRowProjection { IsStep: true } row)
-            return;
-        _viewModel.SelectItem(row.Item);
-        if (_viewModel.SelectedItem?.Step?.Id != row.Item.Step?.Id) return;
-        if (_viewModel.EditParametersCommand.CanExecute())
-        {
-            _focusPrimaryOnNextInspector = true;
-            _viewModel.EditParametersCommand.Execute();
-            e.Handled = true;
-        }
     }
 
     private void StepsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
