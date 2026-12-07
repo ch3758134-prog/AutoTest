@@ -105,6 +105,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     private readonly SemaphoreSlim _editorSaveGate = new(1, 1);
     private readonly Dictionary<Guid, (Window Window, DbcWorkbenchViewModel Editor)>
         _dbcToolWindows = new();
+    private DbcToolHomeWindow? _dbcHomeWindow;
     public ObservableCollection<EditorTabModel> OpenEditors => _documents.Tabs;
     private readonly RecentProjectStore _recentProjects;
     private readonly RecentEditorDocumentStore _recentEditors = new();
@@ -1057,25 +1058,46 @@ public sealed partial class MainWindowViewModel : BindableBase
 
     private async Task OpenDbcToolAsync()
     {
-        if (_workspace.Current is null)
-        {
-            await OpenIndependentDbcAsync();
-            return;
-        }
-        var databases = _workspace.Current.Definition.Assets
+        var databases = _workspace.Current?.Definition.Assets
             .Where(a => a.Kind == ProjectWorkspaceService.DbcKind).ToArray();
-        if (databases.Length == 0)
+        if (databases is not { Length: > 0 })
         {
-            var choice = MessageBox.Show(
-                "当前工程还没有 DBC。\n\n是：新建空白 DBC\n否：导入已有 DBC",
-                "设置工程 DBC", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-            if (choice == MessageBoxResult.Yes) await CreateDbcForProjectAsync();
-            else if (choice == MessageBoxResult.No) await ImportDbcAsync();
+            // Entry into the DBC tool does not request a file or create an
+            // asset. The engineer makes that choice inside the tool window.
+            ShowDbcHomeWindow();
             return;
         }
-        // DBC edits are a separate owned window. Do not silently switch the
-        // TEST editor selection away from the case being worked on.
         await ShowDbcWindowAsync(databases[0].Id, databases[0].Name);
+    }
+
+    private void ShowDbcHomeWindow()
+    {
+        if (_dbcHomeWindow is { IsVisible: true } existing)
+        {
+            existing.Activate();
+            return;
+        }
+        var hasProject = _workspace.Current is not null;
+        var window = new DbcToolHomeWindow(
+            () => NewIndependentDbcAsync(),
+            () => OpenIndependentDbcAsync(),
+            hasProject ? () => CreateDbcForProjectAsync() : null);
+        if (global::System.Windows.Application.Current?.MainWindow is { IsLoaded: true } owner)
+            window.Owner = owner;
+        else window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        _dbcHomeWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_dbcHomeWindow, window))
+                _dbcHomeWindow = null;
+        };
+        window.Show();
+    }
+
+    private void CloseDbcHomeIfOpen()
+    {
+        if (_dbcHomeWindow is { IsVisible: true } home)
+            home.Close();
     }
 
     /// <summary>Uses existing formal editor save contracts. Never skips Inspector validation,
@@ -2484,7 +2506,12 @@ public sealed partial class MainWindowViewModel : BindableBase
     {
         if (_dbcToolWindows.TryGetValue(id.Value, out var existing))
         {
-            if (existing.Window.IsVisible) { existing.Window.Activate(); return; }
+            if (existing.Window.IsVisible)
+            {
+                existing.Window.Activate();
+                CloseDbcHomeIfOpen();
+                return;
+            }
             _dbcToolWindows.Remove(id.Value);
         }
         var opened = await _workspace.OpenDbcEditorAsync(id);
@@ -2568,6 +2595,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             if (existing.Window is { IsVisible: true })
             {
                 existing.Window.Activate();
+                CloseDbcHomeIfOpen();
                 return;
             }
             // If the file is already a managed asset, route to its revision-
@@ -2692,6 +2720,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             throw new InvalidOperationException("主程序正在关闭，DBC 编辑器不会重新显示。");
         _dbcToolWindows[windowId] = (window, editor);
         window.Show();
+        CloseDbcHomeIfOpen();
     }
 
     private async Task<bool> PrepareDbcWindowsForCloseAsync(bool exitingApplication)
