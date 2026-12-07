@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using AutoTest.Contracts;
 using AutoTest.Desktop.Diagnostics;
 using AutoTest.Desktop.Hardware;
+using AutoTest.Desktop.Testing;
 using AutoTest.Devices.Can;
 using AutoTest.Testing.Runtime;
 
