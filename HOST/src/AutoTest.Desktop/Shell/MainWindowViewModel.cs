@@ -1363,18 +1363,20 @@ public sealed partial class MainWindowViewModel : BindableBase
                 // are invalid without an engineering project.
                 _canMonitorBoundDbcFingerprint = signature;
                 DecodedCanRecords.Clear();
+                ClearCanDbcPresentation();
                 return;
             }
 
             // A CAN specialist reads its own DBC, never the TEST step catalog.
-            var targets = await EngineeringCanDecodeCatalog.LoadAsync(_workspace);
+            var catalog = await EngineeringCanDecodeCatalog.LoadCatalogAsync(_workspace);
             if (signature != EngineeringCanDecodeCatalog.Fingerprint(_workspace.Current))
                 return; // A newer workspace event is queued behind the gate.
-            await _canMonitorSignals.BindAsync(targets);
+            await _canMonitorSignals.BindAsync(catalog.Mappings);
             if (signature != EngineeringCanDecodeCatalog.Fingerprint(_workspace.Current))
                 return;
             _canMonitorBoundDbcFingerprint = signature;
             DecodedCanRecords.Clear();
+            ApplyCanDbcPresentation(catalog);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
