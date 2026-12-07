@@ -144,6 +144,18 @@ public sealed class SpecialistWorkbenchNavigationTests
         Assert.Contains("等待 ECU 真实信号", waiting.ToString());
     }
     [Fact]
+    public void WaveCaptureEndIsAnExplicitOperatorChoice()
+    {
+        var wave = Read("WaveWorkbenchWindow.xaml");
+        var code = wave.ToString();
+        Assert.Contains("ResponseTailChoices", code);
+        Assert.Contains("SelectedResponseTail", code);
+        Assert.Contains("ResponseEndDescription", code);
+        Assert.Contains("AcquisitionStopLabel", code);
+        Assert.Contains("StopAcquisitionCommand", code);
+    }
+
+    [Fact]
     public void WaveRunningStateKeepsTheRelevantStopActionInTheChartHeader()
     {
         var wave = Read("WaveWorkbenchWindow.xaml");
