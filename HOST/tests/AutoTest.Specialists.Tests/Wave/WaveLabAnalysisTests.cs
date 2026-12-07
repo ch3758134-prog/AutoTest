@@ -33,6 +33,66 @@ public sealed class WaveLabAnalysisTests
     }
 
     [Fact]
+    public void AutoCropFindsWholeThreeActionResponseWithOneSharedWindow()
+    {
+        var time = Enumerable.Range(0, 80).Select(i => i * 0.1).ToArray();
+        var values = time.Select(t =>
+            t >= 1 && t < 2 ? 5d :
+            t >= 2.4 && t < 3.4 ? 3d :
+            t >= 4 && t < 4.6 ? 6d : 0d).ToArray();
+        var left = Series(time, values, source: TimeSource.HostArrival);
+        var right = left with
+        {
+            Signal = left.Signal with { SignalName = "RightMotorCurrent" }
+        };
+        var actions = new[]
+        {
+            new WaveActionMarker(.8, 1.8, "K7,K10"),
+            new WaveActionMarker(2.2, 3.2, "K12,K13"),
+            new WaveActionMarker(3.9, 4.9, "K7,K10")
+        };
+        var result = WaveCropAnalysis.Suggest([left, right], actions);
+        Assert.True(result.Reliable, result.Reason);
+        Assert.True(result.StartSeconds <= actions[0].StartSeconds);
+        Assert.True(result.EndSeconds >= actions[^1].EndSeconds);
+        Assert.True(result.EndSeconds < time[^1]);
+
+        var cropped = WaveCropAnalysis.ForStandard([left, right],
+            result.StartSeconds!.Value, result.EndSeconds!.Value);
+        Assert.Equal(2, cropped.Length);
+        Assert.True(cropped[0].Samples.Length < left.Samples.Length);
+        Assert.Equal(cropped[0].Origin, cropped[1].Origin);
+        Assert.Equal(left.Samples.Length, 80); // immutable original evidence
+        Assert.All(cropped, s => Assert.True(WaveTimeQuality.Describe(s).CanJudge));
+        Assert.True(cropped[0].Samples.Length >= 2);
+    }
+
+    [Fact]
+    public void AutoCropDoesNotInventResponseOnFlatOrUnfinishedWave()
+    {
+        var times = Enumerable.Range(0, 60).Select(i => i * .1).ToArray();
+        var flat = Series(times, times.Select(_ => 2d).ToArray());
+        var flatDecision = WaveCropAnalysis.Suggest([flat], []);
+        Assert.False(flatDecision.Reliable);
+
+        var stillChanging = Series(times, times.Select(t => t * .8).ToArray());
+        var unfinished = WaveCropAnalysis.Suggest([stillChanging],
+            [new WaveActionMarker(1, 5.7, "持续动作")]);
+        Assert.False(unfinished.Reliable);
+    }
+
+    [Fact]
+    public void AutoCropRejectsGapInsteadOfHidingBrokenEvidence()
+    {
+        var t = Enumerable.Range(0, 50).Select(i => i * .1).ToArray();
+        var wave = Series(t, t.Select(x => x > 1 && x < 3 ? 4d : 0d).ToArray(),
+            gap: true);
+        Assert.False(WaveCropAnalysis.Suggest([wave], []).Reliable);
+        Assert.Throws<InvalidDataException>(() =>
+            WaveCropAnalysis.ForStandard([wave], 0.5, 4.5));
+    }
+
+    [Fact]
     public void Decimation_PreservesNarrowSpikeAndEndpoints()
     {
         var input = Enumerable.Range(0, 2000)
