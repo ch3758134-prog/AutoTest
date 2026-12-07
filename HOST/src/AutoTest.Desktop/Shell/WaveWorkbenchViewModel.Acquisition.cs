@@ -657,6 +657,8 @@ public sealed partial class WaveWorkbenchViewModel
         }
 
         _acquisitionRunning = true;
+        _recordedActions.Clear();
+        _cropRunCompletedNormally = false;
         _acquisitionActionsComplete = false;
         _captureEndedUnexpectedly = false;
         _finishCaptureRequested = new TaskCompletionSource<bool>(
@@ -680,6 +682,7 @@ public sealed partial class WaveWorkbenchViewModel
                 throw new OperationCanceledException("采集动作已停止。");
             var result = await _realTest.ExecuteAsync(program, consent,
                 _acquisitionStop.Token);
+            RecordActualActionTimes(program, result);
             if (result.Verdict is RealTestVerdict.Aborted or RealTestVerdict.Error)
                 throw new InvalidOperationException(
                     "采集动作未正常完成：" + result.Verdict);
@@ -720,6 +723,7 @@ public sealed partial class WaveWorkbenchViewModel
             // post-action window, not an unexpected recorder shutdown.
             _finishCaptureRequested?.TrySetResult(true);
             responseFinishedNormally = true;
+            _cropRunCompletedNormally = true;
             AcquisitionStatus = "正在结束本次响应记录并保存波形…";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -746,6 +750,7 @@ public sealed partial class WaveWorkbenchViewModel
                 AcquisitionStatus += "；波形保存失败：" + error.Message;
             }
             _acquisitionActionsComplete = false;
+            _cropRunCompletedNormally = false;
             _acquisitionRunning = false;
             _finishCaptureRequested = null;
             _acquisitionStop?.Dispose();
