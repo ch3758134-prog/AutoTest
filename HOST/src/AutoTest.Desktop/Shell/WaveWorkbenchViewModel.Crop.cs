@@ -108,9 +108,16 @@ public sealed partial class WaveWorkbenchViewModel
         try
         {
             _currentCrop = WaveCropStore.Read(root, session.Id, session.EvidenceIds);
-            CropStatus = _currentCrop is null
-                ? "历史记录没有自动截取信息，原始波形仍可查看。"
-                : _currentCrop.AutomaticallyLocated
+            if (_currentCrop is null)
+            {
+                // A previously recorded real session can also be opened
+                // and cropped; its source evidence remains unchanged.
+                var generated = AnalyzeCapture(root, session.Id,
+                    session.EvidenceIds, []);
+                WaveCropStore.Save(root, generated);
+                _currentCrop = generated;
+            }
+            CropStatus = _currentCrop.AutomaticallyLocated
                     ? _currentCrop.ManuallyAdjusted
                         ? "截取区间已人工调整并保存。" : _currentCrop.Note
                     : _currentCrop.ManuallyAdjusted
