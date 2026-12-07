@@ -13,6 +13,7 @@ public sealed partial class WaveWorkbenchViewModel
     private sealed record PhysicalActionTime(DateTimeOffset StartUtc,
         DateTimeOffset EndUtc, string Label);
     private readonly List<PhysicalActionTime> _recordedActions = new();
+    private bool _cropRunCompletedNormally;
     private WaveCropRecord? _currentCrop;
     private string _cropStatus = "采集结束后自动识别响应区间。";
 
