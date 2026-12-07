@@ -42,7 +42,9 @@ internal static class WaveCropStore
             record.StartSeconds.HasValue != record.EndSeconds.HasValue ||
             record.StartSeconds is { } start && (!double.IsFinite(start) || start < 0) ||
             record.EndSeconds is { } end && (!double.IsFinite(end) || end <= 0) ||
-            record.StartSeconds is { } a && record.EndSeconds is { } b && b <= a)
+            record.StartSeconds is { } beginSeconds &&
+            record.EndSeconds is { } finishSeconds &&
+            finishSeconds <= beginSeconds)
             throw new InvalidDataException("无效的波形截取记录，原始采样证据保持不变。");
     }
 
