@@ -432,6 +432,7 @@ public sealed partial class WaveWorkbenchViewModel
             _sessionSeries.AddRange(actual);
             LoadCrop(session, root);
             IsLiveView = false;
+            TimeWindowSeconds = 0; // show the full A/B crop and action timeline
             _series = null;
             _points = Array.Empty<WaveChartPoint>();
             Info = session.Title + " · 共享真实时间轴 · " + actual.Length + " 条信号";
