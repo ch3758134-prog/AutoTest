@@ -1,4 +1,5 @@
 using AutoTest.Contracts;
+using System.Text.Json.Serialization;
 
 namespace AutoTest.Specialists.Wave;
 
@@ -28,6 +29,9 @@ public sealed record WaveComparisonConfig(
 
     /// <summary>Optional bound for the difference in total zero-to-zero
     /// activity durations. Null preserves non-TEST comparison behavior.</summary>
+    // When unset, omit this new optional criterion from serialized old WAVE
+    // profiles. Their existing reviewed-criteria SHA must remain unchanged.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? MaximumDurationDifferenceSeconds { get; init; }
 
     public static WaveComparisonConfig FromContract(CompareProfile profile) =>
