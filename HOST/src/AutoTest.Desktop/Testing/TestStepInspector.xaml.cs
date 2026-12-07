@@ -545,13 +545,14 @@ public partial class TestStepInspector : UserControl
         var mapping = _boundMappings.FirstOrDefault(x =>
             x.Kind == TestTargetKind.Signal &&
             string.Equals(x.Name, signalMappingName, StringComparison.OrdinalIgnoreCase));
+        // TEST signal mappings deliberately omit a DBC asset revision, hash
+        // and unit. The preview only checks physical signal selection; the
+        // frozen WAVE reference is checked against the full DBC definition
+        // during execution/preflight. Never compare the cleared TEST pins.
         return mapping is not null &&
-            settings.DbcAssetId == mapping.Asset.Value &&
-            settings.DbcAssetRevision == mapping.AssetRevision &&
-            string.Equals(settings.DbcAssetFingerprint, mapping.AssetSha256,
-                StringComparison.OrdinalIgnoreCase) &&
             settings.Bus == mapping.Role && settings.CanId == mapping.CanId &&
-            settings.SignalName == mapping.SignalName && settings.Unit == mapping.Unit;
+            string.Equals(settings.SignalName, mapping.SignalName,
+                StringComparison.Ordinal);
     }
 
     private void UpdateWaveCaptureHint()

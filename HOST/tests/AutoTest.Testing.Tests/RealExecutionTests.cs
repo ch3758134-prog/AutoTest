@@ -90,6 +90,51 @@ public sealed class RealExecutionTests
     }
 
     [Fact]
+    public async Task CurrentProjectDbcSignalReadAcceptsEditorsUnpinnedMapping()
+    {
+        var original = Target();
+        var saved = original.ForCurrentProjectDbc();
+        Assert.Equal(0, saved.AssetRevision);
+        Assert.Equal("", saved.AssetSha256);
+        var tx = new StepEditTransaction(TestDocument.Create("当前工程 DBC 读取") with
+        { Mappings = ImmutableArray.Create(saved) });
+        tx.Insert(TestPhase.Test, null, null, 0, N("Read",
+            ("target", saved.Name), ("variable", "status"),
+            ("mode", "Latest"), ("timeoutMs", "100"), ("maxAgeMs", "500")));
+        var prepared = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
+        Assert.Empty(prepared.Diagnostics);
+
+        // Decoder supplies the current DBC source identity; TEST saves only
+        // frame/signal selection. The two asset metadata representations differ.
+        var run = await new RealRunCoordinator(
+            new SignalPort(Signal(original, 2)), new ActuationPort(),
+            new WavePort()).StartAsync(prepared);
+        Assert.Contains(run.Facts, fact =>
+            fact.Type == "Read" && fact.Status == RealStepStatus.Completed &&
+            fact.Actual == "2");
+    }
+
+    [Fact]
+    public async Task CurrentProjectDbcSignalRejectsWrongPhysicalFrame()
+    {
+        var original = Target();
+        var saved = original.ForCurrentProjectDbc();
+        var tx = new StepEditTransaction(TestDocument.Create("拒绝其他 CAN ID") with
+        { Mappings = ImmutableArray.Create(saved) });
+        tx.Insert(TestPhase.Test, null, null, 0, N("Read",
+            ("target", saved.Name), ("variable", "status"),
+            ("mode", "Latest"), ("timeoutMs", "100"), ("maxAgeMs", "500")));
+        var prepared = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
+        Assert.Empty(prepared.Diagnostics);
+        var wrongFrame = original with { CanId = 0x124 };
+        var run = await new RealRunCoordinator(
+            new SignalPort(Signal(wrongFrame, 2)), new ActuationPort(),
+            new WavePort()).StartAsync(prepared);
+        Assert.Contains(run.Facts, fact =>
+            fact.Type == "Read" && fact.Status == RealStepStatus.InvalidData);
+    }
+
+    [Fact]
     public async Task StopOnePeriodicFrameUsesSpecificPhysicalPort()
     {
         var tx = new StepEditTransaction(TestDocument.Create("周期任务"));

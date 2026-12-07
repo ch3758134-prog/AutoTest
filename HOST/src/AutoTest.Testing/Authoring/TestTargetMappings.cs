@@ -29,6 +29,25 @@ public sealed record TestTargetMapping(
                 AssetSha256 = "", Unit = "" }
             : this;
 
+    /// <summary>
+    /// TEST steps store a physical signal selection, not a second DBC file revision.
+    /// The run's decoder is bound to the verified current project DBC before
+    /// execution. Compare only the physical signal and the decoder's own unit.
+    /// Exact asset/revision/SHA checks remain in the DBC binding and evidence
+    /// layers, where the true source bytes are available.
+    /// </summary>
+    public bool MatchesCurrentDbcObservation(SignalObservation observation)
+    {
+        ArgumentNullException.ThrowIfNull(observation);
+        var source = observation.Signal;
+        return Kind == TestTargetKind.Signal &&
+            source.Role == Role && source.FrameId == CanId &&
+            string.Equals(source.SignalName, SignalName, StringComparison.Ordinal) &&
+            string.Equals(observation.Unit, source.Unit, StringComparison.Ordinal) &&
+            (string.IsNullOrEmpty(Unit) ||
+             string.Equals(Unit, source.Unit, StringComparison.Ordinal));
+    }
+
     public TestTargetMapping Validate()
     {
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 128 ||

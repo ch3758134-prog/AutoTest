@@ -172,21 +172,12 @@ public sealed class RealRunCoordinator
             mappings.TryGetValue(Property(node, "target"), out var found) ? found
             : throw new KeyNotFoundException("Unresolved test target: " + Property(node, "target"));
 
-        // Verify port observations against the version-pinned mapping, not only
-        // the decoded numeric value. A stale DBC signal must never satisfy an assertion.
-        static bool MatchesFrozenSignal(TestTargetMapping target, SignalObservation observation)
-        {
-            var source = observation.Signal;
-            return target.Kind == TestTargetKind.Signal &&
-                source.DbcAsset.Id == target.Asset &&
-                source.DbcAsset.Revision.Value == target.AssetRevision &&
-                string.Equals(source.DbcAsset.Fingerprint.Sha256, target.AssetSha256,
-                    StringComparison.OrdinalIgnoreCase) &&
-                source.Role == target.Role && source.FrameId == target.CanId &&
-                string.Equals(source.SignalName, target.SignalName, StringComparison.Ordinal) &&
-                string.Equals(source.Unit, target.Unit, StringComparison.Ordinal) &&
-                string.Equals(observation.Unit, target.Unit, StringComparison.Ordinal);
-        }
+        // The independent signal port binds verified current-project DBC bytes
+        // before TEST execution. The TEST mapping no longer owns a DBC revision.
+        // Do not reject a valid observation because the editor deliberately
+        // removed its legacy asset/SHA pins. Keep physical signal/unit checks.
+        static bool MatchesFrozenSignal(TestTargetMapping target, SignalObservation observation) =>
+            target.MatchesCurrentDbcObservation(observation);
 
         CancellationTokenSource cts;
         lock (_gate)
