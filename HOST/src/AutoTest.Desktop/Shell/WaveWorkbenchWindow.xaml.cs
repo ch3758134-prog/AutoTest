@@ -305,6 +305,17 @@ public partial class WaveWorkbenchWindow : Window
         if (WaveAwaitingDataHint.Visibility != waitingVisibility)
             WaveAwaitingDataHint.Visibility = waitingVisibility;
         WaveRuntimeHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        WaveHeaderStartButton.Visibility = _isCaptureTask && !busy && !landing
+            ? Visibility.Visible : Visibility.Collapsed;
+        WaveHeaderStopButton.Visibility = _isCaptureTask && _model.IsAcquisitionRunning
+            ? Visibility.Visible : Visibility.Collapsed;
+        WaveHeaderEndRecording.Visibility = _isCaptureTask &&
+            _model.IsCapturing && !_model.IsAcquisitionRunning
+            ? Visibility.Visible : Visibility.Collapsed;
+        WaveHeaderStopObservation.Visibility = _isCaptureTask &&
+            _model.IsObserving && !_model.IsCapturing &&
+            !_model.IsAcquisitionRunning
+            ? Visibility.Visible : Visibility.Collapsed;
         var showResult = !busy && (_model.HasLatestCapture || !_isCaptureTask);
         var newResultVisibility = showResult ? Visibility.Visible : Visibility.Collapsed;
         if (WaveResultPanel.Visibility != newResultVisibility)
