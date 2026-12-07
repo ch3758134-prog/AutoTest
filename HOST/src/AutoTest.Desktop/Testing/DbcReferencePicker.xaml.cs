@@ -193,11 +193,20 @@ public partial class DbcReferencePicker : UserControl
     public void OpenWithSearch(string query = "")
     {
         if (!IsEnabled) return;
-        ChoicePanel.Visibility = Visibility.Visible;
+        // Float above the inspector instead of consuming the narrow
+        // parameter scroll area. Browsing never commits a reference.
+        var work = SystemParameters.WorkArea;
+        ChoicePanel.Width = Math.Max(350, Math.Min(800, work.Width - 70));
+        ChoicePanel.Height = Math.Max(310, Math.Min(520, work.Height - 125));
         SearchBox.Text = query;
         ApplyFilter();
-        SearchBox.Focus();
-        SearchBox.SelectAll();
+        ChoicePopup.IsOpen = true;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!ChoicePopup.IsOpen) return;
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+        }), System.Windows.Threading.DispatcherPriority.Input);
     }
 
     private void RenderSelection()
@@ -275,8 +284,7 @@ public partial class DbcReferencePicker : UserControl
 
     private void SelectionButton_Click(object sender, RoutedEventArgs e)
     {
-        if (ChoicePanel.Visibility == Visibility.Visible)
-            ChoicePanel.Visibility = Visibility.Collapsed;
+        if (ChoicePopup.IsOpen) ChoicePopup.IsOpen = false;
         else OpenWithSearch();
     }
 
@@ -291,11 +299,23 @@ public partial class DbcReferencePicker : UserControl
         SearchBox.Focus();
     }
 
+    private void ChoicePopup_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        ChoicePopup.IsOpen = false;
+        e.Handled = true;
+    }
+
     private void SearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
-            ChoicePanel.Visibility = Visibility.Collapsed;
+            ChoicePopup.IsOpen = false;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Right && _signalMode && ResultsList.Items.Count > 0)
+        {
+            FocusSignalList();
             e.Handled = true;
         }
         else if ((e.Key is Key.Down or Key.Up) &&
@@ -325,6 +345,38 @@ public partial class DbcReferencePicker : UserControl
         }
     }
 
+    private void FocusSignalList()
+    {
+        if (ResultsList.Items.Count == 0) return;
+        if (ResultsList.SelectedIndex < 0) ResultsList.SelectedIndex = 0;
+        ResultsList.ScrollIntoView(ResultsList.SelectedItem);
+        ResultsList.Focus();
+    }
+
+    private void ChoiceList_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            ChoicePopup.IsOpen = false;
+            e.Handled = true;
+            return;
+        }
+        if (e.Key != Key.Enter) return;
+        if (ReferenceEquals(sender, MessagesList) &&
+            MessagesList.SelectedItem is MessageOption group)
+        {
+            if (_signalMode) FocusSignalList();
+            else if (group.Entries.Count == 1) Commit(group.Entries[0]);
+            e.Handled = true;
+        }
+        else if (ReferenceEquals(sender, ResultsList) &&
+            ResultsList.SelectedItem is Option selected)
+        {
+            Commit(selected);
+            e.Handled = true;
+        }
+    }
+
     private void Result_MouseUp(object sender, MouseButtonEventArgs e)
     {
         if (sender is ListBoxItem { DataContext: Option option })
@@ -336,7 +388,7 @@ public partial class DbcReferencePicker : UserControl
 
     private void Commit(Option option)
     {
-        ChoicePanel.Visibility = Visibility.Collapsed;
+        ChoicePopup.IsOpen = false;
         if (_benchMode)
         {
             if (option.BenchChoice is not { } bench ||

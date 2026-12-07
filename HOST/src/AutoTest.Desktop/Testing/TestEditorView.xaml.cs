@@ -254,18 +254,8 @@ public partial class TestEditorView : UserControl
         _paletteSection = caseOnly ? "all" : "common";
         PaletteHint.Text = DescribePaletteInsertion(_viewModel.SelectedItem, caseOnly);
 
-        // Float at the center of the TEST editor instead of following the
-        // toolbar or an inline '+' button into a narrow, clipped corner.
-        // The right-hand CAN monitor is outside this editor surface.
-        var availableWidth = Math.Max(310, EditorSurface.ActualWidth);
-        var availableHeight = Math.Max(330, EditorSurface.ActualHeight);
-        PaletteSurface.Width = Math.Min(caseOnly ? 460 : 680, availableWidth - 20);
-        PaletteSurface.Height = Math.Min(caseOnly ? 320 : 500, availableHeight - 20);
-        var showRail = !caseOnly && PaletteSurface.Width >= 535;
-        PaletteCategoryColumn.Width = new GridLength(showRail ? 158 : 0);
-        PaletteCategoryPane.Visibility =
-            showRail ? Visibility.Visible : Visibility.Collapsed;
-        if (!showRail) _paletteSection = "all";
+        // 保留居中选择器；分类栏只在足以显示两列步骤卡片时占位。
+        FitPaletteSurface(caseOnly);
 
         _changingPaletteCategory = true;
         try
@@ -279,16 +269,61 @@ public partial class TestEditorView : UserControl
         RefreshPaletteItems("");
 
         ActionPalette.PlacementTarget = EditorSurface;
-        ActionPalette.HorizontalOffset = Math.Max(0,
-            (EditorSurface.ActualWidth - PaletteSurface.Width) / 2);
-        ActionPalette.VerticalOffset = Math.Max(0,
-            (EditorSurface.ActualHeight - PaletteSurface.Height) / 2);
+        PositionPaletteSurface();
         ActionPalette.IsOpen = true;
         Dispatcher.BeginInvoke(new Action(() =>
         {
             PaletteSearch.Focus();
             PaletteSearch.SelectAll();
         }), DispatcherPriority.Input);
+    }
+
+    private void FitPaletteSurface(bool caseOnly)
+    {
+        var availableWidth = Math.Max(310, EditorSurface.ActualWidth);
+        var availableHeight = Math.Max(330, EditorSurface.ActualHeight);
+        PaletteSurface.Width = Math.Min(caseOnly ? 460 : 680, availableWidth - 20);
+        PaletteSurface.Height = Math.Min(caseOnly ? 320 : 500, availableHeight - 20);
+
+        // 158px 分类栏 + 两张 224px 卡片 + 两侧边距，不能在窄宽度强挤。
+        var showRail = !caseOnly && PaletteSurface.Width >= 645;
+        PaletteCategoryColumn.Width = new GridLength(showRail ? 158 : 0);
+        PaletteCategoryPane.Visibility =
+            showRail ? Visibility.Visible : Visibility.Collapsed;
+        if (!showRail) _paletteSection = "all";
+    }
+
+    private void PositionPaletteSurface()
+    {
+        ActionPalette.HorizontalOffset = Math.Max(0,
+            (EditorSurface.ActualWidth - PaletteSurface.Width) / 2);
+        ActionPalette.VerticalOffset = Math.Max(0,
+            (EditorSurface.ActualHeight - PaletteSurface.Height) / 2);
+    }
+
+    private void EditorSurface_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (StepPropertyOverlay?.Visibility == Visibility.Visible)
+            SetInspectorPopupOpen(true);
+
+        if (ActionPalette?.IsOpen != true) return;
+        // 缩放时保持选择窗与 TEST 编辑器居中，避免弹窗超界或挤压选择项。
+        var caseOnly = _paletteActions.Length == 1 &&
+            _paletteActions[0].Key == "case";
+        FitPaletteSurface(caseOnly);
+        if (PaletteCategoryPane.Visibility != Visibility.Visible)
+        {
+            // 窄窗口改为全部搜索时，隐藏的分类状态也必须同步。
+            _changingPaletteCategory = true;
+            try
+            {
+                PaletteCategories.SelectedItem = _paletteSections.FirstOrDefault(
+                    section => section.Key == "all");
+            }
+            finally { _changingPaletteCategory = false; }
+            RefreshPaletteItems(PaletteSearch.Text);
+        }
+        PositionPaletteSurface();
     }
 
     private static string DescribePaletteInsertion(StepTreeItem? target, bool caseOnly)

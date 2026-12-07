@@ -4,6 +4,45 @@
  xmlns:testing="clr-namespace:AutoTest.Desktop.Testing"
  Background="#FAFBFB" Foreground="#2B3435" FontFamily="{StaticResource UiFont}"
  FontSize="13" UseLayoutRounding="True">
+ <UserControl.Resources>
+  <!-- KEY_SIM action is an explicit choice: scrolling must never change its meaning. -->
+  <Style x:Key="KeyActionTile" TargetType="{x:Type RadioButton}">
+   <Setter Property="MinHeight" Value="43"/>
+   <Setter Property="Padding" Value="10,9"/>
+   <Setter Property="Background" Value="#F8FAFD"/>
+   <Setter Property="BorderBrush" Value="#C9D6E5"/>
+   <Setter Property="Foreground" Value="#354F68"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="{x:Type RadioButton}">
+      <Border x:Name="KeyTile" Background="{TemplateBinding Background}"
+       BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+       Padding="{TemplateBinding Padding}" CornerRadius="7">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="KeyTile" Property="BorderBrush" Value="#73A5D8"/>
+       </Trigger>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="KeyTile" Property="Background" Value="#E6F1FE"/>
+        <Setter TargetName="KeyTile" Property="BorderBrush" Value="#3478D6"/>
+        <Setter Property="Foreground" Value="#165D9C"/>
+       </Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter TargetName="KeyTile" Property="BorderBrush" Value="#155A99"/>
+       </Trigger>
+       <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Opacity" Value="0.42"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </UserControl.Resources>
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -339,18 +378,26 @@
      <TextBlock Text="按键动作" Foreground="#43566B" FontWeight="SemiBold"
       FontSize="13" Margin="0,0,0,6"/>
 
-     <ComboBox x:Name="KeyActionInput" SelectionChanged="KeyAction_Changed"
-      ToolTip="正常 KEY_SIM 为保持组合、明确释放或纯等待；不会因计时结束自动断开当前 Key"
-      MinHeight="34" Margin="0,0,0,8"><ComboBoxItem Content="设置并保持" Tag="Hold"/>
-      <ComboBoxItem Content="全部断开" Tag="Release"/>
-      <ComboBoxItem Content="纯等待" Tag="Wait"/>
-     </ComboBox>
+     <UniformGrid Columns="3" Margin="0,0,0,8">
+      <RadioButton x:Name="KeyHoldMode" GroupName="KeySimAction"
+       Content="设置并保持" Style="{StaticResource KeyActionTile}"
+       Checked="KeyAction_Changed" Margin="0,0,8,0"/>
+      <RadioButton x:Name="KeyReleaseMode" GroupName="KeySimAction"
+       Content="全部断开" Style="{StaticResource KeyActionTile}"
+       Checked="KeyAction_Changed" Margin="0,0,8,0"/>
+      <RadioButton x:Name="KeyWaitMode" GroupName="KeySimAction"
+       Content="纯等待" Style="{StaticResource KeyActionTile}"
+       Checked="KeyAction_Changed"/>
+     </UniformGrid>
+     <TextBlock x:Name="KeyActionMeaning" FontSize="12" Foreground="#61758B"
+      TextWrapping="Wrap" Margin="1,0,0,12"/>
      <StackPanel x:Name="RawKeyMaskPanel" Visibility="Collapsed">
       <TextBlock Text="20 Key 组合" Foreground="#43566B"
        FontSize="13" Margin="0,0,0,5"/>
       <TextBox x:Name="RawKeyMaskInput" IsReadOnly="True" Visibility="Collapsed" FontFamily="Consolas"
        Margin="0,0,0,8"/>
-      <UniformGrid x:Name="RawKeyGrid" Columns="5" Rows="4" Margin="0,0,0,7"/>
+      <UniformGrid x:Name="RawKeyGrid" Columns="10" Rows="2"
+       SizeChanged="RawKeyGrid_SizeChanged" Margin="0,0,0,7"/>
       <Button Content="清空选择" Click="ClearRawKeys_Click"
        HorizontalAlignment="Left" Margin="0,0,0,8"/>
 

@@ -73,6 +73,22 @@ public sealed class UnifiedCanInteractionContractsTests
     }
 
     [Fact]
+    public void DbcPickerHasIndependentSearchAreaAndKeySimActionIsClickOnly()
+    {
+        var picker = Read("DbcReferencePicker.xaml").ToString();
+        var inspector = Read("TestStepInspector.xaml").ToString();
+        Assert.Contains("x:Name=\"ChoicePopup\"", picker);
+        Assert.Contains("StaysOpen=\"False\"", picker);
+        Assert.Contains("ChoiceList_PreviewKeyDown", picker);
+        Assert.DoesNotContain("MaxHeight=\"355\"", picker);
+        Assert.Contains("x:Name=\"KeyHoldMode\"", inspector);
+        Assert.Contains("x:Name=\"KeyReleaseMode\"", inspector);
+        Assert.Contains("x:Name=\"KeyWaitMode\"", inspector);
+        Assert.Contains("RawKeyGrid_SizeChanged", inspector);
+        Assert.DoesNotContain("x:Name=\"KeyActionInput\"", inspector);
+    }
+
+    [Fact]
     public void StepEditorUsesCenteredCategoryPickerAndFloatingInspector()
     {
         var editor = Read("TestEditorView.xaml");

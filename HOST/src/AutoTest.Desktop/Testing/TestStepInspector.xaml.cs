@@ -188,11 +188,13 @@ public partial class TestStepInspector : UserControl
     private bool IsDbcSignal => _selected?.TargetCategory == "signal";
     public double PreferredEditorWidth => _selected?.StepType == "WaveCheck" ? 680 :
         IsCanSend ? 970 :
+        _selected?.Key == "key" ? 790 :
         _selected?.StepType == "WaveStop" ? 450 :
         _selected?.TargetCategory == "wave" ? 960 :
         IsDbcSignal ? 880 : 620;
     public double PreferredEditorHeight => _selected?.StepType == "WaveCheck" ? 555 :
         IsCanSend ? 600 :
+        _selected?.Key == "key" ? 525 :
         _selected?.StepType == "WaveStop" ? 310 :
         _selected?.TargetCategory == "wave" ? 560 :
         IsDbcSignal ? 620 : 440;
@@ -259,7 +261,7 @@ public partial class TestStepInspector : UserControl
             return;
         }
         if (_selected?.Key == "ign") { IgnitionState.Focus(); return; }
-        if (_selected?.Key == "key") { KeyActionInput.Focus(); return; }
+        if (_selected?.Key == "key") { KeyHoldMode.Focus(); return; }
 
         // Ordinary scalar steps enter their actual parameter directly.
         var field = FirstEditableField(ParameterList);
@@ -1198,8 +1200,7 @@ public partial class TestStepInspector : UserControl
             var parts = old.Split(':', StringSplitOptions.TrimEntries);
             var operation = parts[0] is "Hold" or "Release" or "Wait"
                 ? parts[0] : "Hold";
-            KeyActionInput.SelectedItem = KeyActionInput.Items.OfType<ComboBoxItem>()
-                .FirstOrDefault(x => (string?)x.Tag == operation);
+            SelectKeyOperation(operation);
             var selectedMask = mapping.Kind == TestTargetKind.RawKey && parts.Length > 1 &&
                 parts[1].StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
                 uint.TryParse(parts[1][2..], NumberStyles.HexNumber,
@@ -1712,25 +1713,65 @@ public partial class TestStepInspector : UserControl
         }
     }
 
-    private void KeyAction_Changed(object sender, SelectionChangedEventArgs e)
+    private bool _selectingKeyOperation;
+
+    private string? SelectedKeyOperation =>
+        KeyHoldMode.IsChecked == true ? "Hold" :
+        KeyReleaseMode.IsChecked == true ? "Release" :
+        KeyWaitMode.IsChecked == true ? "Wait" : null;
+
+    private void SelectKeyOperation(string operation)
     {
-        if (!_ready) return;
+        _selectingKeyOperation = true;
+        try
+        {
+            KeyHoldMode.IsChecked = operation == "Hold";
+            KeyReleaseMode.IsChecked = operation == "Release";
+            KeyWaitMode.IsChecked = operation == "Wait";
+        }
+        finally { _selectingKeyOperation = false; }
         UpdateKeyTimingVisibility();
+    }
+
+    private void KeyAction_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || _selectingKeyOperation) return;
+        UpdateKeyTimingVisibility();
+        MarkDraftChanged();
     }
 
     private void UpdateKeyTimingVisibility()
     {
-        var operation = (KeyActionInput.SelectedItem as ComboBoxItem)?.Tag as string;
         var raw = _selectedTarget?.Mapping.Kind == TestTargetKind.RawKey;
-        KeyActionInput.Visibility = Visibility.Visible;
-        foreach (var item in KeyActionInput.Items.OfType<ComboBoxItem>())
-            if ((string?)item.Tag == "Wait") item.IsEnabled = raw;
+        var operation = SelectedKeyOperation;
+        KeyWaitMode.IsEnabled = raw;
+        if (!raw && operation == "Wait")
+        {
+            SelectKeyOperation("Hold");
+            operation = "Hold";
+        }
 
+        KeyActionMeaning.Text = operation switch
+        {
+            "Hold" => "组合保持到后续步骤明确改变；计时结束不会自动释放。",
+            "Release" => "向按键板发送全部断开请求。",
+            "Wait" => "只计时，不发送 KEY CAN，原按键状态继续保持。",
+            _ => "请选择按键动作。"
+        };
         KeyDurationLabel.Text = operation == "Wait" ? "纯等待时间（ms）" : "保持时间（ms）";
         KeyDurationPanel.Visibility = raw && operation is ("Hold" or "Wait")
             ? Visibility.Visible : Visibility.Collapsed;
-        RawKeyMaskPanel.Visibility = raw && operation is not ("Release" or "Wait")
+        RawKeyMaskPanel.Visibility = raw && operation == "Hold"
             ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RawKeyGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // 宽窗口显示 10×2；窄窗口自动改为 5×4，避免按键名称截断。
+        var columns = e.NewSize.Width >= 650 ? 10 : 5;
+        if (RawKeyGrid.Columns == columns) return;
+        RawKeyGrid.Columns = columns;
+        RawKeyGrid.Rows = 20 / columns;
     }
 
     private void BuildRawKeyGrid()
@@ -1938,7 +1979,7 @@ public partial class TestStepInspector : UserControl
                 }
                 else if (mapping?.Kind is TestTargetKind.Button or TestTargetKind.RawKey)
                 {
-                    var operation = (KeyActionInput.SelectedItem as ComboBoxItem)?.Tag as string
+                    var operation = SelectedKeyOperation
                         ?? throw new ArgumentException("请选择保持、释放或纯等待。");
                     if (mapping.Kind == TestTargetKind.RawKey)
                     {

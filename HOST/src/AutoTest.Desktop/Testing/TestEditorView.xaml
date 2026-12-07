@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  FontFamily="{StaticResource UiFont}" FontSize="14" Background="White" Foreground="#252C34"
  PreviewKeyDown="Editor_KeyDown">
- <Grid x:Name="EditorSurface">
+ <Grid x:Name="EditorSurface" SizeChanged="EditorSurface_SizeChanged">
   <!-- The full TEST step table remains the only list.
        The property editor floats above it, without resizing the list or CAN monitor. -->
   <Grid x:Name="TestListSurface">
