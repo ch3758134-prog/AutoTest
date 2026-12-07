@@ -177,6 +177,7 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
         var evidenceIds = new List<string>();
         var fail = false;
         var inconclusive = false;
+        var noSamples = false;
         foreach (var session in sessions)
         {
             ct.ThrowIfCancellationRequested();
@@ -222,10 +223,14 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             catch (WaveCaptureException error)
             {
                 inconclusive = true;
-                facts.Add(reference.Signal.SignalName + "：无法判定（" + error.Message + "）");
+                noSamples |= error.Code == "NO_SAMPLES";
+                facts.Add(reference.Signal.SignalName + "：无法判定（" +
+                    error.Code + " · " + error.Message + "）");
             }
         }
-        var code = inconclusive ? "Inconclusive" : fail ? "Fail" : "Pass";
+        var code = inconclusive
+            ? noSamples ? "NoData" : "Inconclusive"
+            : fail ? "Fail" : "Pass";
         return new(!inconclusive, code, code, string.Join(",", evidenceIds.Distinct()),
             string.Join("；", facts));
         }

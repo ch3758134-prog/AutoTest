@@ -766,7 +766,7 @@ public sealed class RealRunCoordinator
                             ? RealStepStatus.Completed
                             : result.Available && result.Code == "Fail"
                                 ? RealStepStatus.ConditionFalse
-                                : result.Code == "Inconclusive"
+                                : result.Code == "NoData"
                                     ? RealStepStatus.NoData : RealStepStatus.InvalidData;
                         if (state is RealStepStatus.Completed or RealStepStatus.ConditionFalse)
                             asserted = true;
