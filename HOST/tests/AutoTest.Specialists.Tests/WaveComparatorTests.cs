@@ -315,22 +315,22 @@ public sealed class WaveComparatorTests
     [Fact]
     public void TestGapRuleAcceptsSmallHostArrivalJitterWithoutMaskingRealGaps()
     {
-        var reference = Series(
-            [0, 0.02, 0.04, 0.06, 0.08, 0.10],
-            [0, 1, 3, 2, 1, 0]);
-        var jittered = Series(
-            [0, 0.020, 0.044, 0.065, 0.080, 0.100],
-            [0, 1, 3, 2, 1, 0]);
+        var times = Enumerable.Range(0, 31).Select(i => i * .02).ToArray();
+        var values = times.Select(t =>
+            t < .1 ? 0d : t < .4 ? 3d : 0d).ToArray();
+        var reference = Series(times, values);
+        // One host-arrival timestamp is delayed by 15ms; the next interval
+        // catches up. All physical samples are present and values unchanged.
+        var delayed = times.Select((t, i) => i == 10 ? t + .015 : t).ToArray();
+        var jittered = Series(delayed, values);
         var quality = WaveTimeQuality.Describe(reference);
         var maxGap = WaveTimeQuality.SuggestedTestSampleGapSeconds(quality);
-        Assert.True(maxGap >= 0.08 - 1e-9);
-        var criteria = Strict with
-        {
-            MinimumCoverage = 0.85,
-            MaximumSampleGapSeconds = maxGap
-        };
-        Assert.NotEqual("MISSING_SAMPLES",
-            WaveComparator.Compare(jittered, reference, criteria).Code);
+        Assert.InRange(maxGap, .0799, .0801);
+        var criteria = Strict with { MaximumSampleGapSeconds = maxGap };
+        Assert.Equal("MISSING_SAMPLES",
+            WaveComparator.Compare(jittered, reference, Strict).Code);
+        Assert.Equal(Verdict.Pass,
+            WaveComparator.Compare(jittered, reference, criteria).Verdict);
         var missed = Series(
             [0, 0.02, 0.04, 0.20, 0.22, 0.24],
             [0, 1, 3, 2, 1, 0]);
