@@ -414,7 +414,7 @@
    </Border>
    <GridSplitter x:Name="CapturePreparationSplitter" Grid.Column="1" Width="7"
     Background="Transparent" ResizeDirection="Columns"/>
-   <Border Grid.Column="2" Style="{StaticResource WavePanel}">
+   <Border x:Name="WaveChartPanel" Grid.Column="2" Style="{StaticResource WavePanel}">
     <Grid>
      <Grid.RowDefinitions>
       <RowDefinition Height="47"/>
@@ -428,7 +428,7 @@
         VerticalAlignment="Center" Margin="0" FontSize="12"
         ToolTip="离散状态信号按跳变区间显示，不改变实际记录"/>
        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <TextBlock Text="波形预览" FontSize="17" FontWeight="SemiBold"
+        <TextBlock x:Name="WaveChartHeading" Text="波形预览" FontSize="17" FontWeight="SemiBold"
          Foreground="#1F3C58" VerticalAlignment="Center"/>
         <TextBlock Text="{Binding DisplayMode}" FontSize="12"
          Foreground="#758A9D" VerticalAlignment="Center" Margin="12,0,0,0"/>
@@ -436,6 +436,7 @@
       </DockPanel>
      </Border>
      <Grid Grid.Row="1" Margin="10,10,10,6">
+      <!-- Hide the empty axes behind a task-focused surface before acquisition. -->
       <ScrollViewer x:Name="WavePlotViewport" VerticalScrollBarVisibility="Auto"
        SizeChanged="WavePlotViewport_SizeChanged"
        HorizontalScrollBarVisibility="Disabled" Background="#FCFDFE">
@@ -444,13 +445,47 @@
         Background="#FCFDFE" SizeChanged="WavePlot_SizeChanged"
         MouseLeftButtonDown="WavePlot_Click"/>
       </ScrollViewer>
+      <Border x:Name="WaveLandingSurface" Background="#FFFFFF"
+       Visibility="Visible" Panel.ZIndex="5" Padding="20">
+       <Grid>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+         MaxWidth="510" MinWidth="330" Margin="0,0,0,16">
+         <Border Background="#EDF5FD" Width="82" Height="82"
+          CornerRadius="20" HorizontalAlignment="Center" Margin="0,0,0,20">
+          <Viewbox Width="48" Height="48" Stretch="Uniform">
+           <Canvas Width="48" Height="48">
+            <Polyline Points="1,27 9,27 14,12 21,39 28,18 34,27 47,27"
+             Stroke="#2476B7" StrokeThickness="3" StrokeLineJoin="Round"
+             StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+           </Canvas>
+          </Viewbox>
+         </Border>
+         <TextBlock Text="采集 ECU 真实波形" FontSize="25"
+          FontWeight="SemiBold" Foreground="#1B3D5B"
+          HorizontalAlignment="Center" TextAlignment="Center"/>
+         <TextBlock Text="{Binding CaptureOverview}" FontSize="14"
+          Foreground="#5E7790" TextAlignment="Center"
+          TextWrapping="Wrap" Margin="10,12,10,20"/>
+         <Button Content="{Binding CapturePrimaryLabel}"
+          Command="{Binding RunAcquisitionCommand}"
+          Style="{StaticResource AtPrimaryButton}"
+          FontSize="17" FontWeight="SemiBold" Height="52"
+          MinWidth="280" HorizontalAlignment="Center"
+          Padding="30,9"/>
+         <TextBlock Text="{Binding CapturePreparationText}" FontSize="13"
+          Foreground="#637E93" MaxWidth="440" TextAlignment="Center"
+          HorizontalAlignment="Center" Margin="14,14,14,0"
+          TextWrapping="Wrap"/>
+        </StackPanel>
+       </Grid>
+      </Border>
       <TextBlock Text="{Binding EmptyWaveMessage}"
        HorizontalAlignment="Center" VerticalAlignment="Center"
        TextAlignment="Center" Foreground="#627A93" FontSize="15"
        FontWeight="SemiBold" TextWrapping="Wrap" IsHitTestVisible="False"
        MaxWidth="510" Margin="24"/>
      </Grid>
-     <Border Grid.Row="2" BorderBrush="#D8E1EB" BorderThickness="0,1,0,0"
+     <Border x:Name="WaveResultPanel" Grid.Row="2" BorderBrush="#D8E1EB" BorderThickness="0,1,0,0"
       Background="#FFFFFF" Padding="14,10">
       <StackPanel>
        <Grid Margin="0,0,0,9">
