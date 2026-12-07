@@ -65,6 +65,56 @@ public sealed class StepActionCatalogContractTests
     }
 
     [Fact]
+    public void NewActionsPrefillAllNonIdentityNumericAndChoiceParameters()
+    {
+        var catalog = StepDescriptorCatalog.Builtins();
+        foreach (var action in catalog.Actions)
+        {
+            var node = catalog.CreateNodeForAction(action.Key);
+            var descriptor = catalog.Lookup(action.StepType)!;
+            foreach (var parameter in descriptor.Parameters.Where(p =>
+                p.Kind is StepParameterKind.Integer or StepParameterKind.Number or
+                    StepParameterKind.Choice &&
+                p.Key != "flowRevision"))
+            {
+                var value = node.Properties[parameter.Key];
+                Assert.False(string.IsNullOrWhiteSpace(value),
+                    action.Key + " / " + parameter.Key + " has no default.");
+                Assert.DoesNotContain(catalog.ValidateParameters(node,
+                    action.Key, allowIncompleteSteps: true),
+                    issue => issue.Contains(parameter.Label, StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Fact]
+    public void StepDefaultsAreEditableAndNeverOverwriteSavedParameters()
+    {
+        var catalog = StepDescriptorCatalog.Builtins();
+        var wave = catalog.CreateNodeForAction("wave-check");
+        Assert.Equal("10000", wave.Properties["captureDurationMs"]);
+        Assert.Equal("500", wave.Properties["durationToleranceMs"]);
+        Assert.Equal("100", wave.Properties["shiftMs"]);
+        Assert.Equal("0", wave.Properties["maximumSampleGapMs"]);
+
+        var changed = wave.WithProperty("captureDurationMs", "18000")
+            .WithProperty("maximumSampleGapMs", "120");
+        Assert.Equal("18000", changed.Properties["captureDurationMs"]);
+        Assert.Equal("120", changed.Properties["maximumSampleGapMs"]);
+        Assert.Equal("10000", wave.Properties["captureDurationMs"]);
+
+        var dbc = catalog.CreateNodeForAction("assert-signal");
+        // Actual expected values and signal identities are NOT guessed.
+        Assert.Empty(dbc.Properties["expected"]);
+        Assert.Empty(dbc.Properties["target"]);
+        Assert.Equal("5000", dbc.Properties["timeoutMs"]);
+        var editedDbc = dbc.WithProperty("expected", "5")
+            .WithProperty("timeoutMs", "8000");
+        Assert.Equal("5", editedDbc.Properties["expected"]);
+        Assert.Equal("8000", editedDbc.Properties["timeoutMs"]);
+    }
+
+    [Fact]
     public void EveryNewActionCreatesItsRequiredSlotsAndParameterDefaults()
     {
         var catalog = StepDescriptorCatalog.Builtins();

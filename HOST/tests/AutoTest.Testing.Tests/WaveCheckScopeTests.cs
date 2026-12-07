@@ -34,6 +34,17 @@ public sealed class WaveCheckScopeTests
         return (doc, start, wait, check);
     }
 
+    [Theory]
+    [InlineData("A", 0.05)]
+    [InlineData("mA", 50d)]
+    [InlineData("rpm", 0d)]
+    [InlineData("", 0d)]
+    public void NewStandardChannelHasEditableUnitAwareDefault(
+        string unit, double expected)
+    {
+        Assert.Equal(expected, WaveCheckScope.DefaultAbsoluteTolerance(unit));
+    }
+
     [Fact]
     public void OneJudgementCoversBothSignalsAndAnOrdinaryStepInterval()
     {

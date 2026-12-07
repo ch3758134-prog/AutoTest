@@ -16,6 +16,20 @@ public static class WaveCheckScope
     public const int MaximumCaptureDurationMs = 600000;
     public const int MaximumSampleGapMs = 10000;
 
+    /// <summary>
+    /// An editable, conservative starting value for newly selected standard
+    /// channels. This is never a passed verdict or a device-specific limit.
+    /// A and mA are the same physical allowance in different DBC units.
+    /// For unknown signal units, use strict comparison instead of inventing
+    /// an engineering tolerance.
+    /// </summary>
+    public static double DefaultAbsoluteTolerance(string unit) => unit switch
+    {
+        "A" => 0.05,
+        "mA" => 50,
+        _ => 0
+    };
+
     public sealed record Binding(StepNode Check, StepId Start, Guid StandardId,
         IReadOnlyDictionary<Guid, double> Tolerances, int MaximumShiftMs,
         int CaptureDurationMs, int DurationToleranceMs, int MaximumSampleGapMs);

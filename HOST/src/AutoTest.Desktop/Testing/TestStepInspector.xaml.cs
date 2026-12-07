@@ -438,10 +438,17 @@ public partial class TestStepInspector : UserControl
 
             var wantedStandard = _editing?.Properties.GetValueOrDefault("standardId", "");
             var wantedStart = _editing?.Properties.GetValueOrDefault("startStepId", "");
+            // One unambiguous resource/start can be selected immediately.
+            // Never guess when the engineer has multiple standards or starts;
+            // never silently replace a previously saved missing reference.
             WaveStandardPicker.SelectedItem = WaveStandardChoices.FirstOrDefault(x =>
-                StandardIdentity(x).ToString("D") == wantedStandard);
+                StandardIdentity(x).ToString("D") == wantedStandard) ??
+                (string.IsNullOrWhiteSpace(wantedStandard) &&
+                 WaveStandardChoices.Count == 1 ? WaveStandardChoices[0] : null);
             WaveStartPicker.SelectedItem = WaveStartChoices.FirstOrDefault(x =>
-                x.Value == wantedStart);
+                x.Value == wantedStart) ??
+                (string.IsNullOrWhiteSpace(wantedStart) &&
+                 WaveStartChoices.Count == 1 ? WaveStartChoices[0] : null);
             WaveCheckShiftInput.Text = _editing?.Properties.GetValueOrDefault(
                 "shiftMs", "100") ?? "100";
             WaveCheckDurationInput.Text = _editing?.Properties.GetValueOrDefault(
@@ -472,18 +479,26 @@ public partial class TestStepInspector : UserControl
         WaveToleranceChoices.Clear();
         if (WaveStandardPicker.SelectedItem is not WaveStandardGroup group) return;
         IReadOnlyDictionary<Guid, double> saved = new Dictionary<Guid, double>();
-        if (_editing?.Properties.GetValueOrDefault("standardId", "") ==
-            StandardIdentity(group).ToString("D"))
+        var stored = _editing?.Properties.GetValueOrDefault("tolerances", "") ?? "";
+        // A new selection has no previous per-channel values: supply genuine
+        // editable defaults. An existing saved selection is authoritative;
+        // invalid/missing stored entries stay visible for explicit repair.
+        var sameSavedStandard = _editing?.Properties.GetValueOrDefault("standardId", "") ==
+            StandardIdentity(group).ToString("D");
+        var hasSavedValues = sameSavedStandard && !string.IsNullOrWhiteSpace(stored);
+        if (hasSavedValues)
         {
-            try { saved = WaveCheckScope.ReadTolerances(
-                _editing.Properties.GetValueOrDefault("tolerances", "")); }
-            catch (ArgumentException) { /* Invalid draft is editable, not silently accepted. */ }
+            try { saved = WaveCheckScope.ReadTolerances(stored); }
+            catch (ArgumentException) { /* Do not hide an invalid saved value. */ }
         }
         foreach (var channel in group.Channels)
         {
             var id = channel.Reference.Asset.Id.Value;
             var value = saved.TryGetValue(id, out var tolerance)
-                ? tolerance.ToString("R", CultureInfo.InvariantCulture) : "";
+                ? tolerance.ToString("R", CultureInfo.InvariantCulture)
+                : hasSavedValues ? ""
+                    : WaveCheckScope.DefaultAbsoluteTolerance(channel.Signal.Unit)
+                        .ToString("R", CultureInfo.InvariantCulture);
             WaveToleranceChoices.Add(new WaveToleranceItem(id,
                 channel.Signal.SignalName, channel.Signal.Unit, value));
         }
