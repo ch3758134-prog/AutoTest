@@ -269,8 +269,17 @@
        <RowDefinition Height="Auto"/>
        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
-      <ScrollViewer Grid.Row="0" MaxHeight="158" Margin="0,0,0,8"
+      <ScrollViewer Grid.Row="0" MaxHeight="144" Margin="0,0,0,8"
        VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <ScrollViewer.Style>
+        <Style TargetType="ScrollViewer">
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding IsExpanded,ElementName=ActionEditor}" Value="True">
+           <Setter Property="Visibility" Value="Collapsed"/>
+          </DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </ScrollViewer.Style>
        <ItemsControl ItemsSource="{Binding AcquisitionActions}">
         <ItemsControl.ItemTemplate>
          <DataTemplate>
@@ -284,7 +293,7 @@
        </ItemsControl>
       </ScrollViewer>
       <Expander x:Name="ActionEditor" Grid.Row="1" Header="编辑动作参数"
-       IsExpanded="False" FontSize="12" Foreground="#365F83"
+       IsExpanded="False" MaxHeight="365" FontSize="12" Foreground="#365F83"
        IsEnabled="{Binding CanEditAcquisition}">
        <Grid Margin="0,8,0,0">
       <ScrollViewer MaxHeight="325" VerticalScrollBarVisibility="Auto"
