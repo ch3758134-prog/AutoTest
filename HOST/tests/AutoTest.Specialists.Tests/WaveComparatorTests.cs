@@ -50,6 +50,33 @@ public sealed class WaveComparatorTests
     }
 
     [Fact]
+    public void OldDbcWaveNeedsVerifiedEquivalentDefinitionBeforeComparison()
+    {
+        var oldSignal = Signal with
+        {
+            DbcAsset = new AssetRef(Signal.DbcAsset.Id,
+                AssetRevision.Create(2),
+                RevisionFingerprint.FromSha256(new string('b', 64)))
+        };
+        var actual = Series();
+        var reference = Series(signal: oldSignal);
+        Assert.Equal("SIGNAL_REVISION_MISMATCH",
+            WaveComparator.Compare(actual, reference, Strict).Code);
+        Assert.Equal(Verdict.Pass,
+            WaveComparator.Compare(actual, reference, Strict,
+                verifiedEquivalentDbc: true).Verdict);
+
+        var changedUnit = Series(signal: oldSignal with { Unit = "mA" });
+        Assert.Equal("SIGNAL_REVISION_MISMATCH",
+            WaveComparator.Compare(actual, changedUnit, Strict,
+                verifiedEquivalentDbc: true).Code);
+        var changedFrame = Series(signal: oldSignal with { FrameId = 0x124 });
+        Assert.Equal("SIGNAL_REVISION_MISMATCH",
+            WaveComparator.Compare(actual, changedFrame, Strict,
+                verifiedEquivalentDbc: true).Code);
+    }
+
+    [Fact]
     public void E3_T01_IdenticalWaveformsPassWithFullCoverage()
     {
         var result = WaveComparator.Compare(Series(), Series(), Strict);

@@ -26,7 +26,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
     private readonly Dictionary<string, WaveCaptureId> _active = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (StepId StartStep, Guid StartOccurrence)> _captureOwner =
         new(StringComparer.OrdinalIgnoreCase);
-    private sealed record StandardChannel(WaveReferenceEntry Reference, TestTargetMapping Signal);
+    private sealed record StandardChannel(WaveReferenceEntry Reference,
+        TestTargetMapping Signal, bool VerifiedHistoricalDbc);
     private readonly Dictionary<Guid, StandardChannel[]> _standards = new();
     private readonly Dictionary<Guid, List<(WaveCaptureId Capture, StandardChannel Channel,
         StepId Owner, Guid Occurrence)>> _standardCaptures = new();
@@ -58,6 +59,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
     // It cannot silently drift to a different reference between Start and Compare.
     private readonly Dictionary<string, WaveReferenceEntry> _frozenReferences =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> _verifiedProfileDbc =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Resolve every channel of each referenced saved standard BEFORE any
@@ -83,27 +86,10 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             foreach (var entry in group.Channels)
             {
                 var signal = entry.Signal;
-                var dbcAsset = project.Definition.Assets.SingleOrDefault(a =>
-                    a.Id == signal.DbcAsset.Id);
-                if (dbcAsset is null ||
-                    dbcAsset.Kind != ProjectWorkspaceService.DbcKind ||
-                    dbcAsset.Revision != signal.DbcAsset.Revision.Value ||
-                    !string.Equals(dbcAsset.Sha256,
-                        signal.DbcAsset.Fingerprint.Sha256,
-                        StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("标准「" + group.Name +
-                        "」的 DBC 已改变，请使用当前工程的有效标准。");
-                var file = ProjectPathPolicy.Normalize(project.RootDirectory,
-                    dbcAsset.RelativePath);
-                var bytes = await File.ReadAllBytesAsync(file, ct);
-                if (!dbcAsset.VerifyHash(bytes))
-                    throw new InvalidDataException("标准引用的 DBC 文件已发生变化。");
-                var dbc = DbcSource.Load(bytes).Parse(dbcAsset.Name);
-                var message = dbc.FindMessage(signal.FrameId);
-                if (!message.Signals.Any(x =>
-                    x.Name == signal.SignalName && x.Unit == signal.Unit))
-                    throw new InvalidDataException("标准信号「" +
-                        signal.SignalName + "」不属于当前 DBC。");
+                var compatibility = await ProjectDbcSignalCompatibility.VerifyAsync(
+                    project, signal, ct);
+                var dbcAsset = compatibility.CurrentAsset;
+                var message = compatibility.CurrentMessage;
                 var reference = _catalog.Load(entry.Reference);
                 if (reference.Series.Signal != signal ||
                     !WaveTimeQuality.Describe(reference.Series).CanJudge)
@@ -115,7 +101,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                     dbcAsset.Sha256, signal.Role, signal.FrameId, message.IsExtended,
                     signal.SignalName, signal.Unit);
                 mapping.Validate();
-                channels.Add(new StandardChannel(entry, mapping));
+                channels.Add(new StandardChannel(entry, mapping,
+                    compatibility.VerifiedHistoricalDbc));
                 boundSignals.Add(mapping);
             }
             _standards.Add(id, channels.ToArray());
@@ -141,8 +128,9 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             foreach (var channel in channels)
             {
                 var signal = _signals.ResolveSignal(channel.Signal);
-                if (signal != channel.Reference.Signal)
-                    throw new InvalidDataException("实时 DBC 与标准波形引用的信号不一致。");
+                if (!ProjectDbcSignalCompatibility.SamePhysicalSignal(
+                        signal, channel.Reference.Signal))
+                    throw new InvalidDataException("实时 DBC 与标准波形的 CAN 信号不一致。");
                 var capture = await _capture.StartAsync(signal,
                     new WaveCaptureConfig(TimeSpan.FromHours(1), 100000), ct);
                 started.Add((capture, channel, _currentStep, _currentStepOccurrence));
@@ -199,7 +187,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                 evidenceIds.Add(captured.Evidence.ToString());
                 var result = await _capture.CompareWithConfigForRunAsync(
                     captured, reference.Reference, config, run,
-                    _currentStep, _currentStepOccurrence);
+                    _currentStep, _currentStepOccurrence,
+                    session.Channel.VerifiedHistoricalDbc);
                 evidenceIds.AddRange(result.Evidence.Select(x => x.ToString()));
                 fail |= result.Verdict == Verdict.Fail;
                 inconclusive |= result.Verdict is not (Verdict.Pass or Verdict.Fail);
@@ -273,7 +262,11 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                 throw new InvalidDataException("WAVE 标准参考的资产 ID、修订或 SHA 已改变：" +
                     mapping.Name + "。请重新人工确认并保存新的 WAVE 配置修订。");
             _ = _catalog.Load(matches[0].Reference);
+            var compatibility = await ProjectDbcSignalCompatibility.VerifyAsync(
+                project, matches[0].Signal, ct);
             _frozenReferences.Add(mapping.Name, matches[0]);
+            _verifiedProfileDbc.Add(mapping.Name,
+                compatibility.VerifiedHistoricalDbc);
         }
     }
 
@@ -388,15 +381,21 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                 "然后更新用例资源修订才允许真实自动判定。");
         var actual = _capture.ReadEvidence(evidence.Evidence).Actual;
         var signal = actual.Signal;
-        if (!settings.DbcAssetId.HasValue ||
-            settings.DbcAssetId.Value != signal.DbcAsset.Id.Value ||
-            settings.DbcAssetRevision != signal.DbcAsset.Revision.Value ||
+        // The profile stays pinned to the immutable reference; the actual
+        // decoder is pinned to the current project DBC. They may have distinct
+        // file hashes only after preflight verified their decoding equivalence.
+        if (!_frozenReferences.TryGetValue(profile.Name, out var source) ||
+            !settings.DbcAssetId.HasValue ||
+            settings.DbcAssetId.Value != source.Signal.DbcAsset.Id.Value ||
+            settings.DbcAssetRevision != source.Signal.DbcAsset.Revision.Value ||
             !string.Equals(settings.DbcAssetFingerprint,
-                signal.DbcAsset.Fingerprint.Sha256, StringComparison.OrdinalIgnoreCase) ||
+                source.Signal.DbcAsset.Fingerprint.Sha256, StringComparison.OrdinalIgnoreCase) ||
             settings.Bus != signal.Role || settings.CanId != signal.FrameId ||
-            settings.SignalName != signal.SignalName || settings.Unit != signal.Unit)
+            settings.SignalName != signal.SignalName || settings.Unit != signal.Unit ||
+            !ProjectDbcSignalCompatibility.SamePhysicalSignal(source.Signal, signal) ||
+            signal.DbcAsset != ProjectDbcDefinition.CurrentAsset(project).ToReference())
             return new(false, "PROFILE_SIGNAL_MISMATCH", null, evidence.Evidence.ToString(),
-                "Wave profile must refer to the exact captured DBC signal, revision, bus and unit.");
+                "波形判定信号与本次冻结的 ECU DBC 不一致。");
         if (_runProject is null &&
             _projects.Current?.ManifestPath != project.ManifestPath)
             throw new InvalidOperationException("Project changed during waveform analysis.");
@@ -405,7 +404,7 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
         if (!_frozenReferences.TryGetValue(profile.Name, out var pinned) ||
             pinned.Name != settings.ReferenceName ||
             (referenceKey.Length > 0 && referenceKey != pinned.Name) ||
-            pinned.Signal != signal ||
+            !ProjectDbcSignalCompatibility.SamePhysicalSignal(pinned.Signal, signal) ||
             pinned.Reference.Asset.Id.Value != settings.ApprovedReferenceAssetId ||
             pinned.Reference.Asset.Revision.Value != settings.ApprovedReferenceAssetRevision ||
             !string.Equals(pinned.Reference.Asset.Fingerprint.Sha256,
@@ -419,7 +418,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                 "正式 TEST 波形比较缺少 RunId、StepId 或 StepOccurrence 身份。");
         var evaluated = await _capture.CompareWithConfigForRunAsync(
             evidence, pinned.Reference, settings.Comparison, actualRun,
-            _currentStep, _currentStepOccurrence);
+            _currentStep, _currentStepOccurrence,
+            _verifiedProfileDbc.GetValueOrDefault(profile.Name));
         // Inconclusive is a quality/coverage/clock failure, NOT a valid
         // measurement value that TEST variables may promote to PASS.
         var usable = evaluated.Verdict is Verdict.Pass or Verdict.Fail;

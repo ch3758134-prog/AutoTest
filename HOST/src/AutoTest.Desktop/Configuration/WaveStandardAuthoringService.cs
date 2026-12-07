@@ -63,8 +63,10 @@ public static class WaveStandardAuthoringService
             // and physical CAN signal, NOT by an unrelated document revision
             // or changed Chinese label. Revision/hash belong in audit data,
             // not in the operator's ability to save actual measured samples.
-            if (refDbc.Id != dbc[0].Id || wave.Signal.Role != BusRole.DutCan)
-                throw new InvalidDataException("该波形信号不属于当前工程的 ECU DBC。");
+            // A source captured under an earlier DBC revision is reusable
+            // only if the archived, SHA-verified DBC proves the same bit
+            // layout, scaling, frame type and physical unit.
+            await ProjectDbcSignalCompatibility.VerifyAsync(project, wave.Signal, ct);
         }
         // Standard data has no dependency on TEST thresholds or a WaveProfile
         // resource. A correctly named standard can be saved independently.

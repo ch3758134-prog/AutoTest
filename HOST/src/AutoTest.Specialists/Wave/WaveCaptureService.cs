@@ -182,7 +182,8 @@ public sealed class WaveCaptureService : IWaveformService
     /// </summary>
     public ValueTask<ComparisonResult> CompareWithConfigForRunAsync(WaveEvidenceRef evidence,
         ReferenceRef reference, WaveComparisonConfig config, RunId? run = null,
-        StepId? step = null, Guid? stepOccurrenceId = null)
+        StepId? step = null, Guid? stepOccurrenceId = null,
+        bool verifiedEquivalentDbc = false)
     {
         ArgumentNullException.ThrowIfNull(config);
         WaveEvidenceDocument captured;
@@ -210,7 +211,11 @@ public sealed class WaveCaptureService : IWaveformService
                 ImmutableArray.Create(evidence.Evidence)));
         }
 
-        var evaluation = WaveComparator.Compare(captured.Actual, expected.Series, config);
+        // Only the caller that verified historical and current DBC signal
+        // definitions from original SHA-pinned bytes may allow differing
+        // file revisions. Captured and reference evidence remain unchanged.
+        var evaluation = WaveComparator.Compare(captured.Actual, expected.Series,
+            config, verifiedEquivalentDbc);
         var comparisonId = EvidenceRef.New();
         _evidence.Write(new WaveEvidenceDocument(comparisonId, "Comparison", captured.Actual,
             expected.Series, reference, expected.Name, evidence.Evidence, config, evaluation,

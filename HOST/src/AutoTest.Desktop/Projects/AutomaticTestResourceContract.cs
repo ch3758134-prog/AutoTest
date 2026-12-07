@@ -1,4 +1,6 @@
 using System.IO;
+using AutoTest.Contracts;
+using AutoTest.Core;
 using System.Security.Cryptography;
 using System.Text;
 using AutoTest.Projects.Dbc;
@@ -226,12 +228,17 @@ public static class AutomaticTestResourceContract
                 a => a.Id.Value == cfg.DbcAssetId.Value &&
                     a.Kind == ProjectWorkspaceService.DbcKind)
                 ?? throw new InvalidDataException("波形绑定的 DBC 资源不存在。");
-            if (signalAsset.Revision != cfg.DbcAssetRevision ||
-                !string.Equals(signalAsset.Sha256, cfg.DbcAssetFingerprint,
-                    StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("波形配置仍引用旧 DBC 修订。");
-            var catalog = new WaveReferenceCatalog(Path.Combine(
-                project.RootDirectory, "wave-records", "references"));
+            // A reviewed reference remains immutable. A changed project DBC
+            // is allowed only if the verified historical source describes the
+            // identical physical signal and decoding rules.
+            var sourceSignal = new SignalRef(new AssetRef(
+                signalAsset.Id, AssetRevision.Create(cfg.DbcAssetRevision),
+                RevisionFingerprint.FromSha256(cfg.DbcAssetFingerprint)),
+                cfg.Bus, cfg.CanId, cfg.SignalName, cfg.Unit);
+            _ = await ProjectDbcSignalCompatibility.VerifyAsync(
+                project, sourceSignal, ct);
+            var catalog = new WaveReferenceCatalog(
+                ProjectWavePaths.References(project.RootDirectory));
             var refs = catalog.List().Where(x =>
                 x.Name == cfg.ReferenceName &&
                 x.Signal.DbcAsset.Id.Value == cfg.DbcAssetId.Value &&

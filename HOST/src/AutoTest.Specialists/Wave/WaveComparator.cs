@@ -22,7 +22,7 @@ public static class WaveComparator
     }
 
     public static WaveComparisonDetails Compare(WaveSeries actual, WaveSeries reference,
-        WaveComparisonConfig config)
+        WaveComparisonConfig config, bool verifiedEquivalentDbc = false)
     {
         ArgumentNullException.ThrowIfNull(actual);
         ArgumentNullException.ThrowIfNull(reference);
@@ -32,8 +32,19 @@ public static class WaveComparator
                 actual.Samples.Length, 0);
         if (config.ValidateThresholds() is { } error)
             return Reject(Verdict.Error, error, "Invalid comparison thresholds.");
-        if (actual.Signal != reference.Signal ||
-            !actual.SourceRevision.Matches(reference.SourceRevision))
+        // Different DBC hashes may differ only in Chinese aliases/comments.
+        // The authoring/run boundary must verify exact decoding equivalence
+        // from the SHA-pinned historic DBC before setting this flag.
+        var samePhysicalSignal = actual.Signal.Role == reference.Signal.Role &&
+            actual.Signal.FrameId == reference.Signal.FrameId &&
+            string.Equals(actual.Signal.SignalName, reference.Signal.SignalName,
+                StringComparison.Ordinal) &&
+            string.Equals(actual.Signal.Unit, reference.Signal.Unit,
+                StringComparison.Ordinal);
+        if (!samePhysicalSignal ||
+            !verifiedEquivalentDbc &&
+            (actual.Signal != reference.Signal ||
+             !actual.SourceRevision.Matches(reference.SourceRevision)))
             return Reject(Verdict.Error, "SIGNAL_REVISION_MISMATCH",
                 "DBC signal identity, scaling revision or physical unit differs.");
         if (config.RequireSynchronizedHardwareTime &&
