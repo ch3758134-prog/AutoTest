@@ -444,6 +444,16 @@
         Style="{StaticResource WaveButton}"
         Height="35" FontSize="13" Padding="12,4"
         Margin="8,4,0,4" Visibility="Collapsed"/>
+       <Button x:Name="WaveHeaderEndRecording"
+        DockPanel.Dock="Right" Content="结束记录"
+        Command="{Binding StopCaptureCommand}"
+        Style="{StaticResource WaveButton}" Height="35"
+        Padding="12,4" Margin="8,4,0,4" Visibility="Collapsed"/>
+       <Button x:Name="WaveHeaderStopObservation"
+        DockPanel.Dock="Right" Content="停止观察"
+        Command="{Binding StopObserveCommand}"
+        Style="{StaticResource WaveButton}" Height="35"
+        Padding="12,4" Margin="8,4,0,4" Visibility="Collapsed"/>
        <TextBlock x:Name="WaveRuntimeHint" DockPanel.Dock="Right"
         Text="{Binding AcquisitionStatus}" Visibility="Collapsed"
         TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
