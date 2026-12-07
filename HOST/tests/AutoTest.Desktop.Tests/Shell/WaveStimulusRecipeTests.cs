@@ -154,6 +154,82 @@ public sealed class WaveStimulusRecipeTests
     }
 
     [Fact]
+    public void CaptureEndPolicyIsIndependentOfKeyHoldAndPersists()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-tail-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var recipe = new WaveStimulusRecipe(Guid.NewGuid(), "驻车响应",
+                [new("KeyHold", "K7,K10", "", "1000")],
+                ["RightMotorCurrent", "LeftMotorCurrent"], ResponseTailSeconds: 20);
+            WaveStimulusRecipeStore.Save(root, [recipe]);
+            var loaded = Assert.Single(WaveStimulusRecipeStore.Load(root));
+            Assert.Equal(20, loaded.ResponseTailSeconds);
+            Assert.Equal("1000", Assert.Single(loaded.Steps).Milliseconds);
+            Assert.Equal("Hold:0x00240:1000",
+                WaveStimulusRecipeCompiler.Compile(loaded)
+                    .Get(TestPhase.Test)[0].Properties["value"]);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExistingRecipeWithoutResponseTailDefaultsToManualEnd()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-existing-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "acquisition-recipes.json"),
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    Schema = 1,
+                    Recipes = new[]
+                    {
+                        new
+                        {
+                            Id = Guid.NewGuid(),
+                            Name = "驻车采集",
+                            Steps = new[] { new { Kind = "Wait", Target = "",
+                                Data = "", Milliseconds = "1000", Extended = false } },
+                            Signals = new[] { "LeftMotorCurrent" }
+                        }
+                    }
+                }));
+            var recipe = Assert.Single(WaveStimulusRecipeStore.Load(root));
+            Assert.Equal(0, recipe.ResponseTailSeconds);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void InvalidResponseTailCannotBeSavedAsWorkingRecipe()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-invalid-tail-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var invalid = new WaveStimulusRecipe(Guid.NewGuid(), "错误停止条件",
+                [new("Wait", "", "", "1000")], [],
+                ResponseTailSeconds: 7);
+            Assert.Throws<InvalidDataException>(() =>
+                WaveStimulusRecipeStore.Save(root, [invalid]));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void RecipesAreProjectLocalAndReloadWithoutTestAssets()
     {
         var root = Path.Combine(Path.GetTempPath(), "autotest-wave-recipe-" +
