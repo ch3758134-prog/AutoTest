@@ -35,6 +35,9 @@
     <None Include="../../src/AutoTest.Desktop/Hardware/EngineeringCanMonitorView.xaml"
           Link="WorkbenchContracts/EngineeringCanMonitorView.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Hardware/CanMonitorView.xaml"
+          Link="WorkbenchContracts/CanMonitorView.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
 
   </ItemGroup>
   <ItemGroup>
