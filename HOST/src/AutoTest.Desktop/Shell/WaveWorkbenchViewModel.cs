@@ -276,7 +276,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
                 if (newlySaved is not null)
                 {
                     SelectedSession = newlySaved;
-                    StandardCaptureReady?.Invoke();
+                    CaptureResultReady?.Invoke();
                 }
             }
         }
