@@ -73,7 +73,7 @@ public sealed class UnifiedCanInteractionContractsTests
     }
 
     [Fact]
-    public void StepEditorUsesCenteredCategoryPickerAndContextualInspector()
+    public void StepEditorUsesCenteredCategoryPickerAndFloatingInspector()
     {
         var editor = Read("TestEditorView.xaml");
         var xml = editor.ToString();
@@ -93,9 +93,12 @@ public sealed class UnifiedCanInteractionContractsTests
         Assert.Contains("PaletteItems", popup.ToString());
         Assert.DoesNotContain("ItemsControl.GroupStyle", popup.ToString());
         Assert.DoesNotContain("PaletteMoreButton", xml);
-        Assert.Contains("CompactStepsList", xml);
-        Assert.Contains("StepPropertyColumn", xml);
-        Assert.Contains("当前步骤属性", xml);
-        Assert.DoesNotContain("Background=\"#40F1F5F9\"", xml);
+        Assert.Contains("StepPropertyOverlay", xml);
+        Assert.Contains("HorizontalAlignment=\"Center\"", xml);
+        Assert.Contains("VerticalAlignment=\"Center\"", xml);
+        Assert.Contains("步骤属性", xml);
+        Assert.DoesNotContain("CompactStepsList", xml);
+        Assert.DoesNotContain("StepPropertyColumn", xml);
+        Assert.DoesNotContain("当前步骤属性", xml);
     }
 }
