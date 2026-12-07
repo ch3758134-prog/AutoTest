@@ -55,9 +55,6 @@
     <WrapPanel VerticalAlignment="Center">
      <Menu Background="Transparent" VerticalAlignment="Center" Margin="0,0,10,0">
       <MenuItem Header="文件">
-       <MenuItem Header="新建 DBC…" Click="NewDocument_Click"/>
-       <MenuItem Header="打开 DBC…" Click="OpenDocument_Click"/>
-       <Separator/>
        <MenuItem Header="重命名当前 DBC…" Click="RenameDocument_Click"/>
        <MenuItem Header="{Binding DbcSaveCopyLabel}" Click="SaveCopy_Click"/>
        <Separator/>
@@ -67,6 +64,10 @@
       </MenuItem>
      </Menu>
      
+     <Button Content="新建 DBC" Click="NewDocument_Click"
+      Margin="0,0,5,0" Padding="11,5" ToolTip="在 DBC 编辑器中新建文件"/>
+     <Button Content="打开 DBC" Click="OpenDocument_Click"
+      Margin="0,0,12,0" Padding="11,5" ToolTip="在 DBC 编辑器中打开已有文件"/>
      <Button Content="撤销" Click="Undo_Click" IsEnabled="{Binding CanUndo}" ToolTip="撤销上一次修改（Ctrl+Z）" Margin="0,0,4,0"/>
      <Button Content="重做" Click="Redo_Click" IsEnabled="{Binding CanRedo}" ToolTip="恢复撤销的修改（Ctrl+Y）" Margin="0,0,12,0"/>
      <Button Content="＋ 报文" Click="AddMessage_Click" IsEnabled="{Binding CanChangeStructure}" ToolTip="{Binding UnsupportedDescription}" Margin="0,0,4,0"/>
