@@ -20,6 +20,22 @@
     <None Include="../../src/AutoTest.Desktop/Shell/WaveWorkbenchWindow.xaml"
           Link="WorkbenchContracts/WaveWorkbenchWindow.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Testing/TestEditorView.xaml"
+          Link="WorkbenchContracts/TestEditorView.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Testing/TestStepInspector.xaml"
+          Link="WorkbenchContracts/TestStepInspector.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Testing/DbcReferencePicker.xaml"
+          Link="WorkbenchContracts/DbcReferencePicker.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/ManualBenchCanPropertiesView.xaml"
+          Link="WorkbenchContracts/ManualBenchCanPropertiesView.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Hardware/EngineeringCanMonitorView.xaml"
+          Link="WorkbenchContracts/EngineeringCanMonitorView.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
