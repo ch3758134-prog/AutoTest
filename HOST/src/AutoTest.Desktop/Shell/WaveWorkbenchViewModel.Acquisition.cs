@@ -716,6 +716,9 @@ public sealed partial class WaveWorkbenchViewModel
             }
             if (_captureEndedUnexpectedly)
                 throw new IOException("波形记录被提前中断，无法证明 ECU 响应已经采集完整。");
+            // A deliberate timeout is an approved finish for the selected
+            // post-action window, not an unexpected recorder shutdown.
+            _finishCaptureRequested?.TrySetResult(true);
             responseFinishedNormally = true;
             AcquisitionStatus = "正在结束本次响应记录并保存波形…";
         }
