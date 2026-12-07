@@ -122,6 +122,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
                 RaisePropertyChanged(nameof(SelectedSession));
                 ++_sessionLoadGeneration;
                 _sessionSeries.Clear();
+                ClearCrop();
                 IsLiveView = false;
                 RaisePropertyChanged(nameof(DisplayMode));
             }
