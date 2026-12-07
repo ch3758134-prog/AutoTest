@@ -235,7 +235,7 @@ public sealed partial class WaveWorkbenchViewModel
         SaveStandardCommand = new DelegateCommand(async () => await SaveStandardAsync(),
             () => !_closed && !IsCapturing && !_savingReference &&
                 SelectedSession is not null && _sessionSeries.Count > 0 &&
-                !string.IsNullOrWhiteSpace(ReferenceName));
+                CanPublishSelectedCrop && !string.IsNullOrWhiteSpace(ReferenceName));
         ApplyStandardRulesCommand = new DelegateCommand<WaveStandardGroup>(
             async group => await ApplyStandardRulesAsync(group),
             group => !_closed && !IsCapturing && !_savingReference &&
@@ -671,7 +671,8 @@ public sealed partial class WaveWorkbenchViewModel
     private async Task SaveStandardAsync()
     {
         if (_closed || IsCapturing || _savingReference || SelectedSession is null ||
-            _sessionSeries.Count == 0 || string.IsNullOrWhiteSpace(ReferenceName))
+            _sessionSeries.Count == 0 || !CanPublishSelectedCrop ||
+            string.IsNullOrWhiteSpace(ReferenceName))
             return;
         if (IsIndependentArchive || _project.Current is null)
         {
@@ -683,15 +684,20 @@ public sealed partial class WaveWorkbenchViewModel
         try
         {
             var name = ReferenceName.Trim();
-            var sources = _sessionSeries.ToArray();
+            // Standard reference uses the confirmed common crop window.
+            // Full immutable capture remains in the session evidence store.
+            var selectedCrop = _currentCrop ??
+                throw new InvalidDataException("本次尚未确定有效波形区间。");
+            var sources = WaveCropAnalysis.ForStandard(_sessionSeries,
+                selectedCrop.StartSeconds!.Value, selectedCrop.EndSeconds!.Value);
             var identity = WaveSourceIdentity;
             StandardPublicationStatus = "正在核验真实采样、时间质量和 DBC 版本，并保存标准波形…";
             var standard = await WaveStandardAuthoringService.SaveReferenceOnlyAsync(
                 _project, name, sources);
             if (_closed || WaveSourceIdentity != identity) return;
-            StandardPublicationStatus = "已保存真实标准“" + standard.Name +
-                "”（" + standard.Channels.Count +
-                " 路）。在 TEST 中添加「波形判定」，直接选择这份标准即可。";
+            StandardPublicationStatus = "已按确认的 A/B 光标区间保存标准“" +
+                standard.Name + "”（" + standard.Channels.Count +
+                " 路），原始采集数据未改动。可在 TEST 中选择此标准判定。";
             if (ReferenceName.Trim() == name) ReferenceName = "";
             Refresh();
         }
