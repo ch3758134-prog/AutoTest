@@ -660,6 +660,7 @@ public sealed partial class WaveWorkbenchViewModel
         _finishCaptureRequested = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         _acquisitionStop = new CancellationTokenSource();
+        var responseFinishedNormally = false;
         RefreshAcquisitionCommands();
         try
         {
@@ -713,6 +714,7 @@ public sealed partial class WaveWorkbenchViewModel
             }
             if (_captureEndedUnexpectedly)
                 throw new IOException("波形记录被提前中断，无法证明 ECU 响应已经采集完整。");
+            responseFinishedNormally = true;
             AcquisitionStatus = "正在结束本次响应记录并保存波形…";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -722,7 +724,18 @@ public sealed partial class WaveWorkbenchViewModel
         }
         finally
         {
-            try { if (IsCapturing) await StopCaptureAsync(); }
+            try
+            {
+                if (IsCapturing) await StopCaptureAsync();
+                if (responseFinishedNormally)
+                {
+                    AcquisitionStatus = HasLatestCapture
+                        ? "本次波形记录已保存。请先核对实际曲线，再决定是否保存标准。"
+                        : "本次采集结束，但未形成可查看的记录：" + LatestCaptureSummary;
+                }
+                else if (HasLatestCapture)
+                    AcquisitionStatus += "（已保留中断前波形，不代表响应完整）";
+            }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
                 AcquisitionStatus += "；波形保存失败：" + error.Message;
