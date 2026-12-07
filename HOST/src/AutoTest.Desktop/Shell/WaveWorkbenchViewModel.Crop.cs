@@ -115,7 +115,13 @@ public sealed partial class WaveWorkbenchViewModel
                 // A previously recorded real session can also be opened
                 // and cropped; its source evidence remains unchanged.
                 var generated = AnalyzeCapture(root, session.Id,
-                    session.EvidenceIds, []);
+                    session.EvidenceIds, []) with
+                {
+                    CaptureComplete = false,
+                    AutomaticallyLocated = false,
+                    Note = "此记录未保存完整响应的结束依据；可查看建议范围，"
+                        + "但不能自动作为正式标准，请重新采集。"
+                };
                 WaveCropStore.Save(root, generated);
                 _currentCrop = generated;
             }
