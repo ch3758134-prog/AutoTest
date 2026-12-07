@@ -10,7 +10,7 @@ namespace AutoTest.Desktop.Shell;
 internal sealed record WaveCropRecord(
     int Schema, Guid SessionId, Guid[] EvidenceIds,
     double? StartSeconds, double? EndSeconds,
-    bool AutomaticallyLocated, bool ManuallyAdjusted,
+    bool AutomaticallyLocated, bool ManuallyAdjusted, bool CaptureComplete,
     string Note, WaveActionMarker[] Actions,
     DateTimeOffset SavedUtc)
 {
@@ -30,11 +30,12 @@ internal static class WaveCropStore
             record.EvidenceIds is not { Length: >= 1 and <= 12 } ||
             record.EvidenceIds.Any(id => id == Guid.Empty) ||
             record.Actions is null || record.Actions.Length > 100 ||
-            record.Actions.Any(a => !double.IsFinite(a.StartSeconds) ||
+            record.Actions.Any(a => a is null || !double.IsFinite(a.StartSeconds) ||
                 !double.IsFinite(a.EndSeconds) ||
                 a.EndSeconds < a.StartSeconds || string.IsNullOrWhiteSpace(a.Label) ||
                 a.Label.Length > 160) ||
             record.Note is null || record.Note.Length > 1024 ||
+            !record.CaptureComplete && record.AutomaticallyLocated ||
             record.StartSeconds.HasValue != record.EndSeconds.HasValue ||
             record.StartSeconds is { } start && (!double.IsFinite(start) || start < 0) ||
             record.EndSeconds is { } end && (!double.IsFinite(end) || end <= 0) ||
