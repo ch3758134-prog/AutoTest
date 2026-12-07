@@ -26,18 +26,17 @@ public static class DbcSignalHierarchy
             {
                 var first = group.First();
                 var message = first.Message!;
-                var label = first.DisplayNames?.MessageLabel(message) ?? message.Name;
-                var canId = "0x" + first.Mapping.CanId.ToString("X",
-                    CultureInfo.InvariantCulture);
-                var detail = (first.Mapping.Extended ? "扩展帧" : "标准帧") +
-                    " · DLC " + message.Dlc.ToString(CultureInfo.InvariantCulture);
+                var label = DbcPresentation.MessageName(message, first.DisplayNames);
+                var canId = DbcPresentation.CanId(first.Mapping.CanId);
+                var detail = DbcPresentation.FrameDetail(first.Mapping.Extended,
+                    message.Dlc, message.Name, label);
                 var signals = group.OrderBy(x => SignalTitle(x),
                     StringComparer.CurrentCultureIgnoreCase).ToArray();
                 return new DbcSignalGroup(
                     first.Mapping.Asset + "/" + canId + "/" +
                         first.Mapping.Extended + "/" + message.Name,
-                    canId + "  " + label,
-                    detail + (label == message.Name ? "" : " · " + message.Name),
+                    DbcPresentation.FrameTitle(first.Mapping.CanId, label),
+                    detail,
                     canId + " " + first.Mapping.CanId.ToString(
                         CultureInfo.InvariantCulture) + " " + label + " " +
                         message.Name,
@@ -54,8 +53,7 @@ public static class DbcSignalHierarchy
         var signal = choice.Message?.Signals.FirstOrDefault(
             x => x.Name == choice.Mapping.SignalName);
         return signal is not null && choice.Message is not null
-            ? choice.DisplayNames?.SignalLabel(choice.Message, signal) ??
-              signal.Name
+            ? DbcPresentation.SignalName(choice.Message, signal, choice.DisplayNames)
             : choice.Mapping.SignalName ?? choice.Mapping.Name;
     }
 
@@ -63,9 +61,7 @@ public static class DbcSignalHierarchy
     {
         var original = choice.Mapping.SignalName ?? "";
         var displayed = SignalTitle(choice);
-        return (displayed == original ? "" : original) +
-            (string.IsNullOrWhiteSpace(choice.Mapping.Unit) ? "" :
-                (displayed == original ? "" : " · ") + choice.Mapping.Unit);
+        return DbcPresentation.SignalDetail(original, displayed, choice.Mapping.Unit);
     }
 
     public static string SignalSearchText(MappingChoice choice) =>
