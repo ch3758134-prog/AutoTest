@@ -301,6 +301,12 @@ public partial class WaveWorkbenchWindow : Window
         var newLandingVisibility = landing ? Visibility.Visible : Visibility.Collapsed;
         if (WaveLandingSurface.Visibility != newLandingVisibility)
             WaveLandingSurface.Visibility = newLandingVisibility;
+        var waitingForSamples = busy && !hasActualData;
+        var waitingVisibility = waitingForSamples
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (WaveAwaitingDataHint.Visibility != waitingVisibility)
+            WaveAwaitingDataHint.Visibility = waitingVisibility;
+        WaveRuntimeHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         if (WavePlotViewport.Visibility !=
             (landing ? Visibility.Collapsed : Visibility.Visible))
             WavePlotViewport.Visibility = landing
