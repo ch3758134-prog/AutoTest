@@ -61,6 +61,15 @@ public sealed class UnifiedCanInteractionContractsTests
         Assert.Contains("RawName", text);
         Assert.Contains("Quality", text);
         Assert.Contains("信号", text);
+
+        // The full specialist tool uses the exact same selected frame and
+        // signal values, not another flattened independently decoded list.
+        var specialist = Read("CanMonitorView.xaml").ToString();
+        Assert.Contains("SelectedCanMonitorFrame", specialist);
+        Assert.Contains("MonitorSelectedSignals", specialist);
+        Assert.Contains("MonitorSelectedFrameTitle", specialist);
+        Assert.Contains("SpacedData", specialist);
+        Assert.DoesNotContain("ItemsSource=\"{Binding DecodedCanRecords}\"", specialist);
     }
 
     [Fact]
