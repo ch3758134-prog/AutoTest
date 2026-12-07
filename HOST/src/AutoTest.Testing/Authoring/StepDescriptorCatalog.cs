@@ -384,22 +384,22 @@ public sealed class StepDescriptorCatalog
 
         // Only executable operations appear in the authoring palette. The
         // contextual CASE action is exposed only while editing a SWITCH.
-        Action("can", "Write", "CAN 与工位", "发送 CAN 报文",
+        Action("can", "Write", "CAN 通信", "发送 CAN 报文",
             "以完整 CAN ID、DLC 和 DATA 为核心；DBC 只提供可选的报文/信号辅助。",
             "can", "target", StepEditorKind.CanFrame, true, false,
             ("value", "HEX:0000000000000000"), ("periodMs", "0"), ("durationMs", "0"));
-        Action("stop-can", "CanStopPeriodic", "CAN 与工位", "停止全部周期 CAN",
+        Action("stop-can", "CanStopPeriodic", "CAN 通信", "停止全部周期 CAN",
             "停止当前 TEST 项目运行作用域内的全部 ECU CAN 周期发送。",
             "", "", StepEditorKind.Scalar, true);
-        Action("stop-one-can", "CanStopPeriodic", "CAN 与工位", "停止指定周期 CAN",
+        Action("stop-one-can", "CanStopPeriodic", "CAN 通信", "停止指定周期 CAN",
             "仅停止指定 CAN ID/帧格式的周期发送；其他任务继续。",
             "", "", StepEditorKind.Scalar, false, false,
             ("mode", "One"), ("canId", "0x123"), ("frameFormat", "Standard"));
-        Action("key", "Write", "CAN 与工位", "按键动作",
+        Action("key", "Write", "工位动作", "按键动作",
             "选择 20 Key 组合并设置保持；保持时间结束后最后组合继续保持。",
             "button", "target", StepEditorKind.KeyAction, true, false,
             ("value", "Hold:0x00000:1000"));
-        Action("ign", "Write", "CAN 与工位", "切换 IGN",
+        Action("ign", "Write", "工位动作", "切换 IGN",
             "切换固定工位 IGN 输出状态。",
             "ign", "target", StepEditorKind.Ignition, true, false,
             ("value", "ON"));

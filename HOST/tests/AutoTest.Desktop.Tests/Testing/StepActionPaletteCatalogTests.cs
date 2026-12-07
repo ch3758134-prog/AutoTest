@@ -37,6 +37,15 @@ public sealed class StepActionPaletteCatalogTests
     }
 
     [Fact]
+    public void CanonicalActionLabelsSeparateCanFromStationOperations()
+    {
+        var actions = TestStepInspector.PaletteActions(false);
+        Assert.Equal("CAN 通信", actions.Single(x => x.Key == "can").Category);
+        Assert.Equal("工位动作", actions.Single(x => x.Key == "key").Category);
+        Assert.Equal("工位动作", actions.Single(x => x.Key == "ign").Category);
+    }
+
+    [Fact]
     public void SearchFiltersAllActionsWithoutCategories()
     {
         var actions = TestStepInspector.PaletteActions(false);
