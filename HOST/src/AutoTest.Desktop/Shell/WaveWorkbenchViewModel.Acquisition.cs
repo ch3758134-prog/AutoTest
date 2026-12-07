@@ -473,7 +473,8 @@ public sealed partial class WaveWorkbenchViewModel
         }
     }
     private bool CanRunAcquisition() =>
-        !_closed && !_acquisitionRunning && !IsIndependentArchive &&
+        !_closed && !_acquisitionRunning && !_acquisitionSaveFailed &&
+        !IsIndependentArchive &&
         _project.Current is not null && SelectedAcquisitionRecipe is not null &&
         AcquisitionActions.Count > 0 && Tracks.Count > 0 &&
         _hardware.IsConnected && !_realTest.IsRunning && !IsCapturing &&
