@@ -276,7 +276,7 @@ public partial class WaveWorkbenchWindow : Window
         CapturePreparationPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         CapturePreparationSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         CapturePreparationColumn.MinWidth = visible ? 285 : 0;
-        CapturePreparationColumn.Width = new GridLength(visible ? 308 : 0);
+        CapturePreparationColumn.Width = new GridLength(visible ? 405 : 0);
         RenderWave();
     }
 
@@ -291,6 +291,13 @@ public partial class WaveWorkbenchWindow : Window
         var busy = _model.IsAcquisitionRunning || _model.IsCapturing ||
             _model.IsObserving;
         var hasActualData = _model.HasVisibleWaveSamples;
+        // Display controls only when a curve is available or expected during
+        // live capture. The empty preparation screen is not a wave navigator.
+        var showWaveControls = !_isCaptureTask || busy || hasActualData;
+        var toolbarVisibility = showWaveControls
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (WaveDisplayToolbar.Visibility != toolbarVisibility)
+            WaveDisplayToolbar.Visibility = toolbarVisibility;
         // Opening a new capture shows its central action even if an earlier
         // capture remains available in history. A selected record still loads
         // visibly instead of flashing a new-capture overlay.
@@ -327,7 +334,10 @@ public partial class WaveWorkbenchWindow : Window
         WaveHeaderStopObservation.Visibility = _model.IsObserving &&
             !_model.IsCapturing && !_model.IsAcquisitionRunning
             ? Visibility.Visible : Visibility.Collapsed;
-        var showResult = !busy && (_model.HasLatestCapture || !_isCaptureTask);
+        // Do not show the previous ECU's crop/save panel when the engineer
+        // has deliberately returned to the preparation page for a new take.
+        var showResult = !busy && _isCaptureTask &&
+            _model.SelectedSession is not null;
         var newResultVisibility = showResult ? Visibility.Visible : Visibility.Collapsed;
         if (WaveResultPanel.Visibility != newResultVisibility)
             WaveResultPanel.Visibility = newResultVisibility;

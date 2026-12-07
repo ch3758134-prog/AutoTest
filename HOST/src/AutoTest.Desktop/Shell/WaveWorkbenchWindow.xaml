@@ -61,22 +61,19 @@
      </StackPanel>
     </DockPanel>
     <DockPanel Grid.Row="1" LastChildFill="True" Margin="0,10,0,0">
-     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
-      VerticalAlignment="Center">
-      <Menu Background="Transparent" Margin="0,0,8,0">
-       <MenuItem Header="波形来源">
-        <MenuItem Header="打开独立波形目录…" Click="OpenWaveFolder_Click"/>
-        <MenuItem Header="使用当前工程波形" IsEnabled="{Binding HasEcuProject}"
-         Click="UseProjectWaveSource_Click"/>
-       </MenuItem>
-      </Menu>
-      <Button Content="刷新记录" Command="{Binding RefreshCommand}"
-       Style="{StaticResource WaveButton}" Margin="0,0,6,0"/>
-      <Button Content="TEST 判定配置" Click="OpenConfiguration_Click"
-       IsEnabled="{Binding CanEditProjectWaveSettings}"
-       Style="{StaticResource WaveButton}" Margin="0"
-       ToolTip="编辑 TEST 中使用的标准波形判定条件"/>
-     </StackPanel>
+     <Menu DockPanel.Dock="Right" VerticalAlignment="Center"
+      Background="Transparent" Margin="0,0,8,0">
+      <MenuItem Header="工具">
+       <MenuItem Header="刷新记录" Command="{Binding RefreshCommand}"/>
+       <Separator/>
+       <MenuItem Header="打开独立波形目录…" Click="OpenWaveFolder_Click"/>
+       <MenuItem Header="使用当前工程波形" IsEnabled="{Binding HasEcuProject}"
+        Click="UseProjectWaveSource_Click"/>
+       <Separator/>
+       <MenuItem Header="TEST 判定配置" Click="OpenConfiguration_Click"
+        IsEnabled="{Binding CanEditProjectWaveSettings}"/>
+      </MenuItem>
+     </Menu>
      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
       <Button x:Name="CaptureModeButton" Content="采集波形"
        Click="ShowCaptureHome_Click" Style="{StaticResource WaveButton}"
@@ -92,7 +89,7 @@
     </DockPanel>
    </Grid>
   </Border>
-  <Border Grid.Row="1" Background="#FAFBFD" BorderBrush="#CBD5E1"
+  <Border x:Name="WaveDisplayToolbar" Grid.Row="1" Background="#FAFBFD" BorderBrush="#CBD5E1"
    BorderThickness="0,0,0,1" Padding="14,6">
    <DockPanel LastChildFill="True">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
@@ -121,122 +118,91 @@
   <Grid Grid.Row="2" Margin="10,10,10,8">
    <!-- Consistent workbench layout: signals | chart | evidence/standards. -->
    <Grid.ColumnDefinitions>
-    <ColumnDefinition x:Name="CapturePreparationColumn" Width="308" MinWidth="285"/>
+    <ColumnDefinition x:Name="CapturePreparationColumn" Width="405" MinWidth="365"/>
     <ColumnDefinition Width="7"/>
     <ColumnDefinition Width="*" MinWidth="420"/>
     <ColumnDefinition x:Name="EvidenceSplitterColumn" Width="0"/>
     <ColumnDefinition x:Name="EvidenceColumn" Width="0"/>
    </Grid.ColumnDefinitions>
-   <!-- This is the primary standard capture workspace, not a hidden toolbar
-        expander. Editing is available offline; real execution needs shared USB. -->
+   <!-- One capture configuration: recipe, one signal, actions. No duplicate
+        read-only list and hidden second parameter editor. -->
    <Border x:Name="CapturePreparationPanel" Grid.Column="0" Style="{StaticResource WavePanel}">
     <Grid>
      <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
      </Grid.RowDefinitions>
-     <!-- Choose a saved scheme once. Renaming is a secondary operation,
-          not a permanent duplicate input immediately below the selector. -->
-     <Border Grid.Row="0" BorderBrush="#E1E7ED" BorderThickness="0,0,0,1"
-      Padding="12,10,12,10">
-      <Grid>
-       <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
-       <RowDefinition Height="Auto"/>
-       </Grid.RowDefinitions>
-       <TextBlock Grid.Row="0" Text="采集动作方案" FontSize="15" FontWeight="SemiBold"
-        Foreground="#254867" Margin="0,0,0,8"/>
-       <Grid Grid.Row="1">
+
+     <Border Grid.Row="0" Padding="14,13,14,13"
+      BorderBrush="#DFE7F0" BorderThickness="0,0,0,1">
+      <StackPanel>
+       <DockPanel Margin="0,0,0,9" LastChildFill="False">
+        <TextBlock Text="采集配置" FontSize="16" FontWeight="SemiBold"
+         Foreground="#214766"/>
+        <TextBlock DockPanel.Dock="Right" Text="01 / 设置"
+         FontSize="11" Foreground="#64809A" VerticalAlignment="Center"/>
+       </DockPanel>
+       <TextBlock Text="动作方案" Style="{StaticResource WaveLabel}"
+        FontSize="12" Margin="0,0,0,5"/>
+       <Grid>
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="*"/>
          <ColumnDefinition Width="Auto"/>
          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <ComboBox Grid.Column="0" Height="33" Margin="0,0,6,0"
-         IsEnabled="{Binding CanEditAcquisition}"
+        <ComboBox Grid.Column="0" Height="35" MinWidth="100"
          ItemsSource="{Binding AcquisitionRecipes}" SelectedValuePath="Id"
          SelectedValue="{Binding SelectedAcquisitionRecipeId,Mode=TwoWay}"
-         DisplayMemberPath="Name" ToolTip="选择当前工程已保存的采集方案"/>
+         DisplayMemberPath="Name" IsEnabled="{Binding CanEditAcquisition}"
+         ToolTip="切换方案时保存当前编辑；不会执行动作"
+         Margin="0,0,7,0"/>
         <Button Grid.Column="1" Content="新建"
-         Command="{Binding NewAcquisitionCommand}"
-         Style="{StaticResource WaveButton}" Padding="10,5" Margin="0,0,4,0"/>
+         Command="{Binding NewAcquisitionCommand}" Padding="9,4"
+         Style="{StaticResource WaveButton}" Margin="0,0,5,0"/>
         <Button Grid.Column="2" Content="重命名"
-         IsEnabled="{Binding CanEditAcquisition}" Click="RenameAcquisition_Click"
-         Style="{StaticResource WaveButton}" Padding="10,5" Margin="0"/>
+         Click="RenameAcquisition_Click" IsEnabled="{Binding CanEditAcquisition}"
+         Padding="9,4" Style="{StaticResource WaveButton}" Margin="0"/>
        </Grid>
-       <DockPanel Grid.Row="2" Margin="0,10,0,0" Visibility="Collapsed">
-        <TextBlock DockPanel.Dock="Left" Text="结束方式" FontSize="12"
-         Foreground="#52677D" VerticalAlignment="Center" Margin="0,0,10,0"/>
-        <ComboBox Height="31" ItemsSource="{Binding ResponseTailChoices}"
-         DisplayMemberPath="Label"
-         SelectedItem="{Binding SelectedResponseTail,Mode=TwoWay}"
-         IsEnabled="{Binding CanEditAcquisition}"
-         ToolTip="手动结束可观察完整响应；自动模式在最后一个动作后再记录指定秒数"/>
-       </DockPanel>
-      </Grid>
+      </StackPanel>
      </Border>
-     <!-- A single searchable checkbox dialog selects ALL needed channels.
-          The left sidebar displays only the short final selection. -->
-     <Border Grid.Row="1" BorderBrush="#E1E7ED" BorderThickness="0,0,0,1"
-      Padding="12,10,12,10">
+
+     <Border Grid.Row="1" Padding="14,12,14,12"
+      BorderBrush="#DFE7F0" BorderThickness="0,0,0,1">
       <StackPanel>
-       <Grid Margin="0,0,0,8">
-        <Grid.ColumnDefinitions>
-         <ColumnDefinition Width="*"/>
-         <ColumnDefinition Width="Auto"/>
-         <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-         <TextBlock Text="采集信号 · 每次 1 路" FontSize="14" FontWeight="SemiBold"
-          Foreground="#254867"/>
-         <TextBlock Text="{Binding Tracks.Count,StringFormat= · {0} 路}"
-          Foreground="#657A90" FontSize="12" Margin="6,2,0,0"/>
-        </StackPanel>
-        <Button Grid.Column="2" Content="选择信号…" Click="SelectAcquisitionSignals_Click"
-         IsEnabled="{Binding CanEditAcquisition}" Padding="10,5"
-         Style="{StaticResource WaveButton}" Margin="0"/>
-       </Grid>
-       <ListBox ItemsSource="{Binding Tracks}"
-        SelectedItem="{Binding SelectedTrack,Mode=TwoWay}"
-        MaxHeight="132" BorderBrush="#E4EAF1" Background="White"
-        ScrollViewer.VerticalScrollBarVisibility="Auto">
-        <ListBox.ItemTemplate>
+       <DockPanel Margin="0,0,0,8" LastChildFill="False">
+        <TextBlock Text="记录信号" FontSize="14" FontWeight="SemiBold"
+         Foreground="#254867" VerticalAlignment="Center"/>
+        <Button DockPanel.Dock="Right" Content="选择信号"
+         Click="SelectAcquisitionSignals_Click"
+         IsEnabled="{Binding CanEditAcquisition}"
+         Style="{StaticResource WaveButton}" Margin="0" Padding="9,4"/>
+       </DockPanel>
+       <ItemsControl ItemsSource="{Binding Tracks}">
+        <ItemsControl.ItemTemplate>
          <DataTemplate>
-          <DockPanel Margin="5,4" LastChildFill="True">
-           <Button DockPanel.Dock="Right" Content="×"
-            FontSize="14" Padding="0" Width="23" Height="24"
-            ToolTip="移除此采集信号" Margin="6,0,0,0"
-            Command="{Binding DataContext.RemoveTrackCommand,RelativeSource={RelativeSource AncestorType=Window}}"
-            CommandParameter="{Binding}"/>
-           <TextBlock DockPanel.Dock="Right" Text="{Binding Latest}"
-            FontSize="12" Foreground="#235B89" FontWeight="SemiBold"
-            VerticalAlignment="Center" MaxWidth="80"
-            TextTrimming="CharacterEllipsis" ToolTip="{Binding Latest}"/>
-           <Border DockPanel.Dock="Left" Background="{Binding Color}"
-            Width="4" CornerRadius="2" Margin="0,0,7,0"/>
-           <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
-            FontSize="12" Foreground="#20364A" TextTrimming="CharacterEllipsis"
-            ToolTip="{Binding Subtitle}"/>
-          </DockPanel>
+          <Border Background="#EDF5FC" BorderBrush="#C8DBED"
+           BorderThickness="1" CornerRadius="5" Padding="8,8">
+           <DockPanel>
+            <Button DockPanel.Dock="Right" Content="×" Width="25" Height="25"
+             ToolTip="移除此信号" Padding="0" FontSize="14"
+             Command="{Binding DataContext.RemoveTrackCommand,RelativeSource={RelativeSource AncestorType=Window}}"
+             CommandParameter="{Binding}"/>
+            <StackPanel>
+             <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+              FontSize="13" Foreground="#214766" TextTrimming="CharacterEllipsis"
+              ToolTip="{Binding Subtitle}"/>
+             <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="#607A93"
+              TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+           </DockPanel>
+          </Border>
          </DataTemplate>
-        </ListBox.ItemTemplate>
-        <ListBox.Style>
-         <Style TargetType="ListBox">
-          <Style.Triggers>
-           <DataTrigger Binding="{Binding Tracks.Count}" Value="0">
-            <Setter Property="Visibility" Value="Collapsed"/>
-           </DataTrigger>
-          </Style.Triggers>
-         </Style>
-        </ListBox.Style>
-       </ListBox>
-       <TextBlock Text="选择一条 DBC 信号，动作执行时记录实际响应。"
-        Foreground="#7B8BA0" FontSize="12" TextWrapping="Wrap"
-        Margin="4,6,0,2">
+        </ItemsControl.ItemTemplate>
+       </ItemsControl>
+       <TextBlock Text="尚未选择信号 · 每次只采集一条"
+        FontSize="12" Foreground="#71869A" Margin="2,7,0,0">
         <TextBlock.Style>
          <Style TargetType="TextBlock">
           <Setter Property="Visibility" Value="Collapsed"/>
@@ -250,181 +216,142 @@
        </TextBlock>
       </StackPanel>
      </Border>
-     <Grid Grid.Row="2" Margin="12,10,12,7">
-      <Grid.ColumnDefinitions>
-       <ColumnDefinition Width="*"/>
-       <ColumnDefinition Width="Auto"/>
-      </Grid.ColumnDefinitions>
-      <TextBlock Text="采集动作" FontSize="14" FontWeight="SemiBold"
-       Foreground="#254867" VerticalAlignment="Center"/>
-      <Menu Grid.Column="1" IsEnabled="{Binding CanEditAcquisition}"
-       Background="Transparent" BorderThickness="0" FontSize="12">
-       <MenuItem Header="＋ 添加" Padding="8,5"
-        Background="#F1F6FD" Foreground="#225583">
-        <MenuItem Header="周期发送 CAN" Tag="CanPeriodic" Click="AddAcquisitionAction_Click"/>
-        <MenuItem Header="单次发送 CAN" Tag="CanOnce" Click="AddAcquisitionAction_Click"/>
-        <Separator/>
-        <MenuItem Header="KEY 保持" Tag="KeyHold" Click="AddAcquisitionAction_Click"/>
-        <MenuItem Header="KEY 释放" Tag="KeyRelease" Click="AddAcquisitionAction_Click"/>
-        <Separator/>
-        <MenuItem Header="IGN ON" Tag="IgnOn" Click="AddAcquisitionAction_Click"/>
-        <MenuItem Header="IGN OFF" Tag="IgnOff" Click="AddAcquisitionAction_Click"/>
-        <MenuItem Header="固定等待" Tag="Wait" Click="AddAcquisitionAction_Click"/>
-        <MenuItem Header="停止全部周期 CAN" Tag="StopCan" Click="AddAcquisitionAction_Click"/>
-       </MenuItem>
-      </Menu>
-     </Grid>
-     <Grid Grid.Row="3" Margin="12,0,10,8" Background="White">
+
+     <Grid Grid.Row="2" Margin="12,10,12,9">
       <Grid.RowDefinitions>
        <RowDefinition Height="Auto"/>
-       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
-      <ScrollViewer Grid.Row="0" MaxHeight="144" Margin="0,0,0,8"
-       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-       <ScrollViewer.Style>
-        <Style TargetType="ScrollViewer">
-         <Style.Triggers>
-          <DataTrigger Binding="{Binding IsExpanded,ElementName=ActionEditor}" Value="True">
-           <Setter Property="Visibility" Value="Collapsed"/>
-          </DataTrigger>
-         </Style.Triggers>
-        </Style>
-       </ScrollViewer.Style>
-       <ItemsControl ItemsSource="{Binding AcquisitionActions}">
-        <ItemsControl.ItemTemplate>
-         <DataTemplate>
-          <Border Background="#F5F8FC" CornerRadius="5" Margin="0,0,3,5"
-           Padding="9,8" BorderBrush="#EBF0F6" BorderThickness="1">
-           <TextBlock Text="{Binding ActionSummary}" TextWrapping="Wrap"
-            Foreground="#3D5871" FontSize="12"/>
-          </Border>
-         </DataTemplate>
-        </ItemsControl.ItemTemplate>
-       </ItemsControl>
-      </ScrollViewer>
-      <Expander x:Name="ActionEditor" Grid.Row="1" Header="编辑动作参数"
-       IsExpanded="False" MaxHeight="365" FontSize="12" Foreground="#365F83"
+      <DockPanel Margin="0,0,0,8" LastChildFill="False">
+       <TextBlock Text="按顺序执行的动作" FontSize="14" FontWeight="SemiBold"
+        Foreground="#254867" VerticalAlignment="Center"/>
+       <Menu DockPanel.Dock="Right" IsEnabled="{Binding CanEditAcquisition}"
+        BorderThickness="0" Background="Transparent">
+        <MenuItem Header="＋ 添加动作" Background="#EBF3FC"
+         Foreground="#205B90" Padding="10,6">
+         <MenuItem Header="KEY 保持" Tag="KeyHold" Click="AddAcquisitionAction_Click"/>
+         <MenuItem Header="KEY 释放" Tag="KeyRelease" Click="AddAcquisitionAction_Click"/>
+         <Separator/>
+         <MenuItem Header="CAN 单次发送" Tag="CanOnce" Click="AddAcquisitionAction_Click"/>
+         <MenuItem Header="CAN 周期发送" Tag="CanPeriodic" Click="AddAcquisitionAction_Click"/>
+         <MenuItem Header="停止周期 CAN" Tag="StopCan" Click="AddAcquisitionAction_Click"/>
+         <Separator/>
+         <MenuItem Header="IGN ON" Tag="IgnOn" Click="AddAcquisitionAction_Click"/>
+         <MenuItem Header="IGN OFF" Tag="IgnOff" Click="AddAcquisitionAction_Click"/>
+         <MenuItem Header="等待" Tag="Wait" Click="AddAcquisitionAction_Click"/>
+        </MenuItem>
+       </Menu>
+      </DockPanel>
+      <!-- The sole action list is also the editor. -->
+      <Expander x:Name="ActionEditor" Grid.Row="1" IsExpanded="True"
+       Header="动作参数 · 直接编辑" Foreground="#365F83"
        IsEnabled="{Binding CanEditAcquisition}">
-       <Grid Margin="0,8,0,0">
-      <ScrollViewer MaxHeight="325" VerticalScrollBarVisibility="Auto"
-       HorizontalScrollBarVisibility="Disabled">
-       <ItemsControl ItemsSource="{Binding AcquisitionActions}"
-        IsEnabled="{Binding CanEditAcquisition}">
-       <ItemsControl.ItemTemplate>
-        <DataTemplate>
-         <Border BorderBrush="#E3EAF1" BorderThickness="1"
-          CornerRadius="5" Background="#FCFDFE" Padding="9,8"
-          Margin="2,0,6,7">
-          <StackPanel>
-           <Grid Margin="0,0,0,5">
-            <Grid.ColumnDefinitions>
-             <ColumnDefinition Width="*"/>
-             <ColumnDefinition Width="Auto"/>
-             <ColumnDefinition Width="Auto"/>
-             <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <ComboBox Grid.Column="0" Height="31"
-             SelectedValuePath="Tag" SelectedValue="{Binding Kind,Mode=TwoWay}">
-             <ComboBoxItem Content="周期 CAN" Tag="CanPeriodic"/>
-             <ComboBoxItem Content="CAN 单发" Tag="CanOnce"/>
-             <ComboBoxItem Content="KEY 保持" Tag="KeyHold"/>
-             <ComboBoxItem Content="KEY 释放" Tag="KeyRelease"/>
-             <ComboBoxItem Content="IGN ON" Tag="IgnOn"/>
-             <ComboBoxItem Content="IGN OFF" Tag="IgnOff"/>
-             <ComboBoxItem Content="固定等待" Tag="Wait"/>
-             <ComboBoxItem Content="停止周期 CAN" Tag="StopCan"/>
-            </ComboBox>
-            <Button Grid.Column="1" Content="↑" ToolTip="上移"
-             Width="31" Height="31" Padding="0" Margin="6,0,0,0"
-             Command="{Binding DataContext.MoveAcquisitionStepUpCommand,RelativeSource={RelativeSource AncestorType=Window}}"
-             CommandParameter="{Binding}"/>
-            <Button Grid.Column="2" Content="↓" ToolTip="下移"
-             Width="31" Height="31" Padding="0" Margin="4,0,0,0"
-             Command="{Binding DataContext.MoveAcquisitionStepDownCommand,RelativeSource={RelativeSource AncestorType=Window}}"
-             CommandParameter="{Binding}"/>
-            <Button Grid.Column="3" Content="×" ToolTip="删除此动作"
-             Width="31" Height="31" Padding="0" Margin="4,0,0,0"
-             Command="{Binding DataContext.RemoveAcquisitionStepCommand,RelativeSource={RelativeSource AncestorType=Window}}"
-             CommandParameter="{Binding}"/>
-           </Grid>
-           <WrapPanel Visibility="{Binding HasParameters,Converter={StaticResource AcquisitionVisible}}">
-            <StackPanel Margin="0,2,7,3"
-             Visibility="{Binding HasRawTarget,Converter={StaticResource AcquisitionVisible}}">
-             <TextBlock Text="{Binding TargetHint}" FontSize="11"
-              Foreground="#62768A" Margin="0,0,0,2"/>
-             <TextBox Width="126" Height="29" Padding="6,3"
-              Text="{Binding Target,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+       <ScrollViewer VerticalScrollBarVisibility="Auto"
+        HorizontalScrollBarVisibility="Disabled" Margin="0,6,0,0">
+        <ItemsControl ItemsSource="{Binding AcquisitionActions}">
+         <ItemsControl.ItemTemplate>
+          <DataTemplate>
+           <Border BorderBrush="#DCE7F1" BorderThickness="1"
+            CornerRadius="6" Background="#F8FAFD" Padding="10,9"
+            Margin="1,0,5,8">
+            <StackPanel>
+             <Grid>
+              <Grid.ColumnDefinitions>
+               <ColumnDefinition Width="*"/>
+               <ColumnDefinition Width="Auto"/>
+               <ColumnDefinition Width="Auto"/>
+               <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <ComboBox Grid.Column="0" Height="33"
+               SelectedValuePath="Tag" SelectedValue="{Binding Kind,Mode=TwoWay}">
+               <ComboBoxItem Content="KEY 保持" Tag="KeyHold"/>
+               <ComboBoxItem Content="KEY 释放" Tag="KeyRelease"/>
+               <ComboBoxItem Content="CAN 单发" Tag="CanOnce"/>
+               <ComboBoxItem Content="周期 CAN" Tag="CanPeriodic"/>
+               <ComboBoxItem Content="停止周期 CAN" Tag="StopCan"/>
+               <ComboBoxItem Content="IGN ON" Tag="IgnOn"/>
+               <ComboBoxItem Content="IGN OFF" Tag="IgnOff"/>
+               <ComboBoxItem Content="等待" Tag="Wait"/>
+              </ComboBox>
+              <Button Grid.Column="1" Content="↑" Width="31" Height="33"
+               Padding="0" Margin="6,0,0,0" ToolTip="前移"
+               Command="{Binding DataContext.MoveAcquisitionStepUpCommand,RelativeSource={RelativeSource AncestorType=Window}}"
+               CommandParameter="{Binding}"/>
+              <Button Grid.Column="2" Content="↓" Width="31" Height="33"
+               Padding="0" Margin="4,0,0,0" ToolTip="后移"
+               Command="{Binding DataContext.MoveAcquisitionStepDownCommand,RelativeSource={RelativeSource AncestorType=Window}}"
+               CommandParameter="{Binding}"/>
+              <Button Grid.Column="3" Content="×" Width="31" Height="33"
+               Padding="0" Margin="4,0,0,0" ToolTip="删除动作"
+               Command="{Binding DataContext.RemoveAcquisitionStepCommand,RelativeSource={RelativeSource AncestorType=Window}}"
+               CommandParameter="{Binding}"/>
+             </Grid>
+             <TextBlock Text="{Binding ActionSummary}" FontSize="12"
+              Foreground="#58738E" TextWrapping="Wrap" Margin="1,7,0,3"/>
+             <WrapPanel Visibility="{Binding HasParameters,Converter={StaticResource AcquisitionVisible}}">
+              <Button Content="{Binding Target}" Tag="{Binding}"
+               Click="ChooseAcquisitionKeys_Click" Height="31"
+               Padding="10,4" Margin="0,5,7,2"
+               ToolTip="选择 20 KEY 按键组合"
+               Visibility="{Binding Kind,Converter={StaticResource AcquisitionKeyVisibility}}"/>
+              <StackPanel Margin="0,3,8,3"
+               Visibility="{Binding HasRawTarget,Converter={StaticResource AcquisitionVisible}}">
+               <TextBlock Text="CAN ID" FontSize="11" Foreground="#647C92"/>
+               <TextBox Width="120" Height="31"
+                Text="{Binding Target,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+              </StackPanel>
+              <StackPanel Margin="0,3,8,3"
+               Visibility="{Binding HasData,Converter={StaticResource AcquisitionVisible}}">
+               <TextBlock Text="发送字节（HEX）" FontSize="11" Foreground="#647C92"/>
+               <StackPanel Orientation="Horizontal">
+                <TextBox Width="170" Height="31"
+                 Text="{Binding Data,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+                <Button Content="DBC…" Height="31" Margin="5,0,0,0"
+                 Padding="7,3" Tag="{Binding}"
+                 Click="EditAcquisitionCanWithDbc_Click"
+                 ToolTip="{Binding DbcAssistLabel}"/>
+               </StackPanel>
+              </StackPanel>
+              <StackPanel Margin="0,3,8,3"
+               Visibility="{Binding HasTime,Converter={StaticResource AcquisitionVisible}}">
+               <TextBlock Text="{Binding TimeHint}" FontSize="11" Foreground="#647C92"/>
+               <TextBox Width="104" Height="31"
+                Text="{Binding Milliseconds,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
+              </StackPanel>
+              <CheckBox Content="扩展帧" Margin="0,18,0,0"
+               VerticalAlignment="Center" FontSize="12"
+               Visibility="{Binding HasFrameFormat,Converter={StaticResource AcquisitionVisible}}"
+               IsChecked="{Binding Extended,Mode=TwoWay}"/>
+             </WrapPanel>
             </StackPanel>
-            <Button Content="{Binding Target}" Tag="{Binding}"
-             Click="ChooseAcquisitionKeys_Click" Height="29" Padding="8,3"
-             ToolTip="选择 20 Key 按键组合"
-             Margin="0,17,7,0"
-             Visibility="{Binding Kind,Converter={StaticResource AcquisitionKeyVisibility}}"/>
-            <StackPanel Margin="0,2,7,3"
-             Visibility="{Binding HasData,Converter={StaticResource AcquisitionVisible}}">
-             <TextBlock Text="CAN DATA (HEX)" FontSize="11"
-              Foreground="#62768A" Margin="0,0,0,2"/>
-             <StackPanel Orientation="Horizontal">
-              <TextBox Width="184" Height="29" Padding="6,3"
-               Text="{Binding Data,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-               ToolTip="真实发送的 CAN 字节，始终可以直接修改"/>
-              <Button Content="DBC…" Height="29" Padding="7,3"
-               MinWidth="52" Margin="5,0,0,0"
-               Tag="{Binding}" Click="EditAcquisitionCanWithDbc_Click"
-               ToolTip="{Binding DbcAssistLabel}"/>
-             </StackPanel>
-            </StackPanel>
-            <StackPanel Margin="0,2,7,3"
-             Visibility="{Binding HasTime,Converter={StaticResource AcquisitionVisible}}">
-             <TextBlock Text="{Binding TimeHint}" FontSize="11"
-              Foreground="#62768A" Margin="0,0,0,2"/>
-             <TextBox Width="110" Height="29" Padding="6,3"
-              Text="{Binding Milliseconds,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
-            </StackPanel>
-            <CheckBox Content="扩展帧" Margin="0,18,0,0"
-             VerticalAlignment="Center" FontSize="12"
-             Visibility="{Binding HasFrameFormat,Converter={StaticResource AcquisitionVisible}}"
-             IsChecked="{Binding Extended,Mode=TwoWay}"/>
-           </WrapPanel>
-          </StackPanel>
-         </Border>
-        </DataTemplate>
-       </ItemsControl.ItemTemplate>
-       </ItemsControl>
-      </ScrollViewer>
-       </Grid>
+           </Border>
+          </DataTemplate>
+         </ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </ScrollViewer>
       </Expander>
      </Grid>
-     <Border Grid.Row="4" BorderBrush="#E2E9F0" BorderThickness="0,1,0,0"
-      Padding="12,10,12,12" Background="#FAFCFE">
+
+     <Border Grid.Row="3" BorderBrush="#DFE7F0"
+      BorderThickness="0,1,0,0" Background="#FAFCFE" Padding="12,10">
       <StackPanel>
        <TextBlock Text="{Binding AcquisitionStatus}" FontSize="12"
-        Foreground="#526B80" Margin="0,0,0,6" TextWrapping="Wrap" MaxHeight="56"/>
-       <Expander Header="高级：仅观察或不执行动作的记录" IsExpanded="False"
-        FontSize="12" Foreground="#526B83">
-        <StackPanel Margin="0,9,0,1">
-         <TextBlock Text="实时观察：只查看，不保存" FontSize="12"
-          Foreground="#52677D" Margin="0,0,0,5"/>
+        Foreground="#536C82" TextWrapping="Wrap" Margin="0,0,0,5"/>
+       <Expander Header="其他工具 · 只观察或不执行动作" IsExpanded="False"
+        FontSize="12" Foreground="#647A8E">
+        <StackPanel Margin="0,8,0,0">
          <WrapPanel>
           <Button Content="开始观察" Command="{Binding StartObserveCommand}"
            Style="{StaticResource WaveButton}" Padding="8,4"/>
           <Button Content="停止观察" Command="{Binding StopObserveCommand}"
            Style="{StaticResource WaveButton}" Padding="8,4" Margin="0"/>
          </WrapPanel>
-         <Separator Margin="0,9,0,9" Background="#E2EAF2"/>
-         <TextBlock Text="仅记录信号：不执行动作" FontSize="12"
-          Foreground="#52677D" Margin="0,0,0,5"/>
-         <WrapPanel>
-          <ComboBox Width="94" Height="31" ItemsSource="{Binding DurationChoices}"
-           DisplayMemberPath="Label" SelectedItem="{Binding SelectedDuration,Mode=TwoWay}"
-           Margin="0,0,6,0"/>
-          <Button Content="开始记录" Command="{Binding StartCaptureCommand}"
-           Style="{StaticResource WaveButton}" Padding="8,4"/>
+         <WrapPanel Margin="0,8,0,0">
+          <Button Content="直接记录" Command="{Binding StartCaptureCommand}"
+           Style="{StaticResource WaveButton}"/>
           <Button Content="结束记录" Command="{Binding StopCaptureCommand}"
-           Style="{StaticResource WaveButton}" Padding="8,4" Margin="0"/>
+           Style="{StaticResource WaveButton}" Margin="0"/>
          </WrapPanel>
-         <TextBlock Text="{Binding CaptureState}" FontSize="12"
-          Foreground="#52677D" Margin="0,7,0,0" TextWrapping="Wrap"/>
         </StackPanel>
        </Expander>
       </StackPanel>
@@ -531,7 +458,7 @@
            </Canvas>
           </Viewbox>
          </Border>
-         <TextBlock Text="记录一条真实波形" FontSize="25"
+         <TextBlock Text="标准波形采集" FontSize="25"
           FontWeight="SemiBold" Foreground="#1B3D5B"
           HorizontalAlignment="Center" TextAlignment="Center"/>
          <TextBlock Text="{Binding CaptureOverview}" FontSize="14"
@@ -547,7 +474,7 @@
           Foreground="#637E93" MaxWidth="440" TextAlignment="Center"
           HorizontalAlignment="Center" Margin="14,14,14,0"
           TextWrapping="Wrap"/>
-         <TextBlock Text="先设置动作并开始；动作执行后由你结束采集，自动截取，微调 A/B 再保存。" FontSize="12"
+         <TextBlock Text="选好一条信号与执行动作；开始后先记录并执行，结束后自动截取，再微调保存。" FontSize="12"
           Foreground="#627B90" MaxWidth="460" TextAlignment="Center"
           HorizontalAlignment="Center" Margin="12,8,12,0"
           TextWrapping="Wrap"/>
@@ -580,6 +507,8 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal"
          VerticalAlignment="Center">
+         <Button Content="重新采集" Click="ShowCaptureHome_Click"
+          Style="{StaticResource WaveButton}" Margin="0,0,8,0"/>
          <Button Content="恢复自动截取" Click="RestoreAutoCrop_Click"
           IsEnabled="{Binding HasCropSelection}" Style="{StaticResource WaveButton}"
           Margin="0,0,8,0" ToolTip="恢复自动识别的 A/B 区间"/>
@@ -707,21 +636,9 @@
       </TabItem>
       <TabItem x:Name="StandardWaveTab" Header="标准波形">
        <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="9,9,9,12">
-         <TextBlock Text="标准名称" Style="{StaticResource WaveLabel}" Margin="0,0,0,4"/>
-         <TextBox Style="{StaticResource WaveInput}"
-          Text="{Binding ReferenceName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-          ToolTip="对应本次同组采集的全部信号，不能覆盖已有标准"/>
-         <TextBlock Text="{Binding CropRange}" FontSize="12" FontWeight="SemiBold"
-          Foreground="#236EAF" Margin="0,8,0,0" TextWrapping="Wrap"/>
-         <TextBlock Text="{Binding CropStatus}" FontSize="12"
-          Foreground="#607C91" Margin="0,4,0,0" TextWrapping="Wrap"/>
-         <Button Content="保存为工程标准" Command="{Binding SaveStandardCommand}"
-          Style="{StaticResource AtPrimaryButton}" Margin="0,9,0,8"
-          ToolTip="按已确认的 A/B 截取区间保存多路标准，不覆盖完整原始记录，也不自动生成 TEST 判定规则"/>
-         <TextBlock Text="{Binding StandardPublicationStatus}" FontSize="12"
-          TextWrapping="Wrap" Foreground="#3B617E" Margin="0,0,0,12"/>
-         <Separator Margin="0,0,0,10"/>
+         <StackPanel Margin="9,9,9,12">
+          <TextBlock Text="已保存的标准波形在这里查看。新标准的截取与保存请在采集波形页完成。"
+           FontSize="12" Foreground="#617D93" TextWrapping="Wrap" Margin="0,0,0,12"/>
          <TextBlock Text="当前工程标准" FontWeight="SemiBold"
           FontSize="13" Margin="0,0,0,7"/>
          <ItemsControl ItemsSource="{Binding Standards}">

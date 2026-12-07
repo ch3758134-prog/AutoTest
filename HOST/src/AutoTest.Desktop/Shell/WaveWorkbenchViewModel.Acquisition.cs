@@ -142,6 +142,28 @@ public sealed class WaveStimulusRow : BindableBase
 }
 
 /// <summary>
+/// Stable UI item. WPF selects this object by ID; saving a recipe changes its
+/// name in place and never replaces the ComboBox's currently selected item.
+/// </summary>
+public sealed class WaveRecipeChoice : BindableBase
+{
+    public Guid Id { get; }
+    private string _name;
+
+    public WaveRecipeChoice(Guid id, string name)
+    {
+        Id = id;
+        _name = name;
+    }
+
+    public string Name
+    {
+        get => _name;
+        set => SetProperty(ref _name, value);
+    }
+}
+
+/// <summary>
 /// Engineer can create a reference wave without editing a production TEST.
 /// This is a project-local set of small stimulus recipes, executed by the
 /// existing real TEST gate under the same shared USB connection.
@@ -192,6 +214,7 @@ public sealed partial class WaveWorkbenchViewModel
     public bool AreStimulusActionsComplete => _acquisitionActionsComplete;
     public string AcquisitionStopLabel => _acquisitionActionsComplete
         ? "结束采集并保存" : "中止动作并保存已采数据";
+    private readonly Dictionary<Guid, WaveStimulusRecipe> _recipesById = new();
     private WaveStimulusRecipe? _selectedAcquisitionRecipe;
     private string _acquisitionName = "标准波形采集";
     private string _acquisitionStatus = "配置一条信号及动作，开始记录，动作完成后手动结束。";
@@ -224,7 +247,7 @@ public sealed partial class WaveWorkbenchViewModel
         (string.IsNullOrWhiteSpace(AcquisitionName) ? "未命名方案" : AcquisitionName) +
         " · 1 路波形 · " + AcquisitionActions.Count + " 个动作";
 
-    public ObservableCollection<WaveStimulusRecipe> AcquisitionRecipes { get; } = new();
+    public ObservableCollection<WaveRecipeChoice> AcquisitionRecipes { get; } = new();
     public ObservableCollection<WaveStimulusRow> AcquisitionActions { get; } = new();
 
     public WaveStimulusRecipe? SelectedAcquisitionRecipe
@@ -232,25 +255,50 @@ public sealed partial class WaveWorkbenchViewModel
         get => _selectedAcquisitionRecipe;
         set
         {
-            if (ReferenceEquals(_selectedAcquisitionRecipe, value) || _acquisitionRunning)
+            if (value?.Id == _selectedAcquisitionRecipe?.Id || _acquisitionRunning)
                 return;
+
+            // The user's selection is one transaction: save the old draft
+            // without replacing any items in the WPF-bound collection, then
+            // load the new draft. An unreadable recipe is reported in place.
+            _acquisitionSaveTimer.Stop();
             if (!_loadingAcquisition)
             {
                 PersistAcquisition();
                 if (_acquisitionSaveFailed)
                 {
-                    RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
+                    RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
                     return;
                 }
             }
-            if (!SetProperty(ref _selectedAcquisitionRecipe, value)) return;
-            RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
-            LoadSelectedAcquisition();
-            RaisePropertyChanged(nameof(CaptureOverview));
+            var previous = _selectedAcquisitionRecipe;
+            try
+            {
+                _selectedAcquisitionRecipe = value;
+                LoadSelectedAcquisition();
+                RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
+                RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
+                RaisePropertyChanged(nameof(CaptureOverview));
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                _selectedAcquisitionRecipe = previous;
+                try { LoadSelectedAcquisition(); }
+                catch (Exception restoreError) when (restoreError is not OutOfMemoryException)
+                {
+                    AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                        "Wave recipe selection restore", restoreError);
+                }
+                RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
+                RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
+                AcquisitionStatus = "不能切换采集方案：" + error.Message;
+                AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                    "Wave recipe selection", error);
+            }
         }
     }
-    // Stable ID selection avoids resetting WPF ComboBox when autosave
-    // replaces an immutable recipe record with its updated version.
+    // WPF selects the stable choice by ID. Autosave updates the recipe
+    // snapshot without replacing the ComboBox's selected choice object.
     public Guid SelectedAcquisitionRecipeId
     {
         get => _selectedAcquisitionRecipe?.Id ?? Guid.Empty;
@@ -258,7 +306,9 @@ public sealed partial class WaveWorkbenchViewModel
         {
             if (value == Guid.Empty || value == _selectedAcquisitionRecipe?.Id)
                 return;
-            SelectedAcquisitionRecipe = AcquisitionRecipes.FirstOrDefault(x => x.Id == value);
+            if (_recipesById.TryGetValue(value, out var recipe))
+                SelectedAcquisitionRecipe = recipe;
+            else RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
         }
     }
 
@@ -430,6 +480,7 @@ public sealed partial class WaveWorkbenchViewModel
             foreach (var row in AcquisitionActions) DetachAcquisitionRow(row);
             AcquisitionActions.Clear();
             AcquisitionRecipes.Clear();
+            _recipesById.Clear();
             _selectedAcquisitionRecipe = null;
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
@@ -437,16 +488,21 @@ public sealed partial class WaveWorkbenchViewModel
             if (_project.Current is null || IsIndependentArchive) return;
             var root = ProjectWavePaths.Root(_project.Current.RootDirectory);
             var saved = WaveStimulusRecipeStore.Load(root);
-            foreach (var recipe in saved) AcquisitionRecipes.Add(recipe);
-            if (AcquisitionRecipes.Count == 0)
-                AcquisitionRecipes.Add(new WaveStimulusRecipe(Guid.NewGuid(),
-                    "标准波形采集", [], []));
-            SelectedAcquisitionRecipe = AcquisitionRecipes[0];
+            if (saved.Length == 0)
+                saved = [new WaveStimulusRecipe(Guid.NewGuid(),
+                    "标准波形采集", [], [])];
+            foreach (var recipe in saved)
+            {
+                _recipesById.Add(recipe.Id, recipe);
+                AcquisitionRecipes.Add(new WaveRecipeChoice(recipe.Id, recipe.Name));
+            }
+            SelectedAcquisitionRecipe = _recipesById[AcquisitionRecipes[0].Id];
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
             AcquisitionStatus = "采集方案读取失败：" + error.Message;
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                "Wave recipe load", error);
         }
         finally
         {
@@ -513,7 +569,8 @@ public sealed partial class WaveWorkbenchViewModel
         }
         var name = "采集方案 " + (AcquisitionRecipes.Count + 1);
         var recipe = new WaveStimulusRecipe(Guid.NewGuid(), name, [], []);
-        AcquisitionRecipes.Add(recipe);
+        _recipesById.Add(recipe.Id, recipe);
+        AcquisitionRecipes.Add(new WaveRecipeChoice(recipe.Id, recipe.Name));
         SelectedAcquisitionRecipe = recipe;
         AcquisitionChanged();
     }
@@ -534,27 +591,31 @@ public sealed partial class WaveWorkbenchViewModel
                 Signals = Tracks.Select(x => x.Key).ToArray(),
                 ResponseTailSeconds = _responseTailSeconds
             };
-            var index = AcquisitionRecipes.IndexOf(selected);
-            if (index < 0) return;
-            var recipes = AcquisitionRecipes.ToArray();
-            recipes[index] = replacement;
+            if (!_recipesById.ContainsKey(selected.Id)) return;
+            var recipes = AcquisitionRecipes.Select(choice =>
+                choice.Id == selected.Id ? replacement : _recipesById[choice.Id])
+                .ToArray();
             WaveStimulusRecipeStore.Save(
                 ProjectWavePaths.Root(_project.Current.RootDirectory), recipes);
+            _recipesById[selected.Id] = replacement;
             _selectedAcquisitionRecipe = replacement;
-            AcquisitionRecipes[index] = replacement;
+            var choice = AcquisitionRecipes.First(x => x.Id == selected.Id);
+            choice.Name = replacement.Name;
+            // Never replace a ComboBox ItemsSource item while its selected
+            // value is being changed by WPF. ID remains stable across saves.
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
-            RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
             _acquisitionSaveFailed = false;
             RefreshAcquisitionCommands();
             // Autosave should be unobtrusive; report only actions and errors.
             if (!_acquisitionRunning && !AcquisitionStatus.StartsWith("采集", StringComparison.Ordinal))
                 AcquisitionStatus = "";
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            UnauthorizedAccessException)
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
             _acquisitionSaveFailed = true;
             AcquisitionStatus = "保存采集方案失败：" + error.Message;
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                "Wave recipe save", error);
             RefreshAcquisitionCommands();
         }
     }

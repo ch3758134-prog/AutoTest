@@ -8,6 +8,61 @@ namespace AutoTest.Desktop.Tests.Shell;
 public sealed class WaveStimulusRecipeTests
 {
     [Fact]
+    public void RecipeNameChangesDoNotReplaceTheSelectedWpfItem()
+    {
+        var first = new WaveRecipeChoice(Guid.NewGuid(), "驻车采集");
+        var second = new WaveRecipeChoice(Guid.NewGuid(), "释放采集");
+        var choices = new System.Collections.ObjectModel.ObservableCollection<WaveRecipeChoice>
+        {
+            first, second
+        };
+        var collectionUpdates = 0;
+        choices.CollectionChanged += (_, _) => collectionUpdates++;
+        var properties = new List<string>();
+        first.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null) properties.Add(args.PropertyName);
+        };
+
+        first.Name = "驻车电流采集";
+        Assert.Same(first, choices[0]);
+        Assert.Same(second, choices[1]);
+        Assert.Equal(0, collectionUpdates);
+        Assert.Equal("驻车电流采集", first.Name);
+        Assert.Contains(nameof(WaveRecipeChoice.Name), properties);
+    }
+
+    [Fact]
+    public void SwitchingSavedRecipePreservesIdsActionsAndSignal()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-switch-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = new WaveStimulusRecipe(Guid.NewGuid(), "驻车采集",
+                [new("KeyHold", "K7,K10", "", "1000")], ["KeyStat"]);
+            var second = new WaveStimulusRecipe(Guid.NewGuid(), "释放采集",
+                [new("KeyRelease", "", "", "")], ["Mot_R_current"]);
+            WaveStimulusRecipeStore.Save(root, [first, second]);
+            var updated = first with { Name = "驻车电流采集" };
+            WaveStimulusRecipeStore.Save(root, [updated, second]);
+
+            var actual = WaveStimulusRecipeStore.Load(root);
+            Assert.Equal(2, actual.Length);
+            Assert.Equal(first.Id, actual[0].Id);
+            Assert.Equal(second.Id, actual[1].Id);
+            Assert.Equal("驻车电流采集", actual[0].Name);
+            Assert.Equal("K7,K10", Assert.Single(actual[0].Steps).Target);
+            Assert.Equal("Mot_R_current", Assert.Single(actual[1].Signals));
+            Assert.Equal("KeyRelease", Assert.Single(actual[1].Steps).Kind);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ParkingStimulusCompilesIntoRealOrderedStepsWithoutWaveJudgement()
     {
         var recipe = new WaveStimulusRecipe(Guid.NewGuid(), "驻车电流采集",
