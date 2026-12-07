@@ -121,7 +121,7 @@
   <Grid Grid.Row="2" Margin="10,10,10,8">
    <!-- Consistent workbench layout: signals | chart | evidence/standards. -->
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="375" MinWidth="340"/>
+    <ColumnDefinition x:Name="CapturePreparationColumn" Width="375" MinWidth="340"/>
     <ColumnDefinition Width="7"/>
     <ColumnDefinition Width="*" MinWidth="420"/>
     <ColumnDefinition x:Name="EvidenceSplitterColumn" Width="0"/>
@@ -129,7 +129,7 @@
    </Grid.ColumnDefinitions>
    <!-- This is the primary standard capture workspace, not a hidden toolbar
         expander. Editing is available offline; real execution needs shared USB. -->
-   <Border Grid.Column="0" Style="{StaticResource WavePanel}">
+   <Border x:Name="CapturePreparationPanel" Grid.Column="0" Style="{StaticResource WavePanel}">
     <Grid>
      <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
@@ -416,8 +416,8 @@
      </Border>
     </Grid>
    </Border>
-   <GridSplitter Grid.Column="1" Width="7" Background="Transparent"
-    ResizeDirection="Columns"/>
+   <GridSplitter x:Name="CapturePreparationSplitter" Grid.Column="1" Width="7"
+    Background="Transparent" ResizeDirection="Columns"/>
    <Border Grid.Column="2" Style="{StaticResource WavePanel}">
     <Grid>
      <Grid.RowDefinitions>
