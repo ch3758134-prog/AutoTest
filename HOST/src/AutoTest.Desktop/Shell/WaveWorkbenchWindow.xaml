@@ -455,10 +455,10 @@
         Style="{StaticResource WaveButton}" Height="35"
         Padding="12,4" Margin="8,4,0,4" Visibility="Collapsed"/>
        <TextBlock x:Name="WaveRuntimeHint" DockPanel.Dock="Right"
-        Text="{Binding AcquisitionStatus}" Visibility="Collapsed"
+        Text="{Binding Status}" Visibility="Collapsed"
         TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
         Foreground="#526F86" MaxWidth="350" Margin="10,0,8,0"
-        FontSize="12" ToolTip="{Binding AcquisitionStatus}"/>
+        FontSize="12" ToolTip="{Binding Status}"/>
        <CheckBox DockPanel.Dock="Right" Content="历史阶梯线"
         IsChecked="{Binding HistoryStepStyle,Mode=TwoWay}"
         VerticalAlignment="Center" Margin="0" FontSize="12"
@@ -488,7 +488,7 @@
         MaxWidth="520">
         <TextBlock Text="等待 ECU 真实信号" Foreground="#254D71"
          FontSize="22" FontWeight="SemiBold" TextAlignment="Center"/>
-        <TextBlock Text="{Binding AcquisitionStatus}" Foreground="#647E94"
+        <TextBlock Text="{Binding Status}" Foreground="#647E94"
          FontSize="13" Margin="0,12,0,0" TextAlignment="Center"
          TextWrapping="Wrap" MaxWidth="430"/>
        </StackPanel>
