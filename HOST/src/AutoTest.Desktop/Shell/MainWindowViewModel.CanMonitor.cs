@@ -61,6 +61,13 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<string, MonitorDecodedSignalRow>
         _monitorSelectedSignalIndex = new(StringComparer.Ordinal);
     private CanIdMonitorRow? _monitorSelectedFrame;
+    // Both engineering dock and specialist CAN tool observe the SAME
+    // selected real frame, not two competing presentation states.
+    public CanIdMonitorRow? SelectedCanMonitorFrame
+    {
+        get => _monitorSelectedFrame;
+        set => SelectCanMonitorFrame(value);
+    }
     private string _monitorSelectedFrameTitle = "选择一个 ECU CAN ID 查看 DBC 信号";
     public string MonitorSelectedFrameTitle
     {
@@ -161,7 +168,11 @@ public sealed partial class MainWindowViewModel
     // hardware, reset the CAN monitor or affect any ongoing TEST step.
     public void SelectCanMonitorFrame(CanIdMonitorRow? row)
     {
-        _monitorSelectedFrame = row;
+        if (!ReferenceEquals(_monitorSelectedFrame, row))
+        {
+            _monitorSelectedFrame = row;
+            RaisePropertyChanged(nameof(SelectedCanMonitorFrame));
+        }
         MonitorSelectedSignals.Clear();
         _monitorSelectedSignalIndex.Clear();
         if (row is null)
