@@ -21,6 +21,7 @@ public sealed partial class WaveWorkbenchViewModel
     public bool HasCropSelection => _currentCrop?.HasSelection == true;
     public bool CanPublishSelectedCrop => _currentCrop is
         { HasSelection: true } crop &&
+        crop.CaptureComplete &&
         (crop.AutomaticallyLocated || crop.ManuallyAdjusted) &&
         SelectedSession is not null;
     public string CropStatus
@@ -79,7 +80,7 @@ public sealed partial class WaveWorkbenchViewModel
             if (end <= start) { start = null; end = null; }
         }
         return new WaveCropRecord(1, sessionId, evidenceIds,
-            start, end, suggestion.Reliable, false, suggestion.Reason,
+            start, end, suggestion.Reliable, false, true, suggestion.Reason,
             markers, DateTimeOffset.UtcNow);
     }
 
@@ -97,6 +98,7 @@ public sealed partial class WaveWorkbenchViewModel
             {
                 AutomaticallyLocated = false,
                 ManuallyAdjusted = false,
+                CaptureComplete = false,
                 Note = "本次执行提前中止，仅保留原始记录。请检查完整响应后再调整光标。"
             };
         }
@@ -203,6 +205,11 @@ public sealed partial class WaveWorkbenchViewModel
             _sessionSeries.Count == 0 || WaveSourceRoot is not { } root ||
             IsCapturing) return;
         var markers = _currentCrop?.Actions ?? [];
+        if (_currentCrop is { CaptureComplete: false })
+        {
+            CropStatus = "本次记录的采集过程未正常结束，不能自动标为完整响应。";
+            return;
+        }
         var suggestion = WaveCropAnalysis.Suggest(_sessionSeries, markers);
         if (!suggestion.Reliable)
         {
@@ -210,7 +217,7 @@ public sealed partial class WaveWorkbenchViewModel
             return;
         }
         var restored = new WaveCropRecord(1, session.Id, session.EvidenceIds,
-            suggestion.StartSeconds, suggestion.EndSeconds, true, false,
+            suggestion.StartSeconds, suggestion.EndSeconds, true, false, true,
             suggestion.Reason, markers.ToArray(), DateTimeOffset.UtcNow);
         try
         {
