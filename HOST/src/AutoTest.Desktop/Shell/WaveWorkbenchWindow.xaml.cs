@@ -892,6 +892,12 @@ public partial class WaveWorkbenchWindow : Window
         IReadOnlyList<WaveChartPoint> raw, double first, double second) =>
         WaveDisplayContinuity.CanMeasure(raw, first, second);
 
+    private void ConfirmCrop_Click(object sender, RoutedEventArgs e)
+    {
+        _model.CommitCropCursor();
+        RenderWave();
+    }
+
     private void RestoreAutoCrop_Click(object sender, RoutedEventArgs e)
     {
         _model.RestoreSuggestedCrop();
