@@ -77,7 +77,7 @@ public sealed class WaveCanDbcEditorDialog : Window
         var leftContent = new DockPanel();
         var leftTitle = new TextBlock
         {
-            Text = "CAN 报文", FontWeight = FontWeights.SemiBold,
+            Text = "CAN 报文 · 先选 ID", FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(4, 2, 0, 8)
         };
         DockPanel.SetDock(leftTitle, Dock.Top);
