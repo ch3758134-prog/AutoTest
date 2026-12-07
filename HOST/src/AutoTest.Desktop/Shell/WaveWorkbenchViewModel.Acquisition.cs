@@ -60,8 +60,21 @@ public sealed class WaveStimulusRow : BindableBase
             RaisePropertyChanged(nameof(TargetHint));
             RaisePropertyChanged(nameof(TimeHint));
             RaisePropertyChanged(nameof(ActionSummary));
+            RaisePropertyChanged(nameof(ActionKindLabel));
         }
     }
+    public string ActionKindLabel => Kind switch
+    {
+        "KeyHold" => "KEY 保持",
+        "KeyRelease" => "KEY 释放",
+        "CanOnce" => "CAN 单发",
+        "CanPeriodic" => "CAN 周期发送",
+        "StopCan" => "停止周期 CAN",
+        "IgnOn" => "IGN ON",
+        "IgnOff" => "IGN OFF",
+        "Wait" => "等待",
+        _ => Kind
+    };
     // Direct byte or CAN-ID edits supersede any remembered DBC editing source.
     private void ClearDbcSource()
     {
@@ -149,18 +162,39 @@ public sealed class WaveRecipeChoice : BindableBase
 {
     public Guid Id { get; }
     private string _name;
+    private string _description;
+
+    public WaveRecipeChoice(WaveStimulusRecipe recipe)
+    {
+        Id = recipe.Id;
+        _name = recipe.Name;
+        _description = Describe(recipe);
+    }
 
     public WaveRecipeChoice(Guid id, string name)
-    {
-        Id = id;
-        _name = name;
-    }
+        : this(new WaveStimulusRecipe(id, name, [], [])) { }
 
     public string Name
     {
         get => _name;
         set => SetProperty(ref _name, value);
     }
+
+    public string Description
+    {
+        get => _description;
+        private set => SetProperty(ref _description, value);
+    }
+
+    public void Update(WaveStimulusRecipe recipe)
+    {
+        Name = recipe.Name;
+        Description = Describe(recipe);
+    }
+
+    private static string Describe(WaveStimulusRecipe recipe) =>
+        (recipe.Signals.FirstOrDefault() ?? "未选择信号") +
+        " · " + recipe.Steps.Length + " 个动作";
 }
 
 /// <summary>
@@ -170,13 +204,8 @@ public sealed class WaveRecipeChoice : BindableBase
 /// </summary>
 public sealed partial class WaveWorkbenchViewModel
 {
-    private readonly DispatcherTimer _acquisitionSaveTimer = new()
-    {
-        Interval = TimeSpan.FromMilliseconds(550)
-    };
     private bool _loadingAcquisition;
     private bool _acquisitionRunning;
-    private bool _acquisitionSaveFailed;
     private CancellationTokenSource? _acquisitionStop;
     private TaskCompletionSource<bool>? _finishCaptureRequested;
     private bool _acquisitionActionsComplete;
@@ -233,7 +262,6 @@ public sealed partial class WaveWorkbenchViewModel
             if (SelectedAcquisitionRecipe is null) return "请先选择采集方案。";
             if (Tracks.Count != 1) return "请先选择一条采集信号。";
             if (AcquisitionActions.Count == 0) return "请先添加至少 1 个采集动作。";
-            if (_acquisitionSaveFailed) return "采集方案保存失败，请检查下方提示。";
             if (!_hardware.IsConnected) return "主控 USB 未连接，请先连接设备。";
             if (!_hardware.IsEcuCanBitrateApplied) return "请先配置 ECU CAN 波特率。";
             if (_realTest.IsRunning) return "TEST 正在执行，请在结束后采集。";
@@ -243,9 +271,12 @@ public sealed partial class WaveWorkbenchViewModel
     }
     public string CapturePrimaryLabel => _acquisitionRunning
         ? "正在采集波形…" : "开始采集波形";
-    public string CaptureOverview =>
-        (string.IsNullOrWhiteSpace(AcquisitionName) ? "未命名方案" : AcquisitionName) +
-        " · 1 路波形 · " + AcquisitionActions.Count + " 个动作";
+    public string CaptureOverview => SelectedAcquisitionRecipe is null
+        ? "尚无采集用例。点击“新建”开始配置。"
+        : AcquisitionName + " · " +
+            (SelectedAcquisitionRecipe.Signals.Length == 1
+                ? "1 路信号" : "未选择信号") +
+            " · " + AcquisitionActions.Count + " 个动作";
 
     public ObservableCollection<WaveRecipeChoice> AcquisitionRecipes { get; } = new();
     public ObservableCollection<WaveStimulusRow> AcquisitionActions { get; } = new();
@@ -255,26 +286,22 @@ public sealed partial class WaveWorkbenchViewModel
         get => _selectedAcquisitionRecipe;
         set
         {
-            if (value?.Id == _selectedAcquisitionRecipe?.Id || _acquisitionRunning)
-                return;
-
-            // The user's selection is one transaction: save the old draft
-            // without replacing any items in the WPF-bound collection, then
-            // load the new draft. An unreadable recipe is reported in place.
-            _acquisitionSaveTimer.Stop();
-            if (!_loadingAcquisition)
+            if (value?.Id == _selectedAcquisitionRecipe?.Id) return;
+            if (!CanEditAcquisition)
             {
-                PersistAcquisition();
-                if (_acquisitionSaveFailed)
-                {
-                    RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
-                    return;
-                }
+                RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
+                return;
             }
+
+            // Selection is read-only: there is no implicit save or mutation
+            // of the previous case when the ListBox selection changes.
             var previous = _selectedAcquisitionRecipe;
             try
             {
                 _selectedAcquisitionRecipe = value;
+                // Switching cases resets the preview, not saved evidence.
+                SelectedSession = null;
+                ShowLiveCommand?.Execute();
                 LoadSelectedAcquisition();
                 RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
                 RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
@@ -339,34 +366,11 @@ public sealed partial class WaveWorkbenchViewModel
     public bool IsCurrentAcquisitionDbc(MappingChoice choice) =>
         CanEditAcquisition && AvailableSignals.Contains(choice);
 
-    public DelegateCommand NewAcquisitionCommand { get; private set; } = null!;
-    public DelegateCommand SaveAcquisitionCommand { get; private set; } = null!;
-    public DelegateCommand<WaveStimulusRow> RemoveAcquisitionStepCommand { get; private set; } = null!;
-    public DelegateCommand<WaveStimulusRow> MoveAcquisitionStepUpCommand { get; private set; } = null!;
-    public DelegateCommand<WaveStimulusRow> MoveAcquisitionStepDownCommand { get; private set; } = null!;
     public DelegateCommand RunAcquisitionCommand { get; private set; } = null!;
     public DelegateCommand StopAcquisitionCommand { get; private set; } = null!;
 
     private void InitializeAcquisition()
     {
-        _acquisitionSaveTimer.Tick += (_, _) =>
-        {
-            _acquisitionSaveTimer.Stop();
-            PersistAcquisition();
-        };
-        NewAcquisitionCommand = new DelegateCommand(NewAcquisition,
-            () => CanEditAcquisition);
-        SaveAcquisitionCommand = new DelegateCommand(PersistAcquisition,
-            () => CanEditAcquisition && SelectedAcquisitionRecipe is not null);
-        RemoveAcquisitionStepCommand = new DelegateCommand<WaveStimulusRow>(
-            row => { if (!CanEditAcquisition || row is null) return;
-                DetachAcquisitionRow(row); AcquisitionActions.Remove(row);
-                AcquisitionChanged();
-            });
-        MoveAcquisitionStepUpCommand = new DelegateCommand<WaveStimulusRow>(
-            row => MoveAcquisitionStep(row, -1));
-        MoveAcquisitionStepDownCommand = new DelegateCommand<WaveStimulusRow>(
-            row => MoveAcquisitionStep(row, 1));
         RunAcquisitionCommand = new DelegateCommand(
             async () => await RunAcquisitionAsync(), CanRunAcquisition);
         StopAcquisitionCommand = new DelegateCommand(() =>
@@ -417,43 +421,12 @@ public sealed partial class WaveWorkbenchViewModel
         RefreshCaptureCommands();
     }
 
-    public void AddAcquisitionStep(string kind)
-    {
-        if (!CanEditAcquisition) return;
-        if (AcquisitionActions.Count >= 100)
-        {
-            AcquisitionStatus = "一个采集方案最多 100 个动作。";
-            return;
-        }
-        if (SelectedAcquisitionRecipe is null) NewAcquisition();
-        var row = new WaveStimulusRow { Kind = kind };
-        AttachAcquisitionRow(row);
-        AcquisitionActions.Add(row);
-        AcquisitionChanged();
-    }
-
-    private void MoveAcquisitionStep(WaveStimulusRow? row, int distance)
-    {
-        if (!CanEditAcquisition || row is null) return;
-        var index = AcquisitionActions.IndexOf(row);
-        var target = index + distance;
-        if (index < 0 || target < 0 || target >= AcquisitionActions.Count) return;
-        AcquisitionActions.Move(index, target);
-        AcquisitionChanged();
-    }
-    private void AttachAcquisitionRow(WaveStimulusRow row) =>
-        row.PropertyChanged += AcquisitionRowChanged;
-    private void DetachAcquisitionRow(WaveStimulusRow row) =>
-        row.PropertyChanged -= AcquisitionRowChanged;
-    private void AcquisitionRowChanged(object? sender, PropertyChangedEventArgs e) =>
-        AcquisitionChanged();
-
     private void AcquisitionChanged()
     {
         if (_loadingAcquisition || _acquisitionRunning) return;
         RefreshAcquisitionCommands();
-        _acquisitionSaveTimer.Stop();
-        _acquisitionSaveTimer.Start();
+        // No timer or live collection writes to acquisition-recipes.json.
+        // Editing is isolated in WaveAcquisitionCaseEditorWindow.
     }
     private void RefreshAcquisitionCommands()
     {
@@ -465,15 +438,11 @@ public sealed partial class WaveWorkbenchViewModel
         RaisePropertyChanged(nameof(AcquisitionStopLabel));
         RaisePropertyChanged(nameof(AreStimulusActionsComplete));
         RaisePropertyChanged(nameof(ResponseEndDescription));
-        NewAcquisitionCommand?.RaiseCanExecuteChanged();
-        SaveAcquisitionCommand?.RaiseCanExecuteChanged();
         RunAcquisitionCommand?.RaiseCanExecuteChanged();
         StopAcquisitionCommand?.RaiseCanExecuteChanged();
     }
     private void LoadAcquisitionRecipes()
     {
-        _acquisitionSaveTimer.Stop();
-        _acquisitionSaveFailed = false;
         _loadingAcquisition = true;
         try
         {
@@ -488,15 +457,13 @@ public sealed partial class WaveWorkbenchViewModel
             if (_project.Current is null || IsIndependentArchive) return;
             var root = ProjectWavePaths.Root(_project.Current.RootDirectory);
             var saved = WaveStimulusRecipeStore.Load(root);
-            if (saved.Length == 0)
-                saved = [new WaveStimulusRecipe(Guid.NewGuid(),
-                    "标准波形采集", [], [])];
             foreach (var recipe in saved)
             {
                 _recipesById.Add(recipe.Id, recipe);
-                AcquisitionRecipes.Add(new WaveRecipeChoice(recipe.Id, recipe.Name));
+                AcquisitionRecipes.Add(new WaveRecipeChoice(recipe));
             }
-            SelectedAcquisitionRecipe = _recipesById[AcquisitionRecipes[0].Id];
+            if (AcquisitionRecipes.Count > 0)
+                SelectedAcquisitionRecipe = _recipesById[AcquisitionRecipes[0].Id];
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -557,70 +524,120 @@ public sealed partial class WaveWorkbenchViewModel
             if (AddSignalCommand.CanExecute()) AddSignalCommand.Execute();
         }
     }
-    private void NewAcquisition()
+    /// <summary>
+    /// Only a confirmed modal edit changes the persisted collection. The file
+    /// is saved BEFORE in-memory selection or list items are updated.
+    /// </summary>
+    public void SaveAcquisitionCase(WaveStimulusRecipe draft)
     {
-        if (!CanEditAcquisition) return;
-        PersistAcquisition();
-        if (_acquisitionSaveFailed) return;
-        if (AcquisitionRecipes.Count >= 64)
+        if (!CanEditAcquisition || _project.Current is null)
+            throw new InvalidOperationException("采集运行期间不能编辑用例。");
+        var name = draft.Name.Trim();
+        if (name.Length is < 1 or > 80)
+            throw new InvalidDataException("用例名称需要 1～80 个字符。");
+        if (draft.Signals.Length != 1 ||
+            !AvailableSignals.Any(choice =>
+                string.Equals(choice.Mapping.Name, draft.Signals[0],
+                    StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("请从当前工程 DBC 选择一条采集信号。");
+        if (draft.Steps.Length is < 1 or > 100)
+            throw new InvalidDataException("采集用例需要 1～100 个动作。");
+
+        var updated = draft with { Name = name, ResponseTailSeconds = 0 };
+        if (_recipesById.Values.Any(recipe =>
+            recipe.Id != updated.Id &&
+            string.Equals(recipe.Name, updated.Name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("已有同名采集用例，请修改名称。");
+        // Validate the exact real executor contract before saving.
+        _ = WaveStimulusRecipeCompiler.Compile(updated);
+
+        var choices = AcquisitionRecipes.Select(choice => _recipesById[choice.Id])
+            .ToList();
+        var position = choices.FindIndex(item => item.Id == updated.Id);
+        if (position >= 0) choices[position] = updated;
+        else
         {
-            AcquisitionStatus = "当前工程最多保存 64 个采集方案。";
-            return;
+            if (choices.Count >= 64)
+                throw new InvalidDataException("单个工程最多可保存 64 个采集用例。");
+            choices.Add(updated);
         }
-        var name = "采集方案 " + (AcquisitionRecipes.Count + 1);
-        var recipe = new WaveStimulusRecipe(Guid.NewGuid(), name, [], []);
-        _recipesById.Add(recipe.Id, recipe);
-        AcquisitionRecipes.Add(new WaveRecipeChoice(recipe.Id, recipe.Name));
-        SelectedAcquisitionRecipe = recipe;
-        AcquisitionChanged();
+        WaveStimulusRecipeStore.Save(
+            ProjectWavePaths.Root(_project.Current.RootDirectory), choices);
+        _recipesById[updated.Id] = updated;
+        if (position >= 0)
+            AcquisitionRecipes[position].Update(updated);
+        else
+            AcquisitionRecipes.Add(new WaveRecipeChoice(updated));
+        _selectedAcquisitionRecipe = updated;
+        SelectedSession = null;
+        ShowLiveCommand?.Execute();
+        // Reload the committed case only once.
+        LoadSelectedAcquisition();
+        RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
+        RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
+        AcquisitionStatus = "已保存采集用例“" + updated.Name + "”。";
+        RefreshAcquisitionCommands();
     }
-    private void PersistAcquisition()
+
+    public WaveStimulusRecipe NewAcquisitionCaseDraft()
     {
-        if (_loadingAcquisition || _acquisitionRunning ||
-            IsIndependentArchive || _project.Current is null ||
-            SelectedAcquisitionRecipe is not { } selected) return;
-        try
+        if (!CanEditAcquisition)
+            throw new InvalidOperationException("当前不能新建采集用例。");
+        return new WaveStimulusRecipe(Guid.NewGuid(),
+            "新采集用例", [], [], 0);
+    }
+
+    public WaveStimulusRecipe CopyAcquisitionCase()
+    {
+        if (!CanEditAcquisition || SelectedAcquisitionRecipe is not { } source)
+            throw new InvalidOperationException("请先选择要复制的采集用例。");
+        var rootName = source.Name + " - 副本";
+        if (rootName.Length > 70) rootName = rootName[..70];
+        var name = rootName;
+        for (var index = 2; AcquisitionRecipes.Any(choice =>
+            string.Equals(choice.Name, name, StringComparison.OrdinalIgnoreCase)); index++)
         {
-            var name = AcquisitionName.Trim();
-            if (name.Length is < 1 or > 80)
-                throw new InvalidDataException("采集方案名称需在 1～80 字符之间。");
-            var replacement = selected with
-            {
-                Name = name,
-                Steps = AcquisitionActions.Select(x => x.Snapshot()).ToArray(),
-                Signals = Tracks.Select(x => x.Key).ToArray(),
-                ResponseTailSeconds = _responseTailSeconds
-            };
-            if (!_recipesById.ContainsKey(selected.Id)) return;
-            var recipes = AcquisitionRecipes.Select(choice =>
-                choice.Id == selected.Id ? replacement : _recipesById[choice.Id])
-                .ToArray();
-            WaveStimulusRecipeStore.Save(
-                ProjectWavePaths.Root(_project.Current.RootDirectory), recipes);
-            _recipesById[selected.Id] = replacement;
-            _selectedAcquisitionRecipe = replacement;
-            var choice = AcquisitionRecipes.First(x => x.Id == selected.Id);
-            choice.Name = replacement.Name;
-            // Never replace a ComboBox ItemsSource item while its selected
-            // value is being changed by WPF. ID remains stable across saves.
+            name = rootName + " " + index;
+        }
+        var copy = source with
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            Steps = source.Steps.ToArray(),
+            Signals = source.Signals.ToArray()
+        };
+        // Historical incomplete cases may still be copied and corrected
+        // in the editor. Do not silently drop those cases here.
+        return copy;
+    }
+
+    public void RemoveAcquisitionCase(Guid id)
+    {
+        if (!CanEditAcquisition || _project.Current is null)
+            throw new InvalidOperationException("采集运行期间不能删除用例。");
+        if (!_recipesById.ContainsKey(id)) return;
+        var remaining = AcquisitionRecipes.Where(choice => choice.Id != id)
+            .Select(choice => _recipesById[choice.Id]).ToArray();
+        WaveStimulusRecipeStore.Save(
+            ProjectWavePaths.Root(_project.Current.RootDirectory), remaining);
+        _recipesById.Remove(id);
+        var oldChoice = AcquisitionRecipes.First(choice => choice.Id == id);
+        AcquisitionRecipes.Remove(oldChoice);
+        if (SelectedAcquisitionRecipe?.Id == id)
+        {
+            _selectedAcquisitionRecipe = remaining.FirstOrDefault();
+            SelectedSession = null;
+            ShowLiveCommand?.Execute();
+            LoadSelectedAcquisition();
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
-            _acquisitionSaveFailed = false;
-            RefreshAcquisitionCommands();
-            // Autosave should be unobtrusive; report only actions and errors.
-            if (!_acquisitionRunning && !AcquisitionStatus.StartsWith("采集", StringComparison.Ordinal))
-                AcquisitionStatus = "";
+            RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
         }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            _acquisitionSaveFailed = true;
-            AcquisitionStatus = "保存采集方案失败：" + error.Message;
-            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
-                "Wave recipe save", error);
-            RefreshAcquisitionCommands();
-        }
+        AcquisitionStatus = "已删除采集用例，已有采集记录和标准波形不受影响。";
+        RefreshAcquisitionCommands();
     }
+
     private bool CanRunAcquisition() =>
-        !_closed && !_acquisitionRunning && !_acquisitionSaveFailed &&
+        !_closed && !_acquisitionRunning &&
         !IsIndependentArchive &&
         _project.Current is not null && SelectedAcquisitionRecipe is not null &&
         AcquisitionActions.Count > 0 && Tracks.Count == 1 &&
@@ -648,9 +665,7 @@ public sealed partial class WaveWorkbenchViewModel
     private async Task RunAcquisitionAsync()
     {
         if (!CanRunAcquisition()) return;
-        _acquisitionSaveTimer.Stop();
-        PersistAcquisition();
-        if (_acquisitionSaveFailed) return;
+        // The run reads one immutable saved recipe; no hidden autosave.
         TestDocument program;
         string consent;
         string[] signalKeys;

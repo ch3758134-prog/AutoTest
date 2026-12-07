@@ -56,9 +56,6 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
              !Directory.Exists(Path.Combine(root, "references"))))
             throw new InvalidDataException(
                 "请选择包含 evidence 或 references 子目录的既有 wave-records 目录，不能把任意文件夹当作有效波形库。");
-        PersistAcquisition();
-        if (_acquisitionSaveFailed)
-            throw new IOException("先处理当前采集方案保存失败的问题，再切换波形目录。");
         _independentWaveRoot = root;
         AbortCaptureForProjectChange();
         LoadAcquisitionRecipes();
@@ -75,9 +72,6 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
             throw new InvalidOperationException("请先停止真实采集再切换波形来源。");
         if (_project.Current is null)
             throw new InvalidOperationException("当前没有 ECU 工程；请先打开工程或选择独立波形目录。");
-        PersistAcquisition();
-        if (_acquisitionSaveFailed)
-            throw new IOException("先处理当前采集方案保存失败的问题，再切换工程波形。");
         _independentWaveRoot = null;
         AbortCaptureForProjectChange();
         LoadAcquisitionRecipes();
@@ -402,8 +396,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
         _closed = true;
         _selectionGeneration++;
         _refreshStop?.Cancel();
-        _acquisitionSaveTimer.Stop();
-        PersistAcquisition();
+
         _project.CurrentChanged -= ProjectChanged;
         _liveSignals.Dispose();
     }

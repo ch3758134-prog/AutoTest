@@ -63,6 +63,94 @@ public sealed class WaveStimulusRecipeTests
     }
 
     [Fact]
+    public void EditingDraftCannotAlterStoredCaseBeforeSave()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "wave-draft-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var original = new WaveStimulusRecipe(Guid.NewGuid(), "驻车右电机",
+                [new("KeyHold", "K7,K10", "", "1000")], ["Mot_R_current"]);
+            WaveStimulusRecipeStore.Save(root, [original]);
+            var row = WaveStimulusRow.From(original.Steps[0]);
+            row.Target = "K12,K13";
+            row.Milliseconds = "900";
+            // Editing a modal draft does not mutate immutable stored data.
+            var beforeSave = Assert.Single(WaveStimulusRecipeStore.Load(root));
+            Assert.Equal("K7,K10", Assert.Single(beforeSave.Steps).Target);
+            Assert.Equal("1000", beforeSave.Steps[0].Milliseconds);
+
+            var modified = original with { Steps = [row.Snapshot()] };
+            WaveStimulusRecipeStore.Save(root, [modified]);
+            var afterSave = Assert.Single(WaveStimulusRecipeStore.Load(root));
+            Assert.Equal(original.Id, afterSave.Id);
+            Assert.Equal("K12,K13", Assert.Single(afterSave.Steps).Target);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DuplicateAndRemoveCasePreserveOriginalAndWaveEvidence()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "wave-case-copy-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var original = new WaveStimulusRecipe(Guid.NewGuid(), "驻车右电机",
+                [new("KeyHold", "K7,K10", "", "1000")], ["Mot_R_current"]);
+            var evidencePath = Path.Combine(root, "evidence", "real-samples.wave.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(evidencePath)!);
+            File.WriteAllText(evidencePath, "original-captured-wave");
+            WaveStimulusRecipeStore.Save(root, [original]);
+
+            var duplicate = original with
+            {
+                Id = Guid.NewGuid(),
+                Name = "驻车左电机",
+                Steps = original.Steps.ToArray(),
+                Signals = ["Mot_L_current"]
+            };
+            WaveStimulusRecipeStore.Save(root, [original, duplicate]);
+            var copied = WaveStimulusRecipeStore.Load(root);
+            Assert.Equal(2, copied.Length);
+            Assert.NotEqual(copied[0].Id, copied[1].Id);
+            Assert.Equal("Mot_R_current", Assert.Single(copied[0].Signals));
+            Assert.Equal("Mot_L_current", Assert.Single(copied[1].Signals));
+            Assert.Equal("K7,K10", Assert.Single(copied[1].Steps).Target);
+
+            WaveStimulusRecipeStore.Save(root, [duplicate]);
+            Assert.Equal(duplicate.Id, Assert.Single(WaveStimulusRecipeStore.Load(root)).Id);
+            Assert.Equal("original-captured-wave", File.ReadAllText(evidencePath));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CaseListLabelUpdatesWithoutReplacingSelection()
+    {
+        var first = new WaveStimulusRecipe(Guid.NewGuid(), "驻车",
+            [new("KeyHold", "K7,K10", "", "1000")], ["Mot_R_current"]);
+        var choice = new WaveRecipeChoice(first);
+        var originalId = choice.Id;
+        choice.Update(first with
+        {
+            Name = "释放",
+            Steps = [new("KeyRelease", "", "", "")],
+            Signals = ["Mot_L_current"]
+        });
+        Assert.Equal(originalId, choice.Id);
+        Assert.Equal("释放", choice.Name);
+        Assert.Contains("Mot_L_current", choice.Description);
+        Assert.Contains("1 个动作", choice.Description);
+    }
+
+    [Fact]
     public void ParkingStimulusCompilesIntoRealOrderedStepsWithoutWaveJudgement()
     {
         var recipe = new WaveStimulusRecipe(Guid.NewGuid(), "驻车电流采集",

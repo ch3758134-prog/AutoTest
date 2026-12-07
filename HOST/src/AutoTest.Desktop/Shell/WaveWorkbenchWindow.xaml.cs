@@ -85,181 +85,113 @@ public partial class WaveWorkbenchWindow : Window
         };
     }
 
-    private void SelectAcquisitionSignals_Click(object sender, RoutedEventArgs e)
+    private void OpenCaseEditor(WaveStimulusRecipe draft)
     {
         if (!_model.CanEditAcquisition) return;
-        if (_model.AvailableSignals.Count == 0)
+        var editor = new WaveAcquisitionCaseEditorWindow(
+            draft, _model.AvailableSignals.ToArray())
         {
-            MessageBox.Show(this, "当前工程没有可选的 DBC 信号，请先导入或编辑 DBC。",
-                "选择采集信号", MessageBoxButton.OK, MessageBoxImage.Information);
+            Owner = this,
+            Commit = updated => _model.SaveAcquisitionCase(updated)
+        };
+        // The dialog commits its complete draft before it can close with OK.
+        // A failed save leaves the editor open; Cancel never writes the case.
+        _ = editor.ShowDialog();
+        UpdateWaveVisualFocus();
+    }
+
+    private void NewCase_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_model.CanEditAcquisition) return;
+        OpenCaseEditor(_model.NewAcquisitionCaseDraft());
+        e.Handled = true;
+    }
+
+    private void EditCase_Click(object sender, RoutedEventArgs e)
+    {
+        if (_model.SelectedAcquisitionRecipe is { } selected)
+            OpenCaseEditor(selected);
+        e.Handled = true;
+    }
+
+    private void CopyCase_Click(object sender, RoutedEventArgs e)
+    {
+        if (_model.SelectedAcquisitionRecipe is not null &&
+            _model.CanEditAcquisition)
+            OpenCaseEditor(_model.CopyAcquisitionCase());
+        e.Handled = true;
+    }
+
+    private void DeleteCase_Click(object sender, RoutedEventArgs e)
+    {
+        if (_model.SelectedAcquisitionRecipe is not { } selected ||
+            !_model.CanEditAcquisition) return;
+        if (MessageBox.Show(this,
+                "删除采集用例“" + selected.Name +
+                "”？\n已有采集记录和标准波形不会删除。",
+                "删除采集用例", MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
-        }
-        var picker = new WaveAcquisitionSignalPickerDialog(
-            _model.AvailableSignals.ToArray(),
-            _model.Tracks.Select(track => track.Key)) { Owner = this };
-        if (picker.ShowDialog() != true) return;
-        try
+        try { _model.RemoveAcquisitionCase(selected.Id); }
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _model.ApplyAcquisitionSignalSelection(picker.SelectedChoices);
-        }
-        catch (InvalidDataException error)
-        {
-            MessageBox.Show(this, error.Message, "选择采集信号",
+            MessageBox.Show(this, error.Message, "删除采集用例",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    private void RenameAcquisition_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_model.CanEditAcquisition || _model.SelectedAcquisitionRecipe is null)
-            return;
-
-        var input = new TextBox
-        {
-            Text = _model.AcquisitionName, Height = 33, FontSize = 14,
-            VerticalContentAlignment = VerticalAlignment.Center, MaxLength = 80,
-            Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 8, 0, 8)
-        };
-        var ok = new Button { Content = "确定", MinWidth = 85,
-            Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
-        var cancel = new Button { Content = "取消", MinWidth = 75,
-            Padding = new Thickness(12, 6, 12, 6), IsCancel = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(ok);
-        var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock { Text = "采集方案名称", FontSize = 13 });
-        panel.Children.Add(input);
-        panel.Children.Add(buttons);
-        var popup = new Window
-        {
-            Title = "重命名采集方案", Owner = this,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = 430, Height = 185, MinWidth = 430, MinHeight = 185,
-            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-            Content = panel
-        };
-        ok.Click += (_, _) =>
-        {
-            var name = input.Text.Trim();
-            if (name.Length == 0)
-            {
-                MessageBox.Show(popup, "请输入采集方案名称。", "重命名采集方案",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            popup.DialogResult = true;
-        };
-        popup.Loaded += (_, _) =>
-        {
-            input.Focus();
-            input.SelectAll();
-        };
-        if (popup.ShowDialog() == true)
-            _model.AcquisitionName = input.Text.Trim();
-    }
-
-    private void AddAcquisitionAction_Click(object sender, RoutedEventArgs e)
-    {
-        // Action choices live in a compact drop-down menu, never in the plot
-        // toolbar or an expanded full-width step editor.
-        if (sender is FrameworkElement { Tag: string kind })
-        {
-            var originalCount = _model.AcquisitionActions.Count;
-            _model.AddAcquisitionStep(kind);
-            if (_model.AcquisitionActions.Count > originalCount)
-                ActionEditor.IsExpanded = true;
         }
         e.Handled = true;
     }
 
-    private void EditAcquisitionCanWithDbc_Click(object sender, RoutedEventArgs e)
+    private static ListBoxItem? CaseItemFrom(DependencyObject? source)
     {
-        if (sender is not Button { Tag: WaveStimulusRow row } ||
-            row.Kind is not ("CanOnce" or "CanPeriodic") ||
-            !_model.CanEditAcquisition) return;
-
-        if (_model.AvailableSignals.Count == 0)
+        while (source is not null)
         {
-            MessageBox.Show(this, "工程中没有可用的 DBC 报文，请先导入或编辑 DBC。",
-                "CAN 发送 · DBC", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+            if (source is ListBoxItem listItem) return listItem;
+            source = source is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
         }
-
-        var dialog = new WaveCanDbcEditorDialog(
-            _model.AvailableSignals.ToArray(), row) { Owner = this };
-        if (dialog.ShowDialog() != true ||
-            dialog.SelectedChoice is not { } choice ||
-            dialog.SelectedPayload is not { } bytes) return;
-
-        if (!_model.IsCurrentAcquisitionDbc(choice))
-        {
-            MessageBox.Show(this, "DBC 资源已变化，请刷新工程后重新选择报文。",
-                "CAN 发送 · DBC", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        var message = choice.Message!;
-        // Persist and execute a concrete wire frame. DBC is only the editing
-        // reference, not a runtime requirement or a separate CAN command.
-        row.Target = "0x" + message.ArbitrationId.ToString("X");
-        row.Extended = message.IsExtended;
-        row.Data = string.Join(" ", bytes.Select(x => x.ToString("X2")));
-        row.DbcAssetId = choice.Mapping.Asset.Value;
-        row.DbcMessageId = message.Id;
-        row.DbcMessageTitle = choice.DisplayNames?.MessageLabel(message) ?? message.Name;
+        return null;
     }
 
-    private void ChooseAcquisitionKeys_Click(object sender, RoutedEventArgs e)
+    private void CaseList_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not Button { Tag: WaveStimulusRow row } ||
-            row.Kind != "KeyHold") return;
-        var initial = row.Target.Split([',', '，', ' ', ';', '+', '、'],
-            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var checks = Enumerable.Range(1, 20).Select(index => new CheckBox
+        if (CaseItemFrom(e.OriginalSource as DependencyObject) is not { } item)
+            return;
+        item.IsSelected = true;
+        EditCase_Click(sender, e);
+        e.Handled = true;
+    }
+
+    private void CaseList_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (CaseItemFrom(e.OriginalSource as DependencyObject) is { } item)
+            item.IsSelected = true;
+    }
+
+    private void CaseList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (!_model.CanEditAcquisition || !CaseList.IsKeyboardFocusWithin) return;
+        if (Keyboard.Modifiers == ModifierKeys.Control)
         {
-            Content = "K" + index, Tag = index,
-            IsChecked = initial.Contains("K" + index, StringComparer.OrdinalIgnoreCase),
-            Margin = new Thickness(7, 8, 10, 8), FontSize = 15
-        }).ToArray();
-        var grid = new UniformGrid { Columns = 5, Rows = 4 };
-        foreach (var check in checks) grid.Children.Add(check);
-        var ok = new Button { Content = "确认按键组合", MinWidth = 110,
-            Margin = new Thickness(8), Padding = new Thickness(10, 7, 10, 7) };
-        var cancel = new Button { Content = "取消", MinWidth = 66,
-            Margin = new Thickness(8), Padding = new Thickness(10, 7, 10, 7) };
-        var commands = new StackPanel { Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right };
-        commands.Children.Add(cancel);
-        commands.Children.Add(ok);
-        var content = new StackPanel { Margin = new Thickness(16) };
-        content.Children.Add(new TextBlock
-        {
-            Text = "选中 KEY 后持续保持；保持时间到期不自动释放。需要释放请添加 KEY 释放动作。",
-            FontSize = 12, TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 10)
-        });
-        content.Children.Add(grid);
-        content.Children.Add(commands);
-        var popup = new Window { Title = "选择 20 Key 按键组合",
-            Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = 490, Height = 315, MinWidth = 490, MinHeight = 315,
-            ResizeMode = ResizeMode.NoResize, Content = content };
-        cancel.Click += (_, _) => popup.DialogResult = false;
-        ok.Click += (_, _) =>
-        {
-            if (!checks.Any(x => x.IsChecked == true))
+            switch (e.Key)
             {
-                MessageBox.Show(popup, "请选择至少一个 KEY。释放全部按键请添加 KEY 释放动作。",
-                    "按键组合", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
+                case Key.N: NewCase_Click(sender, e); break;
+                case Key.D: CopyCase_Click(sender, e); break;
+                case Key.E: EditCase_Click(sender, e); break;
+                default: return;
             }
-            popup.DialogResult = true;
-        };
-        if (popup.ShowDialog() == true)
-            row.Target = string.Join(",", checks.Where(c => c.IsChecked == true)
-                .Select(c => "K" + c.Tag));
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.None)
+        {
+            switch (e.Key)
+            {
+                case Key.F2: EditCase_Click(sender, e); break;
+                case Key.Delete: DeleteCase_Click(sender, e); break;
+                default: return;
+            }
+        }
+        else return;
+        e.Handled = true;
     }
 
     private void SetEvidencePanelOpen(bool expanded)
@@ -275,8 +207,8 @@ public partial class WaveWorkbenchWindow : Window
     {
         CapturePreparationPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         CapturePreparationSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        CapturePreparationColumn.MinWidth = visible ? 285 : 0;
-        CapturePreparationColumn.Width = new GridLength(visible ? 405 : 0);
+        CapturePreparationColumn.MinWidth = visible ? 280 : 0;
+        CapturePreparationColumn.Width = new GridLength(visible ? 310 : 0);
         RenderWave();
     }
 
