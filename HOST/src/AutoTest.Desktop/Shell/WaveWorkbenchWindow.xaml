@@ -427,21 +427,16 @@
      </Grid.RowDefinitions>
      <Border BorderBrush="#D8E1EB" BorderThickness="0,0,0,1">
       <DockPanel Margin="15,0">
-       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="记录与标准" Click="ToggleEvidencePanel_Click"
-         Style="{StaticResource WaveButton}" ToolTip="打开或收起采集记录与标准"/>
-        <Button Content="实时曲线" Command="{Binding ShowLiveCommand}"
-         Style="{StaticResource WaveButton}"/>
-        <Button Content="历史曲线" Command="{Binding ShowArchiveCommand}"
-         Style="{StaticResource WaveButton}"/>
-        <CheckBox Content="历史阶梯线" IsChecked="{Binding HistoryStepStyle,Mode=TwoWay}"
-         VerticalAlignment="Center" Margin="0,0,14,0" FontSize="13"
-         ToolTip="对离散状态信号使用阶梯显示；不影响存储采样或正式判定"/>
-        <Button Content="清除游标" Click="ClearCursors_Click"
-         Style="{StaticResource WaveButton}" Margin="0"/>
+       <CheckBox DockPanel.Dock="Right" Content="历史阶梯线"
+        IsChecked="{Binding HistoryStepStyle,Mode=TwoWay}"
+        VerticalAlignment="Center" Margin="0" FontSize="12"
+        ToolTip="离散状态信号按跳变区间显示，不改变实际记录"/>
+       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="波形预览" FontSize="17" FontWeight="SemiBold"
+         Foreground="#1F3C58" VerticalAlignment="Center"/>
+        <TextBlock Text="{Binding DisplayMode}" FontSize="12"
+         Foreground="#758A9D" VerticalAlignment="Center" Margin="12,0,0,0"/>
        </StackPanel>
-       <TextBlock Text="{Binding DisplayMode}" FontSize="17" FontWeight="Bold"
-        Foreground="#1F3C58" VerticalAlignment="Center"/>
       </DockPanel>
      </Border>
      <Grid Grid.Row="1" Margin="10,10,10,6">
@@ -462,6 +457,26 @@
      <Border Grid.Row="2" BorderBrush="#D8E1EB" BorderThickness="0,1,0,0"
       Background="#FFFFFF" Padding="14,10">
       <StackPanel>
+       <Grid Margin="0,0,0,9">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="*"/>
+         <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,15,0">
+         <TextBlock Text="本次采集结果" FontSize="13" FontWeight="SemiBold"
+          Foreground="#254867"/>
+         <TextBlock Text="{Binding LatestCaptureSummary}" FontSize="12"
+          Foreground="#526B83" Margin="0,3,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal"
+         VerticalAlignment="Center">
+         <Button Content="查看本次记录" Click="ShowLatestCapture_Click"
+          IsEnabled="{Binding HasLatestCapture}" Style="{StaticResource WaveButton}"/>
+         <Button Content="保存为标准" Click="GoSaveStandard_Click"
+          IsEnabled="{Binding HasLatestCapture}" Style="{StaticResource WaveButton}"
+          Margin="0"/>
+        </StackPanel>
+       </Grid>
        <TextBlock Text="{Binding CursorInfo}" FontSize="13" Foreground="#295A85"
         FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap">
         <TextBlock.Style>
@@ -479,11 +494,18 @@
         Margin="0,0,0,5" TextWrapping="Wrap"/>
        <TextBlock Text="{Binding DataQuality}" FontSize="12"
         Foreground="#52677D" Margin="0,0,0,9" TextWrapping="Wrap"/>
-       <Expander Header="比较分析参数" IsExpanded="False"
+       <Expander x:Name="CompareSettings" Header="比较分析参数" IsExpanded="False"
         Foreground="#35536F" FontSize="12" Margin="0,0,0,6"
         ToolTip="人工比较的容差与采样类型，不修改原始测量及标准">
         <StackPanel Margin="0,7,0,2">
-
+         <TextBlock Text="先在右侧“原始记录”选择一条实测曲线，再选择对应参考。"
+          Foreground="#61758A" FontSize="12" Margin="0,0,0,7" TextWrapping="Wrap"/>
+         <WrapPanel Margin="0,0,0,8">
+          <TextBlock Text="参考波形" Style="{StaticResource WaveLabel}" Margin="0,0,7,0"/>
+          <ComboBox Width="270" Height="31" ItemsSource="{Binding References}"
+           SelectedItem="{Binding SelectedReference,Mode=TwoWay}"
+           DisplayMemberPath="Name" ToolTip="选择已保存的标准参考信号"/>
+         </WrapPanel>
        <WrapPanel VerticalAlignment="Center" Margin="0,0,0,8">
         <TextBlock Text="比较类型" Style="{StaticResource WaveLabel}" Margin="0,0,6,0"/>
         <ComboBox Width="204" Height="31" ItemsSource="{Binding CompareModes}"
@@ -545,7 +567,7 @@
       </DockPanel>
      </Border>
      <TabControl x:Name="WaveEvidenceTabs" Grid.Row="1" Margin="5,5,5,5" Background="White">
-      <TabItem Header="同次采集">
+      <TabItem x:Name="SameCaptureTab" Header="同次采集">
        <ListBox ItemsSource="{Binding Sessions}"
         SelectedItem="{Binding SelectedSession,Mode=TwoWay}" BorderThickness="0"
         ScrollViewer.VerticalScrollBarVisibility="Auto">
@@ -558,7 +580,7 @@
         </DataTemplate></ListBox.ItemTemplate>
        </ListBox>
       </TabItem>
-      <TabItem Header="原始记录">
+      <TabItem x:Name="RawCaptureTab" Header="原始记录">
        <ListBox ItemsSource="{Binding Captures}"
         SelectedItem="{Binding Selected,Mode=TwoWay}" BorderThickness="0"
         ScrollViewer.VerticalScrollBarVisibility="Auto">
