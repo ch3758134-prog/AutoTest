@@ -189,6 +189,7 @@ public sealed partial class WaveWorkbenchViewModel
         ? "动作执行完后仍会记录，看到完整响应再点结束采集。"
         : "动作完成后继续记录 " + _responseTailSeconds +
             " 秒；也可以提前手动结束。";
+    public bool AreStimulusActionsComplete => _acquisitionActionsComplete;
     public string AcquisitionStopLabel => _acquisitionActionsComplete
         ? "结束采集并保存" : "中止动作并保存已采数据";
     private WaveStimulusRecipe? _selectedAcquisitionRecipe;
@@ -418,6 +419,7 @@ public sealed partial class WaveWorkbenchViewModel
         RaisePropertyChanged(nameof(CapturePrimaryLabel));
         RaisePropertyChanged(nameof(CaptureOverview));
         RaisePropertyChanged(nameof(AcquisitionStopLabel));
+        RaisePropertyChanged(nameof(AreStimulusActionsComplete));
         RaisePropertyChanged(nameof(ResponseEndDescription));
         NewAcquisitionCommand?.RaiseCanExecuteChanged();
         SaveAcquisitionCommand?.RaiseCanExecuteChanged();
