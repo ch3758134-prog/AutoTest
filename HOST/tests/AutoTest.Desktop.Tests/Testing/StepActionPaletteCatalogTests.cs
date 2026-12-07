@@ -54,4 +54,63 @@ public sealed class StepActionPaletteCatalogTests
         Assert.Single(displayed);
         Assert.Equal("case", displayed[0].Key);
     }
+    [Fact]
+    public void CategoryRailKeepsEveryCanonicalStepDiscoverableExactlyOnce()
+    {
+        var actions = TestStepInspector.PaletteActions(caseOnly: false);
+        var sections = StepActionPaletteCatalog.Sections(actions);
+        Assert.Equal("常用步骤", sections[0].Title);
+        Assert.Equal("全部步骤", sections[1].Title);
+        Assert.Equal(actions.Count, sections[1].Count);
+        Assert.Contains(sections, s => s.Title == "CAN 通信");
+        Assert.Contains(sections, s => s.Title == "工位动作");
+        Assert.Contains(sections, s => s.Title == "读取与观察");
+        Assert.Contains(sections, s => s.Title == "信号与判定");
+        Assert.Contains(sections, s => s.Title == "波形");
+        Assert.Contains(sections, s => s.Title == "流程控制");
+
+        var fromCategories = sections.Skip(2)
+            .SelectMany(s => StepActionPaletteCatalog.ForSection(actions, s.Key, ""))
+            .ToArray();
+        Assert.Equal(actions.Count, fromCategories.Length);
+        Assert.Equal(actions.Select(a => a.Key).Order(),
+            fromCategories.Select(a => a.Key).Order());
+        Assert.Contains(StepActionPaletteCatalog.ForSection(actions, "can", ""),
+            a => a.Key == "can");
+        Assert.DoesNotContain(StepActionPaletteCatalog.ForSection(actions, "can", ""),
+            a => a.Key == "key");
+        Assert.Contains(StepActionPaletteCatalog.ForSection(actions, "bench", ""),
+            a => a.Key == "key");
+    }
+
+    [Fact]
+    public void SearchReachesAllCategoriesAndCommonStartsWithFrequentlyUsedSteps()
+    {
+        var actions = TestStepInspector.PaletteActions(false);
+        var common = StepActionPaletteCatalog.ForSection(actions, "common", "");
+        Assert.InRange(common.Length, 1, 8);
+        Assert.Equal("can", common[0].Key);
+        Assert.Contains(common, a => a.Key == "key");
+        Assert.Contains(common, a => a.Key == "wave-check");
+
+        // Search must override the selected category; never hide an action
+        // just because the operator was previously browsing CAN communication.
+        Assert.Contains(StepActionPaletteCatalog.ForSection(actions, "can", "波形"),
+            a => a.Key == "wave-check");
+        Assert.Contains(StepActionPaletteCatalog.ForSection(actions, "bench", "CAN"),
+            a => a.Key == "can");
+        Assert.DoesNotContain(StepActionPaletteCatalog.ForSection(actions, "all", ""),
+            a => a.Key == "wave-start");
+    }
+
+    [Fact]
+    public void SwitchCasePickerContainsOnlyPermittedCaseAndKeepsItsNativeMeaning()
+    {
+        var caseActions = TestStepInspector.PaletteActions(true);
+        var list = StepActionPaletteCatalog.ForSection(caseActions, "all", "");
+        Assert.Single(list);
+        Assert.Equal("case", list[0].Key);
+        Assert.Equal("当前 SWITCH 的一个分支", list[0].PaletteHint);
+    }
+
 }
