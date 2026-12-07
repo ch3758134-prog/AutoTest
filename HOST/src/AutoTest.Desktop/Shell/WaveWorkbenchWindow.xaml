@@ -451,9 +451,20 @@
        <Button x:Name="WaveHeaderStopButton"
         DockPanel.Dock="Right" Content="{Binding AcquisitionStopLabel}"
         Command="{Binding StopAcquisitionCommand}"
-        Style="{StaticResource WaveButton}"
         Height="35" FontSize="13" Padding="12,4"
-        Margin="8,4,0,4" Visibility="Collapsed"/>
+        Margin="8,4,0,4" Visibility="Collapsed">
+        <Button.Style>
+         <Style TargetType="Button" BasedOn="{StaticResource WaveButton}">
+          <Style.Triggers>
+           <DataTrigger Binding="{Binding AreStimulusActionsComplete}" Value="True">
+            <Setter Property="Background" Value="#246FAF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+           </DataTrigger>
+          </Style.Triggers>
+         </Style>
+        </Button.Style>
+       </Button>
        <Button x:Name="WaveHeaderEndRecording"
         DockPanel.Dock="Right" Content="结束记录"
         Command="{Binding StopCaptureCommand}"
