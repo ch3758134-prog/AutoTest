@@ -257,6 +257,15 @@ public partial class WaveWorkbenchWindow : Window
         RenderWave();
     }
 
+    private void SetCapturePreparationVisible(bool visible)
+    {
+        CapturePreparationPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        CapturePreparationSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        CapturePreparationColumn.MinWidth = visible ? 340 : 0;
+        CapturePreparationColumn.Width = new GridLength(visible ? 375 : 0);
+        RenderWave();
+    }
+
     private void HighlightMode(Button selected)
     {
         foreach (var button in new[]
@@ -281,12 +290,14 @@ public partial class WaveWorkbenchWindow : Window
     private void ShowCaptureHome_Click(object sender, RoutedEventArgs e)
     {
         HighlightMode(CaptureModeButton);
+        SetCapturePreparationVisible(true);
         SetEvidencePanelOpen(false);
     }
 
     private void ShowHistory_Click(object sender, RoutedEventArgs e)
     {
         HighlightMode(HistoryModeButton);
+        SetCapturePreparationVisible(false);
         SetEvidencePanelOpen(true);
         SameCaptureTab.IsSelected = true;
     }
@@ -294,6 +305,7 @@ public partial class WaveWorkbenchWindow : Window
     private void ShowStandards_Click(object sender, RoutedEventArgs e)
     {
         HighlightMode(StandardsModeButton);
+        SetCapturePreparationVisible(false);
         SetEvidencePanelOpen(true);
         StandardWaveTab.IsSelected = true;
     }
@@ -301,6 +313,7 @@ public partial class WaveWorkbenchWindow : Window
     private void ShowComparison_Click(object sender, RoutedEventArgs e)
     {
         HighlightMode(CompareModeButton);
+        SetCapturePreparationVisible(false);
         SetEvidencePanelOpen(true);
         RawCaptureTab.IsSelected = true;
         CompareSettings.IsExpanded = true;
@@ -308,6 +321,7 @@ public partial class WaveWorkbenchWindow : Window
 
     private void ShowLatestCapture_Click(object sender, RoutedEventArgs e)
     {
+        SetCapturePreparationVisible(false);
         SetEvidencePanelOpen(true);
         SameCaptureTab.IsSelected = true;
         HighlightMode(HistoryModeButton);
@@ -340,6 +354,7 @@ public partial class WaveWorkbenchWindow : Window
         // Present the recorded curves before asking whether to publish
         // them as a standard. Saving a standard is a separate user choice.
         HighlightMode(CaptureModeButton);
+        SetCapturePreparationVisible(true);
         SetEvidencePanelOpen(true);
         SameCaptureTab.IsSelected = true;
     }
