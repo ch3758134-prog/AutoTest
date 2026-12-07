@@ -229,8 +229,11 @@
      <Border x:Name="CanDataCard" Background="White" BorderBrush="#E2E8E5"
       BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,11">
       <StackPanel>
-       <TextBlock Text="发送报文" FontWeight="SemiBold" Foreground="#475668"
-        Margin="0,0,0,8"/>
+       <TextBlock Text="CAN 报文 · 先确定 ID" FontWeight="SemiBold"
+        Foreground="#254867" FontSize="14" Margin="0,0,0,8"/>
+       <testing:DbcReferencePicker x:Name="CanDbcPicker"
+        Margin="0,0,0,8" ChoiceCommitted="DbcReference_ChoiceCommitted"
+        ToolTip="从当前工程 DBC 的 CAN ID / 报文列表选择。未定义的 ID 也可在下方直接填写。"/>
        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
         <StackPanel Margin="0,0,10,0">
          <TextBlock Text="CAN ID" FontSize="13" Foreground="#43566B"
@@ -305,11 +308,9 @@
       <DockPanel Margin="0,0,0,7">
         <Button DockPanel.Dock="Right" Content="清除辅助" Click="ClearCanDbc_Click"
          Padding="9,4" MinWidth="80" ToolTip="解除 DBC 关联；保留 CAN ID、帧格式、DATA 和发送方式"/>
-        <TextBlock Text="DBC 信号辅助（可选，不参与发送绑定）" FontWeight="SemiBold" Foreground="#475668"
+        <TextBlock Text="所选报文的 DBC 信号 · 可选辅助" FontWeight="SemiBold" Foreground="#475668"
          VerticalAlignment="Center"/>
        </DockPanel>
-      <testing:DbcReferencePicker x:Name="CanDbcPicker" Margin="0,0,0,6"
-       ChoiceCommitted="DbcReference_ChoiceCommitted"/>
       <!-- Hidden compatibility selection state for existing StepNode transactions.
            The operator sees only the unified DBC picker above. -->
       <StackPanel Visibility="Collapsed">
