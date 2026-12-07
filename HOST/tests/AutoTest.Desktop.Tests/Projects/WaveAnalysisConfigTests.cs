@@ -11,6 +11,33 @@ namespace AutoTest.Desktop.Tests.Projects;
 public sealed class WaveAnalysisConfigTests
 {
     [Fact]
+    public void OptionalTestDurationToleranceDoesNotInvalidateApprovedWaveProfiles()
+    {
+        var config = WaveSettingsDocument.Create("Reviewed") with
+        {
+            DbcAssetId = Guid.NewGuid(),
+            DbcAssetRevision = 1,
+            DbcAssetFingerprint = new string('a', 64),
+            SignalName = "MotorCurrent",
+            Unit = "A",
+            ReferenceName = "reference",
+            ApprovedReferenceAssetId = Guid.NewGuid(),
+            ApprovedReferenceAssetRevision = 1,
+            ApprovedReferenceAssetSha256 = new string('b', 64)
+        };
+        var approved = config.ApproveCurrentComparison();
+        Assert.True(approved.IsComparisonReviewCurrent);
+        var encoded = System.Text.Json.JsonSerializer.Serialize(approved.Comparison);
+        Assert.DoesNotContain("MaximumDurationDifferenceSeconds", encoded);
+        var reopened = (WaveSettingsDocument)ProjectConfigurationCodec.Decode(
+            ProjectConfigurationCodec.WaveSettingsKind,
+            ProjectConfigurationCodec.Encode(
+                ProjectConfigurationCodec.WaveSettingsKind, approved));
+        Assert.Equal(approved.ReviewedCriteriaSha256, reopened.ReviewedCriteriaSha256);
+        Assert.True(reopened.IsComparisonReviewCurrent);
+    }
+
+    [Fact]
     public void NamedReference_RoundTripsWithBackwardCompatibleConfiguration()
     {
         var original = WaveSettingsDocument.Create("ResponseWindow");
