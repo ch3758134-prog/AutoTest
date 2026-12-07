@@ -73,15 +73,28 @@ public sealed class UnifiedCanInteractionContractsTests
     }
 
     [Fact]
-    public void StepEditorUsesOneGroupedPaletteAndContextualInspector()
+    public void StepEditorUsesCenteredCategoryPickerAndContextualInspector()
     {
         var editor = Read("TestEditorView.xaml");
         var xml = editor.ToString();
-        Assert.Contains("ItemsControl.GroupStyle", xml);
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var popup = Assert.Single(editor.Descendants().Where(e =>
+            e.Name.LocalName == "Popup" &&
+            (string?)e.Attribute(xaml + "Name") == "ActionPalette"));
+        Assert.Equal("False", (string?)popup.Attribute("StaysOpen"));
+        Assert.Contains("PaletteCategory_SelectionChanged", popup.ToString());
+        Assert.Contains("PaletteSearch_Changed", popup.ToString());
+        Assert.Contains("PaletteSearch_KeyDown", popup.ToString());
+        Assert.Contains("PaletteAction_Click", popup.ToString());
+        Assert.Contains("PaletteSectionTitle", popup.ToString());
+        Assert.Contains("PaletteHint", popup.ToString());
+        Assert.Contains("添加测试步骤", popup.ToString());
+        Assert.Contains("PaletteCategories", popup.ToString());
+        Assert.Contains("PaletteItems", popup.ToString());
+        Assert.DoesNotContain("ItemsControl.GroupStyle", popup.ToString());
         Assert.DoesNotContain("PaletteMoreButton", xml);
         Assert.Contains("CompactStepsList", xml);
         Assert.Contains("StepPropertyColumn", xml);
-        Assert.Contains("Grid.Column=\"1\"", xml);
         Assert.Contains("当前步骤属性", xml);
         Assert.DoesNotContain("Background=\"#40F1F5F9\"", xml);
     }
