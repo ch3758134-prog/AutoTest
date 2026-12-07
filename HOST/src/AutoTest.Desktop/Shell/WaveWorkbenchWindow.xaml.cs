@@ -56,14 +56,14 @@ public partial class WaveWorkbenchWindow : Window
                     DesktopWindowSizing.FitToVisibleWorkspace(this)), DispatcherPriority.Loaded);
         };
         _model.ChartChanged += OnChartChanged;
-        _model.StandardCaptureReady += FocusNewStandard;
+        _model.CaptureResultReady += FocusCaptureResult;
         Closing += OnToolClosing;
         _previewTimer.Tick += (_, _) => _model.PollCapturePreview();
         Closed += (_, _) =>
         {
             _previewTimer.Stop();
             _model.ChartChanged -= OnChartChanged;
-            _model.StandardCaptureReady -= FocusNewStandard;
+            _model.CaptureResultReady -= FocusCaptureResult;
             _model.Close();
         };
         Loaded += (_, _) =>
@@ -257,15 +257,91 @@ public partial class WaveWorkbenchWindow : Window
         RenderWave();
     }
 
-    private void FocusNewStandard()
+    private void HighlightMode(Button selected)
+    {
+        foreach (var button in new[]
+                 {
+                     CaptureModeButton, HistoryModeButton,
+                     StandardsModeButton, CompareModeButton
+                 })
+        {
+            var active = ReferenceEquals(button, selected);
+            button.Background = active
+                ? new SolidColorBrush(Color.FromRgb(221, 235, 252))
+                : Brushes.Transparent;
+            button.Foreground = active
+                ? new SolidColorBrush(Color.FromRgb(23, 77, 128))
+                : new SolidColorBrush(Color.FromRgb(55, 82, 104));
+            button.BorderBrush = active
+                ? new SolidColorBrush(Color.FromRgb(169, 198, 232))
+                : new SolidColorBrush(Color.FromRgb(218, 227, 238));
+        }
+    }
+
+    private void ShowCaptureHome_Click(object sender, RoutedEventArgs e)
+    {
+        HighlightMode(CaptureModeButton);
+        SetEvidencePanelOpen(false);
+    }
+
+    private void ShowHistory_Click(object sender, RoutedEventArgs e)
+    {
+        HighlightMode(HistoryModeButton);
+        SetEvidencePanelOpen(true);
+        SameCaptureTab.IsSelected = true;
+    }
+
+    private void ShowStandards_Click(object sender, RoutedEventArgs e)
+    {
+        HighlightMode(StandardsModeButton);
+        SetEvidencePanelOpen(true);
+        StandardWaveTab.IsSelected = true;
+    }
+
+    private void ShowComparison_Click(object sender, RoutedEventArgs e)
+    {
+        HighlightMode(CompareModeButton);
+        SetEvidencePanelOpen(true);
+        RawCaptureTab.IsSelected = true;
+        CompareSettings.IsExpanded = true;
+    }
+
+    private void ShowLatestCapture_Click(object sender, RoutedEventArgs e)
+    {
+        SetEvidencePanelOpen(true);
+        SameCaptureTab.IsSelected = true;
+        HighlightMode(HistoryModeButton);
+        if (_model.LatestCaptureSessionId is { } id)
+        {
+            var match = _model.Sessions.FirstOrDefault(session => session.Id == id);
+            if (match is not null)
+                _model.SelectedSession = match;
+        }
+    }
+
+    private void GoSaveStandard_Click(object sender, RoutedEventArgs e)
+    {
+        if (_model.LatestCaptureSessionId is { } id)
+        {
+            var match = _model.Sessions.FirstOrDefault(session => session.Id == id);
+            if (match is not null)
+                _model.SelectedSession = match;
+        }
+        ShowStandards_Click(sender, e);
+    }
+
+    private void FocusCaptureResult()
     {
         if (!Dispatcher.CheckAccess())
         {
-            _ = Dispatcher.BeginInvoke(new Action(FocusNewStandard));
+            _ = Dispatcher.BeginInvoke(new Action(FocusCaptureResult));
             return;
         }
+        // Present the recorded curves before asking whether to publish
+        // them as a standard. Saving a standard is a separate user choice.
+        HighlightMode(CaptureModeButton);
         SetEvidencePanelOpen(true);
-        StandardWaveTab.IsSelected = true;
+        SameCaptureTab.IsSelected = true;
     }
 
     /// <summary>
