@@ -544,12 +544,22 @@ public sealed partial class WaveWorkbenchViewModel
             }
             if (completed.Count > 0 && root is not null)
             {
-                try { newSessionId = SaveSessionIndex(root, _captureStarted, completed, names); }
+                try
+                {
+                    newSessionId = SaveSessionIndex(root, _captureStarted, completed, names);
+                    // Crop metadata is an independent small sidecar. Preserve
+                    // the full immutable capture even if automatic analysis fails.
+                    await SaveAutomaticCropAsync(root, newSessionId.Value,
+                        completed.ToArray(), completed.Count == ids.Length &&
+                        failures.Count == 0 &&
+                        (!_acquisitionRunning || _cropRunCompletedNormally));
+                }
                 catch (Exception error)
                 {
-                    failures.Add("成组记录索引：" + error.Message);
+                    failures.Add("成组记录／自动截取：" + error.Message);
                 }
             }
+            _recordedActions.Clear();
             IsCapturing = false;
             if (!_closed)
             {
