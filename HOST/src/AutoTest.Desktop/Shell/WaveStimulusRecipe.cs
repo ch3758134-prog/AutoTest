@@ -16,8 +16,13 @@ public sealed record WaveStimulusStepData(string Kind, string Target,
     Guid? DbcAssetId = null, uint? DbcMessageId = null,
     string? DbcMessageTitle = null);
 
+/// <summary>
+ /// ResponseTailSeconds is independent of action timing. Zero means the
+ /// engineer ends recording explicitly after the DUT response is complete.
+ /// Positive values are optional post-action recording windows in seconds.
+ /// </summary>
 public sealed record WaveStimulusRecipe(Guid Id, string Name,
-    WaveStimulusStepData[] Steps, string[] Signals);
+    WaveStimulusStepData[] Steps, string[] Signals, int ResponseTailSeconds = 0);
 
 public static class WaveStimulusRecipeStore
 {
@@ -37,7 +42,8 @@ public static class WaveStimulusRecipeStore
             book.Recipes.Any(r => r is null || r.Id == Guid.Empty ||
                 string.IsNullOrWhiteSpace(r.Name) || r.Name.Length > 80 ||
                 r.Steps is null || r.Steps.Length > 100 ||
-                r.Signals is null || r.Signals.Length > 12) ||
+                r.Signals is null || r.Signals.Length > 12 ||
+                r.ResponseTailSeconds is < 0 or > 300) ||
             book.Recipes.Select(r => r.Id).Distinct().Count() != book.Recipes.Length)
             throw new InvalidDataException("采集动作文件的结构不合法。");
         return book.Recipes;
@@ -47,7 +53,8 @@ public static class WaveStimulusRecipeStore
     {
         if (recipes.Count > 64 || recipes.Any(r =>
             r.Id == Guid.Empty || string.IsNullOrWhiteSpace(r.Name) ||
-            r.Name.Length > 80 || r.Steps.Length > 100 || r.Signals.Length > 12))
+            r.Name.Length > 80 || r.Steps.Length > 100 || r.Signals.Length > 12 ||
+            r.ResponseTailSeconds is < 0 or > 300))
             throw new InvalidDataException("采集用例数量或内容超出限制。");
         Directory.CreateDirectory(waveRoot);
         var path = FileAt(waveRoot);
