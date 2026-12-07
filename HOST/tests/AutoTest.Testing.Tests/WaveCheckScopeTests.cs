@@ -80,6 +80,10 @@ public sealed class WaveCheckScopeTests
             doc.Get(TestPhase.Test).SetItem(2, adjusted)) };
         Assert.Equal(120,
             Assert.Single(WaveCheckScope.Bindings(doc)).MaximumSampleGapMs);
+        var invalidGap = changed.WithProperty("maximumSampleGapMs", "-1");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, invalidGap)) };
+        Assert.NotEmpty(WaveCheckScope.Validate(doc));
         var invalid = changed.WithProperty("captureDurationMs", "0");
         doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
             doc.Get(TestPhase.Test).SetItem(2, invalid)) };
