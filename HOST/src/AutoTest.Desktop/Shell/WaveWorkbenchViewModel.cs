@@ -137,6 +137,11 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
     public string CursorInfo { get => _cursorInfo; set => SetProperty(ref _cursorInfo, value); }
     public IReadOnlyList<WaveChartPoint> Points => _points;
     public WaveSeries? Series => _series;
+    // Cheap state check for the window; do not convert immutable evidence
+    // into chart points every 250 ms just to decide which view to show.
+    public bool HasVisibleWaveSamples => IsLiveView
+        ? Tracks.Any(t => t.Visible && t.Received > 0)
+        : _sessionSeries.Count > 0 || _points.Count > 0;
     public string EmptyWaveMessage => GetPlotLanes().Count > 0
         ? "" : IsLiveView
             ? "请从左侧选择要观察的 DBC 信号。"
