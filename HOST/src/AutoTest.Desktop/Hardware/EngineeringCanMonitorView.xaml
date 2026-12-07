@@ -44,7 +44,7 @@
        a timestamp column on the space needed to see the actual DATA. -->
   <DataGrid x:Name="CanTable" Grid.Row="2" Margin="5,0,5,2"
    SelectionChanged="CanTable_SelectionChanged"
-   SelectedItem="{Binding SelectedCanMonitorFrame,Mode=TwoWay}"
+   SelectedItem="{Binding SelectedCanMonitorFrame,Mode=OneWay}"
    SelectionMode="Single" SelectionUnit="FullRow"
    AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
    HeadersVisibility="Column" RowHeaderWidth="0" FontFamily="Consolas"
