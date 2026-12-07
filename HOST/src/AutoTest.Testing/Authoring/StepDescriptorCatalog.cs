@@ -354,12 +354,14 @@ public sealed class StepDescriptorCatalog
             P("frameFormat", "帧格式", StepParameterKind.Choice, "Standard",
                 required: false, choices: ImmutableArray.Create("Standard", "Extended")));
         // One operator step selects a real standard and captures from an
-        // earlier ordinary TEST step until this judgement executes.
+        // earlier ordinary TEST step for an explicit, bounded time window.
         Node("WaveCheck", StepExecutionCapability.Hardware, StepEditorKind.WaveAnalysis,
             null,
             P("standardId", "标准波形", StepParameterKind.Text, ""),
             P("standardName", "标准名称", StepParameterKind.Text, "", required: false),
             P("startStepId", "采集起点", StepParameterKind.Text, ""),
+            P("captureDurationMs", "采集时长（ms）", StepParameterKind.Integer,
+                "10000", required: false, min: 1000, max: 600000),
             P("tolerances", "各路允许偏差", StepParameterKind.Text, ""),
             P("shiftMs", "允许时间偏移（ms）", StepParameterKind.Integer,
                 "100", min: 0, max: 10000));

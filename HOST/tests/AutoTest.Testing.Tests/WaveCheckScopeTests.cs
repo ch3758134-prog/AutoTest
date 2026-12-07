@@ -45,6 +45,7 @@ public sealed class WaveCheckScopeTests
         Assert.Equal(check.Id, result.Check.Id);
         Assert.Equal(2, result.Tolerances.Count);
         Assert.Equal(100, result.MaximumShiftMs);
+        Assert.Equal(10000, result.CaptureDurationMs);
         Assert.Single(WaveCheckScope.EligibleStarts(doc, check.Id),
             option => option.Id == start.Id);
     }
@@ -58,6 +59,22 @@ public sealed class WaveCheckScopeTests
             isolated.Get(TestPhase.Test).Select(x => x.Id));
         Assert.Empty(isolated.Get(TestPhase.Prepare));
         Assert.Empty(isolated.Get(TestPhase.Cleanup));
+    }
+
+    [Fact]
+    public void CaptureDurationIsEditedAndValidatedPerWaveCheck()
+    {
+        var (doc, _, _, check) = Scenario();
+        var changed = check.WithProperty("captureDurationMs", "12000");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, changed)) };
+        Assert.Equal(12000, Assert.Single(WaveCheckScope.Bindings(doc)).CaptureDurationMs);
+        var invalid = changed.WithProperty("captureDurationMs", "0");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, invalid)) };
+        Assert.NotEmpty(WaveCheckScope.Validate(doc));
+        Assert.NotEmpty(StepTreeValidator.ValidateTree(doc,
+            StepDescriptorCatalog.Builtins()));
     }
 
     [Fact]

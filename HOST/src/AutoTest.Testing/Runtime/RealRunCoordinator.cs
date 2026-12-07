@@ -70,7 +70,8 @@ public interface ITestWavePort
             "This wave port cannot apply a configured analysis profile."));
     // A standard is independent from the TEST's physical stimulus actions.
     // The host captures all its channels before the chosen ordinary step.
-    Task BeginStandardAsync(Guid standardId, Guid checkStepId, CancellationToken ct) =>
+    Task BeginStandardAsync(Guid standardId, Guid checkStepId,
+        int captureDurationMs, CancellationToken ct) =>
         throw new NotSupportedException("This wave adapter cannot capture a saved standard.");
     Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
         IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
@@ -297,7 +298,7 @@ public sealed class RealRunCoordinator
                         if (_waves is ITestStepContextPort waveContext)
                             waveContext.BindStep(document.Id, node.Id, occurrence);
                         await _waves.BeginStandardAsync(check.StandardId,
-                            check.Check.Id.Value, ct);
+                            check.Check.Id.Value, check.CaptureDurationMs, ct);
                     }
                 var kind = node.Type;
                 switch (kind)

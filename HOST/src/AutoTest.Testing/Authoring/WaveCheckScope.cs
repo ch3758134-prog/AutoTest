@@ -12,8 +12,12 @@ namespace AutoTest.Testing.Authoring;
 /// </summary>
 public static class WaveCheckScope
 {
+    public const int DefaultCaptureDurationMs = 10000;
+    public const int MaximumCaptureDurationMs = 600000;
+
     public sealed record Binding(StepNode Check, StepId Start, Guid StandardId,
-        IReadOnlyDictionary<Guid, double> Tolerances, int MaximumShiftMs);
+        IReadOnlyDictionary<Guid, double> Tolerances, int MaximumShiftMs,
+        int CaptureDurationMs);
     public sealed record StartOption(StepId Id, string Name);
 
     public static IReadOnlyDictionary<Guid, double> ReadTolerances(string text)
@@ -91,9 +95,18 @@ public static class WaveCheckScope
                             NumberStyles.Integer, CultureInfo.InvariantCulture, out var shift) ||
                         shift is < 0 or > 10000)
                         throw new ArgumentException("步骤「" + node.Name + "」时间偏移超出 0～10000ms。");
+                    if (!int.TryParse(node.Properties.GetValueOrDefault(
+                            "captureDurationMs", DefaultCaptureDurationMs.ToString(
+                                CultureInfo.InvariantCulture)),
+                            NumberStyles.Integer, CultureInfo.InvariantCulture,
+                            out var captureMs) ||
+                        captureMs is < 1000 or > MaximumCaptureDurationMs)
+                        throw new ArgumentException("步骤「" + node.Name +
+                            "」采集时长必须为 1000～600000ms。");
                     var tolerances = ReadTolerances(
                         node.Properties.GetValueOrDefault("tolerances", ""));
-                    bindings.Add(new Binding(node, anchor, standard, tolerances, shift));
+                    bindings.Add(new Binding(node, anchor, standard,
+                        tolerances, shift, captureMs));
                 }
                 foreach (var children in node.Slots.Values) Visit(children);
             }

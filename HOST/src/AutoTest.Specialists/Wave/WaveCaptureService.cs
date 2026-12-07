@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using AutoTest.Contracts;
 using AutoTest.Core;
@@ -34,7 +35,8 @@ public sealed class WaveCaptureService : IWaveformService
     private readonly ConcurrentDictionary<WaveCaptureId, CaptureSession> _sessions = new();
 
     private sealed record CaptureSession(WaveSampleBuffer Buffer,
-        CancellationTokenSource StopSource, Task<WaveSeries> Completion);
+        CancellationTokenSource StopSource, Task<WaveSeries> Completion,
+        long StartedTimestamp, TimeSpan PlannedDuration);
 
     public WaveCaptureService(IWaveSignalSource source, WaveEvidenceStore evidence,
         WaveReferenceRepository references)
@@ -70,6 +72,7 @@ public sealed class WaveCaptureService : IWaveformService
         }
         var buffer = new WaveSampleBuffer(signal, stream.Origin, config.MaxSamples);
         var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var startedTimestamp = Stopwatch.GetTimestamp();
         stop.CancelAfter(config.Duration);
         async Task<WaveSeries> CollectAsync()
         {
@@ -90,7 +93,8 @@ public sealed class WaveCaptureService : IWaveformService
             return buffer.Snapshot();
         }
         var id = WaveCaptureId.New();
-        var state = new CaptureSession(buffer, stop, CollectAsync());
+        var state = new CaptureSession(buffer, stop, CollectAsync(),
+            startedTimestamp, config.Duration);
         if (!_sessions.TryAdd(id, state))
         {
             stop.Cancel(); stop.Dispose();
@@ -98,6 +102,21 @@ public sealed class WaveCaptureService : IWaveformService
             throw new InvalidOperationException("Wave capture identity collision.");
         }
         return id;
+    }
+
+    /// <summary>
+    /// Wait only for the remainder of the configured capture window, measured
+    /// since StartAsync with a monotonic clock. No extra delay is added when
+    /// earlier TEST actions already consumed the configured duration.
+    /// </summary>
+    public async Task WaitForDurationAsync(WaveCaptureId id, CancellationToken ct)
+    {
+        if (!_sessions.TryGetValue(id, out var state))
+            throw new KeyNotFoundException("Wave capture not active: " + id.Value);
+        var remaining = state.PlannedDuration -
+            Stopwatch.GetElapsedTime(state.StartedTimestamp);
+        if (remaining > TimeSpan.Zero)
+            await Task.Delay(remaining, ct).ConfigureAwait(false);
     }
 
     public WaveSeries Observe(WaveCaptureId id) =>

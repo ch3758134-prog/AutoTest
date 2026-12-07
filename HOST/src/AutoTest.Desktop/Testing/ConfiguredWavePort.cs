@@ -111,8 +111,10 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
     }
 
     public async Task BeginStandardAsync(Guid standardId, Guid checkStepId,
-        CancellationToken ct)
+        int captureDurationMs, CancellationToken ct)
     {
+        if (captureDurationMs is < 1000 or > WaveCheckScope.MaximumCaptureDurationMs)
+            throw new ArgumentOutOfRangeException(nameof(captureDurationMs));
         if (_actualRun is null || _currentStep.Value == Guid.Empty ||
             _currentStepOccurrence == Guid.Empty)
             throw new InvalidOperationException("TEST 波形采集缺少真实运行和步骤身份。");
@@ -132,7 +134,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                         signal, channel.Reference.Signal))
                     throw new InvalidDataException("实时 DBC 与标准波形的 CAN 信号不一致。");
                 var capture = await _capture.StartAsync(signal,
-                    new WaveCaptureConfig(TimeSpan.FromHours(1), 100000), ct);
+                    new WaveCaptureConfig(TimeSpan.FromMilliseconds(captureDurationMs),
+                        100000), ct);
                 started.Add((capture, channel, _currentStep, _currentStepOccurrence));
             }
         }
@@ -163,6 +166,11 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
 
         try
         {
+        // The window was opened at the configured ordinary TEST step, not at
+        // this verdict step. If earlier actions already consumed the window,
+        // the wait finishes immediately. Parallel channels wait together.
+        await Task.WhenAll(sessions.Select(x =>
+            _capture.WaitForDurationAsync(x.Capture, ct)));
         var facts = new List<string>();
         var evidenceIds = new List<string>();
         var fail = false;
