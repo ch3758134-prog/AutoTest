@@ -1,6 +1,7 @@
 using System.IO;
 using AutoTest.Application.TestRecord;
 using AutoTest.Core;
+using AutoTest.Desktop.Projects;
 using AutoTest.Records.Storage;
 using AutoTest.Testing.Runtime;
 using AutoTest.Specialists.Wave;
@@ -85,7 +86,7 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
         // captured-source, reference-fingerprint and recomputed-verdict checks.
         var waveIds = new HashSet<EvidenceRef>();
         foreach (var fact in result.Facts.Where(f =>
-                     f.Type is "WaveStop" or "WaveAnalyze" or "WaveCompare"))
+                     f.Type is "WaveStop" or "WaveAnalyze" or "WaveCompare" or "WaveCheck"))
         {
             foreach (var token in (fact.Evidence ?? "").Split(',',
                          StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -106,11 +107,18 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                 f.Type == "WaveStart" && f.Status == RealStepStatus.Completed &&
                 f.StepOccurrenceId != Guid.Empty)
             .Select(f => (f.Step, f.StepOccurrenceId)).ToHashSet();
-        var realAnalysisOccurrences = result.Facts.Where(f =>
-                (f.Type is "WaveAnalyze" or "WaveCompare") &&
+        // WaveCheck begins recording at a normal TEST action, not a WaveStart
+        // node. Verify the owning physical start occurrence against this run's
+        // actual executed steps; never require an invented WaveStart node.
+        var realCaptureOrigins = result.Facts.Where(f =>
+                f.Status != RealStepStatus.Skipped &&
                 f.StepOccurrenceId != Guid.Empty)
             .Select(f => (f.Step, f.StepOccurrenceId)).ToHashSet();
-        var waveDirectory = Path.Combine(_root, "wave-records", "evidence");
+        var realAnalysisOccurrences = result.Facts.Where(f =>
+                (f.Type is "WaveAnalyze" or "WaveCompare" or "WaveCheck") &&
+                f.StepOccurrenceId != Guid.Empty)
+            .Select(f => (f.Step, f.StepOccurrenceId)).ToHashSet();
+        var waveDirectory = ProjectWavePaths.Evidence(_root);
         var waveStore = new WaveEvidenceStore(waveDirectory);
         foreach (var waveId in waveIds)
         {
@@ -124,7 +132,7 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                 if (verifiedWave.Step is not { } originStep ||
                     verifiedWave.StepOccurrenceId is not { } originOccurrence ||
                     !(verifiedWave.Kind == "Capture"
-                        ? realStartOccurrences.Contains((originStep, originOccurrence))
+                        ? realCaptureOrigins.Contains((originStep, originOccurrence))
                         : realAnalysisOccurrences.Contains((originStep, originOccurrence))))
                     throw new InvalidDataException(
                         "波形证据的步骤 ID 或 StepOccurrenceId 不属于当前真实 TEST 事实。");
@@ -159,41 +167,54 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
             await _writer.AttachArtifactAsync(run, linked, ct);
         }
 
-        // A successful wave assertion must be backed by *both* the captured
-        // input and a recomputed comparison referencing that exact input.
+        // WaveCheck may contain multiple real motor-current channels. A PASS
+        // requires a verified full capture and a verified comparison for EACH
+        // channel. A WaveCompare still requires its one WaveStart-origin pair.
         foreach (var fact in result.Facts.Where(f =>
-                     f.Type == "WaveCompare" && f.Status == RealStepStatus.Completed))
+                     (f.Type is "WaveCompare" or "WaveCheck") &&
+                     f.Status == RealStepStatus.Completed))
         {
             var tokens = (fact.Evidence ?? "").Split(',',
                 StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            try
-            {
-                if (tokens.Length != 2 ||
-                    !Guid.TryParse(tokens[0], out var captureId) ||
-                    !Guid.TryParse(tokens[1], out var comparisonId) ||
-                    captureId == comparisonId)
-                {
-                    missing++;
-                    continue;
-                }
-                var capture = waveStore.Read(new EvidenceRef(captureId));
-                var comparison = waveStore.Read(new EvidenceRef(comparisonId));
-                if (capture.Kind != "Capture" || comparison.Kind != "Comparison" ||
-                    capture.Run != run || comparison.Run != run ||
-                    capture.Step is not { } captureStep ||
-                    capture.StepOccurrenceId is not { } captureOccurrence ||
-                    !realStartOccurrences.Contains((captureStep, captureOccurrence)) ||
-                    comparison.Step != fact.Step ||
-                    comparison.StepOccurrenceId != fact.StepOccurrenceId ||
-                    comparison.CaptureEvidence?.Value != captureId ||
-                    comparison.Result?.Verdict != Verdict.Pass)
-                    missing++;
-            }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or
-                                       UnauthorizedAccessException or ArgumentException or
-                                       System.Text.Json.JsonException)
+            if (tokens.Length < 2 || tokens.Length % 2 != 0 ||
+                fact.Type == "WaveCompare" && tokens.Length != 2)
             {
                 missing++;
+                continue;
+            }
+            for (var index = 0; index < tokens.Length; index += 2)
+            {
+                try
+                {
+                    if (!Guid.TryParse(tokens[index], out var captureId) ||
+                        !Guid.TryParse(tokens[index + 1], out var comparisonId) ||
+                        captureId == Guid.Empty || comparisonId == Guid.Empty ||
+                        captureId == comparisonId)
+                    {
+                        missing++;
+                        continue;
+                    }
+                    var capture = waveStore.Read(new EvidenceRef(captureId));
+                    var comparison = waveStore.Read(new EvidenceRef(comparisonId));
+                    var validOrigins = fact.Type == "WaveCheck"
+                        ? realCaptureOrigins : realStartOccurrences;
+                    if (capture.Kind != "Capture" || comparison.Kind != "Comparison" ||
+                        capture.Run != run || comparison.Run != run ||
+                        capture.Step is not { } captureStep ||
+                        capture.StepOccurrenceId is not { } captureOccurrence ||
+                        !validOrigins.Contains((captureStep, captureOccurrence)) ||
+                        comparison.Step != fact.Step ||
+                        comparison.StepOccurrenceId != fact.StepOccurrenceId ||
+                        comparison.CaptureEvidence?.Value != captureId ||
+                        comparison.Result?.Verdict != Verdict.Pass)
+                        missing++;
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or
+                                           UnauthorizedAccessException or ArgumentException or
+                                           System.Text.Json.JsonException)
+                {
+                    missing++;
+                }
             }
         }
 
