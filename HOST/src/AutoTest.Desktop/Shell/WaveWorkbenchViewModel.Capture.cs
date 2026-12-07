@@ -466,6 +466,10 @@ public sealed partial class WaveWorkbenchViewModel
             _captureStarted = DateTimeOffset.UtcNow;
             _captureTimer = new CancellationTokenSource();
             IsCapturing = true;
+            _latestCaptureSessionId = null;
+            RaisePropertyChanged(nameof(HasLatestCapture));
+            RaisePropertyChanged(nameof(LatestCaptureSessionId));
+            LatestCaptureSummary = "正在采集 " + ids.Count + " 路真实信号…";
             Status = "正在记录 " + ids.Count + " 路真实信号；不产生模拟数据或自动 PASS。";
             _ = AutoStopAsync(_captureTimer, duration);
         }
