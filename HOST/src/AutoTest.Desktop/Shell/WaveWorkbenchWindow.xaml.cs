@@ -307,14 +307,14 @@ public partial class WaveWorkbenchWindow : Window
         WaveRuntimeHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         WaveHeaderStartButton.Visibility = _isCaptureTask && !busy && !landing
             ? Visibility.Visible : Visibility.Collapsed;
-        WaveHeaderStopButton.Visibility = _isCaptureTask && _model.IsAcquisitionRunning
+        // Stop remains reachable even if the user navigates to another task.
+        WaveHeaderStopButton.Visibility = _model.IsAcquisitionRunning
             ? Visibility.Visible : Visibility.Collapsed;
-        WaveHeaderEndRecording.Visibility = _isCaptureTask &&
-            _model.IsCapturing && !_model.IsAcquisitionRunning
-            ? Visibility.Visible : Visibility.Collapsed;
-        WaveHeaderStopObservation.Visibility = _isCaptureTask &&
-            _model.IsObserving && !_model.IsCapturing &&
+        WaveHeaderEndRecording.Visibility = _model.IsCapturing &&
             !_model.IsAcquisitionRunning
+            ? Visibility.Visible : Visibility.Collapsed;
+        WaveHeaderStopObservation.Visibility = _model.IsObserving &&
+            !_model.IsCapturing && !_model.IsAcquisitionRunning
             ? Visibility.Visible : Visibility.Collapsed;
         var showResult = !busy && (_model.HasLatestCapture || !_isCaptureTask);
         var newResultVisibility = showResult ? Visibility.Visible : Visibility.Collapsed;
