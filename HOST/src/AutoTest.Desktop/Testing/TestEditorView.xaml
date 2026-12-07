@@ -443,29 +443,45 @@
       <TextBlock x:Name="PaletteHint" FontSize="13" FontWeight="SemiBold"
        TextTrimming="CharacterEllipsis" Foreground="#40566C" VerticalAlignment="Center"/>
      </DockPanel>
-     <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top" Height="30"
-      Margin="0,0,0,8" Padding="8,4" FontSize="13"
+     <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top" Height="34"
+      Margin="0,0,0,8" Padding="9,5" FontSize="13"
       TextChanged="PaletteSearch_Changed" KeyDown="PaletteSearch_KeyDown"
-      ToolTip="直接搜索全部步骤，不需要先选择类别"/>
+      ToolTip="搜索全部步骤：CAN、KEY、IGN、信号、流程、波形。Enter 添加第一个匹配项"/>
      <TextBlock x:Name="PaletteEmptyHint" DockPanel.Dock="Bottom"
       Visibility="Collapsed" Text="没有匹配的步骤" FontSize="12"
       Foreground="#64758C" Margin="4,8,0,0"/>
-     <Button x:Name="PaletteMoreButton" DockPanel.Dock="Bottom"
-      Content="更多步骤…" Height="28" MinHeight="0" Margin="3,5,3,0"
-      Click="PaletteMore_Click" HorizontalContentAlignment="Center"
-      Visibility="Collapsed"/>
-     <ScrollViewer x:Name="PaletteScroll" MaxHeight="270"
+     <ScrollViewer x:Name="PaletteScroll" MaxHeight="350"
       HorizontalScrollBarVisibility="Disabled"
       VerticalScrollBarVisibility="Auto" CanContentScroll="False">
       <ItemsControl x:Name="PaletteItems">
-       <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate><WrapPanel ItemWidth="181" ItemHeight="39"/></ItemsPanelTemplate>
-       </ItemsControl.ItemsPanel>
+       <ItemsControl.GroupStyle>
+        <GroupStyle>
+         <GroupStyle.HeaderTemplate>
+          <DataTemplate>
+           <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold"
+            Foreground="#315D81" Margin="5,9,0,3"/>
+          </DataTemplate>
+         </GroupStyle.HeaderTemplate>
+         <GroupStyle.Panel>
+          <ItemsPanelTemplate>
+           <WrapPanel ItemWidth="185" ItemHeight="55"/>
+          </ItemsPanelTemplate>
+         </GroupStyle.Panel>
+        </GroupStyle>
+       </ItemsControl.GroupStyle>
        <ItemsControl.ItemTemplate>
         <DataTemplate>
-         <Button Content="{Binding Title}" Tag="{Binding}" Click="PaletteAction_Click"
-          Height="33" Margin="3" Padding="9,4" FontSize="13"
-          HorizontalContentAlignment="Left" ToolTip="{Binding Description}"/>
+         <Button Tag="{Binding}" Click="PaletteAction_Click"
+          Height="50" Margin="3,2" Padding="9,5" FontSize="13"
+          HorizontalContentAlignment="Stretch" ToolTip="{Binding Description}">
+          <StackPanel>
+           <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+            TextTrimming="CharacterEllipsis" Foreground="#273F56"/>
+           <TextBlock Text="{Binding Description}" FontSize="11"
+            Foreground="#71869B" TextTrimming="CharacterEllipsis"
+            Margin="0,3,0,0"/>
+          </StackPanel>
+         </Button>
         </DataTemplate>
        </ItemsControl.ItemTemplate>
       </ItemsControl>
