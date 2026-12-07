@@ -65,6 +65,22 @@ public sealed class RealExecutionTests
             return Task.FromResult(new TestWaveResult(true, "FAIL", "Fail", "profile-evidence",
                 "Analysis result is data, not a test verdict."));
         }
+        public readonly List<(Guid Standard, Guid Check, int DurationMs)> Begun = [];
+        public readonly List<(Guid Check, int DurationToleranceMs)> Judged = [];
+        public Task BeginStandardAsync(Guid standardId, Guid checkStepId,
+            int captureDurationMs, CancellationToken ct)
+        {
+            Begun.Add((standardId, checkStepId, captureDurationMs));
+            return Task.CompletedTask;
+        }
+        public Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
+            IReadOnlyDictionary<Guid, double> absoluteTolerances,
+            int maximumShiftMs, int durationToleranceMs, CancellationToken ct)
+        {
+            Judged.Add((checkStepId, durationToleranceMs));
+            return Task.FromResult(new TestWaveResult(true, "Pass", "Pass", "",
+                "Verified waveform comparison fixture."));
+        }
         public Task CleanupAsync(CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -87,6 +103,55 @@ public sealed class RealExecutionTests
         var node = StepNode.Create(type);
         foreach (var (key, value) in fields) node = node.WithProperty(key, value);
         return node;
+    }
+
+    [Fact]
+    public async Task TwoWaveChecksShareActionStartButKeepIndependentCaptureDurations()
+    {
+        var standardA = Guid.NewGuid();
+        var standardB = Guid.NewGuid();
+        var anchor = StepNode.Create("Wait", "采集起点")
+            .WithProperty("milliseconds", "0");
+        StepNode Check(string name, Guid standard, int duration, int tolerance)
+        {
+            var id = Guid.NewGuid();
+            return StepNode.Create("WaveCheck", name)
+                .WithProperty("standardId", standard.ToString("D"))
+                .WithProperty("standardName", name)
+                .WithProperty("startStepId", anchor.Id.ToString())
+                .WithProperty("captureDurationMs", duration.ToString())
+                .WithProperty("durationToleranceMs", tolerance.ToString())
+                .WithProperty("shiftMs", "100")
+                .WithProperty("tolerances",
+                    System.Text.Json.JsonSerializer.Serialize(
+                        new Dictionary<string, double> { [id.ToString("D")] = .05 }));
+        }
+        var right = Check("右电机", standardA, 10000, 500);
+        var left = Check("左电机", standardB, 12000, 700);
+        var doc = TestDocument.Create("同一次驻车") with
+        {
+            Phases = TestDocument.Create("同一次驻车").Phases.SetItem(
+                TestPhase.Test, ImmutableArray.Create(anchor, right, left))
+        };
+        var prepared = new PlanCompiler().Prepare(doc, allowRealOperations: true);
+        Assert.Empty(prepared.Diagnostics);
+        var wavePort = new WavePort();
+        var outcome = await new RealRunCoordinator(
+            new SignalPort(new TestSignalResult(TestSignalStatus.NoFrame, null, "")),
+            new ActuationPort(), wavePort).StartAsync(prepared);
+        Assert.Equal(2, wavePort.Begun.Count);
+        Assert.Contains(wavePort.Begun, entry =>
+            entry.Standard == standardA && entry.Check == right.Id.Value &&
+            entry.DurationMs == 10000);
+        Assert.Contains(wavePort.Begun, entry =>
+            entry.Standard == standardB && entry.Check == left.Id.Value &&
+            entry.DurationMs == 12000);
+        Assert.Contains(wavePort.Judged, entry =>
+            entry.Check == right.Id.Value && entry.DurationToleranceMs == 500);
+        Assert.Contains(wavePort.Judged, entry =>
+            entry.Check == left.Id.Value && entry.DurationToleranceMs == 700);
+        Assert.Equal(2, outcome.Facts.Count(f =>
+            f.Type == "WaveCheck" && f.Status == RealStepStatus.Completed));
     }
 
     [Fact]

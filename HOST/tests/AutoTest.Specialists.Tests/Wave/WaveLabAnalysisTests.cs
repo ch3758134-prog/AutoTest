@@ -72,14 +72,16 @@ public sealed class WaveLabAnalysisTests
     public void TestAutoCropIgnoresLongIdleTimeAndAlignsIndependentResponses()
     {
         var seconds = Enumerable.Range(0, 120).Select(i => i * 0.1).ToArray();
-        static double Current(double t) =>
-            t >= 0.5 && t < 1.1 ? 3 :
-            t >= 1.1 && t < 2.3 ? 5 :
-            t >= 2.3 && t < 3.0 ? 2 : 0;
+        // Integer sample indices avoid false failures from floating-point
+        // comparisons exactly at waveform transition boundaries.
+        static double Current(int i) =>
+            i >= 0 && i < 6 ? 3 :
+            i >= 6 && i < 18 ? 5 :
+            i >= 18 && i < 25 ? 2 : 0;
         var referenceRaw = Series(seconds,
-            seconds.Select(t => Current(t - 0.5)).ToArray());
+            Enumerable.Range(0, seconds.Length).Select(i => Current(i - 10)).ToArray());
         var actualRaw = Series(seconds,
-            seconds.Select(t => Current(t - 3.5)).ToArray());
+            Enumerable.Range(0, seconds.Length).Select(i => Current(i - 40)).ToArray());
         var reference = WaveCropAnalysis.SelectForTest(referenceRaw);
         var actual = WaveCropAnalysis.SelectForTest(actualRaw);
         Assert.True(reference.CanCompare, reference.Reason);
