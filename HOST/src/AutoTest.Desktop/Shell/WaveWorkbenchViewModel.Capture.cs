@@ -82,7 +82,16 @@ public sealed partial class WaveWorkbenchViewModel
     private string? _captureRoot;
     private DateTimeOffset _captureStarted;
     private Guid? _selectRecordedSession;
-    public event Action? StandardCaptureReady;
+    private Guid? _latestCaptureSessionId;
+    private string _latestCaptureSummary = "本次尚未采集波形。";
+    public Guid? LatestCaptureSessionId => _latestCaptureSessionId;
+    public bool HasLatestCapture => _latestCaptureSessionId is not null;
+    public string LatestCaptureSummary
+    {
+        get => _latestCaptureSummary;
+        private set => SetProperty(ref _latestCaptureSummary, value);
+    }
+    public event Action? CaptureResultReady;
     public Func<string, bool>? ConfirmApplyStandardRules { get; set; }
 
     public ObservableCollection<MappingChoice> AvailableSignals { get; } = new();
@@ -161,6 +170,7 @@ public sealed partial class WaveWorkbenchViewModel
         _hardware = hardware;
         _realTest = realTest;
         _hardware.ConnectionChanged += CaptureStationChanged;
+        _hardware.EcuCanBitrateSelectionChanged += CaptureCanBitrateChanged;
         ReloadSignalsCommand = new DelegateCommand(ReloadAvailableSignals,
             () => !_closed && !IsObserving && !IsCapturing);
         AddSignalCommand = new DelegateCommand(() =>
@@ -239,6 +249,15 @@ public sealed partial class WaveWorkbenchViewModel
         SaveStandardCommand?.RaiseCanExecuteChanged();
         ApplyStandardRulesCommand?.RaiseCanExecuteChanged();
         RefreshAcquisitionCommands();
+    }
+
+    private void CaptureCanBitrateChanged(int bitrate)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        dispatcher?.BeginInvoke(new Action(() =>
+        {
+            if (!_closed) RefreshAcquisitionCommands();
+        }));
     }
 
     private void CaptureStationChanged(long stationEpoch)
@@ -515,6 +534,16 @@ public sealed partial class WaveWorkbenchViewModel
             IsCapturing = false;
             if (!_closed)
             {
+                _latestCaptureSessionId = newSessionId;
+                RaisePropertyChanged(nameof(HasLatestCapture));
+                RaisePropertyChanged(nameof(LatestCaptureSessionId));
+                LatestCaptureSummary = newSessionId is null
+                    ? "本次记录未能完整保存：" +
+                        (failures.Count == 0 ? "未形成成组记录" :
+                            string.Join("；", failures.Take(2)))
+                    : "本次已保存 " + completed.Count + " 路真实波形" +
+                        (failures.Count > 0 ? "（部分信号失败，请查看详情）" :
+                            "，可查看曲线、保存标准或继续比较。");
                 Status = "本次采集已保存 " + completed.Count + " 路真实证据" +
                     (failures.Count > 0 ? "；" + string.Join("；", failures.Take(3)) : "。");
                 if (_project.Current?.ManifestPath == manifest)
@@ -714,11 +743,16 @@ public sealed partial class WaveWorkbenchViewModel
         Sessions.Clear();
         SelectedSession = null;
         SelectedReference = null;
+        _latestCaptureSessionId = null;
+        RaisePropertyChanged(nameof(HasLatestCapture));
+        RaisePropertyChanged(nameof(LatestCaptureSessionId));
+        LatestCaptureSummary = "本次尚未采集波形。";
     }
 
     private void AbortCaptureForWindowClose()
     {
         _hardware.ConnectionChanged -= CaptureStationChanged;
+        _hardware.EcuCanBitrateSelectionChanged -= CaptureCanBitrateChanged;
         StopObservation();
         if (IsCapturing) _ = StopCaptureAsync();
     }
