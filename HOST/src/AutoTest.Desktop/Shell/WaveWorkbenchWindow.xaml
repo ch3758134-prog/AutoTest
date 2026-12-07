@@ -325,10 +325,6 @@
           Foreground="#637E93" MaxWidth="440" TextAlignment="Center"
           HorizontalAlignment="Center" Margin="14,14,14,0"
           TextWrapping="Wrap"/>
-         <TextBlock Text="选好一条信号与执行动作；开始后先记录并执行，结束后自动截取，再微调保存。" FontSize="12"
-          Foreground="#627B90" MaxWidth="460" TextAlignment="Center"
-          HorizontalAlignment="Center" Margin="12,8,12,0"
-          TextWrapping="Wrap"/>
         </StackPanel>
        </Grid>
       </Border>
@@ -341,37 +337,40 @@
      <Border x:Name="WaveResultPanel" Grid.Row="2" BorderBrush="#D8E1EB" BorderThickness="0,1,0,0"
       Background="#FFFFFF" Padding="14,10">
       <StackPanel>
-       <Grid Margin="0,0,0,9">
+       <Grid Margin="0,0,0,8">
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="*"/>
          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <StackPanel Grid.Column="0" Margin="0,0,15,0">
-         <TextBlock Text="本次波形 · 拖动 A/B 光标微调" FontSize="13" FontWeight="SemiBold"
-          Foreground="#254867"/>
-         <TextBlock Text="{Binding LatestCaptureSummary}" FontSize="12"
-          Foreground="#526B83" Margin="0,3,0,0" TextWrapping="Wrap"/>
+        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+         <TextBlock Text="截取范围 · 拖动 A/B 微调" FontSize="13"
+          FontWeight="SemiBold" Foreground="#254867"/>
          <TextBlock Text="{Binding CropRange}" Foreground="#236EAF"
-          FontSize="12" FontWeight="SemiBold" Margin="0,6,0,0"/>
-         <TextBlock Text="{Binding CropStatus}" Foreground="#617D92"
-          FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
+          FontSize="12" Margin="0,4,0,0"/>
+         <TextBlock Text="{Binding CropStatus}" Foreground="#B45332"
+          FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
         </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal"
-         VerticalAlignment="Center">
-         <Button Content="重新采集" Click="ShowCaptureHome_Click"
-          Style="{StaticResource WaveButton}" Margin="0,0,8,0"/>
-         <Button Content="恢复自动截取" Click="RestoreAutoCrop_Click"
-          IsEnabled="{Binding HasCropSelection}" Style="{StaticResource WaveButton}"
-          Margin="0,0,8,0" ToolTip="恢复自动识别的 A/B 区间"/>
-         <TextBlock Text="名称" FontSize="12" Foreground="#526B83"
-          VerticalAlignment="Center" Margin="0,0,5,0"/>
-         <TextBox Width="148" Height="33" VerticalContentAlignment="Center"
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+         <TextBox Width="190" Height="39" VerticalContentAlignment="Center"
           Text="{Binding ReferenceName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-          Margin="0,0,8,0"/>
-         <Button Content="保存这条波形" Command="{Binding SaveStandardCommand}"
-          Style="{StaticResource AtPrimaryButton}" Margin="0"/>
+          ToolTip="标准波形名称" Margin="0,0,8,0" Padding="8,5"/>
+         <Button Content="保存标准波形" Command="{Binding SaveStandardCommand}"
+          Style="{StaticResource AtPrimaryButton}" Height="40"
+          MinWidth="156" Padding="17,8" FontWeight="SemiBold" Margin="0"/>
         </StackPanel>
        </Grid>
+       <DockPanel LastChildFill="True" Margin="0,0,0,5">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+         <Button Content="重新采集" Click="ShowCaptureHome_Click"
+          Style="{StaticResource WaveButton}" Padding="7,3" Margin="0,0,6,0"/>
+         <Button Content="重设范围" Click="RestoreAutoCrop_Click"
+          IsEnabled="{Binding HasCropSelection}" Style="{StaticResource WaveButton}"
+          Padding="7,3" Margin="0"/>
+        </StackPanel>
+        <TextBlock Text="{Binding StandardPublicationStatus}" FontSize="12"
+         Foreground="#2B6C80" VerticalAlignment="Center"
+         TextTrimming="CharacterEllipsis" ToolTip="{Binding StandardPublicationStatus}"/>
+       </DockPanel>
        <TextBlock Text="{Binding CursorInfo}" FontSize="13" Foreground="#295A85"
         FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap">
         <TextBlock.Style>

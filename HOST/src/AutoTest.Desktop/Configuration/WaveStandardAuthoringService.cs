@@ -59,11 +59,12 @@ public static class WaveStandardAuthoringService
                 throw new InvalidDataException(
                     "正式标准只能由实际 ECU 接收或硬件采样建立。");
             var refDbc = wave.Signal.DbcAsset;
-            if (refDbc.Id != dbc[0].Id || refDbc.Revision.Value != dbc[0].Revision ||
-                !string.Equals(refDbc.Fingerprint.Sha256, dbc[0].Sha256,
-                    StringComparison.OrdinalIgnoreCase) ||
-                wave.Signal.Role != BusRole.DutCan)
-                throw new InvalidDataException("采集信号与当前 ECU DBC 资源修订不一致。");
+            // A captured signal is identified by the project's DBC resource
+            // and physical CAN signal, NOT by an unrelated document revision
+            // or changed Chinese label. Revision/hash belong in audit data,
+            // not in the operator's ability to save actual measured samples.
+            if (refDbc.Id != dbc[0].Id || wave.Signal.Role != BusRole.DutCan)
+                throw new InvalidDataException("该波形信号不属于当前工程的 ECU DBC。");
         }
         // Standard data has no dependency on TEST thresholds or a WaveProfile
         // resource. A correctly named standard can be saved independently.
@@ -143,11 +144,9 @@ public static class WaveStandardAuthoringService
                 throw new InvalidDataException("标准不是有效的实体 ECU 采集：" + reference.Signal.SignalName);
             var signal = reference.Signal;
             if (signal != sample.Signal ||
-                signal.DbcAsset.Id != dbc.Id || signal.DbcAsset.Revision.Value != dbc.Revision ||
-                !string.Equals(signal.DbcAsset.Fingerprint.Sha256, dbc.Sha256,
-                    StringComparison.OrdinalIgnoreCase) ||
+                signal.DbcAsset.Id != dbc.Id ||
                 signal.Role != BusRole.DutCan)
-                throw new InvalidDataException("标准信号版本与当前 ECU DBC 不一致：" +
+                throw new InvalidDataException("标准信号不属于当前 ECU DBC：" +
                     signal.SignalName);
             var name = ProfileName(group.Name, signal, i + 1);
             var savedAsset = workspace.Current!.Definition.Assets.SingleOrDefault(a =>

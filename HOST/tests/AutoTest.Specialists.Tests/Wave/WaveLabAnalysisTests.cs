@@ -52,10 +52,10 @@ public sealed class WaveLabAnalysisTests
             new WaveActionMarker(2.2, 3.2, "K12,K13"),
             new WaveActionMarker(3.9, 4.9, "K7,K10")
         };
-        var result = WaveCropAnalysis.Suggest([left, right], actions);
+        var result = WaveCropAnalysis.Suggest([left], actions);
         Assert.True(result.Reliable, result.Reason);
-        Assert.True(result.StartSeconds <= actions[0].StartSeconds);
-        Assert.True(result.EndSeconds >= actions[^1].EndSeconds);
+        Assert.True(result.StartSeconds <= 1.0);
+        Assert.True(result.EndSeconds >= 4.6);
         Assert.True(result.EndSeconds < time[^1]);
 
         var cropped = WaveCropAnalysis.ForStandard([left, right],
@@ -108,6 +108,79 @@ public sealed class WaveLabAnalysisTests
         Assert.False(WaveCropAnalysis.Suggest([wave], []).Reliable);
         Assert.Throws<InvalidDataException>(() =>
             WaveCropAnalysis.ForStandard([wave], 0.5, 4.5));
+    }
+
+    [Fact]
+    public void CurrentCropKeepsAllPulsesIncludingIntermediateReturnsToZero()
+    {
+        var time = Enumerable.Range(0, 120).Select(i => i * .05).ToArray();
+        var values = time.Select(t =>
+            t >= .8 && t < 2.2 ? 4.0 :
+            t >= 2.7 && t < 4.3 ? 6.0 : 0.0).ToArray();
+        var wave = Series(time, values, source: TimeSource.HostArrival);
+        var crop = WaveCropAnalysis.Suggest([wave], []);
+
+        Assert.True(crop.Reliable, crop.Reason);
+        Assert.True(crop.StartSeconds!.Value < .8);
+        Assert.True(crop.EndSeconds!.Value > 4.3);
+        Assert.True(crop.EndSeconds.Value < time[^1]);
+    }
+
+    [Fact]
+    public void ZeroNoiseAndIsolatedSpikesDoNotExtendCurrentCrop()
+    {
+        var time = Enumerable.Range(0, 150).Select(i => i * .05).ToArray();
+        var values = time.Select(t => t is >= 1 and < 4.5
+            ? 5.0 + .1 * Math.Sin(t * 10)
+            : .04 * Math.Sin(t * 35)).ToArray();
+        // One transient sample should not extend the completed response.
+        values[130] = 1.0;
+        var wave = Series(time, values, source: TimeSource.HostArrival);
+        var crop = WaveCropAnalysis.Suggest([wave], []);
+
+        Assert.True(crop.Reliable, crop.Reason);
+        Assert.InRange(crop.StartSeconds!.Value, .8, 1.0);
+        Assert.InRange(crop.EndSeconds!.Value, 4.5, 4.8);
+    }
+
+    [Fact]
+    public void MissingReturnToZeroHasNoAutomaticBoundary()
+    {
+        var time = Enumerable.Range(0, 100).Select(i => i * .05).ToArray();
+        var values = time.Select(t => t < .7 ? 0.0 : 3.0).ToArray();
+        var wave = Series(time, values, source: TimeSource.HostArrival);
+        Assert.False(WaveCropAnalysis.Suggest([wave], []).Reliable);
+    }
+
+    [Fact]
+    public void ActualSamplesSlightlyBeforePlotOriginRemainOrderedAndCroppable()
+    {
+        var time = Enumerable.Range(0, 100).Select(i => -.01 + i * .05).ToArray();
+        var values = time.Select(t => t >= .8 && t < 3.0 ? 3d : 0d).ToArray();
+        var wave = Series(time, values, source: TimeSource.HostArrival);
+
+        Assert.True(WaveTimeQuality.Describe(wave).CanJudge);
+        var suggested = WaveCropAnalysis.Suggest([wave], []);
+        Assert.True(suggested.Reliable);
+        var standard = Assert.Single(WaveCropAnalysis.ForStandard([wave],
+            suggested.StartSeconds!.Value, suggested.EndSeconds!.Value));
+        Assert.True(WaveTimeQuality.Describe(standard).CanJudge);
+    }
+
+    [Fact]
+    public void HistoricalOriginFlagDoesNotOverrideActualOrderedSamples()
+    {
+        var times = Enumerable.Range(0, 60).Select(i => -.01 + i * .05).ToArray();
+        var values = times.Select(t => t >= .5 && t < 2.5 ? 4d : 0d).ToArray();
+        var real = Series(times, values, source: TimeSource.HostArrival);
+        // The previous recorder marked a capture as NonMonotonic merely
+        // because its first sample preceded the plotting origin.
+        var previouslyFlagged = real with { NonMonotonic = true };
+        Assert.True(WaveTimeQuality.Describe(previouslyFlagged).CanJudge);
+        var crop = WaveCropAnalysis.Suggest([previouslyFlagged], []);
+        Assert.True(crop.Reliable);
+        Assert.Single(WaveCropAnalysis.ForStandard([previouslyFlagged],
+            crop.StartSeconds!.Value, crop.EndSeconds!.Value));
     }
 
     [Fact]

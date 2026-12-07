@@ -16,15 +16,14 @@ public sealed partial class WaveWorkbenchViewModel
     private readonly List<PhysicalActionTime> _recordedActions = new();
     private bool _cropRunCompletedNormally;
     private WaveCropRecord? _currentCrop;
-    private string _cropStatus = "结束采集后自动截取；可以在图上拖动 A/B 光标。";
+    private string _cropStatus = "";
 
     internal WaveCropRecord? CurrentCrop => _currentCrop;
     public bool HasCropSelection => _currentCrop?.HasSelection == true;
     public bool CanPublishSelectedCrop => _currentCrop is
-        { HasSelection: true } crop &&
-        crop.CaptureComplete &&
-        (crop.AutomaticallyLocated || crop.ManuallyAdjusted) &&
-        SelectedSession is not null && _sessionSeries.Count == 1;
+        { HasSelection: true } &&
+        SelectedSession is not null && _sessionSeries.Count == 1 &&
+        _sessionSeries[0].Samples.Length >= 2;
     public string CropStatus
     {
         get => _cropStatus;
@@ -35,7 +34,7 @@ public sealed partial class WaveWorkbenchViewModel
             CultureInfo.InvariantCulture) + " s  —  B " +
             _currentCrop.EndSeconds!.Value.ToString("F3",
             CultureInfo.InvariantCulture) + " s"
-        : "未能可靠识别有效区间";
+        : "拖动 A/B 选择波形范围";
     public IReadOnlyList<WaveActionMarker> CropActionMarkers =>
         _currentCrop?.Actions ?? [];
 
@@ -56,6 +55,33 @@ public sealed partial class WaveWorkbenchViewModel
         }
     }
 
+    /// <summary>
+    /// The measured samples, not a separate cut file, are the source of
+    /// truth. Any valid recorded wave has an editable full-range selection.
+    /// Automatic zero-current detection is only an optional default.
+    /// </summary>
+    private static WaveCropRecord BuildCrop(Guid sessionId, Guid[] evidenceIds,
+        IReadOnlyList<WaveSeries> signals, IReadOnlyList<WaveActionMarker> markers)
+    {
+        if (signals.Count == 0 || signals.Any(x => x.Samples.Length < 2))
+            return new WaveCropRecord(1, sessionId, evidenceIds, null, null,
+                false, false, false, "", markers.ToArray(), DateTimeOffset.UtcNow);
+
+        var origin = signals.Min(s => s.Origin.Utc);
+        var suggestion = WaveCropAnalysis.Suggest(signals, markers);
+        var first = signals.Min(s =>
+            (s.Samples[0].Sample.Time.Utc - origin).TotalSeconds);
+        var last = signals.Max(s =>
+            (s.Samples[^1].Sample.Time.Utc - origin).TotalSeconds);
+        var validBounds = double.IsFinite(first) && double.IsFinite(last) &&
+            last > first;
+        var automatic = suggestion.Reliable && validBounds;
+        return new WaveCropRecord(1, sessionId, evidenceIds,
+            !validBounds ? null : automatic ? suggestion.StartSeconds : first,
+            !validBounds ? null : automatic ? suggestion.EndSeconds : last,
+            automatic, false, true, "", markers.ToArray(), DateTimeOffset.UtcNow);
+    }
+
     private static WaveCropRecord AnalyzeCapture(string root, Guid sessionId,
         Guid[] evidenceIds, IReadOnlyList<PhysicalActionTime> actionTimes)
     {
@@ -66,26 +92,21 @@ public sealed partial class WaveWorkbenchViewModel
         var markers = actionTimes.Select(a => new WaveActionMarker(
             (a.StartUtc - origin).TotalSeconds,
             (a.EndUtc - origin).TotalSeconds, a.Label)).ToArray();
-        var suggestion = WaveCropAnalysis.Suggest(signals, markers);
+        return BuildCrop(sessionId, evidenceIds, signals, markers);
+    }
 
-        // If detection is uncertain, show the full range with editable
-        // cursors, not a fabricated 'automatically found' response.
-        var start = suggestion.StartSeconds;
-        var end = suggestion.EndSeconds;
-        if (!suggestion.Reliable)
+    // Persisting the current cursor positions is useful for revisiting a
+    // session. Failure here cannot invalidate the actual wave or disable the
+    // explicit Save Standard action.
+    private static void TryPersistCrop(string root, WaveCropRecord crop)
+    {
+        try { WaveCropStore.Save(root, crop); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            InvalidDataException or System.Text.Json.JsonException)
         {
-            start = signals.Min(s =>
-                (s.Samples[0].Sample.Time.Utc - origin).TotalSeconds);
-            end = signals.Max(s =>
-                (s.Samples[^1].Sample.Time.Utc - origin).TotalSeconds);
-            if (end <= start) { start = null; end = null; }
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                "Wave crop cursor sidecar", error);
         }
-        return new WaveCropRecord(1, sessionId, evidenceIds,
-            start, end, suggestion.Reliable, false, true,
-            suggestion.Reliable
-                ? "已自动截取响应区间；可拖动 A/B 光标微调。"
-                : "已保留完整采样区间；请拖动 A/B 光标微调后保存。",
-            markers, DateTimeOffset.UtcNow);
     }
 
     /// <summary>Called only after the independent immutable capture and session
@@ -97,58 +118,39 @@ public sealed partial class WaveWorkbenchViewModel
         var crop = await Task.Run(() => AnalyzeCapture(root, sessionId,
             evidenceIds, markers));
         if (!complete)
-        {
-            crop = crop with
-            {
-                AutomaticallyLocated = false,
-                ManuallyAdjusted = false,
-                CaptureComplete = false,
-                Note = "本次执行提前中止，仅保留原始记录。请检查完整响应后再调整光标。"
-            };
-        }
-        await Task.Run(() => WaveCropStore.Save(root, crop));
+            crop = crop with { CaptureComplete = false };
+        await Task.Run(() => TryPersistCrop(root, crop));
     }
 
     private void LoadCrop(WaveSessionItem session, string root)
     {
-        try
+        // Prefer the engineer's previously adjusted A/B if readable.
+        // An absent/corrupt cut sidecar never hides measured samples.
+        WaveCropRecord? saved = null;
+        try { saved = WaveCropStore.Read(root, session.Id, session.EvidenceIds); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            InvalidDataException or System.Text.Json.JsonException)
         {
-            _currentCrop = WaveCropStore.Read(root, session.Id, session.EvidenceIds);
-            if (_currentCrop is null)
-            {
-                // A previously recorded real session can also be opened
-                // and cropped; its source evidence remains unchanged.
-                var generated = AnalyzeCapture(root, session.Id,
-                    session.EvidenceIds, []) with
-                {
-                    CaptureComplete = false,
-                    AutomaticallyLocated = false,
-                    Note = "此记录未保存完整响应的结束依据；可查看建议范围，"
-                        + "但不能自动作为正式标准，请重新采集。"
-                };
-                WaveCropStore.Save(root, generated);
-                _currentCrop = generated;
-            }
-            CropStatus = _currentCrop.AutomaticallyLocated
-                    ? _currentCrop.ManuallyAdjusted
-                        ? "截取区间已人工调整并保存。" : _currentCrop.Note
-                    : _currentCrop.ManuallyAdjusted
-                        ? "人工截取区间已保存。" : _currentCrop.Note;
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                "Wave crop metadata read", error);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or
-            System.Text.Json.JsonException)
-        {
-            _currentCrop = null;
-            CropStatus = "截取信息无法读取：" + ex.Message +
-                "；原始波形未受影响。";
-        }
+
+        // Preserve an explicit manual A/B. Otherwise always calculate the
+        // current zero-to-zero recommendation from the real samples, instead
+        // of accepting a stale suggestion from an older algorithm.
+        _currentCrop = saved is { HasSelection: true, ManuallyAdjusted: true }
+            ? saved
+            : BuildCrop(session.Id, session.EvidenceIds, _sessionSeries,
+                saved?.Actions ?? []);
+        CropStatus = _currentCrop is { HasSelection: true }
+            ? "" : "本次记录没有足够采样点。";
         NotifyCropChanged();
     }
 
     private void ClearCrop()
     {
         _currentCrop = null;
-        CropStatus = "采集结束后自动识别响应区间。";
+        CropStatus = "";
         NotifyCropChanged();
     }
 
@@ -167,46 +169,42 @@ public sealed partial class WaveWorkbenchViewModel
     /// Choose an A/B interval on the already recorded signal. The only saved
     /// change is the crop range, not the original ECU samples.
     /// </summary>
+    /// <summary>Update A/B in memory first; metadata storage is optional.</summary>
     public void SelectCropInterval(double first, double second)
     {
-        if (SelectedSession is not { } session ||
-            _sessionSeries.Count != 1 || WaveSourceRoot is not { } root ||
+        if (SelectedSession is not { } session || _sessionSeries.Count != 1 ||
             IsCapturing || !double.IsFinite(first) || !double.IsFinite(second))
             return;
 
         var series = _sessionSeries[0];
-        if (series.Samples.Length < 2)
-        {
-            CropStatus = "没有足够的真实采样点，无法截取波形。";
-            return;
-        }
+        if (series.Samples.Length < 2) return;
         var min = (series.Samples[0].Sample.Time.Utc - series.Origin.Utc).TotalSeconds;
         var max = (series.Samples[^1].Sample.Time.Utc - series.Origin.Utc).TotalSeconds;
         var begin = Math.Max(min, Math.Min(first, second));
         var end = Math.Min(max, Math.Max(first, second));
-        if (!double.IsFinite(min) || !double.IsFinite(max) || end - begin < 0.01)
+        if (!double.IsFinite(min) || !double.IsFinite(max) || end <= begin)
+            return;
+
+        // At least two physical observations must be present in the selected
+        // time interval, otherwise it cannot become a wave standard.
+        var actualCount = series.Samples.Count(sample =>
         {
-            CropStatus = "所选的时间范围内没有足够的采样，请重新选择。";
+            var seconds = (sample.Sample.Time.Utc - series.Origin.Utc).TotalSeconds;
+            return seconds >= begin && seconds <= end;
+        });
+        if (actualCount < 2)
+        {
+            CropStatus = "请将 A/B 调整到至少包含两个采样点。";
             return;
         }
-        var selected = new WaveCropRecord(1, session.Id, session.EvidenceIds,
-            begin, end, false, true, _currentCrop?.CaptureComplete == true,
-            "已选取区间，原始采样保留。",
+
+        _currentCrop = new WaveCropRecord(1, session.Id, session.EvidenceIds,
+            begin, end, false, true, true, "",
             _currentCrop?.Actions ?? [], DateTimeOffset.UtcNow);
-        try
-        {
-            WaveCropStore.Save(root, selected);
-            _currentCrop = selected;
-            CropStatus = "已截取 " + begin.ToString("F3", CultureInfo.InvariantCulture) +
-                "—" + end.ToString("F3", CultureInfo.InvariantCulture) +
-                " 秒，可微调 A/B 光标后直接保存。";
-            NotifyCropChanged();
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-            InvalidDataException)
-        {
-            CropStatus = "截取区间无法保存：" + error.Message;
-        }
+        CropStatus = "";
+        NotifyCropChanged();
+        if (WaveSourceRoot is { } root)
+            TryPersistCrop(root, _currentCrop);
     }
 
     public void PreviewCropCursor(bool startCursor, double seconds)
@@ -232,59 +230,30 @@ public sealed partial class WaveWorkbenchViewModel
     public void CommitCropCursor()
     {
         if (_currentCrop is not { HasSelection: true } crop ||
-            SelectedSession is null || WaveSourceRoot is not { } root)
-            return;
-        var updated = crop with
+            SelectedSession is null) return;
+        _currentCrop = crop with
         {
             ManuallyAdjusted = true,
             AutomaticallyLocated = false,
-            Note = "人工调整后的有效区间；完整原始采样仍保留。",
             SavedUtc = DateTimeOffset.UtcNow
         };
-        try
-        {
-            WaveCropStore.Save(root, updated);
-            _currentCrop = updated;
-            CropStatus = updated.Note;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            CropStatus = "截取区间尚未保存：" + ex.Message;
-            return;
-        }
+        CropStatus = "";
         NotifyCropChanged();
+        if (WaveSourceRoot is { } root)
+            TryPersistCrop(root, _currentCrop);
     }
 
     public void RestoreSuggestedCrop()
     {
-        if (SelectedSession is not { } session ||
-            _sessionSeries.Count == 0 || WaveSourceRoot is not { } root ||
+        if (SelectedSession is not { } session || _sessionSeries.Count != 1 ||
             IsCapturing) return;
-        var markers = _currentCrop?.Actions ?? [];
-        if (_currentCrop is { CaptureComplete: false })
-        {
-            CropStatus = "本次记录的采集过程未正常结束，不能自动标为完整响应。";
-            return;
-        }
-        var suggestion = WaveCropAnalysis.Suggest(_sessionSeries, markers);
-        if (!suggestion.Reliable)
-        {
-            CropStatus = suggestion.Reason;
-            return;
-        }
-        var restored = new WaveCropRecord(1, session.Id, session.EvidenceIds,
-            suggestion.StartSeconds, suggestion.EndSeconds, true, false, true,
-            suggestion.Reason, markers.ToArray(), DateTimeOffset.UtcNow);
-        try
-        {
-            WaveCropStore.Save(root, restored);
-            _currentCrop = restored;
-            CropStatus = suggestion.Reason;
-            NotifyCropChanged();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            CropStatus = "恢复自动截取失败：" + ex.Message;
-        }
+        _currentCrop = BuildCrop(session.Id, session.EvidenceIds,
+            _sessionSeries, _currentCrop?.Actions ?? []);
+        CropStatus = _currentCrop is { HasSelection: true }
+            ? "" : "本次记录没有足够采样点。";
+        NotifyCropChanged();
+        if (_currentCrop is not null && WaveSourceRoot is { } root)
+            TryPersistCrop(root, _currentCrop);
     }
+
 }

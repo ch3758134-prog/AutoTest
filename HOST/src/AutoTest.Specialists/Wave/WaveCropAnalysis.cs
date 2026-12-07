@@ -18,91 +18,69 @@ public sealed record WaveCropSuggestion(double? StartSeconds, double? EndSeconds
 
 public static class WaveCropAnalysis
 {
+    /// <summary>
+    /// Find one motor-current activity: the first sustained departure from
+    /// zero through the final return to zero. Intermediate returns do NOT
+    /// split the wave. No guessed actuator duration or TEST verdict is used.
+    /// If either boundary is unclear, the caller retains the full capture.
+    /// </summary>
     public static WaveCropSuggestion Suggest(IReadOnlyList<WaveSeries> signals,
         IReadOnlyList<WaveActionMarker> markers)
     {
-        if (signals is null || signals.Count is < 1 or > 12 ||
-            signals.Any(s => s is null || s.Samples.Length < 12 ||
-                !WaveTimeQuality.Describe(s).CanJudge))
-            return new(null, null, "采样数量或时间质量不足，已保留完整原始波形。");
+        // A capture case records one signal. Other wave types and multi-lane
+        // sessions may still be examined or manually cropped in full.
+        if (signals is not { Count: 1 } ||
+            signals[0] is not { } signal ||
+            signal.Samples.Length < 8 ||
+            !WaveTimeQuality.Describe(signal).CanJudge)
+            return new(null, null, "保留完整波形，可直接调整 A/B。");
 
-        var origin = signals.Min(s => s.Origin.Utc);
-        // Use the shared observed interval, never the union. A lane that
-        // stopped reporting cannot silently be treated as settled just
-        // because another lane continued to produce CAN messages.
-        var first = signals.Max(s => s.Samples[0].Sample.Time.Utc);
-        var last = signals.Min(s => s.Samples[^1].Sample.Time.Utc);
-        if (last <= first)
-            return new(null, null, "各路信号没有共同的真实采样时间段。");
-        var seconds = (last - first).TotalSeconds;
-        if (seconds < 0.6)
-            return new(null, null, "记录时间太短，无法可靠识别完整 ECU 响应。");
+        var samples = signal.Samples;
+        var peak = samples.Max(sample => Math.Abs(sample.Sample.Value));
+        if (!double.IsFinite(peak) || peak <= 1e-8)
+            return new(null, null, "保留完整波形，可直接调整 A/B。");
 
-        DateTimeOffset? firstChange = null;
-        DateTimeOffset? lastChange = null;
-        double maxInterval = 0;
-        foreach (var signal in signals)
+        // The current value is interpreted relative to physical zero, not
+        // to the first reading (which may already be within an action).
+        // 4% of observed peak removes small zero-level jitter without fixed
+        // device-specific amperage thresholds.
+        var threshold = Math.Max(1e-8, peak * 0.04);
+        var active = samples.Select(sample =>
+            Math.Abs(sample.Sample.Value) > threshold).ToArray();
+
+        // Consecutive samples suppress isolated CAN noise. Keep all
+        // intervening low/zero sections between the first and last runs.
+        const int stableSamples = 3;
+        int firstActive = -1;
+        int lastActive = -1;
+        for (var i = 0; i <= active.Length - stableSamples; i++)
         {
-            var samples = signal.Samples.Where(x =>
-                x.Sample.Time.Utc >= first && x.Sample.Time.Utc <= last).ToArray();
-            if (samples.Length < 12)
-                return new(null, null, "共同采样窗口内部分信号数据不足。");
-            var times = samples.Select(x => x.Sample.Time.Utc).ToArray();
-            var values = samples.Select(x => x.Sample.Value).ToArray();
-            var baseCount = Math.Min(15, Math.Max(3, values.Length / 8));
-            var baseline = values.Take(baseCount).Order().ElementAt(baseCount / 2);
-            var variation = values.Max() - values.Min();
-            var noise = values.Take(baseCount)
-                .Max(v => Math.Abs(v - baseline));
-            var threshold = Math.Max(variation * 0.07, Math.Max(noise * 4, 1e-8));
-            var significant = 0;
-            for (var i = 1; i < values.Length; i++)
-            {
-                var interval = (times[i] - times[i - 1]).TotalSeconds;
-                maxInterval = Math.Max(maxInterval, interval);
-                // Absolute departure finds a steady plateau; a real transition
-                // prevents ignoring a later reverse or return-to-baseline.
-                var changed = Math.Abs(values[i] - values[i - 1]) > threshold;
-                var active = Math.Abs(values[i] - baseline) > threshold;
-                if (changed || (active && significant == 0))
-                {
-                    var when = times[i];
-                    if (!firstChange.HasValue || when < firstChange) firstChange = when;
-                    if (changed && (!lastChange.HasValue || when > lastChange))
-                        lastChange = when;
-                    significant++;
-                }
-            }
+            if (!active[i] || !active[i + 1] || !active[i + 2])
+                continue;
+            if (firstActive < 0) firstActive = i;
+            lastActive = i + stableSamples - 1;
         }
 
-        if (!firstChange.HasValue || !lastChange.HasValue)
-            return new(null, null, "未识别到明确的有效电流变化，请检查信号或手动保留原始记录。");
-        var quietWindow = Math.Max(0.35, maxInterval * 3);
-        if ((last - lastChange.Value).TotalSeconds < quietWindow)
-            return new(null, null, "记录末尾仍有变化或稳定观察时间不足，暂不自动截取。");
+        // Auto-boundaries require actual zero-level samples both BEFORE the
+        // departure and AFTER the final return. Otherwise use the full range.
+        if (firstActive < stableSamples ||
+            lastActive < 0 || active.Length - lastActive - 1 < stableSamples)
+            return new(null, null, "保留完整波形，可直接调整 A/B。");
 
-        var actionStart = markers is { Count: > 0 }
-            ? markers.Min(m => m.StartSeconds) : double.NaN;
-        var actionEnd = markers is { Count: > 0 }
-            ? markers.Max(m => m.EndSeconds) : double.NaN;
-        var responseStart = (firstChange.Value - origin).TotalSeconds;
-        var responseEnd = (lastChange.Value - origin).TotalSeconds;
-        var earliest = (first - origin).TotalSeconds;
-        var latest = (last - origin).TotalSeconds;
-        if (double.IsFinite(actionEnd) && actionEnd > latest - Math.Max(0.15, maxInterval))
-            return new(null, null, "动作结束后没有足够的真实采样，不能确认响应已结束。");
+        var origin = signal.Origin.Utc;
+        var first = (samples[0].Sample.Time.Utc - origin).TotalSeconds;
+        var last = (samples[^1].Sample.Time.Utc - origin).TotalSeconds;
+        // A little physical baseline either side avoids cutting the edges.
+        var sampleSpacing = (last - first) / Math.Max(1, samples.Length - 1);
+        var padding = Math.Clamp(sampleSpacing * 2, 0.04, 0.20);
+        var depart = (samples[firstActive].Sample.Time.Utc - origin).TotalSeconds;
+        var returned = (samples[lastActive + 1].Sample.Time.Utc - origin).TotalSeconds;
+        var begin = Math.Max(first, depart - padding);
+        var end = Math.Min(last, returned + padding);
+        if (!double.IsFinite(begin) || !double.IsFinite(end) || end <= begin)
+            return new(null, null, "保留完整波形，可直接调整 A/B。");
 
-        var begin = Math.Max(earliest,
-            Math.Min(responseStart, double.IsFinite(actionStart) ? actionStart : responseStart) -
-            Math.Max(0.15, maxInterval * 2));
-        var end = Math.Min(latest,
-            Math.Max(responseEnd, double.IsFinite(actionEnd) ? actionEnd : responseEnd) +
-            Math.Max(0.20, maxInterval * 2));
-        if (end <= begin || signals.Any(s => s.Samples.Count(v =>
-            (v.Sample.Time.Utc - origin).TotalSeconds >= begin &&
-            (v.Sample.Time.Utc - origin).TotalSeconds <= end) < 2))
-            return new(null, null, "统一截取区间内部分信号不足两次采样，无法生成建议。");
-        return new(begin, end, "已依据实测变化和动作时间确定建议区间，请核对两侧虚线光标。");
+        return new(begin, end, "已截取电流离开零点至回到零点的完整区间。");
     }
 
     /// <summary>

@@ -35,8 +35,7 @@ public sealed partial class WaveWorkbenchViewModel
     private int _durationSeconds = 0;
     private string _referenceName = "";
     private bool _savingReference;
-    private string _standardPublicationStatus =
-        "选择同次采集、填写标准名称及允许偏差，确认后生成 TEST 可直接使用的判定配置。";
+    private string _standardPublicationStatus = "";
     private string _standardRelativeToleranceText = "0";
     private string _standardMinimumPassRatioText = "0.95";
     private string _standardMaximumShiftText = "0.05";
@@ -549,18 +548,29 @@ public sealed partial class WaveWorkbenchViewModel
                 try
                 {
                     newSessionId = SaveSessionIndex(root, _captureStarted, completed, names);
-                    // Crop metadata is an independent small sidecar. Preserve
-                    // the full immutable capture even if automatic analysis fails.
-                    await SaveAutomaticCropAsync(root, newSessionId.Value,
-                        completed.ToArray(), completed.Count == ids.Length &&
-                        failures.Count == 0 &&
-                        (_acquisitionRunning
-                            ? _cropRunCompletedNormally
-                            : _hardware.IsConnected));
                 }
                 catch (Exception error)
                 {
-                    failures.Add("成组记录／自动截取：" + error.Message);
+                    failures.Add("采集记录：" + error.Message);
+                }
+                if (newSessionId is not null)
+                {
+                    // A/B is only a recommendation. Sidecar errors must not
+                    // turn a successfully recorded ECU waveform into failure.
+                    try
+                    {
+                        await SaveAutomaticCropAsync(root, newSessionId.Value,
+                            completed.ToArray(), completed.Count == ids.Length &&
+                            failures.Count == 0 &&
+                            (_acquisitionRunning
+                                ? _cropRunCompletedNormally
+                                : _hardware.IsConnected));
+                    }
+                    catch (Exception error) when (error is not OutOfMemoryException)
+                    {
+                        AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                            "Wave automatic crop suggestion", error);
+                    }
                 }
             }
             _recordedActions.Clear();
@@ -574,14 +584,14 @@ public sealed partial class WaveWorkbenchViewModel
                 RaisePropertyChanged(nameof(HasLatestCapture));
                 RaisePropertyChanged(nameof(LatestCaptureSessionId));
                 LatestCaptureSummary = newSessionId is null
-                    ? "本次记录未能完整保存：" +
-                        (failures.Count == 0 ? "未形成成组记录" :
-                            string.Join("；", failures.Take(2)))
-                    : "本次已保存 " + completed.Count + " 路真实波形" +
-                        (failures.Count > 0 ? "（部分信号失败，请查看详情）" :
-                            "，可查看曲线、保存标准或继续比较。");
-                Status = "本次采集已保存 " + completed.Count + " 路真实证据" +
-                    (failures.Count > 0 ? "；" + string.Join("；", failures.Take(3)) : "。");
+                    ? "采集记录保存失败。" :
+                    failures.Count > 0
+                        ? "已采集 " + completed.Count + " 路；" +
+                            string.Join("；", failures.Take(2))
+                        : "采集结束 · " + completed.Count + " 路波形";
+                Status = newSessionId is null
+                    ? "采集记录保存失败：" + string.Join("；", failures.Take(2))
+                    : "采集完成。请调整 A/B，保存标准波形。";
                 if (_project.Current?.ManifestPath == manifest)
                 {
                     // Select the real session that was just persisted, rather
@@ -698,17 +708,17 @@ public sealed partial class WaveWorkbenchViewModel
             var sources = WaveCropAnalysis.ForStandard(_sessionSeries,
                 selectedCrop.StartSeconds!.Value, selectedCrop.EndSeconds!.Value);
             var identity = WaveSourceIdentity;
-            StandardPublicationStatus = "正在核验真实采样、时间质量和 DBC 版本，并保存标准波形…";
+            StandardPublicationStatus = "正在保存标准波形…";
             var standard = await WaveStandardAuthoringService.SaveReferenceOnlyAsync(
                 _project, name, sources);
             if (_closed || WaveSourceIdentity != identity) return;
-            StandardPublicationStatus = "已保存 1 条标准波形“" +
-                standard.Name + "”，完整原始记录已保留。";
+            StandardPublicationStatus = "已保存标准波形：“" +
+                standard.Name + "”。";
             Status = StandardPublicationStatus;
             if (!Standards.Any(x => string.Equals(x.Name, standard.Name,
                 StringComparison.OrdinalIgnoreCase)))
                 Standards.Add(standard);
-            if (ReferenceName.Trim() == name) ReferenceName = "";
+            // Keep the saved name visible for immediate confirmation.
             // Keep the acquired waveform on screen. Refreshing the whole
             // workbench here would erase the crop the engineer just checked.
             RefreshCaptureCommands();

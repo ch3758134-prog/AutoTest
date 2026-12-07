@@ -74,10 +74,10 @@ public sealed class WaveSampleBuffer
                 _rejected++;
                 return;
             }
-            if (observation.Time.Utc < _origin.Utc ||
-                observation.Time.MonotonicTicks < _origin.MonotonicTicks ||
-                (_previous is { } prev && (observation.Time.Utc <= prev.Utc ||
-                observation.Time.MonotonicTicks <= prev.MonotonicTicks)))
+            // Origin is an anchor for display. Actual CAN timestamps can
+            // precede it without constituting an out-of-order sample.
+            if (_previous is { } prev && (observation.Time.Utc <= prev.Utc ||
+                observation.Time.MonotonicTicks <= prev.MonotonicTicks))
                 _nonMonotonic = true;
             _previous = observation.Time;
             if (_samples.Count >= _capacity)

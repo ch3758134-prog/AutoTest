@@ -30,7 +30,9 @@ public static class WaveTimeQuality
         if (!IsCompatibleClock(series.Origin))
             return Bad("INCOMPATIBLE_CLOCK", "Time source and quality are not a coherent pair.");
         if (series.MixedClock) return Bad("MIXED_CLOCK", "Source/time quality changed during capture.");
-        if (series.NonMonotonic) return Bad("NON_MONOTONIC", "Arrival timestamps or monotonic counters regressed.");
+        // Judge the actual persisted sample order below. A historical
+        // NonMonotonic flag may have been raised solely because the first
+        // genuine sample preceded the nominal capture origin.
         if (series.Overflow) return Bad("BUFFER_OVERFLOW", "Bounded waveform buffer overflowed.");
         if (series.HasGap) return Bad("SOURCE_GAP", "Input stream reported one or more gaps.");
         if (series.InvalidInput || series.RejectedEvents != 0) return Bad("INVALID_INPUT", "Invalid value, signal, unit or evidence quality.");
@@ -46,9 +48,9 @@ public static class WaveTimeQuality
                 item.SourceEvidence.Value == Guid.Empty ||
                 item.InputQuality is EvidenceQuality.Unknown or EvidenceQuality.AcknowledgedOnly)
                 return Bad("INVALID_SAMPLE", "Sample data or origin is not valid for judgement.");
-            if (i == 0 && (item.Sample.Time.Utc < series.Origin.Utc ||
-                item.Sample.Time.MonotonicTicks < series.Origin.MonotonicTicks))
-                return Bad("INVALID_TIME_ORIGIN", "First sample precedes capture origin.");
+            // Capture origin is a display/reference epoch, not a lower bound
+            // on genuine sample arrival times. A small negative t is valid.
+            // Ordered sample-to-sample time remains mandatory below.
             if (i > 0)
             {
                 var prev = series.Samples[i - 1].Sample.Time;

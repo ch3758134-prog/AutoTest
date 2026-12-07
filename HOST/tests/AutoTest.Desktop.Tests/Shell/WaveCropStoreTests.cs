@@ -101,18 +101,48 @@ public sealed class WaveCropStoreTests
     }
 
     [Fact]
-    public void IncompleteRecordingCannotPretendToBeAutomaticallyLocated()
+    public void NegativePlotTimeCanBeSavedAsAnEditableCrop()
     {
         var root = Path.Combine(Path.GetTempPath(),
-            "autotest-incomplete-crop-" + Guid.NewGuid().ToString("N"));
+            "autotest-negative-crop-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var evidence = new[] { Guid.NewGuid() };
-            Assert.Throws<InvalidDataException>(() =>
-                WaveCropStore.Save(root, new WaveCropRecord(1, Guid.NewGuid(),
-                    evidence, 0.2, 1.2, true, false, false,
-                    "错误的完成状态", [], DateTimeOffset.UtcNow)));
-            Assert.False(Directory.Exists(root));
+            var session = Guid.NewGuid();
+            var evidence = Guid.NewGuid();
+            var crop = new WaveCropRecord(1, session, [evidence],
+                -.01, 4.38, true, false, true,
+                "", [], DateTimeOffset.UtcNow);
+            WaveCropStore.Save(root, crop);
+            var loaded = WaveCropStore.Read(root, session, [evidence]);
+            Assert.NotNull(loaded);
+            Assert.True(loaded.HasSelection);
+            Assert.Equal(-.01, loaded.StartSeconds);
+            Assert.Equal(4.38, loaded.EndSeconds);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SelectionIsIndependentOfAutomaticConfidenceAndExecutionMetadata()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-crop-metadata-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var session = Guid.NewGuid();
+            var evidence = Guid.NewGuid();
+            var crop = new WaveCropRecord(1, session, [evidence],
+                0.1, 2.4, false, false, false,
+                "", [], DateTimeOffset.UtcNow);
+            WaveCropStore.Save(root, crop);
+            var loaded = WaveCropStore.Read(root, session, [evidence]);
+            Assert.NotNull(loaded);
+            Assert.True(loaded.HasSelection);
+            Assert.False(loaded.AutomaticallyLocated);
+            Assert.False(loaded.CaptureComplete);
         }
         finally
         {

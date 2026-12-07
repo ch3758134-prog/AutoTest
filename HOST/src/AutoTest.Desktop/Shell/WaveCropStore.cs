@@ -39,10 +39,13 @@ internal static class WaveCropStore
                 a.EndSeconds < a.StartSeconds || string.IsNullOrWhiteSpace(a.Label) ||
                 a.Label.Length > 160) ||
             record.Note is null || record.Note.Length > 1024 ||
-            !record.CaptureComplete && record.AutomaticallyLocated ||
+            // Origin UTC may be recorded slightly later than the first ECU
+            // sample. Negative relative timestamps are legitimate.
+            // CaptureComplete / automatic confidence are diagnostic metadata,
+            // never a condition for selecting genuine measured samples.
             record.StartSeconds.HasValue != record.EndSeconds.HasValue ||
-            record.StartSeconds is { } start && (!double.IsFinite(start) || start < 0) ||
-            record.EndSeconds is { } end && (!double.IsFinite(end) || end <= 0) ||
+            record.StartSeconds is { } start && !double.IsFinite(start) ||
+            record.EndSeconds is { } end && !double.IsFinite(end) ||
             record.StartSeconds is { } beginSeconds &&
             record.EndSeconds is { } finishSeconds &&
             finishSeconds <= beginSeconds)
