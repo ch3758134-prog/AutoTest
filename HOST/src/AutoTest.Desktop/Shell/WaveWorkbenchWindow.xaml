@@ -41,64 +41,82 @@
    <RowDefinition Height="36"/>
   </Grid.RowDefinitions>
   <Border Grid.Row="0" Background="White" BorderBrush="#CBD5E1"
-   BorderThickness="0,0,0,1" Padding="14,7">
+   BorderThickness="0,0,0,1" Padding="16,9">
    <Grid>
     <Grid.RowDefinitions>
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <DockPanel Grid.Row="0" LastChildFill="True">
+    <DockPanel Grid.Row="0">
      <TextBlock DockPanel.Dock="Right" Text="{Binding ToolUsbStatus}" FontSize="12"
-      Foreground="#52677D" VerticalAlignment="Center" MaxWidth="280"
-      TextTrimming="CharacterEllipsis" Margin="9,0,0,0"
+      Foreground="#52677D" VerticalAlignment="Center" MaxWidth="320"
+      TextTrimming="CharacterEllipsis" Margin="12,0,0,0"
       ToolTip="{Binding ToolUsbStatus}"/>
      <StackPanel>
-      <TextBlock Text="波形工作台" FontSize="18" FontWeight="SemiBold"
+      <TextBlock Text="波形工作台" FontSize="19" FontWeight="SemiBold"
        Foreground="#1E3E5B"/>
-      <TextBlock Text="{Binding SourceDescription}" FontSize="11" Foreground="#5B7188"
-       TextTrimming="CharacterEllipsis" ToolTip="{Binding SourceDescription}"/>
+      <TextBlock Text="{Binding SourceDescription}" FontSize="11"
+       Foreground="#5B7188" TextTrimming="CharacterEllipsis"
+       ToolTip="{Binding SourceDescription}"/>
      </StackPanel>
     </DockPanel>
-    <WrapPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,6,0,0">
-     <Menu Background="White" VerticalAlignment="Center" Margin="0,0,7,0">
-      <MenuItem Header="波形来源 ▾">
-       <MenuItem Header="打开独立波形目录…" Click="OpenWaveFolder_Click"/>
-       <MenuItem Header="使用当前工程波形"
-        IsEnabled="{Binding HasEcuProject}" Click="UseProjectWaveSource_Click"/>
-      </MenuItem>
-     </Menu>
-     <Button Content="刷新记录" Command="{Binding RefreshCommand}"
-      Style="{StaticResource WaveButton}"/>
-     <Button Content="判定配置" Click="OpenConfiguration_Click"
-      IsEnabled="{Binding CanEditProjectWaveSettings}"
-      Style="{StaticResource WaveButton}"
-      ToolTip="编辑工程中的 TEST 波形判定条件"/>
-    </WrapPanel>
+    <DockPanel Grid.Row="1" LastChildFill="True" Margin="0,10,0,0">
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+      VerticalAlignment="Center">
+      <Menu Background="Transparent" Margin="0,0,8,0">
+       <MenuItem Header="波形来源">
+        <MenuItem Header="打开独立波形目录…" Click="OpenWaveFolder_Click"/>
+        <MenuItem Header="使用当前工程波形" IsEnabled="{Binding HasEcuProject}"
+         Click="UseProjectWaveSource_Click"/>
+       </MenuItem>
+      </Menu>
+      <Button Content="刷新记录" Command="{Binding RefreshCommand}"
+       Style="{StaticResource WaveButton}" Margin="0,0,6,0"/>
+      <Button Content="TEST 判定配置" Click="OpenConfiguration_Click"
+       IsEnabled="{Binding CanEditProjectWaveSettings}"
+       Style="{StaticResource WaveButton}" Margin="0"
+       ToolTip="编辑 TEST 中使用的标准波形判定条件"/>
+     </StackPanel>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <Button x:Name="CaptureModeButton" Content="采集波形"
+       Click="ShowCaptureHome_Click" Style="{StaticResource WaveButton}"
+       FontWeight="SemiBold" Background="#DDEBFC" Foreground="#174D80"
+       BorderBrush="#A9C6E8"/>
+      <Button x:Name="HistoryModeButton" Content="历史记录"
+       Click="ShowHistory_Click" Style="{StaticResource WaveButton}"/>
+      <Button x:Name="StandardsModeButton" Content="标准波形"
+       Click="ShowStandards_Click" Style="{StaticResource WaveButton}"/>
+      <Button x:Name="CompareModeButton" Content="比较分析"
+       Click="ShowComparison_Click" Style="{StaticResource WaveButton}"/>
+     </StackPanel>
+    </DockPanel>
    </Grid>
   </Border>
   <Border Grid.Row="1" Background="#FAFBFD" BorderBrush="#CBD5E1"
-   BorderThickness="0,0,0,1" Padding="12,5">
-   <WrapPanel VerticalAlignment="Center">
-    <TextBlock Text="实时观察" FontSize="14" FontWeight="SemiBold"
-     Foreground="#254867" VerticalAlignment="Center" Margin="0,0,12,0"/>
-    <Button Content="开始观察" Command="{Binding StartObserveCommand}"
-     Style="{StaticResource WaveButton}" ToolTip="实时显示接收信号"/>
-    <Button Content="停止观察" Command="{Binding StopObserveCommand}"
-     Style="{StaticResource WaveButton}"/>
-    <Button Content="{Binding PauseLabel}" Command="{Binding PausePreviewCommand}"
-     Style="{StaticResource WaveButton}" ToolTip="仅暂停画面"/>
-    <Separator Margin="5,3,12,3" Width="1" Background="#D8E1EA"/>
-    <TextBlock Text="显示时间窗" Style="{StaticResource WaveLabel}" Margin="0,0,5,0"/>
-    <ComboBox Width="91" Height="31" ItemsSource="{Binding WindowChoices}"
-     DisplayMemberPath="Label" SelectedItem="{Binding SelectedWindow,Mode=TwoWay}"
-     Margin="0,0,7,0"/>
-    <Button Content="◀" Command="{Binding EarlierWindowCommand}"
-     MinHeight="30" Padding="8,3" Margin="0,0,3,0" ToolTip="向前浏览"/>
-    <Button Content="▶" Command="{Binding LaterWindowCommand}"
-     MinHeight="30" Padding="8,3" Margin="0,0,3,0" ToolTip="向后浏览"/>
-    <Button Content="最新" Command="{Binding LatestWindowCommand}"
-     MinHeight="30" Padding="9,3" ToolTip="返回最新时间窗"/>
-   </WrapPanel>
+   BorderThickness="0,0,0,1" Padding="14,6">
+   <DockPanel LastChildFill="True">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+     VerticalAlignment="Center">
+     <Button Content="{Binding PauseLabel}" Command="{Binding PausePreviewCommand}"
+      Style="{StaticResource WaveButton}" ToolTip="只暂停/恢复画面，不停止真实采集"/>
+     <Button Content="清除游标" Click="ClearCursors_Click"
+      Style="{StaticResource WaveButton}" Margin="0"/>
+    </StackPanel>
+    <WrapPanel VerticalAlignment="Center">
+     <TextBlock Text="波形显示" FontSize="13" FontWeight="SemiBold"
+      Foreground="#254867" VerticalAlignment="Center" Margin="0,0,15,0"/>
+     <TextBlock Text="时间窗" Style="{StaticResource WaveLabel}" Margin="0,0,5,0"/>
+     <ComboBox Width="91" Height="31" ItemsSource="{Binding WindowChoices}"
+      DisplayMemberPath="Label" SelectedItem="{Binding SelectedWindow,Mode=TwoWay}"
+      Margin="0,0,8,0"/>
+     <Button Content="◀" Command="{Binding EarlierWindowCommand}"
+      MinHeight="30" Padding="8,3" Margin="0,0,4,0" ToolTip="向前浏览"/>
+     <Button Content="▶" Command="{Binding LaterWindowCommand}"
+      MinHeight="30" Padding="8,3" Margin="0,0,5,0" ToolTip="向后浏览"/>
+     <Button Content="最新" Command="{Binding LatestWindowCommand}"
+      MinHeight="30" Padding="9,3" ToolTip="返回最新时间窗"/>
+    </WrapPanel>
+   </DockPanel>
   </Border>
   <Grid Grid.Row="2" Margin="10,10,10,8">
    <!-- Consistent workbench layout: signals | chart | evidence/standards. -->
@@ -129,7 +147,7 @@
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
        </Grid.RowDefinitions>
-       <TextBlock Grid.Row="0" Text="采集方案" FontSize="16" FontWeight="SemiBold"
+       <TextBlock Grid.Row="0" Text="01 · 选择采集方案" FontSize="16" FontWeight="SemiBold"
         Foreground="#254867" Margin="0,0,0,8"/>
        <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
@@ -163,7 +181,7 @@
          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-         <TextBlock Text="采集信号" FontSize="14" FontWeight="SemiBold"
+         <TextBlock Text="02 · 选择采集信号" FontSize="14" FontWeight="SemiBold"
           Foreground="#254867"/>
          <TextBlock Text="{Binding Tracks.Count,StringFormat= · {0} 路}"
           Foreground="#657A90" FontSize="12" Margin="6,2,0,0"/>
@@ -227,7 +245,7 @@
        <ColumnDefinition Width="*"/>
        <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <TextBlock Text="采集动作（按顺序执行）" FontSize="14" FontWeight="SemiBold"
+      <TextBlock Text="03 · 设置采集动作" FontSize="14" FontWeight="SemiBold"
        Foreground="#254867" VerticalAlignment="Center"/>
       <Menu Grid.Column="1" IsEnabled="{Binding CanEditAcquisition}"
        Background="Transparent" BorderThickness="0" FontSize="12">
