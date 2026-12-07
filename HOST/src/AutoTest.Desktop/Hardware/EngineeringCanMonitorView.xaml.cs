@@ -68,10 +68,13 @@ public partial class EngineeringCanMonitorView : UserControl
     {
         if (_source is null) return;
         var selected = CanTable.SelectedItem as MainWindowViewModel.CanIdMonitorRow;
-        // SelectedItem is bound two-way to the same canonical frame selection
-        // used in the specialist tool; only the expand behavior is local.
-        // Show the per-ID signal section only on deliberate selection.
-        // TX acknowledgements and MCU 0x53 have no observed ECU signal values.
+        // The dock is direction-filtered. It must not erase the common
+        // selected frame when a specialist chooses a frame currently hidden
+        // by this dock's RX / TX-ACK / MCU filter.
+        if (selected is not null &&
+            !ReferenceEquals(_source.SelectedCanMonitorFrame, selected))
+            _source.SelectCanMonitorFrame(selected);
+        // TX acknowledgements and MCU 0x53 are not real ECU measurements.
         SignalDetailPanel.IsExpanded = selected is { Direction: "RX" };
     }
 
