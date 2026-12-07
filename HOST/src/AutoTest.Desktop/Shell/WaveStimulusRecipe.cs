@@ -27,6 +27,8 @@ public sealed record WaveStimulusRecipe(Guid Id, string Name,
 public static class WaveStimulusRecipeStore
 {
     private sealed record Book(int Schema, WaveStimulusRecipe[] Recipes);
+    private static bool ValidResponseTail(int seconds) =>
+        seconds is 0 or 3 or 5 or 10 or 20 or 30 or 60 or 120 or 300;
     private static string FileAt(string waveRoot) =>
         Path.Combine(waveRoot, "acquisition-recipes.json");
 
@@ -43,7 +45,7 @@ public static class WaveStimulusRecipeStore
                 string.IsNullOrWhiteSpace(r.Name) || r.Name.Length > 80 ||
                 r.Steps is null || r.Steps.Length > 100 ||
                 r.Signals is null || r.Signals.Length > 12 ||
-                r.ResponseTailSeconds is < 0 or > 300) ||
+                !ValidResponseTail(r.ResponseTailSeconds)) ||
             book.Recipes.Select(r => r.Id).Distinct().Count() != book.Recipes.Length)
             throw new InvalidDataException("采集动作文件的结构不合法。");
         return book.Recipes;
@@ -54,7 +56,7 @@ public static class WaveStimulusRecipeStore
         if (recipes.Count > 64 || recipes.Any(r =>
             r.Id == Guid.Empty || string.IsNullOrWhiteSpace(r.Name) ||
             r.Name.Length > 80 || r.Steps.Length > 100 || r.Signals.Length > 12 ||
-            r.ResponseTailSeconds is < 0 or > 300))
+            !ValidResponseTail(r.ResponseTailSeconds)))
             throw new InvalidDataException("采集用例数量或内容超出限制。");
         Directory.CreateDirectory(waveRoot);
         var path = FileAt(waveRoot);
