@@ -65,6 +65,7 @@ public sealed class RealExecutionTests
             return Task.FromResult(new TestWaveResult(true, "FAIL", "Fail", "profile-evidence",
                 "Analysis result is data, not a test verdict."));
         }
+        public string StandardResultCode { get; set; } = "Pass";
         public readonly List<(Guid Standard, Guid Check, int DurationMs)> Begun = [];
         public readonly List<(Guid Check, int DurationToleranceMs)> Judged = [];
         public Task BeginStandardAsync(Guid standardId, Guid checkStepId,
@@ -78,8 +79,10 @@ public sealed class RealExecutionTests
             int maximumShiftMs, int durationToleranceMs, CancellationToken ct)
         {
             Judged.Add((checkStepId, durationToleranceMs));
-            return Task.FromResult(new TestWaveResult(true, "Pass", "Pass", "",
-                "Verified waveform comparison fixture."));
+            return Task.FromResult(new TestWaveResult(
+                StandardResultCode is "Pass" or "Fail",
+                StandardResultCode, StandardResultCode, "",
+                "Recorded waveform comparison fixture."));
         }
         public Task CleanupAsync(CancellationToken ct) => Task.CompletedTask;
     }
@@ -152,6 +155,41 @@ public sealed class RealExecutionTests
             entry.Check == left.Id.Value && entry.DurationToleranceMs == 700);
         Assert.Equal(2, outcome.Facts.Count(f =>
             f.Type == "WaveCheck" && f.Status == RealStepStatus.Completed));
+    }
+
+    [Theory]
+    [InlineData("NoData", RealStepStatus.NoData)]
+    [InlineData("Inconclusive", RealStepStatus.InvalidData)]
+    public async Task WaveCheckDoesNotCallPoorQualitySamplesNoFrames(
+        string code, RealStepStatus expectedStatus)
+    {
+        var anchor = StepNode.Create("Wait", "开始采集")
+            .WithProperty("milliseconds", "0");
+        var check = StepNode.Create("WaveCheck", "驻车电流判定")
+            .WithProperty("standardId", Guid.NewGuid().ToString("D"))
+            .WithProperty("startStepId", anchor.Id.ToString())
+            .WithProperty("captureDurationMs", "10000")
+            .WithProperty("durationToleranceMs", "500")
+            .WithProperty("shiftMs", "100")
+            .WithProperty("tolerances",
+                System.Text.Json.JsonSerializer.Serialize(
+                    new Dictionary<string, double>
+                    { [Guid.NewGuid().ToString("D")] = .05 }));
+        var initial = TestDocument.Create("波形异常分类");
+        var doc = initial with
+        {
+            Phases = initial.Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(anchor, check))
+        };
+        var prepared = new PlanCompiler().Prepare(doc, allowRealOperations: true);
+        Assert.Empty(prepared.Diagnostics);
+        var port = new WavePort { StandardResultCode = code };
+        var result = await new RealRunCoordinator(
+            new SignalPort(new TestSignalResult(TestSignalStatus.NoFrame, null, "")),
+            new ActuationPort(), port).StartAsync(prepared);
+        Assert.Contains(result.Facts, fact => fact.Step == check.Id &&
+            fact.Status == expectedStatus);
+        Assert.NotEqual(RealTestVerdict.Passed, result.Verdict);
     }
 
     [Fact]
