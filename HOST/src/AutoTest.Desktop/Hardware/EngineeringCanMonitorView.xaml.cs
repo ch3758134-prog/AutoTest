@@ -37,6 +37,7 @@ public partial class EngineeringCanMonitorView : UserControl
                 row.Direction == "RX"
         };
         CanTable.ItemsSource = _rows;
+        SignalDetailPanel.DataContext = source;
         FeedStatus.DataContext = source;
         SetFeedStatusBinding(nameof(MainWindowViewModel.CanIdMonitorDisplayStatus));
     }
@@ -60,6 +61,16 @@ public partial class EngineeringCanMonitorView : UserControl
             _ = _source.RefreshMcuBroadcastMonitorAsync();
         }
         FollowCurrentObservation();
+    }
+
+    private void CanTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_source is null) return;
+        var selected = CanTable.SelectedItem as MainWindowViewModel.CanIdMonitorRow;
+        _source.SelectCanMonitorFrame(selected);
+        // Show the per-ID signal section only on deliberate selection.
+        // TX acknowledgements and MCU 0x53 have no observed ECU signal values.
+        SignalDetailPanel.IsExpanded = selected is { Direction: "RX" };
     }
 
     private void FollowCurrentObservation()
