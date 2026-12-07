@@ -46,6 +46,20 @@ public sealed class StepActionPaletteCatalogTests
             x => x.Key == "key");
     }
 
+    [Theory]
+    [InlineData("can", "Write", true)]
+    [InlineData("key", "Write", true)]
+    [InlineData("ign", "Write", true)]
+    [InlineData("read", "Read", false)]
+    [InlineData("stop-can", "CanStopPeriodic", false)]
+    [InlineData("wait", "Wait", false)]
+    public void DedicatedWriteEditorsDoNotExposeGenericParameters(
+        string actionKey, string stepType, bool expected)
+    {
+        Assert.Equal(expected,
+            StepUiCatalog.UsesDedicatedWriteEditor(actionKey, stepType));
+    }
+
     [Fact]
     public void SwitchOnlyOffersContextualCase()
     {

@@ -48,8 +48,11 @@ public partial class DbcReferencePicker : UserControl
         try
         {
             _all.Clear();
+            // 只列出当前 DBC 中实际解析到的报文/信号。
+            // 历史绑定不丢弃，但也不伪造成一个可选择的 CAN ID。
             _all.AddRange(source.Where(x =>
-                    x.Mapping.Kind is TestTargetKind.CanMessage or TestTargetKind.Signal)
+                    (x.Mapping.Kind is TestTargetKind.CanMessage or TestTargetKind.Signal) &&
+                    x.Message is not null)
                 .Select(ToOption));
             _benchMode = false;
             _signalMode = _all.Any(x => x.Choice?.Mapping.Kind == TestTargetKind.Signal);
@@ -97,12 +100,6 @@ public partial class DbcReferencePicker : UserControl
                 _messages.Add(new MessageOption(group.Key, group.Title,
                     group.Detail, group.SearchText, entries));
             }
-            // Keep a broken pinned DBC reference visible for correction.
-            foreach (var invalid in options.Where(x => x.Choice?.Message is null))
-                _messages.Add(new MessageOption(
-                    "missing/" + invalid.Choice!.Mapping.Name,
-                    "引用待核对 · " + invalid.Title, invalid.Detail,
-                    invalid.SearchText, [invalid]));
         }
         else
         {
@@ -126,9 +123,8 @@ public partial class DbcReferencePicker : UserControl
                         choice.Mapping.Asset + "/" + id + "/" +
                             choice.Mapping.Extended + "/" + (msg?.Name ?? ""),
                         DbcPresentation.FrameTitle(choice.Mapping.CanId, option.Title),
-                        msg is null ? "DBC 定义待核对"
-                            : DbcPresentation.FrameDetail(choice.Mapping.Extended,
-                                msg.Dlc, msg.Name, option.Title),
+                        DbcPresentation.FrameDetail(choice.Mapping.Extended,
+                            msg!.Dlc, msg.Name, option.Title),
                         option.SearchText, [option]));
                 }
             }
@@ -214,12 +210,18 @@ public partial class DbcReferencePicker : UserControl
         var option = _benchMode
             ? _benchCurrent is null ? null : ToBenchOption(_benchCurrent)
             : _current is null ? null : ToOption(_current);
+        var missingDefinition = !_benchMode && _current is not null &&
+            _current.Message is null;
         CurrentTitle.Text = option?.Title ?? (_benchMode
             ? "CAN DATA 字节直编" : "选择 DBC 对象");
-        CurrentDetail.Text = option?.Detail ?? (_benchMode
-            ? "DBC 报文辅助可选 · DATA 始终可直接编辑"
-            : "按 CAN ID 或中文名称查找报文与信号");
-        SelectionButton.ToolTip = option?.FullDetail ?? CurrentDetail.Text;
+        CurrentDetail.Text = missingDefinition
+            ? "当前 DBC 中找不到此报文或信号，请重新选择"
+            : option?.Detail ?? (_benchMode
+                ? "DBC 报文辅助可选 · DATA 始终可直接编辑"
+                : "按 CAN ID 或中文名称查找报文与信号");
+        SelectionButton.ToolTip = missingDefinition
+            ? CurrentTitle.Text + " · " + CurrentDetail.Text
+            : option?.FullDetail ?? CurrentDetail.Text;
     }
 
     private void ApplyFilter()

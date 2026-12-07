@@ -64,6 +64,13 @@ public static class StepUiCatalog
         _ => phase.ToString()
     };
 
+    /// <summary>
+    /// CAN 发送、20 Key 和 IGN 共用 Write 存储类型，但分别由完整的
+    /// 专用面板编辑；通用 Write 参数不得重复出现在这些面板上。
+    /// </summary>
+    public static bool UsesDedicatedWriteEditor(string actionKey, string stepType) =>
+        stepType == "Write" && (actionKey is "can" or "key" or "ign");
+
     public static bool IsOperatorProperty(string key) =>
         Catalog.Enumerate().Any(descriptor =>
             descriptor.Parameters.Any(parameter => parameter.Key == key));

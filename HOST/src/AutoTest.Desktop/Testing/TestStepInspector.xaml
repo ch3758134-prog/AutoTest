@@ -404,7 +404,7 @@
      </StackPanel>
      <StackPanel x:Name="KeyDurationPanel">
       <TextBlock x:Name="KeyDurationLabel" Text="保持时间（ms）" Foreground="#43566B" FontSize="13"
-       Margin="0,0,0,5" ToolTip="保持到时不会释放；纯等待不会发送 KEY CAN。"/>
+       Margin="0,0,0,5" ToolTip="保持时间结束不自动释放；纯等待不会改变现有按键组合。"/>
       <TextBox x:Name="KeyDurationInput" Width="150"
        HorizontalAlignment="Left"/>
      </StackPanel>

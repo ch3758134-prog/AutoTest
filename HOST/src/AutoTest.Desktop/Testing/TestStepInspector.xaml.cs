@@ -578,6 +578,10 @@ public partial class TestStepInspector : UserControl
     private void BuildParameters(TestActionOption action)
     {
         ParameterFields.Clear();
+        // Write 是共享的存储节点，不代表 CAN、KEY、IGN 拥有相同参数。
+        // 三种动作各有专用编辑区；不把 CAN 周期误显示在按键/IGN 上。
+        if (StepUiCatalog.UsesDedicatedWriteEditor(action.Key, action.StepType))
+            return;
         var node = _editing ?? throw new InvalidOperationException("步骤编辑器需要真实 StepId。");
         foreach (var item in node.Properties.OrderBy(x => x.Key, StringComparer.Ordinal))
         {
@@ -630,7 +634,6 @@ public partial class TestStepInspector : UserControl
         // Three separate editable hash/ID text boxes would be a technical
         // artifact, not a usable industrial step editor.
         if (action.StepType == "CallPublicFlow") ParameterFields.Clear();
-        if (action.Key == "can") ParameterFields.Clear();
         if (action.StepType == "CanStopPeriodic")
         {
             ParameterFields.Clear();
@@ -783,7 +786,7 @@ public partial class TestStepInspector : UserControl
                 new TestTargetMapping("原始 ECU CAN", TestTargetKind.RawCan, default, 0, "",
                     BusRole.DutCan, 0)));
         else if (action.TargetCategory == "button")
-            _allTargets.Add(new MappingChoice("KEY CAN · 20 Key 组合",
+            _allTargets.Add(new MappingChoice("20 Key 按键组合",
                 new TestTargetMapping("原始 KEY_SIM 20 Key", TestTargetKind.RawKey,
                     default, 0, "", BusRole.KeypadCan)));
 
@@ -1755,7 +1758,7 @@ public partial class TestStepInspector : UserControl
         {
             "Hold" => "组合保持到后续步骤明确改变；计时结束不会自动释放。",
             "Release" => "向按键板发送全部断开请求。",
-            "Wait" => "只计时，不发送 KEY CAN，原按键状态继续保持。",
+            "Wait" => "只计时，不改变原有按键组合。",
             _ => "请选择按键动作。"
         };
         KeyDurationLabel.Text = operation == "Wait" ? "纯等待时间（ms）" : "保持时间（ms）";
@@ -1928,6 +1931,13 @@ public partial class TestStepInspector : UserControl
                 }
                 else
                     node = node.WithProperty("canId", "").WithProperty("frameFormat", "Standard");
+            }
+            if (_selected.StepType == "Write" && !IsCanSend)
+            {
+                // 旧工程可能携带 Write 描述器的 CAN 专用默认字段。
+                // KEY/IGN 保存时归零，防止遗留 CAN 周期参数参与状态解释。
+                node = node.WithProperty("periodMs", "0")
+                    .WithProperty("durationMs", "0");
             }
             if (IsCanSend)
             {
