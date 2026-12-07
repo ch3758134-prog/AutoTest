@@ -1,3 +1,4 @@
+using System.IO;
 using System.Globalization;
 using AutoTest.Contracts;
 using AutoTest.Core;
