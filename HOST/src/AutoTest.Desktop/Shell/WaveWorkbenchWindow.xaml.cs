@@ -160,7 +160,12 @@ public partial class WaveWorkbenchWindow : Window
         // Action choices live in a compact drop-down menu, never in the plot
         // toolbar or an expanded full-width step editor.
         if (sender is FrameworkElement { Tag: string kind })
+        {
+            var originalCount = _model.AcquisitionActions.Count;
             _model.AddAcquisitionStep(kind);
+            if (_model.AcquisitionActions.Count > originalCount)
+                ActionEditor.IsExpanded = true;
+        }
         e.Handled = true;
     }
 
