@@ -174,5 +174,23 @@ public sealed class SpecialistWorkbenchNavigationTests
             Assert.Contains(command, (string?)button.Attribute("Command"));
         }
     }
+    [Fact]
+    public void WaveResultUsesActualPersistedCropAndDraggableDottedCursors()
+    {
+        var wave = Read("WaveWorkbenchWindow.xaml");
+        var raw = wave.ToString();
+        Assert.Contains("CropRange", raw);
+        Assert.Contains("CropStatus", raw);
+        Assert.Contains("MouseMove=\"WavePlot_MouseMove\"", raw);
+        Assert.Contains("MouseLeftButtonUp=\"WavePlot_MouseLeftButtonUp\"", raw);
+        Assert.Contains("LostMouseCapture=\"WavePlot_LostMouseCapture\"", raw);
+        Assert.Contains("RestoreAutoCrop_Click", raw);
+        Assert.Contains("ConfirmCrop_Click", raw);
+        var save = Assert.Single(wave.Descendants().Where(e =>
+            e.Name.LocalName == "Button" &&
+            (string?)e.Attribute("Content") == "保存为工程标准"));
+        Assert.Contains("SaveStandardCommand", (string?)save.Attribute("Command"));
+    }
+
 
 }
