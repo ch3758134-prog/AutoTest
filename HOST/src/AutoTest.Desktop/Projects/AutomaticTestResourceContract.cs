@@ -95,16 +95,15 @@ public static class AutomaticTestResourceContract
                 // The current definition is the project source of truth.
                 // A run will freeze these concrete bytes before physical activity.
                 var source = await ReadPinnedAsync(project, target, ct);
-                // Preserve the authored TEST mapping pins verbatim. Any
-                // change in DBC/wave resource SHA or revision must produce a
-                // preflight issue, not an automatic binding to the newest file.
+                // Freeze TEST program bytes for this run. DBC signal definitions
+                // are read from the current ECU project, not TEST-owned revisions.
                 var authored = TestDocumentCodec.Deserialize(
                     new UTF8Encoding(false, true).GetString(source));
                 // A Write containing complete literal HEX bytes must run as
                 // raw ECU CAN, even if its authoring target once came from a
                 // DBC picker. Convert only unambiguous literal sends in memory;
                 // keep the original saved TEST bytes and SHA unchanged.
-                // Signal reads, assertions and wave references stay DBC-pinned.
+                // Signal reads and assertions use current project DBC definitions.
                 var (program, _) = DirectCanSendMigration.Convert(authored);
                 // Compile first, but DO NOT replace a case's authoring tree or
                 // infer a successful test from absence of execution errors.
@@ -171,13 +170,17 @@ public static class AutomaticTestResourceContract
     {
         var asset = project.Definition.Assets.FirstOrDefault(x =>
             x.Id == mapping.Asset);
+        if (mapping.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage)
+            return "当前工程 DBC · " + mapping.Name;
         if (asset is null)
             return mapping.Kind + " · " + mapping.Name + "（资源已丢失）";
         return asset.Kind + " · " + asset.Name + "（映射需核对）";
     }
 
     private static string MappingCauseKey(TestTargetMapping mapping) =>
-        mapping.Asset.Value == Guid.Empty
+        mapping.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage
+            ? "PROJECT:DBC:" + mapping.Role + ":" + mapping.CanId.ToString("X")
+            : mapping.Asset.Value == Guid.Empty
             ? "RAW:" + mapping.Kind + ":" + mapping.Role + ":" +
               mapping.CanId.ToString("X")
             : "RESOURCE:" + mapping.Asset.Value.ToString("N");
@@ -188,29 +191,27 @@ public static class AutomaticTestResourceContract
         mapping.Validate();
         if (mapping.Kind is TestTargetKind.Ignition or
             TestTargetKind.RawCan or TestTargetKind.RawKey) return;
-        var resource = project.Definition.Assets.SingleOrDefault(
-            a => a.Id == mapping.Asset)
-            ?? throw new InvalidDataException("映射的工程资源不存在。");
-        if (resource.Revision != mapping.AssetRevision ||
-            !string.Equals(resource.Sha256, mapping.AssetSha256,
-                StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("映射仍引用旧的资源修订，需在编辑器中修复。");
         var kind = mapping.Kind;
         if (kind is TestTargetKind.Signal or TestTargetKind.CanMessage)
         {
-            if (resource.Kind != ProjectWorkspaceService.DbcKind)
-                throw new InvalidDataException("信号/报文未指向 DBC 资源。");
-            var dbc = DbcSource.Load(await ReadPinnedAsync(project, resource, ct));
-            var parsed = DbcParserAdapter.Parse(dbc.Text, resource.Name);
-            var message = parsed.Messages.SingleOrDefault(m =>
-                m.ArbitrationId == mapping.CanId && m.IsExtended == mapping.Extended)
-                ?? throw new InvalidDataException("DBC 报文 ID 或帧类型已不匹配。");
-            if (kind == TestTargetKind.Signal &&
-                !message.Signals.Any(s => s.Name == mapping.SignalName &&
-                    s.Unit == mapping.Unit))
-                throw new InvalidDataException("DBC 信号或单位已变更。");
+            var activeDbc = ProjectDbcDefinition.CurrentAsset(project);
+            // Verify the actual current project file; the saved TEST mapping
+            // hash is deliberately irrelevant to DBC signal lookup.
+            var source = DbcSource.Load(await ReadPinnedAsync(project, activeDbc, ct));
+            var dbc = DbcParserAdapter.Parse(source.Text, activeDbc.Name);
+            var message = ProjectDbcDefinition.Message(dbc, mapping);
+            if (kind == TestTargetKind.Signal)
+                _ = ProjectDbcDefinition.Signal(message, mapping);
+            return;
         }
-        else if (kind == TestTargetKind.WaveProfile)
+
+        var resource = project.Definition.Assets.SingleOrDefault(a => a.Id == mapping.Asset)
+            ?? throw new InvalidDataException("步骤使用的工程资源不存在。");
+        if (resource.Revision != mapping.AssetRevision ||
+            !string.Equals(resource.Sha256, mapping.AssetSha256,
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("步骤使用的工程资源内容已改变。");
+        if (kind == TestTargetKind.WaveProfile)
         {
             if (resource.Kind != ProjectWorkspaceService.WaveSettingsKind)
                 throw new InvalidDataException("波形分析引用的不是波形配置。");

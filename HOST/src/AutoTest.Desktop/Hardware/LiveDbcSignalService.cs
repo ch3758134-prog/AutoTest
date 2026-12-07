@@ -94,9 +94,10 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
                 string.Equals(current.ManifestPath, _boundProjectManifest,
                     StringComparison.OrdinalIgnoreCase) &&
                 _bindings.Values.All(bound => current.Definition.Assets.Any(asset =>
-                    asset.Id == bound.Mapping.Asset &&
-                    asset.Revision == bound.Mapping.AssetRevision &&
-                    string.Equals(asset.Sha256, bound.Mapping.AssetSha256,
+                    asset.Kind == ProjectWorkspaceService.DbcKind &&
+                    asset.Id == bound.Ref.DbcAsset.Id &&
+                    asset.Revision == bound.Ref.DbcAsset.Revision.Value &&
+                    string.Equals(asset.Sha256, bound.Ref.DbcAsset.Fingerprint.Sha256,
                         StringComparison.OrdinalIgnoreCase))))
                 return;
             _boundProjectManifest = null;
@@ -119,12 +120,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
             ct.ThrowIfCancellationRequested();
             if (mapping.Kind != TestTargetKind.Signal) continue;
             mapping.Validate();
-            var asset = project.Definition.Assets.SingleOrDefault(a => a.Id == mapping.Asset)
-                ?? throw new ProjectDataException("MAPPING_ASSET_MISSING", mapping.Name);
-            if (asset.Kind != ProjectWorkspaceService.DbcKind ||
-                asset.Revision != mapping.AssetRevision ||
-                !string.Equals(asset.Sha256, mapping.AssetSha256, StringComparison.OrdinalIgnoreCase))
-                throw new ProjectDataException("MAPPING_DBC_STALE", mapping.Name);
+            var asset = ProjectDbcDefinition.CurrentAsset(project);
             if (!dbcs.TryGetValue(asset.Id, out var entry))
             {
                 var file = ProjectPathPolicy.Normalize(project.RootDirectory, asset.RelativePath);
@@ -134,12 +130,10 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
                 entry = (asset, DbcSource.Load(bytes).Parse(asset.Name));
                 dbcs.Add(asset.Id, entry);
             }
-            var message = entry.Dbc.FindMessage(mapping.CanId);
-            if (message.IsExtended != mapping.Extended ||
-                !message.Signals.Any(s => s.Name == mapping.SignalName && s.Unit == mapping.Unit))
-                throw new ProjectDataException("MAPPING_DBC_SIGNAL", mapping.Name);
+            var message = ProjectDbcDefinition.Message(entry.Dbc, mapping);
+            var signal = ProjectDbcDefinition.Signal(message, mapping);
             var reference = new SignalRef(asset.ToReference(), mapping.Role,
-                mapping.CanId, mapping.SignalName, mapping.Unit);
+                message.ArbitrationId, signal.Name, signal.Unit);
             if (!next.TryAdd(mapping, new Bound(mapping, reference,
                     new DbcLiveSignalDecoder(asset, entry.Dbc))))
                 throw new ProjectDataException("MAPPING_DUPLICATE", mapping.Name);

@@ -57,10 +57,8 @@ public sealed partial class RealTestWorkbenchService
     public PreparedTestPlan Prepare(TestDocument document,
         IReadOnlyCollection<string>? inheritedVariables = null,
         OpenProjectContext? runProject = null) =>
-        // Preserve the authored DBC/WAVE/TEST mapping SHA and revision.
-        // Runtime must execute exactly the resource closure approved by the
-        // project and production preflight, never opportunistically rebind to
-        // the newest workspace asset while preparing a physical run.
+        // Runtime uses this execution's frozen project snapshot and current
+        // engineering DBC. A TEST step does not pin an independent DBC revision.
         _authoring.PrepareForExecution(
             // Canonical TEST data is expanded only after every called public
             // flow SHA/revision has been checked, never by an interpreter
@@ -122,8 +120,7 @@ public sealed partial class RealTestWorkbenchService
                 WaveCheckScope.Bindings(document).Select(x => x.StandardId), ct);
             var mappings = TestRunStepScope.RequiredMappings(document)
                 .Concat(standardSignalMappings).Distinct().ToArray();
-            // TEST step mappings bind directly to pinned project resources.
-            // No selected TCF or second DUT-system profile is consulted.
+            // TEST steps refer to objects in the frozen ECU project resources.
             // Freeze all destructive resources before the first hardware write.
             var project = projectSession?.Project ?? _projects.Current ??
                 throw new InvalidOperationException("请先打开 ECU 工程。");
@@ -132,11 +129,8 @@ public sealed partial class RealTestWorkbenchService
                  dutIdentity != dutIdentity.Trim() || dutIdentity.Length > 256 ||
                  dutIdentity.Any(char.IsControl)))
                 throw new InvalidDataException("ECU 编号如填写，必须是不含控制字符且无首尾空格的真实编号。");
-            // Verify the exact pinned resource BEFORE binding observers or
-            // granting any physical CAN/KEY/IGN operation. A DBC saved with
-            // changed aliases still changes its file SHA, and an older TEST
-            // mapping must be explicitly reviewed rather than silently
-            // upgraded to the new source.
+            // Verify the current project's actual DBC and signal existence
+            // before physical activity. Do not compare per-step file generations.
             if (ownsStation)
             {
                 foreach (var mapping in mappings)

@@ -210,8 +210,11 @@ public partial class DbcReferencePicker : UserControl
         var option = _benchMode
             ? _benchCurrent is null ? null : ToBenchOption(_benchCurrent)
             : _current is null ? null : ToOption(_current);
-        var missingDefinition = !_benchMode && _current is not null &&
-            _current.Message is null;
+        var resolved = _benchMode || _current is null ? null :
+            DbcCurrentSelection.Find(_all.Where(x => x.Choice is not null)
+                .Select(x => x.Choice!).ToArray(), _current.Mapping);
+        if (resolved is not null) option = ToOption(resolved);
+        var missingDefinition = !_benchMode && _current is not null && resolved is null;
         CurrentTitle.Text = option?.Title ?? (_benchMode
             ? "CAN DATA 字节直编" : "选择 DBC 对象");
         CurrentDetail.Text = missingDefinition
@@ -237,11 +240,14 @@ public partial class DbcReferencePicker : UserControl
         MessagesList.ItemsSource = options;
         MessageOption? preferred = options.FirstOrDefault(group =>
             group.Key == currentKey);
+        var current = _current is null ? null :
+            DbcCurrentSelection.Find(_all.Where(x => x.Choice is not null)
+                .Select(x => x.Choice!).ToArray(), _current.Mapping);
         preferred ??= options.FirstOrDefault(group =>
             group.Entries.Any(entry => _benchMode
                 ? Equals(entry.BenchChoice, _benchCurrent)
-                : entry.Choice?.Mapping == _current?.Mapping));
-        MessagesList.SelectedItem = preferred ?? options.FirstOrDefault();
+                : entry.Choice?.Mapping == (current?.Mapping ?? _current?.Mapping)));
+        MessagesList.SelectedItem = preferred;
         RefreshSignalResults();
         ResultCount.Text = options.Length == 0
             ? "没有匹配的 CAN 报文或信号"
@@ -265,8 +271,11 @@ public partial class DbcReferencePicker : UserControl
             : group.Entries.Where(option => DbcSignalHierarchy.Matches(
                 group.SearchText + " " + option.SearchText, query)).ToArray();
         ResultsList.ItemsSource = entries;
+        var current = _current is null ? null :
+            DbcCurrentSelection.Find(_all.Where(x => x.Choice is not null)
+                .Select(x => x.Choice!).ToArray(), _current.Mapping);
         ResultsList.SelectedItem = entries.FirstOrDefault(x =>
-            x.Choice?.Mapping == _current?.Mapping);
+            x.Choice?.Mapping == (current?.Mapping ?? _current?.Mapping));
     }
 
     private void MessagesList_SelectionChanged(object sender, SelectionChangedEventArgs e)

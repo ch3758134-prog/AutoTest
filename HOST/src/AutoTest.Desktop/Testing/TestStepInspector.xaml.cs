@@ -791,7 +791,8 @@ public partial class TestStepInspector : UserControl
                     default, 0, "", BusRole.KeypadCan)));
 
         foreach (var mapping in _boundMappings.Where(Eligible))
-            if (!isWave && !_allTargets.Any(x => x.Mapping == mapping))
+            if (!isWave && !_allTargets.Any(x => x.Mapping == mapping) &&
+                DbcCurrentSelection.Find(_allTargets, mapping) is null)
                 _allTargets.Add(new MappingChoice(mapping.Kind switch
                 {
                     TestTargetKind.RawKey => "20 Key 按键组合",
@@ -804,17 +805,15 @@ public partial class TestStepInspector : UserControl
                 }, mapping));
         var oldTargetName = _editing?.Properties.GetValueOrDefault(
             action.TargetCategory == "wave" ? "profile" : "target", "");
-        // A pinned mapping must be preferred over a catalog object with the same
-        // display name but a newer asset revision.
-        var originallyBound = _boundMappings.FirstOrDefault(x =>
+        // Restore the current project's DBC definition for a saved signal.
+        // A TEST mapping is not a second, independently versioned DBC file.
+        var persisted = _boundMappings.FirstOrDefault(x =>
             string.Equals(x.Name, oldTargetName, StringComparison.OrdinalIgnoreCase));
-        // Keep the exact pinned revision while authoring. A new DBC revision
-        // is never adopted merely because the CAN ID matches: bit layout,
-        // scaling and enum values may have changed. The operator must choose
-        // a new result or use the explicit rebind action.
-        // An existing pinned WAVE profile must not automatically jump to
-        // a newer asset with the same human name. The engineer must choose
-        // the new resource explicitly from the list.
+        var originallyBound = persisted is not null
+            ? DbcCurrentSelection.Find(_allTargets, persisted)?.Mapping ?? persisted
+            : null;
+        // WAVE acquired references have independent semantics. DBC signal
+        // editors always read the current project definition.
         var oldPinnedWaveUnavailable = isWave && originallyBound is not null &&
             !_allTargets.Any(x => x.Mapping == originallyBound);
         ApplyTargetFilter("", originallyBound,
@@ -822,7 +821,7 @@ public partial class TestStepInspector : UserControl
         if (originallyBound is not null &&
             !_catalog.Any(x => x.Mapping == originallyBound) &&
             originallyBound.Kind is not (TestTargetKind.RawCan or TestTargetKind.RawKey or
-                TestTargetKind.Ignition))
+                TestTargetKind.Ignition or TestTargetKind.Signal or TestTargetKind.CanMessage))
             _targetRevisionWarning = "请核对当前工程中的报文、信号或波形资源。";
         if (!IsCanSend && !isWave)
         {
@@ -1967,7 +1966,7 @@ public partial class TestStepInspector : UserControl
                 if (_selectedTarget is null &&
                     _selected.TargetCategory != "wave")
                     throw new ArgumentException("还没有可用操作对象。请导入 DBC 或创建 ECU 输入配置。");
-                mapping = _selectedTarget?.Mapping;
+                mapping = _selectedTarget?.Mapping.ForCurrentProjectDbc();
                 if (IsCanSend && mapping?.Kind is
                     (TestTargetKind.RawCan or TestTargetKind.CanMessage))
                 {

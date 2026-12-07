@@ -10,8 +10,8 @@ namespace AutoTest.Desktop.Projects;
 
 public sealed partial class ProjectWorkspaceService
 {
-    // Resolve only the actual run scope. Never modify authored signal identity,
-    // unit, step parameters, or historical evidence.
+    // TEST DBC references use the project's current definition. Other resource
+    // kinds retain their independent acquisition and approval semantics.
     internal static TestDocument BindCurrentRunResources(TestDocument document, OpenProjectContext? project)
     {
         if (project is null) return document;
@@ -21,7 +21,10 @@ public sealed partial class ProjectWorkspaceService
         {
             Mappings = document.Mappings.Select(mapping =>
             {
-                if (!required.Contains(mapping.Name) || mapping.Asset.Value == Guid.Empty) return mapping;
+                if (!required.Contains(mapping.Name)) return mapping;
+                if (mapping.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage)
+                    return mapping.ForCurrentProjectDbc();
+                if (mapping.Asset.Value == Guid.Empty) return mapping;
                 var asset = project.Definition.Assets.SingleOrDefault(a => a.Id == mapping.Asset);
                 return asset is null ? mapping : mapping with
                 { AssetRevision = asset.Revision, AssetSha256 = asset.Sha256 };

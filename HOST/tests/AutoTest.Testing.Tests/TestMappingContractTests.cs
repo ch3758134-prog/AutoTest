@@ -24,7 +24,7 @@ public sealed class TestMappingContractTests
         var json = TestDocumentCodec.Serialize(tx.Current);
         var restored = TestDocumentCodec.Deserialize(json);
         Assert.Single(restored.Mappings);
-        Assert.Equal(binding, restored.Mappings[0]);
+        Assert.Equal(binding.ForCurrentProjectDbc(), restored.Mappings[0]);
         Assert.NotEmpty(new PlanCompiler().Prepare(restored).Diagnostics);
         Assert.Empty(new PlanCompiler().Prepare(restored, allowRealOperations: true).Diagnostics);
     }
@@ -42,7 +42,7 @@ public sealed class TestMappingContractTests
         Assert.Throws<InvalidOperationException>(() => tx.RemoveMapping("Button"));
     }
     [Fact]
-    public void ExplicitSameDbcRevisionRebindPreservesOtherStepsAndIsOneUndo()
+    public void EditingSameDbcSignalUsesCurrentProjectDefinitionAndIsOneUndo()
     {
         var asset = AssetId.New();
         var original = new TestTargetMapping("VCU_EPB_Command1",
@@ -50,24 +50,23 @@ public sealed class TestMappingContractTests
             BusRole.DutCan, 0x18FF5027, Extended: true);
         var revised = original with { AssetRevision = 2,
             AssetSha256 = new string('B', 64) };
-        var tx = new StepEditTransaction(TestDocument.Create("Pinned DBC"));
+        var tx = new StepEditTransaction(TestDocument.Create("当前工程 DBC"));
         var first = StepNode.Create("Write").WithProperty("target", original.Name)
             .WithProperty("value", "HEX:0020320000000000");
         var second = StepNode.Create("Write").WithProperty("target", original.Name)
             .WithProperty("value", "HEX:FFEE000000000000");
         tx.InsertWithMapping(TestPhase.Test, null, null, 0, first, original);
         tx.Insert(TestPhase.Test, null, null, 1, second);
-        Assert.Throws<InvalidOperationException>(() =>
-            tx.ReplaceWithMapping(first.Id, first.WithProperty("value",
-                "HEX:0000000000000000"), revised));
-        Assert.Equal(original, tx.Current.Mappings.Single());
-        Assert.True(StepEditTransaction.CanRebindSamePhysicalIdentity(original, revised));
+        // An ordinary edit must not demand confirmation of DBC revisions.
+        tx.ReplaceWithMapping(first.Id, first.WithProperty("value",
+            "HEX:0000000000000000"), revised);
+        Assert.Equal(revised, tx.Current.Mappings.Single());
+        // DBC is not an independently versioned TEST resource.
+        Assert.False(StepEditTransaction.CanRebindSamePhysicalIdentity(original, revised));
         Assert.False(StepEditTransaction.CanRebindSamePhysicalIdentity(original,
             revised with { CanId = 0x18FF5028 }));
         Assert.False(StepEditTransaction.CanRebindSamePhysicalIdentity(original,
             revised with { Asset = AssetId.New() }));
-        tx.ReplaceWithExplicitRebind(first.Id,
-            first.WithProperty("value", "HEX:0000000000000000"), revised);
         Assert.Single(tx.Current.Mappings);
         Assert.Equal(revised, tx.Current.Mappings.Single());
         Assert.Equal(2, tx.Current.Walk().Count(step =>
@@ -187,17 +186,37 @@ public sealed class TestMappingContractTests
     }
 
     [Fact]
-    public void AssetBackedMappingWithoutAssetId_ReportsItsExactName()
+    public void NonDbcResourceWithoutAssetIdReportsItsExactName()
     {
         var doc = TestDocument.Create("Bad Generated Project") with
         {
             Mappings = ImmutableArray.Create(
-                new TestTargetMapping("绿通.丢失的DBC报文", TestTargetKind.CanMessage,
-                    default, 1, new string('a', 64), BusRole.DutCan, 0x123))
+                new TestTargetMapping("绿通.缺失的波形配置", TestTargetKind.WaveProfile,
+                    default, 1, new string('a', 64)))
         };
         var error = Assert.Throws<FormatException>(() =>
             TestDocumentCodec.Deserialize(TestDocumentCodec.Serialize(doc)));
-        Assert.Contains("绿通.丢失的DBC报文", error.Message);
+        Assert.Contains("绿通.缺失的波形配置", error.Message);
+    }
+
+    [Fact]
+    public void DbcSignalReferenceOnlyPersistsSemanticIdentity()
+    {
+        var original = new TestTargetMapping("HydEPB.Debug_702.KeyStat",
+            TestTargetKind.Signal, AssetId.New(), 7, new string('B', 64),
+            BusRole.DutCan, 0x702, false, "KeyStat", "rpm");
+        var semantic = original.ForCurrentProjectDbc().Validate();
+        Assert.Equal(original.Name, semantic.Name);
+        Assert.Equal(original.CanId, semantic.CanId);
+        Assert.Equal("KeyStat", semantic.SignalName);
+        Assert.Equal(Guid.Empty, semantic.Asset.Value);
+        Assert.Equal(0, semantic.AssetRevision);
+        Assert.Equal("", semantic.AssetSha256);
+        Assert.Equal("", semantic.Unit);
+        var doc = TestDocument.Create("当前工程信号")
+            with { Mappings = ImmutableArray.Create(semantic) };
+        var stored = TestDocumentCodec.Deserialize(TestDocumentCodec.Serialize(doc));
+        Assert.Equal(semantic, Assert.Single(stored.Mappings));
     }
 
     [Fact]

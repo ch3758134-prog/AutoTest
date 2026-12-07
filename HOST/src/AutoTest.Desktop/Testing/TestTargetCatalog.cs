@@ -19,8 +19,8 @@ public sealed record MappingChoice(string Label, TestTargetMapping Mapping, DbcM
 }
 
 /// <summary>
-/// Enumerate pinned, physically meaningful objects from the current project.
-/// The operator chooses a functional alias; no raw JSON IDs are typed into steps.
+/// Enumerate operations from the DBC and resources currently in the project.
+/// DBC choices provide live definitions; TEST persists only semantic identity.
 /// </summary>
 public static class TestTargetCatalog
 {

@@ -4,7 +4,7 @@ using AutoTest.Core;
 
 namespace AutoTest.Testing.Authoring;
 
-/// <summary>Names used by a TEST program; hardware IDs remain in version-pinned mappings.</summary>
+/// <summary>Operations saved by TEST; DBC signals use the project definition.</summary>
 public enum TestTargetKind { Signal, Button, CanMessage, Ignition, WaveProfile, RawCan, RawKey }
 
 /// <summary>
@@ -19,6 +19,16 @@ public sealed record TestTargetMapping(
     string SignalName = "", string Unit = "",
     Guid ControllerId = default, Guid StateId = default)
 {
+    /// <summary>
+    /// Discard file-generation metadata when recording a TEST DBC choice.
+    /// This does not apply to acquired wave standards or controller profiles.
+    /// </summary>
+    public TestTargetMapping ForCurrentProjectDbc() =>
+        Kind is TestTargetKind.Signal or TestTargetKind.CanMessage
+            ? this with { Asset = default, AssetRevision = 0,
+                AssetSha256 = "", Unit = "" }
+            : this;
+
     public TestTargetMapping Validate()
     {
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 128 ||
@@ -38,19 +48,23 @@ public sealed record TestTargetMapping(
                 throw new ArgumentException("Raw KEY CAN action requires the keypad role without an ECU profile asset.");
             return this;
         }
-        if (Asset.Value == Guid.Empty || AssetRevision < 1 || AssetSha256 is not { Length: 64 } ||
-            !AssetSha256.All(Uri.IsHexDigit))
-            throw new ArgumentException("Target mapping must pin an existing project asset revision and SHA256.");
-        if (Kind == TestTargetKind.Button &&
-            (ControllerId == Guid.Empty || StateId == Guid.Empty))
-            throw new ArgumentException("Mapped button must name one configured controller and state.");
         if (Kind is TestTargetKind.Signal or TestTargetKind.CanMessage)
         {
-            if (CanId > (Extended ? 0x1FFFFFFFu : 0x7FFu))
-                throw new ArgumentException("Mapped CAN ID exceeds frame format.");
+            // Signal use is a semantic reference into the current project DBC.
+            // Neither its content fingerprint nor unit is owned by a TEST step.
+            if (Role != BusRole.DutCan ||
+                CanId > (Extended ? 0x1FFFFFFFu : 0x7FFu))
+                throw new ArgumentException("DBC target requires valid ECU CAN ID and frame format.");
             if (Kind == TestTargetKind.Signal && string.IsNullOrWhiteSpace(SignalName))
-                throw new ArgumentException("Mapped signal name is required.");
+                throw new ArgumentException("DBC target requires a signal name.");
+            return this;
         }
+        if (Asset.Value == Guid.Empty || AssetRevision < 1 || AssetSha256 is not { Length: 64 } ||
+            !AssetSha256.All(Uri.IsHexDigit))
+            throw new ArgumentException("Non-DBC resource must name a saved project asset.");
+        if (Kind == TestTargetKind.Button &&
+            (ControllerId == Guid.Empty || StateId == Guid.Empty))
+            throw new ArgumentException("Mapped button must name a configured controller and state.");
         return this;
     }
 }

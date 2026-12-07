@@ -28,7 +28,8 @@ public static class TestResourceReferenceIssues
         {
             // Physical raw frames are literal and independent of DBC assets.
             if (mapping.Kind is TestTargetKind.RawCan or TestTargetKind.RawKey or
-                TestTargetKind.Ignition) continue;
+                TestTargetKind.Ignition or TestTargetKind.Signal or TestTargetKind.CanMessage)
+                continue; // Current DBC definitions are validated by real preflight.
             var pinned = project.Definition.Assets.SingleOrDefault(a =>
                 a.Id == mapping.Asset);
             string? reason = pinned is null

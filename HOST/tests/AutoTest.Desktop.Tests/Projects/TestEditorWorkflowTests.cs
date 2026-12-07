@@ -179,7 +179,7 @@ public sealed class TestEditorWorkflowTests
     }
 
     [Fact]
-    public async Task ResourcePreflight_ReportsOnlyDbcDependentStepAndNeverRawCan()
+    public async Task EditorDoesNotTreatHistoricDbcFileMetadataAsMissingSignal()
     {
         var parent = Fresh();
         try
@@ -201,11 +201,9 @@ public sealed class TestEditorWorkflowTests
             tx.InsertWithMapping(TestPhase.Test, null, null, 0, first, raw);
             tx.InsertWithMapping(TestPhase.Test, null, null, 1, second, oldDbc);
 
-            var issues = TestResourceReferenceIssues.Find(tx.Current, project);
-            var issue = Assert.Single(issues);
-            Assert.Equal(oldDbc.Name, issue.Target);
-            Assert.Equal("旧 DBC 辅助 CAN", issue.StepName);
-            Assert.Contains("修复 CAN 发送", issue.Reason);
+            // Only the actual current DBC definition matters; the TEST
+            // mapping's file-generation fields cannot flag a missing signal.
+            Assert.Empty(TestResourceReferenceIssues.Find(tx.Current, project));
 
             var rawOnly = TestRunStepScope.ForSingleStep(tx.Current, first.Id);
             Assert.Empty(TestResourceReferenceIssues.Find(rawOnly, project));

@@ -458,10 +458,9 @@ public sealed partial class ProjectWorkspaceService
             var decoded = DbcSource.Load(bytes);
             _ = DbcWorkbenchDocument.Import(name, decoded.Text);
         }, ct);
-        // Each ECU engineering project has ONE active DBC. Importing a new
-        // verified database replaces the bytes of that same asset, keeping its
-        // stable identity; the revision advances so existing TEST/WAVE pins
-        // must be explicitly reviewed instead of silently switching signals.
+        // Import replaces this ECU project's active DBC. TEST operations
+        // immediately use the updated signal definitions; no per-step
+        // DBC version adoption or re-binding is required.
         var before = Current ?? throw new InvalidOperationException("请先打开工程。");
         var previous = before.Definition.Assets.Where(a => a.Kind == DbcKind).ToArray();
         if (previous.Length > 1)

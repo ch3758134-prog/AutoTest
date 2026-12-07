@@ -19,23 +19,30 @@ public static class TestDocumentCodec
         Dictionary<string, NodeData[]> Phases, MappingData[]? Mappings = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         TestReportSettings? ReportSettings = null);
-    internal static MappingData EncodeMapping(TestTargetMapping x) => new(
-        x.Name, x.Kind.ToString(), x.Asset.Value, x.AssetRevision, x.AssetSha256,
-        x.Role.ToString(), x.CanId, x.Extended, x.SignalName, x.Unit,
-        x.ControllerId, x.StateId);
+    internal static MappingData EncodeMapping(TestTargetMapping mapping)
+    {
+        // TEST saves DBC signal identity, not a second copy of DBC metadata.
+        var x = mapping.ForCurrentProjectDbc();
+        return new MappingData(x.Name, x.Kind.ToString(), x.Asset.Value,
+            x.AssetRevision, x.AssetSha256, x.Role.ToString(), x.CanId,
+            x.Extended, x.SignalName, x.Unit, x.ControllerId, x.StateId);
+    }
     internal static TestTargetMapping DecodeMapping(MappingData x)
     {
         var kind = Enum.Parse<TestTargetKind>(x.Kind, false);
-        // Physical-only station targets intentionally do not have a file asset.
-        // Every asset-backed target must provide an actual asset identity.
-        var physicalOnly = kind is TestTargetKind.Ignition or TestTargetKind.RawCan or TestTargetKind.RawKey;
-        if (x.AssetId == Guid.Empty && !physicalOnly)
+        // Raw hardware and DBC signal references have no independent TEST
+        // asset pin. Real wave/controller resources still need an asset ID.
+        var noAssetRequired = kind is TestTargetKind.Ignition or
+            TestTargetKind.RawCan or TestTargetKind.RawKey or
+            TestTargetKind.Signal or TestTargetKind.CanMessage;
+        if (x.AssetId == Guid.Empty && !noAssetRequired)
             throw new FormatException("TEST 工程映射“" + x.Name + "”（" + x.Kind +
                 "）缺少资源 AssetId。请修正对应工程文件，不可自动生成虚构 ID。");
         return new TestTargetMapping(x.Name, kind,
             x.AssetId == Guid.Empty ? default : AssetId.Create(x.AssetId),
             x.Revision, x.Sha256, Enum.Parse<BusRole>(x.Role, false),
-            x.CanId, x.Extended, x.SignalName, x.Unit, x.ControllerId, x.StateId).Validate();
+            x.CanId, x.Extended, x.SignalName, x.Unit, x.ControllerId, x.StateId)
+            .ForCurrentProjectDbc().Validate();
     }
     internal static NodeData Encode(StepNode node) => new(node.Id.ToString(), node.Type, node.Name,
         node.Properties.ToDictionary(), node.Slots.ToDictionary(s => s.Key,

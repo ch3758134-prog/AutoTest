@@ -24,7 +24,7 @@ public sealed class DbcEditorWorkflowTests
         """;
 
     [Fact]
-    public async Task DbcAliasEditUpdatesTestAndOrderedPlanInOneStrictSave()
+    public async Task DbcChangesStayInProjectWithoutRewritingEveryTestStep()
     {
         var parent = NewParent();
         try
@@ -55,8 +55,11 @@ public sealed class DbcEditorWorkflowTests
             await reopened.OpenAsync(root.ManifestPath);
             var reloadedCase = await reopened.OpenTestEditorAsync(test.Id);
             var actual = Assert.Single(reloadedCase.Document.Mappings);
-            Assert.Equal(edited.AssetRevision, actual.AssetRevision);
-            Assert.Equal(edited.FileReceipt.Sha256, actual.AssetSha256, ignoreCase: true);
+            // A DBC save changes the project resource, not each TEST step.
+            Assert.Equal(mapping.ForCurrentProjectDbc(), actual);
+            Assert.NotEqual(edited.AssetRevision, actual.AssetRevision);
+            Assert.False(string.Equals(edited.FileReceipt.Sha256,
+                actual.AssetSha256, StringComparison.OrdinalIgnoreCase));
             var actualStep = Assert.Single(reloadedCase.Document.Get(TestPhase.Test));
             Assert.Equal(node.Id, actualStep.Id);
             Assert.Equal(node.Properties["value"], actualStep.Properties["value"]);
@@ -64,19 +67,19 @@ public sealed class DbcEditorWorkflowTests
             var actualEntry = Assert.Single(reloadedPlan.Document.Packages);
             Assert.Equal(entry.ItemId, actualEntry.ItemId);
             Assert.Equal(test.Id.Value, actualEntry.PackageAssetId);
-            Assert.Equal(saved.AssetRevision + 1, reloadedCase.AssetRevision);
+            Assert.Equal(saved.AssetRevision, reloadedCase.AssetRevision);
 
-            // A referenced frame cannot disappear or change DLC while the case
-            // still contains a payload for the old frame geometry.
-            var bad = await reopened.OpenDbcEditorAsync(dbc.Id);
-            var message = bad.Document.Model.FindMessage(291);
-            bad.Document.UpdateMessage(291, message with { Dlc = 7 });
-            var oldManifest = await File.ReadAllBytesAsync(root.ManifestPath);
-            var oldFile = await File.ReadAllBytesAsync(bad.FileReceipt.Path);
-            var error = await Assert.ThrowsAsync<ProjectDataException>(() => reopened.SaveDbcEditorAsync(bad));
-            Assert.Equal("DBC_REFERENCED_OBJECT_CHANGED", error.Code);
-            Assert.Equal(oldManifest, await File.ReadAllBytesAsync(root.ManifestPath));
-            Assert.Equal(oldFile, await File.ReadAllBytesAsync(bad.FileReceipt.Path));
+            // DBC belongs to the engineering project. TEST does not veto
+            // a valid DBC edit merely because a step uses the same CAN ID.
+            var edit = await reopened.OpenDbcEditorAsync(dbc.Id);
+            var message = edit.Document.Model.FindMessage(291);
+            edit.Document.UpdateMessage(291, message with { Dlc = 7 });
+            var changed = await reopened.SaveDbcEditorAsync(edit);
+            Assert.Equal(7, (int)changed.Document.Model.FindMessage(291).Dlc);
+            var unchanged = await reopened.OpenTestEditorAsync(test.Id);
+            Assert.Equal(saved.AssetRevision, unchanged.AssetRevision);
+            Assert.Equal(mapping.ForCurrentProjectDbc(),
+                Assert.Single(unchanged.Document.Mappings));
         }
         finally { Directory.Delete(parent, recursive: true); }
     }
@@ -122,9 +125,10 @@ public sealed class DbcEditorWorkflowTests
             Assert.Equal("Status", edited.Document.Model.FindMessage(291).Name);
             var actual = await reopened.OpenTestEditorAsync(test.Id);
             var linked = Assert.Single(actual.Document.Mappings);
-            Assert.Equal(map.Asset, linked.Asset);
-            Assert.Equal(map.AssetSha256, linked.AssetSha256);
-            Assert.Equal(map.AssetRevision, linked.AssetRevision);
+            Assert.Equal(map.ForCurrentProjectDbc(), linked);
+            Assert.Equal(Guid.Empty, linked.Asset.Value);
+            Assert.Equal(0, linked.AssetRevision);
+            Assert.Equal("", linked.AssetSha256);
         }
         finally { Directory.Delete(parent, recursive: true); }
     }

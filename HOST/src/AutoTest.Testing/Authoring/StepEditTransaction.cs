@@ -61,16 +61,14 @@ public sealed class StepEditTransaction
     }
 
     /// <summary>
-    /// An explicit operator-approved replacement of the single named mapping
-    /// (all references in this TEST use that name). Never silently move an
-    /// unrelated DBC, change CAN ID, change signal identity or modify an
-    /// unrelated asset. The map and edited step form ONE undo transaction.
+    /// Non-DBC resources with independent provenance (e.g. wave standards)
+    /// can be replaced as one operator-approved, undoable transaction.
+    /// Ordinary project DBC signals use WithMapping instead.
     /// </summary>
     public static bool CanRebindSamePhysicalIdentity(
         TestTargetMapping existing, TestTargetMapping proposed) =>
         string.Equals(existing.Name, proposed.Name, StringComparison.OrdinalIgnoreCase) &&
-        existing.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage or
-            TestTargetKind.Button or TestTargetKind.WaveProfile &&
+        (existing.Kind is TestTargetKind.Button or TestTargetKind.WaveProfile) &&
         existing.Kind == proposed.Kind && existing.Asset == proposed.Asset &&
         existing.Role == proposed.Role && existing.CanId == proposed.CanId &&
         existing.Extended == proposed.Extended &&
@@ -107,10 +105,17 @@ public sealed class StepEditTransaction
             string.Equals(m.Name, mapping.Name, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
-            if (existing != mapping)
-                throw new InvalidOperationException(
-                    "同名操作对象引用的资源或修订不同。请先在对象管理中明确重新绑定：" + mapping.Name);
-            return doc;
+            if (existing == mapping) return doc;
+            if ((existing.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage) &&
+                existing.Kind == mapping.Kind)
+            {
+                // DBC definition belongs to the current project, not each
+                // individual TEST step. Keep the shared name across steps.
+                var index = doc.Mappings.IndexOf(existing);
+                return doc with { Mappings = doc.Mappings.SetItem(index, mapping) };
+            }
+            throw new InvalidOperationException(
+                "同名操作对象指向不同的工程资源：" + mapping.Name);
         }
         var updated = doc.Mappings.Add(mapping);
         var errors = TestTargetMappings.Validate(updated);

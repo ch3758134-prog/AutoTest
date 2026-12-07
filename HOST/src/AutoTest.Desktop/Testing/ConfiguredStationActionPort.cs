@@ -68,21 +68,22 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
             ct.ThrowIfCancellationRequested();
             target.Validate();
             if (target.Kind == TestTargetKind.Ignition) continue;
-            if (target.Kind == TestTargetKind.RawCan) continue;
+            if (target.Kind is TestTargetKind.RawCan or TestTargetKind.Signal) continue;
             if (target.Kind == TestTargetKind.RawKey)
             {
                 _hasRawKey = true;
                 continue;
             }
-            var asset = project.Definition.Assets.SingleOrDefault(a => a.Id == target.Asset)
-                ?? throw new ProjectDataException("MAPPING_ASSET_MISSING",
-                    "目标「" + target.Name + "」所绑定的工程资源不存在，请重新选择资源。");
-            if (asset.Revision != target.AssetRevision ||
-                !string.Equals(asset.Sha256, target.AssetSha256, StringComparison.OrdinalIgnoreCase))
-                throw new ProjectDataException("MAPPING_STALE",
-                    "目标「" + target.Name +
-                    "」仍绑定旧版本资源。若刚替换或编辑 DBC，请在 TEST 步骤中" +
-                    "重新选择当前工程的 DBC 报文/信号并保存。");
+            var asset = target.Kind == TestTargetKind.CanMessage
+                ? ProjectDbcDefinition.CurrentAsset(project)
+                : project.Definition.Assets.SingleOrDefault(a => a.Id == target.Asset)
+                    ?? throw new ProjectDataException("MAPPING_ASSET_MISSING",
+                        "目标「" + target.Name + "」使用的工程资源不存在。");
+            if (target.Kind != TestTargetKind.CanMessage &&
+                (asset.Revision != target.AssetRevision ||
+                 !string.Equals(asset.Sha256, target.AssetSha256, StringComparison.OrdinalIgnoreCase)))
+                throw new ProjectDataException("MAPPING_RESOURCE_CHANGED",
+                    "目标「" + target.Name + "」使用的资源内容已改变。");
             var path = ProjectPathPolicy.Normalize(project.RootDirectory, asset.RelativePath);
             var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
             if (!asset.VerifyHash(bytes))
@@ -111,10 +112,8 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                         "自动测试 DBC 报文必须绑定 ECU CAN，不能向 KEY CAN 发送：" + target.Name);
                 if (asset.Kind != ProjectWorkspaceService.DbcKind)
                     throw new ProjectDataException("CAN_MAPPING_KIND", target.Name);
-                var message = DbcSource.Load(bytes).Parse(asset.Name).FindMessage(target.CanId);
-                if (message.IsExtended != target.Extended ||
-                    message.ArbitrationId != target.CanId)
-                    throw new ProjectDataException("CAN_MAPPING_FORMAT", target.Name);
+                var dbc = DbcSource.Load(bytes).Parse(asset.Name);
+                var message = ProjectDbcDefinition.Message(dbc, target);
                 _can.Add(target, (target, message));
             }
         }

@@ -704,34 +704,32 @@ public sealed class TestEditorViewModel : BindableBase
                     _transaction.Current.Mappings.FirstOrDefault(x =>
                         string.Equals(x.Name, result.Mapping.Name,
                             StringComparison.OrdinalIgnoreCase));
-                var approvedRebind = existing is not null && existing != result.Mapping;
+                // An edited project DBC is already the active definition.
+                // No second approval is needed for a TEST signal file revision.
+                var projectDbcSelection = existing is not null &&
+                    (existing.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage) &&
+                    existing.Kind == result.Mapping?.Kind;
+                var approvedRebind = existing is not null && existing != result.Mapping &&
+                    !projectDbcSelection;
                 if (approvedRebind)
                 {
                     if (!StepEditTransaction.CanRebindSamePhysicalIdentity(
                             existing!, result.Mapping!))
                     {
-                        StatusMessage = "当前 DBC 操作对象与旧绑定不是同一硬件身份。" +
-                            "本次未改动旧映射；请新建独立绑定，不能自动兼容不同 CAN ID 或资源。";
+                        StatusMessage = "所选资源与此步骤原来的资源不是同一对象，请重新选择。";
                         return false;
                     }
                     var affected = _transaction.Current.Walk().Count(step =>
                         string.Equals(step.Properties.GetValueOrDefault("target",
                             step.Properties.GetValueOrDefault("profile", "")),
                             result.Mapping!.Name, StringComparison.OrdinalIgnoreCase));
-                    var oldHash = existing!.AssetSha256;
-                    var newHash = result.Mapping!.AssetSha256;
                     if (!_dialogs.Confirm(
-                            "此 CAN/DBC 操作对象仍使用旧修订，不能直接保存以免静默更换生产资源。" +
-                            "\n\n操作对象：" + result.Mapping.Name +
-                            "\n原固定版本：r" + existing.AssetRevision + " / " +
-                            oldHash[..Math.Min(oldHash.Length, 12)] +
-                            "\n新选中版本：r" + result.Mapping.AssetRevision + " / " +
-                            newHash[..Math.Min(newHash.Length, 12)] +
-                            "\n受影响步骤：" + affected +
-                            "\n\n是否明确将这个操作对象的所有引用更新到新修订？" +
-                            "\n这是一笔可撤销的工程编辑事务；保存工程后仍须进行全量预检。"))
+                            "是否将当前工程的这个资源应用到所有使用它的步骤？" +
+                            "\n\n资源：" + result.Mapping.Name +
+                            "\n涉及步骤：" + affected +
+                            "\n\n本次修改可以撤销。"))
                     {
-                        StatusMessage = "已取消重新绑定，旧修订与所有步骤均保持不变。";
+                        StatusMessage = "已取消资源修改，测试步骤保持不变。";
                         return false;
                     }
                     _transaction.ReplaceWithExplicitRebind(
@@ -750,7 +748,7 @@ public sealed class TestEditorViewModel : BindableBase
                 RefreshMappings();
                 RefreshTree(original.Id);
                 StatusMessage = approvedRebind
-                    ? "已明确更新同名 DBC 操作对象的固定修订；请核对全部受影响步骤并执行运行前检查。"
+                    ? "步骤引用已更新。"
                     : "步骤属性已更新。";
             }
             else
