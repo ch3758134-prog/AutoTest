@@ -1,5 +1,8 @@
 using System.Text.Json;
+using System.Runtime.CompilerServices;
 using AutoTest.Specialists.Wave;
+
+[assembly: InternalsVisibleTo("AutoTest.Desktop.Tests")]
 
 namespace AutoTest.Desktop.Shell;
 
