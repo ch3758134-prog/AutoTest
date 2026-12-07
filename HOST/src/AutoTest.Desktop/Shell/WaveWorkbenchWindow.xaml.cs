@@ -751,7 +751,10 @@ public partial class WaveWorkbenchWindow : Window
 
             // KEY/CAN/IGN timestamps are real completed-step facts, not
             // interpolated estimates. They use the same session time axis.
-            foreach (var action in _model.CropActionMarkers)
+            foreach (var action in _model.IsLiveView ||
+                     _model.SelectedSession is null
+                     ? Array.Empty<WaveActionMarker>()
+                     : _model.CropActionMarkers)
             {
                 if (action.StartSeconds < range.Min || action.StartSeconds > range.Max)
                     continue;
