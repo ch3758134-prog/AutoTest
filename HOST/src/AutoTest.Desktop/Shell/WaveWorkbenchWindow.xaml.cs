@@ -23,6 +23,8 @@ public partial class WaveWorkbenchWindow : Window
     private int _cursorLane;
     private bool _lastLiveMode = true;
     private bool _isRendering;
+    private bool _isCaptureTask = true;
+    private bool _lastPreparationVisible = true;
     private const double LeftMargin = 110;
     private const double RightMargin = 22;
     // Prefer using available chart height; only scroll when many tracks exist.
@@ -58,7 +60,11 @@ public partial class WaveWorkbenchWindow : Window
         _model.ChartChanged += OnChartChanged;
         _model.CaptureResultReady += FocusCaptureResult;
         Closing += OnToolClosing;
-        _previewTimer.Tick += (_, _) => _model.PollCapturePreview();
+        _previewTimer.Tick += (_, _) =>
+        {
+            _model.PollCapturePreview();
+            UpdateWaveVisualFocus();
+        };
         Closed += (_, _) =>
         {
             _previewTimer.Stop();
@@ -68,6 +74,7 @@ public partial class WaveWorkbenchWindow : Window
         };
         Loaded += (_, _) =>
         {
+            UpdateWaveVisualFocus();
             RenderWave();
             _previewTimer.Start();
         };
@@ -258,9 +265,50 @@ public partial class WaveWorkbenchWindow : Window
     {
         CapturePreparationPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         CapturePreparationSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        CapturePreparationColumn.MinWidth = visible ? 340 : 0;
-        CapturePreparationColumn.Width = new GridLength(visible ? 375 : 0);
+        CapturePreparationColumn.MinWidth = visible ? 285 : 0;
+        CapturePreparationColumn.Width = new GridLength(visible ? 308 : 0);
         RenderWave();
+    }
+
+    /// <summary>
+    /// Keep the visual focus on the action before capture, on the real wave
+    /// while running, and on the stored evidence after capture.
+    /// The chart and the action editor are never two competing primary panels.
+    /// </summary>
+    private void UpdateWaveVisualFocus()
+    {
+        if (!IsLoaded || WaveLandingSurface is null) return;
+        var busy = _model.IsAcquisitionRunning || _model.IsCapturing ||
+            _model.IsObserving;
+        var lanes = _model.GetPlotLanes();
+        var hasActualData = lanes.Any(x => x.Actual.Count > 0 ||
+            (x.Reference?.Count ?? 0) > 0);
+        var landing = _isCaptureTask && !busy && !hasActualData &&
+            !_model.HasLatestCapture;
+        var showPreparation = _isCaptureTask && !busy;
+
+        if (_lastPreparationVisible != showPreparation ||
+            (CapturePreparationPanel.Visibility == Visibility.Visible) != showPreparation)
+        {
+            _lastPreparationVisible = showPreparation;
+            SetCapturePreparationVisible(showPreparation);
+        }
+        var newLandingVisibility = landing ? Visibility.Visible : Visibility.Collapsed;
+        if (WaveLandingSurface.Visibility != newLandingVisibility)
+            WaveLandingSurface.Visibility = newLandingVisibility;
+        if (WavePlotViewport.Visibility !=
+            (landing ? Visibility.Collapsed : Visibility.Visible))
+            WavePlotViewport.Visibility = landing
+                ? Visibility.Collapsed : Visibility.Visible;
+        var showResult = !busy && (_model.HasLatestCapture || !_isCaptureTask);
+        var newResultVisibility = showResult ? Visibility.Visible : Visibility.Collapsed;
+        if (WaveResultPanel.Visibility != newResultVisibility)
+            WaveResultPanel.Visibility = newResultVisibility;
+        WaveChartHeading.Text = busy
+            ? _model.IsAcquisitionRunning ? "正在采集真实波形" : "正在接收 ECU 信号"
+            : _isCaptureTask
+                ? _model.HasLatestCapture ? "本次波形" : "波形采集"
+                : "波形查看";
     }
 
     private void HighlightMode(Button selected)
@@ -286,42 +334,49 @@ public partial class WaveWorkbenchWindow : Window
 
     private void ShowCaptureHome_Click(object sender, RoutedEventArgs e)
     {
+        _isCaptureTask = true;
         HighlightMode(CaptureModeButton);
-        SetCapturePreparationVisible(true);
+        if (!_model.IsCapturing && !_model.IsAcquisitionRunning)
+            _model.ShowLiveCommand?.Execute();
         SetEvidencePanelOpen(false);
+        UpdateWaveVisualFocus();
     }
 
     private void ShowHistory_Click(object sender, RoutedEventArgs e)
     {
+        _isCaptureTask = false;
         HighlightMode(HistoryModeButton);
-        SetCapturePreparationVisible(false);
         SetEvidencePanelOpen(true);
         SameCaptureTab.IsSelected = true;
+        UpdateWaveVisualFocus();
     }
 
     private void ShowStandards_Click(object sender, RoutedEventArgs e)
     {
+        _isCaptureTask = false;
         HighlightMode(StandardsModeButton);
-        SetCapturePreparationVisible(false);
         SetEvidencePanelOpen(true);
         StandardWaveTab.IsSelected = true;
+        UpdateWaveVisualFocus();
     }
 
     private void ShowComparison_Click(object sender, RoutedEventArgs e)
     {
+        _isCaptureTask = false;
         HighlightMode(CompareModeButton);
-        SetCapturePreparationVisible(false);
         SetEvidencePanelOpen(true);
         RawCaptureTab.IsSelected = true;
         CompareSettings.IsExpanded = true;
+        UpdateWaveVisualFocus();
     }
 
     private void ShowLatestCapture_Click(object sender, RoutedEventArgs e)
     {
-        SetCapturePreparationVisible(false);
+        _isCaptureTask = false;
         SetEvidencePanelOpen(true);
         SameCaptureTab.IsSelected = true;
         HighlightMode(HistoryModeButton);
+        UpdateWaveVisualFocus();
         if (_model.LatestCaptureSessionId is { } id)
         {
             var match = _model.Sessions.FirstOrDefault(session => session.Id == id);
@@ -350,10 +405,11 @@ public partial class WaveWorkbenchWindow : Window
         }
         // Present the recorded curves before asking whether to publish
         // them as a standard. Saving a standard is a separate user choice.
+        _isCaptureTask = true;
         HighlightMode(CaptureModeButton);
-        SetCapturePreparationVisible(true);
         SetEvidencePanelOpen(true);
         SameCaptureTab.IsSelected = true;
+        UpdateWaveVisualFocus();
     }
 
     /// <summary>
@@ -460,6 +516,7 @@ public partial class WaveWorkbenchWindow : Window
             _cursorA = null;
             _cursorB = null;
         }
+        UpdateWaveVisualFocus();
         RenderWave();
     }
     private void WavePlot_SizeChanged(object sender, SizeChangedEventArgs e) => RenderWave();
