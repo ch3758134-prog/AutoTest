@@ -122,7 +122,7 @@ public sealed partial class MainWindowViewModel
         {
             if (_lastSampleAt is { } observed &&
                 now - observed > TimeSpan.FromSeconds(3) && Quality == "有效")
-                Quality = "超过 3 秒未更新";
+                Quality = "未更新";
         }
     }
 
