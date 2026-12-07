@@ -2519,6 +2519,18 @@ public sealed partial class MainWindowViewModel : BindableBase
         ShowDbcWindowCore(id.Value, name, editor);
     }
 
+    private Window GetDbcDialogOwner()
+    {
+        // A file dialog requested inside a DBC window belongs to that window.
+        // Otherwise it may appear behind the editor even though it is modal.
+        if (_dbcHomeWindow is { IsActive: true } home)
+            return home;
+        var activeEditor = _dbcToolWindows.Values
+            .Select(x => x.Window).FirstOrDefault(x => x.IsActive && x.IsVisible);
+        return activeEditor ??
+            global::System.Windows.Application.Current.MainWindow;
+    }
+
     private async Task NewIndependentDbcAsync()
     {
         if (_closeGuardActive) return;
@@ -2530,7 +2542,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             AddExtension = true,
             OverwritePrompt = false
         };
-        if (dialog.ShowDialog(global::System.Windows.Application.Current.MainWindow) != true)
+        if (dialog.ShowDialog(GetDbcDialogOwner()) != true)
             return;
         try
         {
@@ -2586,7 +2598,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             Filter = "CAN DBC (*.dbc)|*.dbc",
             CheckFileExists = true, Multiselect = false
         };
-        if (picker.ShowDialog(global::System.Windows.Application.Current.MainWindow) != true) return;
+        if (picker.ShowDialog(GetDbcDialogOwner()) != true) return;
         try
         {
             var fullPath = Path.GetFullPath(picker.FileName);
