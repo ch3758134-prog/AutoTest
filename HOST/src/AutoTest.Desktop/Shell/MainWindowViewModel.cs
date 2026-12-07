@@ -266,10 +266,11 @@ public sealed partial class MainWindowViewModel : BindableBase
                     _ = flowEditor.SynchronizeSavedRevisionAsync();
             }
             ReconcileResourceTree();
-            // A CAN tool can remain open across ECU project/DBC edits.
-            // Refresh ONLY its own decoder, without activating that tab.
-            if (OpenEditors.Any(tab => tab.Key == "can|monitor"))
-                _ = RefreshCanMonitorDecodingAsync();
+            // The independent CAN monitor is permanently docked in the
+            // engineering workspace, not owned by the specialist tool tab.
+            // Only project/DBC revision changes rebind its decoder: TEST case
+            // switching and step edits must never clear live signals or DATA.
+            _ = RefreshCanMonitorDecodingAsync();
             RaiseStartStateChanged();
             StatusMessage = _workspace.Current is { } current
                 ? "工程已载入：" + current.ManifestPath
