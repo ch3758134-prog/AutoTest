@@ -16,8 +16,87 @@ public sealed record WaveCropSuggestion(double? StartSeconds, double? EndSeconds
         EndSeconds.Value > StartSeconds.Value;
 }
 
+/// <summary>
+/// A fixed-duration TEST capture may contain idle time before and after the
+/// actual ECU response. The section is valid only if zero-to-zero boundaries
+/// can be identified from genuine decoded observations.
+/// </summary>
+public sealed record WaveTestSelection(WaveSeries? Section, bool PhysicalFailure,
+    string Code, string Reason)
+{
+    public bool CanCompare => Section is not null;
+}
+
 public static class WaveCropAnalysis
 {
+    /// <summary>
+    /// Run the SAME automatic current-activity locator used when authoring
+    /// the standard. Return a physical FAIL only when genuine, good-quality
+    /// samples prove no sustained current or sustained current at window end.
+    /// Incomplete boundaries and bad measurements are inconclusive, never PASS.
+    /// </summary>
+    public static WaveTestSelection SelectForTest(WaveSeries captured)
+    {
+        var quality = WaveTimeQuality.Describe(captured);
+        if (!quality.CanJudge)
+            return new(null, false, "CAPTURE_" + quality.Code,
+                "电流采样质量不足：" + quality.Reason);
+        if (captured.Samples.Length < 8)
+            return new(null, false, "INSUFFICIENT_SAMPLES",
+                "采集样本不足，无法识别电流活动的起止边界。");
+
+        var suggestion = Suggest([captured], []);
+        if (suggestion.Reliable)
+        {
+            var section = ForStandard([captured],
+                suggestion.StartSeconds!.Value, suggestion.EndSeconds!.Value)[0];
+            var sectionQuality = WaveTimeQuality.Describe(section);
+            return sectionQuality.CanJudge
+                ? new(section, false, "READY", "电流活动完整，已自动截取有效区间。")
+                : new(null, false, "CROP_" + sectionQuality.Code,
+                    "有效波形采样质量不足：" + sectionQuality.Reason);
+        }
+
+        var values = captured.Samples.Select(x => Math.Abs(x.Sample.Value)).ToArray();
+        var peak = values.Max();
+        var threshold = Math.Max(1e-8, peak * 0.04);
+        var active = values.Select(x => x > threshold).ToArray();
+        const int stableCount = 3;
+        var stableActivity = Enumerable.Range(0, active.Length - stableCount + 1)
+            .Any(index => active[index] && active[index + 1] && active[index + 2]);
+        if (!stableActivity)
+            return new(null, true, "NO_CURRENT_ACTIVITY",
+                "采集时间内未发现持续的电机电流响应。");
+        if (active.Take(stableCount).Any(x => x))
+            return new(null, false, "MISSING_PRE_ACTION_BASELINE",
+                "采集开始时电流已在变化；请将采集起点提前。");
+        if (active[^1])
+            return new(null, true, "CURRENT_NOT_RETURNED_ZERO",
+                "采集窗口结束时电机电流仍未回到零点。");
+        return new(null, false, "INCOMPLETE_RETURN_BASELINE",
+            "未取得足够的回零稳定采样；请延长采集时长。");
+    }
+
+    /// <summary>
+    /// Evidence validation must accept only this exact, deterministically
+    /// derived automatic cut of the immutable full capture. A hand-selected
+    /// shorter curve must not silently become a TEST PASS.
+    /// </summary>
+    public static bool IsCanonicalTestSection(WaveSeries captured, WaveSeries section)
+    {
+        try
+        {
+            var selected = SelectForTest(captured);
+            return selected.Section is not null &&
+                WaveEvidenceCodec.FingerprintSeries(selected.Section).Matches(
+                    WaveEvidenceCodec.FingerprintSeries(section));
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Find one motor-current activity: the first sustained departure from
     /// zero through the final return to zero. Intermediate returns do NOT

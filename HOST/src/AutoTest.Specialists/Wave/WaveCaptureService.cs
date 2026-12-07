@@ -202,7 +202,7 @@ public sealed class WaveCaptureService : IWaveformService
     public ValueTask<ComparisonResult> CompareWithConfigForRunAsync(WaveEvidenceRef evidence,
         ReferenceRef reference, WaveComparisonConfig config, RunId? run = null,
         StepId? step = null, Guid? stepOccurrenceId = null,
-        bool verifiedEquivalentDbc = false)
+        bool verifiedEquivalentDbc = false, WaveSeries? comparisonSeries = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         WaveEvidenceDocument captured;
@@ -230,17 +230,24 @@ public sealed class WaveCaptureService : IWaveformService
                 ImmutableArray.Create(evidence.Evidence)));
         }
 
-        // Only the caller that verified historical and current DBC signal
-        // definitions from original SHA-pinned bytes may allow differing
-        // file revisions. Captured and reference evidence remain unchanged.
-        var evaluation = WaveComparator.Compare(captured.Actual, expected.Series,
+        // A TEST crop is derived only from the full immutable capture by the
+        // standard authoring algorithm. Never trust an arbitrary shorter
+        // section passed by the caller as legitimate comparison evidence.
+        if (comparisonSeries is not null &&
+            !WaveCropAnalysis.IsCanonicalTestSection(captured.Actual, comparisonSeries))
+            return ValueTask.FromResult(new ComparisonResult(Verdict.Error, null,
+                "WAVE_CROP_NOT_VERIFIED: 自动截取数据与原始采集证据不一致。",
+                ImmutableArray.Create(evidence.Evidence)));
+        var compared = comparisonSeries ?? captured.Actual;
+        var evaluation = WaveComparator.Compare(compared, expected.Series,
             config, verifiedEquivalentDbc);
         var comparisonId = EvidenceRef.New();
-        _evidence.Write(new WaveEvidenceDocument(comparisonId, "Comparison", captured.Actual,
+        _evidence.Write(new WaveEvidenceDocument(comparisonId, "Comparison", compared,
             expected.Series, reference, expected.Name, evidence.Evidence, config, evaluation,
             run ?? captured.Run, step ?? captured.Step, DateTimeOffset.UtcNow)
         {
-            StepOccurrenceId = stepOccurrenceId ?? captured.StepOccurrenceId
+            StepOccurrenceId = stepOccurrenceId ?? captured.StepOccurrenceId,
+            VerifiedEquivalentDbc = verifiedEquivalentDbc
         });
         return ValueTask.FromResult(new ComparisonResult(evaluation.Verdict, evaluation.Coverage,
             evaluation.Code + ": " + evaluation.Reason,

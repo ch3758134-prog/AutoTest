@@ -193,15 +193,28 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                 var captured = await _capture.StopForRunAsync(
                     session.Capture, run, session.Owner, session.Occurrence, ct);
                 evidenceIds.Add(captured.Evidence.ToString());
+                var original = _capture.ReadEvidence(captured.Evidence).Actual;
+                var selected = WaveCropAnalysis.SelectForTest(original);
+                if (!selected.CanCompare)
+                {
+                    fail |= selected.PhysicalFailure;
+                    inconclusive |= !selected.PhysicalFailure;
+                    facts.Add(reference.Signal.SignalName + "：" +
+                        (selected.PhysicalFailure ? "不合格" : "无法判定") +
+                        "（" + selected.Code + " · " + selected.Reason +
+                        "，原始样本 " + original.Samples.Length + " 点）");
+                    continue;
+                }
                 var result = await _capture.CompareWithConfigForRunAsync(
                     captured, reference.Reference, config, run,
                     _currentStep, _currentStepOccurrence,
-                    session.Channel.VerifiedHistoricalDbc);
+                    session.Channel.VerifiedHistoricalDbc, selected.Section);
                 evidenceIds.AddRange(result.Evidence.Select(x => x.ToString()));
                 fail |= result.Verdict == Verdict.Fail;
                 inconclusive |= result.Verdict is not (Verdict.Pass or Verdict.Fail);
                 facts.Add(reference.Signal.SignalName + "：" + result.Verdict +
-                    "（" + result.Reason + "）");
+                    "（" + result.Reason + "，有效样本 " +
+                    selected.Section!.Samples.Length + " 点）");
             }
             catch (WaveCaptureException error)
             {

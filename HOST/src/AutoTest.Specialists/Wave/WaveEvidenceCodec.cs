@@ -16,6 +16,10 @@ public sealed record WaveEvidenceDocument(
     /// <summary>The exact execution occurrence: repeated calls/loops have
     /// the same StepId but MUST NOT reuse the same physical wave evidence.</summary>
     public Guid? StepOccurrenceId { get; init; }
+
+    /// <summary>Original and current DBC signal decoding definitions were
+    /// verified equivalent from SHA-pinned bytes by the Desktop run preflight.</summary>
+    public bool VerifiedEquivalentDbc { get; init; }
 }
 
 /// <summary>Explicit primitive JSON wire avoids silently deserializing invalid strong IDs.</summary>
@@ -50,7 +54,7 @@ public static class WaveEvidenceCodec
         int? ReferenceRevision, string? ReferenceFingerprint, string? ReferenceName, Guid? CaptureEvidence,
         WaveComparisonConfig? Configuration, WaveComparisonDetails? Result,
         Guid? Run, Guid? Step, DateTimeOffset CreatedUtc,
-        Guid? StepOccurrenceId);
+        Guid? StepOccurrenceId, bool VerifiedEquivalentDbc = false);
 
     public static byte[] Write(WaveEvidenceDocument document)
     {
@@ -63,7 +67,7 @@ public static class WaveEvidenceCodec
             document.ReferenceAsset?.Asset.Fingerprint.Sha256, document.ReferenceName,
             document.CaptureEvidence?.Value, document.Configuration, document.Result,
             document.Run?.Value, document.Step?.Value, document.CreatedUtc,
-            document.StepOccurrenceId), Options);
+            document.StepOccurrenceId, document.VerifiedEquivalentDbc), Options);
     }
 
     public static WaveEvidenceDocument Read(ReadOnlySpan<byte> bytes)
@@ -88,7 +92,8 @@ public static class WaveEvidenceCodec
             wire.Run is null ? null : RunId.Create(wire.Run.Value),
             wire.Step is null ? null : StepId.Create(wire.Step.Value), wire.CreatedUtc)
         {
-            StepOccurrenceId = wire.StepOccurrenceId
+            StepOccurrenceId = wire.StepOccurrenceId,
+            VerifiedEquivalentDbc = wire.VerifiedEquivalentDbc
         };
         ValidateDocument(document);
         return document;
@@ -109,7 +114,7 @@ public static class WaveEvidenceCodec
             if (!Fingerprint(referenceBytes).Matches(document.ReferenceAsset.Asset.Fingerprint))
                 return false;
             var recomputed = WaveComparator.Compare(document.Actual, document.Reference,
-                document.Configuration);
+                document.Configuration, document.VerifiedEquivalentDbc);
             return recomputed == document.Result;
         }
         catch (Exception e) when (e is ArgumentException or InvalidDataException or JsonException)
@@ -164,7 +169,7 @@ public static class WaveEvidenceCodec
         if (document.Kind == "Capture" && (document.Reference is not null ||
             document.ReferenceAsset is not null || document.ReferenceName is not null ||
             document.Result is not null || document.Configuration is not null ||
-            document.CaptureEvidence is not null))
+            document.CaptureEvidence is not null || document.VerifiedEquivalentDbc))
             throw new InvalidDataException("Capture contains comparison-only fields.");
         if (document.Kind == "Comparison" && (document.Reference is null ||
             document.ReferenceAsset is null || string.IsNullOrWhiteSpace(document.ReferenceName) ||
@@ -261,11 +266,13 @@ public sealed class WaveEvidenceStore
             if (doc.CaptureEvidence is null || doc.CaptureEvidence.Value == id)
                 throw new InvalidDataException("Invalid comparison-to-capture link.");
             var source = ReadSingle(doc.CaptureEvidence.Value);
-            if (source.Kind != "Capture" ||
-                !WaveEvidenceCodec.FingerprintSeries(source.Actual).Matches(
-                    WaveEvidenceCodec.FingerprintSeries(doc.Actual)) ||
-                source.Run != doc.Run)
-                throw new InvalidDataException("Capture evidence fingerprint or RunId link differs.");
+            var sameCapture = WaveEvidenceCodec.FingerprintSeries(source.Actual).Matches(
+                WaveEvidenceCodec.FingerprintSeries(doc.Actual));
+            if (source.Kind != "Capture" || source.Run != doc.Run ||
+                !sameCapture &&
+                !WaveCropAnalysis.IsCanonicalTestSection(source.Actual, doc.Actual))
+                throw new InvalidDataException(
+                    "Compared wave is neither the original capture nor its verified automatic crop.");
             // WaveStart and WaveCompare are different execution occurrences.
             // The per-step identities are checked against RECORD facts by the
             // finalizer; they must not be forced to the SAME StepId here.

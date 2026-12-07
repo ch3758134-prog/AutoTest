@@ -69,6 +69,63 @@ public sealed class WaveLabAnalysisTests
     }
 
     [Fact]
+    public void TestAutoCropIgnoresLongIdleTimeAndAlignsIndependentResponses()
+    {
+        var seconds = Enumerable.Range(0, 120).Select(i => i * 0.1).ToArray();
+        static double Current(double t) =>
+            t >= 0.5 && t < 1.1 ? 3 :
+            t >= 1.1 && t < 2.3 ? 5 :
+            t >= 2.3 && t < 3.0 ? 2 : 0;
+        var referenceRaw = Series(seconds,
+            seconds.Select(t => Current(t - 0.5)).ToArray());
+        var actualRaw = Series(seconds,
+            seconds.Select(t => Current(t - 3.5)).ToArray());
+        var reference = WaveCropAnalysis.SelectForTest(referenceRaw);
+        var actual = WaveCropAnalysis.SelectForTest(actualRaw);
+        Assert.True(reference.CanCompare, reference.Reason);
+        Assert.True(actual.CanCompare, actual.Reason);
+        Assert.True(actual.Section!.Samples.Length < actualRaw.Samples.Length);
+        Assert.True(reference.Section!.Samples.Length < referenceRaw.Samples.Length);
+        Assert.True(WaveCropAnalysis.IsCanonicalTestSection(actualRaw, actual.Section));
+        var verdict = WaveComparator.Compare(actual.Section, reference.Section,
+            new WaveComparisonConfig(0.01, 0, 0.95, 1, 0.1, 1.6, 0, 0));
+        Assert.Equal(Verdict.Pass, verdict.Verdict);
+        Assert.Equal(120, actualRaw.Samples.Length);
+    }
+
+    [Fact]
+    public void BadCaptureCanNeverBecomeAValidAutomaticTestSection()
+    {
+        var seconds = Enumerable.Range(0, 100).Select(i => i * 0.1).ToArray();
+        var flat = WaveCropAnalysis.SelectForTest(Series(seconds,
+            new double[seconds.Length]));
+        Assert.Null(flat.Section);
+        Assert.True(flat.PhysicalFailure);
+        Assert.Equal("NO_CURRENT_ACTIVITY", flat.Code);
+
+        var neverReturns = WaveCropAnalysis.SelectForTest(Series(seconds,
+            seconds.Select(t => t < 1 ? 0d : 3d).ToArray()));
+        Assert.Null(neverReturns.Section);
+        Assert.True(neverReturns.PhysicalFailure);
+        Assert.Equal("CURRENT_NOT_RETURNED_ZERO", neverReturns.Code);
+
+        var broken = WaveCropAnalysis.SelectForTest(Series(seconds,
+            seconds.Select(t => t >= 2 && t < 4 ? 3d : 0d).ToArray(), gap: true));
+        Assert.Null(broken.Section);
+        Assert.False(broken.PhysicalFailure);
+
+        var valid = Series(seconds,
+            seconds.Select(t => t >= 2 && t < 4 ? 3d : 0d).ToArray());
+        var selected = WaveCropAnalysis.SelectForTest(valid);
+        Assert.True(selected.CanCompare, selected.Reason);
+        var arbitrary = valid with
+        {
+            Samples = valid.Samples.Skip(30).Take(10).ToImmutableArray()
+        };
+        Assert.False(WaveCropAnalysis.IsCanonicalTestSection(valid, arbitrary));
+    }
+
+    [Fact]
     public void AutoCropDoesNotInventResponseOnFlatOrUnfinishedWave()
     {
         var times = Enumerable.Range(0, 60).Select(i => i * .1).ToArray();
