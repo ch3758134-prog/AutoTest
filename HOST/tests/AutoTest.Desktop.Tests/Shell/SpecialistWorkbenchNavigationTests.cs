@@ -49,9 +49,9 @@ public sealed class SpecialistWorkbenchNavigationTests
             x => (string?)x.Attribute("Content") == "开始观察");
         var manualCapture = Assert.Single(buttons,
             x => (string?)x.Attribute("Content") == "开始记录");
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
         var programCapture = Assert.Single(buttons,
-            x => ((string?)x.Attribute("Content"))?.Contains(
-                "CapturePrimaryLabel", StringComparison.Ordinal) == true);
+            x => (string?)x.Attribute(xaml + "Name") == "WaveHeaderStartButton");
         Assert.Contains("StartObserveCommand", Command(observe));
         Assert.Contains("StartCaptureCommand", Command(manualCapture));
         Assert.Contains("RunAcquisitionCommand", Command(programCapture));
@@ -143,4 +143,24 @@ public sealed class SpecialistWorkbenchNavigationTests
             (string?)e.Attribute(x + "Name") == "WaveAwaitingDataHint"));
         Assert.Contains("等待 ECU 真实信号", waiting.ToString());
     }
+    [Fact]
+    public void WaveRunningStateKeepsTheRelevantStopActionInTheChartHeader()
+    {
+        var wave = Read("WaveWorkbenchWindow.xaml");
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var buttons = wave.Descendants().Where(e =>
+            e.Name.LocalName == "Button").ToArray();
+        foreach (var (name, command) in new[]
+        {
+            ("WaveHeaderStopButton", "StopAcquisitionCommand"),
+            ("WaveHeaderEndRecording", "StopCaptureCommand"),
+            ("WaveHeaderStopObservation", "StopObserveCommand")
+        })
+        {
+            var button = Assert.Single(buttons, b =>
+                (string?)b.Attribute(xaml + "Name") == name);
+            Assert.Contains(command, (string?)button.Attribute("Command"));
+        }
+    }
+
 }
