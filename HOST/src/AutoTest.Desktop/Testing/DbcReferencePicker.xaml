@@ -81,7 +81,7 @@
       <ColumnDefinition x:Name="SignalColumn" Width="1*"/>
      </Grid.ColumnDefinitions>
      <DockPanel Grid.Column="0">
-      <TextBlock DockPanel.Dock="Top" Text="CAN 报文" FontWeight="SemiBold"
+      <TextBlock DockPanel.Dock="Top" Text="CAN 报文 · 先选 ID" FontWeight="SemiBold"
        Foreground="#526C83" Margin="4,0,0,5"/>
       <ListBox x:Name="MessagesList" BorderThickness="0"
        SelectionChanged="MessagesList_SelectionChanged"
