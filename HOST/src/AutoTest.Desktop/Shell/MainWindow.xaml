@@ -145,11 +145,7 @@
       FontSize="13" FontWeight="SemiBold"
       chrome:WindowChrome.IsHitTestVisibleInChrome="True">
       <MenuItem Header="专业工具" Padding="11,5" ToolTip="直接打开专业工具窗口">
-       <MenuItem Header="DBC 编辑器">
-        <MenuItem Header="新建 DBC" Command="{Binding NewIndependentDbcCommand}"/>
-        <MenuItem Header="打开 DBC 文件" Command="{Binding OpenIndependentDbcCommand}"/>
-        <MenuItem Header="编辑当前工程 DBC" Command="{Binding OpenDbcToolCommand}"/>
-       </MenuItem>
+       <MenuItem Header="DBC 编辑器" Command="{Binding OpenDbcToolCommand}"/>
        <Separator/>
        <MenuItem Header="波形工作台" Command="{Binding OpenWaveWorkbenchCommand}"/>
        <MenuItem Header="UDS 诊断" Command="{Binding OpenUdsWorkbenchCommand}"/>
