@@ -126,6 +126,67 @@ public sealed class WaveLabAnalysisTests
     }
 
     [Fact]
+    public void TestComparisonEvidenceRetainsFullCaptureAndVerifiesExactAutomaticCrop()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "wave-test-evidence-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var time = Enumerable.Range(0, 110).Select(i => i * .1).ToArray();
+            var raw = Series(time, time.Select(t =>
+                t >= 2 && t < 3 ? 3d :
+                t >= 3 && t < 4.5 ? 5d : 0d).ToArray());
+            var selected = WaveCropAnalysis.SelectForTest(raw);
+            Assert.True(selected.CanCompare, selected.Reason);
+            var actual = selected.Section!;
+
+            var store = new WaveEvidenceStore(Path.Combine(root, "evidence"));
+            var references = new WaveReferenceRepository(
+                Path.Combine(root, "references"));
+            var standard = references.SaveReference(AssetId.New(),
+                AssetRevision.Create(1), "电机电流", actual);
+            var run = RunId.New();
+            var captureId = EvidenceRef.New();
+            var captureStep = StepId.New();
+            var checkStep = StepId.New();
+            store.Write(new WaveEvidenceDocument(captureId, "Capture", raw,
+                null, null, null, null, null, null, run, captureStep,
+                DateTimeOffset.UtcNow));
+
+            var config = new WaveComparisonConfig(.01, 0, .95, 1, .1, 1.6, 0, 0);
+            var result = WaveComparator.Compare(actual, standard.Series, config);
+            Assert.Equal(Verdict.Pass, result.Verdict);
+            var compareId = EvidenceRef.New();
+            store.Write(new WaveEvidenceDocument(compareId, "Comparison", actual,
+                standard.Series, standard.Reference, "电机电流", captureId,
+                config, result, run, checkStep, DateTimeOffset.UtcNow));
+
+            var reread = store.Read(compareId);
+            Assert.Equal(Verdict.Pass, reread.Result!.Verdict);
+            Assert.Equal(captureId, reread.CaptureEvidence);
+            Assert.Equal(raw.Samples.Length, store.Read(captureId).Actual.Samples.Length);
+            Assert.True(reread.Actual.Samples.Length < raw.Samples.Length);
+
+            // A shortened curve unrelated to the algorithm must not pass the
+            // evidence-to-capture link, even if its own comparison recomputes.
+            var fake = raw with
+            {
+                Samples = raw.Samples.Skip(35).Take(12).ToImmutableArray()
+            };
+            var fakeId = EvidenceRef.New();
+            var fakeResult = WaveComparator.Compare(fake, standard.Series, config);
+            store.Write(new WaveEvidenceDocument(fakeId, "Comparison", fake,
+                standard.Series, standard.Reference, "电机电流", captureId,
+                config, fakeResult, run, checkStep, DateTimeOffset.UtcNow));
+            Assert.Throws<InvalidDataException>(() => store.Read(fakeId));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void AutoCropDoesNotInventResponseOnFlatOrUnfinishedWave()
     {
         var times = Enumerable.Range(0, 60).Select(i => i * .1).ToArray();
