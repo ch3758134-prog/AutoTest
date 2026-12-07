@@ -159,10 +159,8 @@ public partial class TestEditorView : UserControl
                 }), DispatcherPriority.Background);
         };
         _inspector = editor;
-        StepPropertyCard.MaxWidth = editor.PreferredEditorWidth;
-        StepPropertyCard.MaxHeight = editor.PreferredEditorHeight;
         StepPropertyHost.Content = editor;
-        StepPropertyOverlay.Visibility = Visibility.Visible;
+        SetInspectorDockOpen(true);
         if (_focusPrimaryOnNextInspector)
         {
             _focusPrimaryOnNextInspector = false;
@@ -173,7 +171,7 @@ public partial class TestEditorView : UserControl
 
     private void ClosePropertyOverlay()
     {
-        StepPropertyOverlay.Visibility = Visibility.Collapsed;
+        SetInspectorDockOpen(false);
         StepPropertyHost.Content = null;
         _inspector = null;
         _focusPrimaryOnNextInspector = false;
@@ -181,16 +179,33 @@ public partial class TestEditorView : UserControl
         StepsList.Focus();
     }
 
-    // Property editing is a deliberate transaction. Clicking the backdrop
-    // must never implicitly apply, cancel or dismiss edits.
-    private void StepPropertyOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    /// <summary>
+    /// Contextual property dock rather than a modal sheet covering the TEST
+    /// list. Both list projections use the same StepRows/SelectedRow transaction;
+    /// the CAN monitoring dock in the shell is never recreated.
+    /// </summary>
+    private void SetInspectorDockOpen(bool open)
     {
-        if (ReferenceEquals(e.OriginalSource, StepPropertyOverlay))
+        if (open)
         {
-            // Backdrop is not a Save/Cancel button. Keep the transaction open
-            // and avoid losing the current field focus or an invalid draft.
-            e.Handled = true;
+            var available = Math.Max(630, EditorSurface.ActualWidth);
+            var preferred = _inspector?.PreferredEditorWidth ?? 540;
+            var width = Math.Min(Math.Max(420, preferred),
+                Math.Max(350, available - 340));
+            StepPropertyColumn.Width = new GridLength(width);
+            StepPropertyCard.MaxWidth = double.PositiveInfinity;
+            StepPropertyCard.MaxHeight = double.PositiveInfinity;
         }
+        else
+        {
+            StepPropertyColumn.Width = new GridLength(0);
+        }
+        StepPropertyOverlay.Visibility = open
+            ? Visibility.Visible : Visibility.Collapsed;
+        StepsList.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        CompactStepsList.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        FullStepHeader.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        CompactListHeader.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void FinishPropertyOverlay_Click(object sender, RoutedEventArgs e) =>
@@ -425,6 +440,50 @@ public partial class TestEditorView : UserControl
             _paletteAnchor = (FrameworkElement)sender;
             _viewModel.AddChildCommand.Execute();
             _paletteAnchor = null;
+        }
+    }
+
+    private void CompactStepsList_SelectionChanged(object sender,
+        SelectionChangedEventArgs e)
+    {
+        if (_restoringStepRow ||
+            !ReferenceEquals(e.OriginalSource, CompactStepsList)) return;
+        var next = CompactStepsList.SelectedItem as StepRowProjection;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!ReferenceEquals(CompactStepsList.SelectedItem, _viewModel.SelectedRow))
+            {
+                _restoringStepRow = true;
+                try { CompactStepsList.SelectedItem = _viewModel.SelectedRow; }
+                finally { _restoringStepRow = false; }
+                return;
+            }
+            if (next is { IsStep: true } &&
+                _viewModel.SelectedItem?.Step?.Id == next.Item.Step?.Id &&
+                !IsPropertyEditorOpen && _viewModel.EditParametersCommand.CanExecute())
+                _viewModel.EditParametersCommand.Execute();
+        }), DispatcherPriority.Background);
+    }
+
+    private void CompactStepsList_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        var origin = e.OriginalSource as DependencyObject;
+        if (origin is null) return;
+        for (var node = origin; node is not null;
+            node = VisualTreeHelper.GetParent(node))
+            if (node is Button or TextBox) return;
+        var selected = ItemsControl.ContainerFromElement(
+            CompactStepsList, origin) as ListBoxItem;
+        if (selected?.DataContext is not StepRowProjection { IsStep: true } row)
+            return;
+        _viewModel.SelectItem(row.Item);
+        if (_viewModel.SelectedItem?.Step?.Id != row.Item.Step?.Id) return;
+        if (_viewModel.EditParametersCommand.CanExecute())
+        {
+            _focusPrimaryOnNextInspector = true;
+            _viewModel.EditParametersCommand.Execute();
+            e.Handled = true;
         }
     }
 
