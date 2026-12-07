@@ -4,13 +4,9 @@
  FontFamily="{StaticResource UiFont}" FontSize="14" Background="White" Foreground="#252C34"
  PreviewKeyDown="Editor_KeyDown">
  <Grid x:Name="EditorSurface">
-  <Grid.ColumnDefinitions>
-   <ColumnDefinition Width="*" MinWidth="280"/>
-   <ColumnDefinition x:Name="StepPropertyColumn" Width="0"/>
-  </Grid.ColumnDefinitions>
-  <!-- The TEST list always stays visible, including while editing a step.
-       CAN observation remains a completely separate shell-level service. -->
-  <Grid x:Name="TestListSurface" Grid.Column="0">
+  <!-- The full TEST step table remains the only list.
+       The property editor floats above it, without resizing the list or CAN monitor. -->
+  <Grid x:Name="TestListSurface">
   <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition Height="Auto"/>
    <RowDefinition Height="45"/><RowDefinition Height="*"/>
    <RowDefinition Height="30"/></Grid.RowDefinitions>
@@ -428,99 +424,6 @@
     </DataTemplate>
    </ListBox.ItemTemplate>
   </ListBox>
-  <Border x:Name="CompactListHeader" Grid.Row="2" Visibility="Collapsed"
-   Background="#E8EFF6" BorderBrush="#C9D5E2"
-   BorderThickness="0,0,0,1">
-   <DockPanel Margin="12,0" LastChildFill="True">
-    <TextBlock DockPanel.Dock="Right" Text="双击编辑 · ＋ 插入" FontSize="11"
-     Foreground="#70859A" VerticalAlignment="Center" Margin="6,0,0,0"/>
-    <TextBlock Text="步骤顺序 · 当前上下文" FontSize="13" FontWeight="SemiBold"
-     Foreground="#254867" VerticalAlignment="Center"/>
-   </DockPanel>
-  </Border>
-
-  <!-- A compact projection of the SAME selected TEST rows, only while
-       the docked inspector is open. No duplicate document or step editor. -->
-  <ListBox x:Name="CompactStepsList" Grid.Row="3" Visibility="Collapsed"
-   ItemsSource="{Binding StepRows}"
-   SelectedItem="{Binding SelectedRow,Mode=TwoWay}"
-   SelectionChanged="CompactStepsList_SelectionChanged"
-   MouseDoubleClick="CompactStepsList_DoubleClick"
-   BorderThickness="0" Background="White"
-   HorizontalContentAlignment="Stretch"
-   ScrollViewer.VerticalScrollBarVisibility="Auto"
-   VirtualizingStackPanel.IsVirtualizing="True"
-   VirtualizingStackPanel.VirtualizationMode="Recycling">
-   <ListBox.ItemContainerStyle>
-    <Style TargetType="ListBoxItem">
-     <Setter Property="Padding" Value="0"/>
-     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-     <Setter Property="Background" Value="White"/>
-     <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True">
-       <Setter Property="Background" Value="#F4F8FD"/>
-      </Trigger>
-      <Trigger Property="IsSelected" Value="True">
-       <Setter Property="Background" Value="#DCEBFC"/>
-      </Trigger>
-     </Style.Triggers>
-    </Style>
-   </ListBox.ItemContainerStyle>
-   <ListBox.ItemTemplate>
-    <DataTemplate>
-     <Grid>
-      <DockPanel Visibility="{Binding IsPhase,Converter={StaticResource BoolToVisibility}}"
-       Background="#EEF4FA" Margin="0,2,0,0" MinHeight="37">
-       <Button DockPanel.Dock="Right" Content="＋" Tag="{Binding}"
-        Click="AddAtRow_Click" MinWidth="30" Margin="0,5,8,5"
-        ToolTip="追加到此阶段"/>
-       <TextBlock Text="{Binding Name}" Margin="12,0" FontWeight="SemiBold"
-        FontSize="13" Foreground="#285E87" VerticalAlignment="Center"/>
-      </DockPanel>
-      <DockPanel Visibility="{Binding IsSlot,Converter={StaticResource BoolToVisibility}}"
-       Background="#F5F8FC" MinHeight="32">
-       <Button DockPanel.Dock="Right" Content="＋" Tag="{Binding}"
-        Click="AddAtRow_Click" MinWidth="30" Margin="0,3,8,3"
-        ToolTip="追加到当前子分支"/>
-       <TextBlock Text="{Binding Name}" Margin="{Binding Indent}"
-        FontSize="12" Foreground="#4B6480" FontWeight="SemiBold"
-        VerticalAlignment="Center"/>
-      </DockPanel>
-      <Border Visibility="{Binding IsStep,Converter={StaticResource BoolToVisibility}}"
-       BorderBrush="#E6EDF4" BorderThickness="0,0,0,1"
-       Padding="8,5" MinHeight="54">
-       <Grid>
-        <Grid.ColumnDefinitions>
-         <ColumnDefinition Width="30"/>
-         <ColumnDefinition Width="*"/>
-         <ColumnDefinition Width="53"/>
-         <ColumnDefinition Width="30"/>
-        </Grid.ColumnDefinitions>
-        <TextBlock Grid.Column="0" Text="{Binding SequenceText}"
-         FontFamily="Consolas" Foreground="#718297"
-         FontSize="11" VerticalAlignment="Center"/>
-        <StackPanel Grid.Column="1" Margin="{Binding Indent}">
-         <TextBlock Text="{Binding Name}" FontSize="13"
-          FontWeight="SemiBold" Foreground="#20384F"
-          TextTrimming="CharacterEllipsis"/>
-         <TextBlock Text="{Binding Summary}" FontSize="11"
-          Foreground="#657C91" TextTrimming="CharacterEllipsis"
-          ToolTip="{Binding Summary}" Margin="0,3,0,0"/>
-        </StackPanel>
-        <TextBlock Grid.Column="2" Text="{Binding State}" FontSize="11"
-         Foreground="#627D93" TextTrimming="CharacterEllipsis"
-         VerticalAlignment="Center" TextAlignment="Right"
-         ToolTip="{Binding StateDetail}"/>
-        <Button Grid.Column="3" Content="＋" Tag="{Binding}"
-         Click="InsertAfterRow_Click" MinWidth="25" MinHeight="26"
-         Padding="0" VerticalAlignment="Center" Margin="3,0,0,0"
-         ToolTip="在此步骤之后插入"/>
-       </Grid>
-      </Border>
-     </Grid>
-    </DataTemplate>
-   </ListBox.ItemTemplate>
-  </ListBox>
   <Border Grid.Row="4" Background="#FBFCFF" BorderBrush="#E1E5E9" BorderThickness="0,1,0,0">
    <DockPanel Margin="10,0">
     <TextBlock DockPanel.Dock="Right" Text="行内＋插入 · 双击编辑 · Ctrl+Space · F9"
@@ -758,18 +661,38 @@
   </Popup>
 
  </Grid>
-  <!-- Inspector is a contextual dock, never a modal window over the TEST list. -->
-  <Grid x:Name="StepPropertyOverlay" Grid.Column="1" Visibility="Collapsed"
-   Background="White" Focusable="True">
-   <Border x:Name="StepPropertyCard" Margin="0" Background="#FAFBFC"
-    BorderBrush="#DDE6ED" BorderThickness="1,0,0,0"
-    HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <DockPanel Margin="14,10,14,6">
-      <TextBlock Text="当前步骤属性" FontSize="16" FontWeight="SemiBold"
-       VerticalAlignment="Center" Foreground="#254867"/>
-     </DockPanel>
-     <ContentControl x:Name="StepPropertyHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+  <!-- One deliberate floating transaction. The whole TEST list remains
+       at its original width behind the popup. Clicking the backdrop never
+       silently commits, cancels or discards a step draft. -->
+  <Grid x:Name="StepPropertyOverlay" Panel.ZIndex="200"
+   Visibility="Collapsed" Background="#72E7EEF5" Focusable="True"
+   MouseLeftButtonDown="StepPropertyOverlay_MouseLeftButtonDown">
+   <Border x:Name="StepPropertyCard" Width="650" Height="480"
+    MaxWidth="1100" MaxHeight="780" Background="#FAFCFE"
+    BorderBrush="#C5D5E4" BorderThickness="1" CornerRadius="10"
+    HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Border.Effect>
+     <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.17"/>
+    </Border.Effect>
+    <Grid>
+     <Grid.RowDefinitions>
+      <RowDefinition Height="52"/>
+      <RowDefinition Height="*"/>
+     </Grid.RowDefinitions>
+     <Border Grid.Row="0" Background="#F3F8FD"
+      BorderBrush="#DDE7F1" BorderThickness="0,0,0,1"
+      CornerRadius="10,10,0,0">
+      <DockPanel Margin="18,0" LastChildFill="True">
+       <StackPanel VerticalAlignment="Center">
+        <TextBlock Text="步骤属性" FontSize="17"
+         FontWeight="SemiBold" Foreground="#25445F"/>
+        <TextBlock Text="编辑完成后保存，返回测试步骤列表"
+         FontSize="11" Foreground="#758BA0" Margin="0,2,0,0"/>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+     <ContentControl x:Name="StepPropertyHost" Grid.Row="1"
+      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </Grid>
    </Border>
   </Grid>
