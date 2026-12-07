@@ -11,6 +11,15 @@
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeView.xaml"
           Link="OperatorContracts/AutomaticTestHomeView.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/MainWindow.xaml"
+          Link="WorkbenchContracts/MainWindow.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Dbc/DbcWorkbenchView.xaml"
+          Link="WorkbenchContracts/DbcWorkbenchView.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/WaveWorkbenchWindow.xaml"
+          Link="WorkbenchContracts/WaveWorkbenchWindow.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
