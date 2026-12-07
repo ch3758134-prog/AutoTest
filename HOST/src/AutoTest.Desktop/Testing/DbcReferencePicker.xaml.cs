@@ -111,27 +111,24 @@ public partial class DbcReferencePicker : UserControl
                 if (_benchMode && option.BenchChoice is { } bench)
                 {
                     var msg = bench.Message;
-                    var id = "0x" + msg.ArbitrationId.ToString("X",
-                        CultureInfo.InvariantCulture);
                     _messages.Add(new MessageOption(
                         bench.AssetId + "/" + msg.Id,
-                        id + "  " + option.Title,
-                        (msg.IsExtended ? "扩展帧" : "标准帧") +
-                        " · DLC " + msg.Dlc,
+                        DbcPresentation.FrameTitle(msg.ArbitrationId, option.Title),
+                        DbcPresentation.FrameDetail(msg.IsExtended, msg.Dlc,
+                            msg.Name, option.Title),
                         option.SearchText, [option]));
                 }
                 else if (option.Choice is { } choice)
                 {
                     var msg = choice.Message;
-                    var id = "0x" + choice.Mapping.CanId.ToString("X",
-                        CultureInfo.InvariantCulture);
+                    var id = DbcPresentation.CanId(choice.Mapping.CanId);
                     _messages.Add(new MessageOption(
                         choice.Mapping.Asset + "/" + id + "/" +
                             choice.Mapping.Extended + "/" + (msg?.Name ?? ""),
-                        id + "  " + option.Title,
-                        (choice.Mapping.Extended ? "扩展帧" : "标准帧") +
-                        " · DLC " + (msg?.Dlc.ToString(
-                            CultureInfo.InvariantCulture) ?? "?"),
+                        DbcPresentation.FrameTitle(choice.Mapping.CanId, option.Title),
+                        msg is null ? "DBC 定义待核对"
+                            : DbcPresentation.FrameDetail(choice.Mapping.Extended,
+                                msg.Dlc, msg.Name, option.Title),
                         option.SearchText, [option]));
                 }
             }
@@ -158,9 +155,8 @@ public partial class DbcReferencePicker : UserControl
     private static Option ToBenchOption(ManualBenchViewModel.DbcChoice choice)
     {
         var message = choice.Message;
-        var title = choice.DisplayNames.MessageLabel(message);
-        var id = "0x" + message.ArbitrationId.ToString("X",
-            CultureInfo.InvariantCulture);
+        var title = DbcPresentation.MessageName(message, choice.DisplayNames);
+        var id = DbcPresentation.CanId(message.ArbitrationId);
         var detail = id + " · " + (message.IsExtended ? "扩展帧" : "标准帧") +
             " · DLC " + message.Dlc + " · " + choice.AssetName;
         var source = title + " " + message.Name + " " + detail + " " +
@@ -175,12 +171,12 @@ public partial class DbcReferencePicker : UserControl
     {
         var mapping = choice.Mapping;
         var message = choice.Message;
-        var id = "0x" + mapping.CanId.ToString("X", CultureInfo.InvariantCulture);
+        var id = DbcPresentation.CanId(mapping.CanId);
         var frameType = mapping.Extended ? "扩展帧" : "标准帧";
         var title = mapping.Kind == TestTargetKind.Signal
             ? DbcSignalHierarchy.SignalTitle(choice)
             : message is null ? mapping.Name.Split('.').Last()
-            : choice.DisplayNames?.MessageLabel(message) ?? message.Name;
+            : DbcPresentation.MessageName(message, choice.DisplayNames);
         var kind = mapping.Kind == TestTargetKind.Signal ? "信号" : "CAN 报文";
         var detail = mapping.Kind == TestTargetKind.Signal
             ? DbcSignalHierarchy.SignalDetail(choice)
