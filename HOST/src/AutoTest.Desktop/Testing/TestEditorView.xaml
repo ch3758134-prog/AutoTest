@@ -686,8 +686,6 @@
        <StackPanel VerticalAlignment="Center">
         <TextBlock Text="步骤属性" FontSize="17"
          FontWeight="SemiBold" Foreground="#25445F"/>
-        <TextBlock Text="编辑完成后保存，返回测试步骤列表"
-         FontSize="11" Foreground="#758BA0" Margin="0,2,0,0"/>
        </StackPanel>
       </DockPanel>
      </Border>
