@@ -151,13 +151,15 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
 
     public async Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
         IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
-        CancellationToken ct)
+        int durationToleranceMs, CancellationToken ct)
     {
         if (!_standardCaptures.TryGetValue(checkStepId, out var sessions))
             return new(false, "Inconclusive", null, null,
                 "实际波形没有开始采集；请运行包含采集起点的 TEST 范围。");
         if (_actualRun is not { } run)
             throw new InvalidOperationException("缺少真实 TEST RunId。");
+        if (durationToleranceMs is < 0 or > WaveCheckScope.MaximumCaptureDurationMs)
+            throw new ArgumentOutOfRangeException(nameof(durationToleranceMs));
         var expectedIds = sessions.Select(x =>
             x.Channel.Reference.Reference.Asset.Id.Value).ToHashSet();
         if (absoluteTolerances.Count != sessions.Count ||
@@ -184,7 +186,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             var config = new WaveComparisonConfig(tolerance, 0, 0.95, 1,
                 maximumShiftMs / 1000.0, 1.6, 0, 0)
             {
-                InterpolationMode = WaveInterpolationMode.Linear
+                InterpolationMode = WaveInterpolationMode.Linear,
+                MaximumDurationDifferenceSeconds = durationToleranceMs / 1000.0
             };
             if (config.ValidateThresholds() is { } issue)
                 throw new InvalidDataException("波形判据无效：" + issue);

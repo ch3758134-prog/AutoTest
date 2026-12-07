@@ -68,6 +68,21 @@ public static class WaveComparator
                 "capture and explicitly approve a reference from the matching clock domain.");
         if (reference.Samples.Length < 2 || actual.Samples.Length < 2)
             return Reject(Verdict.Inconclusive, "INSUFFICIENT_SAMPLES", "At least two points required.");
+
+        // Zero-to-zero TEST waves have no extra idle interval. An actual
+        // response that lasts substantially longer or shorter must not PASS
+        // merely because the overlapping reference portion looks similar.
+        if (config.MaximumDurationDifferenceSeconds is { } durationTolerance)
+        {
+            var actualDuration = (actual.Samples[^1].Sample.Time.Utc -
+                actual.Samples[0].Sample.Time.Utc).TotalSeconds;
+            var referenceDuration = (reference.Samples[^1].Sample.Time.Utc -
+                reference.Samples[0].Sample.Time.Utc).TotalSeconds;
+            if (Math.Abs(actualDuration - referenceDuration) >
+                durationTolerance + 1e-12)
+                return Reject(Verdict.Fail, "WAVE_DURATION_MISMATCH",
+                    "Measured motor-current activity duration differs from reference.");
+        }
         if (rq.MaximumIntervalSeconds > rq.MedianIntervalSeconds * config.MaximumGapFactor + 1e-9 ||
             aq.MaximumIntervalSeconds > rq.MedianIntervalSeconds * config.MaximumGapFactor + 1e-9)
             return Reject(Verdict.Inconclusive, "MISSING_SAMPLES",

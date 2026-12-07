@@ -26,6 +26,10 @@ public sealed record WaveComparisonConfig(
     /// <summary>Older pinned wave settings remain Linear until explicitly revised.</summary>
     public WaveInterpolationMode InterpolationMode { get; init; } = WaveInterpolationMode.Linear;
 
+    /// <summary>Optional bound for the difference in total zero-to-zero
+    /// activity durations. Null preserves non-TEST comparison behavior.</summary>
+    public double? MaximumDurationDifferenceSeconds { get; init; }
+
     public static WaveComparisonConfig FromContract(CompareProfile profile) =>
         new(profile.Tolerance, 0, profile.MinimumCoverage, 1, 0.050, 1.6, 0, 0);
 
@@ -43,6 +47,9 @@ public sealed record WaveComparisonConfig(
             return "INVALID_SHIFT";
         if (!double.IsFinite(MaximumGapFactor) || MaximumGapFactor < 1 || MaximumGapFactor > 100)
             return "INVALID_GAP_FACTOR";
+        if (MaximumDurationDifferenceSeconds is { } duration &&
+            (!double.IsFinite(duration) || duration < 0 || duration > 600))
+            return "INVALID_DURATION_TOLERANCE";
         if (!double.IsFinite(MaximumOutOfToleranceSeconds) ||
             MaximumOutOfToleranceSeconds < 0 || MaximumOutOfToleranceSeconds > 3600)
             return "INVALID_OUTSIDE_DURATION";

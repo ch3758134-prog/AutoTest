@@ -77,6 +77,23 @@ public sealed class WaveComparatorTests
     }
 
     [Fact]
+    public void ExactCurveCannotPassWhenItsActivityDurationChangesTooMuch()
+    {
+        var reference = Series();
+        var longer = Series(
+            [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+            [0, 1, 3, 1, 0, 0, 0]);
+        var config = Strict with
+        {
+            MaximumDurationDifferenceSeconds = 0.1
+        };
+        Assert.Equal("WAVE_DURATION_MISMATCH",
+            WaveComparator.Compare(longer, reference, config).Code);
+        Assert.Equal(Verdict.Pass,
+            WaveComparator.Compare(reference, reference, config).Verdict);
+    }
+
+    [Fact]
     public void E3_T01_IdenticalWaveformsPassWithFullCoverage()
     {
         var result = WaveComparator.Compare(Series(), Series(), Strict);

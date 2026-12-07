@@ -145,6 +145,13 @@
        <TextBox x:Name="WaveCheckShiftInput" DockPanel.Dock="Right"
         Width="110" Height="33" Padding="8,4" HorizontalAlignment="Right"/>
       </DockPanel>
+      <DockPanel Margin="0,8,0,0">
+       <TextBlock Text="持续时间允许偏差（ms）" VerticalAlignment="Center"
+        Foreground="#42556B" FontWeight="SemiBold"/>
+       <TextBox x:Name="WaveCheckDurationToleranceInput" DockPanel.Dock="Right"
+        Width="110" Height="33" Padding="8,4" Text="500"
+        HorizontalAlignment="Right"/>
+      </DockPanel>
       <TextBlock x:Name="WaveCheckStatus" Foreground="#9B642B"
        TextWrapping="Wrap" Margin="0,9,0,0"/>
       <Button Content="打开波形工作台" Click="OpenWaveWorkbench_Click"

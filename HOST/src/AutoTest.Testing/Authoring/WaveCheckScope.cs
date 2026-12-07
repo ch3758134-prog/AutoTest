@@ -17,7 +17,7 @@ public static class WaveCheckScope
 
     public sealed record Binding(StepNode Check, StepId Start, Guid StandardId,
         IReadOnlyDictionary<Guid, double> Tolerances, int MaximumShiftMs,
-        int CaptureDurationMs);
+        int CaptureDurationMs, int DurationToleranceMs);
     public sealed record StartOption(StepId Id, string Name);
 
     public static IReadOnlyDictionary<Guid, double> ReadTolerances(string text)
@@ -103,10 +103,17 @@ public static class WaveCheckScope
                         captureMs is < 1000 or > MaximumCaptureDurationMs)
                         throw new ArgumentException("步骤「" + node.Name +
                             "」采集时长必须为 1000～600000ms。");
+                    if (!int.TryParse(node.Properties.GetValueOrDefault(
+                            "durationToleranceMs", "500"),
+                            NumberStyles.Integer, CultureInfo.InvariantCulture,
+                            out var durationToleranceMs) ||
+                        durationToleranceMs is < 0 or > MaximumCaptureDurationMs)
+                        throw new ArgumentException("步骤「" + node.Name +
+                            "」持续时间允许偏差必须为 0～600000ms。");
                     var tolerances = ReadTolerances(
                         node.Properties.GetValueOrDefault("tolerances", ""));
                     bindings.Add(new Binding(node, anchor, standard,
-                        tolerances, shift, captureMs));
+                        tolerances, shift, captureMs, durationToleranceMs));
                 }
                 foreach (var children in node.Slots.Values) Visit(children);
             }

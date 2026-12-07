@@ -362,6 +362,8 @@ public sealed class StepDescriptorCatalog
             P("startStepId", "采集起点", StepParameterKind.Text, ""),
             P("captureDurationMs", "采集时长（ms）", StepParameterKind.Integer,
                 "10000", required: false, min: 1000, max: 600000),
+            P("durationToleranceMs", "持续时间允许偏差（ms）",
+                StepParameterKind.Integer, "500", required: false, min: 0, max: 600000),
             P("tolerances", "各路允许偏差", StepParameterKind.Text, ""),
             P("shiftMs", "允许时间偏移（ms）", StepParameterKind.Integer,
                 "100", min: 0, max: 10000));

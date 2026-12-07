@@ -192,7 +192,7 @@ public partial class TestStepInspector : UserControl
         _selected?.StepType == "WaveStop" ? 450 :
         _selected?.TargetCategory == "wave" ? 960 :
         IsDbcSignal ? 880 : 620;
-    public double PreferredEditorHeight => _selected?.StepType == "WaveCheck" ? 600 :
+    public double PreferredEditorHeight => _selected?.StepType == "WaveCheck" ? 635 :
         IsCanSend ? 600 :
         _selected?.Key == "key" ? 525 :
         _selected?.StepType == "WaveStop" ? 310 :
@@ -446,6 +446,8 @@ public partial class TestStepInspector : UserControl
                 "shiftMs", "100") ?? "100";
             WaveCheckDurationInput.Text = _editing?.Properties.GetValueOrDefault(
                 "captureDurationMs", "10000") ?? "10000";
+            WaveCheckDurationToleranceInput.Text = _editing?.Properties.GetValueOrDefault(
+                "durationToleranceMs", "500") ?? "500";
         }
         finally { _populatingWaveCheck = false; }
         RefreshWaveChannelTolerances();
@@ -1868,6 +1870,11 @@ public partial class TestStepInspector : UserControl
                         CultureInfo.InvariantCulture, out var captureMs) ||
                     captureMs is < 1000 or > WaveCheckScope.MaximumCaptureDurationMs)
                     throw new ArgumentException("采集时长须为 1000～600000ms。");
+                if (!int.TryParse(WaveCheckDurationToleranceInput.Text.Trim(),
+                        NumberStyles.Integer, CultureInfo.InvariantCulture,
+                        out var durationToleranceMs) ||
+                    durationToleranceMs is < 0 or > WaveCheckScope.MaximumCaptureDurationMs)
+                    throw new ArgumentException("持续时间允许偏差须为 0～600000ms。");
                 var tolerances = new Dictionary<string, double>();
                 foreach (var field in WaveToleranceChoices)
                 {
@@ -1885,6 +1892,8 @@ public partial class TestStepInspector : UserControl
                     .WithProperty("tolerances", JsonSerializer.Serialize(tolerances))
                     .WithProperty("captureDurationMs",
                         captureMs.ToString(CultureInfo.InvariantCulture))
+                    .WithProperty("durationToleranceMs",
+                        durationToleranceMs.ToString(CultureInfo.InvariantCulture))
                     .WithProperty("shiftMs", shift.ToString(CultureInfo.InvariantCulture));
             }
             if (_selected.StepType is "WaveStop" or "WaveAnalyze" or "WaveCompare")
