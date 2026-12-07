@@ -354,11 +354,15 @@ public sealed class RealRunCoordinator
                         {
                             incomplete = true;
                             stopAfterUnknownBranch = true;
-                            Fact(node, RealStepStatus.NoData,
+                            Fact(node, bindingInvalid
+                                    ? RealStepStatus.InvalidData : RealStepStatus.NoData,
                                 expected: node.Properties.GetValueOrDefault("equals", ""),
                                 actual: source?.Value ?? "",
                                 detail: "IF 无法判断：" + sourceName +
-                                    " 未产生有效数据；未进入 THEN/ELSE，已阻断后续正常测试步骤。");
+                                    (bindingInvalid
+                                        ? " 的 DBC 信号身份与冻结来源不一致；"
+                                        : " 未产生有效数据；") +
+                                    "未进入 THEN/ELSE，已阻断后续正常测试步骤。");
                             break;
                         }
                         var actual = source.Value;
@@ -603,19 +607,24 @@ public sealed class RealRunCoordinator
                         }
                         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
                         variables[varName + ".met"] = new TestDatum(matched ? "true" : "false",
-                            sawValid ? TestSignalStatus.Valid : TestSignalStatus.NoFrame,
+                            sawValid ? TestSignalStatus.Valid : bindingInvalid
+                                ? TestSignalStatus.DecodeError : TestSignalStatus.NoFrame,
                             DateTimeOffset.UtcNow);
                         variables[varName + ".status"] = new TestDatum(matched ? "Met" :
-                            sawValid ? "ConditionNotMet" : "NoFrame",
+                            sawValid ? "ConditionNotMet" :
+                            bindingInvalid ? "InvalidDbcBinding" : "NoFrame",
                             null, DateTimeOffset.UtcNow);
                         // WaitUntil is a real condition assertion, not merely a delay:
                         // an observed mismatch must fail the run even if a later Expect passes.
                         if (sawValid) { asserted = true; failed |= !matched; }
                         else incomplete = true;
                         Fact(node, matched ? RealStepStatus.Completed :
-                            sawValid ? RealStepStatus.ConditionFalse : RealStepStatus.NoData,
+                            sawValid ? RealStepStatus.ConditionFalse :
+                            bindingInvalid ? RealStepStatus.InvalidData : RealStepStatus.NoData,
                             op + " " + expected, actual, matched ? "Condition observed" :
-                            sawValid ? "Condition not observed before timeout" : "No valid CAN signal");
+                            sawValid ? "Condition not observed before timeout" :
+                            bindingInvalid ? "DBC 信号身份与冻结来源不一致" :
+                                "No valid CAN signal");
                         break;
                     }
                     case "AssertSignal":
@@ -675,8 +684,13 @@ public sealed class RealRunCoordinator
                         if (!sawValid)
                         {
                             incomplete = true;
-                            Fact(node, RealStepStatus.NoData, op + " " + expected, "",
-                                "等待超时，未收到可用的 DBC 信号数据。", evidence);
+                            Fact(node, bindingInvalid
+                                    ? RealStepStatus.InvalidData : RealStepStatus.NoData,
+                                op + " " + expected, "",
+                                bindingInvalid
+                                    ? "DBC 信号身份与本次冻结的工程定义不一致。"
+                                    : "等待超时，未收到可用的 DBC 信号数据。",
+                                evidence);
                         }
                         else
                         {

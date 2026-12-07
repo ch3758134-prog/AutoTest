@@ -135,6 +135,30 @@ public sealed class RealExecutionTests
     }
 
     [Fact]
+    public async Task WrongDbcSignalIsConfigurationErrorNotNoFrame()
+    {
+        var actualMapping = Target();
+        var stored = actualMapping.ForCurrentProjectDbc();
+        var tx = new StepEditTransaction(TestDocument.Create("DBC 绑定判定") with
+        { Mappings = ImmutableArray.Create(stored) });
+        var assertion = StepDescriptorCatalog.Builtins()
+            .CreateNodeForAction("assert-signal")
+            .WithProperty("target", stored.Name)
+            .WithProperty("expected", "2")
+            .WithProperty("operator", "==")
+            .WithProperty("timeoutMs", "50");
+        tx.Insert(TestPhase.Test, null, null, 0, assertion);
+        var prepared = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
+        Assert.Empty(prepared.Diagnostics);
+        var wrong = actualMapping with { SignalName = "WrongSignal" };
+        var run = await new RealRunCoordinator(new SignalPort(Signal(wrong, 2)),
+            new ActuationPort(), new WavePort()).StartAsync(prepared);
+        Assert.Contains(run.Facts, fact =>
+            fact.Step == assertion.Id && fact.Status == RealStepStatus.InvalidData);
+        Assert.NotEqual(RealTestVerdict.Passed, run.Verdict);
+    }
+
+    [Fact]
     public async Task StopOnePeriodicFrameUsesSpecificPhysicalPort()
     {
         var tx = new StepEditTransaction(TestDocument.Create("周期任务"));
