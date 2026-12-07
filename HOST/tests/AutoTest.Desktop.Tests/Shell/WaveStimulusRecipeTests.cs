@@ -79,6 +79,31 @@ public sealed class WaveStimulusRecipeTests
     }
 
     [Fact]
+    public void CompactActionLabelReflectsEditedRealActionParameters()
+    {
+        var row = new WaveStimulusRow
+        {
+            Kind = "KeyHold",
+            Target = "K7,K10",
+            Milliseconds = "1000"
+        };
+        var notifications = new List<string>();
+        row.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not null)
+                notifications.Add(e.PropertyName);
+        };
+        Assert.Contains("K7,K10", row.ActionSummary);
+        Assert.Contains("1000", row.ActionSummary);
+        row.Milliseconds = "800";
+        Assert.Contains("800", row.ActionSummary);
+        Assert.Contains(nameof(WaveStimulusRow.ActionSummary), notifications);
+        row.Kind = "KeyRelease";
+        Assert.Equal("释放全部 KEY", row.ActionSummary);
+        Assert.Equal("KeyRelease", row.Snapshot().Kind);
+    }
+
+    [Fact]
     public void DbcAssistedCanStoresTheReferenceButExecutesOnlyExplicitRawBytes()
     {
         var assetId = Guid.NewGuid();
