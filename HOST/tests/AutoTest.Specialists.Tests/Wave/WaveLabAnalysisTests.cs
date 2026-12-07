@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Specialists.Wave;
@@ -79,6 +80,23 @@ public sealed class WaveLabAnalysisTests
         var unfinished = WaveCropAnalysis.Suggest([stillChanging],
             [new WaveActionMarker(1, 5.7, "持续动作")]);
         Assert.False(unfinished.Reliable);
+    }
+
+    [Fact]
+    public void AutoCropWillNotInferStableCompletionFromOnlyOneActiveCanLane()
+    {
+        var times = Enumerable.Range(0, 75).Select(i => i * .1).ToArray();
+        var values = times.Select(t => t >= 1 && t <= 4 ? 5d : 0d).ToArray();
+        var full = Series(times, values);
+        var stoppedEarly = full with
+        {
+            Signal = full.Signal with { SignalName = "OtherMotorCurrent" },
+            Samples = full.Samples.Take(18).ToImmutableArray()
+        };
+        var decision = WaveCropAnalysis.Suggest([full, stoppedEarly],
+            [new WaveActionMarker(.7, 4.2, "K7,K10")]);
+        Assert.False(decision.Reliable);
+        Assert.Equal(75, full.Samples.Length);
     }
 
     [Fact]
