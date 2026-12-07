@@ -27,8 +27,13 @@ public static class WaveCropAnalysis
             return new(null, null, "采样数量或时间质量不足，已保留完整原始波形。");
 
         var origin = signals.Min(s => s.Origin.Utc);
-        var first = signals.Min(s => s.Samples[0].Sample.Time.Utc);
-        var last = signals.Max(s => s.Samples[^1].Sample.Time.Utc);
+        // Use the shared observed interval, never the union. A lane that
+        // stopped reporting cannot silently be treated as settled just
+        // because another lane continued to produce CAN messages.
+        var first = signals.Max(s => s.Samples[0].Sample.Time.Utc);
+        var last = signals.Min(s => s.Samples[^1].Sample.Time.Utc);
+        if (last <= first)
+            return new(null, null, "各路信号没有共同的真实采样时间段。");
         var seconds = (last - first).TotalSeconds;
         if (seconds < 0.6)
             return new(null, null, "记录时间太短，无法可靠识别完整 ECU 响应。");
@@ -38,7 +43,10 @@ public static class WaveCropAnalysis
         double maxInterval = 0;
         foreach (var signal in signals)
         {
-            var samples = signal.Samples;
+            var samples = signal.Samples.Where(x =>
+                x.Sample.Time.Utc >= first && x.Sample.Time.Utc <= last).ToArray();
+            if (samples.Length < 12)
+                return new(null, null, "共同采样窗口内部分信号数据不足。");
             var times = samples.Select(x => x.Sample.Time.Utc).ToArray();
             var values = samples.Select(x => x.Sample.Value).ToArray();
             var baseCount = Math.Min(15, Math.Max(3, values.Length / 8));
