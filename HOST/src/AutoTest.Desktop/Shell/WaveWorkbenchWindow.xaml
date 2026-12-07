@@ -580,6 +580,9 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal"
          VerticalAlignment="Center">
+         <Button Content="确认当前区间" Click="ConfirmCrop_Click"
+          IsEnabled="{Binding HasCropSelection}" Style="{StaticResource WaveButton}"
+          ToolTip="确认当前 A/B 范围可用于建立标准；完整原始数据始终保留"/>
          <Button Content="恢复自动识别" Click="RestoreAutoCrop_Click"
           IsEnabled="{Binding HasCropSelection}" Style="{StaticResource WaveButton}"
           ToolTip="恢复原始记录上软件建议的 A/B 区间，不覆盖原始数据"/>
@@ -710,9 +713,13 @@
          <TextBox Style="{StaticResource WaveInput}"
           Text="{Binding ReferenceName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
           ToolTip="对应本次同组采集的全部信号，不能覆盖已有标准"/>
+         <TextBlock Text="{Binding CropRange}" FontSize="12" FontWeight="SemiBold"
+          Foreground="#236EAF" Margin="0,8,0,0" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding CropStatus}" FontSize="12"
+          Foreground="#607C91" Margin="0,4,0,0" TextWrapping="Wrap"/>
          <Button Content="保存为工程标准" Command="{Binding SaveStandardCommand}"
           Style="{StaticResource AtPrimaryButton}" Margin="0,9,0,8"
-          ToolTip="只保存这组真实采集波形为不可覆盖的标准，不自动生成 TEST 判定规则"/>
+          ToolTip="按已确认的 A/B 截取区间保存多路标准，不覆盖完整原始记录，也不自动生成 TEST 判定规则"/>
          <TextBlock Text="{Binding StandardPublicationStatus}" FontSize="12"
           TextWrapping="Wrap" Foreground="#3B617E" Margin="0,0,0,12"/>
          <Separator Margin="0,0,0,10"/>
