@@ -27,7 +27,7 @@
    <Border Grid.Column="0" Background="White" BorderBrush="{StaticResource Line}"
     BorderThickness="1" CornerRadius="6" Padding="7">
     <DockPanel>
-     <TextBlock DockPanel.Dock="Top" Text="CAN 报文" FontWeight="SemiBold"
+     <TextBlock DockPanel.Dock="Top" Text="CAN 报文 · 先选 ID" FontWeight="SemiBold"
       Foreground="{StaticResource Subtle}" Margin="6,4,0,8"/>
      <ListBox x:Name="MessageList" ItemsSource="{Binding Messages}"
       SelectionChanged="Message_Changed" BorderThickness="0"
