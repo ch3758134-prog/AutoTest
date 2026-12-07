@@ -36,6 +36,7 @@ public partial class EngineeringCanMonitorView : UserControl
             Filter = item => item is MainWindowViewModel.CanIdMonitorRow row &&
                 row.Direction == "RX"
         };
+        CanTable.DataContext = source;
         CanTable.ItemsSource = _rows;
         SignalDetailPanel.DataContext = source;
         FeedStatus.DataContext = source;
@@ -67,7 +68,8 @@ public partial class EngineeringCanMonitorView : UserControl
     {
         if (_source is null) return;
         var selected = CanTable.SelectedItem as MainWindowViewModel.CanIdMonitorRow;
-        _source.SelectCanMonitorFrame(selected);
+        // SelectedItem is bound two-way to the same canonical frame selection
+        // used in the specialist tool; only the expand behavior is local.
         // Show the per-ID signal section only on deliberate selection.
         // TX acknowledgements and MCU 0x53 have no observed ECU signal values.
         SignalDetailPanel.IsExpanded = selected is { Direction: "RX" };
