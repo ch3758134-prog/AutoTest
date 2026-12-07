@@ -231,9 +231,15 @@ public static class AutomaticTestResourceContract
             // A reviewed reference remains immutable. A changed project DBC
             // is allowed only if the verified historical source describes the
             // identical physical signal and decoding rules.
+            if (cfg.DbcAssetRevision is not { } dbcRevision ||
+                dbcRevision < 1 ||
+                cfg.DbcAssetFingerprint is not { Length: 64 } dbcFingerprint ||
+                !dbcFingerprint.All(Uri.IsHexDigit))
+                throw new InvalidDataException(
+                    "波形配置缺少有效的 DBC 修订号或内容指纹。");
             var sourceSignal = new SignalRef(new AssetRef(
-                signalAsset.Id, AssetRevision.Create(cfg.DbcAssetRevision),
-                RevisionFingerprint.FromSha256(cfg.DbcAssetFingerprint)),
+                signalAsset.Id, AssetRevision.Create(dbcRevision),
+                RevisionFingerprint.FromSha256(dbcFingerprint)),
                 cfg.Bus, cfg.CanId, cfg.SignalName, cfg.Unit);
             _ = await ProjectDbcSignalCompatibility.VerifyAsync(
                 project, sourceSignal, ct);
