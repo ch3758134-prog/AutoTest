@@ -552,7 +552,9 @@ public sealed partial class WaveWorkbenchViewModel
                     await SaveAutomaticCropAsync(root, newSessionId.Value,
                         completed.ToArray(), completed.Count == ids.Length &&
                         failures.Count == 0 &&
-                        (!_acquisitionRunning || _cropRunCompletedNormally));
+                        (_acquisitionRunning
+                            ? _cropRunCompletedNormally
+                            : _hardware.IsConnected));
                 }
                 catch (Exception error)
                 {
