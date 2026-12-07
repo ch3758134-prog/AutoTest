@@ -182,8 +182,9 @@ public sealed partial class WaveWorkbenchViewModel
     public string CapturePrimaryLabel => _acquisitionRunning
         ? "正在采集波形…" : "开始采集波形";
     public string CaptureOverview =>
-        (SelectedAcquisitionRecipe?.Name ?? "未选择方案") + "  ·  " +
-        Tracks.Count + " 路信号  ·  " + AcquisitionActions.Count + " 个动作";
+        (string.IsNullOrWhiteSpace(AcquisitionName) ? "未命名方案" : AcquisitionName) +
+        "  ·  " + Tracks.Count + " 路信号  ·  " +
+        AcquisitionActions.Count + " 个动作";
 
     public ObservableCollection<WaveStimulusRecipe> AcquisitionRecipes { get; } = new();
     public ObservableCollection<WaveStimulusRow> AcquisitionActions { get; } = new();
