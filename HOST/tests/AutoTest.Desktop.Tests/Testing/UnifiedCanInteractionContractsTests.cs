@@ -1,0 +1,79 @@
+using System.Xml.Linq;
+using AutoTest.Desktop.Testing;
+using Xunit;
+
+namespace AutoTest.Desktop.Tests.Testing;
+
+/// <summary>
+/// Protect one interaction contract across CAN transmitting, signal reading,
+/// waveform selection and independent engineering monitoring. All checks use
+/// the real WPF XAML, not a rendered mock control tree.
+/// </summary>
+public sealed class UnifiedCanInteractionContractsTests
+{
+    private static XDocument Read(string file) =>
+        XDocument.Load(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", file));
+
+    [Fact]
+    public void SameCanIdFormattingIsUsedInGroupedSignalSelection()
+    {
+        Assert.Equal("0x123  车辆状态",
+            DbcPresentation.FrameTitle(0x123, "车辆状态"));
+        Assert.Equal("扩展帧 · DLC 8 · VehicleStatus",
+            DbcPresentation.FrameDetail(true, 8,
+                "VehicleStatus", "车辆状态"));
+        Assert.Equal("Mot_L_current · A",
+            DbcPresentation.SignalDetail("Mot_L_current", "左电机电流", "A"));
+        Assert.Equal("A",
+            DbcPresentation.SignalDetail("Mot_L_current", "Mot_L_current", "A"));
+    }
+
+    [Fact]
+    public void CanSendingAndManualBenchSelectMessageBeforeSignalAssist()
+    {
+        var test = Read("TestStepInspector.xaml").ToString();
+        var bench = Read("ManualBenchCanPropertiesView.xaml").ToString();
+        Assert.True(test.IndexOf("x:Name=\"CanDbcPicker\"", StringComparison.Ordinal) <
+            test.IndexOf("x:Name=\"RawCanDataInput\"", StringComparison.Ordinal));
+        Assert.True(bench.IndexOf("x:Name=\"BenchDbcPicker\"", StringComparison.Ordinal) <
+            bench.IndexOf("x:Name=\"SignalList\"", StringComparison.Ordinal));
+        Assert.Contains("CAN 报文 · 先确定 ID", test);
+        Assert.Contains("CAN 报文 · 先确定 ID", bench);
+        Assert.Single(Read("DbcReferencePicker.xaml")
+            .Descendants().Where(x => x.Name.LocalName == "ListBox" &&
+                (string?)x.Attribute(
+                    XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ==
+                "MessagesList"));
+    }
+
+    [Fact]
+    public void MonitorRetainsRawBytesAndInspectsOnlySelectedIdSignals()
+    {
+        var monitor = Read("EngineeringCanMonitorView.xaml");
+        var text = monitor.ToString();
+        Assert.Contains("SpacedData", text);
+        Assert.Contains("PeriodDisplay", text);
+        Assert.Contains("CountDisplay", text);
+        Assert.Contains("CanTable_SelectionChanged", text);
+        Assert.Contains("MonitorSelectedSignals", text);
+        Assert.Contains("MonitorSelectedFrameTitle", text);
+        Assert.Contains("RawName", text);
+        Assert.Contains("Quality", text);
+        Assert.Contains("信号", text);
+    }
+
+    [Fact]
+    public void StepEditorUsesOneGroupedPaletteAndContextualInspector()
+    {
+        var editor = Read("TestEditorView.xaml");
+        var xml = editor.ToString();
+        Assert.Contains("ItemsControl.GroupStyle", xml);
+        Assert.DoesNotContain("PaletteMoreButton", xml);
+        Assert.Contains("CompactStepsList", xml);
+        Assert.Contains("StepPropertyColumn", xml);
+        Assert.Contains("Grid.Column=\"1\"", xml);
+        Assert.Contains("当前步骤属性", xml);
+        Assert.DoesNotContain("Background=\"#40F1F5F9\"", xml);
+    }
+}
