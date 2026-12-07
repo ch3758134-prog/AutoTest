@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Windows.Threading;
 using AutoTest.Contracts;
 using AutoTest.Desktop.Diagnostics;
+using AutoTest.Desktop.Hardware;
 using AutoTest.Devices.Can;
 using AutoTest.Testing.Runtime;
 
@@ -48,6 +49,149 @@ public sealed partial class MainWindowViewModel
         CanIdMonitorRow> _canIdIndex = new();
     private long _canIdObservationOrder;
     private readonly Queue<(string Name, TestSignalResult Result)> _pendingDecodedUi = new();
+    private readonly Dictionary<(uint CanId, bool Extended),
+        EngineeringCanMessageDisplay[]> _monitorMessagesByFrame = new();
+    private readonly Dictionary<string, EngineeringCanSignalDisplay>
+        _monitorSignalByMapping = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TestSignalResult> _monitorSignalLatest =
+        new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MonitorDecodedSignalRow>
+        _monitorSelectedSignalIndex = new(StringComparer.Ordinal);
+    private CanIdMonitorRow? _monitorSelectedFrame;
+    private string _monitorSelectedFrameTitle = "选择一个 ECU CAN ID 查看 DBC 信号";
+    public string MonitorSelectedFrameTitle
+    {
+        get => _monitorSelectedFrameTitle;
+        private set => SetProperty(ref _monitorSelectedFrameTitle, value);
+    }
+    private string _monitorSelectedFrameDetail = "上方始终显示原始 DATA；信号为独立解码结果。";
+    public string MonitorSelectedFrameDetail
+    {
+        get => _monitorSelectedFrameDetail;
+        private set => SetProperty(ref _monitorSelectedFrameDetail, value);
+    }
+    public ObservableCollection<MonitorDecodedSignalRow> MonitorSelectedSignals { get; } = new();
+
+    public sealed class MonitorDecodedSignalRow : BindableBase
+    {
+        private string _value = "—";
+        private string _quality = "未收到";
+        private string _time = "—";
+        public MonitorDecodedSignalRow(string mappingName, string name,
+            string rawName, string unit)
+        {
+            MappingName = mappingName;
+            Name = name;
+            RawName = rawName;
+            Unit = unit;
+        }
+        public string MappingName { get; }
+        public string Name { get; }
+        public string RawName { get; }
+        public string Unit { get; }
+        public string Value { get => _value; private set => SetProperty(ref _value, value); }
+        public string Quality { get => _quality; private set => SetProperty(ref _quality, value); }
+        public string Time { get => _time; private set => SetProperty(ref _time, value); }
+        public void Update(TestSignalResult reading)
+        {
+            Value = reading.Observation?.Value?.ToString("G8",
+                CultureInfo.InvariantCulture) ?? "—";
+            Time = reading.Observation?.Time.Utc.ToLocalTime()
+                .ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "—";
+            Quality = reading.Status switch
+            {
+                TestSignalStatus.Valid => "有效",
+                TestSignalStatus.NoFrame => "未收到",
+                TestSignalStatus.Stale => "已过期",
+                TestSignalStatus.LostFrames => "有缺口",
+                TestSignalStatus.DecodeError => "解码失败",
+                TestSignalStatus.Disconnected => "已断开",
+                _ => reading.Status.ToString()
+            };
+        }
+    }
+
+    private void ClearCanDbcPresentation()
+    {
+        _monitorMessagesByFrame.Clear();
+        _monitorSignalByMapping.Clear();
+        _monitorSignalLatest.Clear();
+        SelectCanMonitorFrame(_monitorSelectedFrame);
+    }
+
+    private void ApplyCanDbcPresentation(EngineeringCanCatalog catalog)
+    {
+        _monitorMessagesByFrame.Clear();
+        _monitorSignalByMapping.Clear();
+        _monitorSignalLatest.Clear();
+        foreach (var group in catalog.Messages.GroupBy(m =>
+            (m.CanId, m.Extended)))
+        {
+            var messages = group.ToArray();
+            _monitorMessagesByFrame[group.Key] = messages;
+            foreach (var message in messages)
+                foreach (var signal in message.Signals)
+                    _monitorSignalByMapping.TryAdd(signal.MappingName, signal);
+        }
+        SelectCanMonitorFrame(_monitorSelectedFrame);
+    }
+
+    // Selection only changes what is displayed; it does not subscribe to
+    // hardware, reset the CAN monitor or affect any ongoing TEST step.
+    public void SelectCanMonitorFrame(CanIdMonitorRow? row)
+    {
+        _monitorSelectedFrame = row;
+        MonitorSelectedSignals.Clear();
+        _monitorSelectedSignalIndex.Clear();
+        if (row is null)
+        {
+            MonitorSelectedFrameTitle = "选择一个 ECU CAN ID 查看 DBC 信号";
+            MonitorSelectedFrameDetail = "原始帧按 ID 独立更新，不依赖测试用例。";
+            return;
+        }
+        if (row.Direction != "RX")
+        {
+            MonitorSelectedFrameTitle = row.Id + " · " +
+                (row.Direction == "MCU" ? "主控周期配置" : "发送 ACK");
+            MonitorSelectedFrameDetail = "这不是 ECU 实际接收到或发出的信号测量。";
+            return;
+        }
+        if (!uint.TryParse(row.Id.AsSpan(row.Id.StartsWith("0x",
+            StringComparison.OrdinalIgnoreCase) ? 2 : 0),
+            NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var id))
+        {
+            MonitorSelectedFrameTitle = row.Id;
+            MonitorSelectedFrameDetail = "CAN ID 格式不可识别。";
+            return;
+        }
+        var extended = row.Format == "扩展";
+        if (!_monitorMessagesByFrame.TryGetValue((id, extended), out var definitions) ||
+            definitions.Length == 0)
+        {
+            MonitorSelectedFrameTitle = DbcPresentation.CanId(id) + " · 原始 CAN";
+            MonitorSelectedFrameDetail = "工程 DBC 未定义此帧；8 字节 DATA 仍可正常查看。";
+            return;
+        }
+        if (definitions.Length != 1)
+        {
+            MonitorSelectedFrameTitle = DbcPresentation.CanId(id) + " · 存在重复 DBC 定义";
+            MonitorSelectedFrameDetail = "同一 ID 与帧格式对应多个报文，未擅自选择一个进行显示。";
+            return;
+        }
+        var frame = definitions[0];
+        MonitorSelectedFrameTitle = frame.Title;
+        MonitorSelectedFrameDetail = frame.Detail + " · " +
+            frame.Signals.Count + " 路信号";
+        foreach (var signal in frame.Signals)
+        {
+            var live = new MonitorDecodedSignalRow(signal.MappingName,
+                signal.Name, signal.RawName, signal.Unit);
+            MonitorSelectedSignals.Add(live);
+            _monitorSelectedSignalIndex.Add(signal.MappingName, live);
+            if (_monitorSignalLatest.TryGetValue(signal.MappingName, out var reading))
+                live.Update(reading);
+        }
+    }
     private DispatcherTimer? _canUiTimer;
     private bool _canUiStopped;
     private long _displaySkippedCan;
@@ -253,6 +397,13 @@ public sealed partial class MainWindowViewModel
             CanRecords.AppendBatch(rendered, 500);
             foreach (var entry in idEvents)
                 ApplyCanIdFrame(entry.Latest, entry.Count);
+            foreach (var entry in decodedEvents)
+            {
+                if (!_monitorSignalByMapping.ContainsKey(entry.Name)) continue;
+                _monitorSignalLatest[entry.Name] = entry.Result;
+                if (_monitorSelectedSignalIndex.TryGetValue(entry.Name, out var target))
+                    target.Update(entry.Result);
+            }
             DecodedCanRecords.AppendBatch(decodedEvents.Select(ToDecodedRow).ToArray(), 500);
             if (pendingHardwareStatus is not null)
             {
