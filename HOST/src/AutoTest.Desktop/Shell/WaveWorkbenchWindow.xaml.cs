@@ -21,6 +21,8 @@ public partial class WaveWorkbenchWindow : Window
     private double? _cursorA;
     private double? _cursorB;
     private int _cursorLane;
+    // 0 = no drag; 1 = start cursor A; 2 = end cursor B.
+    private int _movingCropCursor;
     private bool _lastLiveMode = true;
     private bool _isRendering;
     private bool _isCaptureTask = true;
@@ -744,6 +746,53 @@ public partial class WaveWorkbenchWindow : Window
                     width - RightMargin, sectionTop + _laneHeight - 1, "#CBD6E3");
             }
 
+            // KEY/CAN/IGN timestamps are real completed-step facts, not
+            // interpolated estimates. They use the same session time axis.
+            foreach (var action in _model.CropActionMarkers)
+            {
+                if (action.StartSeconds < range.Min || action.StartSeconds > range.Max)
+                    continue;
+                var markerX = X(action.StartSeconds);
+                Line(markerX, TopMargin + 15, markerX, fullHeight,
+                    "#95A7B9", 1, true);
+                var name = action.Label.Length > 16
+                    ? action.Label[..16] + "…" : action.Label;
+                AtText(name, Math.Clamp(markerX + 4, LeftMargin,
+                    width - RightMargin - 115), TopMargin + 3, 10, "#70879B",
+                    false, 115);
+            }
+            if (_model.CurrentCrop is { HasSelection: true } crop &&
+                ! _model.IsLiveView)
+            {
+                var aX = X(crop.StartSeconds!.Value);
+                var bX = X(crop.EndSeconds!.Value);
+                var top = TopMargin;
+                var height = Math.Max(0, fullHeight - top);
+                void Dim(double x, double wide)
+                {
+                    if (wide <= 0) return;
+                    var shade = new Rectangle
+                    {
+                        Width = wide, Height = height,
+                        Fill = new SolidColorBrush(Color.FromArgb(26, 65, 105, 145)),
+                        IsHitTestVisible = false
+                    };
+                    Canvas.SetLeft(shade, x);
+                    Canvas.SetTop(shade, top);
+                    WavePlot.Children.Add(shade);
+                }
+                Dim(LeftMargin, Math.Max(0, aX - LeftMargin));
+                Dim(bX, Math.Max(0, width - RightMargin - bX));
+                Line(aX, top, aX, fullHeight, "#227CC0", 1.5, true);
+                Line(bX, top, bX, fullHeight, "#227CC0", 1.5, true);
+                AtText("A " + crop.StartSeconds.Value.ToString("F2") + " s",
+                    Math.Clamp(aX + 4, LeftMargin, width - 115),
+                    fullHeight - 13, 11, "#227CC0", true, 100);
+                AtText("B " + crop.EndSeconds.Value.ToString("F2") + " s",
+                    Math.Clamp(bX - 100, LeftMargin, width - 115),
+                    fullHeight - 13, 11, "#227CC0", true, 100);
+            }
+
             foreach (var mark in new[] { _cursorA, _cursorB })
             {
                 if (!mark.HasValue || mark.Value < range.Min || mark.Value > range.Max) continue;
@@ -843,6 +892,59 @@ public partial class WaveWorkbenchWindow : Window
         IReadOnlyList<WaveChartPoint> raw, double first, double second) =>
         WaveDisplayContinuity.CanMeasure(raw, first, second);
 
+    private void RestoreAutoCrop_Click(object sender, RoutedEventArgs e)
+    {
+        _model.RestoreSuggestedCrop();
+        RenderWave();
+    }
+
+    private void WavePlot_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_movingCropCursor == 0)
+        {
+            if (_model.CurrentCrop is not { HasSelection: true } cursor ||
+                _model.SelectedSession is null) return;
+            var lanes = _model.GetPlotLanes();
+            var bounds = _model.VisibleTimeBounds(lanes);
+            if (bounds is not { } b || WavePlot.ActualWidth <=
+                LeftMargin + RightMargin + 50) return;
+            var x = e.GetPosition(WavePlot).X;
+            double X(double time) => LeftMargin + (time - b.Min) /
+                (b.Max - b.Min) * (WavePlot.ActualWidth - LeftMargin - RightMargin);
+            WavePlot.Cursor = Math.Min(Math.Abs(x - X(cursor.StartSeconds!.Value)),
+                Math.Abs(x - X(cursor.EndSeconds!.Value))) <= 12
+                ? Cursors.SizeWE : Cursors.Cross;
+            return;
+        }
+        var view = _model.GetPlotLanes();
+        var visible = _model.VisibleTimeBounds(view);
+        if (visible is not { } range || WavePlot.ActualWidth <=
+            LeftMargin + RightMargin + 50) return;
+        var ratio = Math.Clamp((e.GetPosition(WavePlot).X - LeftMargin) /
+            (WavePlot.ActualWidth - LeftMargin - RightMargin), 0, 1);
+        _model.PreviewCropCursor(_movingCropCursor == 1,
+            range.Min + ratio * (range.Max - range.Min));
+    }
+
+    private void WavePlot_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        EndCropDrag();
+    }
+
+    private void WavePlot_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        EndCropDrag();
+    }
+
+    private void EndCropDrag()
+    {
+        if (_movingCropCursor == 0) return;
+        _movingCropCursor = 0;
+        if (WavePlot.IsMouseCaptured) WavePlot.ReleaseMouseCapture();
+        _model.CommitCropCursor();
+        RenderWave();
+    }
+
     private void WavePlot_Click(object sender, MouseButtonEventArgs e)
     {
         var lanes = _model.GetPlotLanes();
@@ -855,6 +957,21 @@ public partial class WaveWorkbenchWindow : Window
         var ratio = Math.Clamp((point.X - LeftMargin) /
             (WavePlot.ActualWidth - LeftMargin - RightMargin), 0, 1);
         var seconds = b.Min + ratio * (b.Max - b.Min);
+        if (_model.SelectedSession is not null &&
+            _model.CurrentCrop is { HasSelection: true } crop)
+        {
+            double X(double time) => LeftMargin + (time - b.Min) /
+                (b.Max - b.Min) * (WavePlot.ActualWidth - LeftMargin - RightMargin);
+            var distanceA = Math.Abs(point.X - X(crop.StartSeconds!.Value));
+            var distanceB = Math.Abs(point.X - X(crop.EndSeconds!.Value));
+            if (Math.Min(distanceA, distanceB) <= 12)
+            {
+                _movingCropCursor = distanceA <= distanceB ? 1 : 2;
+                WavePlot.CaptureMouse();
+                e.Handled = true;
+                return;
+            }
+        }
         if (_cursorA is null || _cursorB is not null || _cursorLane != index)
         {
             _cursorA = seconds;
