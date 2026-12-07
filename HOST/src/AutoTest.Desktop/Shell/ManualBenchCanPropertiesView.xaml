@@ -22,8 +22,11 @@
      <TextBlock Text="报文名称" Margin="0,0,0,5"/>
      <TextBox Text="{Binding Name,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
       Padding="8,6" MinHeight="33" Margin="0,0,0,13"/>
-     <TextBlock Text="CAN 报文" FontSize="14" FontWeight="SemiBold"
-      Foreground="#475668" Margin="0,0,0,9"/>
+     <TextBlock Text="CAN 报文 · 先确定 ID" FontSize="14" FontWeight="SemiBold"
+      Foreground="#254867" Margin="0,0,0,9"/>
+     <testing:DbcReferencePicker x:Name="BenchDbcPicker"
+      Margin="0,0,0,8" BenchChoiceCommitted="BenchDbcPicker_ChoiceCommitted"
+      ToolTip="按 CAN ID 选择工程 DBC 报文；也可以直接填写下方原始 ID 与 DATA"/>
      <Grid Margin="0,0,0,9">
       <Grid.ColumnDefinitions>
        <ColumnDefinition Width="135"/>
@@ -78,12 +81,9 @@
      <DockPanel Margin="0,0,0,7">
       <Button DockPanel.Dock="Right" Content="清除辅助" Click="ClearDbc_Click"
        Padding="9,4" MinWidth="80" ToolTip="解除 DBC 定义，不删除 CAN ID 或 DATA 字节"/>
-      <TextBlock Text="DBC 信号辅助" FontWeight="SemiBold" FontSize="14"
+      <TextBlock Text="所选报文的 DBC 信号" FontWeight="SemiBold" FontSize="14"
        Foreground="#303A46" VerticalAlignment="Center"/>
      </DockPanel>
-     <testing:DbcReferencePicker x:Name="BenchDbcPicker" Margin="0,0,0,7"
-       BenchChoiceCommitted="BenchDbcPicker_ChoiceCommitted"/>
- 
      <TextBox x:Name="SignalSearch" TextChanged="SignalSearch_Changed" ToolTip="输入信号名称、别名或定义进行筛选；不改变 DATA" Padding="7,5" Margin="0,0,0,6" Visibility="{Binding UseDbc,Converter={StaticResource BoolToVisibility}}"/>
      </StackPanel>
      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding UseDbc,Converter={StaticResource BoolToVisibility}}">
