@@ -224,6 +224,7 @@ public sealed partial class WaveWorkbenchViewModel
             if (SetProperty(ref _selectedSession, value))
             {
                 _sessionSeries.Clear();
+                ClearCrop();
                 SaveStandardCommand?.RaiseCanExecuteChanged();
                 if (value is not null)
                 {
@@ -429,6 +430,7 @@ public sealed partial class WaveWorkbenchViewModel
                 WaveSourceIdentity != sourceIdentity) return;
             _sessionSeries.Clear();
             _sessionSeries.AddRange(actual);
+            LoadCrop(session, root);
             IsLiveView = false;
             _series = null;
             _points = Array.Empty<WaveChartPoint>();
