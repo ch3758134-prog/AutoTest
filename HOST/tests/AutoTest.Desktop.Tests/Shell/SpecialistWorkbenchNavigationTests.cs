@@ -50,12 +50,53 @@ public sealed class SpecialistWorkbenchNavigationTests
         var manualCapture = Assert.Single(buttons,
             x => (string?)x.Attribute("Content") == "开始记录");
         var programCapture = Assert.Single(buttons,
-            x => (string?)x.Attribute("Content") == "运行方案并采集");
+            x => ((string?)x.Attribute("Content"))?.Contains(
+                "CapturePrimaryLabel", StringComparison.Ordinal) == true);
         Assert.Contains("StartObserveCommand", Command(observe));
         Assert.Contains("StartCaptureCommand", Command(manualCapture));
         Assert.Contains("RunAcquisitionCommand", Command(programCapture));
         Assert.NotEqual(Command(manualCapture), Command(programCapture));
-        Assert.Contains("只记录信号（不执行动作）",
+        Assert.Contains("仅记录信号 · 不执行动作",
             Read("WaveWorkbenchWindow.xaml").ToString());
+        var wave = Read("WaveWorkbenchWindow.xaml");
+        Assert.Contains("CapturePreparationText", wave.ToString());
+        Assert.Contains("LatestCaptureSummary", wave.ToString());
+        Assert.Contains("HasLatestCapture", wave.ToString());
+        var secondary = Assert.Single(wave.Descendants().Where(x =>
+            x.Name.LocalName == "Expander" &&
+            ((string?)x.Attribute("Header"))?.Contains("其他方式") == true));
+        Assert.NotEmpty(secondary.Descendants().Where(x =>
+            x.Name.LocalName == "Button" &&
+            (string?)x.Attribute("Content") == "开始观察"));
     }
+    [Fact]
+    public void WaveWorkspaceShowsTaskNavigationAndWorkingComparisonReference()
+    {
+        var wave = Read("WaveWorkbenchWindow.xaml");
+        var buttons = wave.Descendants().Where(x => x.Name.LocalName == "Button")
+            .ToArray();
+        foreach (var (label, action) in new[]
+        {
+            ("采集波形", "ShowCaptureHome_Click"),
+            ("历史记录", "ShowHistory_Click"),
+            ("标准波形", "ShowStandards_Click"),
+            ("比较分析", "ShowComparison_Click"),
+            ("查看本次记录", "ShowLatestCapture_Click"),
+            ("保存为标准", "GoSaveStandard_Click")
+        })
+        {
+            var button = Assert.Single(buttons,
+                x => (string?)x.Attribute("Content") == label);
+            Assert.Equal(action, (string?)button.Attribute("Click"));
+        }
+        var text = wave.ToString();
+        Assert.Contains("01 · 选择采集方案", text);
+        Assert.Contains("02 · 选择采集信号", text);
+        Assert.Contains("03 · 设置采集动作", text);
+        Assert.Contains("04 · 开始采集", text);
+        Assert.Contains("SelectedReference", text);
+        Assert.Contains("CompareSettings", text);
+        Assert.Contains("SameCaptureTab", text);
+    }
+
 }
