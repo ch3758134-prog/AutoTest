@@ -58,6 +58,7 @@ public sealed class WaveStimulusRow : BindableBase
             RaisePropertyChanged(nameof(HasParameters));
             RaisePropertyChanged(nameof(TargetHint));
             RaisePropertyChanged(nameof(TimeHint));
+            RaisePropertyChanged(nameof(ActionSummary));
         }
     }
     // Direct byte or CAN-ID edits supersede any remembered DBC editing source.
@@ -70,7 +71,14 @@ public sealed class WaveStimulusRow : BindableBase
     public string Target
     {
         get => _target;
-        set { if (SetProperty(ref _target, value ?? "")) ClearDbcSource(); }
+        set
+        {
+            if (SetProperty(ref _target, value ?? ""))
+            {
+                ClearDbcSource();
+                RaisePropertyChanged(nameof(ActionSummary));
+            }
+        }
     }
     public string Data
     {
@@ -80,7 +88,11 @@ public sealed class WaveStimulusRow : BindableBase
     public string Milliseconds
     {
         get => _milliseconds;
-        set => SetProperty(ref _milliseconds, value ?? "");
+        set
+        {
+            if (SetProperty(ref _milliseconds, value ?? ""))
+                RaisePropertyChanged(nameof(ActionSummary));
+        }
     }
     public bool Extended
     {
@@ -99,6 +111,22 @@ public sealed class WaveStimulusRow : BindableBase
         "CanPeriodic" => "周期 ms",
         "KeyHold" => "保持 ms",
         _ => "等待 ms"
+    };
+    // Concise read-only description shown until the user chooses to edit.
+    // Actual typed fields remain the sole source for execution and persistence.
+    public string ActionSummary => Kind switch
+    {
+        "KeyHold" => "KEY " + (string.IsNullOrWhiteSpace(Target) ? "未选择" : Target) +
+            " · 保持 " + Milliseconds + " ms",
+        "KeyRelease" => "释放全部 KEY",
+        "CanOnce" => "CAN 单发 · " + (string.IsNullOrWhiteSpace(Target) ? "未设置 ID" : Target),
+        "CanPeriodic" => "周期 CAN · " + (string.IsNullOrWhiteSpace(Target) ? "未设置 ID" : Target) +
+            " / " + Milliseconds + " ms",
+        "Wait" => "等待 " + Milliseconds + " ms",
+        "IgnOn" => "IGN ON",
+        "IgnOff" => "IGN OFF",
+        "StopCan" => "停止周期 CAN",
+        _ => Kind
     };
     public WaveStimulusStepData Snapshot() =>
         new(Kind, Target, Data, Milliseconds, Extended,
@@ -153,6 +181,9 @@ public sealed partial class WaveWorkbenchViewModel
     }
     public string CapturePrimaryLabel => _acquisitionRunning
         ? "正在采集波形…" : "开始采集波形";
+    public string CaptureOverview =>
+        (SelectedAcquisitionRecipe?.Name ?? "未选择方案") + "  ·  " +
+        Tracks.Count + " 路信号  ·  " + AcquisitionActions.Count + " 个动作";
 
     public ObservableCollection<WaveStimulusRecipe> AcquisitionRecipes { get; } = new();
     public ObservableCollection<WaveStimulusRow> AcquisitionActions { get; } = new();
@@ -176,6 +207,7 @@ public sealed partial class WaveWorkbenchViewModel
             if (!SetProperty(ref _selectedAcquisitionRecipe, value)) return;
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
             LoadSelectedAcquisition();
+            RaisePropertyChanged(nameof(CaptureOverview));
         }
     }
     // Stable ID selection avoids resetting WPF ComboBox when autosave
@@ -335,6 +367,7 @@ public sealed partial class WaveWorkbenchViewModel
         RaisePropertyChanged(nameof(IsAcquisitionRunning));
         RaisePropertyChanged(nameof(CapturePreparationText));
         RaisePropertyChanged(nameof(CapturePrimaryLabel));
+        RaisePropertyChanged(nameof(CaptureOverview));
         NewAcquisitionCommand?.RaiseCanExecuteChanged();
         SaveAcquisitionCommand?.RaiseCanExecuteChanged();
         RunAcquisitionCommand?.RaiseCanExecuteChanged();
