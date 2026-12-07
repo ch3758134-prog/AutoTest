@@ -500,7 +500,9 @@
        <Canvas x:Name="WavePlot" Height="480"
         Width="{Binding ActualWidth,ElementName=WavePlotViewport}"
         Background="#FCFDFE" SizeChanged="WavePlot_SizeChanged"
-        MouseLeftButtonDown="WavePlot_Click"/>
+        MouseLeftButtonDown="WavePlot_Click"
+        MouseMove="WavePlot_MouseMove" MouseLeftButtonUp="WavePlot_MouseLeftButtonUp"
+        LostMouseCapture="WavePlot_LostMouseCapture"/>
       </ScrollViewer>
       <Border x:Name="WaveAwaitingDataHint" Background="#F8FBFEEA"
        Visibility="Collapsed" Panel.ZIndex="4" IsHitTestVisible="False"
@@ -571,9 +573,16 @@
           Foreground="#254867"/>
          <TextBlock Text="{Binding LatestCaptureSummary}" FontSize="12"
           Foreground="#526B83" Margin="0,3,0,0" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding CropRange}" Foreground="#236EAF"
+          FontSize="12" FontWeight="SemiBold" Margin="0,6,0,0"/>
+         <TextBlock Text="{Binding CropStatus}" Foreground="#617D92"
+          FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal"
          VerticalAlignment="Center">
+         <Button Content="恢复自动识别" Click="RestoreAutoCrop_Click"
+          IsEnabled="{Binding HasCropSelection}" Style="{StaticResource WaveButton}"
+          ToolTip="恢复原始记录上软件建议的 A/B 区间，不覆盖原始数据"/>
          <Button Content="查看本次记录" Click="ShowLatestCapture_Click"
           IsEnabled="{Binding HasLatestCapture}" Style="{StaticResource WaveButton}"/>
          <Button Content="保存为标准" Click="GoSaveStandard_Click"
