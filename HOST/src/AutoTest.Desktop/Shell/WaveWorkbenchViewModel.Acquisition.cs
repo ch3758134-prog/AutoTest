@@ -129,7 +129,30 @@ public sealed partial class WaveWorkbenchViewModel
     private CancellationTokenSource? _acquisitionStop;
     private WaveStimulusRecipe? _selectedAcquisitionRecipe;
     private string _acquisitionName = "标准波形采集";
-    private string _acquisitionStatus = "选择要采集的信号，编辑刺激动作，然后采集。";
+    private string _acquisitionStatus = "选择信号与动作后开始采集。";
+
+    /// <summary>One visible preflight reason matching the actual run gate.</summary>
+    public string CapturePreparationText
+    {
+        get
+        {
+            if (_acquisitionRunning) return "正在执行采集动作并记录真实信号。";
+            if (IsCapturing) return "正在记录信号；请先结束本次记录。";
+            if (IsIndependentArchive) return "当前是独立记录目录；切回工程才能采集。";
+            if (_project.Current is null) return "请先打开 ECU 工程。";
+            if (SelectedAcquisitionRecipe is null) return "请先选择采集方案。";
+            if (Tracks.Count == 0) return "请先选择至少 1 路采集信号。";
+            if (AcquisitionActions.Count == 0) return "请先添加至少 1 个采集动作。";
+            if (_acquisitionSaveFailed) return "采集方案保存失败，请检查下方提示。";
+            if (!_hardware.IsConnected) return "主控 USB 未连接，请先连接设备。";
+            if (!_hardware.IsEcuCanBitrateApplied) return "请先配置 ECU CAN 波特率。";
+            if (_realTest.IsRunning) return "TEST 正在执行，请在结束后采集。";
+            return "已就绪 · 将按方案执行动作并同步记录 " +
+                Tracks.Count + " 路信号。";
+        }
+    }
+    public string CapturePrimaryLabel => _acquisitionRunning
+        ? "正在采集波形…" : "开始采集波形";
 
     public ObservableCollection<WaveStimulusRecipe> AcquisitionRecipes { get; } = new();
     public ObservableCollection<WaveStimulusRow> AcquisitionActions { get; } = new();
@@ -310,6 +333,8 @@ public sealed partial class WaveWorkbenchViewModel
     {
         RaisePropertyChanged(nameof(CanEditAcquisition));
         RaisePropertyChanged(nameof(IsAcquisitionRunning));
+        RaisePropertyChanged(nameof(CapturePreparationText));
+        RaisePropertyChanged(nameof(CapturePrimaryLabel));
         NewAcquisitionCommand?.RaiseCanExecuteChanged();
         SaveAcquisitionCommand?.RaiseCanExecuteChanged();
         RunAcquisitionCommand?.RaiseCanExecuteChanged();
@@ -371,6 +396,7 @@ public sealed partial class WaveWorkbenchViewModel
                 SelectedTrack = null;
             }
             RestoreAcquisitionSignals();
+            RefreshCaptureCommands();
         }
         finally { _loadingAcquisition = false; }
     }
@@ -433,6 +459,7 @@ public sealed partial class WaveWorkbenchViewModel
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipe));
             RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
             _acquisitionSaveFailed = false;
+            RefreshAcquisitionCommands();
             // Autosave should be unobtrusive; report only actions and errors.
             if (!_acquisitionRunning && !AcquisitionStatus.StartsWith("采集", StringComparison.Ordinal))
                 AcquisitionStatus = "";
@@ -442,6 +469,7 @@ public sealed partial class WaveWorkbenchViewModel
         {
             _acquisitionSaveFailed = true;
             AcquisitionStatus = "保存采集方案失败：" + error.Message;
+            RefreshAcquisitionCommands();
         }
     }
     private bool CanRunAcquisition() =>
