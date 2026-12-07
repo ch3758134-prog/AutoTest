@@ -40,7 +40,7 @@
    <Border Grid.Column="0" Background="White" BorderBrush="#D8E1EA"
     BorderThickness="1" CornerRadius="6" Padding="6">
     <DockPanel>
-     <TextBlock DockPanel.Dock="Top" Text="CAN 报文" FontWeight="SemiBold"
+     <TextBlock DockPanel.Dock="Top" Text="CAN 报文 · 先选 ID" FontWeight="SemiBold"
       Foreground="#526C83" Margin="7,5,0,7"/>
      <ListBox x:Name="MessageList" ItemsSource="{Binding Messages}"
       SelectionChanged="Message_Changed" BorderThickness="0"
