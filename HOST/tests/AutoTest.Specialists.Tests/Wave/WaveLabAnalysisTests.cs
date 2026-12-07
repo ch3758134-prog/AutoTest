@@ -63,7 +63,7 @@ public sealed class WaveLabAnalysisTests
         Assert.Equal(2, cropped.Length);
         Assert.True(cropped[0].Samples.Length < left.Samples.Length);
         Assert.Equal(cropped[0].Origin, cropped[1].Origin);
-        Assert.Equal(left.Samples.Length, 80); // immutable original evidence
+        Assert.Equal(80, left.Samples.Length); // immutable original evidence
         Assert.All(cropped, s => Assert.True(WaveTimeQuality.Describe(s).CanJudge));
         Assert.True(cropped[0].Samples.Length >= 2);
     }
