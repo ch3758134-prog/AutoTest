@@ -191,6 +191,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
         Sessions.Clear();
         _sessionSeries.Clear();
         _selectedSession = null;
+        ClearCrop();
         _selectedReference = null;
         _referenceOverlay = null;
         _comparison = null;
