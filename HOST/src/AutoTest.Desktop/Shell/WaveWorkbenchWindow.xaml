@@ -407,6 +407,23 @@
          </WrapPanel>
          <TextBlock Text="{Binding CaptureState}" FontSize="12"
           Foreground="#52677D" Margin="0,7,0,0" TextWrapping="Wrap"/>
+       <TextBlock Text="{Binding ComparisonSummary}" FontSize="13" FontWeight="SemiBold"
+        Margin="0,7,0,0" TextWrapping="Wrap">
+        <TextBlock.Style><Style TargetType="TextBlock">
+         <Setter Property="Foreground" Value="#35536F"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding ComparisonTone}" Value="Pass">
+           <Setter Property="Foreground" Value="#17633B"/>
+          </DataTrigger>
+          <DataTrigger Binding="{Binding ComparisonTone}" Value="Fail">
+           <Setter Property="Foreground" Value="#B42318"/>
+          </DataTrigger>
+          <DataTrigger Binding="{Binding ComparisonTone}" Value="Warning">
+           <Setter Property="Foreground" Value="#9A5600"/>
+          </DataTrigger>
+         </Style.Triggers>
+        </Style></TextBlock.Style>
+       </TextBlock>
         </StackPanel>
        </Expander>
        <TextBlock Text="{Binding AcquisitionStatus}" FontSize="12"
@@ -528,23 +545,7 @@
        </WrapPanel>
         </StackPanel>
        </Expander>
-       <TextBlock Text="{Binding ComparisonSummary}" FontSize="13" FontWeight="SemiBold"
-        Margin="0,7,0,0" TextWrapping="Wrap">
-        <TextBlock.Style><Style TargetType="TextBlock">
-         <Setter Property="Foreground" Value="#35536F"/>
-         <Style.Triggers>
-          <DataTrigger Binding="{Binding ComparisonTone}" Value="Pass">
-           <Setter Property="Foreground" Value="#17633B"/>
-          </DataTrigger>
-          <DataTrigger Binding="{Binding ComparisonTone}" Value="Fail">
-           <Setter Property="Foreground" Value="#B42318"/>
-          </DataTrigger>
-          <DataTrigger Binding="{Binding ComparisonTone}" Value="Warning">
-           <Setter Property="Foreground" Value="#9A5600"/>
-          </DataTrigger>
-         </Style.Triggers>
-        </Style></TextBlock.Style>
-       </TextBlock>
+
 
       </StackPanel>
      </Border>
