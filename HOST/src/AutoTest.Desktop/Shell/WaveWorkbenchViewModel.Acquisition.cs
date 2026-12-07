@@ -446,7 +446,8 @@ public sealed partial class WaveWorkbenchViewModel
         _loadingAcquisition = true;
         try
         {
-            foreach (var row in AcquisitionActions) DetachAcquisitionRow(row);
+            // Runtime action rows are only immutable recipe previews now.
+            // The modal editor owns all PropertyChanged subscriptions.
             AcquisitionActions.Clear();
             AcquisitionRecipes.Clear();
             _recipesById.Clear();
@@ -482,7 +483,6 @@ public sealed partial class WaveWorkbenchViewModel
         _loadingAcquisition = true;
         try
         {
-            foreach (var row in AcquisitionActions) DetachAcquisitionRow(row);
             AcquisitionActions.Clear();
             AcquisitionName = SelectedAcquisitionRecipe?.Name ?? "标准波形采集";
             // Minimal standard capture: the operator ends recording after
@@ -492,9 +492,7 @@ public sealed partial class WaveWorkbenchViewModel
             RaisePropertyChanged(nameof(ResponseEndDescription));
             foreach (var step in SelectedAcquisitionRecipe?.Steps ?? [])
             {
-                var row = WaveStimulusRow.From(step);
-                AttachAcquisitionRow(row);
-                AcquisitionActions.Add(row);
+                AcquisitionActions.Add(WaveStimulusRow.From(step));
             }
             RefreshAcquisitionCommands();
             // Switching recipes must not silently accumulate old signals.
