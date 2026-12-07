@@ -613,6 +613,20 @@
         TextChanged="PaletteSearch_Changed" KeyDown="PaletteSearch_KeyDown"
         ToolTip="搜索全部步骤：CAN、KEY、IGN、波形、IF 等。Enter 选择首个结果"/>
       </DockPanel>
+      <TextBlock Text="输入 CAN、按键、信号、波形、IF…"
+       IsHitTestVisible="False" FontSize="13" Foreground="#9DAFC0"
+       VerticalAlignment="Center" Margin="86,0,8,0">
+       <TextBlock.Style>
+        <Style TargetType="{x:Type TextBlock}">
+         <Setter Property="Visibility" Value="Collapsed"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding Text,ElementName=PaletteSearch}" Value="">
+           <Setter Property="Visibility" Value="Visible"/>
+          </DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </TextBlock.Style>
+      </TextBlock>
      </Grid>
      <Grid Grid.Row="2">
       <Grid.ColumnDefinitions>
