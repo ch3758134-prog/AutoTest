@@ -379,9 +379,10 @@ public sealed partial class AutomaticTestHomeViewModel
         _plans.Current is { ResourceReady: true } &&
         _prepared?.AcceptedScannerObservation is { } scan &&
         !string.IsNullOrWhiteSpace(scan.RawBarcode) &&
+        string.Equals(scan.RawBarcode, _lastObservedBarcode, StringComparison.Ordinal) &&
         scan.Source == (_isProductionWorkspace()
             ? FrozenScanSource.ProductionFixedMarker : FrozenScanSource.EngineeringRaw) &&
-        _scanner.IsConnected && _hardware.IsConnected &&
+        _scanner.MatchesSource(scan.ScannerPort) && _hardware.IsConnected &&
         _hardware.IsEcuCanBitrateApplied &&
         _hardware.ConfirmedEcuCanBitrateKbps == _prepared.EcuCanKbps &&
         (_isProductionWorkspace() ||
@@ -1701,7 +1702,7 @@ details{display:none}}
             {
                 var completedNormally = _productionVerdict == "PASS" && !_emergencyStopLatched &&
                     fixtureReleaseComplete && ignOffConfirmed && _hardware.IsConnected &&
-                    _scanner.IsConnected && _hardware.IsEcuCanBitrateApplied;
+                    _hardware.IsEcuCanBitrateApplied;
                 ShowProductionLamp(_emergencyStopLatched || _productionVerdict is "FAIL" or "检测未完成" or "记录失败"
                     ? (byte)1 : completedNormally ? (byte)4 : (byte)0,
                     _emergencyStopLatched ? "紧急中止" : _productionVerdict);

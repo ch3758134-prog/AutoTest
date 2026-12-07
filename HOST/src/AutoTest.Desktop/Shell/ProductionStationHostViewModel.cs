@@ -51,8 +51,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _hardware = hardware;
         _realTest = realTest;
         _scanner = new SerialScannerWorkbenchViewModel(
-            SetStatusOnUi, () => !_closing && !_importing &&
-                !_realTest.IsRunning && !(Operator?.IsOperatorRunning ?? false));
+            SetStatusOnUi, keyboardCaptureEnabled: true);
         Operator = new AutomaticTestHomeViewModel(_plans, hardware, _scanner,
             projectWorkspace, realTest,
             () => { }, // Production has no engineering workspace to open.

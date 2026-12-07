@@ -1,6 +1,5 @@
 using System.IO;
 using System.Text.Json;
-using AutoTest.Application.Production;
 using AutoTest.Projects.Project;
 
 namespace AutoTest.Desktop.Projects;
@@ -16,8 +15,8 @@ public sealed record StationEcuMatch(bool Accepted, string Code, string Message,
     string FullBarcode, string MatchKey, StationEcuProject? Project);
 
 /// <summary>
-/// 工位工程目录：一份工程一条记录。扫码只解析固定编码并寻找型号与客户相同
-/// 的工程，不允许再使用任意位置关键词作为生产匹配依据。
+/// 工位工程目录：每个工程保存自己的型号和客户，扫码只解析工程识别信息。
+/// 完整编号属于被测 ECU，本类不强制日期、分隔符或流水号长度。
 /// </summary>
 public sealed class StationEcuProjectRegistry
 {
@@ -279,8 +278,9 @@ public sealed class StationEcuProjectRegistry
     }
 
     /// <summary>
-    /// 唯一生产路由：严格解析 型号-客户-YYYYMMDD-五位流水号，
-    /// 根据实际工程定义查找型号+客户；从不按包含字符串匹配。
+    /// Receive a full barcode, then find exactly one ECU project from its
+    /// configured model and customer. An unreadable unrelated project must
+    /// not prevent the scanner from identifying a valid installed project.
     /// </summary>
     public async Task<StationEcuMatch> ResolveAsync(string raw,
         CancellationToken ct = default)
@@ -288,12 +288,12 @@ public sealed class StationEcuProjectRegistry
         StationEcuMatch Reject(string code, string message, string key = "") =>
             new(false, code, message, raw, key, null);
 
-        if (!EcuProductionBarcode.TryParse(raw, out var parsed, out var reason) ||
-            parsed is null)
-            return Reject("BARCODE_INVALID", reason);
+        if (!StationBarcodeMatcher.ValidRaw(raw))
+            return Reject("BARCODE_INVALID", "收到编号，但内容为空、过长或包含无效字符。");
 
         var saved = await ReadAsync(ct);
-        var matches = new List<StationEcuProject>();
+        var matches = new List<(StationEcuProject Project, string Key)>();
+        var unreadable = new List<string>();
         foreach (var registered in saved.Projects)
         {
             StationEcuProjectDetails current;
@@ -301,21 +301,27 @@ public sealed class StationEcuProjectRegistry
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                                           InvalidDataException or ArgumentException)
             {
-                return Reject("PROJECT_UNAVAILABLE", "工位工程“" + registered.ProjectName +
-                    "”无法读取，请在工程管理中重新定位：" + error.Message, parsed.MatchKey);
+                unreadable.Add(registered.ProjectName);
+                continue;
             }
-            if (SameKey(parsed.ModelCode, parsed.CustomerCode,
-                    current.ModelCode, current.CustomerCode))
-                matches.Add(current.Project);
+            if (StationBarcodeMatcher.Matches(raw, current.ModelCode,
+                    current.CustomerCode))
+                matches.Add((current.Project,
+                    current.ModelCode + "-" + current.CustomerCode));
         }
         if (matches.Count == 0)
-            return Reject("PROJECT_UNBOUND", "没有关联型号 " + parsed.ModelCode +
-                "、客户 " + parsed.CustomerCode + " 的 ECU 工程。", parsed.MatchKey);
+        {
+            var detail = unreadable.Count == 0 ? "" :
+                "（另有 " + unreadable.Count + " 个工程无法读取，请核对工程位置。）";
+            return Reject("PROJECT_UNBOUND",
+                "已收到编号，但找不到型号/客户与该编号对应的工程。" + detail);
+        }
         if (matches.Count != 1)
-            return Reject("PROJECT_AMBIGUOUS", "型号与客户同时对应多份工程，禁止启动烧录。",
-                parsed.MatchKey);
+            return Reject("PROJECT_AMBIGUOUS",
+                "编号对应多份 ECU 工程，请在工程管理中消除匹配冲突。");
+        var matched = matches[0];
         return new StationEcuMatch(true, "MATCHED", "已匹配 ECU 工程。",
-            parsed.FullBarcode, parsed.MatchKey, matches[0]);
+            raw, matched.Key, matched.Project);
     }
 
     private async Task<Document> ReadAsync(CancellationToken ct)

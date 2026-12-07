@@ -153,8 +153,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _hardware.EcuCanBitrateSelectionChanged += OnEcuCanBitrateChanged;
         _hardware.KeyRequestStateChanged += OnKeyRequestStateChanged;
         _scanner.PropertyChanged += OnScannerPropertyChanged;
-        _scanner.CompleteBarcodeReceived += OnCompleteBarcodeReceived;
-        _scanner.RawBarcodeObserved += OnRawBarcodeObserved;
+        _scanner.BarcodeReceived += OnCompleteBarcodeReceived;
         _scanner.IncompleteBarcodeObserved += OnIncompleteBarcodeObserved;
         _engineering.CurrentChanged += OnEngineeringProjectChanged;
         _ = RefreshProductionBatchAsync();
@@ -431,7 +430,10 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             _draftPreview?.Project.Definition.Name ?? "未打开工程");
     public bool MainControllerConnected => _hardware.IsConnected;
     public string KeyRequestStatus => _hardware.KeyRequestStatus;
-    public bool ScannerConnected => _scanner.IsConnected;
+    public bool ScannerConnected => _scanner.IsInputAvailable;
+
+    public void SubmitKeyboardBarcode(string raw) =>
+        _scanner.SubmitKeyboardBarcode(raw);
     public bool CanBitrateReady => _hardware.IsConnected &&
         _hardware.IsEcuCanBitrateApplied &&
         (_prepared is null ||
@@ -443,11 +445,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             : observed.Source == FrozenScanSource.EngineeringRaw) &&
         string.Equals(observed.RawBarcode, _lastObservedBarcode,
             StringComparison.Ordinal) &&
-        _scanner.IsConnected &&
+        _scanner.MatchesSource(observed.ScannerPort) &&
         _hardware.IsConnected && _acceptedStationEpoch > 0 &&
-        _hardware.CurrentStationEpoch == _acceptedStationEpoch &&
-        string.Equals(observed.ScannerPort, _scanner.ConnectedPort,
-            StringComparison.OrdinalIgnoreCase);
+        _hardware.CurrentStationEpoch == _acceptedStationEpoch;
     /// <summary>Next engineering action, derived from actual readiness, not used for physical approval.</summary>
     public string EngineeringNextAction
     {
@@ -474,14 +474,16 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     }
 
     public string ControllerLabel => MainControllerConnected ? "主控已连接" : "主控未连接";
-    public string ScannerLabel => ScannerConnected ? "扫码已连接" : "扫码未连接";
+    public string ScannerLabel => _scanner.IsConnected
+        ? "扫码 COM 已打开" : ScannerConnected ? "键盘扫码可用" : "扫码输入未连接";
     public string CanLabel => CanBitrateReady ? "CAN 已配置" : "CAN 待配置";
     public string ControllerDetail => MainControllerConnected
         ? "USB 协议已连接 · " + (_hardware.ConnectedDeviceIdentity ?? "设备已识别")
         : "主工位自动发现设备并受控重试，无需人工连接";
-    public string ScannerDetail => ScannerConnected
-        ? "实际端口：" + _scanner.ConnectedPort + " · 等待扫码"
-        : "已绑定设备自动重连；首次使用或故障时打开扫码枪设置";
+    public string ScannerDetail => _scanner.IsConnected
+        ? "COM：" + _scanner.ConnectedPort + " · 以实际收到编号为准"
+        : ScannerConnected ? "键盘扫码输入已启用"
+        : "请连接扫码枪或使用键盘输入";
     public string CanDetail => _hardware.EcuCanBitrateStatus +
         (_prepared is not null && _hardware.ConfirmedEcuCanBitrateKbps != _prepared.EcuCanKbps
             ? " · 工程要求 " + _prepared.EcuCanKbps + "k"
@@ -508,7 +510,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         : "使用当前已匹配工程";
     public int CaseCount => Cases.Count;
     public string DeviceStatus => (_hardware.IsConnected ? "主控已连接" : "主控未连接") +
-        " · " + (_scanner.IsConnected ? "扫码枪已连接" : "扫码枪未连接");
+        " · " + ScannerLabel;
     public string CurrentCase => "—";
     public string CurrentStep => "—";
     public string ActualValue => "—";
@@ -907,8 +909,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _hardware.EcuCanBitrateSelectionChanged -= OnEcuCanBitrateChanged;
         _hardware.KeyRequestStateChanged -= OnKeyRequestStateChanged;
         _scanner.PropertyChanged -= OnScannerPropertyChanged;
-        _scanner.CompleteBarcodeReceived -= OnCompleteBarcodeReceived;
-        _scanner.RawBarcodeObserved -= OnRawBarcodeObserved;
+        _scanner.BarcodeReceived -= OnCompleteBarcodeReceived;
         _scanner.IncompleteBarcodeObserved -= OnIncompleteBarcodeObserved;
         _engineering.CurrentChanged -= OnEngineeringProjectChanged;
     }

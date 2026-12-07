@@ -46,7 +46,10 @@ public sealed partial class AutomaticTestHomeViewModel
                     _scanStatus = "扫码枪断开；本次 ECU 身份已经在 START 时固定，不影响正在执行的检测。";
                     Notify();
                 }
-                else InvalidateScan("扫码枪断开，待检测 ECU 需要重新扫码。");
+                else if (_prepared?.AcceptedScannerObservation is { } accepted &&
+                    !_scanner.MatchesSource(accepted.ScannerPort))
+                    InvalidateScan("当前编号的扫码设备已断开，请重新扫码。");
+                else UpdateConnection();
             });
         else if (e.PropertyName == nameof(SerialScannerWorkbenchViewModel.ConnectedPort))
             OnUi(() =>
@@ -54,10 +57,11 @@ public sealed partial class AutomaticTestHomeViewModel
                 // Scanner COM may be re-bound without an observable period of
                 // IsConnected=false. The accepted observation is device-scoped.
                 if (!IsOperatorRunning &&
-                    (_prepared?.AcceptedScannerObservation is { } scan &&
-                     !string.Equals(scan.ScannerPort, _scanner.ConnectedPort,
-                         StringComparison.OrdinalIgnoreCase)) ||
-                    _dutSerial == "正在核对")
+                    ((_prepared?.AcceptedScannerObservation is { } scan &&
+                      !_scanner.MatchesSource(scan.ScannerPort)) ||
+                     (_dutSerial == "正在核对" &&
+                      !string.Equals(_scanner.LastBarcodePort, "KEYBOARD",
+                          StringComparison.Ordinal))))
                     InvalidateScan("扫码枪 COM 端口已切换或当前扫码预检被打断；请重新扫码。");
                 else UpdateConnection();
             });
@@ -69,48 +73,37 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void OnIncompleteBarcodeObserved(string raw) => OnUi(() =>
     {
-        // Never treat an unterminated serial packet as an accepted DUT.
-        // Showing its bytes is diagnostics only, so invalidate any prior
-        // accepted identity rather than leaving a stale Start enabled.
-        if (IsOperatorRunning) return; // Partial input cannot replace a running DUT.
-        InvalidateScan("已收到部分扫码内容，等待完整编号。");
-        _lastObservedBarcode = raw;
-        _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss") + " · 未完整";
-        Notify();
-    });
-
-    private void OnRawBarcodeObserved(string raw) => OnUi(() =>
-    {
-        // The scanner diagnostic always shows the raw input. The production
-        // identity stays pinned throughout the active DUT's run.
+        // Unterminated bytes are only an input preview; the accepted DUT
+        // is not replaced until a complete barcode has been received.
+        // Partial bytes are a preview, not a failed identity or a START
+        // invalidation. Preserve any accepted pending inspection.
         if (IsOperatorRunning) return;
-        // A different physical label was scanned. Even if the station is
-        // currently unable to admit its identity, the previous DUT must not
-        // remain startable after a possible ECU replacement.
-        var previous = _prepared?.AcceptedScannerObservation?.RawBarcode;
-        if (!IsOperatorRunning && previous is not null &&
-            !string.Equals(previous, raw, StringComparison.Ordinal))
-            InvalidateScan("收到新的扫码原文，旧 DUT 身份已失效；" +
-                "新编号尚未通过工程和工位预检。");
+        _scanStatus = "正在接收编号：" + raw;
         _lastObservedBarcode = raw;
-        _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
+        _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss") + " · 接收中";
         Notify();
     });
 
     private void OnCompleteBarcodeReceived(string raw) => OnUi(() =>
     {
         if (string.IsNullOrEmpty(raw)) return;
-        // All physical scans remain visible in the scanner diagnostic.
-        // Running inspections keep their own frozen barcode and result.
+        // First show exactly what arrived, then consider matching.
+        // Even an active run cannot hide a new scan.
+        _lastObservedBarcode = raw;
+        _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
         if (IsOperatorRunning)
         {
-            _scanStatus = "运行期间收到额外扫码，未替换当前 ECU。";
+            _scanStatus = "收到：" + raw + " · 检测正在执行，未替换当前 ECU。";
             AddOperatorEvent("运行期间额外扫码（未替换本次 ECU）：" + raw);
             Notify();
             return;
         }
-        _lastObservedBarcode = raw;
-        _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
+        // A new complete scan invalidates only the previous pending DUT.
+        // This closes the brief interval before asynchronous project lookup:
+        // a physical START must never use a prior ECU's preparation.
+        if (_prepared?.AcceptedScannerObservation is { } previous &&
+            !string.Equals(previous.RawBarcode, raw, StringComparison.Ordinal))
+            InvalidateScan("收到新编号，原 ECU 的待启动准备已失效。");
         // A new complete scan is a NEW pending DUT, even while its project
         // lookup is in progress. Keep prior TEST rows for inspection, but do
         // not show the previous DUT's PASS as the new DUT's verdict.
@@ -191,11 +184,12 @@ public sealed partial class AutomaticTestHomeViewModel
     {
         var revision = Interlocked.Increment(ref _scanRevision);
         var scannedAt = DateTimeOffset.UtcNow;
-        var scannerPort = _scanner.ConnectedPort;
+        var scannerPort = _scanner.LastBarcodePort;
         var initialCanTarget = _hardware.RequestedEcuCanBitrateKbps;
         var initialStationEpoch = _hardware.CurrentStationEpoch;
         var plan = _plans.Current;
-        if (_isProductionWorkspace() || plan is null || !_scanner.IsConnected || string.IsNullOrWhiteSpace(raw))
+        if (_isProductionWorkspace() || plan is null ||
+            !_scanner.MatchesSource(scannerPort) || string.IsNullOrWhiteSpace(raw))
             return;
         _prepared = null;
         _acceptedStationEpoch = 0;
@@ -227,9 +221,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 return;
             }
             if (revision != _scanRevision || !_engineeringVerificationArmed ||
-                _isProductionWorkspace() || !_scanner.IsConnected ||
-                !string.Equals(scannerPort, _scanner.ConnectedPort,
-                    StringComparison.OrdinalIgnoreCase) ||
+                _isProductionWorkspace() ||
+                !_scanner.MatchesSource(scannerPort) ||
                 !ReferenceEquals(_plans.Current, plan))
                 return;
             if (_hardware.CurrentStationEpoch != initialStationEpoch ||

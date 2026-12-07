@@ -22,8 +22,9 @@ public sealed partial class AutomaticTestHomeViewModel
     private async Task InspectCatalogBarcodeAsync(string raw)
     {
         var revision = Interlocked.Increment(ref _scanRevision);
+        var activeRevision = revision;
         var observedAt = DateTimeOffset.UtcNow;
-        var port = _scanner.ConnectedPort;
+        var port = _scanner.LastBarcodePort;
         var epoch = _hardware.CurrentStationEpoch;
         await _catalogScanGate.WaitAsync();
         try
@@ -31,11 +32,14 @@ public sealed partial class AutomaticTestHomeViewModel
             bool CurrentScan() =>
                 _isProductionWorkspace() && !_productionImportInProgress &&
                 revision == _scanRevision && !IsOperatorRunning &&
-                _scanner.IsConnected &&
-                string.Equals(port, _scanner.ConnectedPort,
-                    StringComparison.OrdinalIgnoreCase) &&
+                _scanner.MatchesSource(port) &&
                 string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal);
-            if (!CurrentScan()) return;
+            if (!CurrentScan())
+            {
+                if (revision == _scanRevision && !IsOperatorRunning)
+                    Reject("已收到编号，但扫码输入状态发生变化。");
+                return;
+            }
             if (_emergencyStopLatched)
             {
                 Reject("红色紧急中止尚未复位，请确认夹具和 IGN 状态并复位后重新扫码。");
@@ -46,7 +50,12 @@ public sealed partial class AutomaticTestHomeViewModel
             _acceptedStationEpoch = 0;
 
             var matched = await _stationProjects.ResolveAsync(raw);
-            if (!CurrentScan()) return;
+            if (!CurrentScan())
+            {
+                if (revision == _scanRevision && !IsOperatorRunning)
+                    Reject("已收到编号，但工程匹配期间输入状态发生变化。");
+                return;
+            }
             // Unknown barcodes never open setup dialogs in production.
             // Project association is completed when adding a project.
             if (!matched.Accepted || matched.Project is null)
@@ -75,12 +84,16 @@ public sealed partial class AutomaticTestHomeViewModel
             finally { _projectSelectedByScan = null; }
             // Loading the project raises the shared plan-changed event;
             // the newest physical observation remains the identity authority.
-            if (!_isProductionWorkspace() || !_scanner.IsConnected ||
-                !string.Equals(port, _scanner.ConnectedPort,
-                    StringComparison.OrdinalIgnoreCase) ||
+            if (!_isProductionWorkspace() ||
+                !_scanner.MatchesSource(port) ||
                 !string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal))
+            {
+                if (revision == _scanRevision && !IsOperatorRunning)
+                    Reject("已收到编号，但工程切换期间扫码输入状态发生变化。");
                 return;
+            }
             var acceptedRevision = Interlocked.Increment(ref _scanRevision);
+            activeRevision = acceptedRevision;
             var plan = _plans.Current;
             if (plan is not { ResourceReady: true } ||
                 plan.Project.Definition.Id.Value != matched.Project.ProjectId)
@@ -124,22 +137,14 @@ public sealed partial class AutomaticTestHomeViewModel
             if (acceptedRevision != _scanRevision ||
                 _hardware.CurrentStationEpoch != epoch ||
                 !string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal) ||
-                !_scanner.IsConnected ||
-                !string.Equals(port, _scanner.ConnectedPort,
-                    StringComparison.OrdinalIgnoreCase))
+                !_scanner.MatchesSource(port))
             {
                 Reject("扫码或主控连接在资源读取时发生变化，请重新扫码。");
                 return;
             }
-            var latest = await _stationProjects.ResolveAsync(raw);
-            if (!latest.Accepted || latest.Project?.ProjectId !=
-                    matched.Project.ProjectId ||
-                !string.Equals(latest.Project.ManifestPath,
-                    matched.Project.ManifestPath, StringComparison.OrdinalIgnoreCase))
-            {
-                Reject("本次 ECU 工程对应关系已经变化，请重新扫码。");
-                return;
-            }
+            // Project selection is already complete; do not parse and look
+            // up the same barcode a second time. Actual saved TEST/FLASH files
+            // are checked again at START, before any physical operation.
             _acceptedStationEpoch = epoch;
             _lastIdentity = matched.FullBarcode;
             _dutSerial = matched.FullBarcode;
@@ -172,6 +177,10 @@ public sealed partial class AutomaticTestHomeViewModel
 
         void Reject(string reason)
         {
+            // Late completion of an earlier scan must not overwrite the newer
+            // barcode, its result or a run that already started.
+            if (activeRevision != Interlocked.Read(ref _scanRevision) ||
+                IsOperatorRunning) return;
             CancelPendingPhysicalStart();
             _requestedProductionStartSource = null;
             _prepared = null;

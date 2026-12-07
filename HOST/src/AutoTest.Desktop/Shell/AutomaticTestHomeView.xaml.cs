@@ -2,6 +2,8 @@ using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Threading;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Globalization;
@@ -15,6 +17,8 @@ namespace AutoTest.Desktop.Shell;
 public partial class AutomaticTestHomeView : UserControl
 {
     private AutomaticTestHomeViewModel? _observedModel;
+    private Window? _barcodeWindow;
+    private DateTimeOffset _lastKeyboardCharacterAt;
 
     public AutomaticTestHomeView()
     {
@@ -22,12 +26,74 @@ public partial class AutomaticTestHomeView : UserControl
         Loaded += (_, _) =>
         {
             AttachCaseChanges();
+            AttachBarcodeInput();
+            if (IsVisible)
+                _ = Dispatcher.BeginInvoke(new Action(() => BarcodeInput.Focus()),
+                    DispatcherPriority.Loaded);
         };
-        Unloaded += (_, _) => DetachCaseChanges();
+        Unloaded += (_, _) =>
+        {
+            DetachCaseChanges();
+            DetachBarcodeInput();
+        };
         DataContextChanged += (_, _) => AttachCaseChanges();
     }
 
-    // The independent production station has a deliberately stable layout.
+    // A USB keyboard-wedge scanner sends keyboard text plus Enter. The
+    // production window captures it even after the operator clicked a button.
+    // Other editable text controls remain unaffected.
+    private void AttachBarcodeInput()
+    {
+        var window = Window.GetWindow(this);
+        if (ReferenceEquals(window, _barcodeWindow)) return;
+        DetachBarcodeInput();
+        _barcodeWindow = window;
+        if (window is null) return;
+        window.PreviewTextInput += OnBarcodeTextInput;
+        window.PreviewKeyDown += OnBarcodeKeyDown;
+    }
+
+    private void DetachBarcodeInput()
+    {
+        if (_barcodeWindow is null) return;
+        _barcodeWindow.PreviewTextInput -= OnBarcodeTextInput;
+        _barcodeWindow.PreviewKeyDown -= OnBarcodeKeyDown;
+        _barcodeWindow = null;
+    }
+
+    private void OnBarcodeTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (!IsVisible ||
+            (!BarcodeInput.IsKeyboardFocusWithin &&
+             Keyboard.FocusedElement is TextBoxBase)) return;
+        var now = DateTimeOffset.UtcNow;
+        if (BarcodeInput.Text.Length > 0 &&
+            now - _lastKeyboardCharacterAt > TimeSpan.FromSeconds(2))
+            BarcodeInput.Clear();
+        _lastKeyboardCharacterAt = now;
+        if (BarcodeInput.IsKeyboardFocusWithin) return;
+        BarcodeInput.Text += e.Text;
+        BarcodeInput.CaretIndex = BarcodeInput.Text.Length;
+        e.Handled = true;
+    }
+
+    private void OnBarcodeKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!IsVisible || e.Key != Key.Enter || BarcodeInput.Text.Length == 0)
+            return;
+        if (!BarcodeInput.IsKeyboardFocusWithin &&
+            (Keyboard.FocusedElement is TextBoxBase ||
+             DateTimeOffset.UtcNow - _lastKeyboardCharacterAt >
+                 TimeSpan.FromMilliseconds(750)))
+            return;
+        var raw = BarcodeInput.Text;
+        BarcodeInput.Clear();
+        if (DataContext is AutomaticTestHomeViewModel model)
+            model.SubmitKeyboardBarcode(raw);
+        BarcodeInput.Focus();
+        e.Handled = true;
+    }
+
     // TEST cases remain visible without exposing low-level execution logs.
 
     private void AttachCaseChanges()

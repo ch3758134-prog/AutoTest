@@ -16,10 +16,7 @@ public sealed partial class MainWindowViewModel
     private void InitializeScannerWorkbench()
     {
         _scannerWorkbench = new SerialScannerWorkbenchViewModel(
-            status => ScanStatus = status,
-            () => !_realTest.IsRunning &&
-                !(_automaticTestHome?.IsOperatorRunning ?? false) &&
-                !_hardwareBusy && !IsBusy);
+            status => ScanStatus = status, keyboardCaptureEnabled: true);
         OpenSerialScannerCommand = new DelegateCommand(OpenSerialScannerWindow);
     }
 

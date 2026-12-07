@@ -3,7 +3,6 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Windows;
-using AutoTest.Contracts;
 using AutoTest.Specialists.Scan;
 using Prism.Commands;
 using Prism.Mvvm;
@@ -19,11 +18,9 @@ namespace AutoTest.Desktop.Shell;
 public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDisposable
 {
     private readonly Action<string> _reportToShell;
-    private readonly Func<bool> _mayAcceptScan;
-    private readonly BarcodeInputRouter _router = new();
-    private readonly SerialBarcodeCapture _capture;
-    private readonly CancellationTokenSource _routerStop = new();
-    private readonly Task _drainTask;
+    // Input handling is direct: decoded frame -> visible raw -> one event.
+    // No parallel event queue or second consumer is involved.
+    private readonly bool _keyboardCaptureEnabled;
     private readonly SemaphoreSlim _portGate = new(1, 1);
     private readonly System.Windows.Threading.DispatcherTimer _deviceWatch =
         new() { Interval = TimeSpan.FromSeconds(4) };
@@ -39,8 +36,9 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private int _baudRate = 9600;
     private string _lastRaw = "";
     private string _lastHex = "";
+    private string _lastBarcodePort = "";
     private string _status = "正在连接上次使用的扫码枪 COM";
-    private string _deviceStatus = "直接读取扫码枪 COM 数据";
+    private string _deviceStatus = "串口输入与键盘扫码共用同一个编号接收入口";
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     // Prefer the previously working COM selection. Newer settings remain a fallback.
     private static readonly string SettingsPath = Path.Combine(
@@ -51,23 +49,10 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         "AutoTest", "scanner-serial-v2.json");
 
     public SerialScannerWorkbenchViewModel(Action<string> reportToShell,
-        Func<bool> mayAcceptScan)
+        bool keyboardCaptureEnabled = false)
     {
         _reportToShell = reportToShell;
-        _mayAcceptScan = mayAcceptScan;
-        // Serial reception is always observable, even while the station runs.
-        // Only the production operator can decide whether this physical scan
-        // may replace a pending DUT; receiving bytes never starts hardware.
-        _capture = new SerialBarcodeCapture(_router);
-        _drainTask = Task.Run(async () =>
-        {
-            try
-            {
-                await foreach (var _ in _router.ObserveAsync(
-                    new InputPolicy(false, 512, "serial"), _routerStop.Token)) { }
-            }
-            catch (OperationCanceledException) when (_routerStop.IsCancellationRequested) { }
-        });
+        _keyboardCaptureEnabled = keyboardCaptureEnabled;
         RefreshPortsCommand = new DelegateCommand(RefreshPorts);
         ConnectCommand = new DelegateCommand(async () => await ConnectAsync());
         DisconnectCommand = new DelegateCommand(async () => await DisconnectAsync());
@@ -102,10 +87,10 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     }
 
     // Captured frames, including rejected frames, are observations only.
-    public event Action<string>? RawBarcodeObserved;
     public event Action<string>? IncompleteBarcodeObserved;
-    // This event alone does not grant a DUT identity, production START or PASS.
-    public event Action<string>? CompleteBarcodeReceived;
+    // One event per complete scan, independent of barcode interpretation.
+    // A scan never grants physical START or authorizes a fixture operation.
+    public event Action<string>? BarcodeReceived;
 
     public ObservableCollection<string> AvailablePorts { get; } = new();
     public IReadOnlyList<int> SupportedBaudRates { get; } =
@@ -130,10 +115,20 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         private set
         {
             if (SetProperty(ref _isConnected, value))
+            {
                 RaisePropertyChanged(nameof(CanEditConnection));
+                RaisePropertyChanged(nameof(IsInputAvailable));
+            }
         }
     }
     public bool CanEditConnection => !IsConnected;
+    public bool IsInputAvailable => IsConnected || _keyboardCaptureEnabled;
+    public string LastBarcodePort => _lastBarcodePort;
+    public bool MatchesSource(string source) =>
+        string.Equals(source, "KEYBOARD", StringComparison.Ordinal)
+            ? _keyboardCaptureEnabled
+            : IsConnected && string.Equals(source, ConnectedPort,
+                StringComparison.OrdinalIgnoreCase);
     public string ConnectedPort
     {
         get => _connectedPort;
@@ -160,7 +155,16 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         private set
         {
             if (SetProperty(ref _status, value))
-                _reportToShell(value);
+            {
+                // Shell status is secondary: an exception in its presentation
+                // cannot prevent delivery of a real barcode.
+                try { _reportToShell(value); }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                        "Scanner shell status", error);
+                }
+            }
         }
     }
 
@@ -196,10 +200,10 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             if (selected is not null) SelectedPort = selected;
             else if (ports.Length == 1) SelectedPort = ports[0];
             DeviceStatus = ports.Length == 0
-                ? "未发现 COM 端口，请检查扫码枪连接。"
+                ? "未发现 COM 端口，可使用键盘式扫码枪输入。"
                 : ports.Contains(SelectedPort, StringComparer.OrdinalIgnoreCase)
-                    ? "扫码枪串口：" + SelectedPort
-                    : "请从串口列表选择扫码枪 COM。";
+                    ? "已选择 COM " + SelectedPort + "，实际扫码后确认数据接收。"
+                    : "请从 COM 列表选择实际扫码枪端口。";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
             or InvalidOperationException or System.ComponentModel.Win32Exception
@@ -210,7 +214,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     public async Task RetryAutoConnectAsync()
     {
         if (_disposed) return;
-        if (IsConnected) { DeviceStatus = "扫码枪已连接：" + ConnectedPort; return; }
+        if (IsConnected) { DeviceStatus = "COM 已打开：" + ConnectedPort; return; }
         _autoConnectEnabled = true;
         RefreshPorts();
         await TryAutoConnectAsync();
@@ -245,13 +249,11 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             settings.Validate();
             _source = SerialPortBarcodeLineSource.Open(settings);
             _source.IncompleteFrameObserved += OnPartialFrame;
-            if (!await _capture.OpenAsync(_source, settings.PortName, CancellationToken.None))
-                throw new IOException("串口源未通过设备确认。");
             _readStop = new CancellationTokenSource();
             ConnectedPort = settings.PortName;
             IsConnected = true;
             _autoConnectEnabled = true;
-            DeviceStatus = "扫码枪串口已连接：" + settings.PortName;
+            DeviceStatus = "COM " + settings.PortName + " 已打开，等待扫码数据。";
             _readTask = Task.Run(() => ReadLoopAsync(_readStop.Token));
             try
             {
@@ -262,7 +264,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             { Say("扫码已连接；保存端口偏好失败：" + error.Message); }
-            Say("已连接 " + settings.PortName + "，等待扫码。");
+            Say("COM " + settings.PortName + " 已打开；收到扫码后立即显示编号。");
         }
         catch (Exception error) when (error is ArgumentException or IOException or
             InvalidOperationException or UnauthorizedAccessException or
@@ -280,15 +282,61 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         LastRaw = preview;
         LastHex = hex;
         Status = "收到串口数据，但尚无 CR/LF 结束符；原文仅供诊断。";
-        IncompleteBarcodeObserved?.Invoke(preview);
+        try { IncompleteBarcodeObserved?.Invoke(preview); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            ReportSubscriberFailure("incomplete barcode", error);
+        }
     });
+
+    /// <summary>
+    /// Both physical inputs enter the same receive path. This method first
+    /// updates observable raw text, then asks the operator to match a project.
+    /// A project failure cannot make the input vanish.
+    /// </summary>
+    private void DeliverBarcode(string raw, string hex, string source)
+    {
+        LastRaw = raw;
+        LastHex = hex;
+        _lastBarcodePort = source;
+        RaisePropertyChanged(nameof(LastBarcodePort));
+        // Receiving a scan must never depend on hardware or station readiness.
+        Status = "收到编号：" + raw;
+        try { BarcodeReceived?.Invoke(raw); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            ReportSubscriberFailure("complete barcode", error);
+        }
+    }
+
+    /// <summary>
+    /// USB keyboard-wedge scanner: one completed text (terminated by Enter)
+    /// is delivered exactly like a serial frame. Used only by the production
+    /// window's dedicated focused input field.
+    /// </summary>
+    public void SubmitKeyboardBarcode(string raw)
+    {
+        if (!_keyboardCaptureEnabled || _disposed) return;
+        if (string.IsNullOrWhiteSpace(raw) || raw.Length > 512 ||
+            raw.Any(char.IsControl))
+        {
+            OnUi(() =>
+            {
+                LastRaw = raw;
+                Status = "已收到输入，但编号为空、过长或含控制字符。";
+            });
+            return;
+        }
+        OnUi(() => DeliverBarcode(raw, Convert.ToHexString(
+            System.Text.Encoding.UTF8.GetBytes(raw)), "KEYBOARD"));
+    }
 
     private async Task ReadLoopAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
-            ScanIngressResult result;
-            try { result = await _capture.ReadAsync(ct); }
+            string? complete;
+            try { complete = await _source!.ReadLineAsync(ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (InvalidDataException error)
             {
@@ -297,16 +345,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                 OnUi(() =>
                 {
                     LastHex = invalidHex;
-                    if (invalidRaw.Length > 0)
-                    {
-                        LastRaw = invalidRaw;
-                        try { RawBarcodeObserved?.Invoke(invalidRaw); }
-                        catch (Exception error) when (error is not OutOfMemoryException)
-                        {
-                            ReportSubscriberFailure("rejected raw observation", error);
-                        }
-                    }
-                    Status = "已显示被串口解析拒绝的原文：" + error.Message;
+                    if (invalidRaw.Length > 0) LastRaw = invalidRaw;
+                    Status = "收到串口数据，但数据帧不完整或无效：" + error.Message;
                 });
                 continue;
             }
@@ -317,44 +357,12 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                 break;
             }
 
-            // Observe physical serial text before production identity matching.
-            var raw = _capture.LastObservedRaw;
-            var hex = _source?.LastFrameHex ?? "";
-            if (raw is not null)
-                OnUi(() =>
-                {
-                    LastRaw = raw;
-                    LastHex = hex;
-                    try { RawBarcodeObserved?.Invoke(raw); }
-                    catch (Exception error) when (error is not OutOfMemoryException)
-                    {
-                        ReportSubscriberFailure("raw observation", error);
-                    }
-                });
-            if (!result.Accepted || result.Event is null)
+            if (complete is not null)
             {
-                Say("扫码原文已接收，但本次未被生产入口接受：" + result.Code);
-                continue;
+                var hex = _source?.LastFrameHex ?? "";
+                var port = ConnectedPort;
+                OnUi(() => DeliverBarcode(complete, hex, port));
             }
-            // Every complete physical scan is delivered to the station
-            // interpreter in order. A previous UI callback still queued on
-            // the dispatcher must not cause the next barcode to be dropped.
-            // The production interpreter itself serializes project matching
-            // and prevents a running ECU's identity from being replaced.
-            var complete = result.Event.Scan.Text;
-            OnUi(() =>
-            {
-                LastRaw = complete;
-                LastHex = hex;
-                Status = _mayAcceptScan()
-                    ? "已收到扫码：" + complete
-                    : "已收到扫码：" + complete + " · 工位忙碌，不启动新检测。";
-                try { CompleteBarcodeReceived?.Invoke(complete); }
-                catch (Exception error) when (error is not OutOfMemoryException)
-                {
-                    ReportSubscriberFailure("complete barcode", error);
-                }
-            });
         }
         OnUi(() => IsConnected = false);
     }
@@ -403,10 +411,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             _disposed = true;
             _deviceWatch.Stop();
             await StopInsideGateAsync();
-            _routerStop.Cancel();
-            try { await _drainTask; }
-            catch (OperationCanceledException) { }
-            _routerStop.Dispose();
+
         }
         finally { _portGate.Release(); }
     }

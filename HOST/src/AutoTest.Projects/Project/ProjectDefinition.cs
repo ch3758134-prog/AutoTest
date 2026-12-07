@@ -21,7 +21,7 @@ public sealed record ProjectDefinition(ProjectId Id, int SchemaVersion, int Revi
                 TimeSpan.FromMilliseconds(100)))
             throw new ProjectDataException("PROJECT_MODEL_CODE",
                 "工程 ECU 型号代码仅允许 2～16 位大写字母和数字。");
-        // 固定格式扫码仅使用型号与客户。历史扩展扫码字段不再参与生产匹配。
+        // 工程提供型号与客户作为匹配信息；原始编号结构不在工程模型中硬编码。
         if (CustomerCode is not null &&
             !System.Text.RegularExpressions.Regex.IsMatch(CustomerCode,
                 @"^[A-Za-z0-9_]{1,32}$",
