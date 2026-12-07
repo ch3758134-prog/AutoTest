@@ -16,7 +16,7 @@ public sealed partial class WaveWorkbenchViewModel
     private WaveCropRecord? _currentCrop;
     private string _cropStatus = "采集结束后自动识别响应区间。";
 
-    public WaveCropRecord? CurrentCrop => _currentCrop;
+    internal WaveCropRecord? CurrentCrop => _currentCrop;
     public bool HasCropSelection => _currentCrop?.HasSelection == true;
     public bool CanPublishSelectedCrop => _currentCrop is
         { HasSelection: true } crop &&
