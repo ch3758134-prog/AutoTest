@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Testing;
 using AutoTest.Testing.Authoring;
+using AutoTest.Testing.Runtime;
 using Prism.Commands;
 using Prism.Mvvm;
 
@@ -155,6 +156,40 @@ public sealed partial class WaveWorkbenchViewModel
     private bool _acquisitionRunning;
     private bool _acquisitionSaveFailed;
     private CancellationTokenSource? _acquisitionStop;
+    private TaskCompletionSource<bool>? _finishCaptureRequested;
+    private bool _acquisitionActionsComplete;
+    private int _responseTailSeconds;
+    public IReadOnlyList<WaveTimeChoice> ResponseTailChoices { get; } =
+    [
+        new(0, "手动结束（推荐）"),
+        new(3, "动作后 3 秒"),
+        new(5, "动作后 5 秒"),
+        new(10, "动作后 10 秒"),
+        new(20, "动作后 20 秒"),
+        new(30, "动作后 30 秒"),
+        new(60, "动作后 60 秒"),
+        new(120, "动作后 120 秒"),
+        new(300, "动作后 300 秒")
+    ];
+    public WaveTimeChoice SelectedResponseTail
+    {
+        get => ResponseTailChoices.First(x => x.Seconds == _responseTailSeconds);
+        set
+        {
+            if (value is null || value.Seconds == _responseTailSeconds ||
+                !CanEditAcquisition) return;
+            _responseTailSeconds = value.Seconds;
+            RaisePropertyChanged(nameof(SelectedResponseTail));
+            RaisePropertyChanged(nameof(ResponseEndDescription));
+            AcquisitionChanged();
+        }
+    }
+    public string ResponseEndDescription => _responseTailSeconds == 0
+        ? "动作执行完后仍会记录，看到完整响应再点结束采集。"
+        : "动作完成后继续记录 " + _responseTailSeconds +
+            " 秒；也可以提前手动结束。";
+    public string AcquisitionStopLabel => _acquisitionActionsComplete
+        ? "结束采集并保存" : "中止动作并保存已采数据";
     private WaveStimulusRecipe? _selectedAcquisitionRecipe;
     private string _acquisitionName = "标准波形采集";
     private string _acquisitionStatus = "选择信号与动作后开始采集。";
@@ -164,7 +199,9 @@ public sealed partial class WaveWorkbenchViewModel
     {
         get
         {
-            if (_acquisitionRunning) return "正在执行采集动作并记录真实信号。";
+            if (_acquisitionRunning) return _acquisitionActionsComplete
+                ? "采集仍在继续，确认 ECU 响应完整后结束并保存。"
+                : "正在执行采集动作，同时记录 ECU 实际响应。";
             if (IsCapturing) return "正在记录信号；请先结束本次记录。";
             if (IsIndependentArchive) return "当前是独立记录目录；切回工程才能采集。";
             if (_project.Current is null) return "请先打开 ECU 工程。";
@@ -288,9 +325,19 @@ public sealed partial class WaveWorkbenchViewModel
             async () => await RunAcquisitionAsync(), CanRunAcquisition);
         StopAcquisitionCommand = new DelegateCommand(() =>
         {
-            _acquisitionStop?.Cancel();
-            _realTest.RequestStop();
-            AcquisitionStatus = "正在停止刺激流程；已接收的数据将保存为真实记录。";
+            if (_acquisitionActionsComplete)
+            {
+                // The physical sequence already ended; never convert a
+                // response-recording stop into a TEST cancellation.
+                _finishCaptureRequested?.TrySetResult(true);
+                AcquisitionStatus = "正在结束记录并保存本次真实波形…";
+            }
+            else
+            {
+                _acquisitionStop?.Cancel();
+                _realTest.RequestStop();
+                AcquisitionStatus = "正在中止刺激动作；已记录的数据将保存。";
+            }
         }, () => _acquisitionRunning);
         LoadAcquisitionRecipes();
     }
@@ -369,6 +416,8 @@ public sealed partial class WaveWorkbenchViewModel
         RaisePropertyChanged(nameof(CapturePreparationText));
         RaisePropertyChanged(nameof(CapturePrimaryLabel));
         RaisePropertyChanged(nameof(CaptureOverview));
+        RaisePropertyChanged(nameof(AcquisitionStopLabel));
+        RaisePropertyChanged(nameof(ResponseEndDescription));
         NewAcquisitionCommand?.RaiseCanExecuteChanged();
         SaveAcquisitionCommand?.RaiseCanExecuteChanged();
         RunAcquisitionCommand?.RaiseCanExecuteChanged();
@@ -416,6 +465,9 @@ public sealed partial class WaveWorkbenchViewModel
             foreach (var row in AcquisitionActions) DetachAcquisitionRow(row);
             AcquisitionActions.Clear();
             AcquisitionName = SelectedAcquisitionRecipe?.Name ?? "标准波形采集";
+            _responseTailSeconds = SelectedAcquisitionRecipe?.ResponseTailSeconds ?? 0;
+            RaisePropertyChanged(nameof(SelectedResponseTail));
+            RaisePropertyChanged(nameof(ResponseEndDescription));
             foreach (var step in SelectedAcquisitionRecipe?.Steps ?? [])
             {
                 var row = WaveStimulusRow.From(step);
@@ -480,7 +532,8 @@ public sealed partial class WaveWorkbenchViewModel
             {
                 Name = name,
                 Steps = AcquisitionActions.Select(x => x.Snapshot()).ToArray(),
-                Signals = Tracks.Select(x => x.Key).ToArray()
+                Signals = Tracks.Select(x => x.Key).ToArray(),
+                ResponseTailSeconds = _responseTailSeconds
             };
             var index = AcquisitionRecipes.IndexOf(selected);
             if (index < 0) return;
@@ -595,6 +648,9 @@ public sealed partial class WaveWorkbenchViewModel
         }
 
         _acquisitionRunning = true;
+        _acquisitionActionsComplete = false;
+        _finishCaptureRequested = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         _acquisitionStop = new CancellationTokenSource();
         RefreshAcquisitionCommands();
         try
@@ -613,8 +669,41 @@ public sealed partial class WaveWorkbenchViewModel
                 throw new OperationCanceledException("采集动作已停止。");
             var result = await _realTest.ExecuteAsync(program, consent,
                 _acquisitionStop.Token);
-            AcquisitionStatus = "动作执行结束（" + result.Verdict +
-                "）。正在保存真实波形；请检查后再确认标准。";
+            if (result.Verdict is RealTestVerdict.Aborted or RealTestVerdict.Error)
+                throw new InvalidOperationException(
+                    "采集动作未正常完成：" + result.Verdict);
+            if (!IsCapturing)
+                throw new IOException("动作执行期间波形记录已意外结束，不能视为完整采集。");
+
+            // TEST completion only means the requested KEY/CAN/IGN actions
+            // finished. It does NOT mean the ECU's physical response ended.
+            _acquisitionActionsComplete = true;
+            AcquisitionStatus = "全部刺激动作已执行；继续记录 ECU 响应。";
+            Status = _responseTailSeconds == 0
+                ? "正在继续记录真实波形；观察响应结束后点击“结束采集并保存”。"
+                : "动作结束，继续记录响应 " + _responseTailSeconds +
+                    " 秒；也可提前结束采集。";
+            RefreshAcquisitionCommands();
+
+            var captureRemaining = TimeSpan.FromHours(1) -
+                (DateTimeOffset.UtcNow - _captureStarted);
+            if (captureRemaining <= TimeSpan.Zero)
+                throw new TimeoutException("真实波形记录已达到最长 60 分钟。");
+            var responseWindow = _responseTailSeconds == 0
+                ? captureRemaining
+                : TimeSpan.FromSeconds(_responseTailSeconds) < captureRemaining
+                    ? TimeSpan.FromSeconds(_responseTailSeconds) : captureRemaining;
+            try
+            {
+                await _finishCaptureRequested!.Task.WaitAsync(
+                    responseWindow, _acquisitionStop.Token);
+            }
+            catch (TimeoutException)
+            {
+                // An explicitly chosen response window or the hard 60-minute
+                // capture limit ended; neither is a TEST action failure.
+            }
+            AcquisitionStatus = "正在结束本次响应记录并保存波形…";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -628,7 +717,9 @@ public sealed partial class WaveWorkbenchViewModel
             {
                 AcquisitionStatus += "；波形保存失败：" + error.Message;
             }
+            _acquisitionActionsComplete = false;
             _acquisitionRunning = false;
+            _finishCaptureRequested = null;
             _acquisitionStop?.Dispose();
             _acquisitionStop = null;
             RefreshAcquisitionCommands();
