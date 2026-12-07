@@ -83,8 +83,35 @@ public static class WaveComparator
                 return Reject(Verdict.Fail, "WAVE_DURATION_MISMATCH",
                     "Measured motor-current activity duration differs from reference.");
         }
-        if (rq.MaximumIntervalSeconds > rq.MedianIntervalSeconds * config.MaximumGapFactor + 1e-9 ||
-            aq.MaximumIntervalSeconds > rq.MedianIntervalSeconds * config.MaximumGapFactor + 1e-9)
+        if (config.MaximumSampleGapSeconds is { } allowedGap)
+        {
+            // Explicit upper bound applies equally to reference and DUT.
+            // Provide measured intervals so the engineer can distinguish
+            // real gaps, host-arrival jitter and an unsuitable reference.
+            static string Detail(string label, WaveQualityDescription stats,
+                double permitted) =>
+                label + "：采样中位间隔 " +
+                (stats.MedianIntervalSeconds * 1000).ToString("F1",
+                    System.Globalization.CultureInfo.InvariantCulture) +
+                " ms，最大间隔 " +
+                (stats.MaximumIntervalSeconds * 1000).ToString("F1",
+                    System.Globalization.CultureInfo.InvariantCulture) +
+                " ms，允许最大间隔 " +
+                (permitted * 1000).ToString("F1",
+                    System.Globalization.CultureInfo.InvariantCulture) + " ms。";
+            if (rq.MaximumIntervalSeconds > allowedGap + 1e-9)
+                return Reject(Verdict.Inconclusive, "REFERENCE_SAMPLING_GAP",
+                    Detail("标准波形", rq, allowedGap) +
+                    "标准采样存在较大间断，不能据此判定 ECU 合格。");
+            if (aq.MaximumIntervalSeconds > allowedGap + 1e-9)
+                return Reject(Verdict.Inconclusive, "ACTUAL_SAMPLING_GAP",
+                    Detail("实测波形", aq, allowedGap) +
+                    "请检查实际 CAN 发送周期、数据丢失和上位机接收时序。");
+        }
+        else if (rq.MaximumIntervalSeconds >
+                     rq.MedianIntervalSeconds * config.MaximumGapFactor + 1e-9 ||
+                 aq.MaximumIntervalSeconds >
+                     rq.MedianIntervalSeconds * config.MaximumGapFactor + 1e-9)
             return Reject(Verdict.Inconclusive, "MISSING_SAMPLES",
                 "A sampling interval exceeds the reference-based gap limit.");
 

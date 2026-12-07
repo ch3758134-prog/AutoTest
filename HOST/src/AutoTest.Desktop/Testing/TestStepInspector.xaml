@@ -152,6 +152,14 @@
         Width="110" Height="33" Padding="8,4" Text="500"
         HorizontalAlignment="Right"/>
       </DockPanel>
+      <DockPanel Margin="0,8,0,0">
+       <TextBlock Text="最大采样间隔（ms，0 自动）" VerticalAlignment="Center"
+        Foreground="#42556B" FontWeight="SemiBold"
+        ToolTip="采样间隔由 ECU 实际上报及接收时间戳决定；0 根据标准波形计算容许的间隔波动。已明确丢帧仍不能判 PASS。"/>
+       <TextBox x:Name="WaveCheckMaxGapInput" DockPanel.Dock="Right"
+        Width="110" Height="33" Padding="8,4" Text="0"
+        HorizontalAlignment="Right"/>
+      </DockPanel>
       <TextBlock x:Name="WaveCheckStatus" Foreground="#9B642B"
        TextWrapping="Wrap" Margin="0,9,0,0"/>
       <Button Content="打开波形工作台" Click="OpenWaveWorkbench_Click"

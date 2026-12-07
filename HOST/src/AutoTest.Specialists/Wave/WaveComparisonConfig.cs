@@ -34,6 +34,14 @@ public sealed record WaveComparisonConfig(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? MaximumDurationDifferenceSeconds { get; init; }
 
+    /// <summary>
+    /// Explicit maximum interval between real samples in seconds. Null keeps
+    /// earlier reviewed profile semantics. TEST computes its own interval
+    /// from the approved physical reference, or an engineer-edited limit.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? MaximumSampleGapSeconds { get; init; }
+
     public static WaveComparisonConfig FromContract(CompareProfile profile) =>
         new(profile.Tolerance, 0, profile.MinimumCoverage, 1, 0.050, 1.6, 0, 0);
 
@@ -54,6 +62,9 @@ public sealed record WaveComparisonConfig(
         if (MaximumDurationDifferenceSeconds is { } duration &&
             (!double.IsFinite(duration) || duration < 0 || duration > 600))
             return "INVALID_DURATION_TOLERANCE";
+        if (MaximumSampleGapSeconds is { } maximumGap &&
+            (!double.IsFinite(maximumGap) || maximumGap <= 0 || maximumGap > 10))
+            return "INVALID_SAMPLE_GAP";
         if (!double.IsFinite(MaximumOutOfToleranceSeconds) ||
             MaximumOutOfToleranceSeconds < 0 || MaximumOutOfToleranceSeconds > 3600)
             return "INVALID_OUTSIDE_DURATION";

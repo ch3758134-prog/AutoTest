@@ -67,7 +67,7 @@ public sealed class RealExecutionTests
         }
         public string StandardResultCode { get; set; } = "Pass";
         public readonly List<(Guid Standard, Guid Check, int DurationMs)> Begun = [];
-        public readonly List<(Guid Check, int DurationToleranceMs)> Judged = [];
+        public readonly List<(Guid Check, int DurationToleranceMs, int MaximumGapMs)> Judged = [];
         public Task BeginStandardAsync(Guid standardId, Guid checkStepId,
             int captureDurationMs, CancellationToken ct)
         {
@@ -76,9 +76,10 @@ public sealed class RealExecutionTests
         }
         public Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
             IReadOnlyDictionary<Guid, double> absoluteTolerances,
-            int maximumShiftMs, int durationToleranceMs, CancellationToken ct)
+            int maximumShiftMs, int durationToleranceMs,
+            int maximumSampleGapMs, CancellationToken ct)
         {
-            Judged.Add((checkStepId, durationToleranceMs));
+            Judged.Add((checkStepId, durationToleranceMs, maximumSampleGapMs));
             return Task.FromResult(new TestWaveResult(
                 StandardResultCode is "Pass" or "Fail",
                 StandardResultCode, StandardResultCode, "",
@@ -150,7 +151,8 @@ public sealed class RealExecutionTests
             entry.Standard == standardB && entry.Check == left.Id.Value &&
             entry.DurationMs == 12000);
         Assert.Contains(wavePort.Judged, entry =>
-            entry.Check == right.Id.Value && entry.DurationToleranceMs == 500);
+            entry.Check == right.Id.Value && entry.DurationToleranceMs == 500 &&
+            entry.MaximumGapMs == 0);
         Assert.Contains(wavePort.Judged, entry =>
             entry.Check == left.Id.Value && entry.DurationToleranceMs == 700);
         Assert.Equal(2, outcome.Facts.Count(f =>
@@ -170,6 +172,7 @@ public sealed class RealExecutionTests
             .WithProperty("startStepId", anchor.Id.ToString())
             .WithProperty("captureDurationMs", "10000")
             .WithProperty("durationToleranceMs", "500")
+            .WithProperty("maximumSampleGapMs", "120")
             .WithProperty("shiftMs", "100")
             .WithProperty("tolerances",
                 System.Text.Json.JsonSerializer.Serialize(

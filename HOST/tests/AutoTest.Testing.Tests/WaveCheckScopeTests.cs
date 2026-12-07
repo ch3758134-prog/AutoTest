@@ -47,6 +47,7 @@ public sealed class WaveCheckScopeTests
         Assert.Equal(100, result.MaximumShiftMs);
         Assert.Equal(10000, result.CaptureDurationMs);
         Assert.Equal(500, result.DurationToleranceMs);
+        Assert.Equal(0, result.MaximumSampleGapMs);
         Assert.Single(WaveCheckScope.EligibleStarts(doc, check.Id),
             option => option.Id == start.Id);
     }
@@ -74,6 +75,11 @@ public sealed class WaveCheckScopeTests
         doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
             doc.Get(TestPhase.Test).SetItem(2, withTolerance)) };
         Assert.Equal(650, Assert.Single(WaveCheckScope.Bindings(doc)).DurationToleranceMs);
+        var adjusted = changed.WithProperty("maximumSampleGapMs", "120");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, adjusted)) };
+        Assert.Equal(120,
+            Assert.Single(WaveCheckScope.Bindings(doc)).MaximumSampleGapMs);
         var invalid = changed.WithProperty("captureDurationMs", "0");
         doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
             doc.Get(TestPhase.Test).SetItem(2, invalid)) };

@@ -14,10 +14,11 @@ public static class WaveCheckScope
 {
     public const int DefaultCaptureDurationMs = 10000;
     public const int MaximumCaptureDurationMs = 600000;
+    public const int MaximumSampleGapMs = 10000;
 
     public sealed record Binding(StepNode Check, StepId Start, Guid StandardId,
         IReadOnlyDictionary<Guid, double> Tolerances, int MaximumShiftMs,
-        int CaptureDurationMs, int DurationToleranceMs);
+        int CaptureDurationMs, int DurationToleranceMs, int MaximumSampleGapMs);
     public sealed record StartOption(StepId Id, string Name);
 
     public static IReadOnlyDictionary<Guid, double> ReadTolerances(string text)
@@ -110,10 +111,18 @@ public static class WaveCheckScope
                         durationToleranceMs is < 0 or > MaximumCaptureDurationMs)
                         throw new ArgumentException("步骤「" + node.Name +
                             "」持续时间允许偏差必须为 0～600000ms。");
+                    if (!int.TryParse(node.Properties.GetValueOrDefault(
+                            "maximumSampleGapMs", "0"),
+                            NumberStyles.Integer, CultureInfo.InvariantCulture,
+                            out var maximumGapMs) ||
+                        maximumGapMs is < 0 or > MaximumSampleGapMs)
+                        throw new ArgumentException("步骤「" + node.Name +
+                            "」最大采样间隔必须为 0～10000ms（0 为自动）。");
                     var tolerances = ReadTolerances(
                         node.Properties.GetValueOrDefault("tolerances", ""));
                     bindings.Add(new Binding(node, anchor, standard,
-                        tolerances, shift, captureMs, durationToleranceMs));
+                        tolerances, shift, captureMs, durationToleranceMs,
+                        maximumGapMs));
                 }
                 foreach (var children in node.Slots.Values) Visit(children);
             }

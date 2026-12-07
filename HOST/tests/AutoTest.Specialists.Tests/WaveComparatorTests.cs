@@ -313,6 +313,51 @@ public sealed class WaveComparatorTests
     }
 
     [Fact]
+    public void TestGapRuleAcceptsSmallHostArrivalJitterWithoutMaskingRealGaps()
+    {
+        var reference = Series(
+            [0, 0.02, 0.04, 0.06, 0.08, 0.10],
+            [0, 1, 3, 2, 1, 0]);
+        var jittered = Series(
+            [0, 0.020, 0.044, 0.065, 0.080, 0.100],
+            [0, 1, 3, 2, 1, 0]);
+        var quality = WaveTimeQuality.Describe(reference);
+        var maxGap = WaveTimeQuality.SuggestedTestSampleGapSeconds(quality);
+        Assert.True(maxGap >= 0.08 - 1e-9);
+        var criteria = Strict with
+        {
+            MinimumCoverage = 0.85,
+            MaximumSampleGapSeconds = maxGap
+        };
+        Assert.NotEqual("MISSING_SAMPLES",
+            WaveComparator.Compare(jittered, reference, criteria).Code);
+        var missed = Series(
+            [0, 0.02, 0.04, 0.20, 0.22, 0.24],
+            [0, 1, 3, 2, 1, 0]);
+        var invalid = WaveComparator.Compare(missed, reference, criteria);
+        Assert.Equal(Verdict.Inconclusive, invalid.Verdict);
+        Assert.Equal("ACTUAL_SAMPLING_GAP", invalid.Code);
+        Assert.Contains("ms", invalid.Reason);
+        var trueSourceGap = Series(gap: true);
+        Assert.Equal("ACTUAL_SOURCE_GAP",
+            WaveComparator.Compare(trueSourceGap, Series(),
+                criteria).Code);
+    }
+
+    [Fact]
+    public void AReferenceWithVeryLargeUnknownTimingHoleDoesNotAutomaticallyPass()
+    {
+        var prior = Series(
+            [0, 0.02, 0.04, 0.30, 0.32, 0.34],
+            [0, 1, 3, 2, 1, 0]);
+        var boundary = WaveTimeQuality.SuggestedTestSampleGapSeconds(
+            WaveTimeQuality.Describe(prior));
+        var measured = WaveComparator.Compare(prior, prior,
+            Strict with { MaximumSampleGapSeconds = boundary });
+        Assert.Equal("REFERENCE_SAMPLING_GAP", measured.Code);
+    }
+
+    [Fact]
     public void GapEvidenceForcesInconclusiveEvenIfValuesFit()
     {
         var actual = Series(gap: true);

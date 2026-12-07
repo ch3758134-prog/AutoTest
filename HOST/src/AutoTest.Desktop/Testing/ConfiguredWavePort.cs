@@ -151,7 +151,7 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
 
     public async Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
         IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
-        int durationToleranceMs, CancellationToken ct)
+        int durationToleranceMs, int maximumSampleGapMs, CancellationToken ct)
     {
         if (!_standardCaptures.TryGetValue(checkStepId, out var sessions))
             return new(false, "Inconclusive", null, null,
@@ -160,6 +160,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             throw new InvalidOperationException("缺少真实 TEST RunId。");
         if (durationToleranceMs is < 0 or > WaveCheckScope.MaximumCaptureDurationMs)
             throw new ArgumentOutOfRangeException(nameof(durationToleranceMs));
+        if (maximumSampleGapMs is < 0 or > WaveCheckScope.MaximumSampleGapMs)
+            throw new ArgumentOutOfRangeException(nameof(maximumSampleGapMs));
         var expectedIds = sessions.Select(x =>
             x.Channel.Reference.Reference.Asset.Id.Value).ToHashSet();
         if (absoluteTolerances.Count != sessions.Count ||
@@ -184,11 +186,20 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             var reference = session.Channel.Reference;
             var refId = reference.Reference.Asset.Id.Value;
             var tolerance = absoluteTolerances[refId];
+            // The older fixed 1.6x-median limit rejected some physically
+            // captured standards despite valid CAN observations. TEST now
+            // uses a bounded reference-derived limit, editable in the step.
+            var standard = _catalog.Load(reference.Reference).Series;
+            var referenceQuality = WaveTimeQuality.Describe(standard);
+            var gapLimit = maximumSampleGapMs > 0
+                ? maximumSampleGapMs / 1000.0
+                : WaveTimeQuality.SuggestedTestSampleGapSeconds(referenceQuality);
             var config = new WaveComparisonConfig(tolerance, 0, 0.95, 1,
                 maximumShiftMs / 1000.0, 1.6, 0, 0)
             {
                 InterpolationMode = WaveInterpolationMode.Linear,
-                MaximumDurationDifferenceSeconds = durationToleranceMs / 1000.0
+                MaximumDurationDifferenceSeconds = durationToleranceMs / 1000.0,
+                MaximumSampleGapSeconds = gapLimit
             };
             if (config.ValidateThresholds() is { } issue)
                 throw new InvalidDataException("波形判据无效：" + issue);

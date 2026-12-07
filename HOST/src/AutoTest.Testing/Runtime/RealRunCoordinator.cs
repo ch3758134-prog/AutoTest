@@ -75,7 +75,7 @@ public interface ITestWavePort
         throw new NotSupportedException("This wave adapter cannot capture a saved standard.");
     Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
         IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
-        int durationToleranceMs, CancellationToken ct) =>
+        int durationToleranceMs, int maximumSampleGapMs, CancellationToken ct) =>
         Task.FromResult(new TestWaveResult(false, "WAVE_UNAVAILABLE", null, null,
             "Wave standard comparison is not implemented by this adapter."));
     Task CleanupAsync(CancellationToken ct);
@@ -761,7 +761,7 @@ public sealed class RealRunCoordinator
                             waveContext.BindStep(document.Id, node.Id, occurrence);
                         var result = await _waves.JudgeStandardAsync(node.Id.Value,
                             binding.Tolerances, binding.MaximumShiftMs,
-                            binding.DurationToleranceMs, ct);
+                            binding.DurationToleranceMs, binding.MaximumSampleGapMs, ct);
                         var state = result.Available && result.Code == "Pass"
                             ? RealStepStatus.Completed
                             : result.Available && result.Code == "Fail"

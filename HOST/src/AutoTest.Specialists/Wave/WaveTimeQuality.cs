@@ -72,6 +72,23 @@ public static class WaveTimeQuality
 
     public static WaveQualityDescription ValidateForJudgement(WaveSeries series) => Describe(series);
 
+    /// <summary>
+    /// A physical reference already passed initial capture quality checks.
+    /// An ordinary host-arrival jitter of slightly over 1.6 periods is NOT
+    /// a proven missing CAN frame. Default TEST gap limit accepts a modest
+    /// reference cadence envelope but caps unbounded historical holes.
+    /// The engineer may override this exact limit in the WaveCheck step.
+    /// </summary>
+    public static double SuggestedTestSampleGapSeconds(WaveQualityDescription reference)
+    {
+        if (!reference.CanJudge || reference.MedianIntervalSeconds <= 0 ||
+            reference.MaximumIntervalSeconds <= 0)
+            throw new InvalidDataException("标准波形不具备有效的采样时间间隔。");
+        var median = reference.MedianIntervalSeconds;
+        return Math.Max(median * 4,
+            Math.Min(reference.MaximumIntervalSeconds * 1.25, median * 8));
+    }
+
     private static bool IsCompatibleClock(TimePoint point) =>
         (point.Source, point.Quality) switch
         {

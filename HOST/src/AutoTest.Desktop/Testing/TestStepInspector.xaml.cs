@@ -192,7 +192,7 @@ public partial class TestStepInspector : UserControl
         _selected?.StepType == "WaveStop" ? 450 :
         _selected?.TargetCategory == "wave" ? 960 :
         IsDbcSignal ? 880 : 620;
-    public double PreferredEditorHeight => _selected?.StepType == "WaveCheck" ? 635 :
+    public double PreferredEditorHeight => _selected?.StepType == "WaveCheck" ? 672 :
         IsCanSend ? 600 :
         _selected?.Key == "key" ? 525 :
         _selected?.StepType == "WaveStop" ? 310 :
@@ -448,6 +448,8 @@ public partial class TestStepInspector : UserControl
                 "captureDurationMs", "10000") ?? "10000";
             WaveCheckDurationToleranceInput.Text = _editing?.Properties.GetValueOrDefault(
                 "durationToleranceMs", "500") ?? "500";
+            WaveCheckMaxGapInput.Text = _editing?.Properties.GetValueOrDefault(
+                "maximumSampleGapMs", "0") ?? "0";
         }
         finally { _populatingWaveCheck = false; }
         RefreshWaveChannelTolerances();
@@ -1875,6 +1877,11 @@ public partial class TestStepInspector : UserControl
                         out var durationToleranceMs) ||
                     durationToleranceMs is < 0 or > WaveCheckScope.MaximumCaptureDurationMs)
                     throw new ArgumentException("持续时间允许偏差须为 0～600000ms。");
+                if (!int.TryParse(WaveCheckMaxGapInput.Text.Trim(),
+                        NumberStyles.Integer, CultureInfo.InvariantCulture,
+                        out var maximumSampleGapMs) ||
+                    maximumSampleGapMs is < 0 or > WaveCheckScope.MaximumSampleGapMs)
+                    throw new ArgumentException("最大采样间隔须为 0～10000ms；0 为自动。");
                 var tolerances = new Dictionary<string, double>();
                 foreach (var field in WaveToleranceChoices)
                 {
@@ -1894,6 +1901,8 @@ public partial class TestStepInspector : UserControl
                         captureMs.ToString(CultureInfo.InvariantCulture))
                     .WithProperty("durationToleranceMs",
                         durationToleranceMs.ToString(CultureInfo.InvariantCulture))
+                    .WithProperty("maximumSampleGapMs",
+                        maximumSampleGapMs.ToString(CultureInfo.InvariantCulture))
                     .WithProperty("shiftMs", shift.ToString(CultureInfo.InvariantCulture));
             }
             if (_selected.StepType is "WaveStop" or "WaveAnalyze" or "WaveCompare")

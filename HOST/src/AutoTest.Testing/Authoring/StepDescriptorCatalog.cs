@@ -364,6 +364,8 @@ public sealed class StepDescriptorCatalog
                 "10000", required: false, min: 1000, max: 600000),
             P("durationToleranceMs", "持续时间允许偏差（ms）",
                 StepParameterKind.Integer, "500", required: false, min: 0, max: 600000),
+            P("maximumSampleGapMs", "最大采样间隔（ms，0 自动）",
+                StepParameterKind.Integer, "0", required: false, min: 0, max: 10000),
             P("tolerances", "各路允许偏差", StepParameterKind.Text, ""),
             P("shiftMs", "允许时间偏移（ms）", StepParameterKind.Integer,
                 "100", min: 0, max: 10000));
