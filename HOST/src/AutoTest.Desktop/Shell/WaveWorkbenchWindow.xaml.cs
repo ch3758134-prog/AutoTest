@@ -23,6 +23,8 @@ public partial class WaveWorkbenchWindow : Window
     private int _cursorLane;
     // 0 = no drag; 1 = start cursor A; 2 = end cursor B.
     private int _movingCropCursor;
+    private (double Min, double Max)? _lastPlotRange;
+    private long _lastCropDragUpdate;
     private bool _lastLiveMode = true;
     private bool _isRendering;
     private bool _isCaptureTask = true;
@@ -612,6 +614,7 @@ public partial class WaveWorkbenchWindow : Window
             var chartWidth = width - LeftMargin - RightMargin;
             var fullHeight = TopMargin + count * _laneHeight;
             var bounds = _model.VisibleTimeBounds(lanes);
+            _lastPlotRange = bounds;
             if (bounds is not { } range)
             {
                 // The XAML empty state owns the one actionable instruction.
@@ -910,9 +913,7 @@ public partial class WaveWorkbenchWindow : Window
         {
             if (_model.CurrentCrop is not { HasSelection: true } cursor ||
                 _model.SelectedSession is null) return;
-            var lanes = _model.GetPlotLanes();
-            var bounds = _model.VisibleTimeBounds(lanes);
-            if (bounds is not { } b || WavePlot.ActualWidth <=
+            if (_lastPlotRange is not { } b || WavePlot.ActualWidth <=
                 LeftMargin + RightMargin + 50) return;
             var x = e.GetPosition(WavePlot).X;
             double X(double time) => LeftMargin + (time - b.Min) /
@@ -922,9 +923,10 @@ public partial class WaveWorkbenchWindow : Window
                 ? Cursors.SizeWE : Cursors.Cross;
             return;
         }
-        var view = _model.GetPlotLanes();
-        var visible = _model.VisibleTimeBounds(view);
-        if (visible is not { } range || WavePlot.ActualWidth <=
+        var now = Environment.TickCount64;
+        if (now - _lastCropDragUpdate < 35) return;
+        _lastCropDragUpdate = now;
+        if (_lastPlotRange is not { } range || WavePlot.ActualWidth <=
             LeftMargin + RightMargin + 50) return;
         var ratio = Math.Clamp((e.GetPosition(WavePlot).X - LeftMargin) /
             (WavePlot.ActualWidth - LeftMargin - RightMargin), 0, 1);
