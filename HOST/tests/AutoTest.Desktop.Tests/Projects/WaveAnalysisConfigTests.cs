@@ -29,6 +29,7 @@ public sealed class WaveAnalysisConfigTests
         Assert.True(approved.IsComparisonReviewCurrent);
         var encoded = System.Text.Json.JsonSerializer.Serialize(approved.Comparison);
         Assert.DoesNotContain("MaximumDurationDifferenceSeconds", encoded);
+        Assert.DoesNotContain("MaximumSampleGapSeconds", encoded);
         var reopened = (WaveSettingsDocument)ProjectConfigurationCodec.Decode(
             ProjectConfigurationCodec.WaveSettingsKind,
             ProjectConfigurationCodec.Encode(
