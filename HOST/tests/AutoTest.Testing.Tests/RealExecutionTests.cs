@@ -159,6 +159,35 @@ public sealed class RealExecutionTests
     }
 
     [Fact]
+    public async Task CurrentProjectDbcWaitAndAssertionUseObservedSignal()
+    {
+        var observedMapping = Target();
+        var saved = observedMapping.ForCurrentProjectDbc();
+        var tx = new StepEditTransaction(TestDocument.Create("DBC 条件与判定") with
+        { Mappings = ImmutableArray.Create(saved) });
+        tx.Insert(TestPhase.Test, null, null, 0,
+            StepDescriptorCatalog.Builtins().CreateNodeForAction("wait-signal")
+                .WithProperty("target", saved.Name)
+                .WithProperty("expected", "2")
+                .WithProperty("operator", "==")
+                .WithProperty("timeoutMs", "100"));
+        tx.Insert(TestPhase.Test, null, null, 1,
+            StepDescriptorCatalog.Builtins().CreateNodeForAction("assert-signal")
+                .WithProperty("target", saved.Name)
+                .WithProperty("expected", "2")
+                .WithProperty("operator", "==")
+                .WithProperty("timeoutMs", "100"));
+        var prepared = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
+        Assert.Empty(prepared.Diagnostics);
+        var run = await new RealRunCoordinator(
+            new SignalPort(Signal(observedMapping, 2)), new ActuationPort(),
+            new WavePort()).StartAsync(prepared);
+        Assert.Equal(2, run.Facts.Count(fact =>
+            fact.Type is "WaitUntil" or "AssertSignal" &&
+            fact.Status == RealStepStatus.Completed));
+    }
+
+    [Fact]
     public async Task StopOnePeriodicFrameUsesSpecificPhysicalPort()
     {
         var tx = new StepEditTransaction(TestDocument.Create("周期任务"));
@@ -179,9 +208,10 @@ public sealed class RealExecutionTests
     }
 
     [Fact]
-    public async Task DirectDbcIfReadsPinnedSignalAndExecutesOnlySelectedArm()
+    public async Task DirectDbcIfReadsCurrentProjectSignalAndExecutesOnlySelectedArm()
     {
-        var mapping = Target();
+        var observedMapping = Target();
+        var mapping = observedMapping.ForCurrentProjectDbc();
         var doc = TestDocument.Create("DBC IF") with
         {
             Mappings = ImmutableArray.Create(mapping)
@@ -199,7 +229,7 @@ public sealed class RealExecutionTests
         Assert.Empty(plan.Diagnostics);
         var actions = new ActuationPort();
         var actual = await new RealRunCoordinator(
-            new SignalPort(Signal(mapping, 2)), actions, new WavePort())
+            new SignalPort(Signal(observedMapping, 2)), actions, new WavePort())
             .StartAsync(plan);
         Assert.Equal(RealTestVerdict.CompletedNoAssertion, actual.Verdict);
         Assert.Contains(actual.Facts, x => x.Step == branch.Id &&
