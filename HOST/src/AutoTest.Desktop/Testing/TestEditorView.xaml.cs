@@ -104,15 +104,13 @@ public partial class TestEditorView : UserControl
     private void ShowInspectorLoading(string selectedStepName)
     {
         _inspector = null;
-        StepPropertyCard.MaxWidth = 680;
-        StepPropertyCard.MaxHeight = 350;
         StepPropertyHost.Content = new TextBlock
         {
             Text = selectedStepName + "\n\n正在载入工程资源…",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 13, Margin = new Thickness(18)
         };
-        StepPropertyOverlay.Visibility = Visibility.Visible;
+        SetInspectorDockOpen(true);
         StepPropertyOverlay.Focus();
     }
 
