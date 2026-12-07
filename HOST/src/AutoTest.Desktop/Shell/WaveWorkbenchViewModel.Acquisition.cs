@@ -158,6 +158,7 @@ public sealed partial class WaveWorkbenchViewModel
     private CancellationTokenSource? _acquisitionStop;
     private TaskCompletionSource<bool>? _finishCaptureRequested;
     private bool _acquisitionActionsComplete;
+    private bool _captureEndedUnexpectedly;
     private int _responseTailSeconds;
     public IReadOnlyList<WaveTimeChoice> ResponseTailChoices { get; } =
     [
@@ -649,6 +650,7 @@ public sealed partial class WaveWorkbenchViewModel
 
         _acquisitionRunning = true;
         _acquisitionActionsComplete = false;
+        _captureEndedUnexpectedly = false;
         _finishCaptureRequested = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         _acquisitionStop = new CancellationTokenSource();
@@ -703,12 +705,14 @@ public sealed partial class WaveWorkbenchViewModel
                 // An explicitly chosen response window or the hard 60-minute
                 // capture limit ended; neither is a TEST action failure.
             }
+            if (_captureEndedUnexpectedly)
+                throw new IOException("波形记录被提前中断，无法证明 ECU 响应已经采集完整。");
             AcquisitionStatus = "正在结束本次响应记录并保存波形…";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            AcquisitionStatus = "刺激过程未正常结束：" + error.Message +
-                "；已采样的证据仍会尝试保存。";
+            AcquisitionStatus = "本次采集未完整结束：" + error.Message +
+                "；已采样的数据仍会尝试保存。";
         }
         finally
         {
