@@ -8,6 +8,7 @@
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
   <StackPanel Grid.Row="0" Margin="9,8,9,7">
    <DockPanel LastChildFill="True">
@@ -42,6 +43,8 @@
        belong in ONE payload column. Never spend eight separate columns or
        a timestamp column on the space needed to see the actual DATA. -->
   <DataGrid x:Name="CanTable" Grid.Row="2" Margin="5,0,5,2"
+   SelectionChanged="CanTable_SelectionChanged"
+   SelectionMode="Single" SelectionUnit="FullRow"
    AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
    HeadersVisibility="Column" RowHeaderWidth="0" FontFamily="Consolas"
    FontSize="12" RowHeight="27" ColumnHeaderHeight="29"
@@ -67,5 +70,53 @@
      Width="48"/>
    </DataGrid.Columns>
   </DataGrid>
+  <!-- The raw ID/DATA table remains the primary monitor. Decoded values
+       are contextual to ONE selected RX frame, not a second unrelated trace. -->
+  <Expander x:Name="SignalDetailPanel" Grid.Row="3"
+   Header="选中报文的 DBC 信号" IsExpanded="False"
+   Background="White" Foreground="#254867"
+   BorderBrush="#DEE6EF" Margin="5,4,5,5"
+   BorderThickness="1" Padding="8,5">
+   <StackPanel>
+    <TextBlock x:Name="CanDetailTitle"
+     Text="{Binding MonitorSelectedFrameTitle}"
+     FontSize="13" FontWeight="SemiBold"
+     Foreground="#1F4568" TextTrimming="CharacterEllipsis"
+     ToolTip="{Binding MonitorSelectedFrameTitle}"/>
+    <TextBlock Text="{Binding MonitorSelectedFrameDetail}"
+     FontSize="11" Foreground="#61758A" Margin="0,3,0,7"
+     TextWrapping="Wrap" MaxHeight="38"/>
+    <DataGrid x:Name="DecodedSignalsTable"
+     ItemsSource="{Binding MonitorSelectedSignals}"
+     Height="172" AutoGenerateColumns="False" IsReadOnly="True"
+     CanUserAddRows="False" RowHeaderWidth="0"
+     HeadersVisibility="Column" RowHeight="26"
+     AlternatingRowBackground="#F5F8FC"
+     FontFamily="{StaticResource UiFont}" FontSize="12"
+     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+     VirtualizingPanel.IsVirtualizing="True"
+     VirtualizingPanel.VirtualizationMode="Recycling">
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="信号" Binding="{Binding Name}"
+       Width="*" MinWidth="110">
+       <DataGridTextColumn.ElementStyle>
+        <Style TargetType="TextBlock">
+         <Setter Property="ToolTip" Value="{Binding RawName}"/>
+        </Style>
+       </DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+      <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="70"/>
+      <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="45"/>
+      <DataGridTextColumn Header="状态" Binding="{Binding Quality}" Width="59">
+       <DataGridTextColumn.ElementStyle>
+        <Style TargetType="TextBlock">
+         <Setter Property="ToolTip" Value="{Binding Time}"/>
+        </Style>
+       </DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+     </DataGrid.Columns>
+    </DataGrid>
+   </StackPanel>
+  </Expander>
  </Grid>
 </UserControl>
