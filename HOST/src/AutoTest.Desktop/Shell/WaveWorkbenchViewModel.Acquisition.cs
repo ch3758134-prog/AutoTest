@@ -614,20 +614,26 @@ public sealed partial class WaveWorkbenchViewModel
 
             // This confirmation is for precisely this prepared program.
             // No physical USB/CAN/KEY write is performed before approval.
-            var names = recipe.Steps.Select((step, i) =>
-                (i + 1).ToString("D2") + "  " + DescribePhysicalAction(step)).ToArray();
-            var lines = string.Join(Environment.NewLine, names.Take(16));
-            var omitted = names.Length > 16
-                ? Environment.NewLine + "另有 " + (names.Length - 16) +
-                    " 步，请在上方采集方案中逐项核对。" : "";
-            var review = "即将在真实 ECU 上执行采集方案：「" + recipe.Name +
-                "」" + Environment.NewLine +
-                "记录信号：" + string.Join("、", Tracks.Select(x => x.Name)) +
-                Environment.NewLine + Environment.NewLine +
-                lines + omitted + Environment.NewLine + Environment.NewLine +
-                "KEY 组合及 MCU 周期 CAN 会按明确步骤保持或停止，" +
-                "不会在动作结束时偷偷恢复初始状态。" +
-                Environment.NewLine + "确认设备、夹具和供电安全后开始采集？";
+            var actions = recipe.Steps.Select(DescribePhysicalAction).ToArray();
+            var preview = string.Join(Environment.NewLine,
+                actions.Take(4).Select((action, index) =>
+                    (index + 1) + ". " + action));
+            var more = actions.Length > 4
+                ? Environment.NewLine + "其余 " + (actions.Length - 4) +
+                    " 项可在采集方案中查看。" : "";
+            var responseEnd = _responseTailSeconds == 0
+                ? "动作执行完后继续记录，由你手动结束并保存。"
+                : "动作结束后继续记录 " + _responseTailSeconds +
+                    " 秒，然后自动保存（可提前结束）。";
+            var review = "执行采集方案：“" + recipe.Name + "”？" +
+                Environment.NewLine + "信号：" +
+                string.Join("、", Tracks.Select(x => x.Name)) +
+                Environment.NewLine + "刺激动作：" + recipe.Steps.Length + " 项" +
+                Environment.NewLine + preview + more +
+                Environment.NewLine + Environment.NewLine + responseEnd +
+                Environment.NewLine +
+                "注意：KEY 和周期 CAN 不会因为结束采集而自动释放或停止。" +
+                Environment.NewLine + "确认设备与夹具安全后开始。";
             if (ConfirmAcquisition?.Invoke(review) != true)
             {
                 AcquisitionStatus = "本次采集已取消，没有发送实体动作。";
