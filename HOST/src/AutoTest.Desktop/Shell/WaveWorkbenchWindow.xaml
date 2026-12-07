@@ -146,6 +146,7 @@
        <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
        </Grid.RowDefinitions>
        <TextBlock Grid.Row="0" Text="采集方案" FontSize="15" FontWeight="SemiBold"
         Foreground="#254867" Margin="0,0,0,8"/>
@@ -167,6 +168,15 @@
          IsEnabled="{Binding CanEditAcquisition}" Click="RenameAcquisition_Click"
          Style="{StaticResource WaveButton}" Padding="10,5" Margin="0"/>
        </Grid>
+       <DockPanel Grid.Row="2" Margin="0,10,0,0">
+        <TextBlock DockPanel.Dock="Left" Text="结束方式" FontSize="12"
+         Foreground="#52677D" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <ComboBox Height="31" ItemsSource="{Binding ResponseTailChoices}"
+         DisplayMemberPath="Label"
+         SelectedItem="{Binding SelectedResponseTail,Mode=TwoWay}"
+         IsEnabled="{Binding CanEditAcquisition}"
+         ToolTip="手动结束可观察完整响应；自动模式在最后一个动作后再记录指定秒数"/>
+       </DockPanel>
       </Grid>
      </Border>
      <!-- A single searchable checkbox dialog selects ALL needed channels.
@@ -439,7 +449,7 @@
         Height="35" MinWidth="148" FontSize="13"
         Padding="14,4" Margin="8,4,0,4" Visibility="Collapsed"/>
        <Button x:Name="WaveHeaderStopButton"
-        DockPanel.Dock="Right" Content="停止本次采集"
+        DockPanel.Dock="Right" Content="{Binding AcquisitionStopLabel}"
         Command="{Binding StopAcquisitionCommand}"
         Style="{StaticResource WaveButton}"
         Height="35" FontSize="13" Padding="12,4"
@@ -523,6 +533,10 @@
          <TextBlock Text="{Binding CapturePreparationText}" FontSize="13"
           Foreground="#637E93" MaxWidth="440" TextAlignment="Center"
           HorizontalAlignment="Center" Margin="14,14,14,0"
+          TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding ResponseEndDescription}" FontSize="12"
+          Foreground="#627B90" MaxWidth="460" TextAlignment="Center"
+          HorizontalAlignment="Center" Margin="12,8,12,0"
           TextWrapping="Wrap"/>
         </StackPanel>
        </Grid>
