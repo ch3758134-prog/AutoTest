@@ -79,22 +79,16 @@
   <Border Grid.Row="1" Background="#FAFBFD" BorderBrush="#CBD5E1"
    BorderThickness="0,0,0,1" Padding="12,5">
    <WrapPanel VerticalAlignment="Center">
+    <TextBlock Text="实时观察" FontSize="14" FontWeight="SemiBold"
+     Foreground="#254867" VerticalAlignment="Center" Margin="0,0,12,0"/>
     <Button Content="开始观察" Command="{Binding StartObserveCommand}"
      Style="{StaticResource WaveButton}" ToolTip="实时显示接收信号"/>
     <Button Content="停止观察" Command="{Binding StopObserveCommand}"
      Style="{StaticResource WaveButton}"/>
-    <Button Content="手动采集" Command="{Binding StartCaptureCommand}"
-     Style="{StaticResource WaveButton}"/>
-    <Button Content="结束采集" Command="{Binding StopCaptureCommand}"
-     Style="{StaticResource WaveButton}"/>
     <Button Content="{Binding PauseLabel}" Command="{Binding PausePreviewCommand}"
      Style="{StaticResource WaveButton}" ToolTip="仅暂停画面"/>
     <Separator Margin="5,3,12,3" Width="1" Background="#D8E1EA"/>
-    <TextBlock Text="时长" Style="{StaticResource WaveLabel}" Margin="0,0,5,0"/>
-    <ComboBox Width="106" Height="31" ItemsSource="{Binding DurationChoices}"
-     DisplayMemberPath="Label" SelectedItem="{Binding SelectedDuration,Mode=TwoWay}"
-     Margin="0,0,12,0"/>
-    <TextBlock Text="时间窗" Style="{StaticResource WaveLabel}" Margin="0,0,5,0"/>
+    <TextBlock Text="显示时间窗" Style="{StaticResource WaveLabel}" Margin="0,0,5,0"/>
     <ComboBox Width="91" Height="31" ItemsSource="{Binding WindowChoices}"
      DisplayMemberPath="Label" SelectedItem="{Binding SelectedWindow,Mode=TwoWay}"
      Margin="0,0,7,0"/>
@@ -109,7 +103,7 @@
   <Grid Grid.Row="2" Margin="10,10,10,8">
    <!-- Consistent workbench layout: signals | chart | evidence/standards. -->
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="390" MinWidth="355"/>
+    <ColumnDefinition Width="375" MinWidth="340"/>
     <ColumnDefinition Width="7"/>
     <ColumnDefinition Width="*" MinWidth="420"/>
     <ColumnDefinition x:Name="EvidenceSplitterColumn" Width="0"/>
@@ -233,7 +227,7 @@
        <ColumnDefinition Width="*"/>
        <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <TextBlock Text="ECU 刺激动作" FontSize="14" FontWeight="SemiBold"
+      <TextBlock Text="采集动作（按顺序执行）" FontSize="14" FontWeight="SemiBold"
        Foreground="#254867" VerticalAlignment="Center"/>
       <Menu Grid.Column="1" IsEnabled="{Binding CanEditAcquisition}"
        Background="Transparent" BorderThickness="0" FontSize="12">
@@ -253,7 +247,7 @@
       </Menu>
      </Grid>
      <Grid Grid.Row="3" Margin="10,0,7,0" Background="White">
-      <TextBlock Text="添加周期 CAN、KEY、IGN 或等待动作"
+      <TextBlock Text="按右上角“＋ 添加”设置 CAN、KEY、IGN 或等待动作"
        HorizontalAlignment="Center" VerticalAlignment="Center"
        Foreground="#8998A8" FontSize="12" TextWrapping="Wrap"
        Margin="14">
@@ -355,25 +349,44 @@
        </ItemsControl>
       </ScrollViewer>
      </Grid>
-     <Border Grid.Row="4" Padding="12,9,12,12"
-      BorderBrush="#E1E7ED" BorderThickness="0,1,0,0">
+     <Border Grid.Row="4" Padding="12,10,12,12"
+      BorderBrush="#E1E7ED" BorderThickness="0,1,0,0"
+      Background="#FFFFFF">
       <StackPanel>
+       <TextBlock Text="执行采集方案" FontSize="13" FontWeight="SemiBold"
+        Foreground="#254867" Margin="0,0,0,7"/>
        <Grid>
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="*"/>
          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <Button Grid.Column="0" Content="采集波形"
+        <Button Grid.Column="0" Content="运行方案并采集"
          Command="{Binding RunAcquisitionCommand}"
          Style="{StaticResource AtPrimaryButton}" MinHeight="37"
          Margin="0,0,7,0"/>
-        <Button Grid.Column="1" Content="停止"
+        <Button Grid.Column="1" Content="停止方案"
          Command="{Binding StopAcquisitionCommand}"
          Style="{StaticResource WaveButton}" Margin="0"
-         Padding="16,5" MinHeight="37"/>
+         Padding="12,5" MinHeight="37"/>
        </Grid>
+       <Separator Background="#E4EAF1" Margin="0,11,0,10"/>
+       <TextBlock Text="只记录信号（不执行动作）" FontSize="12"
+        Foreground="#536C81" Margin="0,0,0,6"/>
+       <WrapPanel VerticalAlignment="Center">
+        <TextBlock Text="记录时长" Style="{StaticResource WaveLabel}"
+         Margin="0,0,5,0"/>
+        <ComboBox Width="104" Height="31" ItemsSource="{Binding DurationChoices}"
+         DisplayMemberPath="Label" SelectedItem="{Binding SelectedDuration,Mode=TwoWay}"
+         Margin="0,0,7,0" ToolTip="只作用于手动记录；执行方案按实际动作完成时结束"/>
+        <Button Content="开始记录" Command="{Binding StartCaptureCommand}"
+         Style="{StaticResource WaveButton}" Padding="9,5" Margin="0,0,5,0"/>
+        <Button Content="结束" Command="{Binding StopCaptureCommand}"
+         Style="{StaticResource WaveButton}" Margin="0" Padding="9,5"/>
+       </WrapPanel>
+       <TextBlock Text="{Binding CaptureState}" FontSize="12"
+        Foreground="#536C81" Margin="0,8,0,0" TextWrapping="Wrap"/>
        <TextBlock Text="{Binding AcquisitionStatus}" FontSize="12"
-        Foreground="#536C81" TextWrapping="Wrap" Margin="0,8,0,0"
+        Foreground="#536C81" Margin="0,3,0,0" TextWrapping="Wrap"
         MaxHeight="48"/>
       </StackPanel>
      </Border>
@@ -391,11 +404,11 @@
      <Border BorderBrush="#D8E1EB" BorderThickness="0,0,0,1">
       <DockPanel Margin="15,0">
        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="记录/标准" Click="ToggleEvidencePanel_Click"
+        <Button Content="记录与标准" Click="ToggleEvidencePanel_Click"
          Style="{StaticResource WaveButton}" ToolTip="打开或收起采集记录与标准"/>
-        <Button Content="实时观察" Command="{Binding ShowLiveCommand}"
+        <Button Content="实时曲线" Command="{Binding ShowLiveCommand}"
          Style="{StaticResource WaveButton}"/>
-        <Button Content="历史分析" Command="{Binding ShowArchiveCommand}"
+        <Button Content="历史曲线" Command="{Binding ShowArchiveCommand}"
          Style="{StaticResource WaveButton}"/>
         <CheckBox Content="历史阶梯线" IsChecked="{Binding HistoryStepStyle,Mode=TwoWay}"
          VerticalAlignment="Center" Margin="0,0,14,0" FontSize="13"
