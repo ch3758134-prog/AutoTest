@@ -939,6 +939,16 @@ public partial class WaveWorkbenchWindow : Window
 
     private void WavePlot_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        // Commit the exact pointer release location, not just the previous
+        // throttled preview frame (important for fine dashed-cursor tuning).
+        if (_movingCropCursor != 0 && _lastPlotRange is { } range &&
+            WavePlot.ActualWidth > LeftMargin + RightMargin + 50)
+        {
+            var ratio = Math.Clamp((e.GetPosition(WavePlot).X - LeftMargin) /
+                (WavePlot.ActualWidth - LeftMargin - RightMargin), 0, 1);
+            _model.PreviewCropCursor(_movingCropCursor == 1,
+                range.Min + ratio * (range.Max - range.Min));
+        }
         EndCropDrag();
     }
 
