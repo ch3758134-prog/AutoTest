@@ -121,7 +121,7 @@
   <Grid Grid.Row="2" Margin="10,10,10,8">
    <!-- Consistent workbench layout: signals | chart | evidence/standards. -->
    <Grid.ColumnDefinitions>
-    <ColumnDefinition x:Name="CapturePreparationColumn" Width="375" MinWidth="340"/>
+    <ColumnDefinition x:Name="CapturePreparationColumn" Width="308" MinWidth="285"/>
     <ColumnDefinition Width="7"/>
     <ColumnDefinition Width="*" MinWidth="420"/>
     <ColumnDefinition x:Name="EvidenceSplitterColumn" Width="0"/>
@@ -147,7 +147,7 @@
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
        </Grid.RowDefinitions>
-       <TextBlock Grid.Row="0" Text="01 · 选择采集方案" FontSize="16" FontWeight="SemiBold"
+       <TextBlock Grid.Row="0" Text="采集方案" FontSize="15" FontWeight="SemiBold"
         Foreground="#254867" Margin="0,0,0,8"/>
        <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
@@ -181,7 +181,7 @@
          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-         <TextBlock Text="02 · 选择采集信号" FontSize="14" FontWeight="SemiBold"
+         <TextBlock Text="采集信号" FontSize="14" FontWeight="SemiBold"
           Foreground="#254867"/>
          <TextBlock Text="{Binding Tracks.Count,StringFormat= · {0} 路}"
           Foreground="#657A90" FontSize="12" Margin="6,2,0,0"/>
@@ -245,7 +245,7 @@
        <ColumnDefinition Width="*"/>
        <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <TextBlock Text="03 · 设置采集动作" FontSize="14" FontWeight="SemiBold"
+      <TextBlock Text="采集动作" FontSize="14" FontWeight="SemiBold"
        Foreground="#254867" VerticalAlignment="Center"/>
       <Menu Grid.Column="1" IsEnabled="{Binding CanEditAcquisition}"
        Background="Transparent" BorderThickness="0" FontSize="12">
@@ -264,23 +264,30 @@
        </MenuItem>
       </Menu>
      </Grid>
-     <Grid Grid.Row="3" Margin="10,0,7,0" Background="White">
-      <TextBlock Text="按右上角“＋ 添加”设置 CAN、KEY、IGN 或等待动作"
-       HorizontalAlignment="Center" VerticalAlignment="Center"
-       Foreground="#8998A8" FontSize="12" TextWrapping="Wrap"
-       Margin="14">
-       <TextBlock.Style>
-        <Style TargetType="TextBlock">
-         <Setter Property="Visibility" Value="Collapsed"/>
-         <Style.Triggers>
-          <DataTrigger Binding="{Binding AcquisitionActions.Count}" Value="0">
-           <Setter Property="Visibility" Value="Visible"/>
-          </DataTrigger>
-         </Style.Triggers>
-        </Style>
-       </TextBlock.Style>
-      </TextBlock>
-      <ScrollViewer VerticalScrollBarVisibility="Auto"
+     <Grid Grid.Row="3" Margin="12,0,10,8" Background="White">
+      <Grid.RowDefinitions>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <ScrollViewer Grid.Row="0" MaxHeight="158" Margin="0,0,0,8"
+       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <ItemsControl ItemsSource="{Binding AcquisitionActions}">
+        <ItemsControl.ItemTemplate>
+         <DataTemplate>
+          <Border Background="#F5F8FC" CornerRadius="5" Margin="0,0,3,5"
+           Padding="9,8" BorderBrush="#EBF0F6" BorderThickness="1">
+           <TextBlock Text="{Binding ActionSummary}" TextWrapping="Wrap"
+            Foreground="#3D5871" FontSize="12"/>
+          </Border>
+         </DataTemplate>
+        </ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </ScrollViewer>
+      <Expander x:Name="ActionEditor" Grid.Row="1" Header="编辑动作参数"
+       IsExpanded="False" FontSize="12" Foreground="#365F83"
+       IsEnabled="{Binding CanEditAcquisition}">
+       <Grid Margin="0,8,0,0">
+      <ScrollViewer MaxHeight="325" VerticalScrollBarVisibility="Auto"
        HorizontalScrollBarVisibility="Disabled">
        <ItemsControl ItemsSource="{Binding AcquisitionActions}"
         IsEnabled="{Binding CanEditAcquisition}">
@@ -366,69 +373,41 @@
        </ItemsControl.ItemTemplate>
        </ItemsControl>
       </ScrollViewer>
+       </Grid>
+      </Expander>
      </Grid>
-     <Border Grid.Row="4" Padding="12,12,12,13"
-      BorderBrush="#DCE6EF" BorderThickness="0,1,0,0" Background="White">
+     <Border Grid.Row="4" BorderBrush="#E2E9F0" BorderThickness="0,1,0,0"
+      Padding="12,10,12,12" Background="#FAFCFE">
       <StackPanel>
-       <TextBlock Text="04 · 开始采集" FontSize="14" FontWeight="SemiBold"
-        Foreground="#254867" Margin="0,0,0,8"/>
-       <Button Content="{Binding CapturePrimaryLabel}"
-        Command="{Binding RunAcquisitionCommand}"
-        Style="{StaticResource AtPrimaryButton}" FontSize="15"
-        MinHeight="43" Margin="0,0,0,4"/>
-       <Button Content="停止本次方案" Command="{Binding StopAcquisitionCommand}"
-        Style="{StaticResource WaveButton}" Margin="0,4,0,2"
-        Visibility="{Binding IsAcquisitionRunning,Converter={StaticResource AcquisitionVisible}}"/>
-       <TextBlock Text="{Binding CapturePreparationText}" FontSize="12"
-        Foreground="#4D6A80" Margin="2,6,0,7" TextWrapping="Wrap"
-        ToolTip="{Binding CapturePreparationText}"/>
-       <Expander Header="其他方式：实时观察 / 仅记录信号" IsExpanded="False"
-        FontSize="12" Foreground="#526B83" Margin="0,2,0,0">
+       <TextBlock Text="{Binding AcquisitionStatus}" FontSize="12"
+        Foreground="#526B80" Margin="0,0,0,6" TextWrapping="Wrap" MaxHeight="56"/>
+       <Expander Header="其他方式：实时观察 / 仅记录" IsExpanded="False"
+        FontSize="12" Foreground="#526B83">
         <StackPanel Margin="0,9,0,1">
-         <TextBlock Text="实时观察 · 只显示变化，不保存"
-          FontSize="12" Foreground="#52677D" Margin="0,0,0,5"/>
+         <TextBlock Text="实时观察：只查看，不保存" FontSize="12"
+          Foreground="#52677D" Margin="0,0,0,5"/>
          <WrapPanel>
           <Button Content="开始观察" Command="{Binding StartObserveCommand}"
-           Style="{StaticResource WaveButton}" Padding="9,4"/>
+           Style="{StaticResource WaveButton}" Padding="8,4"/>
           <Button Content="停止观察" Command="{Binding StopObserveCommand}"
-           Style="{StaticResource WaveButton}" Padding="9,4" Margin="0"/>
+           Style="{StaticResource WaveButton}" Padding="8,4" Margin="0"/>
          </WrapPanel>
-         <Separator Background="#E2EAF2" Margin="0,9,0,9"/>
-         <TextBlock Text="仅记录信号 · 不执行动作" FontSize="12"
-          Foreground="#52677D" Margin="0,0,0,6"/>
+         <Separator Margin="0,9,0,9" Background="#E2EAF2"/>
+         <TextBlock Text="仅记录信号：不执行动作" FontSize="12"
+          Foreground="#52677D" Margin="0,0,0,5"/>
          <WrapPanel>
-          <ComboBox Width="106" Height="31" ItemsSource="{Binding DurationChoices}"
+          <ComboBox Width="94" Height="31" ItemsSource="{Binding DurationChoices}"
            DisplayMemberPath="Label" SelectedItem="{Binding SelectedDuration,Mode=TwoWay}"
-           Margin="0,0,6,0" ToolTip="记录持续时间"/>
+           Margin="0,0,6,0"/>
           <Button Content="开始记录" Command="{Binding StartCaptureCommand}"
-           Style="{StaticResource WaveButton}" Padding="9,4"/>
+           Style="{StaticResource WaveButton}" Padding="8,4"/>
           <Button Content="结束记录" Command="{Binding StopCaptureCommand}"
-           Style="{StaticResource WaveButton}" Padding="9,4" Margin="0"/>
+           Style="{StaticResource WaveButton}" Padding="8,4" Margin="0"/>
          </WrapPanel>
          <TextBlock Text="{Binding CaptureState}" FontSize="12"
           Foreground="#52677D" Margin="0,7,0,0" TextWrapping="Wrap"/>
-       <TextBlock Text="{Binding ComparisonSummary}" FontSize="13" FontWeight="SemiBold"
-        Margin="0,7,0,0" TextWrapping="Wrap">
-        <TextBlock.Style><Style TargetType="TextBlock">
-         <Setter Property="Foreground" Value="#35536F"/>
-         <Style.Triggers>
-          <DataTrigger Binding="{Binding ComparisonTone}" Value="Pass">
-           <Setter Property="Foreground" Value="#17633B"/>
-          </DataTrigger>
-          <DataTrigger Binding="{Binding ComparisonTone}" Value="Fail">
-           <Setter Property="Foreground" Value="#B42318"/>
-          </DataTrigger>
-          <DataTrigger Binding="{Binding ComparisonTone}" Value="Warning">
-           <Setter Property="Foreground" Value="#9A5600"/>
-          </DataTrigger>
-         </Style.Triggers>
-        </Style></TextBlock.Style>
-       </TextBlock>
         </StackPanel>
        </Expander>
-       <TextBlock Text="{Binding AcquisitionStatus}" FontSize="12"
-        Foreground="#52677D" Margin="0,7,0,0" TextWrapping="Wrap"
-        MaxHeight="48"/>
       </StackPanel>
      </Border>
     </Grid>
