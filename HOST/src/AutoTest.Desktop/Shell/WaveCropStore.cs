@@ -10,7 +10,8 @@ namespace AutoTest.Desktop.Shell;
 internal sealed record WaveCropRecord(
     int Schema, Guid SessionId, Guid[] EvidenceIds,
     double? StartSeconds, double? EndSeconds,
-    bool ManuallyAdjusted, string Note, WaveActionMarker[] Actions,
+    bool AutomaticallyLocated, bool ManuallyAdjusted,
+    string Note, WaveActionMarker[] Actions,
     DateTimeOffset SavedUtc)
 {
     public bool HasSelection => StartSeconds is { } start &&
