@@ -54,6 +54,8 @@ public sealed partial class MainWindowViewModel
         EngineeringCanMessageDisplay[]> _monitorMessagesByFrame = new();
     private readonly Dictionary<string, EngineeringCanSignalDisplay>
         _monitorSignalByMapping = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string>
+        _monitorDisplayLabelByMapping = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TestSignalResult> _monitorSignalLatest =
         new(StringComparer.Ordinal);
     private readonly Dictionary<string, MonitorDecodedSignalRow>
@@ -116,6 +118,7 @@ public sealed partial class MainWindowViewModel
     {
         _monitorMessagesByFrame.Clear();
         _monitorSignalByMapping.Clear();
+        _monitorDisplayLabelByMapping.Clear();
         _monitorSignalLatest.Clear();
         SelectCanMonitorFrame(_monitorSelectedFrame);
     }
@@ -124,6 +127,7 @@ public sealed partial class MainWindowViewModel
     {
         _monitorMessagesByFrame.Clear();
         _monitorSignalByMapping.Clear();
+        _monitorDisplayLabelByMapping.Clear();
         _monitorSignalLatest.Clear();
         foreach (var group in catalog.Messages.GroupBy(m =>
             (m.CanId, m.Extended)))
@@ -132,7 +136,11 @@ public sealed partial class MainWindowViewModel
             _monitorMessagesByFrame[group.Key] = messages;
             foreach (var message in messages)
                 foreach (var signal in message.Signals)
+                {
                     _monitorSignalByMapping.TryAdd(signal.MappingName, signal);
+                    _monitorDisplayLabelByMapping.TryAdd(signal.MappingName,
+                        message.Title + " / " + signal.Name);
+                }
         }
         SelectCanMonitorFrame(_monitorSelectedFrame);
     }
@@ -509,13 +517,14 @@ public sealed partial class MainWindowViewModel
         throw new InvalidOperationException("CAN monitor event has neither RX nor TX-ACK.");
     }
 
-    private static DecodedCanRow ToDecodedRow((string Name, TestSignalResult Result) entry)
+    private DecodedCanRow ToDecodedRow((string Name, TestSignalResult Result) entry)
     {
         var reading = entry.Result;
         return new DecodedCanRow(
             reading.Observation?.Time.Utc.ToLocalTime().ToString("HH:mm:ss.fff") ?? "",
-            entry.Name,
-            reading.Observation?.Value?.ToString("R", CultureInfo.InvariantCulture) ?? "",
+            _monitorDisplayLabelByMapping.TryGetValue(entry.Name, out var label)
+                ? label : entry.Name,
+            reading.Observation?.Value?.ToString("G8", CultureInfo.InvariantCulture) ?? "",
             reading.Observation?.Unit ?? "",
             reading.Status.ToString());
     }
