@@ -46,13 +46,14 @@ public partial class ProductionPreparationWindow : Window
             _autosave.Stop();
             await SaveAsync();
         };
-        _scanner.RawBarcodeObserved += OnRawBarcode;
+        // Display any received raw text, even before parsing/matching.
+        // The scanner owns one completed-barcode event for the production
+        // workflow; this equipment view simply observes its LastRaw property.
         _scanner.PropertyChanged += OnScannerChanged;
         Loaded += async (_, _) => await LoadAsync();
         Closed += (_, _) =>
         {
             _autosave.Stop();
-            _scanner.RawBarcodeObserved -= OnRawBarcode;
             _scanner.PropertyChanged -= OnScannerChanged;
         };
         Closing += OnClosing;
@@ -60,19 +61,23 @@ public partial class ProductionPreparationWindow : Window
 
     private void Say(string message) => StatusText.Text = message;
 
-    private void OnRawBarcode(string raw) =>
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            ScanRaw.Text = raw;
-            ScanObservedAt.Text = "真实扫码 · " + DateTime.Now.ToString("HH:mm:ss");
-        }));
-
     private void OnScannerChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(SerialScannerWorkbenchViewModel.IsConnected) or
+        if (e.PropertyName == nameof(SerialScannerWorkbenchViewModel.LastRaw))
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                ScanRaw.Text = _scanner.LastRaw;
+                ScanObservedAt.Text = "收到扫码输入 · " +
+                    DateTime.Now.ToString("HH:mm:ss");
+            }));
+        }
+        else if (e.PropertyName is nameof(SerialScannerWorkbenchViewModel.IsConnected) or
             nameof(SerialScannerWorkbenchViewModel.ConnectedPort) or
             nameof(SerialScannerWorkbenchViewModel.Status))
+        {
             Dispatcher.BeginInvoke(new Action(RefreshDevices));
+        }
     }
 
     private void RefreshDevices()

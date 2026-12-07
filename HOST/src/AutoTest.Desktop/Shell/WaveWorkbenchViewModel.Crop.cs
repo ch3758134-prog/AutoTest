@@ -202,7 +202,7 @@ public sealed partial class WaveWorkbenchViewModel
                 " 秒，可微调 A/B 光标后直接保存。";
             NotifyCropChanged();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException ||
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             InvalidDataException)
         {
             CropStatus = "截取区间无法保存：" + error.Message;

@@ -725,7 +725,7 @@ public sealed class TestEditorViewModel : BindableBase
                             result.Mapping!.Name, StringComparison.OrdinalIgnoreCase));
                     if (!_dialogs.Confirm(
                             "是否将当前工程的这个资源应用到所有使用它的步骤？" +
-                            "\n\n资源：" + result.Mapping.Name +
+                            "\n\n资源：" + result.Mapping!.Name +
                             "\n涉及步骤：" + affected +
                             "\n\n本次修改可以撤销。"))
                     {
