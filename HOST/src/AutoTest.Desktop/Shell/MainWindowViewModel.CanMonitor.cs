@@ -80,6 +80,7 @@ public sealed partial class MainWindowViewModel
         private string _value = "—";
         private string _quality = "未收到";
         private string _time = "—";
+        private DateTimeOffset? _lastSampleAt;
         public MonitorDecodedSignalRow(string mappingName, string name,
             string rawName, string unit)
         {
@@ -97,6 +98,7 @@ public sealed partial class MainWindowViewModel
         public string Time { get => _time; private set => SetProperty(ref _time, value); }
         public void Update(TestSignalResult reading)
         {
+            _lastSampleAt = reading.Observation?.Time.Utc;
             Value = reading.Observation?.Value?.ToString("G8",
                 CultureInfo.InvariantCulture) ?? "—";
             Time = reading.Observation?.Time.Utc.ToLocalTime()
@@ -111,6 +113,16 @@ public sealed partial class MainWindowViewModel
                 TestSignalStatus.Disconnected => "已断开",
                 _ => reading.Status.ToString()
             };
+        }
+
+        // No new CAN frame is not evidence that the ECU value is still
+        // current. This is an explicit UI refresh age, not a hardware timeout
+        // or a TEST verdict. Never leave a stopped signal marked as live.
+        public void RefreshAge(DateTimeOffset now)
+        {
+            if (_lastSampleAt is { } observed &&
+                now - observed > TimeSpan.FromSeconds(3) && Quality == "有效")
+                Quality = "超过 3 秒未更新";
         }
     }
 
@@ -413,6 +425,9 @@ public sealed partial class MainWindowViewModel
                 if (_monitorSelectedSignalIndex.TryGetValue(entry.Name, out var target))
                     target.Update(entry.Result);
             }
+            var observedNow = DateTimeOffset.UtcNow;
+            foreach (var row in MonitorSelectedSignals)
+                row.RefreshAge(observedNow);
             DecodedCanRecords.AppendBatch(decodedEvents.Select(ToDecodedRow).ToArray(), 500);
             if (pendingHardwareStatus is not null)
             {
