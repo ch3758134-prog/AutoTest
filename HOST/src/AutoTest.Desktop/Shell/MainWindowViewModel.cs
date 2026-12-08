@@ -939,7 +939,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         "none" => "打开已有 ECU 测试工程，或创建新工程。",
         "project" => "当前工程还没有测试项目。先建立项目，再组织具体测试用例。",
         "case" => "项目已经建立。进入项目后可新建空白用例或加入已有用例。",
-        _ => "左侧选择用例，直接编辑和调试步骤；DBC、波形与 FLASH 在工程栏打开。"
+        _ => "测试编辑器已就绪。"
     };
     public string StartPrimaryLabel => StartMode switch
     {
@@ -1030,7 +1030,7 @@ public sealed partial class MainWindowViewModel : BindableBase
                 _udsWorkbenchWindow = null;
         };
         window.Show();
-        StatusMessage = "UDS 工具支持真实单次只读 DID 0x22 与独立序列/离线回放；其他状态修改服务尚不允许实体发送。";
+        StatusMessage = "UDS 诊断工具已打开。";
     }
 
     private ProductionInspectionHistoryWindow? _recordHistoryWindow;
@@ -2321,7 +2321,7 @@ public sealed partial class MainWindowViewModel : BindableBase
                 return;
             }
             if (MessageBox.Show(
-                    "将用新文件替换工程当前 DBC。已有用例与波形引用会因修订变化而要求重新核对，" +
+                    "即将替换当前工程 DBC，测试用例与波形中的信号引用可能需要重新核对。" +
                     "不会自动采用新的信号定义。确定继续吗？",
                     "替换当前工程 DBC", MessageBoxButton.YesNo,
                     MessageBoxImage.Warning) != MessageBoxResult.Yes)
@@ -2335,7 +2335,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             await ShowDbcWindowAsync(entry.Id, entry.Name);
             StatusMessage = currentDbcs.Length == 0
                 ? "工程 DBC 已建立：" + entry.Name
-                : "工程 DBC 已替换；旧 TEST / WAVE 引用需在工程检查中逐项确认。";
+                : "DBC 已更新，请核对测试步骤和波形的信号引用。";
         });
     }
 

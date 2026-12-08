@@ -760,7 +760,7 @@ details{display:none}}
         html.Append("<footer>报告仅呈现检测结论及关键异常。")
             .Append(formal
                 ? "完整步骤、CAN 通信和本次资源快照可从检测记录导出。"
-                : "工程验证记录不作为出厂放行依据；详细事实可在工程 RECORD 中查看。")
+                : "工程试运行记录不作为出厂放行依据；详细信息见检测记录。")
             .Append("<details><summary>检测追溯信息</summary><div>")
             .Append("记录 ID：").Append(H(receipt.VerificationId.ToString("D")))
             .Append("</div><div>启动方式：")
@@ -1012,7 +1012,7 @@ details{display:none}}
                 AddOperatorEvent("实体按键已连接；已接线的 STOP 在本次运行中有效。");
             }
             else
-                AddOperatorEvent("实体 START/STOP 未接线；界面 STOP 可用，软件不模拟实体事件。");
+                AddOperatorEvent("实体开始/停止按钮未连接；界面停止可用。");
             if (!formalProduction)
                 AddOperatorEvent("工程完整工艺试运行已确认：本次实际装夹、IGN、FLASH、TEST，" +
                     "但不生成正式生产 PASS/FAIL。");
@@ -1020,7 +1020,7 @@ details{display:none}}
                 ? startSource == "PHYSICAL_START"
                     ? "已收到真实实体 START；现在开始压紧夹具，随后 IGN ON。"
                     : "已收到界面 START；现在开始压紧夹具，随后 IGN ON。"
-                : "工程试运行已收到界面 START；执行同一真实工艺：夹具→IGN→FLASH→TEST。");
+                : "试运行已开始：夹具压紧 → IGN → 烧录 → 测试。");
             // Engineering verification is tied only to the actual physical
             // scanner observation and the station fixture snapshot. Product
             // matching belongs exclusively to the production catalog.
@@ -1076,7 +1076,7 @@ details{display:none}}
             await _operatorEngine.VerifyProjectWaveProfilesBeforeHardwareAsync(
                 programs.OrderedExecutions().Select(x => x.Program).ToArray(), ct,
                 runProject: opened);
-            AddOperatorEvent("WAVE 前置核验完成：所调用用例的比较算法、已批准参数及参考波形可用");
+            AddOperatorEvent("波形判定配置已就绪。");
 
             if (_hardware.IsManualCanBatchApproved || _hardware.IsManualKeyActionApproved)
                 throw new InvalidOperationException("手动任务仍占用工位；请先停止。");
@@ -1369,7 +1369,7 @@ details{display:none}}
             if (formalProduction)
             {
                 await projectScope.Actions.StopPeriodicAsync(ct);
-                AddOperatorEvent("正式生产流程结束 · 已明确要求主控 0x52 停止全部周期 CAN。");
+                AddOperatorEvent("检测结束，已请求停止周期 CAN。");
             }
             projectScope.MarkCompleted();
             } // Project disposal only revokes TEST authority; does NOT stop CAN.

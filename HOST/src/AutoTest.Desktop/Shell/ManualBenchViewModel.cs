@@ -819,7 +819,7 @@ public sealed partial class ManualBenchViewModel : BindableBase, IDisposable
     private void ReleaseDraftKeys()
     {
         foreach (var key in Keys) key.Checked = false;
-        Status = "仅清空编辑勾选；尚未发送 KEY。要真正断开请点击“实际全部断开 KEY”。";
+        Status = "已清空勾选，设备输出保持不变。需要释放时请点击“全部断开 KEY”。";
     }
 
     private async Task ReleaseAllKeysAsync()

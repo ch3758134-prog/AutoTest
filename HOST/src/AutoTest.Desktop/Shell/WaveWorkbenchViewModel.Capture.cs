@@ -368,8 +368,8 @@ public sealed partial class WaveWorkbenchViewModel
             _project.Current is null || IsIndependentArchive || Tracks.Count == 0)
         {
             Status = IsIndependentArchive
-                ? "独立波形目录支持真实历史分析；实时观察需要切回工程并选择带版本指纹的 DBC 信号。"
-                : "请打开工程、连接主控并选择 DBC 信号；自动 TEST 运行时不能重置信号流。";
+                ? "当前只查看历史记录。采集请切回工程并选择 DBC 信号。"
+                : "请打开工程、连接主控并选择 DBC 信号；运行测试时不能启动采集。";
             return false;
         }
         try
@@ -505,7 +505,7 @@ public sealed partial class WaveWorkbenchViewModel
             RaisePropertyChanged(nameof(HasLatestCapture));
             RaisePropertyChanged(nameof(LatestCaptureSessionId));
             LatestCaptureSummary = "正在采集 " + ids.Count + " 路真实信号…";
-            Status = "正在记录 " + ids.Count + " 路真实信号；不产生模拟数据或自动 PASS。";
+            Status = "正在记录 " + ids.Count + " 路 ECU 信号。";
             _ = AutoStopAsync(_captureTimer, duration);
         }
         catch (Exception error)

@@ -55,7 +55,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
             (!Directory.Exists(Path.Combine(root, "evidence")) &&
              !Directory.Exists(Path.Combine(root, "references"))))
             throw new InvalidDataException(
-                "请选择包含 evidence 或 references 子目录的既有 wave-records 目录，不能把任意文件夹当作有效波形库。");
+                "请选择包含采集记录或标准波形的有效文件夹。");
         _independentWaveRoot = root;
         AbortCaptureForProjectChange();
         LoadAcquisitionRecipes();
