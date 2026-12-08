@@ -21,6 +21,7 @@ public sealed class HidBarcodeFrameAssembler
     private bool _alt;
 
     public DateTimeOffset? Started => _first;
+    public int PendingLength => _text.Length;
 
     public string? Push(ushort key, bool released, DateTimeOffset time)
     {
@@ -316,24 +317,30 @@ public sealed class ProductionHidScanner : IDisposable
                 DiscoverDevices();
                 if (!_devices.TryGetValue(header.Device, out device)) return;
             }
-            if (!_pairing && _activeDevice is not null && device != _activeDevice)
+            var key = Marshal.PtrToStructure<RawKeyboard>(
+                IntPtr.Add(memory, (int)headerSize));
+            // 原始证据不能被“猜测中的扫码枪 VID”或旧设备绑定过滤。
+            if ((key.Flags & 1) == 0)
+                _scanner.ObserveHidInput(device, "Raw Input VK=" +
+                    key.Key.ToString("X2"));
+            if (!_pairing && _scanner.IsHidConnected && device != _activeDevice)
                 return;
             if (_pairing && !IsPhysicalUsb(device)) return;
             if (_pairing || device == _activeDevice)
                 _lastScannerKeyAt = DateTimeOffset.UtcNow;
-            var key = Marshal.PtrToStructure<RawKeyboard>(
-                IntPtr.Add(memory, (int)headerSize));
             if (!_frames.TryGetValue(header.Device, out var frame))
             {
                 frame = new HidBarcodeFrameAssembler();
                 _frames.Add(header.Device, frame);
             }
             var began = frame.Started;
-            if ((key.Flags & 1) == 0)
-                _scanner.ObserveHidInput(device, "Raw Input VK=" +
-                    key.Key.ToString("X2"));
-            var barcode = frame.Push(key.Key, (key.Flags & 1) != 0,
-                DateTimeOffset.UtcNow);
+            var now = DateTimeOffset.UtcNow;
+            var barcode = frame.Push(key.Key, (key.Flags & 1) != 0, now);
+            // 首次自动发现时，只有明显的高速按键串才临时拦截 WPF Enter。
+            if (_activeDevice is null && IsPhysicalUsb(device) &&
+                frame.PendingLength >= 5 && frame.Started is { } first &&
+                now - first <= TimeSpan.FromMilliseconds(400))
+                _lastScannerKeyAt = now;
             if (barcode is not null) AcceptFrame(device, barcode, began);
         }
         finally { Marshal.FreeHGlobal(memory); }
@@ -357,7 +364,9 @@ public sealed class ProductionHidScanner : IDisposable
             barcode.Any(char.IsControl))
             return;
 
-        var autoLearn = _activeDevice is null && !_pairing &&
+        var autoLearn = !_pairing &&
+            (_activeDevice is null ||
+             (!_scanner.IsHidConnected && device != _activeDevice)) &&
             IsPhysicalUsb(device) &&
             HidScannerRecognition.LooksLikeFastScan(barcode, began,
                 DateTimeOffset.UtcNow);
