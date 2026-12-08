@@ -40,25 +40,49 @@ public partial class ProductionStationWindow : Window
         Closing += OnClosing;
     }
 
-    private async void OnClosing(object? sender, CancelEventArgs e)
+    private void OnClosing(object? sender, CancelEventArgs e)
     {
         if (_allowClose) return;
+
+        // WPF is still running its synchronous Closing event here.
+        // Never await and call Close() inside that same event: a fast no-device
+        // cleanup can complete synchronously, re-entering Window.Close while
+        // WPF still considers this window to be closing.
         e.Cancel = true;
         if (_closeInProgress) return;
         _closeInProgress = true;
+
+        // Run all cleanup only after the cancelled Closing event has returned.
+        _ = Dispatcher.BeginInvoke(new Action(() => _ = CompleteCloseAsync()),
+            System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private async Task CompleteCloseAsync()
+    {
+        var cleanupCompleted = false;
         try
         {
+            // One controlled physical stop; it must finish before closing the
+            // window, releasing USB ownership, and allowing another station EXE.
             await _host.ShutdownAsync();
+            cleanupCompleted = true;
             _allowClose = true;
             Close();
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
+            _allowClose = false;
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                cleanupCompleted
+                    ? "Production final window close"
+                    : "Production station cleanup before close", error);
             MessageBox.Show(this,
-                "工位实际设备或检测记录尚未完成收尾，程序保持打开。\n" +
-                "请检查夹具、IGN 和主控状态，不要强制结束进程。\n" +
-                error.Message,
-                "不能确认安全退出", MessageBoxButton.OK, MessageBoxImage.Warning);
+                cleanupCompleted
+                    ? "工位收尾已完成，但关闭窗口时发生异常：\n" + error.Message
+                    : "无法确认工位设备或检测记录已安全收尾，窗口保持打开。\n" +
+                      "请核对夹具、IGN 和主控的实际状态。\n" + error.Message,
+                cleanupCompleted ? "生产窗口退出异常" : "不能确认安全退出",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _closeInProgress = false; }
     }
