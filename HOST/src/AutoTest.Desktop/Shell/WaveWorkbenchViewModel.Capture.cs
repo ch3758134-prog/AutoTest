@@ -523,6 +523,8 @@ public sealed partial class WaveWorkbenchViewModel
             _captureIds.Clear();
             IsCapturing = false;
             Status = "启动记录失败：" + error.Message;
+            if (!_acquisitionRunning)
+                StopObservation(preserveStatus: true);
         }
     }
 
@@ -556,6 +558,9 @@ public sealed partial class WaveWorkbenchViewModel
             _captureTimer = null;
             timer?.Cancel();
             timer?.Dispose();
+            var captureComplete = _acquisitionRunning
+                ? _cropRunCompletedNormally
+                : _hardware.IsConnected && !_realTest.IsRunning;
             var completed = new List<Guid>();
             Guid? newSessionId = null;
             var names = new List<string>();
@@ -590,11 +595,8 @@ public sealed partial class WaveWorkbenchViewModel
                     try
                     {
                         await SaveAutomaticCropAsync(root, newSessionId.Value,
-                            completed.ToArray(), completed.Count == ids.Length &&
-                            failures.Count == 0 &&
-                            (_acquisitionRunning
-                                ? _cropRunCompletedNormally
-                                : _hardware.IsConnected));
+                            completed.ToArray(), captureComplete &&
+                            completed.Count == ids.Length && failures.Count == 0);
                     }
                     catch (Exception error) when (error is not OutOfMemoryException)
                     {
@@ -618,10 +620,14 @@ public sealed partial class WaveWorkbenchViewModel
                     failures.Count > 0
                         ? "已采集 " + completed.Count + " 路；" +
                             string.Join("；", failures.Take(2))
-                        : "采集结束 · " + completed.Count + " 路波形";
+                        : !captureComplete
+                            ? "采集意外中断 · 已保存实际波形"
+                            : "采集结束 · " + completed.Count + " 路波形";
                 Status = newSessionId is null
                     ? "采集记录保存失败：" + string.Join("；", failures.Take(2))
-                    : "采集完成。请调整 A/B，保存标准波形。";
+                    : !captureComplete
+                        ? "采集被中断，现有数据已保存；请核对波形完整性。"
+                        : "采集完成。请调整 A/B，保存标准波形。";
                 if (_project.Current?.ManifestPath == manifest)
                 {
                     // Select the real session that was just persisted, rather
