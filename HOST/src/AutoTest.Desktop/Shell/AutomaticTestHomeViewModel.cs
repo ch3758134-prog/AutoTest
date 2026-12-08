@@ -431,9 +431,6 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public bool MainControllerConnected => _hardware.IsConnected;
     public string KeyRequestStatus => _hardware.KeyRequestStatus;
     public bool ScannerConnected => _scanner.IsInputAvailable;
-
-    public void SubmitKeyboardBarcode(string raw) =>
-        _scanner.SubmitKeyboardBarcode(raw);
     public bool CanBitrateReady => _hardware.IsConnected &&
         _hardware.IsEcuCanBitrateApplied &&
         (_prepared is null ||
@@ -463,7 +460,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             if (!_hardware.IsConnected) return "请连接主控设备。";
             if (!_hardware.IsEcuCanBitrateApplied)
                 return "请在主窗口确认 ECU CAN 波特率。";
-            if (!_scanner.IsConnected) return "请连接扫码枪并扫描 ECU 编号。";
+            if (!_scanner.IsInputAvailable) return "请连接扫码枪并扫描 ECU 编号。";
             if (_prepared is null) return "请扫描本台 ECU 编号。";
             if (_hardware.ConfirmedEcuCanBitrateKbps != _prepared.EcuCanKbps)
                 return "CAN 波特率与工程配置不一致，请核对后重新扫码。";
@@ -474,16 +471,17 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     }
 
     public string ControllerLabel => MainControllerConnected ? "主控已连接" : "主控未连接";
-    public string ScannerLabel => _scanner.IsConnected
-        ? "扫码 COM 已打开" : ScannerConnected ? "键盘扫码可用" : "扫码输入未连接";
+    public string ScannerLabel => _scanner.IsHidConnected
+        ? "USB HID 扫码枪已识别" : _scanner.IsConnected
+            ? "扫码 COM 已打开" : "扫码枪未连接";
     public string CanLabel => CanBitrateReady ? "CAN 已配置" : "CAN 待配置";
     public string ControllerDetail => MainControllerConnected
         ? "USB 协议已连接 · " + (_hardware.ConnectedDeviceIdentity ?? "设备已识别")
         : "主工位自动发现设备并受控重试，无需人工连接";
-    public string ScannerDetail => _scanner.IsConnected
-        ? "COM：" + _scanner.ConnectedPort + " · 以实际收到编号为准"
-        : ScannerConnected ? "键盘扫码输入已启用"
-        : "请连接扫码枪或使用键盘输入";
+    public string ScannerDetail => _scanner.IsHidConnected
+        ? _scanner.HidDeviceStatus
+        : _scanner.IsConnected ? "COM：" + _scanner.ConnectedPort + " · 等待扫码数据"
+        : _scanner.HidDeviceStatus;
     public string CanDetail => _hardware.EcuCanBitrateStatus +
         (_prepared is not null && _hardware.ConfirmedEcuCanBitrateKbps != _prepared.EcuCanKbps
             ? " · 工程要求 " + _prepared.EcuCanKbps + "k"
@@ -491,7 +489,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public string StationReadiness =>
         !_hardware.IsConnected ? "主控未连接" :
         !_hardware.IsEcuCanBitrateApplied ? "CAN 波特率待确认" :
-        !_scanner.IsConnected ? "扫码枪未连接" :
+        !_scanner.IsInputAvailable ? "扫码枪未连接" :
         IsOperatorRunning ? OperatorRunState :
         _prepared is null ? "等待扫码" :
         !CanBitrateReady ? "ECU CAN 与工程配置不一致" :
