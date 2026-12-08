@@ -95,7 +95,7 @@
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
      VerticalAlignment="Center">
      <Button Content="{Binding PauseLabel}" Command="{Binding PausePreviewCommand}"
-      Style="{StaticResource WaveButton}" ToolTip="只暂停/恢复画面，不停止真实采集"/>
+      Style="{StaticResource WaveButton}" ToolTip="暂停或恢复波形显示"/>
      <Button Content="清除游标" Click="ClearCursors_Click"
       Style="{StaticResource WaveButton}" Margin="0"/>
     </StackPanel>
@@ -144,7 +144,7 @@
          Padding="10,5" ToolTip="新建独立采集用例"/>
         <Button Content="复制" Click="CopyCase_Click" Style="{StaticResource WaveButton}"
          IsEnabled="{Binding CanEditAcquisition}" Padding="10,5"
-         ToolTip="复制用例配置，原用例和已有波形不变"/>
+         ToolTip="复制当前采集配置"/>
         <Button Content="编辑" Click="EditCase_Click" Style="{StaticResource WaveButton}"
          IsEnabled="{Binding CanEditAcquisition}" Padding="10,5"
          ToolTip="双击用例也可编辑"/>
@@ -261,7 +261,7 @@
        <CheckBox DockPanel.Dock="Right" Content="历史阶梯线"
         IsChecked="{Binding HistoryStepStyle,Mode=TwoWay}"
         VerticalAlignment="Center" Margin="0" FontSize="12"
-        ToolTip="离散状态信号按跳变区间显示，不改变实际记录"/>
+        ToolTip="按状态跳变显示"/>
        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <TextBlock x:Name="WaveChartHeading" Text="波形预览" FontSize="17" FontWeight="SemiBold"
          Foreground="#1F3C58" VerticalAlignment="Center"/>
@@ -392,8 +392,7 @@
         Foreground="#35536F" FontSize="12" Margin="0,0,0,6"
         ToolTip="人工比较的容差与采样类型，不修改原始测量及标准">
         <StackPanel Margin="0,7,0,2">
-         <TextBlock Text="先在右侧“原始记录”选择一条实测曲线，再选择对应参考。"
-          Foreground="#61758A" FontSize="12" Margin="0,0,0,7" TextWrapping="Wrap"/>
+         
          <WrapPanel Margin="0,0,0,8">
           <TextBlock Text="参考波形" Style="{StaticResource WaveLabel}" Margin="0,0,7,0"/>
           <ComboBox Width="270" Height="31" ItemsSource="{Binding References}"
@@ -487,7 +486,7 @@
       <TabItem x:Name="StandardWaveTab" Header="标准波形">
        <ScrollViewer VerticalScrollBarVisibility="Auto">
          <StackPanel Margin="9,9,9,12">
-          <TextBlock Text="已保存的标准波形在这里查看。新标准的截取与保存请在采集波形页完成。"
+          <TextBlock Text="在“采集波形”中保存新标准。"
            FontSize="12" Foreground="#617D93" TextWrapping="Wrap" Margin="0,0,0,12"/>
          <TextBlock Text="当前工程标准" FontWeight="SemiBold"
           FontSize="13" Margin="0,0,0,7"/>

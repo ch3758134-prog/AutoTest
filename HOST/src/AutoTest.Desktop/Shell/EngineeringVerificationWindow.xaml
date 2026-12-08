@@ -79,13 +79,13 @@
      <Button Content="开始完整试运行" Command="{Binding StartOperatorVerificationCommand}"
       Style="{StaticResource AtPrimaryButton}" MinHeight="36" Padding="20,8"
       Margin="0,0,9,0"
-      ToolTip="扫码并确认后实际执行：夹具压紧 → IGN ON → 新 ECU CAN → FLASH → 完整 TEST → IGN OFF → 夹具释放。本次属于工程试运行，不计入正式生产 PASS。"/>
+      ToolTip="使用当前工程试运行完整检测流程"/>
      <Button Content="重新扫码" Command="{Binding ArmOperatorVerificationCommand}"
       Style="{StaticResource EngAction}"
-      ToolTip="为下一次工程测试重新接收 ECU 编号；不操作硬件。"/>
+      ToolTip="重新扫描 ECU 编号"/>
      <Button Content="停止" Command="{Binding StopOperatorVerificationCommand}"
       Style="{StaticResource EngAction}"
-      ToolTip="停止当前运行并按执行器规则进行收尾；停止本身不会自动重试烧录。"/>
+      ToolTip="停止执行并安全收尾"/>
      <Button Content="扫码枪连接…" Command="{Binding OpenScannerSettingsCommand}"
       Style="{StaticResource EngAction}"/>
      <Button Content="本次报告" Click="OpenCurrentReport_Click"
@@ -261,8 +261,7 @@
         <TextBlock Text="周期发送任务" FontWeight="SemiBold" FontSize="12"/>
         <TextBlock Text="{Binding OperatorPeriodicStatus}" Foreground="#44647F"
          TextWrapping="Wrap" Margin="0,6,0,8"/>
-        <TextBlock Text="发送确认仅表示主控接受命令，不等于 ECU 已收到 CAN 帧。"
-         Style="{StaticResource EngCaption}"/>
+        
         <TextBlock Text="{Binding ScannerDiagnostic}" Style="{StaticResource EngCaption}"
          Margin="0,9,0,0"/>
         <TextBlock Text="{Binding StartRequestStatus}" Style="{StaticResource EngCaption}"

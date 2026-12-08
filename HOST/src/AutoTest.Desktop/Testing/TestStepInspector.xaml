@@ -67,7 +67,7 @@
      FontSize="13" Margin="0,0,0,6" Visibility="Collapsed"/><DockPanel Margin="0,0,0,12" LastChildFill="True">
       <CheckBox x:Name="StepEnabledInput" DockPanel.Dock="Right" Content="执行此步骤"
        Margin="10,14,0,0" VerticalAlignment="Top" IsChecked="True"
-       ToolTip="取消后，本步骤不参与测试；如果是流程容器，其子步骤也会跳过。步骤配置仍保留。"/>
+       ToolTip="取消执行时保留步骤配置"/>
       <StackPanel>
        <TextBlock Text="名称" Foreground="#43566B" FontWeight="SemiBold"
         FontSize="13" Margin="0,0,0,4"/>
@@ -197,7 +197,7 @@
       <DockPanel Margin="0,7,0,0">
        <Button Content="添加判据" DockPanel.Dock="Right"
         Click="AddWaveRule_Click" Padding="13,7" Margin="8,0,0,0"
-        ToolTip="按同组历史采集生成可编辑候选值"/>
+        ToolTip="参考历史波形生成参数"/>
        <ComboBox x:Name="WaveRuleKindPicker"
         ItemsSource="{Binding WaveRuleKinds}" DisplayMemberPath="DisplayName"
         MinHeight="34" ToolTip="幅值与统计 / 时间与事件 / 过程与阶段 / 参考波形"/>
@@ -211,7 +211,7 @@
         Click="PreviewWaveRules_Click" Padding="13,7" Margin="8,0,0,0"/>
        <ComboBox x:Name="WavePreviewPicker"
         ItemsSource="{Binding WavePreviewChoices}" DisplayMemberPath="Name"
-        MinHeight="34" ToolTip="同采集系列、同 CAN 信号及 DBC 的历史波形"/>
+        MinHeight="34" ToolTip="查看相关历史波形"/>
       </DockPanel>
       <TextBlock x:Name="WavePreviewResult" TextWrapping="Wrap"
        Foreground="#395D7B" Margin="0,7,0,0" FontSize="12"/>
@@ -255,10 +255,10 @@
        <StackPanel Orientation="Horizontal">
         <Button Content="采集 / 管理标准波形" Click="OpenWaveWorkbench_Click"
          Padding="9,6" Margin="0,0,8,0"
-         ToolTip="打开独立的波形工作台，采集真实标准波形并确认整体比较判据"/>
+         ToolTip="采集或管理标准波形"/>
         <Button x:Name="ReloadWaveProfilesButton" Content="刷新标准列表"
          Click="ReloadWaveProfiles_Click" Padding="9,6"
-         ToolTip="重新读取当前工程已经保存并确认的波形判定配置"/>
+         ToolTip="刷新当前工程的标准波形"/>
        </StackPanel>
       </StackPanel>
      </StackPanel>
@@ -350,7 +350,7 @@
         Foreground="#254867" FontSize="14" Margin="0,0,0,8"/>
        <testing:DbcReferencePicker x:Name="CanDbcPicker"
         Margin="0,0,0,8" ChoiceCommitted="DbcReference_ChoiceCommitted"
-        ToolTip="从当前工程 DBC 的 CAN ID / 报文列表选择。未定义的 ID 也可在下方直接填写。"/>
+        ToolTip="选择 CAN 报文，也可手动填写 ID"/>
        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
         <StackPanel Margin="0,0,10,0">
          <TextBlock Text="CAN ID" FontSize="13" Foreground="#43566B"
@@ -371,7 +371,7 @@
           Margin="0,0,0,3"/>
          <TextBlock x:Name="CanFrameFormatLabel" Text="根据 CAN ID 自动识别"
           Margin="0,5,0,0" FontSize="13" Foreground="#64758C"
-          ToolTip="DBC 定义优先；无 DBC 时，ID 大于 0x7FF 自动识别为扩展帧，否则默认为标准帧。"/>
+          ToolTip="按 CAN ID 自动识别帧格式"/>
         </StackPanel>
        </StackPanel>
        <TextBlock Text="DATA · 实际发送字节（HEX）" FontWeight="SemiBold"
@@ -415,7 +415,7 @@
         </WrapPanel>
         <TextBlock x:Name="CanPeriodicMeaning" FontSize="13"
          Foreground="#365873" Margin="0,8,0,0" TextWrapping="Wrap"
-         Text="主控 START 后首帧在设定周期到达时尝试发送；周期发送在后台持续，TEST 后续步骤可继续执行。"/>
+         Text="周期发送会持续保持，直到执行停止动作。"/>
        </StackPanel>
       </StackPanel>
      </Border>
@@ -482,7 +482,7 @@
      </StackPanel>
      <StackPanel x:Name="KeyDurationPanel">
       <TextBlock x:Name="KeyDurationLabel" Text="保持时间（ms）" Foreground="#43566B" FontSize="13"
-       Margin="0,0,0,5" ToolTip="保持时间结束不自动释放；纯等待不会改变现有按键组合。"/>
+       Margin="0,0,0,5" ToolTip="到时后保持最后的按键组合"/>
       <TextBox x:Name="KeyDurationInput" Width="150"
        HorizontalAlignment="Left"/>
      </StackPanel>

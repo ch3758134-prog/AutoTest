@@ -99,7 +99,7 @@
     </DataGrid>
     <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch"
      ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
-     Background="#E3EAF1" ToolTip="拖动调整运行列表与真实步骤事实的高度"/>
+     Background="#E3EAF1" ToolTip="拖动调整列表高度"/>
     <DockPanel Grid.Row="2" LastChildFill="True">
      <TextBlock x:Name="DetailsStatus" DockPanel.Dock="Top" FontSize="12"
       Foreground="#526B84" Background="#F7FAFD" Padding="10,6"
@@ -179,7 +179,7 @@
        <Button x:Name="ExportReport" Content="导出报告…" Click="ExportReport_Click"
         IsEnabled="False" Padding="12,6" Margin="0,0,7,0"/>
        <Button x:Name="BatchExportReport" Content="批量打包…" Click="BatchExportReport_Click"
-        ToolTip="按 Ctrl 选择至少两条已归档记录；批量导出真实 HTML 或 JSON 至一个 ZIP 文件"
+        ToolTip="按 Ctrl 多选记录并导出 ZIP"
         IsEnabled="False" Padding="12,6" Margin="0,0,7,0"/>
        <Button x:Name="CancelBatchExport" Content="取消打包"
         Click="CancelBatchExport_Click" Visibility="Collapsed"

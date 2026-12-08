@@ -147,7 +147,7 @@
       Margin="0,0,8,0" VerticalAlignment="Center"/>
      <TextBox Width="230" Height="28" VerticalContentAlignment="Center"
       Text="{Binding DutIdentity,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-      ToolTip="调试时可直接输入，留空不影响运行；正式生产使用扫码编号"/>
+      ToolTip="调试编号（可留空）"/>
     </StackPanel>
    </Expander>
    </Grid>
@@ -219,7 +219,7 @@
        <DockPanel Height="42" Margin="11,0,9,0">
         <Button DockPanel.Dock="Right" Content="＋ 添加步骤" Tag="{Binding}" Click="AddAtRow_Click"
          Focusable="False" Style="{StaticResource AtTestPhaseAddButton}"
-         ToolTip="直接在这个阶段末尾添加真实 TEST 步骤"/>
+         ToolTip="在阶段末尾添加步骤"/>
         <Border DockPanel.Dock="Right" Background="White" BorderBrush="#E4EAF3"
          BorderThickness="1" CornerRadius="4" Padding="7,3"
          VerticalAlignment="Center" Margin="0,0,10,0">
@@ -278,7 +278,7 @@
          Click="AddAtRow_Click" Focusable="False" Height="27" MinHeight="0"
          Padding="10,2" FontSize="12" Foreground="#285B89"
          Style="{StaticResource AtQuietButton}"
-         ToolTip="直接向此 THEN／ELSE／CASE／循环子分支末尾添加步骤"/>
+         ToolTip="在此分支末尾添加步骤"/>
         <StackPanel Orientation="Horizontal" Margin="{Binding Indent}"
          VerticalAlignment="Center">
          <Button Content="{Binding ExpandMark}" Click="StepExpand_Click"
@@ -390,7 +390,7 @@
           Background="White" BorderBrush="#5A9BD2" BorderThickness="1"
           Padding="4,1" Height="25" MinHeight="0" FontSize="12" Foreground="#264D74"
           VerticalAlignment="Center" VerticalContentAlignment="Center"
-          ToolTip="Enter 应用到 TEST 草稿；Esc 恢复原值"
+          ToolTip="Enter 确定；Esc 取消"
           LostFocus="QuickField_LostFocus" KeyDown="QuickField_KeyDown"/>
          <ComboBox Visibility="{Binding ShowIgnInlineEditor,Converter={StaticResource BoolToVisibility}}"
           SelectedValuePath="Tag"
@@ -524,7 +524,7 @@
         Background="Transparent" BorderThickness="0"
         VerticalContentAlignment="Center"
         TextChanged="PaletteSearch_Changed" KeyDown="PaletteSearch_KeyDown"
-        ToolTip="搜索全部步骤：CAN、KEY、IGN、波形、IF 等。Enter 选择首个结果"/>
+        ToolTip="搜索步骤，Enter 选择"/>
       </DockPanel>
       <TextBlock Text="输入 CAN、按键、信号、波形、IF…"
        IsHitTestVisible="False" FontSize="13" Foreground="#9DAFC0"

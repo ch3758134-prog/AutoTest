@@ -25,7 +25,7 @@
      Margin="8,0,0,0" Background="White" BorderBrush="#D5E0EA"/>
    </StackPanel>
   </DockPanel>
-  <TextBlock x:Name="StatusText" Grid.Row="1" Text="正在读取真实生产检测记录…"
+  <TextBlock x:Name="StatusText" Grid.Row="1" Text="正在读取检测记录…"
    Foreground="#587087" FontSize="12" TextWrapping="Wrap"
    Margin="3,0,3,10"/>
   <Grid Grid.Row="2">
@@ -60,7 +60,7 @@
      <StackPanel Margin="16,14">
       <TextBlock Text="本台 ECU 检测" FontSize="17" FontWeight="SemiBold"
        Margin="0,0,0,9"/>
-      <TextBlock x:Name="SelectedDut" Text="选择左侧的一条真实检测记录"
+      <TextBlock x:Name="SelectedDut" Text="选择左侧检测记录"
        FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
        Foreground="#1F4E78"/>
       <TextBlock x:Name="SelectedResult" Text="—" FontSize="23"
@@ -95,7 +95,7 @@
         <DataGridTextColumn Header="结果" Binding="{Binding VerdictLabel}" Width="94"/>
        </DataGrid.Columns>
       </DataGrid>
-      <TextBlock Text="本台完整 CAN 通信及步骤数据已关联归档。"
+      <TextBlock Text="已保存本台检测数据和 CAN 日志。"
        Foreground="#718799" FontSize="12" TextWrapping="Wrap"
        Margin="0,16,0,8"/>
       <Button x:Name="ExportArchiveButton" Content="导出完整检测档案"

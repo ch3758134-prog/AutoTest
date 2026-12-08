@@ -168,11 +168,11 @@
       <Button Content="编辑烧录配置…" Click="OpenNativeProfile_Click"
         Background="#E7F4EF" BorderBrush="#D9E9E1" Foreground="#225845"
         FontWeight="SemiBold" Margin="3,3,3,8"
-        ToolTip="手动编辑、自动保存到工程固定位置；独立工具可使用本地专属原生配置"
+        ToolTip="编辑当前烧录配置"
         HorizontalAlignment="Stretch"/>
       <TextBlock x:Name="NativeProfileLabel" Margin="7,0,7,5" Foreground="#375B73"
         TextWrapping="Wrap" FontSize="12" Text="尚未配置烧录参数"/>
-      <TextBlock Text="HEX、CAN 参数、FLASH 地址统一在上方编辑；安全算法由软件固定提供。"
+      <TextBlock Text="配置固件、CAN 参数和烧录地址。"
         Margin="7,2,7,9" TextWrapping="Wrap" Foreground="#63778A" FontSize="12"/>
       <!-- Legacy reference controls are inert during the native-only R1
            transition; keep named instances until old handlers are removed. -->
@@ -197,7 +197,7 @@
       <TextBlock x:Name="WorkflowStatusLabel"
         Text="选择烧录配置并连接设备后开始" TextWrapping="Wrap"
         Margin="5,3,5,6" FontWeight="SemiBold" Foreground="#3478D6"/>
-      <TextBlock x:Name="FlashPlanSummary" Text="开始时自动检查 CAN 地址、固件、算法和 Flash 范围"
+      <TextBlock x:Name="FlashPlanSummary" Text="开始前检查烧录参数和固件"
         TextWrapping="Wrap" FontSize="11" Margin="7,2,7,6"
         Foreground="#627C9D" MaxHeight="105"/>
       <StackPanel Orientation="Horizontal" Margin="0,1,0,2">

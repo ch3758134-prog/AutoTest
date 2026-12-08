@@ -87,7 +87,7 @@
       Foreground="#334252" FontWeight="SemiBold" Margin="0,0,8,0"/>
      <TextBlock Text="{Binding EcuCanBitrateStatus}" Foreground="#536C85"
       FontSize="11" VerticalAlignment="Center" MaxWidth="255" TextWrapping="Wrap"
-      ToolTip="波特率由当前工程 FLASH 参数决定。手动台架不提供第二套设置。"/>
+      ToolTip="使用当前工程的 CAN 波特率"/>
     </StackPanel>
     <StackPanel>
      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -171,7 +171,7 @@
         ToolTip="依次启动尚未运行的勾选报文；行内可单独启停和单发。"/>
        <Button Content="停止全部周期 CAN" Command="{Binding StopCanRowsCommand}"
         Padding="9,6" Margin="0,0,5,5"
-        ToolTip="明确向 MCU 下发 0x52 停止全部周期报文，不改变 KEY_SIM、IGN 或夹具"/>
+        ToolTip="停止全部周期 CAN 发送，不改变其他输出"/>
       </WrapPanel>
       <TextBlock Text="{Binding McuCanStatus}" FontSize="11"
        Foreground="#456D89" TextTrimming="CharacterEllipsis"
@@ -204,7 +204,7 @@
        <DataGridTemplateColumn Header="勾选" Width="42">
         <DataGridTemplateColumn.CellTemplate><DataTemplate>
          <CheckBox IsChecked="{Binding Included,Mode=TwoWay}" IsEnabled="{Binding CanToggleIncluded}"
-          ToolTip="参与勾选启动；已启动的主控周期报文不会因为取消勾选或关闭窗口而停止"
+          ToolTip="取消勾选不会停止已启动的周期发送"
           HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </DataTemplate></DataGridTemplateColumn.CellTemplate>
        </DataGridTemplateColumn>
@@ -255,10 +255,10 @@
          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
           <Button Content="{Binding RunLabel}" Padding="5,5" Margin="0,0,3,0"
            Command="{Binding DataContext.ToggleCanRowCommand,RelativeSource={RelativeSource AncestorType=Window}}"
-           CommandParameter="{Binding}" ToolTip="独立启动或停止此报文；周期发送持续到主动停止"/>
+           CommandParameter="{Binding}" ToolTip="持续发送，直到主动停止"/>
           <Button Content="单发" Padding="4,5" Margin="0,0,3,0"
            Command="{Binding DataContext.SendCanRowOnceCommand,RelativeSource={RelativeSource AncestorType=Window}}"
-           CommandParameter="{Binding}" ToolTip="独立单发一次，不停止其他周期报文"/>
+           CommandParameter="{Binding}" ToolTip="发送一次，不影响周期发送"/>
  
          </StackPanel>
         </DataTemplate></DataGridTemplateColumn.CellTemplate>
@@ -340,7 +340,7 @@
          </Grid>
          <TextBlock Text="{Binding LastClampStatus}" Foreground="#647A90"
           FontSize="11" TextWrapping="Wrap" MaxHeight="44"
-          ToolTip="显示本次主控命令及 GPIO 回读；不等于机械到位测量"/>
+          ToolTip="查看主控输出状态"/>
         </StackPanel>
        </Border>
       </Grid>
@@ -363,7 +363,7 @@
       </DockPanel>
       <TextBlock Text="{Binding KeyRequestStatus}" FontSize="12" Foreground="#995400"
        TextWrapping="Wrap" Margin="0,0,0,8"
-       ToolTip="只反映主控 ACK 的最后请求，不代表五路电压实测"/>
+       ToolTip="显示主控已确认的输出请求"/>
      </StackPanel>
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
@@ -374,7 +374,7 @@
          Padding="8,5" Margin="5,0,0,0" ToolTip="进入 20 KEY 组合和每段时间编辑器"/>
         <TextBlock DockPanel.Dock="Right" Text="{Binding KeyLibraryState}"
          Foreground="#64788D" VerticalAlignment="Center" Margin="8,0,0,0"
-         ToolTip="KEY 动作有效修改会自动保存；单击按钮执行前也会先保存"/>
+         ToolTip="编辑后自动保存"/>
         <TextBlock Text="按键动作" FontSize="15" FontWeight="SemiBold"
          Foreground="#254D70" VerticalAlignment="Center"/>
        </DockPanel>
@@ -386,7 +386,7 @@
          Margin="0,0,8,0" VerticalAlignment="Center"/>
         <TextBox Grid.Column="1" Text="{Binding KeyPadSearchText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
          Padding="8,5" MinHeight="32" FontSize="13"
-         ToolTip="动作较多时按名称即时筛选；不会改变已保存按钮的顺序"/>
+         ToolTip="按名称筛选动作"/>
        </Grid>
        <DockPanel Margin="0,0,6,8">
         <TextBlock Text="{Binding KeyPadCountLabel}" Foreground="#596D81"
@@ -444,7 +444,7 @@
          <DockPanel Margin="0,0,0,5">
           <Button DockPanel.Dock="Right" Content="停止当前动作"
            Command="{Binding StopKeyActionCommand}" Padding="8,4" FontSize="12"
-           ToolTip="只停止后续动作步骤，不会自动断开当前 KEY 组合"/>
+           ToolTip="停止后续步骤，保持当前按键输出"/>
           <TextBlock Text="最近操作 / 执行进度" FontSize="12" FontWeight="SemiBold"
            Foreground="#365671" VerticalAlignment="Center"/>
          </DockPanel>

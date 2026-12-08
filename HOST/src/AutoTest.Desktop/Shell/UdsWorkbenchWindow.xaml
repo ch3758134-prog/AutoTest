@@ -138,7 +138,7 @@
        TextChanged="SettingsChanged" FontFamily="Consolas"/>
      </StackPanel>
      <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,16,0,0"
-       Text="经典 CAN · ECU CAN1 · 仅 Normal 寻址；S3 Server 是 ECU 超时参考值，并非写入 ECU 的配置。"
+       Text="ECU CAN1 · Normal 寻址"
        FontSize="11" Foreground="#63758B" TextWrapping="Wrap"/>
     </Grid>
    </Expander>
@@ -243,7 +243,7 @@
    </Border>
   </Grid>
   <DockPanel Grid.Row="3" Margin="1,10,0,0">
-   <TextBlock x:Name="StatusText" Text="编辑请求并运行，结果取自真实 USB / ECU CAN。"
+   <TextBlock x:Name="StatusText" Text="编辑请求并运行，查看 ECU 响应。"
      Foreground="#4A657F" TextWrapping="Wrap"/>
   </DockPanel>
  </Grid>

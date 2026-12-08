@@ -42,7 +42,7 @@
       FontSize="19" FontWeight="SemiBold" Background="Transparent"
       HorizontalAlignment="Left" HorizontalContentAlignment="Left"
       BorderThickness="0" Padding="0" Foreground="#20394F"
-      ToolTip="单击重命名 DBC；独立文件会真正修改磁盘文件名"/>
+      ToolTip="重命名当前 DBC 文件"/>
      <TextBlock Text="{Binding FileLocationDescription}" Foreground="#62778D"
       FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"
       ToolTip="{Binding FilePath}"/>
@@ -132,7 +132,7 @@
       <DockPanel>
        <WrapPanel DockPanel.Dock="Right">
          <Button x:Name="AdvancedColumnsButton" Content="高级列" Click="ToggleAdvancedColumns_Click"
-          ToolTip="显示最小值、最大值、接收节点、复用、枚举和说明；普通批量编辑默认只显示常用字段"
+          ToolTip="查看或编辑完整信号属性"
           Margin="0,0,4,0"/>
          <Button Content="信号说明" Click="SignalNotes_Click" Margin="0,0,4,0"/>
          <Button Content="枚举值" Click="Enums_Click" Margin="0,0,4,0"/>
