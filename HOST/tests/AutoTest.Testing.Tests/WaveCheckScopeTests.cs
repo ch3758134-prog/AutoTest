@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using AutoTest.Testing.Authoring;
+using AutoTest.Contracts;
 using Xunit;
 
 namespace AutoTest.Testing.Tests;
@@ -61,6 +62,35 @@ public sealed class WaveCheckScopeTests
         Assert.Equal(0, result.MaximumSampleGapMs);
         Assert.Single(WaveCheckScope.EligibleStarts(doc, check.Id),
             option => option.Id == start.Id);
+    }
+
+    [Fact]
+    public void FeatureConfiguredStepUsesEditableRulesWithoutLegacyPointTolerance()
+    {
+        var (doc, _, _, check) = Scenario();
+        var rules = WaveFeatureRules.Serialize(
+        [
+            WaveFeatureRules.New("Peak") with
+            {
+                Minimum = 9, Maximum = 14
+            },
+            WaveFeatureRules.New("MedianDifference") with
+            {
+                Minimum = 4, Maximum = 10
+            }
+        ]);
+        var modified = check.WithProperty("featureRules", rules)
+            .WithProperty("tolerances", "");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, modified)) };
+        var binding = Assert.Single(WaveCheckScope.Bindings(doc));
+        Assert.Empty(binding.Tolerances);
+        Assert.Equal(2, WaveFeatureRules.Parse(binding.FeatureRulesJson).Count);
+        Assert.Empty(WaveCheckScope.Validate(doc));
+        var corrupt = modified.WithProperty("featureRules", "[{}]");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, corrupt)) };
+        Assert.NotEmpty(WaveCheckScope.Validate(doc));
     }
 
     [Fact]

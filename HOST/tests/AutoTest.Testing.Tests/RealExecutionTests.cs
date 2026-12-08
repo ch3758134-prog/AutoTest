@@ -66,6 +66,14 @@ public sealed class RealExecutionTests
                 "Analysis result is data, not a test verdict."));
         }
         public string StandardResultCode { get; set; } = "Pass";
+        public string? LastFeatureRules { get; private set; }
+        public Task<TestWaveResult> JudgeFeaturesAsync(Guid checkStepId,
+            string featureRulesJson, int maximumSampleGapMs, CancellationToken ct)
+        {
+            LastFeatureRules = featureRulesJson;
+            return Task.FromResult(new TestWaveResult(true, "Pass", "Pass", "",
+                "Verified configured waveform feature criteria."));
+        }
         public readonly List<(Guid Standard, Guid Check, int DurationMs)> Begun = [];
         public readonly List<(Guid Check, int DurationToleranceMs, int MaximumGapMs)> Judged = [];
         public Task BeginStandardAsync(Guid standardId, Guid checkStepId,
@@ -157,6 +165,41 @@ public sealed class RealExecutionTests
             entry.Check == left.Id.Value && entry.DurationToleranceMs == 700);
         Assert.Equal(2, outcome.Facts.Count(f =>
             f.Type == "WaveCheck" && f.Status == RealStepStatus.Completed));
+    }
+
+    [Fact]
+    public async Task WaveCheckRoutesStoredFeatureCriteriaToRealWavePort()
+    {
+        var anchor = StepNode.Create("Wait", "开始采集")
+            .WithProperty("milliseconds", "0");
+        var criteria = WaveFeatureRules.Serialize(
+        [
+            WaveFeatureRules.New("Peak") with
+            {
+                Minimum = 7, Maximum = 14
+            }
+        ]);
+        var step = StepDescriptorCatalog.Builtins()
+            .CreateNodeForAction("wave-check")
+            .WithProperty("standardId", Guid.NewGuid().ToString("D"))
+            .WithProperty("startStepId", anchor.Id.ToString())
+            .WithProperty("featureRules", criteria);
+        var original = TestDocument.Create("真实特征执行");
+        var doc = original with
+        {
+            Phases = original.Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(anchor, step))
+        };
+        var prepared = new PlanCompiler().Prepare(doc, allowRealOperations: true);
+        Assert.Empty(prepared.Diagnostics);
+        var port = new WavePort();
+        var result = await new RealRunCoordinator(
+            new SignalPort(new TestSignalResult(TestSignalStatus.NoFrame, null, "")),
+            new ActuationPort(), port).StartAsync(prepared);
+        Assert.Equal(criteria, port.LastFeatureRules);
+        Assert.Contains(result.Facts, x => x.Step == step.Id &&
+            x.Status == RealStepStatus.Completed);
+        Assert.NotEqual(RealTestVerdict.Inconclusive, result.Verdict);
     }
 
     [Theory]
