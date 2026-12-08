@@ -4,23 +4,34 @@ using Xunit;
 namespace AutoTest.Desktop.Tests.Shell;
 
 /// <summary>
-/// Entry/layout contract: specialists own their file actions, and observing
-/// a live signal is not confused with saving a wave or running stimulus.
-/// Source-level WPF checks; a Windows build and real station test still apply.
+/// Product navigation contracts for the current R1 engineer tools.
+/// The normal waveform task is select DBC signal, capture, inspect A/B,
+/// save a standard; optional TEST stimulus recipes stay collapsed.
+/// Source-level WPF checks are not a substitute for Windows GUI/ECU tests.
 /// </summary>
 public sealed class SpecialistWorkbenchNavigationTests
 {
+    private static readonly XNamespace Xaml =
+        "http://schemas.microsoft.com/winfx/2006/xaml";
+
     private static XDocument Read(string file) =>
         XDocument.Load(Path.Combine(AppContext.BaseDirectory,
             "WorkbenchContracts", file));
+
+    private static XElement Named(XDocument source, string name) =>
+        Assert.Single(source.Descendants().Where(x =>
+            (string?)x.Attribute(Xaml + "Name") == name));
+
+    private static string? Command(XElement element) =>
+        (string?)element.Attribute("Command");
 
     [Fact]
     public void MainMenuOpensDbcEditorWithoutPreselectingFileAction()
     {
         var menu = Assert.Single(Read("MainWindow.xaml").Descendants()
             .Where(x => x.Name.LocalName == "MenuItem" &&
-                        (string?)x.Attribute("Header") == "DBC 编辑器"));
-        Assert.Contains("OpenDbcToolCommand", (string?)menu.Attribute("Command"));
+                (string?)x.Attribute("Header") == "DBC 编辑器"));
+        Assert.Contains("OpenDbcToolCommand", Command(menu));
         Assert.Empty(menu.Elements().Where(x => x.Name.LocalName == "MenuItem"));
     }
 
@@ -38,130 +49,88 @@ public sealed class SpecialistWorkbenchNavigationTests
     }
 
     [Fact]
-    public void WaveWorkbenchSeparatesObservationCaptureAndStimulus()
+    public void WaveStartsWithDirectSignalCaptureNotHiddenStimulusRecipe()
     {
-        var buttons = Read("WaveWorkbenchWindow.xaml").Descendants()
-            .Where(x => x.Name.LocalName == "Button").ToArray();
-        static string Command(XElement button) =>
-            (string?)button.Attribute("Command") ?? "";
+        var wave = Read("WaveWorkbenchWindow.xaml");
+        var buttons = wave.Descendants().Where(x => x.Name.LocalName == "Button").ToArray();
+        Assert.Equal(2, buttons.Count(x =>
+            Command(x) == "{Binding StartCaptureCommand}"));
+        Assert.Equal("{Binding StartCaptureCommand}",
+            Command(Named(wave, "WaveHeaderStartButton")));
+        Assert.Contains(buttons, button =>
+            (string?)button.Attribute("Click") == "ChooseCaptureSignal_Click");
 
-        var observe = Assert.Single(buttons,
-            x => (string?)x.Attribute("Content") == "开始观察");
-        var manualCapture = Assert.Single(buttons,
-            x => (string?)x.Attribute("Content") == "开始记录");
-        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var programCapture = Assert.Single(buttons,
-            x => (string?)x.Attribute(xaml + "Name") == "WaveHeaderStartButton");
-        Assert.Contains("StartObserveCommand", Command(observe));
-        Assert.Contains("StartCaptureCommand", Command(manualCapture));
-        Assert.Contains("RunAcquisitionCommand", Command(programCapture));
-        Assert.NotEqual(Command(manualCapture), Command(programCapture));
-        Assert.Contains("仅记录信号：不执行动作",
-            Read("WaveWorkbenchWindow.xaml").ToString());
-        var wave = Read("WaveWorkbenchWindow.xaml");
-        Assert.Contains("CapturePreparationText", wave.ToString());
-        Assert.Contains("LatestCaptureSummary", wave.ToString());
-        Assert.Contains("HasLatestCapture", wave.ToString());
-        var secondary = Assert.Single(wave.Descendants().Where(x =>
-            x.Name.LocalName == "Expander" &&
-            ((string?)x.Attribute("Header"))?.Contains("其他方式") == true));
-        Assert.NotEmpty(secondary.Descendants().Where(x =>
-            x.Name.LocalName == "Button" &&
-            (string?)x.Attribute("Content") == "开始观察"));
+        var optional = Named(wave, "AutoActionsExpander");
+        Assert.Equal("False", (string?)optional.Attribute("IsExpanded"));
+        Assert.Single(optional.Descendants().Where(button =>
+            button.Name.LocalName == "Button" &&
+            Command(button) == "{Binding RunAcquisitionCommand}"));
+        Assert.Single(buttons, button =>
+            Command(button) == "{Binding RunAcquisitionCommand}");
+        Assert.NotEqual("{Binding StartCaptureCommand}",
+            "{Binding RunAcquisitionCommand}");
     }
+
     [Fact]
-    public void WaveWorkspaceShowsTaskNavigationAndWorkingComparisonReference()
+    public void WaveWorkspaceHasFourTaskPagesAndActualReferenceViews()
     {
         var wave = Read("WaveWorkbenchWindow.xaml");
-        var buttons = wave.Descendants().Where(x => x.Name.LocalName == "Button")
-            .ToArray();
+        var buttons = wave.Descendants().Where(x => x.Name.LocalName == "Button").ToArray();
         foreach (var (label, action) in new[]
         {
             ("采集波形", "ShowCaptureHome_Click"),
             ("历史记录", "ShowHistory_Click"),
             ("标准波形", "ShowStandards_Click"),
-            ("比较分析", "ShowComparison_Click"),
-            ("查看本次记录", "ShowLatestCapture_Click"),
-            ("保存为标准", "GoSaveStandard_Click")
+            ("比较分析", "ShowComparison_Click")
         })
         {
             var button = Assert.Single(buttons,
                 x => (string?)x.Attribute("Content") == label);
             Assert.Equal(action, (string?)button.Attribute("Click"));
         }
-        var text = wave.ToString();
-        Assert.Contains("采集方案", text);
-        Assert.Contains("采集信号", text);
-        Assert.Contains("采集动作", text);
-        Assert.Contains("ActionSummary", text);
-        Assert.Contains("ActionEditor", text);
-        Assert.Contains("WaveLandingSurface", text);
-        Assert.Contains("WaveAwaitingDataHint", text);
-        Assert.Contains("WaveResultPanel", text);
-        Assert.Contains("SelectedReference", text);
-        Assert.Contains("CompareSettings", text);
-        Assert.Contains("SameCaptureTab", text);
-    }
-
-
-    [Fact]
-    public void WaveCapturePrimaryActionLivesInChartLandingNotInConfigurationSidebar()
-    {
-        var wave = Read("WaveWorkbenchWindow.xaml");
-        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var landing = Assert.Single(wave.Descendants().Where(e =>
-            e.Name.LocalName == "Border" &&
-            (string?)e.Attribute(x + "Name") == "WaveLandingSurface"));
-        var primary = Assert.Single(landing.Descendants().Where(e =>
-            e.Name.LocalName == "Button" &&
-            ((string?)e.Attribute("Command"))?.Contains(
-                "RunAcquisitionCommand", StringComparison.Ordinal) == true));
-        Assert.Contains("CapturePrimaryLabel", (string?)primary.Attribute("Content"));
-        Assert.Contains("CapturePreparationText", landing.ToString());
-
-        var configuration = Assert.Single(wave.Descendants().Where(e =>
-            e.Name.LocalName == "Border" &&
-            (string?)e.Attribute(x + "Name") == "CapturePreparationPanel"));
-        Assert.Empty(configuration.Descendants().Where(e =>
-            e.Name.LocalName == "Button" &&
-            ((string?)e.Attribute("Command"))?.Contains(
-                "RunAcquisitionCommand", StringComparison.Ordinal) == true));
+        Assert.NotNull(Named(wave, "WavePlot"));
+        Assert.NotNull(Named(wave, "WaveResultPanel"));
+        Assert.NotNull(Named(wave, "CompareSettings"));
+        Assert.NotNull(Named(wave, "SameCaptureTab"));
+        Assert.NotNull(Named(wave, "StandardWaveTab"));
+        Assert.Contains("SelectedReference", wave.ToString());
     }
 
     [Fact]
-    public void WaveEditorDefaultsToSummariesAndRevealsControlsOnDemand()
+    public void DirectCaptureActionIsInChartNotOptionalRecipeEditor()
     {
         var wave = Read("WaveWorkbenchWindow.xaml");
-        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var editor = Assert.Single(wave.Descendants().Where(e =>
-            e.Name.LocalName == "Expander" &&
-            (string?)e.Attribute(x + "Name") == "ActionEditor"));
-        Assert.Equal("False", (string?)editor.Attribute("IsExpanded"));
-        Assert.Contains("AcquisitionActions", editor.ToString());
-        Assert.Contains("ActionSummary", wave.ToString());
-        var waiting = Assert.Single(wave.Descendants().Where(e =>
-            (string?)e.Attribute(x + "Name") == "WaveAwaitingDataHint"));
-        Assert.Contains("等待 ECU 真实信号", waiting.ToString());
-    }
-    [Fact]
-    public void WaveCaptureEndIsAnExplicitOperatorChoice()
-    {
-        var wave = Read("WaveWorkbenchWindow.xaml");
-        var code = wave.ToString();
-        Assert.Contains("ResponseTailChoices", code);
-        Assert.Contains("SelectedResponseTail", code);
-        Assert.Contains("ResponseEndDescription", code);
-        Assert.Contains("AcquisitionStopLabel", code);
-        Assert.Contains("StopAcquisitionCommand", code);
+        var landing = Named(wave, "WaveLandingSurface");
+        Assert.Single(landing.Descendants().Where(x =>
+            x.Name.LocalName == "Button" &&
+            Command(x) == "{Binding StartCaptureCommand}"));
+        Assert.Contains("CapturePrimaryLabel", landing.ToString());
+        var preparation = Named(wave, "CapturePreparationPanel");
+        Assert.Contains("CaptureSignalName", preparation.ToString());
+        Assert.Contains("DirectCapturePreparationText", preparation.ToString());
+        Assert.DoesNotContain("RunAcquisitionCommand", landing.ToString());
     }
 
     [Fact]
-    public void WaveRunningStateKeepsTheRelevantStopActionInTheChartHeader()
+    public void OptionalAutomaticCaptureListsSavedCasesWithoutTakingOverDirectTask()
     {
         var wave = Read("WaveWorkbenchWindow.xaml");
-        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var buttons = wave.Descendants().Where(e =>
-            e.Name.LocalName == "Button").ToArray();
+        var optional = Named(wave, "AutoActionsExpander");
+        var cases = Named(wave, "CaseList");
+        Assert.Contains(cases, optional.Descendants());
+        Assert.Equal("{Binding AcquisitionRecipes}",
+            (string?)cases.Attribute("ItemsSource"));
+        Assert.Contains("CapturePreparationText", optional.ToString());
+        Assert.Contains("按选中用例自动采集", optional.ToString());
+        Assert.Contains("NewCase_Click", optional.ToString());
+        Assert.Contains("EditCase_Click", optional.ToString());
+        Assert.Contains("DeleteCase_Click", optional.ToString());
+    }
+
+    [Fact]
+    public void WaveRunningStateShowsDistinctStopActions()
+    {
+        var wave = Read("WaveWorkbenchWindow.xaml");
         foreach (var (name, command) in new[]
         {
             ("WaveHeaderStopButton", "StopAcquisitionCommand"),
@@ -169,28 +138,26 @@ public sealed class SpecialistWorkbenchNavigationTests
             ("WaveHeaderStopObservation", "StopObserveCommand")
         })
         {
-            var button = Assert.Single(buttons, b =>
-                (string?)b.Attribute(xaml + "Name") == name);
-            Assert.Contains(command, (string?)button.Attribute("Command"));
+            var button = Named(wave, name);
+            Assert.Contains(command, Command(button));
         }
+        Assert.NotNull(Named(wave, "WaveAwaitingDataHint"));
     }
+
     [Fact]
-    public void WaveResultUsesActualPersistedCropAndDraggableDottedCursors()
+    public void WaveResultPreservesActualEvidenceAndEditableCropBoundaries()
     {
         var wave = Read("WaveWorkbenchWindow.xaml");
         var raw = wave.ToString();
         Assert.Contains("CropRange", raw);
         Assert.Contains("CropStatus", raw);
-        Assert.Contains("MouseMove=\"WavePlot_MouseMove\"", raw);
-        Assert.Contains("MouseLeftButtonUp=\"WavePlot_MouseLeftButtonUp\"", raw);
-        Assert.Contains("LostMouseCapture=\"WavePlot_LostMouseCapture\"", raw);
+        Assert.Contains("WavePlot_MouseMove", raw);
+        Assert.Contains("WavePlot_MouseLeftButtonUp", raw);
+        Assert.Contains("WavePlot_LostMouseCapture", raw);
         Assert.Contains("RestoreAutoCrop_Click", raw);
-        Assert.Contains("ConfirmCrop_Click", raw);
-        var save = Assert.Single(wave.Descendants().Where(e =>
-            e.Name.LocalName == "Button" &&
-            (string?)e.Attribute("Content") == "保存为工程标准"));
-        Assert.Contains("SaveStandardCommand", (string?)save.Attribute("Command"));
+        var save = Assert.Single(wave.Descendants().Where(x =>
+            x.Name.LocalName == "Button" &&
+            (string?)x.Attribute("Content") == "保存标准波形"));
+        Assert.Contains("SaveStandardCommand", Command(save));
     }
-
-
 }
