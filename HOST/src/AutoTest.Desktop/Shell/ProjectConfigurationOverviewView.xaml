@@ -13,9 +13,9 @@
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Button Content="重新核对" Command="{Binding RefreshEngineeringSetupCommand}"
       Padding="12,7" Margin="0,0,8,0"/>
-     <Button Content="用当前工程检测" Command="{Binding ConfirmProductionConfigurationCommand}"
+     <Button Content="登记至生产端" Command="{Binding ConfirmProductionConfigurationCommand}"
       Padding="13,7" Margin="0,0,8,0"
-      ToolTip="使用当前工程检测"
+      ToolTip="将当前工程加入生产端工程列表"
       Style="{StaticResource AtPrimaryButton}"/>
      <Button Content="返回测试用例" Command="{Binding ReturnToTestCommand}"
       Padding="13,7"/>

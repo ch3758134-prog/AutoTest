@@ -23,9 +23,9 @@
     Padding="12,7" Margin="0,0,0,8"/>
    <Button Content="编辑测试项目" Command="{Binding OpenFirstTestProjectCommand}"
     Padding="12,7" Margin="0,0,0,8"/>
-   <Button Content="用于生产…" Command="{Binding ConfirmProductionConfigurationCommand}"
+   <Button Content="登记至生产端" Command="{Binding ConfirmProductionConfigurationCommand}"
     Padding="12,7" Margin="0,0,0,8"
-    ToolTip="将当前保存工程交付生产，并设置一次实际扫码固定标记"/>
+    ToolTip="将当前工程加入生产端工程列表"/>
   </StackPanel>
  </ScrollViewer>
 </UserControl>

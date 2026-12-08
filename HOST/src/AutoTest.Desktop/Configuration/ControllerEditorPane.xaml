@@ -51,8 +51,7 @@
       </ComboBox.Style>
      </ComboBox>
     </Grid>
-    <TextBlock Text="{Binding Hint}" Foreground="#8192A5"
-     FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0"/>
+
    </StackPanel>
   </DataTemplate>
   <Style x:Key="ControllerKeySwitch" TargetType="CheckBox">

@@ -91,7 +91,7 @@ public sealed partial class MainWindowViewModel
         ShowEngineeringFullRunMonitorCommand = new DelegateCommand(
             ShowEngineeringVerificationMonitor, () => IsEngineerWorkspace);
         ConfirmProductionConfigurationCommand = new DelegateCommand(
-            async () => await PrepareAndOpenProductionLibraryAsync(),
+            async () => await RegisterCurrentProjectForProductionAsync(),
             () => IsEngineerWorkspace && !_realTest.IsRunning &&
                 !_automaticTestHome.IsOperatorRunning);
         ConfigureAutomaticTestCommand = new DelegateCommand(
@@ -108,11 +108,10 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// A saved ECU engineering project is immediately usable in production.
-    /// Selecting it never creates, approves, publishes or installs a second
-    /// test project or firmware profile. Only a new START may act on hardware.
+    /// Register the actual saved project for the separate production terminal.
+    /// Do not navigate the engineering EXE into a second hidden production UI.
     /// </summary>
-    private async Task PrepareAndOpenProductionLibraryAsync()
+    private async Task RegisterCurrentProjectForProductionAsync()
     {
         if (!IsEngineerWorkspace || _realTest.IsRunning ||
             _automaticTestHome.IsOperatorRunning)
@@ -137,19 +136,11 @@ public sealed partial class MainWindowViewModel
                 source.ManifestPath);
             await _stationProjects.AddAsync(selected);
             await _stationProjects.SelectAsync(selected);
-            await ShowAutomaticTestAsync();
-            if (!IsProductionWorkspace) return;
-            if (_automaticTestPlans.Current is not { } loaded ||
-                !string.Equals(loaded.Project.ManifestPath, selected.ManifestPath,
-                    StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException(
-                    "生产工位未能读取刚才保存的 ECU 工程。");
-            // Engineers decide when their FLASH/TEST is ready. Entering the
-            // production view is not a formal test, so missing resources are
-            // reported on scan/START rather than inventing an approval gate.
-            _automaticTestHome.SelectProductionProjectAfterImport(selected);
-            StatusMessage = "生产检测当前使用：" + selected.ProjectName +
-                "。核对工程型号和客户后扫码，等待 START。";
+            // A saved engineering project is the only source of its TEST,
+            // DBC, FLASH and reference waveforms. The separate Production EXE
+            // resolves it when a physical barcode is scanned.
+            StatusMessage = "已登记至生产端：" + selected.ProjectName +
+                "。请打开生产检测程序扫码。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
