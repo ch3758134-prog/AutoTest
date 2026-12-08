@@ -149,9 +149,28 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
         }
     }
 
-    public async Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
+    public Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
         IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
-        int durationToleranceMs, int maximumSampleGapMs, CancellationToken ct)
+        int durationToleranceMs, int maximumSampleGapMs, CancellationToken ct) =>
+        JudgeCoreAsync(checkStepId, absoluteTolerances, maximumShiftMs,
+            durationToleranceMs, maximumSampleGapMs, null, ct);
+
+    public Task<TestWaveResult> JudgeFeaturesAsync(Guid checkStepId,
+        string featureRulesJson, int maximumSampleGapMs, CancellationToken ct)
+    {
+        var rules = WaveFeatureRules.Parse(featureRulesJson);
+        return JudgeCoreAsync(checkStepId, new Dictionary<Guid, double>(),
+            0, 0, maximumSampleGapMs, rules, ct);
+    }
+
+    /// <summary>
+    /// Both judgement modes use exactly the same physical CAN capture,
+    /// zero-to-zero crop, source-quality checks, and report evidence chain.
+    /// </summary>
+    private async Task<TestWaveResult> JudgeCoreAsync(Guid checkStepId,
+        IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
+        int durationToleranceMs, int maximumSampleGapMs,
+        IReadOnlyList<WaveFeatureRule>? rules, CancellationToken ct)
     {
         if (!_standardCaptures.TryGetValue(checkStepId, out var sessions))
             return new(false, "Inconclusive", null, null,
@@ -164,8 +183,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             throw new ArgumentOutOfRangeException(nameof(maximumSampleGapMs));
         var expectedIds = sessions.Select(x =>
             x.Channel.Reference.Reference.Asset.Id.Value).ToHashSet();
-        if (absoluteTolerances.Count != sessions.Count ||
-            !expectedIds.SetEquals(absoluteTolerances.Keys))
+        if (rules is null && (absoluteTolerances.Count != sessions.Count ||
+            !expectedIds.SetEquals(absoluteTolerances.Keys)))
             throw new InvalidDataException("判定通道及其容差与所选标准不一致，请重新编辑该步骤。");
 
         try
@@ -185,7 +204,7 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             ct.ThrowIfCancellationRequested();
             var reference = session.Channel.Reference;
             var refId = reference.Reference.Asset.Id.Value;
-            var tolerance = absoluteTolerances[refId];
+            var tolerance = rules is null ? absoluteTolerances[refId] : 0;
             // The older fixed 1.6x-median limit rejected some physically
             // captured standards despite valid CAN observations. TEST now
             // uses a bounded reference-derived limit, editable in the step.
@@ -220,10 +239,15 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                         "，原始样本 " + original.Samples.Length + " 点）");
                     continue;
                 }
-                var result = await _capture.CompareWithConfigForRunAsync(
-                    captured, reference.Reference, config, run,
-                    _currentStep, _currentStepOccurrence,
-                    session.Channel.VerifiedHistoricalDbc, selected.Section);
+                var result = rules is null
+                    ? await _capture.CompareWithConfigForRunAsync(
+                        captured, reference.Reference, config, run,
+                        _currentStep, _currentStepOccurrence,
+                        session.Channel.VerifiedHistoricalDbc, selected.Section)
+                    : await _capture.EvaluateFeaturesForRunAsync(
+                        captured, reference.Reference, rules, run,
+                        _currentStep, _currentStepOccurrence,
+                        session.Channel.VerifiedHistoricalDbc, selected.Section!);
                 evidenceIds.AddRange(result.Evidence.Select(x => x.ToString()));
                 fail |= result.Verdict == Verdict.Fail;
                 inconclusive |= result.Verdict is not (Verdict.Pass or Verdict.Fail);
