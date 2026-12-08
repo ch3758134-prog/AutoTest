@@ -135,8 +135,8 @@ public sealed partial class MainWindowViewModel
         if (project is null)
         {
             EngineeringWaveStandards.Clear();
-            EngineeringWaveStatus = "打开 ECU 工程后查看标准波形";
-            EngineeringFlashStatus = "打开 ECU 工程后查看烧录设置";
+            EngineeringWaveStatus = "未打开工程";
+            EngineeringFlashStatus = "未打开工程";
             return;
         }
 

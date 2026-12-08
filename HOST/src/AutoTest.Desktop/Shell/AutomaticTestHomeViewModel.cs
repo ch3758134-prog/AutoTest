@@ -322,7 +322,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             ? "当前：" + OperatorCurrentCase + "。请等待检测结果。" :
         IsOperatorRunning ? "正在执行自动检测，请等待。" :
         _scanAlertRequired ? _scanStatus :
-        _productionVerdict != "等待检测结果" ? "报告与详细证据请查看本次检测记录。" :
+        _productionVerdict != "等待检测结果" ? "可查看本次报告和检测记录。" :
         _prepared is null ? _scanStatus :
         !CanBitrateReady ? _hardware.EcuCanBitrateStatus :
         "ECU 已就绪；按绿色开始键或点击开始检测。";

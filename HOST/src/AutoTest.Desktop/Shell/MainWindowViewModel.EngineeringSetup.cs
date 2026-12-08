@@ -223,25 +223,25 @@ public sealed partial class MainWindowViewModel
             RaisePropertyChanged(nameof(SetupDependencySummary));
             UpdateSetupStatuses("请先打开 ECU 工程", "未打开工程",
                 "等待工程", "等待工程", "待连接",
-                "先创建 ECU 工程并编辑 TEST、DBC 和原生 FLASH；生产检测根据扫码直接选择工程。");
+                "打开或新建工程后开始配置。");
             return;
         }
         // Never claim a live result based on a resource file or USB ACK.
         var model = string.IsNullOrWhiteSpace(project.Definition.EcuModelCode)
-            ? "尚未设置 ECU 型号代码；编辑测试用例不受影响，正式烧录前需要匹配。"
+            ? "尚未设置产品型号代码"
             : "当前工程型号：" + project.Definition.EcuModelCode;
-        var test = "正在核对 TEST 资源…";
-        var testDetails = "正在解析 TEST 项目中的资源引用。";
+        var test = "正在检查测试资源…";
+        var testDetails = "正在检查资源引用。";
         IReadOnlyList<ResourceDependencyGroup> problemGroups =
             Array.Empty<ResourceDependencyGroup>();
-        var scan = "正在核对工位扫码设置…";
+        var scan = "正在检查生产工程登记…";
         var flash = "正在读取烧录配置…";
         var station = _hardware.IsConnected
-            ? "主控 USB 已连接；夹具机械状态和 START 尚未现场验证"
-            : "主控未连接；可先编辑配置与测试用例";
+            ? "主控已连接"
+            : "主控未连接";
         var productionPin = "当前保存的 ECU 工程可以直接用于生产检测";
         UpdateSetupStatuses(model, test, scan, flash, station,
-            "读取正式工程与工位配置中；不会触发任何实体动作。");
+            "正在检查工程…");
 
         try
         {
@@ -250,14 +250,13 @@ public sealed partial class MainWindowViewModel
                 var snapshot = await AutomaticTestResourceContract.ResolveAsync(project);
                 problemGroups = snapshot.DependencyGroups;
                 testDetails = snapshot.Issues.Count == 0
-                    ? "未发现当前 TEST 项目的静态资源阻断。仍需在真实 ECU 上验证功能与数据质量。"
+                    ? "TEST 资源引用完整"
                     : string.Join(Environment.NewLine,
                         snapshot.Issues.Select((issue, i) => $"{i + 1}. {issue}"));
                 test = snapshot.CanExecute
-                    ? snapshot.Cases.Count + " 个用例的资源检查通过；实际结果需运行测试确认"
-                    : snapshot.Cases.Count + " 个有效引用 · " +
-                      snapshot.Issues.Count + " 项资源阻断；打开 TEST 项目检查引用与步骤。" +
-                      "所需资源未齐备前不能执行完整测试。";
+                    ? snapshot.Cases.Count + " 个用例 · 资源完整"
+                    : snapshot.Cases.Count + " 个用例 · " +
+                      snapshot.Issues.Count + " 项资源问题";
             }
             catch (Exception error) when (error is IOException or InvalidDataException or
                 ProjectDataException or ArgumentException or FormatException or
@@ -271,9 +270,7 @@ public sealed partial class MainWindowViewModel
             {
                 // 工位保存工程 ProjectId 与路径；型号及客户归工程本身。
                 var projects = await _stationProjects.ListAsync();
-                scan = projects.Count + " 个 ECU 工程已加入工位；" +
-                    (_scannerWorkbench.IsConnected ? "扫码枪 COM 已连接。" :
-                        "扫码枪 COM 未连接。");
+                scan = "生产端已登记 " + projects.Count + " 个 ECU 工程";
             }
             catch (Exception error) when (error is IOException or InvalidDataException or
                 UnauthorizedAccessException or ArgumentException or FormatException or
@@ -286,7 +283,7 @@ public sealed partial class MainWindowViewModel
             {
                 var saved = await NativeFlashProfileStore.LoadAsync(project.RootDirectory);
                 if (saved is null)
-                    flash = "尚未配置该工程的原生烧录工艺";
+                    flash = "尚未配置烧录参数";
                 else if (!string.Equals(saved.Profile.EcuModelCode,
                     project.Definition.EcuModelCode, StringComparison.Ordinal))
                     flash = "烧录型号与工程不符，不能正式运行";
@@ -294,15 +291,14 @@ public sealed partial class MainWindowViewModel
                 {
                     var draftJob = await Task.Run(() =>
                         NativeFlashJobBuilder.Freeze(saved.Profile, project.RootDirectory));
-                    flash = "原生 FLASH 配置已保存 · 固件与参数可创建实际烧录计划；" +
-                        "最终烧录与 APP 后验以真实 ECU 运行结果为准。";
+                    flash = "烧录配置与固件已就绪";
                 }
             }
             catch (Exception error) when (error is IOException or InvalidDataException or
                 UnauthorizedAccessException or ArgumentException or FormatException or
                 NotSupportedException or System.Text.Json.JsonException)
             {
-                flash = "原生烧录配置待修复：" + error.Message;
+                flash = "烧录配置需要检查：" + error.Message;
             }
 
             try
@@ -313,13 +309,11 @@ public sealed partial class MainWindowViewModel
                 var ecuModelCode = project.Definition.EcuModelCode;
                 var ecuCustomerCode = project.Definition.CustomerCode;
                 productionPin = !registered
-                    ? "当前工程尚未加入生产工位，可在 ECU 工程管理中添加。"
+                    ? "工程尚未加入生产端";
                     : string.IsNullOrWhiteSpace(ecuModelCode) ||
                       string.IsNullOrWhiteSpace(ecuCustomerCode)
-                        ? "工程已加入工位，请填写产品型号与客户代码后使用扫码匹配。"
-                        : "工位已关联本工程；扫码匹配：" +
-                          ecuModelCode + "-" + ecuCustomerCode +
-                          "。日期与五位流水号用于单台 ECU 追溯。";
+                        ? "请填写产品型号和客户代码";
+                        : "已关联生产端 · " + ecuModelCode + " / " + ecuCustomerCode;
             }
             catch (Exception error) when (error is IOException or InvalidDataException or
                 UnauthorizedAccessException or ArgumentException or NotSupportedException or

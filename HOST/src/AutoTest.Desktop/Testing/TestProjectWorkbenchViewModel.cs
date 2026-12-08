@@ -938,8 +938,8 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             }
             shared?.MarkCompleted();
             StatusMessage = functionalFailure
-                ? "勾选范围结束：存在真实功能 FAIL，各用例证据已保留；非生产放行。"
-                : "勾选范围执行完成：每个用例均有独立记录；动作完成不等于 ECU PASS。";
+                ? "所选用例执行结束，存在不通过项目，请查看结果"
+                : "所选用例运行结束，结果已保存";
         }
         catch (OperationCanceledException)
         {
@@ -948,7 +948,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         catch (Exception error)
         {
             BatchResults.Add("中止于第 " + index + " 个用例：" + error.Message);
-            StatusMessage = "批次异常；已停止后续用例，请检查最后一个 RunId、设备与报告。";
+            StatusMessage = "测试已中断，请查看失败用例及设备状态。";
         }
         finally
         {
@@ -961,14 +961,13 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                 {
                     BatchResults.Add("项目周期发送/物理授权收尾失败：" +
                         cleanupError.Message);
-                    StatusMessage = "设备清理或跨用例证据存在异常；状态 UNKNOWN，" +
-                        "不能宣称调试/生产通过。";
+                    StatusMessage = "设备收尾异常，状态未确认，请核对硬件与记录。";
                 }
             }
             _batchCancellation?.Dispose();
             _batchCancellation = null;
             RaisePropertyChanged(nameof(HasProjectRun));
-            PeriodicStatus = "TEST 项目结束；主控 CAN 保持原状态，除非有显式停止";
+            PeriodicStatus = "测试结束，周期发送保持当前状态";
             IsBusy = false;
             ResetFrozenSelection();
             StopSelectedCommand.RaiseCanExecuteChanged();

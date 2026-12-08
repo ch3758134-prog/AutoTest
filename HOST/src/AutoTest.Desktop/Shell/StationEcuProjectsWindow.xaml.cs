@@ -347,7 +347,7 @@ public sealed class StationEcuProjectsWindow : Window
             var project = await _registry.ImportFileAsync(dialog.FileName);
             await _registry.AddAsync(project);
             await RefreshAsync(project.ProjectId);
-            _status.Text = "已添加工程。请核对产品型号与客户代码。";
+            _status.Text = "工程已添加，请核对型号和客户。";
             _changed();
         });
     }
@@ -399,7 +399,7 @@ public sealed class StationEcuProjectsWindow : Window
             await _registry.RemoveAsync(row.Project.ProjectId);
             _changed();
             await RefreshAsync();
-            _status.Text = "已移除工位关联，工程文件没有删除。";
+            _status.Text = "已从工位移除，工程文件已保留。";
         });
     }
 

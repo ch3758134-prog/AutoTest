@@ -113,7 +113,7 @@
        VerticalAlignment="Center" HorizontalAlignment="Center"/>
      </Border>
      <TextBlock Text="AutoTest" Margin="7,0,0,0" FontSize="16"
-       FontWeight="Bold" VerticalAlignment="Center" ToolTip="{Binding RuntimeBuildDetails}"/>
+       FontWeight="Bold" VerticalAlignment="Center"/>
      
 
     </StackPanel>

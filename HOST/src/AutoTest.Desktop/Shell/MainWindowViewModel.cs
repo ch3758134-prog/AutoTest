@@ -824,7 +824,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         if (_workspace.Current is not { } project)
         {
             MessageBox.Show("请先打开 ECU 工程，再将经过确认的烧录工艺保存到工程。",
-                "原生烧录配置", MessageBoxButton.OK, MessageBoxImage.Information);
+                "烧录配置", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (_realTest.IsRunning || _hardwareBusy)
