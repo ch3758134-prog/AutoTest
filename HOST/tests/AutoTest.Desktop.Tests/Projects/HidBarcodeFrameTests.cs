@@ -56,4 +56,32 @@ public sealed class HidBarcodeFrameTests
         decoder.Push(0x42, false, now.AddSeconds(3));
         Assert.Equal("b", decoder.Push(0x0D, false, now.AddSeconds(3.1)));
     }
+    [Fact]
+    public void FastPhysicalScanCanIdentifyUnknownHidVendor()
+    {
+        var at = DateTimeOffset.UtcNow;
+        Assert.True(HidScannerRecognition.LooksLikeFastScan(
+            "HYDEPB-LvTong-20261130-00001",
+            at, at.AddMilliseconds(900)));
+    }
+
+    [Theory]
+    [InlineData("SHORT123", 200)]
+    [InlineData("HYDEPB-LvTong-20261130-00001", 5000)]
+    [InlineData("abcdefghijklmnopqrstuvwx", 300)]
+    public void IncompleteOrSlowHumanLikeInputDoesNotAutoBind(
+        string text, int elapsedMs)
+    {
+        var at = DateTimeOffset.UtcNow;
+        Assert.False(HidScannerRecognition.LooksLikeFastScan(
+            text, at, at.AddMilliseconds(elapsedMs)));
+    }
+
+    [Fact]
+    public void MissingStartTimestampNeverBecomesTrustedScanner()
+    {
+        Assert.False(HidScannerRecognition.LooksLikeFastScan(
+            "HYDEPB-LvTong-20261130-00001", null, DateTimeOffset.UtcNow));
+    }
+
 }
