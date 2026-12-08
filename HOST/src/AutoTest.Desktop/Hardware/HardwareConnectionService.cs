@@ -137,8 +137,8 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
             if (actual != target)
                 return "未生效 · 当前 " + actual + "k / 目标 " + target + "k";
             return Volatile.Read(ref _legacyFixed500) != 0
-                ? "旧固件固定 500k · 无 0x43 读回"
-                : "已确认 " + actual + "k · USB 0x43 读回";
+                ? "固件固定 500 kbit/s"
+                : "已确认 " + actual + " kbit/s";
         }
     }
 
@@ -166,8 +166,9 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
             _lifecycle.CurrentCount == 0)
             throw new InvalidOperationException("工位正在执行硬件操作，禁止改变 ECU CAN 波特率设置。");
         Volatile.Write(ref _requestedEcuCanBitrateKbps, kbps);
-        Record("ECU CAN 目标码率 " + kbps +
-            " kbit/s；选择仅修改目标值，必须核对 USB 0x43，必要时点击应用。");
+        // Keep the protocol verification in ApplyRequestedEcuCanBitrateAsync.
+        // The daily operator-facing status only needs the next action.
+        Record("ECU CAN 目标 " + kbps + " kbit/s · 待应用");
         PublishEcuCanBaudState();
     }
 
