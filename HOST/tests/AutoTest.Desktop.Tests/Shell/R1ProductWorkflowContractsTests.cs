@@ -107,7 +107,7 @@ public sealed class R1ProductWorkflowContractsTests
         Assert.Contains("Clamp2Release_Click", text);
         Assert.Contains("StopCanRowsCommand", text);
         Assert.Contains("ReleaseAllKeysCommand", text);
-        Assert.Contains("SpacedData", text);
+        Assert.Contains("FullFrame", text);
     }
 
     [Fact]
