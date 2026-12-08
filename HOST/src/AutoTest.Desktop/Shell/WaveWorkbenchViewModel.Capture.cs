@@ -168,7 +168,9 @@ public sealed partial class WaveWorkbenchViewModel
     public string PauseLabel => IsPreviewPaused ? "继续画面" : "暂停画面";
     // A direct capture has no mandatory automated stimulus sequence.
     public string CaptureSignalName => Tracks.Count == 1
-        ? Tracks[0].Name : "尚未选择信号";
+        ? DbcPresentation.CanId(Tracks[0].Choice.Mapping.CanId) + " · " +
+            DbcSignalHierarchy.SignalTitle(Tracks[0].Choice)
+        : "尚未选择信号";
 
     public string DirectCapturePreparationText
     {
