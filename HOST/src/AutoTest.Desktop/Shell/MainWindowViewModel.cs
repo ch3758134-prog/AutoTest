@@ -206,6 +206,11 @@ public sealed partial class MainWindowViewModel : BindableBase
             ProjectWorkspaceService.TestProgramKind, CreateTestProgramAsync));
         OpenProjectConfigurationOverviewCommand = new DelegateCommand(ShowProjectConfiguration);
         RefreshEngineeringSetupCommand = new DelegateCommand(async () => await RefreshEngineeringSetupAsync());
+        _setupRefreshDebounce.Tick += async (_, _) =>
+        {
+            _setupRefreshDebounce.Stop();
+            await RefreshEngineeringSetupAsync();
+        };
         ReadEngineeringClampGpioCommand = new DelegateCommand(async () => await ReadEngineeringClampGpioAsync());
         EngineeringClamp1PressCommand = new DelegateCommand(async () => await RunEngineeringClampAsync(1, true));
         EngineeringClamp1ReleaseCommand = new DelegateCommand(async () => await RunEngineeringClampAsync(1, false));
@@ -304,7 +309,7 @@ public sealed partial class MainWindowViewModel : BindableBase
                 }
             }
             RefreshCommands();
-            _ = RefreshEngineeringSetupAsync();
+            QueueEngineeringSetupRefresh();
         };
         RebuildResourceTree();
         RaiseStartStateChanged();
@@ -630,6 +635,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         ActivateEditor("project-overview",
             new ProjectOverviewView(this),
             "ECU 工程 · " + CurrentProjectName, () => true);
+        QueueEngineeringSetupRefresh();
     }
 
     private async Task OpenDefaultEngineeringDocumentAsync()
@@ -1347,6 +1353,7 @@ public sealed partial class MainWindowViewModel : BindableBase
 
     public async Task ShutdownAsync()
     {
+        _setupRefreshDebounce.Stop();
         StopAutomaticUsbConnection();
         StopCanMonitorUi();
         _canMonitorSignals.Dispose();

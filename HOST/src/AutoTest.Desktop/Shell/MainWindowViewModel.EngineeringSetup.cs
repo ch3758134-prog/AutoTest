@@ -15,6 +15,17 @@ namespace AutoTest.Desktop.Shell;
 /// </summary>
 public sealed partial class MainWindowViewModel
 {
+    // Coalesce rapid TEST/DBC autosaves into one engineering readiness refresh.
+    // Readiness is still recalculated when opening the project overview.
+    private readonly System.Windows.Threading.DispatcherTimer _setupRefreshDebounce =
+        new() { Interval = TimeSpan.FromMilliseconds(400) };
+
+    private void QueueEngineeringSetupRefresh()
+    {
+        _setupRefreshDebounce.Stop();
+        _setupRefreshDebounce.Start();
+    }
+
     private int _setupRefreshId;
     private string _setupModelStatus = "尚未检查";
     private string _setupTestStatus = "尚未检查";
