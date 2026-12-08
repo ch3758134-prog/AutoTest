@@ -239,6 +239,25 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                         "，原始样本 " + original.Samples.Length + " 点）");
                     continue;
                 }
+                if (rules is not null)
+                {
+                    // Feature-only judgement must never bypass the sampling
+                    // interval checks formerly enforced by WaveComparator.
+                    var actualQuality = WaveTimeQuality.Describe(selected.Section!);
+                    if (!actualQuality.CanJudge ||
+                        referenceQuality.MaximumIntervalSeconds > gapLimit + 1e-9 ||
+                        actualQuality.MaximumIntervalSeconds > gapLimit + 1e-9)
+                    {
+                        inconclusive = true;
+                        facts.Add(reference.Signal.SignalName +
+                            "：数据无法判定（采样间隔过大；标准 " +
+                            (referenceQuality.MaximumIntervalSeconds * 1000).ToString("0.#") +
+                            " ms，实测 " +
+                            (actualQuality.MaximumIntervalSeconds * 1000).ToString("0.#") +
+                            " ms，允许 " + (gapLimit * 1000).ToString("0.#") + " ms）");
+                        continue;
+                    }
+                }
                 var result = rules is null
                     ? await _capture.CompareWithConfigForRunAsync(
                         captured, reference.Reference, config, run,
