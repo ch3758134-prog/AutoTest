@@ -10,14 +10,28 @@
   </Grid.RowDefinitions>
   <StackPanel>
    <TextBlock Text="扫码枪连接" FontSize="20" FontWeight="SemiBold" Foreground="#263D50"/>
-   <TextBlock Text="COM 已打开不等于收到数据；扫码后原文显示在下方。"
+   <TextBlock Text="USB HID 自动识别；首次未识别时扫一次完成绑定。"
      Foreground="#657B8D" Margin="0,5,0,12"/>
   </StackPanel>
   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
    <StackPanel>
     <Border Background="White" Padding="15" BorderBrush="#DFE8EF" BorderThickness="1"
       CornerRadius="8" Margin="0,0,0,13">
+     <DockPanel LastChildFill="True">
+      <Button Content="识别扫码枪" DockPanel.Dock="Right"
+       Command="{Binding BindHidScannerCommand}" Padding="12,7" Margin="12,0,0,0"/>
+      <StackPanel>
+       <TextBlock Text="USB HID 扫码枪" FontWeight="SemiBold" Foreground="#263D50"/>
+       <TextBlock Text="{Binding HidDeviceStatus}" TextWrapping="Wrap"
+        Foreground="#425E76" Margin="0,7,0,0"/>
+      </StackPanel>
+     </DockPanel>
+    </Border>
+    <Border Background="White" Padding="15" BorderBrush="#DFE8EF" BorderThickness="1"
+      CornerRadius="8" Margin="0,0,0,13">
      <StackPanel>
+      <TextBlock Text="COM 串口设备（仅用于串口模式的扫码枪）"
+       FontWeight="SemiBold" Foreground="#263D50" Margin="0,0,0,7"/>
       <TextBlock Text="{Binding DeviceStatus}" TextWrapping="Wrap"
         Foreground="#425E76" Margin="0,0,0,12"/>
       <WrapPanel>
@@ -46,7 +60,7 @@
       <TextBox Text="{Binding LastRaw,Mode=OneWay}" IsReadOnly="True"
        FontSize="20" FontWeight="SemiBold" Foreground="#245B83"
        TextWrapping="Wrap" Padding="10" Margin="0,6,0,15"/>
-      <Expander Header="串口诊断" IsExpanded="False" Margin="0,0,0,10">
+      <Expander Header="接收字节（HEX）" IsExpanded="False" Margin="0,0,0,10">
        <StackPanel Margin="0,8,0,0">
         <TextBlock Text="接收数据（HEX）" Foreground="#657B8D"/>
         <TextBox Text="{Binding LastHex,Mode=OneWay}" IsReadOnly="True"
