@@ -127,28 +127,36 @@
    <!-- Case management is the only left-hand task. Editing takes place
         in one transaction-based modal window, never beside the live plot. -->
    <Border x:Name="CapturePreparationPanel" Grid.Column="0" Style="{StaticResource WavePanel}">
-    <Grid>
-     <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
-     </Grid.RowDefinitions>
-     <Border Grid.Row="0" Padding="12,12" BorderThickness="0,0,0,1"
-       BorderBrush="#DCE6F0">
+     <Grid>
+      <Grid.RowDefinitions>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <Border Grid.Row="0" Padding="12,14" BorderBrush="#DCE6F0"
+       BorderThickness="0,0,0,1">
        <StackPanel>
-        <TextBlock Text="采集信号" FontWeight="SemiBold" FontSize="16" Foreground="#224A6C" Margin="0,0,0,7"/>
-        <TextBlock Text="{Binding CaptureSignalName}" Foreground="#335D7D" FontSize="13"
-         TextWrapping="Wrap" Margin="0,0,0,10" ToolTip="{Binding CaptureSignalName}"/>
+        <TextBlock Text="采集信号" FontWeight="SemiBold" FontSize="16"
+         Foreground="#224A6C" Margin="0,0,0,7"/>
+        <TextBlock Text="{Binding CaptureSignalName}" Foreground="#335D7D"
+         FontSize="13" TextTrimming="CharacterEllipsis"
+         ToolTip="{Binding CaptureSignalName}" Margin="0,0,0,10"/>
         <Button Content="选择 DBC 信号" Click="ChooseCaptureSignal_Click"
          Style="{StaticResource WaveButton}" IsEnabled="{Binding CanEditAcquisition}"
          HorizontalAlignment="Stretch" Margin="0"/>
        </StackPanel>
       </Border>
-      <Expander x:Name="AutoActionsExpander" Grid.Row="1" Header="自动动作（可选）"
-       IsExpanded="False" Padding="12,9" BorderBrush="#DCE6F0"
+      <Border Grid.Row="1" Padding="12,12" BorderBrush="#DCE6F0"
        BorderThickness="0,0,0,1">
-       <WrapPanel>
+       <TextBlock Text="{Binding DirectCapturePreparationText}"
+        TextWrapping="Wrap" FontSize="12" Foreground="#345D7E"/>
+      </Border>
+      <Expander x:Name="AutoActionsExpander" Grid.Row="2"
+       Header="自动动作（可选）" IsExpanded="False"
+       Padding="11,8" BorderBrush="#DCE6F0" BorderThickness="0,0,0,1">
+       <StackPanel>
+        <WrapPanel>
         <Button Content="＋ 新建" Click="NewCase_Click"
          Style="{StaticResource WaveButton}" IsEnabled="{Binding CanEditAcquisition}"
          Padding="10,5" ToolTip="新建独立采集用例"/>
@@ -162,9 +170,7 @@
          IsEnabled="{Binding CanEditAcquisition}" Padding="10,5"
          ToolTip="不删除已经采集的波形"/>
        </WrapPanel>
-      </Expander>
-     <ListBox x:Name="CaseList" Grid.Row="2"
-       Visibility="{Binding IsExpanded,ElementName=AutoActionsExpander,Converter={StaticResource BoolToVisibility}}"
+        <ListBox x:Name="CaseList" Height="228"
       ItemsSource="{Binding AcquisitionRecipes}"
       IsEnabled="{Binding CanEditAcquisition}"
       SelectedValuePath="Id"
@@ -207,19 +213,14 @@
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>
-     <Border Grid.Row="3" BorderBrush="#DCE6F0" BorderThickness="0,1,0,0"
-      Background="#FAFCFE" Padding="12,11">
-      <StackPanel>
-       <TextBlock Text="{Binding DirectCapturePreparationText}" TextWrapping="Wrap"
-        FontSize="12" Foreground="#345D7E"/>
-       <Button Content="按选中用例自动采集" Command="{Binding RunAcquisitionCommand}"
-        Visibility="{Binding IsExpanded,ElementName=AutoActionsExpander,Converter={StaticResource BoolToVisibility}}"
-        Style="{StaticResource WaveButton}" HorizontalAlignment="Stretch" Margin="0,10,0,0"/>
-      </StackPanel>
-     </Border>
-    </Grid>
-   </Border>
-   <GridSplitter x:Name="CapturePreparationSplitter" Grid.Column="1" Width="7"
+        <Button Content="按选中用例自动采集" Command="{Binding RunAcquisitionCommand}"
+         Style="{StaticResource WaveButton}" HorizontalAlignment="Stretch"
+         Margin="0,10,0,0"/>
+       </StackPanel>
+      </Expander>
+     </Grid>
+    </Border>
+    <GridSplitter x:Name="CapturePreparationSplitter" Grid.Column="1" Width="7"
     Background="Transparent" ResizeDirection="Columns"/>
    <Border x:Name="WaveChartPanel" Grid.Column="2" Style="{StaticResource WavePanel}">
     <Grid>
