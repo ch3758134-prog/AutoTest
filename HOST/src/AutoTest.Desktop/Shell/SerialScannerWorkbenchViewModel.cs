@@ -31,6 +31,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private bool _autoConnectEnabled = true;
     private bool _disposed;
     private bool _isConnected;
+    private bool _serialVerifiedByScan;
     private string _selectedPort = "";
     private string _connectedPort = "";
     private int _baudRate = 9600;
@@ -39,8 +40,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private string _lastBarcodePort = "";
     private string _hidDevicePath = "";
     private string _hidDeviceStatus = "正在识别 USB HID 扫码枪";
-    private string _status = "正在连接上次使用的扫码枪 COM";
-    private string _deviceStatus = "串口输入与键盘扫码共用同一个编号接收入口";
+    private string _status = "正在发现扫码枪设备";
+    private string _deviceStatus = "串口设备尚未选择";
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     // Prefer the previously working COM selection. Newer settings remain a fallback.
     private static readonly string SettingsPath = Path.Combine(
@@ -127,7 +128,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         }
     }
     public bool CanEditConnection => !IsConnected;
-    public bool IsInputAvailable => IsConnected || IsHidConnected || _keyboardCaptureEnabled;
+    public bool IsInputAvailable => IsHidConnected ||
+        (IsConnected && _serialVerifiedByScan) || _keyboardCaptureEnabled;
     public bool IsHidConnected => _hidDevicePath.Length > 0;
     public string ConnectedHidPath => _hidDevicePath;
     public string HidDeviceStatus
@@ -234,8 +236,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             var ports = SerialPortBarcodeLineSource.GetAvailablePortNames();
             AvailablePorts.Clear();
             foreach (var port in ports) AvailablePorts.Add(port);
-            // Reuse the saved, proven COM. With a single port, no additional
-            // registration or device-identity configuration is needed.
+            // Only a previously selected COM can auto-reconnect.
+            // An arbitrary COM device must not be reported as a scanner.
             var selected = ports.FirstOrDefault(port =>
                 string.Equals(port, SelectedPort, StringComparison.OrdinalIgnoreCase));
             if (selected is not null) SelectedPort = selected;
@@ -289,6 +291,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             var settings = new SerialScannerPortSettings(SelectedPort, BaudRate);
             settings.Validate();
             _source = SerialPortBarcodeLineSource.Open(settings);
+            _serialVerifiedByScan = false;
+            RaisePropertyChanged(nameof(IsInputAvailable));
             _source.IncompleteFrameObserved += OnPartialFrame;
             _readStop = new CancellationTokenSource();
             ConnectedPort = settings.PortName;
@@ -339,6 +343,12 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     {
         LastRaw = raw;
         LastHex = hex;
+        if (IsConnected && string.Equals(source, ConnectedPort,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            _serialVerifiedByScan = true;
+            RaisePropertyChanged(nameof(IsInputAvailable));
+        }
         _lastBarcodePort = source;
         RaisePropertyChanged(nameof(LastBarcodePort));
         // Receiving a scan must never depend on hardware or station readiness.
@@ -439,6 +449,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         _readStop?.Dispose();
         _readStop = null;
         _readTask = null;
+        _serialVerifiedByScan = false;
+        RaisePropertyChanged(nameof(IsInputAvailable));
         ConnectedPort = "";
         IsConnected = false;
     }
