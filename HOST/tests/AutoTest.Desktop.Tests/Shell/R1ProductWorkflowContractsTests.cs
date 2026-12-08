@@ -103,6 +103,8 @@ public sealed class R1ProductWorkflowContractsTests
         var monitor = Open("CanMonitorView.xaml").ToString();
         Assert.Contains("TransmitCanCommand", monitor);
         Assert.Contains("CanData", monitor);
+        Assert.Contains("CanExtended", monitor);
+        Assert.NotNull(typeof(MainWindowViewModel).GetProperty("CanExtended"));
         Assert.DoesNotContain("ExpectedCanConfirmation", monitor);
         Assert.DoesNotContain("{Binding CanConfirmation", monitor);
     }

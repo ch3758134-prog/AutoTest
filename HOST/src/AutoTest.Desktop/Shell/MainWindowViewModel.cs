@@ -91,6 +91,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     private bool _ecuCanBaudApplying;
     public DelegateCommand ApplyEcuCanBitrateCommand { get; }
     private string _canId = "";
+    private bool _canExtended;
     private string _canData = "00 00 00 00 00 00 00 00";
     private string _canTxStatus = "等待发送";
     private readonly NewProjectDialogService _newDialog;
@@ -1237,6 +1238,11 @@ public sealed partial class MainWindowViewModel : BindableBase
         get => _canData;
         set => SetProperty(ref _canData, value);
     }
+    public bool CanExtended
+    {
+        get => _canExtended;
+        set => SetProperty(ref _canExtended, value);
+    }
     public string CanTxStatus
     {
         get => _canTxStatus;
@@ -1248,7 +1254,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         if (!uint.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var id))
             throw new FormatException("CAN ID 必须是十六进制整数。");
         var bytes = Convert.FromHexString(string.Concat(CanData.Where(c => !char.IsWhiteSpace(c))));
-        return CanFrame.Create(BusRole.DutCan, extended: false, id, bytes);
+        return CanFrame.Create(BusRole.DutCan, extended: CanExtended, id, bytes);
     }
     private async Task TransmitCanAsync()
     {

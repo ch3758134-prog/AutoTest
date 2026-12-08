@@ -13,8 +13,10 @@
            BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10" Margin="0,0,0,10">
      <StackPanel>
        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-         <TextBlock Text="发送 ECU CAN · 标准帧" FontWeight="SemiBold"
+         <TextBlock Text="发送 ECU CAN" FontWeight="SemiBold"
                     VerticalAlignment="Center" Margin="0,0,12,0"/>
+         <CheckBox Content="扩展帧" IsChecked="{Binding CanExtended,Mode=TwoWay}"
+                   VerticalAlignment="Center" Margin="0,0,12,0"/>
          <TextBlock Text="ID (HEX)" VerticalAlignment="Center" Margin="0,0,5,0"/>
          <TextBox Text="{Binding CanId,UpdateSourceTrigger=PropertyChanged}" Width="85"
                   VerticalContentAlignment="Center" Margin="0,0,12,0"/>
