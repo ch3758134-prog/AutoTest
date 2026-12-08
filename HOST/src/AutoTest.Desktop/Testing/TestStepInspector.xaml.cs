@@ -461,11 +461,12 @@ public partial class TestStepInspector : UserControl
         finally { _populatingWaveCheck = false; }
         RefreshWaveChannelTolerances();
         InitializeWaveRules();
-        WaveCheckStatus.Text = WaveStandardChoices.Count == 0
-            ? "当前工程没有标准波形，请先在波形工作台保存一次真实采集。"
-            : WaveStartChoices.Count == 0
-                ? "请在判定步骤前先添加实际测试动作，然后选择采集起点。"
-                : "";
+        if (!_waveRulesHaveInvalidSavedJson)
+            WaveCheckStatus.Text = WaveStandardChoices.Count == 0
+                ? "当前工程没有标准波形，请先在波形工作台保存一次真实采集。"
+                : WaveStartChoices.Count == 0
+                    ? "请在判定步骤前先添加实际测试动作，然后选择采集起点。"
+                    : "";
     }
 
     private void WaveStandardPicker_SelectionChanged(object sender,
