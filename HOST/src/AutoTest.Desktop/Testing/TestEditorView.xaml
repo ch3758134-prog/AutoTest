@@ -157,9 +157,9 @@
    BorderBrush="#C9D5E2" BorderThickness="0,0,0,1">
    <Grid Margin="0,0,8,0">
     <Grid.ColumnDefinitions><ColumnDefinition Width="42"/>
-     <ColumnDefinition Width="38*" MinWidth="220"/>
-     <ColumnDefinition Width="62*" MinWidth="245"/>
-     <ColumnDefinition Width="124"/><ColumnDefinition Width="106"/><ColumnDefinition Width="78"/></Grid.ColumnDefinitions>
+     <ColumnDefinition Width="38*" MinWidth="180"/>
+     <ColumnDefinition Width="62*" MinWidth="215"/>
+     <ColumnDefinition Width="90"/><ColumnDefinition Width="80"/><ColumnDefinition Width="68"/></Grid.ColumnDefinitions>
     <TextBlock Grid.Column="0" Text="序号" FontSize="14" Foreground="#263D54" FontWeight="SemiBold"
      VerticalAlignment="Center" HorizontalAlignment="Center"/>
     <TextBlock Grid.Column="1" Text="测试步骤" FontSize="14" Foreground="#263D54" FontWeight="SemiBold"
@@ -211,7 +211,7 @@
    </ListBox.ItemContainerStyle>
    <ListBox.ItemTemplate>
     <DataTemplate>
-     <Grid MinWidth="815">
+     <Grid MinWidth="675">
       <!-- Separate inset phase headers; the canonical TEST phase/slot editing remains unchanged. -->
       <Border x:Name="PhaseRow" Style="{StaticResource AtTestPhaseHeader}"
        Visibility="{Binding IsPhase,Converter={StaticResource BoolToVisibility}}">
@@ -296,9 +296,9 @@
        <Border.Style><Style TargetType="Border"><Setter Property="Height" Value="42"/><Style.Triggers><DataTrigger Binding="{Binding IsCanSendRow}" Value="True"><Setter Property="Height" Value="Auto"/><Setter Property="MinHeight" Value="56"/></DataTrigger></Style.Triggers></Style></Border.Style>
        <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="42"/>
-         <ColumnDefinition Width="38*" MinWidth="220"/>
-         <ColumnDefinition Width="62*" MinWidth="245"/>
-         <ColumnDefinition Width="124"/><ColumnDefinition Width="106"/><ColumnDefinition Width="78"/></Grid.ColumnDefinitions>
+         <ColumnDefinition Width="38*" MinWidth="180"/>
+         <ColumnDefinition Width="62*" MinWidth="215"/>
+         <ColumnDefinition Width="90"/><ColumnDefinition Width="80"/><ColumnDefinition Width="68"/></Grid.ColumnDefinitions>
         <Border Width="3" HorizontalAlignment="Left" Panel.ZIndex="2">
          <Border.Style><Style TargetType="{x:Type Border}">
           <Setter Property="Visibility" Value="Collapsed"/>
