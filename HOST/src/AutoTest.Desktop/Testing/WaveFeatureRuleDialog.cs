@@ -112,6 +112,9 @@ internal static class WaveFeatureRuleDialog
             ? AddText("B 起点（% 或 ms）", Number(initial.OtherStart)) : null;
         var toB = type.UsesSecondWindow
             ? AddText("B 终点（% 或 ms）", Number(initial.OtherEnd)) : null;
+        var groupNumber = AddText("条件组（同组全部、不同组任选）",
+            initial.Group.ToString(CultureInfo.InvariantCulture),
+            "组 1～8。相同组号的条件全部满足，不同组号表示可选的替代方案。");
         var lower = !type.UsesReference
             ? AddText("合格下限（不限制可留空）", Optional(initial.Minimum)) : null;
         var upper = !type.UsesReference
@@ -163,6 +166,8 @@ internal static class WaveFeatureRuleDialog
                     Parse(x, 0);
                 var adjusted = initial with
                 {
+                    Group = int.Parse(groupNumber.Text.Trim(),
+                        CultureInfo.InvariantCulture),
                     Window = ((WindowChoice)area.SelectedItem).Value,
                     Start = Parse(from, 0), End = Parse(to, 100),
                     OtherWindow = areaB is null ? initial.OtherWindow :

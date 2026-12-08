@@ -10,7 +10,7 @@ public sealed record WaveFeatureFinding(Guid RuleId, string Kind, Verdict Verdic
     double? Measured, string Unit, double? Minimum, double? Maximum, string Reason);
 
 public sealed record WaveFeatureEvaluation(Verdict Verdict, string Code,
-    IReadOnlyList<WaveFeatureFinding> Findings)
+    IReadOnlyList<WaveFeatureFinding> Findings, int? PassingGroup = null)
 {
     public string Summary => string.Join("；", Findings.Select(x =>
         WaveFeatureRules.Describe(x.Kind).Label + "：" + x.Verdict +
@@ -119,15 +119,24 @@ public static class WaveFeatureAnalysis
                 (rule.Maximum?.ToString("0.###",
                     CultureInfo.InvariantCulture) ?? "+∞") + " " + unit));
         }
-        var verdict = findings.Any(x => x.Verdict is Verdict.Error or Verdict.Inconclusive)
-            ? Verdict.Inconclusive
-            : findings.Any(x => x.Verdict == Verdict.Fail) ? Verdict.Fail : Verdict.Pass;
+        // Rules within a numbered group are AND; alternative groups are OR.
+        // An incomplete alternate group cannot be considered a passing group.
+        var alternatives = rules.Zip(findings, (rule, finding) =>
+            (rule.Group, finding.Verdict)).GroupBy(x => x.Group).ToArray();
+        var passing = alternatives.FirstOrDefault(group =>
+            group.All(x => x.Verdict == Verdict.Pass));
+        var validPass = passing is not null;
+        var unresolved = alternatives.Any(group =>
+            group.All(x => x.Verdict is Verdict.Pass or Verdict.Inconclusive) &&
+            group.Any(x => x.Verdict == Verdict.Inconclusive));
+        var verdict = validPass ? Verdict.Pass :
+            unresolved ? Verdict.Inconclusive : Verdict.Fail;
         return new(verdict, verdict switch
         {
             Verdict.Pass => "FEATURE_PASS",
             Verdict.Fail => "FEATURE_OUT_OF_LIMIT",
             _ => "FEATURE_INCONCLUSIVE"
-        }, findings);
+        }, findings, passing?.Key);
     }
 
     private static WaveCapturedSample[] Select(WaveSeries series,

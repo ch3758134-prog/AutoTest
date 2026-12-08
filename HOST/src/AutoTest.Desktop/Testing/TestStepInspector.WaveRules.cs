@@ -11,7 +11,8 @@ public sealed class WaveRuleRow
 {
     public WaveRuleRow(WaveFeatureRule rule) => Rule = rule;
     public WaveFeatureRule Rule { get; }
-    public string Title => WaveFeatureRules.Describe(Rule.Kind).Label;
+    public string Title => "组 " + Rule.Group + " · " +
+        WaveFeatureRules.Describe(Rule.Kind).Label;
     public string Group => WaveFeatureRules.Describe(Rule.Kind).Group;
     public string Detail
     {
@@ -179,6 +180,7 @@ public partial class TestStepInspector
             var rules = WaveRuleItems.Select(x => x.Rule).ToArray();
             var output = WaveFeatureAnalysis.Evaluate(actual, reference, rules);
             WavePreviewResult.Text = "历史波形试算 · " + output.Verdict +
+                (output.PassingGroup is { } group ? "（通过组 " + group + "）" : "") +
                 "（不是生产合格认证）\n" + output.Summary;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or

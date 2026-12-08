@@ -6,6 +6,8 @@ namespace AutoTest.Contracts;
 public sealed record WaveFeatureRule
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+    /// <summary>同组 AND，不同组 OR。默认全部在组 1。</summary>
+    public int Group { get; init; } = 1;
     public string Kind { get; init; } = "Peak";
     public string Window { get; init; } = "Entire";
     public double Start { get; init; }
@@ -100,8 +102,9 @@ public static class WaveFeatureRules
         var ids = new HashSet<Guid>();
         foreach (var r in rules)
         {
-            if (r is null || r.Id == Guid.Empty || !ids.Add(r.Id))
-                throw new ArgumentException("判据不存在或身份重复。");
+            if (r is null || r.Id == Guid.Empty || !ids.Add(r.Id) ||
+                r.Group is < 1 or > 8)
+                throw new ArgumentException("判据身份无效、重复，或条件组不在 1～8。");
             var type = Describe(r.Kind);
             CheckWindow(r.Window, r.Start, r.End);
             if (type.UsesSecondWindow)

@@ -135,6 +135,7 @@ public static class WaveEvidenceCodec
                     document.VerifiedEquivalentDbc);
                 return measured.Verdict == document.FeatureEvaluation.Verdict &&
                     measured.Code == document.FeatureEvaluation.Code &&
+                    measured.PassingGroup == document.FeatureEvaluation.PassingGroup &&
                     measured.Findings.SequenceEqual(document.FeatureEvaluation.Findings);
             }
             if (document.Reference is null || document.Configuration is null || document.Result is null ||
