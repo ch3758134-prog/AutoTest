@@ -87,7 +87,8 @@ public partial class TestStepInspector
             if (group.Channels.Count != 1) continue;
             var other = group.Channels[0].Signal;
             if (signal.Role == other.Role && signal.FrameId == other.FrameId &&
-                signal.SignalName == other.SignalName && signal.Unit == other.Unit)
+                signal.SignalName == other.SignalName && signal.Unit == other.Unit &&
+                signal.DbcAsset == other.DbcAsset)
                 WavePreviewChoices.Add(group);
         }
         WavePreviewPicker.SelectedItem =
