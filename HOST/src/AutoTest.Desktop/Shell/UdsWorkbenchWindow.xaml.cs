@@ -790,7 +790,13 @@ public partial class UdsWorkbenchWindow : Window
     {
         _sessionActive = false;
         _runCancel?.Cancel();
-        if (_busy) return true;
+        // An unfinished UDS exchange or save still owns the UI and/or hardware.
+        // Cancelling it is a request, not confirmation that it has stopped.
+        if (_busy)
+        {
+            StatusText.Text = "诊断请求或保存仍在完成收尾，请结束后再关闭。";
+            return false;
+        }
         if (_dirty && _documentPath is not null)
             return await SaveCurrentAsync(_documentPath, silent: true);
         return ConfirmDiscard();

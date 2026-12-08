@@ -42,6 +42,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private bool _hardwareDisposed;
     private bool _importing;
     private bool _started;
+    private Task? _startupRestoreTask;
     private int _connectionFailures;
     private DateTimeOffset _nextConnectAttempt = DateTimeOffset.MinValue;
     private string _status = "准备生产工位";
@@ -100,11 +101,24 @@ public sealed class ProductionStationHostViewModel : BindableBase
         // without waiting for the last project's TEST/FLASH files to load.
         _usbRetry.Start();
         _ = MaintainUsbAsync();
-        // Restoring a project does NOT fabricate a scan or a physical START.
-        try { await Operator.RestoreAsync(); }
+        // The owner must await this restoration before disposing the operator
+        // during a fast window close. It never authorizes a scan or START.
+        _startupRestoreTask = RestoreStartupProjectAsync();
+        await _startupRestoreTask;
+    }
+
+    private async Task RestoreStartupProjectAsync()
+    {
+        try
+        {
+            await Operator.RestoreAsync();
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            Status = "生产工程读取失败：" + error.Message;
+            if (!_closing)
+                Status = "生产工程读取失败：" + error.Message;
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                "Restore station project on production startup", error);
         }
     }
 
@@ -333,6 +347,10 @@ public sealed class ProductionStationHostViewModel : BindableBase
         // simply because the closing flag was set on the first attempt.
         _closing = true;
         _usbRetry.Stop();
+        // Do not dispose the selected plan, scanner subscriptions or hardware
+        // while startup is still restoring a project on the same owner.
+        if (_startupRestoreTask is { } restoring)
+            await restoring;
         // Stop and await the real station's controlled fixture/IGN cleanup.
         // Never terminate its USB owner on a timeout or feign a PASS receipt.
         await Operator.StopOperatorForShutdownAsync();
