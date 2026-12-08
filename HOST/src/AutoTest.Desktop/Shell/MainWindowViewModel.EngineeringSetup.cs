@@ -188,8 +188,7 @@ public sealed partial class MainWindowViewModel
             var wave = assets.Value.Count(x =>
                 x.Kind is ProjectWorkspaceService.WaveKind or
                     ProjectWorkspaceService.WaveSettingsKind);
-            return "DBC " + dbc + " 份 · 波形/判定资源 " + wave +
-                   " 项。只在实际用到时导入；测试步骤直接引用资源。";
+            return "DBC " + dbc + " 份 · 波形/判定资源 " + wave + " 项";
         }
     }
     public string SetupScanStatus => _setupScanStatus;

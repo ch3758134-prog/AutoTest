@@ -1633,8 +1633,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     public string CurrentProjectPath => _workspace.Current?.ManifestPath ?? "";
     public int AssetCount => _workspace.Current?.Definition.Assets.Length ?? 0;
     public string SelectedConfigurationSummary =>
-        "当前 ECU 工程：" + (_workspace.Current?.Definition.Name ?? "未打开") +
-        "。固定设备由工位统一管理；功能测试与烧录由工程定义，固定夹具由工位管理。";
+        "ECU 工程：" + (_workspace.Current?.Definition.Name ?? "未打开");
     public bool HasSelectedResource => _selectedResource is not null && HasProject;
     public bool SelectedResourceIsAsset => _selectedResource?.Asset is not null;
     public bool SelectedResourceIsDbc => string.Equals(_selectedResource?.Asset?.Kind,
