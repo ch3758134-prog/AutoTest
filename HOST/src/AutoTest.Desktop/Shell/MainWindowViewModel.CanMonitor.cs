@@ -240,7 +240,7 @@ public sealed partial class MainWindowViewModel
 
     // Independent ID-indexed engineering CAN monitor; TEST documents never
     // own this data source. Specialist tools retain the full CAN trace.
-    private string _canIdMonitorDisplayStatus = "按 ID 实时更新";
+    private string _canIdMonitorDisplayStatus = "0 个 ID";
     public string CanIdMonitorDisplayStatus
     {
         get => _canIdMonitorDisplayStatus;
