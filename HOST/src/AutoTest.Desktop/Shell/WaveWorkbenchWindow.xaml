@@ -523,8 +523,8 @@
                 <Button DockPanel.Dock="Right" Content="查看" Padding="7,4"
                  Command="{Binding DataContext.ViewReferenceCommand,RelativeSource={RelativeSource AncestorType=Window}}"
                  CommandParameter="{Binding}"/>
-                <TextBlock Text="{Binding Signal.SignalName}"
-                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding SourceLabel}" Foreground="#42576C"
+                 FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                </DockPanel>
               </DataTemplate></ItemsControl.ItemTemplate>
              </ItemsControl>

@@ -10,6 +10,11 @@ public sealed record WaveReferenceEntry(ReferenceRef Reference, SignalRef Signal
     /// <summary>Explicit same-session group identity. Null is a historical
     /// single-channel reference and must never be grouped by matching name.</summary>
     public Guid? StandardId { get; init; }
+    public DateTimeOffset? SourceCapturedUtc { get; init; }
+    public string SourceLabel => Signal.SignalName + " · CAN 0x" +
+        Signal.FrameId.ToString("X") + " · " + Signal.Unit +
+        " · 采集 " + (SourceCapturedUtc ?? CreatedUtc).ToLocalTime()
+            .ToString("yyyy-MM-dd HH:mm:ss");
 }
 
 /// <summary>One named standard may contain multiple verified signal references
@@ -30,7 +35,7 @@ public sealed class WaveReferenceCatalog
     private sealed record Row(Guid ReferenceId, int ReferenceRevision, string ReferenceSha256,
         Guid DbcId, int DbcRevision, string DbcSha256, BusRole Role, uint FrameId,
         string SignalName, string Unit, string Name, DateTimeOffset CreatedUtc,
-        Guid? StandardId = null);
+        Guid? StandardId = null, DateTimeOffset? SourceCapturedUtc = null);
 
     private readonly string _path;
     private readonly WaveReferenceRepository _repository;
@@ -89,7 +94,8 @@ public sealed class WaveReferenceCatalog
                 var created = _repository.SaveReference(
                     AssetId.New(), AssetRevision.Create(1), name, series);
                 all.Add(new WaveReferenceEntry(created.Reference, series.Signal,
-                    name, DateTimeOffset.UtcNow) { StandardId = groupId });
+                    name, DateTimeOffset.UtcNow)
+                { StandardId = groupId, SourceCapturedUtc = series.Origin.Utc });
             }
             // A partially written reference asset is not a discoverable
             // standard until all channels are indexed in one atomic update.
@@ -140,7 +146,8 @@ public sealed class WaveReferenceCatalog
                 string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("A reference with this name already exists for the selected DBC signal.");
             var created = _repository.SaveReference(AssetId.New(), AssetRevision.Create(1), name, captured);
-            existing.Add(new WaveReferenceEntry(created.Reference, captured.Signal, name, DateTimeOffset.UtcNow));
+            existing.Add(new WaveReferenceEntry(created.Reference, captured.Signal,
+                name, DateTimeOffset.UtcNow) { SourceCapturedUtc = captured.Origin.Utc });
             PersistIndex(existing);
             return created;
         }
@@ -251,7 +258,7 @@ public sealed class WaveReferenceCatalog
                     AssetRevision.Create(1), name, source);
                 replaced.Add(new WaveReferenceEntry(created.Reference,
                     source.Signal, name, DateTimeOffset.UtcNow)
-                { StandardId = groupId });
+                { StandardId = groupId, SourceCapturedUtc = source.Origin.Utc });
             }
             rows.RemoveAll(x => EntryIdentity(x) == groupId);
             rows.AddRange(replaced);
@@ -293,7 +300,8 @@ public sealed class WaveReferenceCatalog
                     row.Role, row.FrameId, row.SignalName, row.Unit);
                 WaveTimeQuality.ValidateSignal(signal);
                 return new WaveReferenceEntry(reference, signal, row.Name, row.CreatedUtc)
-                { StandardId = row.StandardId };
+                { StandardId = row.StandardId,
+                  SourceCapturedUtc = row.SourceCapturedUtc };
             }).ToList();
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)
@@ -311,7 +319,7 @@ public sealed class WaveReferenceCatalog
                 entry.Signal.DbcAsset.Id.Value, entry.Signal.DbcAsset.Revision.Value,
                 entry.Signal.DbcAsset.Fingerprint.Sha256, entry.Signal.Role, entry.Signal.FrameId,
                 entry.Signal.SignalName, entry.Signal.Unit, entry.Name, entry.CreatedUtc,
-                entry.StandardId)).ToArray();
+                entry.StandardId, entry.SourceCapturedUtc)).ToArray();
             File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(rows));
             File.Move(temp, _path, true);
         }
