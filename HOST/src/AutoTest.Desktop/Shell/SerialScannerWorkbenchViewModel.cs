@@ -10,7 +10,7 @@ using Prism.Mvvm;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// Real USB virtual-COM barcode device only. Raw capture has no dependency on
+/// Real USB HID and virtual-COM barcode inputs. Raw capture has no dependency on
 /// ECU projects, model catalogs, FLASH, or published production rules.
 /// The authoritative station interpreter is elsewhere and is run only after
 /// receiving an accepted physical barcode observation.
@@ -37,6 +37,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private string _lastRaw = "";
     private string _lastHex = "";
     private string _lastBarcodePort = "";
+    private string _hidDevicePath = "";
+    private string _hidDeviceStatus = "正在识别 USB HID 扫码枪";
     private string _status = "正在连接上次使用的扫码枪 COM";
     private string _deviceStatus = "串口输入与键盘扫码共用同一个编号接收入口";
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -56,6 +58,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         RefreshPortsCommand = new DelegateCommand(RefreshPorts);
         ConnectCommand = new DelegateCommand(async () => await ConnectAsync());
         DisconnectCommand = new DelegateCommand(async () => await DisconnectAsync());
+        BindHidScannerCommand = new DelegateCommand(() => BindHidScannerAction?.Invoke());
         try
         {
             var existingSettings = File.Exists(SettingsPath)
@@ -98,6 +101,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     public DelegateCommand RefreshPortsCommand { get; }
     public DelegateCommand ConnectCommand { get; }
     public DelegateCommand DisconnectCommand { get; }
+    public DelegateCommand BindHidScannerCommand { get; }
+    public Action? BindHidScannerAction { get; set; }
 
     public string SelectedPort
     {
@@ -122,13 +127,49 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         }
     }
     public bool CanEditConnection => !IsConnected;
-    public bool IsInputAvailable => IsConnected || _keyboardCaptureEnabled;
+    public bool IsInputAvailable => IsConnected || IsHidConnected || _keyboardCaptureEnabled;
+    public bool IsHidConnected => _hidDevicePath.Length > 0;
+    public string ConnectedHidPath => _hidDevicePath;
+    public string HidDeviceStatus
+    {
+        get => _hidDeviceStatus;
+        private set => SetProperty(ref _hidDeviceStatus, value);
+    }
+
+    public void SetHidAvailability(string? devicePath, string description)
+    {
+        if (SetProperty(ref _hidDevicePath, devicePath ?? ""))
+        {
+            RaisePropertyChanged(nameof(ConnectedHidPath));
+            RaisePropertyChanged(nameof(IsHidConnected));
+            RaisePropertyChanged(nameof(IsInputAvailable));
+        }
+        HidDeviceStatus = description;
+    }
+
+    public void ReportHidError(string message)
+    {
+        HidDeviceStatus = message;
+        Status = message;
+    }
+
+    public void AcceptHidBarcode(string raw, string devicePath)
+    {
+        if (_disposed || !IsHidConnected ||
+            !string.Equals(_hidDevicePath, devicePath, StringComparison.OrdinalIgnoreCase))
+            return;
+        DeliverBarcode(raw, Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes(raw)),
+            "HID:" + devicePath);
+    }
     public string LastBarcodePort => _lastBarcodePort;
     public bool MatchesSource(string source) =>
-        string.Equals(source, "KEYBOARD", StringComparison.Ordinal)
-            ? _keyboardCaptureEnabled
-            : IsConnected && string.Equals(source, ConnectedPort,
-                StringComparison.OrdinalIgnoreCase);
+        source.StartsWith("HID:", StringComparison.OrdinalIgnoreCase)
+            ? IsHidConnected && string.Equals(source[4..], ConnectedHidPath,
+                StringComparison.OrdinalIgnoreCase)
+            : string.Equals(source, "KEYBOARD", StringComparison.Ordinal)
+                ? _keyboardCaptureEnabled
+                : IsConnected && string.Equals(source, ConnectedPort,
+                    StringComparison.OrdinalIgnoreCase);
     public string ConnectedPort
     {
         get => _connectedPort;
@@ -198,9 +239,9 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             var selected = ports.FirstOrDefault(port =>
                 string.Equals(port, SelectedPort, StringComparison.OrdinalIgnoreCase));
             if (selected is not null) SelectedPort = selected;
-            else if (ports.Length == 1) SelectedPort = ports[0];
+            // A single unrelated COM port is not proof of a connected scanner.
             DeviceStatus = ports.Length == 0
-                ? "未发现 COM 端口，可使用键盘式扫码枪输入。"
+                ? "未发现 COM 端口；USB HID 扫码枪由独立设备通道接收。"
                 : ports.Contains(SelectedPort, StringComparer.OrdinalIgnoreCase)
                     ? "已选择 COM " + SelectedPort + "，实际扫码后确认数据接收。"
                     : "请从 COM 列表选择实际扫码枪端口。";
@@ -213,7 +254,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     public async Task RetryAutoConnectAsync()
     {
-        if (_disposed) return;
+        if (_disposed || IsHidConnected) return;
         if (IsConnected) { DeviceStatus = "COM 已打开：" + ConnectedPort; return; }
         _autoConnectEnabled = true;
         RefreshPorts();
@@ -227,7 +268,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         try
         {
             await Task.Yield();
-            if (_disposed || IsConnected) return;
+            if (_disposed || IsConnected || IsHidConnected) return;
             RefreshPorts();
             if (!AvailablePorts.Contains(SelectedPort)) return;
             await ConnectAsync();
