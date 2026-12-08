@@ -62,19 +62,18 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <DockPanel Grid.Row="0" LastChildFill="True">
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-     <TextBlock Text="调试" FontWeight="SemiBold" Foreground="#42618B"
-      VerticalAlignment="Center" Margin="0,0,9,0"/>
-     <Button Content="整组 TEST…" Click="OpenProjectScope_Click"
+     
+     <Button Content="TEST 顺序" Click="OpenProjectScope_Click"
       Style="{StaticResource AtPrimaryButton}" Foreground="White" MinHeight="34"
       Margin="0,0,6,0" Padding="11,5"
-      ToolTip="打开 TEST 顺序，连续运行所选用例；主控周期 CAN 在用例之间保持，直到明确 STOP、配置的时长到期或 USB 断开"/>
-     <Button Content="单独运行用例" Command="{Binding RunCommand}"
+      ToolTip="打开全部用例的执行顺序"/>
+     <Button Content="运行用例" Command="{Binding RunCommand}"
       MinHeight="34" Margin="0,0,6,0" Padding="10,5"
-      ToolTip="仅运行当前用例；主控周期 CAN 在此用例正常结束后继续发送；可使用右侧停止按钮明确停止"/>
+      ToolTip="只运行当前用例"/>
      <Button Content="运行步骤" Command="{Binding RunSelectedStepCommand}"
       Margin="0,0,6,0" Padding="10,5"
-      ToolTip="选中某个步骤；确认后仅执行该步骤及其子步骤，不自动复位 KEY/IGN/CAN，仅结束本次执行并记录"/>
-     <Button Content="停止执行" Command="{Binding StopRunCommand}"
+      ToolTip="只运行选中步骤"/>
+     <Button Content="停止" Command="{Binding StopRunCommand}"
       Margin="0,0,10,0" Padding="8,5" Style="{StaticResource AtDangerButton}" MinHeight="34"/>
     </StackPanel>
     <Border DockPanel.Dock="Right" Background="#E6F0FC" CornerRadius="5"
@@ -117,7 +116,7 @@
     BorderThickness="1" CornerRadius="5" Padding="10,7" Margin="0,6,0,2">
     <DockPanel LastChildFill="True">
      <CheckBox x:Name="FollowRunningStep" DockPanel.Dock="Right"
-      Content="跟随当前步骤" IsChecked="True" FontSize="12" Margin="14,0,0,0"
+      Content="跟随" IsChecked="True" FontSize="12" Margin="14,0,0,0"
       Foreground="#5B7083" VerticalAlignment="Center"/>
      <StackPanel>
       <TextBlock Text="{Binding RunCurrentStep}" FontSize="14"
@@ -294,7 +293,7 @@
       <Border x:Name="StepRow" Background="Transparent" BorderBrush="#E7EDF5"
        BorderThickness="0,0,0,1"
        Visibility="{Binding IsStep,Converter={StaticResource BoolToVisibility}}">
-       <Border.Style><Style TargetType="Border"><Setter Property="Height" Value="46"/><Style.Triggers><DataTrigger Binding="{Binding IsCanSendRow}" Value="True"><Setter Property="Height" Value="Auto"/><Setter Property="MinHeight" Value="60"/></DataTrigger></Style.Triggers></Style></Border.Style>
+       <Border.Style><Style TargetType="Border"><Setter Property="Height" Value="42"/><Style.Triggers><DataTrigger Binding="{Binding IsCanSendRow}" Value="True"><Setter Property="Height" Value="Auto"/><Setter Property="MinHeight" Value="56"/></DataTrigger></Style.Triggers></Style></Border.Style>
        <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="42"/>
          <ColumnDefinition Width="38*" MinWidth="220"/>
@@ -362,7 +361,18 @@
          </Border>
          <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,7,0">
           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Foreground="#182B3C" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-          <TextBlock Text="{Binding TypeLabel}" FontSize="12" Foreground="#43566B" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding TypeLabel}" FontSize="12" Foreground="#43566B"
+           TextTrimming="CharacterEllipsis">
+            <TextBlock.Style>
+             <Style TargetType="TextBlock">
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding IsCanSendRow}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed"/>
+               </DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </TextBlock.Style>
+           </TextBlock>
          </StackPanel>
         </Grid>
         <Grid Grid.Column="2" Margin="6,0">
@@ -426,7 +436,7 @@
   </ListBox>
   <Border Grid.Row="4" Background="#FBFCFF" BorderBrush="#E1E5E9" BorderThickness="0,1,0,0">
    <DockPanel Margin="10,0">
-    <TextBlock DockPanel.Dock="Right" Text="行内＋插入 · 双击编辑 · Ctrl+Space · F9"
+    <TextBlock DockPanel.Dock="Right" Text="双击编辑 · Ctrl+S 保存"
      FontSize="12" Foreground="#526477" VerticalAlignment="Center"/>
     <TextBlock Text="{Binding StatusMessage}" Foreground="#64758C" FontSize="12"
      TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>

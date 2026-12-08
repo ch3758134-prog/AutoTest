@@ -453,8 +453,7 @@ public sealed partial class MainWindowViewModel
                     ? "RX / TX-ACK · 8 次/秒 · 最近 500 条"
                     : "显示限流：CAN " + skippedCan + " / DBC " + skippedDecoded +
                       " 条未入列表（不代表硬件丢帧）";
-                CanIdMonitorDisplayStatus = CanIdRecords.Count +
-                    " 个 ECU ID / 发送确认组合 · 实时 DATA";
+                CanIdMonitorDisplayStatus = CanIdRecords.Count + " 个 ID";
             }
         }
         catch (Exception error) when (error is not OutOfMemoryException)

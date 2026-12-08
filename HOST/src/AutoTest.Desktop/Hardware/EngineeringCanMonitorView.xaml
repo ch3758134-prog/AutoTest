@@ -19,10 +19,7 @@
     <TextBlock Text="CAN 监视" FontSize="15" FontWeight="SemiBold"
      VerticalAlignment="Center"/>
    </DockPanel>
-   <TextBlock Text="{Binding McuBroadcastMonitorStatus}"
-    ToolTip="{Binding McuBroadcastMonitorStatus}"
-    FontSize="11" Foreground="#526B84"
-    TextTrimming="CharacterEllipsis" Margin="0,5,0,0"/>
+   
   </StackPanel>
   <DockPanel Grid.Row="1" Margin="9,0,9,8">
    <CheckBox x:Name="AutoFollow" DockPanel.Dock="Right"
@@ -33,17 +30,17 @@
      IsChecked="True" Checked="Filter_Checked" Margin="0,0,11,0"/>
     <RadioButton Content="发送确认" Tag="TX-ACK" GroupName="EngineeringCanFilter"
      Checked="Filter_Checked" Margin="0,0,11,0"
-     ToolTip="USB 单次 CAN 发送 ACK，不等于 ECU 收到"/>
+     ToolTip="主控发送确认"/>
     <RadioButton x:Name="McuFilter" Content="主控周期" Tag="MCU"
      GroupName="EngineeringCanFilter" Checked="Filter_Checked"
-     ToolTip="主控 0x53 状态；ID/DATA 来自本次已确认的 0x50 配置"/>
+     ToolTip="主控周期发送状态"/>
    </StackPanel>
   </DockPanel>
   <!-- CAN engineering monitor is a stable, narrow dock: 8 real CAN bytes
        belong in ONE payload column. Never spend eight separate columns or
        a timestamp column on the space needed to see the actual DATA. -->
   <DataGrid x:Name="CanTable" Grid.Row="2" Margin="5,0,5,2"
-   SelectionChanged="CanTable_SelectionChanged"
+   SelectionChanged="CanTable_SelectionChanged" SizeChanged="CanTable_SizeChanged"
    SelectedItem="{Binding SelectedCanMonitorFrame,Mode=OneWay}"
    SelectionMode="Single" SelectionUnit="FullRow"
    AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
@@ -74,7 +71,7 @@
   <!-- The raw ID/DATA table remains the primary monitor. Decoded values
        are contextual to ONE selected RX frame, not a second unrelated trace. -->
   <Expander x:Name="SignalDetailPanel" Grid.Row="3"
-   Header="选中报文的 DBC 信号" IsExpanded="False"
+   Header="DBC 信号" IsExpanded="False" Visibility="Collapsed"
    Background="White" Foreground="#254867"
    BorderBrush="#DEE6EF" Margin="5,4,5,5"
    BorderThickness="1" Padding="8,5">
@@ -84,9 +81,7 @@
      FontSize="13" FontWeight="SemiBold"
      Foreground="#1F4568" TextTrimming="CharacterEllipsis"
      ToolTip="{Binding MonitorSelectedFrameTitle}"/>
-    <TextBlock Text="{Binding MonitorSelectedFrameDetail}"
-     FontSize="11" Foreground="#61758A" Margin="0,3,0,7"
-     TextWrapping="Wrap" MaxHeight="38"/>
+    
     <DataGrid x:Name="DecodedSignalsTable"
      ItemsSource="{Binding MonitorSelectedSignals}"
      Height="172" AutoGenerateColumns="False" IsReadOnly="True"

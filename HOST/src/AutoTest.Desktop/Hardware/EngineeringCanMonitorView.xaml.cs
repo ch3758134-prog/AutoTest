@@ -43,8 +43,21 @@ public partial class EngineeringCanMonitorView : UserControl
         SetFeedStatusBinding(nameof(MainWindowViewModel.CanIdMonitorDisplayStatus));
     }
 
-    private void SetFeedStatusBinding(string property) =>
+    private void SetFeedStatusBinding(string property)
+    {
         FeedStatus.SetBinding(TextBlock.TextProperty, new Binding(property));
+        FeedStatus.SetBinding(TextBlock.ToolTipProperty, new Binding(property));
+    }
+
+    private void CanTable_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Preserve one complete 8-byte data field before auxiliary counters.
+        if (CanTable.Columns.Count < 4) return;
+        CanTable.Columns[2].Visibility = e.NewSize.Width >= 385
+            ? Visibility.Visible : Visibility.Collapsed;
+        CanTable.Columns[3].Visibility = e.NewSize.Width >= 345
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private void Filter_Checked(object sender, RoutedEventArgs e)
     {
@@ -75,7 +88,9 @@ public partial class EngineeringCanMonitorView : UserControl
             !ReferenceEquals(_source.SelectedCanMonitorFrame, selected))
             _source.SelectCanMonitorFrame(selected);
         // TX acknowledgements and MCU 0x53 are not real ECU measurements.
-        SignalDetailPanel.IsExpanded = selected is { Direction: "RX" };
+        var hasRx = selected is { Direction: "RX" };
+        SignalDetailPanel.Visibility = hasRx ? Visibility.Visible : Visibility.Collapsed;
+        SignalDetailPanel.IsExpanded = hasRx;
     }
 
     private void FollowCurrentObservation()
