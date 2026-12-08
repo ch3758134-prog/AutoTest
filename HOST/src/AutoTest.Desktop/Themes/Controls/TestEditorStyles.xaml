@@ -1,8 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
- <!-- Active TEST editor controls used by the Desktop application. -->
+ <!-- Active TEST editor styles used by the Desktop application. -->
  <ResourceDictionary.MergedDictionaries>
-  <ResourceDictionary Source="../Tokens/PreviewTokens.xaml"/>
+  <ResourceDictionary Source="../Tokens/TestEditorTokens.xaml"/>
  </ResourceDictionary.MergedDictionaries>
  <BooleanToVisibilityConverter x:Key="B2V"/>
  <SolidColorBrush x:Key="AtPreviewSelected" Color="#ECF4FF"/>

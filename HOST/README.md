@@ -9,7 +9,7 @@
 | `src/AutoTest.Desktop` | 工程开发、TEST/DBC/UDS/波形/设备调试 | `AutoTest.Desktop.exe` |
 | `src/AutoTest.Production` | 扫码、夹具、IGN、前置 FLASH、完整 TEST、报告 | `AutoTest.Production.exe` |
 
-其他 `src/AutoTest.*` 是两个程序复用的领域、设备和业务库，不是多套 ECU 工程。正式解决方案为 `AutoTest.sln`，只包含两个应用、共享模块和相关测试；独立诊断程序可单独构建，不属于默认正式解决方案。
+其他 `src/AutoTest.*` 是两个程序复用的领域、设备和业务库，不是多套 ECU 工程。正式解决方案为 `AutoTest.sln`，只包含两个应用、共享模块和相关测试；独立诊断程序可单独构建，不属于默认正式解决方案。测试编辑器样式位于 `Themes/Controls/TestEditorStyles.xaml`，不再使用独立预览应用。
 
 ## 本地验证（Windows .NET 10）
 
