@@ -1,0 +1,59 @@
+using AutoTest.Desktop.Shell;
+using Xunit;
+
+namespace AutoTest.Desktop.Tests.Projects;
+
+/// <summary>真实 HID 扫码字节组帧规则；不使用伪造的 USB/主控设备。</summary>
+public sealed class HidBarcodeFrameTests
+{
+    [Fact]
+    public void HoneywellKeyboardWedgePreservesMixedCaseAndHyphen()
+    {
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        var expected = "HYDEPB-LvTong-20261130-00001";
+        string? completed = null;
+        foreach (var character in expected)
+        {
+            var uppercase = character is >= 'A' and <= 'Z';
+            if (uppercase)
+                decoder.Push(0x10, false, now);
+            var key = character switch
+            {
+                '-' => (ushort)0xBD,
+                _ => (ushort)char.ToUpperInvariant(character)
+            };
+            completed = decoder.Push(key, false, now.AddMilliseconds(12));
+            decoder.Push(key, true, now.AddMilliseconds(14));
+            if (uppercase)
+                decoder.Push(0x10, true, now.AddMilliseconds(16));
+            now = now.AddMilliseconds(20);
+        }
+        Assert.Null(completed);
+        Assert.Equal(expected, decoder.Push(0x0D, false, now));
+        Assert.Null(decoder.Push(0x0D, true, now));
+        Assert.Null(decoder.Flush(now.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void ScannerWithoutTerminatorCompletesAfterIdle()
+    {
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        decoder.Push(0x31, false, now);
+        decoder.Push(0x32, false, now.AddMilliseconds(10));
+        Assert.Null(decoder.Flush(now.AddMilliseconds(200)));
+        Assert.Equal("12", decoder.Flush(now.AddMilliseconds(550)));
+        Assert.Null(decoder.Flush(now.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void SlowIncompleteInputIsNotCombinedWithNextFrame()
+    {
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        decoder.Push(0x41, false, now);
+        decoder.Push(0x42, false, now.AddSeconds(3));
+        Assert.Equal("b", decoder.Push(0x0D, false, now.AddSeconds(3.1)));
+    }
+}
