@@ -790,16 +790,24 @@ public partial class UdsWorkbenchWindow : Window
     {
         _sessionActive = false;
         _runCancel?.Cancel();
-        // An unfinished UDS exchange or save still owns the UI and/or hardware.
-        // Cancelling it is a request, not confirmation that it has stopped.
+        // Cancelling an unfinished exchange is not proof it has stopped.
         if (_busy)
         {
             StatusText.Text = "诊断请求或保存仍在完成收尾，请结束后再关闭。";
             return false;
         }
-        if (_dirty && _documentPath is not null)
-            return await SaveCurrentAsync(_documentPath, silent: true);
-        return ConfirmDiscard();
+
+        var canClose = _dirty && _documentPath is not null
+            ? await SaveCurrentAsync(_documentPath, silent: true)
+            : ConfirmDiscard();
+        if (!canClose) return false;
+
+        // The parent explicitly prepares every owned editor BEFORE tearing down
+        // the hardware. A successful prepare must close this window too, rather
+        // than leaving a second async Closing event to race owner shutdown.
+        _closeApproved = true;
+        if (IsVisible) Close();
+        return true;
     }
 
     private void ClosingGuard(object? sender, CancelEventArgs e)
@@ -816,11 +824,7 @@ public partial class UdsWorkbenchWindow : Window
     {
         try
         {
-            if (await PrepareForParentShutdownAsync())
-            {
-                _closeApproved = true;
-                Close();
-            }
+            await PrepareForParentShutdownAsync();
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
