@@ -39,6 +39,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private string _lastHex = "";
     private string _lastBarcodePort = "";
     private string _hidDevicePath = "";
+    private bool _hidVerifiedByBarcode;
     private string _hidDeviceStatus = "正在识别 USB HID 扫码枪";
     private string _hidInputDiagnostic = "尚未收到 USB HID 输入事件";
     private int _hidInputCount;
@@ -132,7 +133,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     public bool CanEditConnection => !IsConnected;
     public bool IsInputAvailable => IsHidConnected ||
         (IsConnected && _serialVerifiedByScan) || _keyboardCaptureEnabled;
-    public bool IsHidConnected => _hidDevicePath.Length > 0;
+    public bool IsHidConnected => _hidDevicePath.Length > 0 && _hidVerifiedByBarcode;
+    public bool HasHidCandidate => _hidDevicePath.Length > 0;
     public string ConnectedHidPath => _hidDevicePath;
     public string HidDeviceStatus
     {
@@ -165,6 +167,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     {
         if (SetProperty(ref _hidDevicePath, devicePath ?? ""))
         {
+            _hidVerifiedByBarcode = false;
+            RaisePropertyChanged(nameof(HasHidCandidate));
             RaisePropertyChanged(nameof(ConnectedHidPath));
             RaisePropertyChanged(nameof(IsHidConnected));
             RaisePropertyChanged(nameof(IsInputAvailable));
@@ -180,9 +184,16 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     public void AcceptHidBarcode(string raw, string devicePath)
     {
-        if (_disposed || !IsHidConnected ||
+        if (_disposed || !HasHidCandidate ||
             !string.Equals(_hidDevicePath, devicePath, StringComparison.OrdinalIgnoreCase))
             return;
+        if (!_hidVerifiedByBarcode)
+        {
+            _hidVerifiedByBarcode = true;
+            RaisePropertyChanged(nameof(IsHidConnected));
+            RaisePropertyChanged(nameof(IsInputAvailable));
+            HidDeviceStatus = "USB HID 扫码枪已实际收到编号，设备通信已确认";
+        }
         DeliverBarcode(raw, Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes(raw)),
             "HID:" + devicePath);
     }
