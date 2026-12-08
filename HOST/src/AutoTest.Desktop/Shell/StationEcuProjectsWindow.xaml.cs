@@ -168,14 +168,6 @@ public sealed class StationEcuProjectsWindow : Window
         detailStack.Children.Add(Field("工程名称", _name));
         detailStack.Children.Add(Field("产品型号", _model));
         detailStack.Children.Add(Field("客户代码", _customer));
-        detailStack.Children.Add(new TextBlock
-        {
-            Text = "扫码固定为：型号-客户-YYYYMMDD-五位流水号",
-            Foreground = ColorBrush(0x61, 0x78, 0x8B),
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Margin = new Thickness(0, 0, 0, 11)
-        });
 
         _save.Padding = new Thickness(18, 8, 18, 8);
         _save.Background = ColorBrush(0x19, 0x6D, 0xB0);

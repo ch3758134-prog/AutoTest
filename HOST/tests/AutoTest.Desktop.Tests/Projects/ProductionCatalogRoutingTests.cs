@@ -114,7 +114,7 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
-    public async Task InvalidBarcodeDoesNotSelectProjectOrModifyStationList()
+    public async Task BarcodeRoutingDoesNotInventSerialLengthOrModifyStationList()
     {
         var root = TempDirectory();
         try
@@ -128,9 +128,12 @@ public sealed class ProductionCatalogRoutingTests
             await registry.UpdateProjectAsync(project.ProjectId, "HydEPB", "HYDEPB", "LvTong");
             var before = await File.ReadAllBytesAsync(registryFile);
 
-            var rejected = await registry.ResolveAsync("HYDEPB-LvTong-20261130-0001");
-            Assert.False(rejected.Accepted);
-            Assert.Equal("BARCODE_INVALID", rejected.Code);
+            // Length of a serial suffix is not a separate production matching rule.
+            var matchedShortSerial = await registry.ResolveAsync("HYDEPB-LvTong-20261130-0001");
+            Assert.True(matchedShortSerial.Accepted);
+            var malformed = await registry.ResolveAsync("HYDEPB-LvTong-20261130-0001\r");
+            Assert.False(malformed.Accepted);
+            Assert.Equal("BARCODE_INVALID", malformed.Code);
             for (var i = 0; i < 2; i++)
                 Assert.True((await registry.ResolveAsync("HYDEPB-LvTong-20261130-00001")).Accepted);
             Assert.Equal(before, await File.ReadAllBytesAsync(registryFile));

@@ -311,10 +311,12 @@ public sealed class StationEcuProjectRegistry
         }
         if (matches.Count == 0)
         {
-            var detail = unreadable.Count == 0 ? "" :
-                "（另有 " + unreadable.Count + " 个工程无法读取，请核对工程位置。）";
+            if (unreadable.Count > 0)
+                return Reject("PROJECT_UNAVAILABLE",
+                    "已收到编号，但工位有 " + unreadable.Count +
+                    " 个工程文件无法读取；请先核对工程文件位置或重新定位。");
             return Reject("PROJECT_UNBOUND",
-                "已收到编号，但找不到型号/客户与该编号对应的工程。" + detail);
+                "已收到编号，但没有型号和客户对应的 ECU 工程。");
         }
         if (matches.Count != 1)
             return Reject("PROJECT_AMBIGUOUS",
