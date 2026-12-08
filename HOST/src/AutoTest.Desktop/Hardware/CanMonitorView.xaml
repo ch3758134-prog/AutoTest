@@ -24,12 +24,7 @@
          <Button Content="发送一帧" Command="{Binding TransmitCanCommand}"
                  Style="{StaticResource AtButton}"/>
        </StackPanel>
-       
-       <TextBlock Text="{Binding ExpectedCanConfirmation}" FontFamily="Consolas"
-                  ToolTip="输入以下确认文字后发送"
-                  TextWrapping="Wrap" Margin="0,0,0,4"/>
-       <TextBox Text="{Binding CanConfirmation,UpdateSourceTrigger=PropertyChanged}"
-                FontFamily="Consolas" />
+
        <TextBlock Text="{Binding CanTxStatus}" Foreground="{StaticResource Subtle}"
                   Margin="0,6,0,0" TextWrapping="Wrap"/>
      </StackPanel>

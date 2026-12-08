@@ -96,6 +96,16 @@ public sealed class R1ProductWorkflowContractsTests
     }
 
     [Fact]
+    public void SingleCanTransmissionNeedsNoTypedAuthorizationForm()
+    {
+        var monitor = Open("CanMonitorView.xaml").ToString();
+        Assert.Contains("TransmitCanCommand", monitor);
+        Assert.Contains("CanData", monitor);
+        Assert.DoesNotContain("ExpectedCanConfirmation", monitor);
+        Assert.DoesNotContain("{Binding CanConfirmation", monitor);
+    }
+
+    [Fact]
     public void ManualBenchKeepsCanKeyAndMonitorOnOneScreen()
     {
         var document = Open("ManualBenchWindow.xaml");

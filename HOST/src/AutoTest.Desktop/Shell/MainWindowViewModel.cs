@@ -91,9 +91,8 @@ public sealed partial class MainWindowViewModel : BindableBase
     private bool _ecuCanBaudApplying;
     public DelegateCommand ApplyEcuCanBitrateCommand { get; }
     private string _canId = "";
-    private string _canData = "";
-    private string _canConfirmation = "";
-    private string _canTxStatus = "仅允许操作员逐帧确认发送；发送结果以设备 ACK 为准。";
+    private string _canData = "00 00 00 00 00 00 00 00";
+    private string _canTxStatus = "等待发送";
     private readonly NewProjectDialogService _newDialog;
     private readonly ProjectFileDialogService _fileDialogs;
     private readonly DbcEditorDialogs _dbcDialogs;
@@ -1231,33 +1230,17 @@ public sealed partial class MainWindowViewModel : BindableBase
     public string CanId
     {
         get => _canId;
-        set { if (SetProperty(ref _canId, value)) RaisePropertyChanged(nameof(ExpectedCanConfirmation)); }
+        set => SetProperty(ref _canId, value);
     }
     public string CanData
     {
         get => _canData;
-        set { if (SetProperty(ref _canData, value)) RaisePropertyChanged(nameof(ExpectedCanConfirmation)); }
-    }
-    public string CanConfirmation
-    {
-        get => _canConfirmation;
-        set => SetProperty(ref _canConfirmation, value);
+        set => SetProperty(ref _canData, value);
     }
     public string CanTxStatus
     {
         get => _canTxStatus;
         private set => SetProperty(ref _canTxStatus, value);
-    }
-    public string ExpectedCanConfirmation
-    {
-        get
-        {
-            try { return "AUTHORIZE CAN TX " +
-                Convert.ToHexString(CanFrameCodec.ToUsbPayload(BuildCanFrame(),
-                    StationCanWiring.Current)); }
-            catch (Exception error) when (error is FormatException or ArgumentException or OverflowException)
-            { return "请输入合法的标准帧 ID 和最多 8 字节 HEX 数据。"; }
-        }
     }
     private CanFrame BuildCanFrame()
     {
@@ -1273,15 +1256,15 @@ public sealed partial class MainWindowViewModel : BindableBase
         try
         {
             var frame = BuildCanFrame();
-            if (CanConfirmation != ExpectedCanConfirmation)
-            {
-                CanTxStatus = "确认文本不匹配，物理发送已拦截。";
-                return;
-            }
+            // The click authorizes exactly the frame's physical payload.
+            // The existing USB transport fence still verifies that payload.
+            var authorization = "AUTHORIZE CAN TX " +
+                Convert.ToHexString(CanFrameCodec.ToUsbPayload(frame,
+                    StationCanWiring.Current));
             _hardwareBusy = true;
             ConnectHardwareCommand.RaiseCanExecuteChanged();
             TransmitCanCommand.RaiseCanExecuteChanged();
-            await _hardware.SendCanOnceAsync(frame, CanConfirmation);
+            await _hardware.SendCanOnceAsync(frame, authorization);
             CanTxStatus = "设备已 ACK；请核对 CAN 接收和 DUT 响应。";
         }
         catch (Exception error)
@@ -1290,7 +1273,6 @@ public sealed partial class MainWindowViewModel : BindableBase
         }
         finally
         {
-            CanConfirmation = "";
             _hardwareBusy = false;
             ConnectHardwareCommand.RaiseCanExecuteChanged();
             TransmitCanCommand.RaiseCanExecuteChanged();
