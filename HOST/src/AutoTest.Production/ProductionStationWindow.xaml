@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:shell="clr-namespace:AutoTest.Desktop.Shell;assembly=AutoTest.Desktop"
  Title="AutoTest · 生产检测" Width="1480" Height="890"
- MinWidth="1180" MinHeight="720"
+ MinWidth="920" MinHeight="580"
  WindowStartupLocation="CenterScreen"
  FontFamily="{StaticResource UiFont}" FontSize="13"
  Background="#F2F6FB" Foreground="#193149" UseLayoutRounding="True">
@@ -20,7 +20,6 @@
  <Grid>
   <Grid.RowDefinitions>
    <RowDefinition Height="66"/>
-   <RowDefinition Height="0"/>
    <RowDefinition Height="*"/>
    <RowDefinition Height="34"/>
   </Grid.RowDefinitions>
@@ -57,9 +56,9 @@
    </DockPanel>
   </Border>
 
-  <shell:AutomaticTestHomeView Grid.Row="2" DataContext="{Binding Operator}"/>
+  <shell:AutomaticTestHomeView Grid.Row="1" DataContext="{Binding Operator}"/>
 
-  <Border Grid.Row="3" Background="White" BorderBrush="#DEE7F0"
+  <Border Grid.Row="2" Background="White" BorderBrush="#DEE7F0"
    BorderThickness="0,1,0,0">
    <DockPanel Margin="24,0" LastChildFill="True">
     

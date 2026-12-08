@@ -85,6 +85,8 @@ public sealed class R1ProductWorkflowContractsTests
         Assert.DoesNotContain("TestEditorView", text);
         Assert.DoesNotContain("WaveWorkbenchWindow", text);
         Assert.DoesNotContain("MainWindowViewModel", text);
+        Assert.Equal(3, production.Descendants()
+            .Count(e => e.Name.LocalName == "RowDefinition"));
         var operatorView = Open("AutomaticTestHomeView.xaml");
         var commands = operatorView.Descendants()
             .Select(x => (string?)x.Attribute("Command"))

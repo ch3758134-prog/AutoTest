@@ -187,8 +187,9 @@ public partial class TestEditorView : UserControl
     {
         if (open)
         {
-            var width = Math.Max(360, EditorSurface.ActualWidth - 36);
-            var height = Math.Max(320, EditorSurface.ActualHeight - 36);
+            // Keep the floating editor inside the visible TEST viewport.
+            var width = Math.Max(220, EditorSurface.ActualWidth - 24);
+            var height = Math.Max(210, EditorSurface.ActualHeight - 24);
             StepPropertyCard.Width = Math.Min(
                 _inspector?.PreferredEditorWidth ?? 620, width);
             StepPropertyCard.Height = Math.Min(
