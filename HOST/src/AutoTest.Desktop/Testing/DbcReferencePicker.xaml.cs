@@ -92,11 +92,16 @@ public partial class DbcReferencePicker : UserControl
         {
             var options = _all.Where(x =>
                 x.Choice?.Mapping.Kind == TestTargetKind.Signal).ToArray();
+            // A large DBC can have thousands of signals. Never perform one
+            // full-list scan for every row while constructing the picker.
+            var byChoice = new Dictionary<MappingChoice, Option>();
+            foreach (var option in options)
+                byChoice.TryAdd(option.Choice!, option);
             foreach (var group in DbcSignalHierarchy.GroupSignals(
                 options.Select(x => x.Choice!)))
             {
                 var entries = group.Signals.Select(signal =>
-                    options.First(x => x.Choice == signal)).ToArray();
+                    byChoice[signal]).ToArray();
                 _messages.Add(new MessageOption(group.Key, group.Title,
                     group.Detail, group.SearchText, entries));
             }
