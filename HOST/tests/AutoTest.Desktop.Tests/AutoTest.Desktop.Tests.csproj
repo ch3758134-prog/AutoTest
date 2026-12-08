@@ -39,6 +39,17 @@
           Link="WorkbenchContracts/CanMonitorView.xaml"
           CopyToOutputDirectory="PreserveNewest" />
 
+    <!-- Keep both standalone application resource graphs in the regression tests.
+         A renamed Desktop theme must not break Production startup. -->
+    <None Include="../../src/AutoTest.Desktop/App.xaml"
+          Link="AppResourceContracts/Desktop/App.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Production/App.xaml"
+          Link="AppResourceContracts/Production/App.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Themes/**/*.xaml"
+          Link="AppResourceContracts/Desktop/Themes/%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
