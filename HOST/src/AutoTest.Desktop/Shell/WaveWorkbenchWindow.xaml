@@ -515,8 +515,6 @@
                 IsEnabled="{Binding DataContext.CanManageStandard,RelativeSource={RelativeSource AncestorType=Window}}"
                 Padding="10,5"/>
               </StackPanel>
-              <TextBlock Text="{Binding Channels[0].Signal.SignalName}"
-               Foreground="#567087" FontSize="11" Margin="0,0,0,5"/>
              <ItemsControl ItemsSource="{Binding Channels}">
               <ItemsControl.ItemTemplate><DataTemplate>
                <DockPanel Margin="0,4,0,4">
