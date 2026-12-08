@@ -76,6 +76,60 @@ public sealed class WaveFeatureAnalysisTests
     }
 
     [Fact]
+    public void AlternativeFeatureGroupsAreExplicitAndNeverIgnoreAnInvalidGroup()
+    {
+        var actual = WaveCropAnalysis.SelectForTest(Action()).Section!;
+        var rules = new[]
+        {
+            WaveFeatureRules.New("Peak") with
+                { Group = 1, Minimum = 12, Maximum = 14 },
+            WaveFeatureRules.New("Peak") with
+                { Group = 2, Minimum = 8, Maximum = 10 },
+            WaveFeatureRules.New("ActivityDuration") with
+                { Group = 2, Minimum = 3000, Maximum = 4000 }
+        };
+        var onePasses = WaveFeatureAnalysis.Evaluate(actual, actual, rules);
+        Assert.Equal(Verdict.Pass, onePasses.Verdict);
+        Assert.Equal(2, onePasses.PassingGroup);
+        Assert.Equal(1, onePasses.Findings.Count(x => x.Verdict == Verdict.Fail));
+        var neither = rules.Select(rule => rule.Group == 2 &&
+            rule.Kind == "Peak" ? rule with { Maximum = 5 } : rule).ToArray();
+        Assert.Equal(Verdict.Fail,
+            WaveFeatureAnalysis.Evaluate(actual, actual, neither).Verdict);
+    }
+
+    [Fact]
+    public void ReferenceComparisonIsAnIndependentOptionalCriterion()
+    {
+        var actual = WaveCropAnalysis.SelectForTest(Action()).Section!;
+        var onlyReference = new[]
+        {
+            WaveFeatureRules.New("Reference") with
+            {
+                AbsoluteTolerance = 0.05,
+                MinimumPassRatio = .95,
+                MaximumOutsideMs = 0,
+                MaximumShiftMs = 100
+            }
+        };
+        var result = WaveFeatureAnalysis.Evaluate(actual, actual, onlyReference);
+        Assert.Equal(Verdict.Pass, result.Verdict);
+        Assert.Equal("Reference", Assert.Single(result.Findings).Kind);
+    }
+
+    [Theory]
+    [InlineData("Peak")]
+    [InlineData("MedianDifference")]
+    [InlineData("ReturnZero")]
+    [InlineData("Reference")]
+    public void AllCriterionFamiliesHaveValidEditableDefaults(string name)
+    {
+        var original = WaveFeatureRules.New(name);
+        var encoded = WaveFeatureRules.Serialize([original]);
+        Assert.Equal(name, Assert.Single(WaveFeatureRules.Parse(encoded)).Kind);
+    }
+
+    [Fact]
     public void BadTimeSourceNeverBecomesFeaturePass()
     {
         var bad = Series(t => t < 1 || t >= 4.5 ? 0 : 4, gap: true);
