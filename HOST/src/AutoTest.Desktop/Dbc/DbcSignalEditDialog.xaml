@@ -15,8 +15,7 @@
     <Border Padding="19,14" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
       <StackPanel>
         <TextBlock Text="信号参数" FontSize="17" FontWeight="SemiBold"/>
-        <TextBlock Text="修改完成后自动保存到当前 DBC。"
-                   FontSize="11" Foreground="{StaticResource Subtle}" Margin="0,5,0,0"/>
+        
       </StackPanel>
     </Border>
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"

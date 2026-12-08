@@ -33,7 +33,7 @@
      ToolTip="主控发送确认"/>
     <RadioButton x:Name="McuFilter" Content="主控周期" Tag="MCU"
      GroupName="EngineeringCanFilter" Checked="Filter_Checked"
-     ToolTip="主控周期发送状态"/>
+     ToolTip="主控周期发送"/>
    </StackPanel>
   </DockPanel>
   <!-- CAN engineering monitor is a stable, narrow dock: 8 real CAN bytes
@@ -61,7 +61,15 @@
     <DataGridTextColumn Header="ID" Binding="{Binding Id}"
      Width="83" MinWidth="72"/>
     <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding SpacedData}"
-     Width="*" MinWidth="190"/>
+     Width="*" MinWidth="210">
+     <DataGridTextColumn.ElementStyle>
+      <Style TargetType="TextBlock">
+       <Setter Property="TextTrimming" Value="None"/>
+       <Setter Property="TextWrapping" Value="NoWrap"/>
+       <Setter Property="ToolTip" Value="{Binding SpacedData}"/>
+      </Style>
+     </DataGridTextColumn.ElementStyle>
+    </DataGridTextColumn>
     <DataGridTextColumn Header="周期" Binding="{Binding PeriodDisplay}"
      Width="52"/>
     <DataGridTextColumn Header="次数" Binding="{Binding CountDisplay}"

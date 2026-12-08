@@ -7,7 +7,7 @@
   <Button x:Name="SelectionButton" Click="SelectionButton_Click"
    Background="White" BorderBrush="#DCE6E0" BorderThickness="1"
    HorizontalContentAlignment="Stretch" MinHeight="49"
-   ToolTip="按 CAN ID、报文和信号选择 DBC 对象">
+   ToolTip="选择报文或信号">
    <Button.Template>
     <ControlTemplate TargetType="Button">
      <Border x:Name="PickerChrome" Background="{TemplateBinding Background}"
@@ -147,7 +147,7 @@
      </DockPanel>
     </Grid>
     <TextBlock Grid.Row="3" FontSize="10" Foreground="#7890A1"
-     Text="↑↓ 切换报文 · Enter 确认 · Esc 取消"
+     Text="Enter 确认 · Esc 取消"
      Margin="3,7,0,1"/>
    </Grid>
    </Border>

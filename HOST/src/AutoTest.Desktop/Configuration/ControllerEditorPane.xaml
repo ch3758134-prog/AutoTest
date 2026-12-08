@@ -25,7 +25,7 @@
     <TextBlock Text="{Binding Title}" Style="{StaticResource ControllerFieldLabel}"/>
     <Grid>
      <TextBox Text="{Binding Value,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-      IsReadOnly="{Binding IsReadOnly}" Padding="8,7" MinHeight="33">
+      IsReadOnly="{Binding IsReadOnly}" ToolTip="{Binding Hint}" Padding="8,7" MinHeight="33">
       <TextBox.Style>
        <Style TargetType="TextBox">
         <Setter Property="Visibility" Value="Visible"/>
@@ -38,7 +38,7 @@
       </TextBox.Style>
      </TextBox>
      <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Value,Mode=TwoWay}"
-      Padding="6,4" MinHeight="33">
+      Padding="6,4" MinHeight="33" ToolTip="{Binding Hint}">
       <ComboBox.Style>
        <Style TargetType="ComboBox">
         <Setter Property="Visibility" Value="Collapsed"/>
@@ -98,8 +98,7 @@
    <!-- Profile: ECU identity and verified hardware policy only. -->
    <StackPanel Visibility="{Binding IsControllerOverview,Converter={StaticResource BoolToVisibility}}">
     <TextBlock Text="ECU 与按键模拟硬件" Style="{StaticResource ControllerHeading}"/>
-    <TextBlock Text="此配置决定 ECU 功能动作如何映射为 KEY_SIM 电阻开关组合，不会改变板载物理接线。"
-     Style="{StaticResource ControllerHint}" Margin="0,0,0,19"/>
+    
     <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource ControllerGenericField}">
      <ItemsControl.ItemsPanel>
       <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
@@ -108,14 +107,13 @@
     <Border Background="#F4F9FE" BorderBrush="#D9E7F5" BorderThickness="1"
      CornerRadius="5" Padding="15" Margin="0,8,0,0">
      <StackPanel>
-      <TextBlock Text="20 Key 硬件资源边界" FontWeight="SemiBold"
+      <TextBlock Text="可用按键" FontWeight="SemiBold"
        FontSize="14" Foreground="#30597F" Margin="0,0,0,8"/>
       <TextBlock Text="{Binding HardwareKeySummary}"
        Style="{StaticResource ControllerHint}" Margin="0,0,0,12"/>
-      <Button Content="设置已经确认的硬件可用 Key…" Command="{Binding PickSupportedKeysCommand}"
+      <Button Content="设置可用按键…" Command="{Binding PickSupportedKeysCommand}"
        HorizontalAlignment="Left" Padding="12,7" MinHeight="33"/>
-      <TextBlock Text="Key01～Key20 是电阻网络组合开关；真正被 ECU 识别的是五路模拟输出电压。"
-       Style="{StaticResource ControllerHint}" Margin="0,11,0,0"/>
+      
      </StackPanel>
     </Border>
    </StackPanel>
@@ -123,8 +121,7 @@
    <!-- An ECU function is an operator-facing name containing multiple states. -->
    <StackPanel Visibility="{Binding IsControllerDefinition,Converter={StaticResource BoolToVisibility}}">
     <TextBlock Text="ECU 功能按键" Style="{StaticResource ControllerHeading}"/>
-    <TextBlock Text="先给功能命名，再在左侧选择“按下 / 松开”等具体状态，编辑对应的电阻组合与电压。"
-     Style="{StaticResource ControllerHint}" Margin="0,0,0,18"/>
+    
     <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource ControllerGenericField}">
      <ItemsControl.ItemsPanel>
       <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
@@ -141,8 +138,7 @@
       Command="{Binding SetDefaultCommand}" Padding="10,6"/>
      <StackPanel>
       <TextBlock Text="{Binding ControllerSelectionTitle}" Style="{StaticResource ControllerHeading}"/>
-      <TextBlock Text="编辑 ECU 功能状态及其 KEY_SIM 开关组合"
-       Style="{StaticResource ControllerHint}"/>
+      
      </StackPanel>
     </DockPanel>
     <Grid Margin="0,0,0,19">
@@ -166,7 +162,7 @@
       <DockPanel Margin="0,0,0,8">
        <Button DockPanel.Dock="Right" Content="全部释放" Command="{Binding ClearKeyMaskCommand}"
         Padding="10,5" ToolTip="只清空当前状态的配置组合，不向设备发送释放命令"/>
-       <TextBlock Text="20 Key 电阻网络组合" FontWeight="SemiBold" FontSize="14"
+       <TextBlock Text="20 Key 组合" FontWeight="SemiBold" FontSize="14"
         Foreground="#2B577E" VerticalAlignment="Center"/>
       </DockPanel>
       <TextBlock Text="{Binding KeyMaskSummary}" Foreground="#2B7D7A"
@@ -188,7 +184,7 @@
     </Border>
 
     <TextBlock Text="五路模拟电压配置" Style="{StaticResource ControllerHeading}"/>
-    <TextBlock Text="按通道填写目标电压、ECU 识别下限与上限；留空表示此通道未设定要求。"
+    <TextBlock Text="留空的通道不参与电压判定。"
      Style="{StaticResource ControllerHint}" Margin="0,0,0,10"/>
     <Border BorderBrush="#D6E2EE" BorderThickness="1" CornerRadius="5"
      Margin="0,0,0,20">
@@ -265,8 +261,7 @@
      <TextBox Text="{Binding StateGroupField.Value,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
       Padding="8,6" MinHeight="33"/>
     </StackPanel>
-    <TextBlock Text="勾选状态只修改配置草稿。保存后由正式 TEST 步骤引用，真实按键控制仍须设备连接与物理授权。"
-     Style="{StaticResource ControllerHint}" Margin="0,8,0,0"/>
+    
    </StackPanel>
   </StackPanel>
  </ScrollViewer>

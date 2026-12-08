@@ -53,9 +53,12 @@ public partial class EngineeringCanMonitorView : UserControl
     {
         // Preserve one complete 8-byte data field before auxiliary counters.
         if (CanTable.Columns.Count < 4) return;
-        CanTable.Columns[2].Visibility = e.NewSize.Width >= 385
+        // Prioritize complete 8-byte DATA in the narrow engineering dock.
+        // Show the two auxiliary metrics together only when space permits.
+        var showStatistics = e.NewSize.Width >= 505;
+        CanTable.Columns[2].Visibility = showStatistics
             ? Visibility.Visible : Visibility.Collapsed;
-        CanTable.Columns[3].Visibility = e.NewSize.Width >= 345
+        CanTable.Columns[3].Visibility = showStatistics
             ? Visibility.Visible : Visibility.Collapsed;
     }
 

@@ -4,9 +4,9 @@
  Background="{StaticResource Panel}" Foreground="{StaticResource Ink}">
  <DockPanel Margin="14">
    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-     <TextBlock Text="CAN 实时监视" FontSize="18" FontWeight="SemiBold"/>
-     <TextBlock Text="真实 CAN RX 和主控 TX-ACK：ECU CAN（A1/A12）、KEY CAN（B1/B11）；TX-ACK 不证明 ECU 已收到。"
-                Foreground="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+     <TextBlock Text="CAN 实时监视" FontSize="18" FontWeight="SemiBold"
+      ToolTip="发送确认表示主控已接收，不代表 ECU 已收到"/>
+     
      <TextBlock Text="{Binding CanMonitorDisplayStatus}" Foreground="{StaticResource Subtle}" Margin="0,4,0,0"/>
    </StackPanel>
    <Border DockPanel.Dock="Top" Background="{StaticResource MutedSurface}"
@@ -24,9 +24,9 @@
          <Button Content="发送一帧" Command="{Binding TransmitCanCommand}"
                  Style="{StaticResource AtButton}"/>
        </StackPanel>
-       <TextBlock Text="底层物理安全门禁要求逐帧确认；在下框输入完全一致的授权文字后才能发送。"
-                  Foreground="{StaticResource Subtle}" Margin="0,8,0,4"/>
+       
        <TextBlock Text="{Binding ExpectedCanConfirmation}" FontFamily="Consolas"
+                  ToolTip="输入以下确认文字后发送"
                   TextWrapping="Wrap" Margin="0,0,0,4"/>
        <TextBox Text="{Binding CanConfirmation,UpdateSourceTrigger=PropertyChanged}"
                 FontFamily="Consolas" />
@@ -45,7 +45,7 @@
          <ComboBox ItemsSource="{Binding CanIdRecords}" MinWidth="190"
           MaxWidth="430" Height="30" HorizontalAlignment="Left"
           SelectedItem="{Binding SelectedCanMonitorFrame,Mode=TwoWay}"
-          ToolTip="按 CAN ID 与帧格式选择报文。原始 RX 数据仍显示在下方。">
+          ToolTip="选择 CAN 报文">
           <ComboBox.ItemTemplate>
            <DataTemplate>
             <StackPanel Orientation="Horizontal">
@@ -100,7 +100,16 @@
              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
      <DataGrid.Columns>
        <DataGridTextColumn Header="CAN ID" Binding="{Binding Id}" Width="78"/>
-       <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding SpacedData}" Width="*" MinWidth="218"/>
+       <DataGridTextColumn Header="DATA (HEX)" Binding="{Binding SpacedData}" Width="*" MinWidth="218">
+        <DataGridTextColumn.ElementStyle>
+         <Style TargetType="TextBlock">
+          <Setter Property="FontFamily" Value="Consolas"/>
+          <Setter Property="TextWrapping" Value="NoWrap"/>
+          <Setter Property="TextTrimming" Value="None"/>
+          <Setter Property="ToolTip" Value="{Binding SpacedData}"/>
+         </Style>
+        </DataGridTextColumn.ElementStyle>
+       </DataGridTextColumn>
        <DataGridTextColumn Header="时间" Binding="{Binding CompactTime}" Width="84">
          <DataGridTextColumn.ElementStyle>
            <Style TargetType="TextBlock">

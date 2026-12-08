@@ -15,8 +15,7 @@
     <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="19,14">
       <StackPanel>
         <TextBlock Text="报文参数" FontSize="17" FontWeight="SemiBold"/>
-        <TextBlock Text="修改完成后自动保存到当前 DBC。"
-                   Foreground="{StaticResource Subtle}" FontSize="11" Margin="0,5,0,0"/>
+        
       </StackPanel>
     </Border>
     <StackPanel Grid.Row="1" Margin="19,15">

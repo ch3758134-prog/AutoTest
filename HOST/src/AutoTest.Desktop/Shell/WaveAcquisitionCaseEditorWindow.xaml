@@ -35,8 +35,7 @@
   </Grid.RowDefinitions>
   <StackPanel Grid.Row="0" Margin="0,0,0,12">
    <TextBlock Text="采集用例" FontSize="21" FontWeight="SemiBold" Foreground="#234C70"/>
-   <TextBlock Text="设置一条 DBC 信号及顺序动作。此处编辑不会操作 ECU；保存后才更新工程用例。"
-    Foreground="#71869C" FontSize="12" Margin="0,4,0,0"/>
+   
   </StackPanel>
   <Border Grid.Row="1" BorderBrush="#D6E1ED" BorderThickness="1"
    CornerRadius="7" Background="White" Padding="14" Margin="0,0,0,12">
@@ -52,7 +51,7 @@
       MaxLength="80" Text="{Binding CaseName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
     </StackPanel>
     <StackPanel Grid.Column="2">
-     <TextBlock Text="采集信号（一次一条）" Style="{StaticResource EditorCaption}"/>
+     <TextBlock Text="采集信号" Style="{StaticResource EditorCaption}"/>
      <DockPanel LastChildFill="True">
       <Button Content="更换信号…" DockPanel.Dock="Right" Click="ChooseSignal_Click"
        Style="{StaticResource EditorButton}" Margin="8,0,0,0"/>
@@ -169,7 +168,7 @@
        <TextBlock Text="按键组合" Style="{StaticResource EditorCaption}"/>
        <Button x:Name="KeyChoice" Click="ChooseKeys_Click" HorizontalContentAlignment="Left"
         Content="{Binding Target}" MinHeight="38" Padding="11,5"
-        Background="#EEF5FD" BorderBrush="#BCD5EE" ToolTip="打开 20 Key 网格选择器"/>
+        Background="#EEF5FD" BorderBrush="#BCD5EE" ToolTip="选择按键"/>
       </StackPanel>
       <StackPanel Margin="0,16,0,0"
        Visibility="{Binding HasRawTarget,Converter={StaticResource VisibleWhenTrue}}">
@@ -215,9 +214,7 @@
       MinWidth="112" Margin="0" Padding="14,7"
       Background="#276FAF" Foreground="White" FontWeight="SemiBold"/>
     </StackPanel>
-    <TextBlock Text="双击编辑 · 拖动排序 · Ctrl+D 复制 · Ctrl+Z 撤销 · Ctrl+S 保存"
-     Foreground="#6C8195" FontSize="11" VerticalAlignment="Center"
-     TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+    
    </DockPanel>
   </Border>
  </Grid>
