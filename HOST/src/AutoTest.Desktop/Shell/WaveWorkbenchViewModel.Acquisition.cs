@@ -466,8 +466,9 @@ public sealed partial class WaveWorkbenchViewModel
                 _recipesById.Add(recipe.Id, recipe);
                 AcquisitionRecipes.Add(new WaveRecipeChoice(recipe));
             }
-            if (AcquisitionRecipes.Count > 0)
-                SelectedAcquisitionRecipe = _recipesById[AcquisitionRecipes[0].Id];
+            // Merely opening a project must not choose a hidden automatic
+            // stimulus recipe or overwrite the direct-capture signal.
+            // Explicit selection in the optional recipe list owns that switch.
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
