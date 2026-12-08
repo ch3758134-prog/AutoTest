@@ -118,8 +118,8 @@ public static class WaveStandardManagementService
         {
             ct.ThrowIfCancellationRequested();
             if (source.Origin.Source is not (
-                AutoTest.Contracts.TimeSource.HostArrival or
-                AutoTest.Contracts.TimeSource.DeviceSample))
+                AutoTest.Core.TimeSource.HostArrival or
+                AutoTest.Core.TimeSource.DeviceSample))
                 throw new InvalidDataException("只能使用真实 ECU 采集替换标准。");
             await ProjectDbcSignalCompatibility.VerifyAsync(
                 project, source.Signal, ct);
