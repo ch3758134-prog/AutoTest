@@ -19,6 +19,15 @@ public partial class ProductionStationWindow : Window
         InitializeComponent();
         _host = host;
         DataContext = host;
+        SourceInitialized += (_, _) =>
+        {
+            try { _host.AttachScanner(this); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                MessageBox.Show(this, "扫码枪 HID 启动失败：" + error.Message,
+                    "设备连接", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        };
         Loaded += async (_, _) =>
         {
             try { await _host.StartAsync(); }
