@@ -40,6 +40,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private string _lastBarcodePort = "";
     private string _hidDevicePath = "";
     private string _hidDeviceStatus = "正在识别 USB HID 扫码枪";
+    private string _hidInputDiagnostic = "尚未收到 USB HID 输入事件";
+    private int _hidInputCount;
     private string _status = "正在发现扫码枪设备";
     private string _deviceStatus = "串口设备尚未选择";
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -136,6 +138,27 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     {
         get => _hidDeviceStatus;
         private set => SetProperty(ref _hidDeviceStatus, value);
+    }
+    public string HidInputDiagnostic
+    {
+        get => _hidInputDiagnostic;
+        private set => SetProperty(ref _hidInputDiagnostic, value);
+    }
+    public void ObserveHidInput(string source, string observation)
+    {
+        _hidInputCount++;
+        var id = source.IndexOf("VID_", StringComparison.OrdinalIgnoreCase);
+        var name = id < 0 ? "键盘类 HID" :
+            source.Substring(id, Math.Min(17, source.Length - id));
+        HidInputDiagnostic = DateTimeOffset.Now.ToString("HH:mm:ss") +
+            " · 输入事件 " + _hidInputCount + " · " + name + " · " + observation;
+    }
+    public void ObserveUnboundHidFrame(string raw, string device)
+    {
+        LastRaw = raw;
+        LastHex = Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes(raw));
+        ObserveHidInput(device, "收到完整条码，待确认设备");
+        Status = "已收到 HID 条码，但尚未确认来源设备；请点击识别扫码枪。";
     }
 
     public void SetHidAvailability(string? devicePath, string description)
