@@ -335,6 +335,56 @@ public partial class WaveWorkbenchWindow : Window
         UpdateWaveVisualFocus();
     }
 
+    private async void RenameStandard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WaveStandardGroup standard } ||
+            !_model.CanManageStandard) return;
+        var name = WaveStandardManageDialog.Rename(this, standard);
+        if (name is null || name == standard.Name) return;
+        try { await _model.RenameStandardAsync(standard, name); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            MessageBox.Show(this, error.Message, "重命名标准",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        e.Handled = true;
+    }
+
+    private async void ReplaceStandard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WaveStandardGroup standard } ||
+            !_model.CanManageStandard) return;
+        var chosen = WaveStandardManageDialog.ChooseReplacement(
+            this, standard, _model.Sessions.ToArray());
+        if (chosen is null) return;
+        try { await _model.ReplaceStandardAsync(standard, chosen); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            MessageBox.Show(this, error.Message, "替换标准",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        e.Handled = true;
+    }
+
+    private async void RemoveStandard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WaveStandardGroup standard } ||
+            !_model.CanManageStandard) return;
+        var confirmed = MessageBox.Show(this,
+            "从工程标准目录移除“" + standard.Name +
+            "”？\n仍被 TEST 引用的标准不能移除；已有历史采集和比较证据不会删除。",
+            "删除标准波形", MessageBoxButton.YesNo, MessageBoxImage.Question,
+            MessageBoxResult.No) == MessageBoxResult.Yes;
+        if (!confirmed) return;
+        try { await _model.RemoveStandardAsync(standard); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            MessageBox.Show(this, error.Message, "删除标准",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        e.Handled = true;
+    }
+
     private void ShowComparison_Click(object sender, RoutedEventArgs e)
     {
         _isCaptureTask = false;

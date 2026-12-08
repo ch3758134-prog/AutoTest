@@ -504,6 +504,19 @@
               </StackPanel>
              </Expander.Header>
              <StackPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+               <Button Content="重命名" Tag="{Binding}" Click="RenameStandard_Click"
+                IsEnabled="{Binding DataContext.CanManageStandard,RelativeSource={RelativeSource AncestorType=Window}}"
+                Padding="10,5" Margin="0,0,8,0"/>
+               <Button Content="替换" Tag="{Binding}" Click="ReplaceStandard_Click"
+                IsEnabled="{Binding DataContext.CanManageStandard,RelativeSource={RelativeSource AncestorType=Window}}"
+                Padding="10,5" Margin="0,0,8,0"/>
+               <Button Content="删除" Tag="{Binding}" Click="RemoveStandard_Click"
+                IsEnabled="{Binding DataContext.CanManageStandard,RelativeSource={RelativeSource AncestorType=Window}}"
+                Padding="10,5"/>
+              </StackPanel>
+              <TextBlock Text="{Binding Channels[0].Signal.SignalName}"
+               Foreground="#567087" FontSize="11" Margin="0,0,0,5"/>
              <ItemsControl ItemsSource="{Binding Channels}">
               <ItemsControl.ItemTemplate><DataTemplate>
                <DockPanel Margin="0,4,0,4">
