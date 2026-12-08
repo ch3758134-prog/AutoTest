@@ -14,7 +14,7 @@
     <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/Navigation.xaml"/>
     <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/Panels.xaml"/>
     <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/Tables.xaml"/>
-    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/PreviewEditor.xaml"/>
+    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/TestEditorStyles.xaml"/>
     <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/CanSignalEditor.xaml"/>
    </ResourceDictionary.MergedDictionaries>
    <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
