@@ -1,0 +1,363 @@
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+
+namespace AutoTest.Desktop.Shell;
+
+/// <summary>将实体 HID 键盘类扫描枪按键组合为条码；不依赖窗口焦点。</summary>
+public sealed class HidBarcodeFrameAssembler
+{
+    private readonly StringBuilder _text = new();
+    private DateTimeOffset? _first;
+    private DateTimeOffset? _last;
+    private bool _shift;
+    private bool _ctrl;
+    private bool _alt;
+
+    public DateTimeOffset? Started => _first;
+
+    public string? Push(ushort key, bool released, DateTimeOffset time)
+    {
+        if (key is 0x10 or 0xA0 or 0xA1) { _shift = !released; return null; }
+        if (key is 0x11 or 0xA2 or 0xA3) { _ctrl = !released; return null; }
+        if (key is 0x12 or 0xA4 or 0xA5) { _alt = !released; return null; }
+        if (released) return null;
+        if (key is 0x0D or 0x09) return Finish();
+        if (_ctrl || _alt) return null;
+        if (_last is { } last && time - last > TimeSpan.FromSeconds(2)) Clear();
+        char? character = key switch
+        {
+            >= 0x41 and <= 0x5A => (char)(key + (_shift ? 0 : 32)),
+            >= 0x30 and <= 0x39 => _shift ? ")!@#$%^&*("[key - 0x30] : (char)key,
+            >= 0x60 and <= 0x69 => (char)('0' + key - 0x60),
+            0x20 => ' ',
+            0x6A => '*', 0x6B => '+', 0x6D => '-', 0x6E => '.', 0x6F => '/',
+            0xBA => _shift ? ':' : ';', 0xBB => _shift ? '+' : '=',
+            0xBC => _shift ? '<' : ',', 0xBD => _shift ? '_' : '-',
+            0xBE => _shift ? '>' : '.', 0xBF => _shift ? '?' : '/',
+            0xC0 => _shift ? '~' : (char)96,
+            0xDB => _shift ? '{' : '[', 0xDC => _shift ? '|' : '\\',
+            0xDD => _shift ? '}' : ']', 0xDE => _shift ? '"' : '\'',
+            _ => null
+        };
+        if (character is null) return null;
+        if (_text.Length == 512) { Clear(); return null; }
+        _first ??= time;
+        _last = time;
+        _text.Append(character.Value);
+        return null;
+    }
+
+    public string? Flush(DateTimeOffset time) =>
+        _last is { } last && time - last >= TimeSpan.FromMilliseconds(450)
+            ? Finish() : null;
+
+    private string? Finish()
+    {
+        var value = _text.Length == 0 ? null : _text.ToString();
+        Clear();
+        return value;
+    }
+
+    private void Clear()
+    {
+        _text.Clear();
+        _first = null;
+        _last = null;
+    }
+}
+
+/// <summary>
+/// Windows Raw Input 生产扫码：只接受已绑定 USB HID 设备的按键数据。
+/// 识别不到 Honeywell VID 时可由操作员扫描一次完成设备绑定。
+/// 不改变主控 USB/CAN、夹具或 TEST 执行逻辑。
+/// </summary>
+public sealed class ProductionHidScanner : IDisposable
+{
+    private const int WmInput = 0xFF;
+    private const int WmDeviceChange = 0xFE;
+    private const uint RidInput = 0x10000003;
+    private const uint RidiName = 0x20000007;
+    private const uint KeyboardType = 1;
+    private const string HoneywellVid = "VID_0C2E";
+    private readonly SerialScannerWorkbenchViewModel _scanner;
+    private readonly Dictionary<IntPtr, string> _devices = new();
+    private readonly Dictionary<IntPtr, HidBarcodeFrameAssembler> _frames = new();
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(120) };
+    private static readonly string SettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AutoTest", "scanner-hid.json");
+    private HwndSource? _windowSource;
+    private string? _savedDevice;
+    private string? _activeDevice;
+    private bool _pairing;
+    private bool _disposed;
+    private sealed record Binding(string DevicePath);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RawRegistration
+    {
+        public ushort Page;
+        public ushort Usage;
+        public uint Flags;
+        public IntPtr Window;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RawDevice
+    {
+        public IntPtr Handle;
+        public uint Type;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RawHeader
+    {
+        public uint Type;
+        public uint Size;
+        public IntPtr Device;
+        public IntPtr WParam;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RawKeyboard
+    {
+        public ushort MakeCode;
+        public ushort Flags;
+        public ushort Reserved;
+        public ushort Key;
+        public uint Message;
+        public uint Extra;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RegisterRawInputDevices(
+        [In] RawRegistration[] devices, uint count, uint entrySize);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint GetRawInputDeviceList(
+        [Out] RawDevice[]? list, ref uint count, uint entrySize);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetRawInputDeviceInfo(
+        IntPtr device, uint command, StringBuilder? name, ref uint count);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint GetRawInputData(
+        IntPtr input, uint command, IntPtr buffer, ref uint size, uint headerSize);
+
+    public ProductionHidScanner(SerialScannerWorkbenchViewModel scanner)
+    {
+        _scanner = scanner;
+        _scanner.BindHidScannerAction = BeginPairing;
+        try
+        {
+            if (File.Exists(SettingsPath))
+                _savedDevice = JsonSerializer.Deserialize<Binding>(
+                    File.ReadAllText(SettingsPath))?.DevicePath.ToUpperInvariant();
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            _scanner.ReportHidError("读取已绑定扫码枪失败：" + ex.Message);
+        }
+        _timer.Tick += (_, _) => FlushFrames();
+    }
+
+    public void Attach(Window window)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_windowSource is not null) return;
+        var hwnd = new WindowInteropHelper(window).Handle;
+        _windowSource = HwndSource.FromHwnd(hwnd) ??
+            throw new InvalidOperationException("生产窗口没有有效的消息句柄。");
+        var registration = new[]
+        {
+            new RawRegistration { Page = 1, Usage = 6,
+                Flags = 0x100 | 0x2000, Window = hwnd }
+        };
+        if (!RegisterRawInputDevices(registration, 1,
+                (uint)Marshal.SizeOf<RawRegistration>()))
+        {
+            _windowSource = null;
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "注册扫码枪 HID 监听失败");
+        }
+        _windowSource.AddHook(WindowHook);
+        _timer.Start();
+        DiscoverDevices();
+    }
+
+    public void BeginPairing()
+    {
+        if (_windowSource is null)
+        {
+            _scanner.ReportHidError("生产扫码枪 HID 接收尚未启动。");
+            return;
+        }
+        _pairing = true;
+        _frames.Clear();
+        _scanner.SetHidAvailability(_activeDevice,
+            "识别中：请用扫码枪扫一次编号（不需要点击输入框）。");
+    }
+
+    private IntPtr WindowHook(IntPtr hwnd, int msg, IntPtr wp,
+        IntPtr lp, ref bool handled)
+    {
+        try
+        {
+            if (msg == WmDeviceChange) DiscoverDevices();
+            else if (msg == WmInput) ReceiveInput(lp);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _scanner.ReportHidError("HID 扫码读取失败：" + ex.Message);
+        }
+        // 保留 Windows 常规键盘输入，不劫持系统按键。
+        return IntPtr.Zero;
+    }
+
+    private void DiscoverDevices()
+    {
+        uint count = 0;
+        var size = (uint)Marshal.SizeOf<RawDevice>();
+        if (GetRawInputDeviceList(null, ref count, size) == uint.MaxValue)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "无法查询 HID 设备");
+        var devices = new RawDevice[count];
+        if (count > 0 && GetRawInputDeviceList(devices, ref count, size) == uint.MaxValue)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "无法枚举 HID 设备");
+        _devices.Clear();
+        foreach (var device in devices)
+        {
+            if (device.Type != KeyboardType) continue;
+            uint chars = 0;
+            _ = GetRawInputDeviceInfo(device.Handle, RidiName, null, ref chars);
+            if (chars is 0 or > 2048) continue;
+            var name = new StringBuilder((int)chars + 1);
+            if (GetRawInputDeviceInfo(device.Handle, RidiName, name, ref chars) == uint.MaxValue)
+                continue;
+            _devices[device.Handle] = name.ToString().ToUpperInvariant();
+        }
+        foreach (var stale in _frames.Keys.Where(x => !_devices.ContainsKey(x)).ToArray())
+            _frames.Remove(stale);
+
+        var bound = _savedDevice is null ? null :
+            _devices.Values.FirstOrDefault(x => x == _savedDevice);
+        var vendor = _devices.Values.Where(x => x.Contains(HoneywellVid))
+            .Distinct(StringComparer.Ordinal).ToArray();
+        _activeDevice = bound ?? (vendor.Length == 1 ? vendor[0] : null);
+        _scanner.SetHidAvailability(_activeDevice, _activeDevice is not null
+            ? "USB HID 扫码枪已识别 · " + DeviceLabel(_activeDevice)
+            : _devices.Values.Any(IsPhysicalUsb)
+                ? "检测到 USB HID 键盘设备，点击“识别扫码枪”并扫一次完成绑定。"
+                : "未检测到 USB HID 扫码设备。");
+    }
+
+    private static bool IsPhysicalUsb(string name) =>
+        name.Contains("VID_", StringComparison.OrdinalIgnoreCase) &&
+        name.Contains("PID_", StringComparison.OrdinalIgnoreCase);
+
+    private static string DeviceLabel(string name)
+    {
+        var index = name.IndexOf("VID_", StringComparison.Ordinal);
+        return index < 0 ? "已绑定设备" :
+            name.Substring(index, Math.Min(17, name.Length - index)).Replace('&', ' ');
+    }
+
+    private void ReceiveInput(IntPtr message)
+    {
+        uint bytes = 0;
+        var headerSize = (uint)Marshal.SizeOf<RawHeader>();
+        if (GetRawInputData(message, RidInput, IntPtr.Zero, ref bytes,
+                headerSize) == uint.MaxValue ||
+            bytes < headerSize + (uint)Marshal.SizeOf<RawKeyboard>() ||
+            bytes > 65536) return;
+        var memory = Marshal.AllocHGlobal((int)bytes);
+        try
+        {
+            if (GetRawInputData(message, RidInput, memory, ref bytes,
+                    headerSize) == uint.MaxValue) return;
+            var header = Marshal.PtrToStructure<RawHeader>(memory);
+            if (header.Type != KeyboardType ||
+                !_devices.TryGetValue(header.Device, out var device)) return;
+            if (!_pairing && device != _activeDevice) return;
+            if (_pairing && !IsPhysicalUsb(device)) return;
+            var key = Marshal.PtrToStructure<RawKeyboard>(
+                IntPtr.Add(memory, (int)headerSize));
+            if (!_frames.TryGetValue(header.Device, out var frame))
+            {
+                frame = new HidBarcodeFrameAssembler();
+                _frames.Add(header.Device, frame);
+            }
+            var began = frame.Started;
+            var barcode = frame.Push(key.Key, (key.Flags & 1) != 0,
+                DateTimeOffset.UtcNow);
+            if (barcode is not null) AcceptFrame(device, barcode, began);
+        }
+        finally { Marshal.FreeHGlobal(memory); }
+    }
+
+    private void FlushFrames()
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (handle, frame) in _frames.ToArray())
+        {
+            var began = frame.Started;
+            var barcode = frame.Flush(now);
+            if (barcode is not null && _devices.TryGetValue(handle, out var device))
+                AcceptFrame(device, barcode, began);
+        }
+    }
+
+    private void AcceptFrame(string device, string barcode, DateTimeOffset? began)
+    {
+        if (barcode.Length == 0 || barcode.Length > 512 ||
+            barcode.Any(char.IsControl)) return;
+        if (_pairing)
+        {
+            if (!IsPhysicalUsb(device) || barcode.Length < 6 || began is null ||
+                DateTimeOffset.UtcNow - began > TimeSpan.FromSeconds(3))
+                return;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+                var tmp = SettingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, JsonSerializer.Serialize(new Binding(device)));
+                    File.Move(tmp, SettingsPath, true);
+                }
+                finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _scanner.ReportHidError("扫码已收到，设备绑定保存失败：" + ex.Message);
+                return;
+            }
+            _savedDevice = device;
+            _activeDevice = device;
+            _pairing = false;
+            _frames.Clear();
+            _scanner.SetHidAvailability(device,
+                "USB HID 扫码枪已绑定 · " + DeviceLabel(device));
+        }
+        if (device == _activeDevice)
+            _scanner.AcceptHidBarcode(barcode, device);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _timer.Stop();
+        _windowSource?.RemoveHook(WindowHook);
+        _windowSource = null;
+        _frames.Clear();
+        _scanner.BindHidScannerAction = null;
+        _scanner.SetHidAvailability(null, "HID 扫码接收已关闭");
+    }
+}
