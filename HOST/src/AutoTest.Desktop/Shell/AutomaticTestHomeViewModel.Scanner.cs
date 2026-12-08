@@ -37,37 +37,24 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void OnScannerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SerialScannerWorkbenchViewModel.IsConnected) &&
-            !_scanner.IsConnected)
+        if (e.PropertyName is nameof(SerialScannerWorkbenchViewModel.IsConnected) or
+            nameof(SerialScannerWorkbenchViewModel.ConnectedPort) or
+            nameof(SerialScannerWorkbenchViewModel.IsHidConnected) or
+            nameof(SerialScannerWorkbenchViewModel.ConnectedHidPath))
             OnUi(() =>
             {
                 if (IsOperatorRunning)
                 {
-                    _scanStatus = "扫码枪断开；本次 ECU 身份已经在 START 时固定，不影响正在执行的检测。";
-                    Notify();
+                    UpdateConnection();
+                    return;
                 }
-                else if (_prepared?.AcceptedScannerObservation is { } accepted &&
+                if (_prepared?.AcceptedScannerObservation is { } accepted &&
                     !_scanner.MatchesSource(accepted.ScannerPort))
-                    InvalidateScan("当前编号的扫码设备已断开，请重新扫码。");
+                    InvalidateScan("扫码设备已断开或更换，请重新扫码当前 ECU。");
                 else UpdateConnection();
             });
-        else if (e.PropertyName == nameof(SerialScannerWorkbenchViewModel.ConnectedPort))
-            OnUi(() =>
-            {
-                // Scanner COM may be re-bound without an observable period of
-                // IsConnected=false. The accepted observation is device-scoped.
-                if (!IsOperatorRunning &&
-                    ((_prepared?.AcceptedScannerObservation is { } scan &&
-                      !_scanner.MatchesSource(scan.ScannerPort)) ||
-                     (_dutSerial == "正在核对" &&
-                      !string.Equals(_scanner.LastBarcodePort, "KEYBOARD",
-                          StringComparison.Ordinal))))
-                    InvalidateScan("扫码枪 COM 端口已切换或当前扫码预检被打断；请重新扫码。");
-                else UpdateConnection();
-            });
-        else if (e.PropertyName == nameof(SerialScannerWorkbenchViewModel.IsConnected))
-            OnUi(UpdateConnection);
-        else if (e.PropertyName == nameof(SerialScannerWorkbenchViewModel.Status))
+        else if (e.PropertyName is nameof(SerialScannerWorkbenchViewModel.Status) or
+            nameof(SerialScannerWorkbenchViewModel.HidDeviceStatus))
             OnUi(Notify);
     }
 
