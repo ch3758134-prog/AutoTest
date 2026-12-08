@@ -24,6 +24,10 @@
        <TextBlock Text="USB HID 扫码枪" FontWeight="SemiBold" Foreground="#263D50"/>
        <TextBlock Text="{Binding HidDeviceStatus}" TextWrapping="Wrap"
         Foreground="#425E76" Margin="0,7,0,0"/>
+       <TextBlock Text="{Binding HidInputDiagnostic}" TextWrapping="Wrap"
+        Foreground="#576F86" Margin="0,7,0,0"/>
+       <TextBlock Text="若扫码后输入事件仍为 0，Windows 没有向本窗口提供键盘类 HID 数据。"
+        Foreground="#8292A1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0"/>
       </StackPanel>
      </DockPanel>
     </Border>
