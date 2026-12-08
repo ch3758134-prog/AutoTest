@@ -66,6 +66,8 @@ public sealed class R1ProductWorkflowContractsTests
         Assert.Single(section.Descendants().Where(element =>
             element.Name.LocalName == "Button" &&
             (string?)element.Attribute("Command") == "{Binding RunAcquisitionCommand}"));
+        Assert.Contains(section.Descendants(), element =>
+            (string?)element.Attribute("Text") == "{Binding CapturePreparationText}");
         Assert.Single(document.Descendants().Where(element =>
             element.Name.LocalName == "Button" &&
             (string?)element.Attribute("Command") == "{Binding RunAcquisitionCommand}"));

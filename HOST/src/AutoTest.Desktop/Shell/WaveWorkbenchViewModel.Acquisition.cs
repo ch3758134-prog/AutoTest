@@ -261,12 +261,15 @@ public sealed partial class WaveWorkbenchViewModel
             if (_project.Current is null) return "请先打开 ECU 工程。";
             if (SelectedAcquisitionRecipe is null) return "请先选择采集方案。";
             if (Tracks.Count != 1) return "请先选择一条采集信号。";
+            if (SelectedAcquisitionRecipe.Signals.Length != 1 ||
+                !string.Equals(SelectedAcquisitionRecipe.Signals[0], Tracks[0].Key,
+                    StringComparison.OrdinalIgnoreCase))
+                return "采集用例和当前信号不一致，请重新选择用例。";
             if (AcquisitionActions.Count == 0) return "请先添加至少 1 个采集动作。";
             if (!_hardware.IsConnected) return "主控 USB 未连接，请先连接设备。";
             if (!_hardware.IsEcuCanBitrateApplied) return "请先配置 ECU CAN 波特率。";
             if (_realTest.IsRunning) return "TEST 正在执行，请在结束后采集。";
-            return "已就绪 · 将按方案执行动作并同步记录 " +
-                Tracks.Count + " 路信号。";
+            return "已就绪。";
         }
     }
     public string CapturePrimaryLabel => _acquisitionRunning

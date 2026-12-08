@@ -213,6 +213,8 @@
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>
+        <TextBlock Text="{Binding CapturePreparationText}" FontSize="12"
+         Foreground="#526F86" TextWrapping="Wrap" Margin="0,8,0,2"/>
         <Button Content="按选中用例自动采集" Command="{Binding RunAcquisitionCommand}"
          Style="{StaticResource WaveButton}" HorizontalAlignment="Stretch"
          Margin="0,10,0,0"/>
