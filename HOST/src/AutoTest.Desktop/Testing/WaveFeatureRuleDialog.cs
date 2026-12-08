@@ -26,8 +26,8 @@ internal static class WaveFeatureRuleDialog
         var window = new Window
         {
             Title = "波形判据 · " + type.Label,
-            Width = 575, Height = type.UsesReference ? 525 : type.UsesSecondWindow ? 650 : 570,
-            MinWidth = 460, MinHeight = 440,
+            Width = 555, Height = type.UsesReference ? 545 : type.UsesSecondWindow ? 560 : 475,
+            MinWidth = 460, MinHeight = 380,
             WindowStartupLocation = owner is null
                 ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false, ResizeMode = ResizeMode.CanResize,
@@ -112,19 +112,36 @@ internal static class WaveFeatureRuleDialog
             ? AddText("B 起点（% 或 ms）", Number(initial.OtherStart)) : null;
         var toB = type.UsesSecondWindow
             ? AddText("B 终点（% 或 ms）", Number(initial.OtherEnd)) : null;
-        var groupNumber = AddText("条件组（同组全部、不同组任选）",
+        // Complete-wave measurements do not need empty start/end fields.
+        void UpdateRangeRows(ComboBox picker, TextBox begin, TextBox finish)
+        {
+            var visible = (picker.SelectedItem as WindowChoice)?.Value != "Entire"
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (begin.Parent is UIElement beginRow) beginRow.Visibility = visible;
+            if (finish.Parent is UIElement finishRow) finishRow.Visibility = visible;
+        }
+        area.SelectionChanged += (_, _) => UpdateRangeRows(area, from, to);
+        UpdateRangeRows(area, from, to);
+        if (areaB is not null && fromB is not null && toB is not null)
+        {
+            areaB.SelectionChanged += (_, _) =>
+                UpdateRangeRows(areaB, fromB, toB);
+            UpdateRangeRows(areaB, fromB, toB);
+        }
+
+        var groupNumber = AddText("条件组",
             initial.Group.ToString(CultureInfo.InvariantCulture),
             "组 1～8。相同组号的条件全部满足，不同组号表示可选的替代方案。");
         var lower = !type.UsesReference
-            ? AddText("合格下限（不限制可留空）", Optional(initial.Minimum)) : null;
+            ? AddText("下限（可留空）", Optional(initial.Minimum)) : null;
         var upper = !type.UsesReference
-            ? AddText("合格上限（不限制可留空）", Optional(initial.Maximum)) : null;
+            ? AddText("上限（可留空）", Optional(initial.Maximum)) : null;
         var threshold = type.UsesThreshold
             ? AddText("活动阈值（信号实际单位）", Number(initial.Threshold)) : null;
         var hold = type.UsesThreshold && initial.Kind != "ReturnZero"
             ? AddText("最短持续时间（ms）", Number(initial.HoldMs)) : null;
         var filter = !type.UsesReference
-            ? AddText("中值滤波点数（1=不滤波）",
+            ? AddText("中值滤波点数",
                 initial.FilterSamples.ToString(CultureInfo.InvariantCulture),
                 "仅对当前判据计算，不修改采集的原始数据。") : null;
         var tolerance = type.UsesReference
@@ -169,11 +186,16 @@ internal static class WaveFeatureRuleDialog
                     Group = int.Parse(groupNumber.Text.Trim(),
                         CultureInfo.InvariantCulture),
                     Window = ((WindowChoice)area.SelectedItem).Value,
-                    Start = Parse(from, 0), End = Parse(to, 100),
+                    Start = ((WindowChoice)area.SelectedItem).Value == "Entire"
+                        ? 0 : Parse(from, 0),
+                    End = ((WindowChoice)area.SelectedItem).Value == "Entire"
+                        ? 100 : Parse(to, 100),
                     OtherWindow = areaB is null ? initial.OtherWindow :
                         ((WindowChoice)areaB.SelectedItem).Value,
-                    OtherStart = Parse(fromB, initial.OtherStart),
-                    OtherEnd = Parse(toB, initial.OtherEnd),
+                    OtherStart = areaB?.SelectedItem is WindowChoice { Value: "Entire" }
+                        ? 0 : Parse(fromB, initial.OtherStart),
+                    OtherEnd = areaB?.SelectedItem is WindowChoice { Value: "Entire" }
+                        ? 100 : Parse(toB, initial.OtherEnd),
                     Minimum = Range(lower, initial.Minimum),
                     Maximum = Range(upper, initial.Maximum),
                     Threshold = Parse(threshold, initial.Threshold),

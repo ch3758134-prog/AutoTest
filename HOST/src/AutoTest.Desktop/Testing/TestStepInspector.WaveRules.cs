@@ -75,6 +75,10 @@ public partial class TestStepInspector
         RefreshWavePreviewChoices();
     }
 
+    private static string AcquisitionSeries(string name) =>
+        System.Text.RegularExpressions.Regex.Replace(name,
+            @"_\d{8}_\d{6}$", "", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     public void RefreshWavePreviewChoices()
     {
         if (_selected?.StepType != "WaveCheck") return;
@@ -83,13 +87,15 @@ public partial class TestStepInspector
         WavePreviewChoices.Clear();
         if (selection is null || selection.Channels.Count != 1) return;
         var signal = selection.Channels[0].Signal;
+        var seriesName = AcquisitionSeries(selection.Name);
         foreach (var group in WaveStandardChoices)
         {
             if (group.Channels.Count != 1) continue;
             var other = group.Channels[0].Signal;
             if (signal.Role == other.Role && signal.FrameId == other.FrameId &&
                 signal.SignalName == other.SignalName && signal.Unit == other.Unit &&
-                signal.DbcAsset == other.DbcAsset)
+                signal.DbcAsset == other.DbcAsset &&
+                AcquisitionSeries(group.Name) == seriesName)
                 WavePreviewChoices.Add(group);
         }
         WavePreviewPicker.SelectedItem =
@@ -112,15 +118,30 @@ public partial class TestStepInspector
         rule = rule with { Threshold = threshold };
         if (kind == "Reference" || kind == "ReturnZero") return rule;
         var wide = rule with { Minimum = -1e12, Maximum = 1e12 };
-        var result = WaveFeatureAnalysis.Evaluate(series, series, [wide]);
-        var value = result.Findings[0].Measured;
-        if (value is not { } measured || !double.IsFinite(measured))
-            return rule;
-        var delta = Math.Max(Math.Abs(measured) * 0.20, Math.Max(peak * 0.02, 0.01));
+        var measurements = new List<double>();
+        // Do not merge other actuator operations sharing this CAN signal.
+        foreach (var candidate in WavePreviewChoices.Take(50))
+        {
+            var actual = LoadWaveReferenceRequested(candidate);
+            var result = WaveFeatureAnalysis.Evaluate(actual, series, [wide]);
+            if (result.Findings[0].Measured is { } measured &&
+                double.IsFinite(measured))
+                measurements.Add(measured);
+        }
+        if (measurements.Count == 0) return rule;
+        var lowest = measurements.Min();
+        var highest = measurements.Max();
+        var margin = measurements.Count < 3
+            ? Math.Max(Math.Abs(lowest) * 0.20, Math.Max(peak * 0.02, 0.01))
+            : Math.Max((highest - lowest) * 0.35, Math.Max(peak * 0.05, 0.01));
+        var increment = WaveFeatureRules.Describe(kind).UsesThreshold
+            ? 10.0 : 0.1;
         return rule with
         {
-            Minimum = measured - delta,
-            Maximum = measured + delta
+            Minimum = Math.Round(Math.Floor((lowest - margin) / increment) *
+                increment, 3),
+            Maximum = Math.Round(Math.Ceiling((highest + margin) / increment) *
+                increment, 3)
         };
     }
 
@@ -165,6 +186,39 @@ public partial class TestStepInspector
         if (sender is Button { Tag: WaveRuleRow item } &&
             WaveRuleItems.Remove(item))
             MarkDraftChanged();
+    }
+
+    private void PreviewAllWaveRules_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var standard = WaveStandardPicker.SelectedItem as WaveStandardGroup ??
+                throw new ArgumentException("请选择标准波形。");
+            if (WaveRuleItems.Count == 0 || LoadWaveReferenceRequested is null)
+                throw new ArgumentException("请先添加判据。");
+            var reference = LoadWaveReferenceRequested(standard);
+            var rules = WaveRuleItems.Select(x => x.Rule).ToArray();
+            var rows = WavePreviewChoices.Take(50).Select(group =>
+            {
+                var actual = LoadWaveReferenceRequested(group);
+                var result = WaveFeatureAnalysis.Evaluate(actual, reference, rules);
+                return (Name: group.Name, Result: result);
+            }).ToArray();
+            if (rows.Length == 0)
+                throw new InvalidOperationException("没有同组历史波形。");
+            var accepted = rows.Count(x => x.Result.Verdict == AutoTest.Core.Verdict.Pass);
+            var failed = rows.Count(x => x.Result.Verdict == AutoTest.Core.Verdict.Fail);
+            var unavailable = rows.Length - accepted - failed;
+            WavePreviewResult.Text = rows.Length + " 条历史波形：" + accepted +
+                " 通过 · " + failed + " 不符合 · " + unavailable + " 无法判定" +
+                "\n" + string.Join("\n", rows.Take(12).Select(x =>
+                    x.Name + "  ·  " + x.Result.Verdict));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or
+                                   ArgumentException or InvalidOperationException)
+        {
+            WavePreviewResult.Text = "试算不可用：" + ex.Message;
+        }
     }
 
     private void PreviewWaveRules_Click(object sender, RoutedEventArgs e)
