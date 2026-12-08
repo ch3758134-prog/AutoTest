@@ -12,7 +12,7 @@ namespace AutoTest.Desktop.Shell;
 /// Never infer secondary-monitor bounds from SystemParameters.WorkArea, which
 /// describes the PRIMARY screen even when the engineering workbench is elsewhere.
 /// </summary>
-internal static class DesktopWindowSizing
+public static class DesktopWindowSizing
 {
     private const uint MonitorDefaultToNearest = 2;
 

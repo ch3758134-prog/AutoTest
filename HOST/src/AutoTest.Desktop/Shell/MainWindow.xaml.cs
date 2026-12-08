@@ -67,6 +67,9 @@ public partial class MainWindow : Window
         SizeChanged += OnShellSizeChanged;
         Loaded += async (_, _) =>
         {
+            // Fit initial normal-size workbench to the actual monitor, not
+            // merely maximize bounds. Preserve the user's restored dock widths.
+            DesktopWindowSizing.FitToVisibleWorkspace(this);
             // Studio restores the engineer's actual ECU project directly.
             // The separate production EXE owns its own station selection.
             await _viewModel.RestoreLastProjectAsync();

@@ -30,6 +30,7 @@ public partial class ProductionStationWindow : Window
         };
         Loaded += async (_, _) =>
         {
+            DesktopWindowSizing.FitToVisibleWorkspace(this);
             try { await _host.StartAsync(); }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
