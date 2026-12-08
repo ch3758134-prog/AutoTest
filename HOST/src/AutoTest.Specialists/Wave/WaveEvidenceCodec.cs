@@ -20,6 +20,11 @@ public sealed record WaveEvidenceDocument(
     /// <summary>Original and current DBC signal decoding definitions were
     /// verified equivalent from SHA-pinned bytes by the Desktop run preflight.</summary>
     public bool VerifiedEquivalentDbc { get; init; }
+
+    /// <summary>Exactly the checked criteria and deterministic feature
+    /// measurements used by an actual TEST WaveCheck occurrence.</summary>
+    public WaveFeatureRule[]? FeatureRules { get; init; }
+    public WaveFeatureEvaluation? FeatureEvaluation { get; init; }
 }
 
 /// <summary>Explicit primitive JSON wire avoids silently deserializing invalid strong IDs.</summary>
@@ -54,7 +59,9 @@ public static class WaveEvidenceCodec
         int? ReferenceRevision, string? ReferenceFingerprint, string? ReferenceName, Guid? CaptureEvidence,
         WaveComparisonConfig? Configuration, WaveComparisonDetails? Result,
         Guid? Run, Guid? Step, DateTimeOffset CreatedUtc,
-        Guid? StepOccurrenceId, bool VerifiedEquivalentDbc = false);
+        Guid? StepOccurrenceId, bool VerifiedEquivalentDbc = false,
+        WaveFeatureRule[]? FeatureRules = null,
+        WaveFeatureEvaluation? FeatureEvaluation = null);
 
     public static byte[] Write(WaveEvidenceDocument document)
     {
@@ -67,7 +74,8 @@ public static class WaveEvidenceCodec
             document.ReferenceAsset?.Asset.Fingerprint.Sha256, document.ReferenceName,
             document.CaptureEvidence?.Value, document.Configuration, document.Result,
             document.Run?.Value, document.Step?.Value, document.CreatedUtc,
-            document.StepOccurrenceId, document.VerifiedEquivalentDbc), Options);
+            document.StepOccurrenceId, document.VerifiedEquivalentDbc,
+            document.FeatureRules, document.FeatureEvaluation), Options);
     }
 
     public static WaveEvidenceDocument Read(ReadOnlySpan<byte> bytes)
@@ -93,7 +101,9 @@ public static class WaveEvidenceCodec
             wire.Step is null ? null : StepId.Create(wire.Step.Value), wire.CreatedUtc)
         {
             StepOccurrenceId = wire.StepOccurrenceId,
-            VerifiedEquivalentDbc = wire.VerifiedEquivalentDbc
+            VerifiedEquivalentDbc = wire.VerifiedEquivalentDbc,
+            FeatureRules = wire.FeatureRules,
+            FeatureEvaluation = wire.FeatureEvaluation
         };
         ValidateDocument(document);
         return document;
@@ -105,6 +115,28 @@ public static class WaveEvidenceCodec
         {
             ValidateDocument(document);
             if (document.Kind == "Capture") return document.Actual.Samples.Length > 0;
+            if (document.Kind == "Features")
+            {
+                if (document.FeatureRules is null || document.FeatureEvaluation is null ||
+                    document.CaptureEvidence is null)
+                    return false;
+                if (document.Reference is { } featureRef)
+                {
+                    if (document.ReferenceAsset is not { } asset ||
+                        string.IsNullOrWhiteSpace(document.ReferenceName))
+                        return false;
+                    var referenceBytes = WriteReference(asset.Asset.Id,
+                        asset.Asset.Revision, document.ReferenceName, featureRef);
+                    if (!Fingerprint(referenceBytes).Matches(asset.Asset.Fingerprint))
+                        return false;
+                }
+                var measured = WaveFeatureAnalysis.Evaluate(document.Actual,
+                    document.Reference, document.FeatureRules,
+                    document.VerifiedEquivalentDbc);
+                return measured.Verdict == document.FeatureEvaluation.Verdict &&
+                    measured.Code == document.FeatureEvaluation.Code &&
+                    measured.Findings.SequenceEqual(document.FeatureEvaluation.Findings);
+            }
             if (document.Reference is null || document.Configuration is null || document.Result is null ||
                 document.ReferenceAsset is null || document.CaptureEvidence is null ||
                 string.IsNullOrWhiteSpace(document.ReferenceName))
@@ -163,14 +195,29 @@ public static class WaveEvidenceCodec
              document.Step is null))
             throw new InvalidDataException(
                 "WAVE StepOccurrence 仅允许绑定完整的真实 RunId 和 StepId。");
-        if (document.Kind is not ("Capture" or "Comparison"))
+        if (document.Kind is not ("Capture" or "Comparison" or "Features"))
             throw new InvalidDataException("Unsupported wave document type.");
         WaveTimeQuality.ValidateSignal(document.Actual.Signal);
         if (document.Kind == "Capture" && (document.Reference is not null ||
             document.ReferenceAsset is not null || document.ReferenceName is not null ||
             document.Result is not null || document.Configuration is not null ||
-            document.CaptureEvidence is not null || document.VerifiedEquivalentDbc))
+            document.CaptureEvidence is not null || document.VerifiedEquivalentDbc ||
+            document.FeatureRules is not null || document.FeatureEvaluation is not null))
             throw new InvalidDataException("Capture contains comparison-only fields.");
+        if (document.Kind == "Features")
+        {
+            if (document.FeatureRules is null || document.FeatureEvaluation is null ||
+                document.CaptureEvidence is null ||
+                document.CaptureEvidence.Value.Value == Guid.Empty ||
+                document.Configuration is not null || document.Result is not null ||
+                document.Reference is null || document.ReferenceAsset is null ||
+                string.IsNullOrWhiteSpace(document.ReferenceName))
+                throw new InvalidDataException("Incomplete feature judgement evidence.");
+            WaveFeatureRules.Validate(document.FeatureRules);
+        }
+        if (document.Kind == "Comparison" && (document.FeatureRules is not null ||
+            document.FeatureEvaluation is not null))
+            throw new InvalidDataException("Comparison must not carry feature judgement.");
         if (document.Kind == "Comparison" && (document.Reference is null ||
             document.ReferenceAsset is null || string.IsNullOrWhiteSpace(document.ReferenceName) ||
             document.Result is null || document.Configuration is null || document.CaptureEvidence is null ||
@@ -261,7 +308,7 @@ public sealed class WaveEvidenceStore
     public WaveEvidenceDocument Read(EvidenceRef id)
     {
         var doc = ReadSingle(id);
-        if (doc.Kind == "Comparison")
+        if (doc.Kind is "Comparison" or "Features")
         {
             if (doc.CaptureEvidence is null || doc.CaptureEvidence.Value == id)
                 throw new InvalidDataException("Invalid comparison-to-capture link.");
