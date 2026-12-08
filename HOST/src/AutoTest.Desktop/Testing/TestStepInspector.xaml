@@ -88,11 +88,12 @@
      Background="White" BorderBrush="#DFE7ED" BorderThickness="1"
      CornerRadius="7" Padding="14" Margin="0,0,0,10">
      <StackPanel>
-      <TextBlock Text="标准波形" Foreground="#42556B" FontWeight="SemiBold"
+      <TextBlock Text="采集信号 / 标准资源" Foreground="#42556B" FontWeight="SemiBold"
        Margin="0,0,0,5"/>
       <ComboBox x:Name="WaveStandardPicker"
        ItemsSource="{Binding WaveStandardChoices}"
-       MinHeight="35" SelectionChanged="WaveStandardPicker_SelectionChanged">
+       MinHeight="35" SelectionChanged="WaveStandardPicker_SelectionChanged"
+       ToolTip="选择已保存的真实信号来源。仅当添加参考波形判据时才执行整条曲线比较。">
        <ComboBox.ItemTemplate>
         <DataTemplate>
          <StackPanel>
@@ -197,7 +198,8 @@
       </ItemsControl>
       <DockPanel Margin="0,7,0,0">
        <Button Content="添加判据" DockPanel.Dock="Right"
-        Click="AddWaveRule_Click" Padding="13,7" Margin="8,0,0,0"/>
+        Click="AddWaveRule_Click" Padding="13,7" Margin="8,0,0,0"
+        ToolTip="新判据的初始限值来自所选真实波形，仅为可编辑建议值，正式合格范围由工程师确定。"/>
        <ComboBox x:Name="WaveRuleKindPicker"
         ItemsSource="{Binding WaveRuleKinds}" DisplayMemberPath="DisplayName"
         MinHeight="34" ToolTip="幅值与统计 / 时间与事件 / 过程与阶段 / 参考波形"/>
