@@ -1,5 +1,6 @@
 using System.Windows;
 using AutoTest.Testing.Authoring;
+using AutoTest.Contracts;
 using AutoTest.Testing.Runtime;
 using Prism.Mvvm;
 
@@ -197,6 +198,25 @@ public sealed class StepRowProjection : BindableBase
             return;
         }
         string Prop(string key) => step.Properties.GetValueOrDefault(key, "");
+        string WaveCheckSummary()
+        {
+            var name = Prop("standardName");
+            var source = name.Length > 0 ? name : "未选择信号";
+            var rules = Prop("featureRules");
+            if (string.IsNullOrWhiteSpace(rules))
+                return "标准比较 · " + source;
+            try
+            {
+                var parsed = WaveFeatureRules.Parse(rules);
+                return source + " · " + parsed.Count + " 项判据 · " +
+                    string.Join("、", parsed.Take(3).Select(x =>
+                        WaveFeatureRules.Describe(x.Kind).Label));
+            }
+            catch (ArgumentException)
+            {
+                return source + " · 判据配置无效";
+            }
+        }
         var displayTarget = _targetKind == TestTargetKind.Signal && !string.IsNullOrWhiteSpace(targetMapping?.SignalName)
             ? targetMapping!.SignalName : Prop("target");
         Summary = step.Type switch
@@ -231,10 +251,7 @@ public sealed class StepRowProjection : BindableBase
             "WaveStart" => "采集 " + displayTarget +
                 " · " + Prop("durationMs") + " ms",
             "WaveStop" => "结束：" + (waveSourceLabel ?? "采集来源需核对"),
-            "WaveCheck" => "标准 " +
-                (Prop("standardName").Length > 0 ? Prop("standardName") : "未选择") +
-                " · 采集起点：" +
-                (Prop("startStepId").Length > 0 ? Prop("startStepId")[..8] : "未选择"),
+            "WaveCheck" => WaveCheckSummary(),
             "WaveAnalyze" or "WaveCompare" =>
                 "标准 " + (Prop("profile").Length > 0 ? Prop("profile") : "未选择") +
                 " · 实测 " + (waveSourceLabel ?? "采集来源需核对"),
