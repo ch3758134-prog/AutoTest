@@ -282,6 +282,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     {
         RaisePropertyChanged(nameof(ProductionVisualMode));
         RaisePropertyChanged(nameof(ProductionVisualSerial));
+        RaisePropertyChanged(nameof(HasDistinctLastObservedBarcode));
         RaisePropertyChanged(nameof(ProductionVisualKicker));
         RaisePropertyChanged(nameof(ProductionVisualTitle));
         RaisePropertyChanged(nameof(ProductionVisualDescription));
@@ -878,6 +879,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(DutSerial));
         RaisePropertyChanged(nameof(ScanStatus));
         RaisePropertyChanged(nameof(LastObservedBarcode));
+        RaisePropertyChanged(nameof(HasDistinctLastObservedBarcode));
         RaisePropertyChanged(nameof(CurrentInspectionBarcode));
         RaisePropertyChanged(nameof(LastObservedAt));
         RaisePropertyChanged(nameof(ScannerDiagnostic));

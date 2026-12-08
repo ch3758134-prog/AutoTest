@@ -286,7 +286,8 @@
      <TextBlock Text="{Binding ScanStatus}" FontSize="11" Foreground="#73899E"
       Margin="0,8,0,0" TextTrimming="CharacterEllipsis"
       ToolTip="{Binding ScanStatus}"/>
-     <DockPanel Margin="0,5,0,0" LastChildFill="True">
+     <DockPanel Margin="0,5,0,0" LastChildFill="True"
+      Visibility="{Binding HasDistinctLastObservedBarcode,Converter={StaticResource BoolToVisibility}}">
       <TextBlock Text="最近收到：" FontSize="11" Foreground="#627C92"/>
       <TextBlock Text="{Binding LastObservedBarcode}" FontSize="11"
        Foreground="#215B8C" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"

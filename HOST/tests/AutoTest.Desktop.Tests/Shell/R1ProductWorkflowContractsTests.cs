@@ -95,6 +95,7 @@ public sealed class R1ProductWorkflowContractsTests
         Assert.Contains("{Binding PauseOperatorCommand}", commands);
         Assert.Contains("{Binding StopOperatorVerificationCommand}", commands);
         Assert.Contains("{Binding OpenCurrentReportCommand}", commands);
+        Assert.Contains("HasDistinctLastObservedBarcode", operatorView.ToString());
     }
 
     [Fact]

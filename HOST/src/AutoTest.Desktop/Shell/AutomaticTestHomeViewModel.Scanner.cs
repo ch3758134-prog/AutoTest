@@ -24,6 +24,12 @@ public sealed partial class AutomaticTestHomeViewModel
     public string LastObservedBarcode => string.IsNullOrEmpty(_lastObservedBarcode)
         ? "尚未收到扫码内容" : _lastObservedBarcode;
     public string LastObservedAt => _lastObservedAt;
+    // The hero already shows the current scan. Show this secondary line
+    // only when another barcode arrives during an ongoing ECU inspection.
+    public bool HasDistinctLastObservedBarcode =>
+        !string.IsNullOrWhiteSpace(_lastObservedBarcode) &&
+        !string.Equals(_lastObservedBarcode, ProductionVisualSerial,
+            StringComparison.Ordinal);
     private string? _lastIdentity;
     private FrozenProductionPreparation? _prepared;
     /// <summary>Operator display only. Never expose internal routing
