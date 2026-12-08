@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Diagnostics;
+using System.IO;
 using System.Windows.Threading;
 using AutoTest.Desktop.Diagnostics;
 using AutoTest.Desktop.Hardware;
@@ -12,6 +14,10 @@ namespace AutoTest.Desktop;
 public partial class App : PrismApplication
 {
     private StationProcessLease? _stationLease;
+    private string? _productionExecutableAfterExit;
+
+    public void StartProductionAfterExit(string executablePath) =>
+        _productionExecutableAfterExit = executablePath;
     private static int _uiErrorDialogActive;
     private static long _nextUiErrorDialogAt;
 
@@ -47,6 +53,28 @@ public partial class App : PrismApplication
         _stationLease?.Dispose();
         _stationLease = null;
         base.OnExit(e);
+
+        // Never launch while Desktop owns the station: Production will reject
+        // the mutex, and no second process may take over an active USB session.
+        if (_productionExecutableAfterExit is not { } target) return;
+        _productionExecutableAfterExit = null;
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = target,
+                WorkingDirectory = Path.GetDirectoryName(target)!,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            UiExceptionReporter.Record("Open independent production EXE", error);
+            MessageBox.Show(
+                "工程开发已退出，但启动生产检测失败：\n" +
+                UiExceptionReporter.Describe(error) + "\n程序：" + target,
+                "生产检测启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private static void OnUiDispatcherException(object sender, DispatcherUnhandledExceptionEventArgs e)

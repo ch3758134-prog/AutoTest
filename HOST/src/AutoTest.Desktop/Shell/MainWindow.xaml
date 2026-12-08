@@ -135,6 +135,10 @@
        </Style>
       </Button.Style>
      </Button>
+     <Button Content="生产检测" Click="OpenProduction_Click"
+      Style="{StaticResource AtQuietButton}" Padding="15,5" Margin="0,0,4,0"
+      FontSize="13" FontWeight="SemiBold"
+      ToolTip="安全退出工程开发，然后启动独立生产检测程序"/>
      <!-- Tool names are direct dropdown commands, never full IDE workspaces.
           Invoking a tool preserves the selected engineering document. -->
      <Menu Background="Transparent" BorderThickness="0" VerticalAlignment="Center"

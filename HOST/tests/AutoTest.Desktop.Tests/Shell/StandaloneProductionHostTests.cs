@@ -72,6 +72,20 @@ public sealed class StandaloneProductionHostTests
     }
 
     [Fact]
+    public void EngineeringWindowHasAOneClickEntryToSeparateProduction()
+    {
+        var xamlPath = Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "MainWindow.xaml");
+        var document = System.Xml.Linq.XDocument.Load(xamlPath);
+        var productionEntry = document.Descendants()
+            .Single(x => x.Name.LocalName == "Button" &&
+                (string?)x.Attribute("Content") == "生产检测");
+        Assert.Equal("OpenProduction_Click", (string?)productionEntry.Attribute("Click"));
+        Assert.NotNull(typeof(MainWindow).GetMethod("OpenProduction_Click",
+            BindingFlags.Instance | BindingFlags.NonPublic));
+    }
+
+    [Fact]
     public void SeparateStationRetainsOneRealOperatorExecutionType()
     {
         var property = typeof(ProductionStationHostViewModel)

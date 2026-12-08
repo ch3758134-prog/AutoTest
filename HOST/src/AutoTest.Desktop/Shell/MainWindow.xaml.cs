@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Collections.Specialized;
 using AutoTest.Desktop.Testing;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows;
@@ -24,6 +25,7 @@ public partial class MainWindow : Window
     private bool _autosaveTickActive;
     private bool _shutdownStarted;
     private bool _shutdownComplete;
+    private string? _productionExecutableAfterExit;
     private Task? _shutdownTask;
     private bool _closeAttemptPending;
     private bool _bottomVisible; // On entry: no real event rows => dock closed, tab remains recoverable.
@@ -202,6 +204,9 @@ public partial class MainWindow : Window
                 return;
             }
             _shutdownComplete = true;
+            if (_productionExecutableAfterExit is { } productionPath &&
+                global::System.Windows.Application.Current is AutoTest.Desktop.App app)
+                app.StartProductionAfterExit(productionPath);
             global::System.Windows.Application.Current.Shutdown(0);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -213,9 +218,38 @@ public partial class MainWindow : Window
         finally
         {
             if (_shutdownTask is null && !_shutdownStarted)
+            {
                 _viewModel.CancelUsbShutdownPreparation();
+                // Closing can be cancelled by an editor. Do not launch production on
+                // a later ordinary exit after an unsuccessful hand-off request.
+                _productionExecutableAfterExit = null;
+            }
             _closeAttemptPending = false;
         }
+    }
+
+    private void OpenProduction_Click(object sender, RoutedEventArgs e)
+    {
+        if (_shutdownStarted || _closeAttemptPending) return;
+
+        // Source-tree Release operation, not Publish: build both EXEs from HOST.
+        // Desktop/bin/Release/net10.0-windows/ -> HOST/src/ -> Production/bin/Release/...
+        var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
+            "..", "..", "..", "..", "AutoTest.Production",
+            "bin", "Release", "net10.0-windows", "AutoTest.Production.exe"));
+        if (!File.Exists(executable))
+        {
+            MessageBox.Show(this,
+                "未找到独立生产检测程序。请先在 HOST 目录 Release 编译 " +
+                "AutoTest.Production.csproj。\n预期位置：" + executable,
+                "无法打开生产检测", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        // The other EXE needs the station mutex and USB session. It must only be
+        // launched after the normal editor/fixture shutdown actually completes.
+        _productionExecutableAfterExit = executable;
+        Close();
     }
 
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
