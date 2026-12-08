@@ -12,7 +12,9 @@ public sealed record WaveFeatureFinding(Guid RuleId, string Kind, Verdict Verdic
 public sealed record WaveFeatureEvaluation(Verdict Verdict, string Code,
     IReadOnlyList<WaveFeatureFinding> Findings, int? PassingGroup = null)
 {
-    public string Summary => string.Join("；", Findings.Select(x =>
+    public string Summary => (PassingGroup is { } group
+        ? "通过条件组 " + group + "；" : "") +
+        string.Join("；", Findings.Select(x =>
         WaveFeatureRules.Describe(x.Kind).Label + "：" + x.Verdict +
         (x.Measured is { } value ? " " + value.ToString("0.###",
             CultureInfo.InvariantCulture) + " " + x.Unit : "") +
