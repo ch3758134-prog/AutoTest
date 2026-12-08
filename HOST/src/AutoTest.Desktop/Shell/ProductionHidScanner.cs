@@ -239,7 +239,7 @@ public sealed class ProductionHidScanner : IDisposable
         var size = (uint)Marshal.SizeOf<RawDevice>();
         if (GetRawInputDeviceList(null, ref count, size) == uint.MaxValue)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "无法查询 HID 设备");
-        var devices = new RawDevice[count];
+        var devices = new RawDevice[checked((int)count)];
         if (count > 0 && GetRawInputDeviceList(devices, ref count, size) == uint.MaxValue)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "无法枚举 HID 设备");
         _devices.Clear();
@@ -265,7 +265,7 @@ public sealed class ProductionHidScanner : IDisposable
         _scanner.SetHidAvailability(_activeDevice, _activeDevice is not null
             ? "USB HID 扫码枪已识别 · " + DeviceLabel(_activeDevice)
             : _devices.Values.Any(IsPhysicalUsb)
-                ? "检测到 USB HID 键盘设备，点击“识别扫码枪”并扫一次完成绑定。"
+                ? "检测到 USB 输入设备；点击“识别扫码枪”并扫一次完成绑定。"
                 : "未检测到 USB HID 扫码设备。");
     }
 
