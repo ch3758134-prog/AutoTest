@@ -125,9 +125,9 @@ public static class WaveEvidenceCodec
                     if (document.ReferenceAsset is not { } asset ||
                         string.IsNullOrWhiteSpace(document.ReferenceName))
                         return false;
-                    var referenceBytes = WriteReference(asset.Asset.Id,
+                    var featureReferenceBytes = WriteReference(asset.Asset.Id,
                         asset.Asset.Revision, document.ReferenceName, featureRef);
-                    if (!Fingerprint(referenceBytes).Matches(asset.Asset.Fingerprint))
+                    if (!Fingerprint(featureReferenceBytes).Matches(asset.Asset.Fingerprint))
                         return false;
                 }
                 var measured = WaveFeatureAnalysis.Evaluate(document.Actual,

@@ -18,7 +18,7 @@ public sealed record WaveFeatureEvaluation(Verdict Verdict, string Code,
         WaveFeatureRules.Describe(x.Kind).Label + "：" + x.Verdict +
         (x.Measured is { } value ? " " + value.ToString("0.###",
             CultureInfo.InvariantCulture) + " " + x.Unit : "") +
-        (x.Verdict == AutoTest.Contracts.Verdict.Pass ? "" :
+        (x.Verdict == AutoTest.Core.Verdict.Pass ? "" :
             "（" + x.Reason + "）")));
 }
 
