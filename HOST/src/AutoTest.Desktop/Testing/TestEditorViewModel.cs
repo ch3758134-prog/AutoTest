@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows.Threading;
 using AutoTest.Core;
+using AutoTest.Contracts;
 using AutoTest.Application.TestAuthoring;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
@@ -35,6 +36,19 @@ public sealed record OperatorStepRunRow(string Type, string Status, string Actua
 public sealed class TestEditorViewModel : BindableBase
 {
     private readonly ProjectWorkspaceService _workspace;
+
+    /// <summary>Only read immutable, SHA-checked historical waveform bytes;
+    /// the Inspector never invokes a physical CAN operation for preview.</summary>
+    public WaveSeries LoadWaveReferenceForInspector(WaveStandardGroup group)
+    {
+        var project = _workspace.Current ??
+            throw new InvalidOperationException("当前未打开工程。");
+        if (group.Channels.Count != 1)
+            throw new InvalidOperationException("多路波形需在波形工作台联合分析。");
+        var catalog = new WaveReferenceCatalog(
+            ProjectWavePaths.References(project.RootDirectory));
+        return catalog.Load(group.Channels[0].Reference).Series;
+    }
     private readonly TestEditorDialogs _dialogs;
     private readonly RealTestWorkbenchService _realTest;
     private readonly TestAuthoringUseCases _authoring;

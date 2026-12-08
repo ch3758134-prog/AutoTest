@@ -107,7 +107,7 @@
        FontWeight="SemiBold" Margin="0,15,0,5"/>
       <ComboBox x:Name="WaveStartPicker" ItemsSource="{Binding WaveStartChoices}"
        DisplayMemberPath="Label" MinHeight="35"/>
-      <TextBlock Text="从所选步骤开始计时；判定时等待剩余时长，随后自动截取并比较"
+      <TextBlock Text="从所选步骤开始计时，到期后自动截取，再按下面选定的判据逐项判断"
        Foreground="#62758C" FontSize="11" TextWrapping="Wrap"
        Margin="0,5,0,5"/>
       <DockPanel Margin="0,10,0,0">
@@ -117,6 +117,7 @@
         Width="110" Height="33" Padding="8,4" Text="10000"
         HorizontalAlignment="Right"/>
       </DockPanel>
+      <StackPanel Visibility="Collapsed">
       <TextBlock Text="允许偏差" Foreground="#42556B"
        FontWeight="SemiBold" Margin="0,13,0,7"/>
       <ItemsControl ItemsSource="{Binding WaveToleranceChoices}">
@@ -160,6 +161,53 @@
         Width="110" Height="33" Padding="8,4" Text="0"
         HorizontalAlignment="Right"/>
       </DockPanel>
+      </StackPanel>
+      <TextBlock Text="判定条件" Foreground="#42556B" FontWeight="SemiBold"
+       Margin="0,14,0,7"/>
+      <ItemsControl ItemsSource="{Binding WaveRuleItems}">
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Border Background="#F6F9FD" BorderBrush="#DFE7EF"
+          BorderThickness="1" CornerRadius="6" Padding="9" Margin="0,0,0,7">
+          <Grid>
+           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+           </Grid.ColumnDefinitions>
+           <StackPanel Margin="0,0,10,0">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+             Foreground="#233B54"/>
+            <TextBlock Text="{Binding Detail}" Foreground="#5B748A"
+             TextWrapping="Wrap" FontSize="11" Margin="0,3,0,0"/>
+           </StackPanel>
+           <Button Grid.Column="1" Content="编辑" Tag="{Binding}"
+            Click="EditWaveRule_Click" Padding="9,5" Margin="0,0,7,0"/>
+           <Button Grid.Column="2" Content="删除" Tag="{Binding}"
+            Click="RemoveWaveRule_Click" Padding="9,5"/>
+          </Grid>
+         </Border>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <DockPanel Margin="0,7,0,0">
+       <Button Content="添加判据" DockPanel.Dock="Right"
+        Click="AddWaveRule_Click" Padding="13,7" Margin="8,0,0,0"/>
+       <ComboBox x:Name="WaveRuleKindPicker"
+        ItemsSource="{Binding WaveRuleKinds}" DisplayMemberPath="DisplayName"
+        MinHeight="34" ToolTip="幅值与统计 / 时间与事件 / 过程与阶段 / 参考波形"/>
+      </DockPanel>
+      <TextBlock Text="历史波形试算" Foreground="#42556B"
+       FontWeight="SemiBold" Margin="0,17,0,7"/>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Content="试算"
+        Click="PreviewWaveRules_Click" Padding="13,7" Margin="8,0,0,0"/>
+       <ComboBox x:Name="WavePreviewPicker"
+        ItemsSource="{Binding WavePreviewChoices}" DisplayMemberPath="Name"
+        MinHeight="34" ToolTip="只提供相同真实 CAN 信号的历史标准用于试算"/>
+      </DockPanel>
+      <TextBlock x:Name="WavePreviewResult" TextWrapping="Wrap"
+       Foreground="#395D7B" Margin="0,7,0,0" FontSize="12"/>
       <TextBlock x:Name="WaveCheckStatus" Foreground="#9B642B"
        TextWrapping="Wrap" Margin="0,9,0,0"/>
       <Button Content="打开波形工作台" Click="OpenWaveWorkbench_Click"

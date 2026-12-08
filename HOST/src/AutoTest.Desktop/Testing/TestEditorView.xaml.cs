@@ -123,6 +123,8 @@ public partial class TestEditorView : UserControl
             context.Original, context.InitialActionKey, context.CaseOnly,
             context.PublicFlows, context.IfVariables, context.WaveCatalogError,
             context.CaptureOptions, context.WaveStandards, context.WaveStartSteps);
+        editor.LoadWaveReferenceRequested = _viewModel.LoadWaveReferenceForInspector;
+        editor.RefreshWavePreviewChoices();
         editor.ApplyRequested = _viewModel.ApplyInspector;
         editor.OpenWaveWorkbenchRequested = () =>
         {

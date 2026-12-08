@@ -192,7 +192,7 @@ public partial class TestStepInspector : UserControl
         _selected?.StepType == "WaveStop" ? 450 :
         _selected?.TargetCategory == "wave" ? 960 :
         IsDbcSignal ? 880 : 620;
-    public double PreferredEditorHeight => _selected?.StepType == "WaveCheck" ? 672 :
+    public double PreferredEditorHeight => _selected?.StepType == "WaveCheck" ? 710 :
         IsCanSend ? 600 :
         _selected?.Key == "key" ? 525 :
         _selected?.StepType == "WaveStop" ? 310 :
@@ -460,6 +460,7 @@ public partial class TestStepInspector : UserControl
         }
         finally { _populatingWaveCheck = false; }
         RefreshWaveChannelTolerances();
+        InitializeWaveRules();
         WaveCheckStatus.Text = WaveStandardChoices.Count == 0
             ? "当前工程没有标准波形，请先在波形工作台保存一次真实采集。"
             : WaveStartChoices.Count == 0
@@ -472,6 +473,7 @@ public partial class TestStepInspector : UserControl
     {
         if (_populatingWaveCheck) return;
         RefreshWaveChannelTolerances();
+        RefreshWavePreviewChoices();
     }
 
     private void RefreshWaveChannelTolerances()
@@ -1897,13 +1899,17 @@ public partial class TestStepInspector : UserControl
                         out var maximumSampleGapMs) ||
                     maximumSampleGapMs is < 0 or > WaveCheckScope.MaximumSampleGapMs)
                     throw new ArgumentException("最大采样间隔须为 0～10000ms；0 为自动。");
+                var featureRules = WaveFeatureRules.Serialize(
+                    WaveRuleItems.Select(x => x.Rule).ToArray());
                 var tolerances = new Dictionary<string, double>();
                 foreach (var field in WaveToleranceChoices)
                 {
                     if (!double.TryParse(field.Value, NumberStyles.Float,
                             CultureInfo.InvariantCulture, out var number) ||
                         !double.IsFinite(number) || number is < 0 or > 1_000_000)
-                        throw new ArgumentException("请填写合法的非负允许偏差：" + field.Name);
+                        number = WaveCheckScope.DefaultAbsoluteTolerance(field.Unit);
+                    // Historical per-channel scalar values are not used by
+                    // feature judgements and cannot block saving valid rules.
                     tolerances.Add(field.ReferenceId.ToString("D"), number);
                 }
                 if (tolerances.Count != group.Channels.Count)
@@ -1912,6 +1918,7 @@ public partial class TestStepInspector : UserControl
                     .WithProperty("standardName", group.Name)
                     .WithProperty("startStepId", start.Value)
                     .WithProperty("tolerances", JsonSerializer.Serialize(tolerances))
+                    .WithProperty("featureRules", featureRules)
                     .WithProperty("captureDurationMs",
                         captureMs.ToString(CultureInfo.InvariantCulture))
                     .WithProperty("durationToleranceMs",
