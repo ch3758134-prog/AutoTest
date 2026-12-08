@@ -23,8 +23,11 @@ public partial class ProductionInspectionHistoryWindow : Window
         InitializeComponent();
     }
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e) =>
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        DesktopWindowSizing.FitToVisibleWorkspace(this);
         await RefreshAsync();
+    }
 
     private async void Query_Click(object sender, RoutedEventArgs e) =>
         await RefreshAsync();

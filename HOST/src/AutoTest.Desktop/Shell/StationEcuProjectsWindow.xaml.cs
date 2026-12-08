@@ -46,7 +46,11 @@ public sealed class StationEcuProjectsWindow : Window
         _relocate = MakeButton("重新定位", Relocate_Click);
         _remove = MakeButton("移除工程", Remove_Click);
         BuildWindow();
-        Loaded += async (_, _) => await RefreshAsync();
+        Loaded += async (_, _) =>
+        {
+            DesktopWindowSizing.FitToVisibleWorkspace(this);
+            await RefreshAsync();
+        };
     }
 
     private void BuildWindow()

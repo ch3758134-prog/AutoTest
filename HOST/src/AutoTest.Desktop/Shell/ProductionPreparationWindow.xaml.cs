@@ -51,7 +51,11 @@ public partial class ProductionPreparationWindow : Window
         // The scanner owns one completed-barcode event for the production
         // workflow; this equipment view simply observes its LastRaw property.
         _scanner.PropertyChanged += OnScannerChanged;
-        Loaded += async (_, _) => await LoadAsync();
+        Loaded += async (_, _) =>
+        {
+            DesktopWindowSizing.FitToVisibleWorkspace(this);
+            await LoadAsync();
+        };
         Closed += (_, _) =>
         {
             _autosave.Stop();
