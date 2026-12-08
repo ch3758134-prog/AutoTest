@@ -24,8 +24,7 @@
        <TextBlock Text="USB HID 扫码枪" FontWeight="SemiBold" Foreground="#263D50"/>
        <TextBlock Text="{Binding HidDeviceStatus}" TextWrapping="Wrap"
         Foreground="#425E76" Margin="0,7,0,0"/>
-       <TextBlock Text="{Binding HidInputDiagnostic}" TextWrapping="Wrap"
-        Foreground="#576F86" Margin="0,7,0,0"/>
+
        
       </StackPanel>
      </DockPanel>
@@ -68,6 +67,8 @@
       <Expander Header="接收字节（HEX）" IsExpanded="False" Margin="0,0,0,10">
        <StackPanel Margin="0,8,0,0">
         <TextBlock Text="接收数据（HEX）" Foreground="#657B8D"/>
+        <TextBlock Text="{Binding HidInputDiagnostic}" TextWrapping="Wrap"
+         Foreground="#576F86" Margin="6,6,0,7"/>
         <TextBox Text="{Binding LastHex,Mode=OneWay}" IsReadOnly="True"
          FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
          Padding="10" Margin="0,6,0,0"/>

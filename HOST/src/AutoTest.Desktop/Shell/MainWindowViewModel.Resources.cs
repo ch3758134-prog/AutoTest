@@ -37,7 +37,7 @@ public sealed partial class MainWindowViewModel
             {
                 0 => "尚未选择 DBC",
                 1 => dbc[0].Name + ".dbc",
-                > 1 => "旧工程存在多份 DBC，需先整理",
+                > 1 => "当前工程包含多份 DBC，请保留一份",
                 _ => "尚未打开工程"
             };
         }
@@ -59,8 +59,8 @@ public sealed partial class MainWindowViewModel
     }
 
     public string EngineeringFlowStatus => PublicFlowNodes.Count == 0
-        ? "还没有公共流程；仅在步骤需要复用时创建"
-        : "已建立 " + PublicFlowNodes.Count + " 个公共流程，可直接被 TEST 调用";
+        ? "暂无公共流程"
+        : "已有 " + PublicFlowNodes.Count + " 个公共流程";
 
     private string? _lastEngineeringResourcesFingerprint;
 

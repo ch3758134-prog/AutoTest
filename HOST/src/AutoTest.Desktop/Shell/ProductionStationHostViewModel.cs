@@ -80,11 +80,6 @@ public sealed class ProductionStationHostViewModel : BindableBase
         private set => SetProperty(ref _status, value);
     }
 
-    public string BuildLabel =>
-        "生产端构建 " + (System.Reflection.Assembly.GetEntryAssembly() ??
-            typeof(ProductionStationHostViewModel).Assembly)
-            .ManifestModule.ModuleVersionId.ToString("N")[..10];
-
     private void SetStatusOnUi(string message)
     {
         var dispatcher = global::System.Windows.Application.Current?.Dispatcher;
@@ -327,7 +322,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
             _connectionFailures = 0;
             _nextConnectAttempt = DateTimeOffset.MinValue;
             Operator.PublishUsbAutoStatus("主控 USB 已连接");
-            Status = "真实主控已连接 · " + _hardware.EcuCanBitrateStatus;
+            Status = "主控已连接 · " + _hardware.EcuCanBitrateStatus;
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

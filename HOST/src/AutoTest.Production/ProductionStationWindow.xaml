@@ -30,17 +30,16 @@
    <DockPanel Margin="25,0" LastChildFill="True">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
      VerticalAlignment="Center">
-     <TextBlock Text="当前工位" FontWeight="SemiBold" FontSize="12"
-      Foreground="#285B88" VerticalAlignment="Center" Margin="0,0,11,0"/>
+     
      <Border Background="#DDE6EF" Width="1" Height="19"
       Margin="0,0,7,0"/>
      <Button Content="检测记录" Command="{Binding OpenHistoryCommand}"
       Style="{StaticResource ProductionHeaderNav}"/>
      <Border Background="#DDE6EF" Width="1" Height="19"/>
-     <Button Content="工程" Command="{Binding OpenBarcodeBindingsCommand}"
+     <Button Content="检测工程" Command="{Binding OpenBarcodeBindingsCommand}"
       Style="{StaticResource ProductionHeaderNav}"/>
      <Border Background="#DDE6EF" Width="1" Height="19"/>
-     <Button Content="扫码枪设置" Command="{Binding OpenScannerSettingsCommand}"
+     <Button Content="扫码枪" Command="{Binding OpenScannerSettingsCommand}"
       Style="{StaticResource ProductionHeaderNav}"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -50,10 +49,9 @@
        FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
      </Border>
      <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-      <TextBlock Text="生产检测  /  单工位" FontSize="17"
+      <TextBlock Text="生产检测" FontSize="17"
        FontWeight="Bold" Foreground="#213B54"/>
-      <TextBlock Text="ECU 出厂检测" FontSize="11"
-       Foreground="#879BAD" Margin="0,3,0,0"/>
+      
      </StackPanel>
     </StackPanel>
    </DockPanel>
@@ -64,8 +62,7 @@
   <Border Grid.Row="3" Background="White" BorderBrush="#DEE7F0"
    BorderThickness="0,1,0,0">
    <DockPanel Margin="24,0" LastChildFill="True">
-    <TextBlock Text="{Binding BuildLabel}" DockPanel.Dock="Right"
-     FontSize="10" Foreground="#97A8B8" VerticalAlignment="Center"/>
+    
     <TextBlock Text="{Binding Status}" FontSize="11"
      Foreground="#738A9D" VerticalAlignment="Center"
      TextTrimming="CharacterEllipsis"/>

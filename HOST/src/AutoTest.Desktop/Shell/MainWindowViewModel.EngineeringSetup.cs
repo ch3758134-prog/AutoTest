@@ -22,9 +22,8 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<ResourceDependencyGroup> SetupDependencyGroups { get; } = new();
     public int SetupRootCauseCount => SetupDependencyGroups.Count;
     public string SetupDependencySummary => SetupRootCauseCount == 0
-        ? "没有发现测试用例引用的资源缺失。是否通过检测，以实际执行结果为准。"
-        : "发现 " + SetupRootCauseCount +
-          " 组资源问题。展开查看受影响的用例。";
+        ? "未发现资源引用问题"
+        : "发现 " + SetupRootCauseCount + " 组资源问题";
     private string _setupScanStatus = "尚未检查";
     private string _setupFlashStatus = "尚未检查";
     private string _setupStationStatus = "尚未检查";

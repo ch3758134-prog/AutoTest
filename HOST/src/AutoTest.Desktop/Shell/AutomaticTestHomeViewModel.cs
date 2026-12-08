@@ -265,17 +265,17 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     public string ProductionVisualDescription => ProductionVisualMode switch
     {
-        "Pass" => "本台检测通过 · 结果已归档",
-        "Fail" when _productionVerdict == "FAIL" => "本台检测不合格 · 查看失败步骤",
-        "Fail" when _emergencyStopLatched => "停止已锁定 · 核查设备和夹具状态",
+        "Pass" => "检测通过",
+        "Fail" when _productionVerdict == "FAIL" => "检测不合格，请查看失败步骤",
+        "Fail" when _emergencyStopLatched => "已停止，请检查夹具状态",
         "Fail" => "当前编号或检测结果无法放行",
         "Flash" => "检测进行中",
         "Running" => "已完成 " + ProductionCompletedCaseCount + " / " +
                      Cases.Count + " 项检测",
-        "Ready" => "工程与编号已匹配 · 等待启动",
-        "Attention" => "当前 TEST 或资源需要检查",
+        "Ready" => "扫码匹配成功，可以开始检测",
+        "Attention" => "检测工程需要检查",
         _ => _scanner.IsInputAvailable && _hardware.IsConnected
-            ? "扫描 ECU 编号后识别工程" : "连接主控与扫码枪后开始"
+            ? "请扫描 ECU 编号" : "等待设备连接"
     };
 
     private void RefreshProductionVisualState()
