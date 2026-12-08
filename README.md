@@ -8,7 +8,7 @@ Windows ECU 检测与工程调试软件，仓库同时保存主控板和按键�
 - `HOST/`：.NET 10 / WPF / Prism，上位机包含两个正式入口：`AutoTest.Desktop.exe`（工程开发）与 `AutoTest.Production.exe`（生产检测）。
 - `Main_Control/`：MK20 主控板 Keil 固件；`Key_Sim/`：按键板固件。固件改动与上位机收敛分离。
 - `HOST/tests/`：真实业务规则、工程文件与执行边界的回归测试；不以 mock 结果冒充实体 ECU 实测。
-- `tools/project-control-v2/`：独立的项目管理系统，暂保留原仓库作为独立资产；不属于 AutoTest 应用编译和交付。确认独立迁移目标后才能安全移出仓库。
+- 通用项目管理系统独立维护在 [Project-AI-Sys](https://github.com/ch3758134-prog/Project-AI-Sys)。旧 `tools/project-control-v2` 已退出 R1；其原始代码仍可从 AutoTest 历史提交 [`600a6532`](https://github.com/ch3758134-prog/AutoTest/tree/600a65322904a2fb0608049da8ccf0433807e43a/tools/project-control-v2) 追溯，不作为当前产品的构建依赖。
 
 ## Windows 本地构建
 
