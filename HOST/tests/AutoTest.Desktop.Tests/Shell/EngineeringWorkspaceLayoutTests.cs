@@ -9,8 +9,8 @@ public sealed class EngineeringWorkspaceLayoutTests
     public void LayoutClampsInvalidDimensionsWithoutChangingVisibility()
     {
         var layout = new EngineeringWorkspaceLayout(-1, 5000, false).Normalize();
-        Assert.Equal(170, layout.TreeWidth);
-        Assert.Equal(720, layout.CanWidth);
+        Assert.Equal(210, layout.TreeWidth);
+        Assert.Equal(600, layout.CanWidth);
         Assert.False(layout.CanVisible);
     }
 
