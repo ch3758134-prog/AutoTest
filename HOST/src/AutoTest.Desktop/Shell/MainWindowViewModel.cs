@@ -187,7 +187,9 @@ public sealed partial class MainWindowViewModel : BindableBase
             async () => await ApplyEcuCanBitrateAsync(),
             () => !_hardwareBusy && !_ecuCanBaudApplying);
         OpenCanMonitorCommand = new DelegateCommand(async () => await OpenCanMonitorAsync());
-        TransmitCanCommand = new DelegateCommand(async () => await TransmitCanAsync(), () => !_hardwareBusy);
+        TransmitCanCommand = new DelegateCommand(async () => await TransmitCanAsync(),
+            () => !_hardwareBusy && _hardware.IsConnected &&
+                  _hardware.IsEcuCanBitrateApplied);
         SaveActiveCommand = new DelegateCommand(async () => await SaveActiveAsync());
         UndoActiveCommand = new DelegateCommand(UndoActive);
         RedoActiveCommand = new DelegateCommand(RedoActive);
@@ -559,6 +561,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         {
             RaisePropertyChanged(nameof(RequestedEcuCanBitrateKbps));
             RaisePropertyChanged(nameof(EcuCanRateStatus));
+            TransmitCanCommand?.RaiseCanExecuteChanged();
         }
         if (dispatcher.CheckAccess()) NotifyRate();
         else dispatcher.BeginInvoke(new Action(NotifyRate));
@@ -1308,6 +1311,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             RaisePropertyChanged(nameof(ConnectionButtonText));
             ConnectHardwareCommand.RaiseCanExecuteChanged();
             ApplyEcuCanBitrateCommand.RaiseCanExecuteChanged();
+            TransmitCanCommand.RaiseCanExecuteChanged();
         }
     }
     /// <summary>Owned tool windows are closed as part of the IDE exit, not

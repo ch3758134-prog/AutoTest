@@ -106,6 +106,8 @@ public sealed class R1ProductWorkflowContractsTests
         Assert.Contains("CanData", monitor);
         Assert.Contains("CanExtended", monitor);
         Assert.NotNull(typeof(MainWindowViewModel).GetProperty("CanExtended"));
+        Assert.NotNull(typeof(MainWindowViewModel)
+            .GetProperty("CanData"));
         Assert.DoesNotContain("ExpectedCanConfirmation", monitor);
         Assert.DoesNotContain("{Binding CanConfirmation", monitor);
     }

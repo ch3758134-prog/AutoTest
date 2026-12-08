@@ -33,6 +33,7 @@ public sealed partial class MainWindowViewModel
         {
             RaisePropertyChanged(nameof(MainUsbConnected));
             RaisePropertyChanged(nameof(MainUsbDisplay));
+            TransmitCanCommand?.RaiseCanExecuteChanged();
         }));
     }
 
