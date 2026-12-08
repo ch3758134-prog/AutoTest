@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 using AutoTest.Core;
+using AutoTest.Contracts;
 
 namespace AutoTest.Testing.Authoring;
 
@@ -32,7 +33,8 @@ public static class WaveCheckScope
 
     public sealed record Binding(StepNode Check, StepId Start, Guid StandardId,
         IReadOnlyDictionary<Guid, double> Tolerances, int MaximumShiftMs,
-        int CaptureDurationMs, int DurationToleranceMs, int MaximumSampleGapMs);
+        int CaptureDurationMs, int DurationToleranceMs, int MaximumSampleGapMs,
+        string FeatureRulesJson);
     public sealed record StartOption(StepId Id, string Name);
 
     public static IReadOnlyDictionary<Guid, double> ReadTolerances(string text)
@@ -132,11 +134,18 @@ public static class WaveCheckScope
                         maximumGapMs is < 0 or > MaximumSampleGapMs)
                         throw new ArgumentException("步骤「" + node.Name +
                             "」最大采样间隔必须为 0～10000ms（0 为自动）。");
-                    var tolerances = ReadTolerances(
-                        node.Properties.GetValueOrDefault("tolerances", ""));
+                    var featureRules = node.Properties.GetValueOrDefault(
+                        "featureRules", "");
+                    // A feature-enabled TEST no longer needs the strict
+                    // point-by-point tolerances previously required by WaveCheck.
+                    if (!string.IsNullOrWhiteSpace(featureRules))
+                        _ = WaveFeatureRules.Parse(featureRules);
+                    var tolerances = string.IsNullOrWhiteSpace(featureRules)
+                        ? ReadTolerances(node.Properties.GetValueOrDefault("tolerances", ""))
+                        : new Dictionary<Guid, double>();
                     bindings.Add(new Binding(node, anchor, standard,
                         tolerances, shift, captureMs, durationToleranceMs,
-                        maximumGapMs));
+                        maximumGapMs, featureRules));
                 }
                 foreach (var children in node.Slots.Values) Visit(children);
             }

@@ -78,6 +78,10 @@ public interface ITestWavePort
         int durationToleranceMs, int maximumSampleGapMs, CancellationToken ct) =>
         Task.FromResult(new TestWaveResult(false, "WAVE_UNAVAILABLE", null, null,
             "Wave standard comparison is not implemented by this adapter."));
+    Task<TestWaveResult> JudgeFeaturesAsync(Guid checkStepId,
+        string featureRulesJson, int maximumSampleGapMs, CancellationToken ct) =>
+        Task.FromResult(new TestWaveResult(false, "WAVE_UNAVAILABLE", null, null,
+            "This wave adapter cannot evaluate feature criteria."));
     Task CleanupAsync(CancellationToken ct);
 }
 
@@ -759,9 +763,12 @@ public sealed class RealRunCoordinator
                             .Single(x => x.Check.Id == node.Id);
                         if (_waves is ITestStepContextPort waveContext)
                             waveContext.BindStep(document.Id, node.Id, occurrence);
-                        var result = await _waves.JudgeStandardAsync(node.Id.Value,
-                            binding.Tolerances, binding.MaximumShiftMs,
-                            binding.DurationToleranceMs, binding.MaximumSampleGapMs, ct);
+                        var result = !string.IsNullOrWhiteSpace(binding.FeatureRulesJson)
+                            ? await _waves.JudgeFeaturesAsync(node.Id.Value,
+                                binding.FeatureRulesJson, binding.MaximumSampleGapMs, ct)
+                            : await _waves.JudgeStandardAsync(node.Id.Value,
+                                binding.Tolerances, binding.MaximumShiftMs,
+                                binding.DurationToleranceMs, binding.MaximumSampleGapMs, ct);
                         var state = result.Available && result.Code == "Pass"
                             ? RealStepStatus.Completed
                             : result.Available && result.Code == "Fail"
