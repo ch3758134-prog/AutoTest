@@ -159,14 +159,21 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    private async void OnWindowClosing(object? sender, CancelEventArgs e)
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
         if (_shutdownComplete) return;
-        // Closing is synchronous in WPF. Do not destroy the window, USB session,
-        // or evidence state while an async physical cleanup is still pending.
         e.Cancel = true;
         if (_closeAttemptPending) return;
         _closeAttemptPending = true;
+        // A close guard must return from the original synchronous WPF Closing
+        // notification before it starts async editor saves or station shutdown.
+        // Fast/no-device cleanup can otherwise re-enter window shutdown.
+        _ = Dispatcher.BeginInvoke(new Action(() => _ = FinishWindowCloseAsync()),
+            DispatcherPriority.Background);
+    }
+
+    private async Task FinishWindowCloseAsync()
+    {
         try
         {
             if (_shutdownTask is null)

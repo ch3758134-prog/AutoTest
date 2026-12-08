@@ -796,11 +796,18 @@ public partial class UdsWorkbenchWindow : Window
         return ConfirmDiscard();
     }
 
-    private async void ClosingGuard(object? sender, CancelEventArgs e)
+    private void ClosingGuard(object? sender, CancelEventArgs e)
     {
-        if (_closeApproved || _closing) return;
+        if (_closeApproved) return;
         e.Cancel = true;
+        if (_closing) return;
         _closing = true;
+        _ = Dispatcher.BeginInvoke(new Action(() => _ = FinishCloseAsync()),
+            System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private async Task FinishCloseAsync()
+    {
         try
         {
             if (await PrepareForParentShutdownAsync())
@@ -808,6 +815,13 @@ public partial class UdsWorkbenchWindow : Window
                 _closeApproved = true;
                 Close();
             }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _closeApproved = false;
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                "UDS workbench close", error);
+            StatusText.Text = "UDS 窗口收尾失败：" + error.Message;
         }
         finally { _closing = false; }
     }

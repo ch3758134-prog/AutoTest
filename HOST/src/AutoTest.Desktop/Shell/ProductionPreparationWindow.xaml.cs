@@ -26,6 +26,7 @@ public partial class ProductionPreparationWindow : Window
     private bool _dirty;
     private bool _busy;
     private bool _allowClose;
+    private bool _closeSavePending;
     private long _editGeneration;
 
     public ProductionPreparationWindow(
@@ -295,7 +296,7 @@ public partial class ProductionPreparationWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
-    private async void OnClosing(object? sender, CancelEventArgs e)
+    private void OnClosing(object? sender, CancelEventArgs e)
     {
         if (_allowClose) return;
         if (_busy)
@@ -306,10 +307,28 @@ public partial class ProductionPreparationWindow : Window
         }
         if (!_dirty) return;
         e.Cancel = true;
-        if (await SaveAsync())
-        {
-            _allowClose = true;
-            Close();
-        }
+        if (_closeSavePending) return;
+        _closeSavePending = true;
+        _ = Dispatcher.BeginInvoke(new Action(() => _ = SaveAndCloseAsync()),
+            DispatcherPriority.Background);
     }
+
+    private async Task SaveAndCloseAsync()
+    {
+        try
+        {
+            if (await SaveAsync())
+            {
+                _allowClose = true;
+                Close();
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _allowClose = false;
+            Say("工位设置保存或关闭失败：" + error.Message);
+        }
+        finally { _closeSavePending = false; }
+    }
+
 }
