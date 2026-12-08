@@ -639,6 +639,9 @@ public sealed partial class WaveWorkbenchViewModel
         !IsIndependentArchive &&
         _project.Current is not null && SelectedAcquisitionRecipe is not null &&
         AcquisitionActions.Count > 0 && Tracks.Count == 1 &&
+        SelectedAcquisitionRecipe.Signals.Length == 1 &&
+        string.Equals(SelectedAcquisitionRecipe.Signals[0], Tracks[0].Key,
+            StringComparison.OrdinalIgnoreCase) &&
         _hardware.IsConnected && !_realTest.IsRunning && !IsCapturing &&
         _hardware.IsEcuCanBitrateApplied;
 

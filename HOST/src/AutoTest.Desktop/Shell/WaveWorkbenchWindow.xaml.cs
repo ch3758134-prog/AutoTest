@@ -100,6 +100,28 @@ public partial class WaveWorkbenchWindow : Window
         UpdateWaveVisualFocus();
     }
 
+    private void ChooseCaptureSignal_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_model.CanEditAcquisition) return;
+        var picker = new WaveAcquisitionSignalPickerDialog(
+            _model.AvailableSignals.ToArray(),
+            _model.Tracks.Select(track => track.Key).ToArray())
+        {
+            Owner = this
+        };
+        if (picker.ShowDialog() != true) return;
+        try
+        {
+            _model.ApplyAcquisitionSignalSelection(picker.SelectedChoices);
+            UpdateWaveVisualFocus();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            MessageBox.Show(this, error.Message, "选择采集信号",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void NewCase_Click(object sender, RoutedEventArgs e)
     {
         if (!_model.CanEditAcquisition) return;

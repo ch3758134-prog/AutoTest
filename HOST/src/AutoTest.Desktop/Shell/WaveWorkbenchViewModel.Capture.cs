@@ -166,6 +166,24 @@ public sealed partial class WaveWorkbenchViewModel
         private set { if (SetProperty(ref _previewPaused, value)) RefreshCaptureCommands(); }
     }
     public string PauseLabel => IsPreviewPaused ? "继续画面" : "暂停画面";
+    // A direct capture has no mandatory automated stimulus sequence.
+    public string CaptureSignalName => Tracks.Count == 1
+        ? Tracks[0].Name : "尚未选择信号";
+
+    public string DirectCapturePreparationText
+    {
+        get
+        {
+            if (IsCapturing) return "正在记录 ECU 信号，动作完成后结束记录。";
+            if (IsIndependentArchive) return "请切回当前工程后采集。";
+            if (_project.Current is null) return "请先打开 ECU 工程。";
+            if (Tracks.Count != 1) return "先选择一条 DBC 信号。";
+            if (!_hardware.IsConnected) return "请先连接主控 USB。";
+            if (_realTest.IsRunning) return "TEST 执行结束后可以开始独立采集。";
+            return "可以开始记录，再通过台架或 ECU 动作触发电流变化。";
+        }
+    }
+
     public string CaptureState => IsCapturing
         ? "正在记录真实数据 · " + _captureIds.Count + " 信号"
         : IsObserving
@@ -245,6 +263,8 @@ public sealed partial class WaveWorkbenchViewModel
     private void RefreshCaptureCommands()
     {
         RaisePropertyChanged(nameof(CaptureState));
+        RaisePropertyChanged(nameof(CaptureSignalName));
+        RaisePropertyChanged(nameof(DirectCapturePreparationText));
         RaisePropertyChanged(nameof(LiveSourceStatus));
         RaisePropertyChanged(nameof(PauseLabel));
         RaisePropertyChanged(nameof(CaptureDurationLabel));
@@ -605,6 +625,10 @@ public sealed partial class WaveWorkbenchViewModel
         finally
         {
             IsCapturing = false;
+            // Manual capture completes its live observation before showing
+            // the crop/standard panel. Automated TEST capture owns its cleanup.
+            if (!_acquisitionRunning)
+                StopObservation(preserveStatus: true);
             _captureGate.Release();
         }
     }

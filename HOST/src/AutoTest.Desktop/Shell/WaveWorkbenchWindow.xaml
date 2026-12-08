@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:AutoTest.Desktop.Shell"
  Title="AutoTest · ECU 信号波形工作台"
- Width="1480" Height="870" MinWidth="1280" MinHeight="680"
+ Width="1480" Height="870" MinWidth="980" MinHeight="600"
  WindowStartupLocation="CenterOwner" WindowState="Maximized"
  FontFamily="{StaticResource UiFont}" FontSize="14"
  Foreground="#243447" Background="#F1F5F9" UseLayoutRounding="True">
@@ -130,13 +130,25 @@
     <Grid>
      <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
      </Grid.RowDefinitions>
-     <Border Grid.Row="0" Padding="12,13" BorderThickness="0,0,0,1"
+     <Border Grid.Row="0" Padding="12,12" BorderThickness="0,0,0,1"
+       BorderBrush="#DCE6F0">
+       <StackPanel>
+        <TextBlock Text="采集信号" FontWeight="SemiBold" FontSize="16" Foreground="#224A6C" Margin="0,0,0,7"/>
+        <TextBlock Text="{Binding CaptureSignalName}" Foreground="#335D7D" FontSize="13"
+         TextWrapping="Wrap" Margin="0,0,0,10" ToolTip="{Binding CaptureSignalName}"/>
+        <Button Content="选择 DBC 信号" Click="ChooseCaptureSignal_Click"
+         Style="{StaticResource WaveButton}" IsEnabled="{Binding CanEditAcquisition}"
+         HorizontalAlignment="Stretch" Margin="0"/>
+       </StackPanel>
+      </Border>
+      <Border Grid.Row="1" Padding="12,13" BorderThickness="0,0,0,1"
       BorderBrush="#DCE6F0">
       <StackPanel>
-       <TextBlock Text="采集用例" FontWeight="SemiBold" FontSize="17"
+       <TextBlock Text="自动动作（可选）" FontWeight="SemiBold" FontSize="17"
         Foreground="#224A6C" Margin="0,0,0,9"/>
        <WrapPanel>
         <Button Content="＋ 新建" Click="NewCase_Click"
@@ -154,7 +166,7 @@
        </WrapPanel>
       </StackPanel>
      </Border>
-     <ListBox x:Name="CaseList" Grid.Row="1"
+     <ListBox x:Name="CaseList" Grid.Row="2"
       ItemsSource="{Binding AcquisitionRecipes}"
       IsEnabled="{Binding CanEditAcquisition}"
       SelectedValuePath="Id"
@@ -197,14 +209,13 @@
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>
-     <Border Grid.Row="2" BorderBrush="#DCE6F0" BorderThickness="0,1,0,0"
+     <Border Grid.Row="3" BorderBrush="#DCE6F0" BorderThickness="0,1,0,0"
       Background="#FAFCFE" Padding="12,11">
       <StackPanel>
-       <TextBlock Text="{Binding CaptureOverview}" TextWrapping="Wrap"
-        FontSize="12" Foreground="#345D7E" FontWeight="SemiBold"/>
-       <TextBlock Text="单击选择，双击编辑。采集只执行选中的用例。"
-        FontSize="11" Foreground="#75899D" TextWrapping="Wrap"
-        Margin="0,7,0,0"/>
+       <TextBlock Text="{Binding DirectCapturePreparationText}" TextWrapping="Wrap"
+        FontSize="12" Foreground="#345D7E"/>
+       <Button Content="按选中用例自动采集" Command="{Binding RunAcquisitionCommand}"
+        Style="{StaticResource WaveButton}" HorizontalAlignment="Stretch" Margin="0,10,0,0"/>
       </StackPanel>
      </Border>
     </Grid>
@@ -222,7 +233,7 @@
       <DockPanel Margin="15,0">
        <Button x:Name="WaveHeaderStartButton"
         DockPanel.Dock="Right" Content="{Binding CapturePrimaryLabel}"
-        Command="{Binding RunAcquisitionCommand}"
+        Command="{Binding StartCaptureCommand}"
         Style="{StaticResource AtPrimaryButton}"
         Height="35" MinWidth="148" FontSize="13"
         Padding="14,4" Margin="8,4,0,4" Visibility="Collapsed"/>
@@ -312,16 +323,16 @@
          <TextBlock Text="标准波形采集" FontSize="25"
           FontWeight="SemiBold" Foreground="#1B3D5B"
           HorizontalAlignment="Center" TextAlignment="Center"/>
-         <TextBlock Text="{Binding CaptureOverview}" FontSize="14"
+         <TextBlock Text="{Binding CaptureSignalName}" FontSize="14"
           Foreground="#5E7790" TextAlignment="Center"
           TextWrapping="Wrap" Margin="10,12,10,20"/>
          <Button Content="{Binding CapturePrimaryLabel}"
-          Command="{Binding RunAcquisitionCommand}"
+          Command="{Binding StartCaptureCommand}"
           Style="{StaticResource AtPrimaryButton}"
           FontSize="17" FontWeight="SemiBold" Height="52"
           MinWidth="280" HorizontalAlignment="Center"
           Padding="30,9"/>
-         <TextBlock Text="{Binding CapturePreparationText}" FontSize="13"
+         <TextBlock Text="{Binding DirectCapturePreparationText}" FontSize="13"
           Foreground="#637E93" MaxWidth="440" TextAlignment="Center"
           HorizontalAlignment="Center" Margin="14,14,14,0"
           TextWrapping="Wrap"/>
