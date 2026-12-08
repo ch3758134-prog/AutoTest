@@ -121,9 +121,21 @@ public sealed class R1ProductWorkflowContractsTests
         Assert.NotNull(Named(doc, "StopBtn"));
         Assert.NotNull(Named(doc, "RequestHexView"));
         Assert.NotNull(Named(doc, "ResponseHexView"));
+        Assert.NotNull(Named(doc, "ResponseAsciiView"));
         Assert.NotNull(Named(doc, "TraceList"));
         Assert.Equal("通信参数", (string?)Named(doc, "SettingsExpander")
             .Attribute("Header"));
+    }
+
+    [Fact]
+    public void UdsAsciiShowsReadablePartNumbersAndMarksBinaryServiceBytes()
+    {
+        var method = typeof(UdsWorkbenchWindow).GetMethod("AsciiDump",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(method);
+        var result = method.Invoke(null,
+            new object[] { new byte[] { 0x62, 0xF1, 0x90, 0x48, 0x59, 0x44, 0x45, 0x50, 0x42 } });
+        Assert.Equal("b..HYDEPB", result);
     }
 
     [Fact]

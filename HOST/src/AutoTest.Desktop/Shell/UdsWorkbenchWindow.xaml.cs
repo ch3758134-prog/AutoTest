@@ -455,6 +455,16 @@ public partial class UdsWorkbenchWindow : Window
         return text.ToString();
     }
 
+    // Binary service headers are kept in HEX. ASCII only renders
+    // printable characters; all other response bytes become dots.
+    private static string AsciiDump(IEnumerable<byte> source)
+    {
+        var text = new StringBuilder();
+        foreach (var value in source)
+            text.Append(value is >= 0x20 and <= 0x7E ? (char)value : '.');
+        return text.ToString();
+    }
+
     private void ShowSelectedResponse()
     {
         var row = SelectedRow;
@@ -464,6 +474,7 @@ public partial class UdsWorkbenchWindow : Window
             RequestHexView.Text = "";
             ResponseMetaText.Text = "";
             ResponseHexView.Text = "尚无 ECU 响应";
+            ResponseAsciiView.Text = "";
             return;
         }
         SelectedStatusText.Text = row.Name + " · " + row.Status;
@@ -475,12 +486,14 @@ public partial class UdsWorkbenchWindow : Window
                 (item.Exchange.NegativeResponseCode is { } nrc
                     ? " · NRC 0x" + nrc.ToString("X2") : "");
             ResponseHexView.Text = HexDump(item.Exchange.ResponsePdu);
+            ResponseAsciiView.Text = AsciiDump(item.Exchange.ResponsePdu);
         }
         else
         {
             ResponseMetaText.Text = "";
             ResponseHexView.Text = row.ResponsePreview.Length == 0
                 ? "尚无 ECU 响应" : row.ResponsePreview;
+            ResponseAsciiView.Text = "";
         }
     }
 
