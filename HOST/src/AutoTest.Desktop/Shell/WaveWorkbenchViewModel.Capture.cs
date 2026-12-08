@@ -261,6 +261,7 @@ public sealed partial class WaveWorkbenchViewModel
         SaveReferenceCommand?.RaiseCanExecuteChanged();
         SaveStandardCommand?.RaiseCanExecuteChanged();
         ApplyStandardRulesCommand?.RaiseCanExecuteChanged();
+        RaisePropertyChanged(nameof(CanManageStandard));
         RefreshAcquisitionCommands();
     }
 
