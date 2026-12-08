@@ -74,8 +74,23 @@ public sealed class HidBarcodeFrameAssembler
 }
 
 /// <summary>
-/// Windows Raw Input 生产扫码：只接受已绑定 USB HID 设备的按键数据。
-/// 识别不到 Honeywell VID 时可由操作员扫描一次完成设备绑定。
+/// 基于实际按键节奏判断输入是否来自扫码枪，仅用于首次设备发现。
+/// 不能据此认定任何普通 USB 键盘具有扫码枪身份。
+/// </summary>
+public static class HidScannerRecognition
+{
+    public static bool LooksLikeFastScan(string barcode, DateTimeOffset? began,
+        DateTimeOffset finished) =>
+        began is { } first && finished >= first &&
+        finished - first <= TimeSpan.FromSeconds(2) &&
+        barcode.Length >= 16 &&
+        barcode.Count(char.IsLetterOrDigit) >= 12 &&
+        barcode.Any(char.IsDigit);
+}
+
+/// <summary>
+/// Windows Raw Input 生产扫码：已识别设备直接收码；未知 VID 设备先观察真实来源，
+/// 对满足快速扫码特征的独立 USB HID 设备自动绑定，其他设备可手动绑定。
 /// 不改变主控 USB/CAN、夹具或 TEST 执行逻辑。
 /// </summary>
 public sealed class ProductionHidScanner : IDisposable
@@ -294,12 +309,18 @@ public sealed class ProductionHidScanner : IDisposable
             if (GetRawInputData(message, RidInput, memory, ref bytes,
                     headerSize) == uint.MaxValue) return;
             var header = Marshal.PtrToStructure<RawHeader>(memory);
-            if (header.Type != KeyboardType ||
-                !_devices.TryGetValue(header.Device, out var device)) return;
-            if (!_pairing && device != _activeDevice) return;
+            if (header.Type != KeyboardType) return;
+            if (!_devices.TryGetValue(header.Device, out var device))
+            {
+                // 热插拔时设备到达的先后顺序不保证先收到 DEVICE_CHANGE。
+                DiscoverDevices();
+                if (!_devices.TryGetValue(header.Device, out device)) return;
+            }
+            if (!_pairing && _activeDevice is not null && device != _activeDevice)
+                return;
             if (_pairing && !IsPhysicalUsb(device)) return;
-            _lastScannerKeyAt = DateTimeOffset.UtcNow;
-            Keyboard.ClearFocus();
+            if (_pairing || device == _activeDevice)
+                _lastScannerKeyAt = DateTimeOffset.UtcNow;
             var key = Marshal.PtrToStructure<RawKeyboard>(
                 IntPtr.Add(memory, (int)headerSize));
             if (!_frames.TryGetValue(header.Device, out var frame))
@@ -308,6 +329,9 @@ public sealed class ProductionHidScanner : IDisposable
                 _frames.Add(header.Device, frame);
             }
             var began = frame.Started;
+            if ((key.Flags & 1) == 0)
+                _scanner.ObserveHidInput(device, "Raw Input VK=" +
+                    key.Key.ToString("X2"));
             var barcode = frame.Push(key.Key, (key.Flags & 1) != 0,
                 DateTimeOffset.UtcNow);
             if (barcode is not null) AcceptFrame(device, barcode, began);
@@ -330,37 +354,57 @@ public sealed class ProductionHidScanner : IDisposable
     private void AcceptFrame(string device, string barcode, DateTimeOffset? began)
     {
         if (barcode.Length == 0 || barcode.Length > 512 ||
-            barcode.Any(char.IsControl)) return;
-        if (_pairing)
+            barcode.Any(char.IsControl))
+            return;
+
+        var autoLearn = _activeDevice is null && !_pairing &&
+            IsPhysicalUsb(device) &&
+            HidScannerRecognition.LooksLikeFastScan(barcode, began,
+                DateTimeOffset.UtcNow);
+        var manualLearn = _pairing && IsPhysicalUsb(device) &&
+            barcode.Length >= 6 && began is { } first &&
+            DateTimeOffset.UtcNow - first <= TimeSpan.FromSeconds(3);
+        if (autoLearn || manualLearn)
         {
-            if (!IsPhysicalUsb(device) || barcode.Length < 6 || began is null ||
-                DateTimeOffset.UtcNow - began > TimeSpan.FromSeconds(3))
-                return;
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-                var tmp = SettingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    File.WriteAllText(tmp, JsonSerializer.Serialize(new Binding(device)));
-                    File.Move(tmp, SettingsPath, true);
-                }
-                finally { if (File.Exists(tmp)) File.Delete(tmp); }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _scanner.ReportHidError("扫码已收到，设备绑定保存失败：" + ex.Message);
-                return;
-            }
-            _savedDevice = device;
-            _activeDevice = device;
+            if (!BindDevice(device)) return;
             _pairing = false;
             _frames.Clear();
             _scanner.SetHidAvailability(device,
-                "USB HID 扫码枪已绑定 · " + DeviceLabel(device));
+                "USB HID 扫码枪已识别并绑定 · " + DeviceLabel(device));
         }
-        if (device == _activeDevice)
-            _scanner.AcceptHidBarcode(barcode, device);
+
+        if (device != _activeDevice)
+        {
+            // 不丢弃未绑定来源的真实观测，但它不能激活 ECU 检测。
+            _scanner.ObserveUnboundHidFrame(barcode, device);
+            return;
+        }
+        _scanner.AcceptHidBarcode(barcode, device);
+    }
+
+    private bool BindDevice(string device)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            var tmp = SettingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp,
+                    JsonSerializer.Serialize(new Binding(device)));
+                File.Move(tmp, SettingsPath, true);
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _scanner.ReportHidError("已识别扫码来源，但保存设备绑定失败：" + ex.Message);
+            return false;
+        }
+
+        _savedDevice = device;
+        _activeDevice = device;
+        return true;
     }
 
     public void Dispose()
