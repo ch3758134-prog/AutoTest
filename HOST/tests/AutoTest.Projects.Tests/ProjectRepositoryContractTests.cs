@@ -89,8 +89,16 @@ public sealed class ProjectRepositoryContractTests
             var originalBytes = await File.ReadAllBytesAsync(file);
 
             await ProjectRepository.SaveDefinitionAsync(original.WithRevision(), file);
-            var previousFile = file + ".bak";
+            var previousFile = ProjectStorageLayout.ManifestRecoveryPath(
+                root, Path.GetFileName(file));
             Assert.True(File.Exists(previousFile));
+            Assert.False(File.Exists(file + ".bak"));
+            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(previousFile));
+            var changed = await File.ReadAllBytesAsync(file);
+            // Saving exactly the same definition must neither touch the
+            // current project nor rotate/duplicate the recovery copy.
+            await ProjectRepository.SaveDefinitionAsync(original.WithRevision(), file);
+            Assert.Equal(changed, await File.ReadAllBytesAsync(file));
             Assert.Equal(originalBytes, await File.ReadAllBytesAsync(previousFile));
 
             // Unreadable input is NEVER overwritten by another save.

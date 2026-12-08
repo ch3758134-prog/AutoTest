@@ -11,6 +11,10 @@ namespace AutoTest.Projects.Project;
 public static class ProjectStorageLayout
 {
     public const string ProjectExtension = ".autotest";
+    // Internal recovery metadata never becomes a second editable project.
+    public const string InternalHistoryRoot = ".autotest-history";
+    public static string ManifestRecoveryPath(string root, string projectFileName) =>
+        Path.Combine(root, InternalHistoryRoot, "manifest", projectFileName + ".bak");
     public const string OrderedTestPath = "TEST/正式执行顺序.testproject.json";
     public const string WaveRoot = "WAVE";
     public const string WaveReferenceRoot = "WAVE/标准波形/references";

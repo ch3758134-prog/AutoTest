@@ -32,6 +32,18 @@ public sealed class ProjectRepository : IProjectService
             project.Dependencies.Select(d => new StoredDependency(d.From.Value.ToString("D"), d.To.Value.ToString("D"), d.RequiredRevision, d.Purpose)).ToArray(),
             project.EcuModelCode, project.BarcodeExpectation, project.CustomerCode);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(data, Json);
+        // An unchanged save is a no-op: don't rewrite the manifest or create
+        // another backup just because the user pressed Save.
+        if (File.Exists(full))
+        {
+            var existing = await OpenDefinitionAsync(full, ct);
+            if (existing.Id != project.Id)
+                throw new ProjectDataException("PROJECT_ID_CHANGED",
+                    "目标路径已有另一个 ECU 工程，禁止覆盖。");
+            var currentBytes = await File.ReadAllBytesAsync(full, ct);
+            if (currentBytes.AsSpan().SequenceEqual(bytes))
+                return;
+        }
         var temporary = Path.Combine(dir, "." + Path.GetFileName(full) + "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
@@ -51,7 +63,12 @@ public sealed class ProjectRepository : IProjectService
                 if (previous.Id != project.Id)
                     throw new ProjectDataException("PROJECT_ID_CHANGED",
                         "目标路径已有另一个 ECU 工程，禁止覆盖。");
-                File.Replace(temporary, full, full + ".bak");
+                // Retain exactly one recoverable manifest inside the SAME
+                // internal history directory used by engineering assets.
+                var recovery = ProjectStorageLayout.ManifestRecoveryPath(
+                    dir, Path.GetFileName(full));
+                Directory.CreateDirectory(Path.GetDirectoryName(recovery)!);
+                File.Replace(temporary, full, recovery);
             }
             else
             {

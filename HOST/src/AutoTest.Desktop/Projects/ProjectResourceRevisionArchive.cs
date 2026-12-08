@@ -20,7 +20,7 @@ public static class ProjectResourceRevisionArchive
         if (id.Value == Guid.Empty || revision < 1 ||
             sha256 is not { Length: 64 } || !sha256.All(Uri.IsHexDigit))
             throw new InvalidDataException("历史资源身份、修订或 SHA256 无效。");
-        var relative = System.IO.Path.Combine(".autotest-history",
+        var relative = System.IO.Path.Combine(ProjectStorageLayout.InternalHistoryRoot,
             id.Value.ToString("N"),
             revision.ToString("D8") + "-" +
                 sha256.ToLowerInvariant() + ".bin");
