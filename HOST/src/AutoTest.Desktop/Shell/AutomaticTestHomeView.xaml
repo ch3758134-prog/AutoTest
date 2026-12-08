@@ -292,14 +292,6 @@
        Foreground="#215B8C" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
        ToolTip="{Binding LastObservedBarcode}"/>
      </DockPanel>
-     <DockPanel Margin="0,6,0,0" LastChildFill="False">
-      <TextBlock Text="键盘式扫码" FontSize="11" Foreground="#587693"
-       VerticalAlignment="Center" Margin="0,0,8,0"/>
-      <TextBox x:Name="BarcodeInput" Width="255" Height="27"
-       MaxLength="512" Padding="7,2" FontSize="12" VerticalContentAlignment="Center"
-       ToolTip="键盘式扫码枪或手动输入编号，按 Enter 接收"
-       AutomationProperties.Name="扫码编号输入"/>
-     </DockPanel>
     </StackPanel>
 
     <Border Grid.Column="1" BorderThickness="4,0,0,0"
