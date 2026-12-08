@@ -42,12 +42,12 @@
    <StackPanel>
     <TextBlock Text="UDS 诊断" FontSize="21" FontWeight="SemiBold"/>
     <TextBlock x:Name="SourceText" Text="未保存的诊断序列" Foreground="#687C8F"
-      FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+      FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
    </StackPanel>
   </DockPanel>
   <Border Grid.Row="1" Background="White" BorderBrush="#DEE6EF" BorderThickness="1"
     CornerRadius="6" Padding="10" Margin="0,0,0,10">
-   <Expander x:Name="SettingsExpander" Header="通信设置  ·  ECU CAN / ISO-TP / P2 / S3"
+   <Expander x:Name="SettingsExpander" Header="通信参数"
      IsExpanded="False">
     <Grid Margin="0,11,0,0">
      <Grid.ColumnDefinitions>

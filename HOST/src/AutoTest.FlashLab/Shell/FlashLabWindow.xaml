@@ -115,8 +115,6 @@
    <DockPanel LastChildFill="True">
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock Text="ECU 烧录" FontSize="19" FontWeight="SemiBold" Foreground="#303D37"/>
-     <TextBlock Text="  ·  主控 USB → ECU CAN (A1/A12)" FontSize="12"
-       Foreground="#627C9D" VerticalAlignment="Bottom" Margin="10,0,0,2"/>
     </StackPanel>
     <TextBlock Text="烧录进度与通信记录"
       HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="#6D7A76"/>

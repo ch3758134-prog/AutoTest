@@ -258,7 +258,7 @@
       <TextBlock Text="{Binding InspectedStatus}" Style="{StaticResource EngCaption}"/>
       <Expander Header="通信诊断" IsExpanded="False" Margin="0,15,0,0">
        <StackPanel Margin="0,10,0,5">
-        <TextBlock Text="周期发送任务" FontWeight="SemiBold" FontSize="12"/>
+        <TextBlock Text="周期 CAN" FontWeight="SemiBold" FontSize="12"/>
         <TextBlock Text="{Binding OperatorPeriodicStatus}" Foreground="#44647F"
          TextWrapping="Wrap" Margin="0,6,0,8"/>
         

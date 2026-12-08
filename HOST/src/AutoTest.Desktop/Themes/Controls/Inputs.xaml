@@ -58,7 +58,7 @@
   <Setter Property="Foreground" Value="{StaticResource Ink}"/>
   <Setter Property="BorderBrush" Value="#D0DDEB"/>
   <Setter Property="BorderThickness" Value="1"/>
-  <Setter Property="MaxDropDownHeight" Value="300"/>
+  <Setter Property="MaxDropDownHeight" Value="360"/>
   <Setter Property="SnapsToDevicePixels" Value="True"/>
   <Setter Property="Template">
    <Setter.Value>

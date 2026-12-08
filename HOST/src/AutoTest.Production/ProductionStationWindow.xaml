@@ -65,7 +65,7 @@
     
     <TextBlock Text="{Binding Status}" FontSize="11"
      Foreground="#738A9D" VerticalAlignment="Center"
-     TextTrimming="CharacterEllipsis"/>
+     TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/>
    </DockPanel>
   </Border>
  </Grid>

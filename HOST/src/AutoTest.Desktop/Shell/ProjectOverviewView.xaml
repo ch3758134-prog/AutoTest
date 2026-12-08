@@ -96,8 +96,6 @@
        FontWeight="SemiBold" DockPanel.Dock="Left" Margin="0,0,14,0"/>
       <TextBlock Text="完整流程试运行" Style="{StaticResource WorkTitle}"/>
      </DockPanel>
-     <TextBlock Text="使用当前工程运行完整检测流程。"
-      Style="{StaticResource WorkDetail}" Margin="0,0,0,15"/>
      <Button Content="试运行完整流程" Command="{Binding EnterEngineeringVerificationCommand}"
       Style="{StaticResource AtPrimaryButton}" Padding="18,9" MinHeight="38"
       HorizontalAlignment="Left"/>

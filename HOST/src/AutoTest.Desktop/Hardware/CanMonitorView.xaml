@@ -7,7 +7,7 @@
      <TextBlock Text="CAN 实时监视" FontSize="18" FontWeight="SemiBold"
       ToolTip="发送确认表示主控已接收，不代表 ECU 已收到"/>
      
-     <TextBlock Text="{Binding CanMonitorDisplayStatus}" Foreground="{StaticResource Subtle}" Margin="0,4,0,0"/>
+     <TextBlock Text="{Binding CanMonitorDisplayStatus}" Foreground="{StaticResource Subtle}" Margin="0,4,0,0" TextWrapping="Wrap"/>
    </StackPanel>
    <Border DockPanel.Dock="Top" Background="{StaticResource MutedSurface}"
            BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10" Margin="0,0,0,10">

@@ -45,7 +45,7 @@
         Foreground="#294B68"/>
       </DockPanel>
       <TextBlock Text="{Binding SetupDependencySummary}" TextWrapping="Wrap"
-       Foreground="#667F93" Margin="0,0,0,10"/>
+       Foreground="#667F93" Margin="0,0,0,10" MaxWidth="920"/>
       <ItemsControl ItemsSource="{Binding SetupDependencyGroups}">
        <ItemsControl.ItemTemplate>
         <DataTemplate>

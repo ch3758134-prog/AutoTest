@@ -44,7 +44,7 @@
      <TextBlock Text="工程资源" FontSize="25" FontWeight="SemiBold"
       Foreground="#1B3953"/>
      <TextBlock Text="{Binding CurrentProjectName}" FontSize="13"
-      Foreground="#71869A" TextTrimming="CharacterEllipsis"/>
+      Foreground="#71869A" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentProjectName}"/>
     </StackPanel>
    </DockPanel>
    <Border Style="{StaticResource AssetPanel}">
@@ -52,7 +52,7 @@
      <TextBlock Text="DBC 通信数据库" Style="{StaticResource AssetTitle}"/>
      <TextBlock Text="{Binding EngineeringDbcName}" FontSize="15"
       FontWeight="SemiBold" Foreground="#2769A1" Margin="0,8,0,5"
-      TextTrimming="CharacterEllipsis"/>
+      TextTrimming="CharacterEllipsis" ToolTip="{Binding EngineeringDbcName}"/>
      
      <WrapPanel>
       <Button Content="编辑 DBC" Command="{Binding OpenDbcToolCommand}"
@@ -76,7 +76,7 @@
        <DataTemplate>
         <DockPanel Margin="0,0,0,5">
          <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
-          Foreground="#41647E" TextTrimming="CharacterEllipsis"/>
+          Foreground="#41647E" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
          <TextBlock DockPanel.Dock="Right" Text="{Binding Description}"
           Foreground="#7990A2" TextTrimming="CharacterEllipsis"
           MaxWidth="250" Margin="12,0,0,0"/>
