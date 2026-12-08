@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.Immutable;
 using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Desktop.Configuration;
@@ -115,13 +116,64 @@ public sealed class WaveStandardAuthoringWorkflowTests
             var replacement = catalog.ReplaceStandard(id, [newCapture]);
             Assert.Equal(id, WaveReferenceCatalog.Identity(replacement));
             Assert.NotEqual(originalRef, replacement.Channels[0].Reference);
-            Assert.Equal(initial, catalog.Load(originalRef).Series);
+            Assert.True(WaveEvidenceCodec.FingerprintSeries(initial).Matches(
+                WaveEvidenceCodec.FingerprintSeries(catalog.Load(originalRef).Series)));
             Assert.Single(catalog.ListStandards());
 
             catalog.RemoveStandard(id);
             Assert.Empty(catalog.ListStandards());
-            Assert.Equal(initial, catalog.Load(originalRef).Series);
-            Assert.Equal(newCapture, catalog.Load(replacement.Channels[0].Reference).Series);
+            Assert.True(WaveEvidenceCodec.FingerprintSeries(initial).Matches(
+                WaveEvidenceCodec.FingerprintSeries(catalog.Load(originalRef).Series)));
+            Assert.True(WaveEvidenceCodec.FingerprintSeries(newCapture).Matches(
+                WaveEvidenceCodec.FingerprintSeries(
+                    catalog.Load(replacement.Channels[0].Reference).Series)));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ReferencedStandardCannotBeRemovedOrReplacedAndRenameKeepsWaveCheckId()
+    {
+        var folder = Path.Combine(Path.GetTempPath(),
+            "autotest-standard-references-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("References", folder);
+            var dbc = await workspace.CreateDbcAsync("ECU");
+            var original = RealStampedSignal(dbc);
+            var group = await WaveStandardAuthoringService.SaveReferenceOnlyAsync(
+                workspace, "原名", [original]);
+            var key = WaveReferenceCatalog.Identity(group);
+            var renamed = await WaveStandardManagementService.RenameAsync(
+                workspace, group, "新名字");
+            Assert.Equal(key, WaveReferenceCatalog.Identity(renamed));
+            var caseAsset = workspace.Current!.Definition.Assets.Single(x =>
+                x.Kind == ProjectWorkspaceService.TestProgramKind);
+            var editing = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var anchor = StepNode.Create("Wait", "开始采集")
+                .WithProperty("milliseconds", "0");
+            var check = StepDescriptorCatalog.Builtins()
+                .CreateNodeForAction("wave-check")
+                .WithProperty("standardId", key.ToString("D"))
+                .WithProperty("startStepId", anchor.Id.ToString())
+                .WithProperty("tolerances",
+                    System.Text.Json.JsonSerializer.Serialize(
+                        new Dictionary<Guid, double>
+                        { [renamed.Channels[0].Reference.Asset.Id.Value] = 0.05 }));
+            var test = editing.Document with
+            {
+                Phases = editing.Document.Phases.SetItem(TestPhase.Test,
+                    editing.Document.Get(TestPhase.Test).Add(anchor).Add(check))
+            };
+            await workspace.SaveTestEditorAsync(editing, test);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                WaveStandardManagementService.RemoveAsync(workspace, renamed));
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                WaveStandardManagementService.ReplaceAsync(workspace, renamed, [original]));
+            Assert.Single(new WaveReferenceCatalog(ProjectWavePaths.References(
+                workspace.Current!.RootDirectory)).ListStandards());
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
