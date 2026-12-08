@@ -32,6 +32,15 @@ public static class WaveStandardManagementService
         if (!current.Channels.Select(x => x.Reference).SequenceEqual(
                 selection.Channels.Select(x => x.Reference)))
             throw new InvalidDataException("标准资源已经变化，请刷新列表后重新操作。");
+        // Verify the catalog's SHA-pinned physical reference assets before
+        // modifying any index entry. Never manage a corrupt or stale asset.
+        foreach (var channel in current.Channels)
+        {
+            var stored = catalog.Load(channel.Reference);
+            if (stored.Series.Signal != channel.Signal)
+                throw new InvalidDataException(
+                    "标准索引与物理波形信号不一致，请检查工程资源。");
+        }
         return (project, catalog, current);
     }
 

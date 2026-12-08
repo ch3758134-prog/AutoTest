@@ -13,7 +13,8 @@ public sealed record WaveReferenceEntry(ReferenceRef Reference, SignalRef Signal
     public DateTimeOffset? SourceCapturedUtc { get; init; }
     public string SourceLabel => Signal.SignalName + " · CAN 0x" +
         Signal.FrameId.ToString("X") + " · " + Signal.Unit +
-        " · 采集 " + (SourceCapturedUtc ?? CreatedUtc).ToLocalTime()
+        (SourceCapturedUtc.HasValue ? " · 采集 " : " · 保存 ") +
+        (SourceCapturedUtc ?? CreatedUtc).ToLocalTime()
             .ToString("yyyy-MM-dd HH:mm:ss");
 }
 
