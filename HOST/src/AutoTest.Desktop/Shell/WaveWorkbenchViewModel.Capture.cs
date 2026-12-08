@@ -235,7 +235,8 @@ public sealed partial class WaveWorkbenchViewModel
         }, () => !_closed && !IsObserving && !IsCapturing && SelectedSignal is not null);
         StartObserveCommand = new DelegateCommand(async () => await StartObservationAsync(),
             () => !_closed && !IsIndependentArchive && !IsObserving && !_realTest.IsRunning &&
-                _hardware.IsConnected && Tracks.Count > 0);
+                _hardware.IsConnected && _hardware.IsEcuCanBitrateApplied &&
+                Tracks.Count > 0);
         StopObserveCommand = new DelegateCommand(() => StopObservation(),
             () => !_closed && IsObserving && !IsCapturing);
         PausePreviewCommand = new DelegateCommand(() =>
@@ -245,7 +246,8 @@ public sealed partial class WaveWorkbenchViewModel
         }, () => !_closed && IsObserving);
         StartCaptureCommand = new DelegateCommand(async () => await StartCaptureAsync(),
             () => !_closed && !IsIndependentArchive && !IsCapturing && !_realTest.IsRunning &&
-                _hardware.IsConnected && Tracks.Count == 1);
+                _hardware.IsConnected && _hardware.IsEcuCanBitrateApplied &&
+                Tracks.Count == 1);
         StopCaptureCommand = new DelegateCommand(async () => await StopCaptureAsync(),
             () => !_closed && IsCapturing && !_acquisitionRunning);
         SaveReferenceCommand = new DelegateCommand(
