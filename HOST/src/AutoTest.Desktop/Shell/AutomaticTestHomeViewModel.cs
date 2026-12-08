@@ -296,7 +296,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _productionVerdict == "PASS" ? "检测合格" :
         _productionVerdict == "FAIL" ? "检测不合格" :
         _productionVerdict is "记录失败" or "检测未完成" ? "本次检测未完成" :
-        !_scanner.IsInputAvailable ? "等待扫码枪连接" :
+        !_scanner.IsInputAvailable ? "等待扫码枪数据" :
         !_hardware.IsConnected ? "等待主控连接" :
         _plans.Current is null ? "等待扫码识别 ECU" :
         !_plans.Current.ResourceReady ? "当前工程需要修复" :
@@ -472,13 +472,14 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     public string ControllerLabel => MainControllerConnected ? "主控已连接" : "主控未连接";
     public string ScannerLabel => _scanner.IsHidConnected
-        ? "USB HID 扫码枪已识别" : _scanner.IsConnected
-            ? "扫码 COM 已打开" : "扫码枪未连接";
+        ? "USB HID 扫码已确认" : _scanner.HasHidCandidate
+            ? "已发现 HID · 待扫码" : _scanner.IsConnected
+                ? "COM 已打开 · 待数据" : "扫码枪未连接";
     public string CanLabel => CanBitrateReady ? "CAN 已配置" : "CAN 待配置";
     public string ControllerDetail => MainControllerConnected
         ? "USB 协议已连接 · " + (_hardware.ConnectedDeviceIdentity ?? "设备已识别")
         : "主工位自动发现设备并受控重试，无需人工连接";
-    public string ScannerDetail => _scanner.IsHidConnected
+    public string ScannerDetail => _scanner.HasHidCandidate
         ? _scanner.HidDeviceStatus
         : _scanner.IsConnected ? "COM：" + _scanner.ConnectedPort + " · 等待扫码数据"
         : _scanner.HidDeviceStatus;
@@ -489,7 +490,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public string StationReadiness =>
         !_hardware.IsConnected ? "主控未连接" :
         !_hardware.IsEcuCanBitrateApplied ? "CAN 波特率待确认" :
-        !_scanner.IsInputAvailable ? "扫码枪未连接" :
+        !_scanner.IsInputAvailable ? "扫码枪等待真实数据" :
         IsOperatorRunning ? OperatorRunState :
         _prepared is null ? "等待扫码" :
         !CanBitrateReady ? "ECU CAN 与工程配置不一致" :
