@@ -32,9 +32,9 @@ public partial class MainWindow : Window
     private bool _bottomManualLayout;
     private bool _treeAutoNarrow;
     private bool _treeUserSized;
-    private double _savedTreeWidth = 266;
-    private double _savedCanWidth = 470;
-    private double _savedInspectorWidth = 410;
+    private double _savedTreeWidth = 238;
+    private double _savedCanWidth = 400;
+    private double _savedInspectorWidth = 350;
     private bool _canRequestedVisible = true;
     private TestEditorViewModel? _activeRunFacts;
     private bool _lastNavigationWasTestCase;
@@ -349,16 +349,13 @@ public partial class MainWindow : Window
         // Never treat it as permission to reset the inspector or run dock;
         // those panels are changed only by the explicit user action or a
         // newly recorded TEST execution event.
-        if (!_treeUserSized && ActualWidth < 1050 && !_treeAutoNarrow &&
-            TreeColumn.Width.Value > 240)
+        if (!_treeUserSized)
         {
-            TreeColumn.Width = new GridLength(230);
-            _treeAutoNarrow = true;
-        }
-        else if (!_treeUserSized && ActualWidth >= 1150 && _treeAutoNarrow)
-        {
-            TreeColumn.Width = new GridLength(266);
-            _treeAutoNarrow = false;
+            var wanted = ActualWidth < 1280 ? 210 :
+                ActualWidth < 1560 ? 228 : 238;
+            if (Math.Abs(TreeColumn.Width.Value - wanted) > 0.5)
+                TreeColumn.Width = new GridLength(wanted);
+            _treeAutoNarrow = wanted < 238;
         }
         ApplyPanelLayout();
     }
@@ -382,12 +379,21 @@ public partial class MainWindow : Window
         if (TreeColumn.Width.Value <= 0)
             TreeColumn.Width = new GridLength(_savedTreeWidth);
 
-        // A TEST tab switch must not change the CAN splitter width or view.
+        // Fit side docks to the actual window, retaining the same CAN monitor
+        // instance and stream when TEST cases are switched.
+        var isProjectLanding = content is ProjectOverviewView or
+            EngineeringResourcesView or ProjectConfigurationOverviewView;
+        var showInspector = _inspectorVisible && !isProjectLanding &&
+            (_viewModel.ActiveEditorTab?.Inspector is not null);
+        var inspectorWidth = Math.Min(_savedInspectorWidth,
+            ActualWidth < 1600 ? 330 : 350);
+        var canBudget = ActualWidth - TreeColumn.Width.Value - 4 -
+            (showInspector ? inspectorWidth + 4 : 0) - 490;
+        var canWidth = Math.Max(300, Math.Min(_savedCanWidth, canBudget));
         var showCan = _canRequestedVisible;
         if (showCan)
         {
-            if (EngineeringCanColumn.Width.Value <= 0)
-                EngineeringCanColumn.Width = new GridLength(_savedCanWidth);
+            SetColumnWidthIfDifferent(EngineeringCanColumn, canWidth);
             SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, 5);
             if (EngineeringCanSplitter.Visibility != Visibility.Visible)
                 EngineeringCanSplitter.Visibility = Visibility.Visible;
@@ -396,9 +402,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            if (EngineeringCanColumn.Width.Value > 0)
-                _savedCanWidth = EngineeringCanColumn.ActualWidth > 0
-                    ? EngineeringCanColumn.ActualWidth : EngineeringCanColumn.Width.Value;
+            // An automatic shrink is not a saved user width.
             SetColumnWidthIfDifferent(EngineeringCanColumn, 0);
             SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, 0);
             if (EngineeringCanSplitter.Visibility != Visibility.Collapsed)
@@ -406,21 +410,10 @@ public partial class MainWindow : Window
             if (EngineeringCanMonitor.Visibility != Visibility.Collapsed)
                 EngineeringCanMonitor.Visibility = Visibility.Collapsed;
         }
-        var isProjectLanding = content is ProjectOverviewView or
-            EngineeringResourcesView or ProjectConfigurationOverviewView;
-        var showInspector = _inspectorVisible && !isProjectLanding &&
-            (_viewModel.ActiveEditorTab?.Inspector is not null);
         if (showInspector)
-        {
-            if (InspectorColumn.Width.Value <= 0)
-                InspectorColumn.Width = new GridLength(_savedInspectorWidth);
-        }
-        else if (InspectorColumn.Width.Value > 0)
-        {
-            _savedInspectorWidth = InspectorColumn.ActualWidth > 0
-                ? InspectorColumn.ActualWidth : InspectorColumn.Width.Value;
+            SetColumnWidthIfDifferent(InspectorColumn, inspectorWidth);
+        else
             SetColumnWidthIfDifferent(InspectorColumn, 0);
-        }
         SetColumnWidthIfDifferent(InspectorSplitterColumn, showInspector ? 4 : 0);
         var showObservation = _bottomVisible && !isProjectLanding;
         SetRowHeightIfDifferent(BottomRow, showObservation ? 180 : 0);

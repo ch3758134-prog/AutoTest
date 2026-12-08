@@ -9,8 +9,8 @@ public sealed record EngineeringWorkspaceLayout(
     double TreeWidth, double CanWidth, bool CanVisible)
 {
     public EngineeringWorkspaceLayout Normalize() => new(
-        double.IsFinite(TreeWidth) ? Math.Clamp(TreeWidth, 170, 365) : 266,
-        double.IsFinite(CanWidth) ? Math.Clamp(CanWidth, 280, 720) : 470,
+        double.IsFinite(TreeWidth) ? Math.Clamp(TreeWidth, 210, 310) : 238,
+        double.IsFinite(CanWidth) ? Math.Clamp(CanWidth, 300, 600) : 400,
         CanVisible);
 }
 

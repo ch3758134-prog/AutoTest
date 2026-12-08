@@ -18,23 +18,21 @@
     <TextBox x:Name="CaseSearch" Height="32" Margin="0,11,0,9"
      Padding="8,5" VerticalContentAlignment="Center"
      TextChanged="CaseSearch_TextChanged"
-     ToolTip="搜索用例名称，不修改 TEST 顺序"/>
+     ToolTip="搜索用例"/>
     <Button Content="＋ 新建测试用例" Command="{Binding NewTestProgramCommand}"
      Style="{StaticResource AtPrimaryButton}" Padding="9,7"
      HorizontalAlignment="Stretch" Margin="0,0,0,4"
-     ToolTip="创建测试用例并直接加入本工程的正式执行顺序"/>
-    <Button Content="编辑测试目录与顺序…" Command="{Binding OpenFirstTestProjectCommand}"
-     Style="{StaticResource AtQuietButton}" HorizontalAlignment="Stretch"
-     Padding="8,5" ToolTip="统一编辑正式 TEST 目录、用例调用顺序和生产参与状态"/>
+     ToolTip="新建用例"/>
+    
    </StackPanel>
   </Border>
   <Border DockPanel.Dock="Bottom" Background="White"
    BorderBrush="#DFE8F1" BorderThickness="0,1,0,0" Padding="10,10">
-   <Button Content="工程资源 · DBC / 波形 / 公共流程"
+   <Button Content="工程资源"
     Command="{Binding OpenEngineeringResourcesCommand}"
     Style="{StaticResource AtQuietButton}" HorizontalAlignment="Stretch"
     HorizontalContentAlignment="Left" Padding="9,7"
-    ToolTip="专业资源分别在各自的工具中创建和编辑"/>
+    ToolTip="DBC、标准波形、公共流程"/>
   </Border>
   <Grid>
    <TreeView x:Name="CaseTree" ItemsSource="{Binding OrderedCaseTreeRoots}"

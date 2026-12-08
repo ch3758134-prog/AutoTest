@@ -112,13 +112,9 @@
       <TextBlock Text="AT" Foreground="White" FontSize="11" FontWeight="Bold"
        VerticalAlignment="Center" HorizontalAlignment="Center"/>
      </Border>
-     <TextBlock Text="AutoTest" Margin="7,0,0,0" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
-     <!-- Real loaded executable identity, not a claimed Git branch/version.
-          Hover to see exact EXE path, MVID, timestamp and PID. -->
-     <TextBlock Text="{Binding RuntimeBuildLabel}"
-       ToolTip="{Binding RuntimeBuildDetails}" FontSize="10"
-       Foreground="#738299" Margin="8,0,0,0"
-       VerticalAlignment="Center"/>
+     <TextBlock Text="AutoTest" Margin="7,0,0,0" FontSize="16"
+       FontWeight="Bold" VerticalAlignment="Center" ToolTip="{Binding RuntimeBuildDetails}"/>
+     
 
     </StackPanel>
     <!-- Engineering-only app. Production runs in AutoTest.Production.exe,
@@ -212,10 +208,8 @@
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Button Content="完整工艺试运行" Command="{Binding EnterEngineeringVerificationCommand}"
       Style="{StaticResource AtPrimaryButton}" Padding="13,5"
-      ToolTip="当前工程执行真实扫码、夹具、IGN、烧录、TEST 和受控收尾，不计入生产 PASS"/>
-     <Button Content="TEST 调试" Command="{Binding OpenFirstTestProjectCommand}"
-      Style="{StaticResource AtQuietButton}" Padding="9,5" Margin="8,0,0,0"
-      ToolTip="单步、用例或勾选范围的工程调试，不需要扫码或每次烧录"/>
+      ToolTip="按当前工程执行完整工艺"/>
+     
     </StackPanel>
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock Text="{Binding CurrentProjectName}" FontSize="15"
@@ -236,7 +230,7 @@
   <Grid Grid.Row="2" Background="#FFFFFF"
    Visibility="{Binding IsWorkbenchWorkspace,Converter={StaticResource BoolToVisibility}}">
    <Grid.ColumnDefinitions>
-    <ColumnDefinition x:Name="TreeColumn" Width="266" MinWidth="0" MaxWidth="365"/>
+    <ColumnDefinition x:Name="TreeColumn" Width="238" MinWidth="0" MaxWidth="310"/>
     <ColumnDefinition x:Name="EngineeringExplorerSplitterColumn" Width="4"/>
     <ColumnDefinition Width="*" MinWidth="460"/>
    </Grid.ColumnDefinitions>
@@ -281,9 +275,9 @@
      <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*" MinWidth="340"/>
       <ColumnDefinition x:Name="EngineeringCanSplitterColumn" Width="5"/>
-      <ColumnDefinition x:Name="EngineeringCanColumn" Width="470" MinWidth="0" MaxWidth="720"/>
+      <ColumnDefinition x:Name="EngineeringCanColumn" Width="400" MinWidth="0" MaxWidth="600"/>
       <ColumnDefinition x:Name="InspectorSplitterColumn" Width="4"/>
-      <ColumnDefinition x:Name="InspectorColumn" Width="410" MinWidth="0" MaxWidth="520"/>
+      <ColumnDefinition x:Name="InspectorColumn" Width="350" MinWidth="0" MaxWidth="480"/>
      </Grid.ColumnDefinitions>
      <Grid Grid.Column="0">
       <Grid.RowDefinitions>
@@ -413,7 +407,7 @@
      <Button Content="停止周期" Click="StopStationPeriodic_Click"
       Foreground="{StaticResource Ink}" Background="Transparent" BorderThickness="0"
       MinWidth="76" MinHeight="26" Height="26" Padding="5,0" FontSize="12"
-      Margin="0,0,5,0" ToolTip="明确发送主控原有 0x52 停止全部周期 CAN"/>
+      Margin="0,0,5,0" ToolTip="停止主控周期发送"/>
      <Button Content="CAN 监视" Click="ToggleEngineeringCan_Click"
       Foreground="{StaticResource Ink}" Background="Transparent" BorderThickness="0"
       MinWidth="74" MinHeight="26" Height="26" Padding="5,0" FontSize="12"
@@ -425,8 +419,9 @@
       Foreground="{StaticResource Ink}" Background="Transparent" BorderThickness="0"
       MinWidth="44" MinHeight="26" Height="26" Padding="2,0" FontSize="12" Margin="0"/>
     </StackPanel>
-    <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource Ink}" FontSize="13"
-     TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource Ink}" FontSize="12"
+      TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+      ToolTip="{Binding StatusMessage}"/>
    </DockPanel>
   </Border>
  </Grid>
