@@ -27,8 +27,9 @@
       </StackPanel>
      </DockPanel>
     </Border>
+    <Expander Header="串口模式（高级）" IsExpanded="False" Margin="0,0,0,13">
     <Border Background="White" Padding="15" BorderBrush="#DFE8EF" BorderThickness="1"
-      CornerRadius="8" Margin="0,0,0,13">
+      CornerRadius="8" Margin="0">
      <StackPanel>
       <TextBlock Text="COM 串口设备（仅用于串口模式的扫码枪）"
        FontWeight="SemiBold" Foreground="#263D50" Margin="0,0,0,7"/>
@@ -53,6 +54,7 @@
 
      </StackPanel>
     </Border>
+    </Expander>
     <Border Background="White" Padding="15" BorderBrush="#DFE8EF"
      BorderThickness="1" CornerRadius="8">
      <StackPanel>
