@@ -10,7 +10,7 @@
   </Grid.RowDefinitions>
   <StackPanel>
    <TextBlock Text="扫码枪连接" FontSize="20" FontWeight="SemiBold" Foreground="#263D50"/>
-   <TextBlock Text="USB HID 自动识别；首次未识别时扫一次完成绑定。"
+   <TextBlock Text="未识别设备时，点击“识别扫码枪”并扫描一次。"
      Foreground="#657B8D" Margin="0,5,0,12"/>
   </StackPanel>
   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -26,8 +26,7 @@
         Foreground="#425E76" Margin="0,7,0,0"/>
        <TextBlock Text="{Binding HidInputDiagnostic}" TextWrapping="Wrap"
         Foreground="#576F86" Margin="0,7,0,0"/>
-       <TextBlock Text="若扫码后输入事件仍为 0，Windows 没有向本窗口提供键盘类 HID 数据。"
-        Foreground="#8292A1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0"/>
+       
       </StackPanel>
      </DockPanel>
     </Border>
@@ -74,8 +73,7 @@
          Padding="10" Margin="0,6,0,0"/>
        </StackPanel>
       </Expander>
-      <TextBlock Text="扫码原文先显示，再进行工程匹配；不依赖主控或测试。"
-       Foreground="#657B8D" TextWrapping="Wrap"/>
+      
      </StackPanel>
     </Border>
    </StackPanel>

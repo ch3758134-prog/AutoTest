@@ -49,12 +49,11 @@
    </DockPanel>
    <Border Style="{StaticResource AssetPanel}">
     <StackPanel>
-     <TextBlock Text="DBC · 通信数据库文件" Style="{StaticResource AssetTitle}"/>
+     <TextBlock Text="DBC 通信数据库" Style="{StaticResource AssetTitle}"/>
      <TextBlock Text="{Binding EngineeringDbcName}" FontSize="15"
       FontWeight="SemiBold" Foreground="#2769A1" Margin="0,8,0,5"
       TextTrimming="CharacterEllipsis"/>
-     <TextBlock Text="一个工程使用一份 DBC。文件可独立创建、编辑和导入，绑定后供 TEST 解码和判定使用。"
-      Style="{StaticResource AssetInfo}" Margin="0,0,0,12"/>
+     
      <WrapPanel>
       <Button Content="编辑 DBC" Command="{Binding OpenDbcToolCommand}"
        Style="{StaticResource AssetAction}"/>
@@ -68,7 +67,7 @@
    </Border>
    <Border Style="{StaticResource AssetPanel}">
     <StackPanel>
-     <TextBlock Text="标准波形 · 采集与判定" Style="{StaticResource AssetTitle}"/>
+     <TextBlock Text="标准波形" Style="{StaticResource AssetTitle}"/>
      <TextBlock Text="{Binding EngineeringWaveStatus}" Style="{StaticResource AssetInfo}"
       Margin="0,7,0,8"/>
      <ItemsControl ItemsSource="{Binding EngineeringWaveStandards}" MaxHeight="100"
@@ -91,7 +90,7 @@
    </Border>
    <Border Style="{StaticResource AssetPanel}">
     <StackPanel>
-     <TextBlock Text="公共流程 · 可复用 TEST 步骤" Style="{StaticResource AssetTitle}"/>
+     <TextBlock Text="公共流程" Style="{StaticResource AssetTitle}"/>
      <TextBlock Text="{Binding EngineeringFlowStatus}" Style="{StaticResource AssetInfo}"
       Margin="0,7,0,10"/>
      <ItemsControl ItemsSource="{Binding PublicFlowNodes}" MaxHeight="120">
@@ -110,11 +109,11 @@
    </Border>
    <Border Style="{StaticResource AssetPanel}">
     <StackPanel>
-     <TextBlock Text="FLASH · 固件与原生烧录参数" Style="{StaticResource AssetTitle}"/>
+     <TextBlock Text="固件与烧录配置" Style="{StaticResource AssetTitle}"/>
      <TextBlock Text="{Binding EngineeringFlashStatus}" Style="{StaticResource AssetInfo}"
       Margin="0,9,0,13"/>
      <WrapPanel>
-      <Button Content="配置固件与烧录参数" Command="{Binding OpenNativeFlashProfileCommand}"
+      <Button Content="编辑烧录配置" Command="{Binding OpenNativeFlashProfileCommand}"
        Style="{StaticResource AssetAction}"/>
       <Button Content="打开烧录调试工具" Command="{Binding OpenFlashWorkbenchCommand}"
        Style="{StaticResource AssetAction}"/>

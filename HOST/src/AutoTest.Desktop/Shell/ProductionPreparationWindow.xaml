@@ -84,8 +84,7 @@
     <Border Style="{StaticResource Panel}">
      <StackPanel>
       <TextBlock Text="实体三色按键" Style="{StaticResource Section}"/>
-      <TextBlock Text="主控只采集 KEY1～KEY3 电平；颜色对应关系由现场实测确定，并只需设置一次。"
-       Foreground="#547087" Margin="0,0,0,9" TextWrapping="Wrap"/>
+      
       <Grid>
        <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
@@ -125,8 +124,7 @@
     <Border Style="{StaticResource Panel}">
      <StackPanel>
       <TextBlock Text="设置状态" Style="{StaticResource Section}"/>
-      <TextBlock Text="本工位固定使用夹具 1（PTB1 / J1-B5）；按键、CAN 与夹具状态可在设备调试中查看。"
-       Foreground="#647B8D" TextWrapping="Wrap"/>
+      
       <Button x:Name="ResetOldConfig" Content="重新设置工位"
        Click="ResetOld_Click" Visibility="Collapsed"
        HorizontalAlignment="Left" Margin="0,10,0,0"/>

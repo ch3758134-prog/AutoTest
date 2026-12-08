@@ -123,7 +123,7 @@
      VerticalAlignment="Center" chrome:WindowChrome.IsHitTestVisibleInChrome="True">
      <Button Content="工程开发" Command="{Binding ShowEngineerWorkspaceCommand}"
       Padding="15,5" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold"
-      ToolTip="编辑工程和用例，在真实工位调试测试步骤">
+      ToolTip="编辑工程和测试用例">
       <Button.Style>
        <Style TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
         <Style.Triggers>
@@ -138,7 +138,7 @@
      <Button Content="生产检测" Click="OpenProduction_Click"
       Style="{StaticResource AtQuietButton}" Padding="15,5" Margin="0,0,4,0"
       FontSize="13" FontWeight="SemiBold"
-      ToolTip="安全退出工程开发，然后启动独立生产检测程序"/>
+      ToolTip="切换至生产检测"/>
      <!-- Tool names are direct dropdown commands, never full IDE workspaces.
           Invoking a tool preserves the selected engineering document. -->
      <Menu Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
@@ -162,7 +162,7 @@
      </Menu>
      <Button Content="检测记录" Command="{Binding OpenRecordHistoryCommand}"
       Style="{StaticResource AtQuietButton}" FontSize="13"
-      Padding="15,5" ToolTip="按完整扫码编号查询历次检测、证据和报告"/>
+      Padding="15,5" ToolTip="查看检测记录和报告"/>
     </StackPanel>
     <Menu Background="Transparent" VerticalAlignment="Center" FontSize="13"
      Visibility="{Binding IsEngineeringHomeSpace,Converter={StaticResource BoolToVisibility}}"
@@ -336,9 +336,9 @@
           RowHeaderWidth="0" RowHeight="25" BorderThickness="0">
           <DataGrid.Columns>
            <DataGridTextColumn Header="步骤" Binding="{Binding Type}" Width="105"/>
-           <DataGridTextColumn Header="实际状态" Binding="{Binding Status}" Width="100"/>
+           <DataGridTextColumn Header="结果" Binding="{Binding Status}" Width="100"/>
            <DataGridTextColumn Header="实际数据" Binding="{Binding Actual}" Width="180"/>
-           <DataGridTextColumn Header="证据／说明" Binding="{Binding Detail}" Width="*"/>
+           <DataGridTextColumn Header="详情" Binding="{Binding Detail}" Width="*"/>
           </DataGrid.Columns>
          </DataGrid>
         </TabItem>

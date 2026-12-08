@@ -20,10 +20,10 @@
    <DockPanel Margin="14,0">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
      VerticalAlignment="Center">
-     <Button Content="▶ 连续运行所选" Command="{Binding RunSelectedCommand}"
+     <Button Content="▶ 运行所选" Command="{Binding RunSelectedCommand}"
       Style="{StaticResource AtPrimaryButton}" Margin="0,0,7,0" Padding="11,7"
       ToolTip="按顺序运行已选用例"/>
-     <Button Content="■ 停止执行" Command="{Binding StopSelectedCommand}" Padding="10,7"
+     <Button Content="■ 停止" Command="{Binding StopSelectedCommand}" Padding="10,7"
       ToolTip="停止测试；已保持的设备状态不自动复位"/>
     </StackPanel>
     <Border DockPanel.Dock="Right" Background="#EAF3FB" CornerRadius="4"
@@ -50,10 +50,10 @@
      <Grid>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/>
        <RowDefinition Height="*"/></Grid.RowDefinitions>
-      <Expander Grid.Row="0" Header="复用工程中的已有用例" IsExpanded="False"
+      <Expander Grid.Row="0" Header="添加已有用例" IsExpanded="False"
        Background="#F7F9FC" Foreground="#40576D" FontSize="14" Padding="9,7">
        <DockPanel Margin="8,8,8,9">
-        <Button Content="加入当前执行顺序" Command="{Binding AddCommand}"
+        <Button Content="加入顺序" Command="{Binding AddCommand}"
          DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,7"/>
         <ComboBox ItemsSource="{Binding AvailablePackages}"
          SelectedItem="{Binding SelectedAvailable,Mode=TwoWay}"
@@ -81,7 +81,7 @@
            <Button Content="↓" Command="{Binding MoveFolderDownCommand}"
             Width="34" Padding="3,6" Margin="0,0,4,7"
             ToolTip="下移所选分类"/>
-           <Button Content="删除空目录" Command="{Binding DeleteFolderCommand}"
+           <Button Content="删除目录" Command="{Binding DeleteFolderCommand}"
             Padding="6,6" Margin="0,0,0,7"
             ToolTip="仅可删除没有用例和子目录的分类"/>
           </WrapPanel>
@@ -228,7 +228,7 @@
      <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center" FontWeight="SemiBold"/>
     </DockPanel>
     <StackPanel Orientation="Horizontal">
-     <TextBlock Text="ECU 编号（调试可留空）" VerticalAlignment="Center" Margin="0,0,8,0"/>
+     <TextBlock Text="ECU 编号" VerticalAlignment="Center" Margin="0,0,8,0"/>
      <TextBox Width="240" MinHeight="36" VerticalContentAlignment="Center"
       Text="{Binding DutIdentity,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
     </StackPanel>

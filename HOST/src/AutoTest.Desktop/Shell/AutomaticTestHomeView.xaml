@@ -353,7 +353,8 @@
       </Style>
      </Ellipse.Style>
     </Ellipse>
-    <TextBlock Text="{Binding ControllerLabel}" FontSize="12" Foreground="#647A8E"/>
+    <TextBlock Text="{Binding ControllerLabel}" FontSize="12" Foreground="#647A8E"
+     ToolTip="{Binding StationLampStatus}"/>
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,21,0">
     <Ellipse Width="7" Height="7" Margin="0,0,7,0">
@@ -385,11 +386,7 @@
     </Ellipse>
     <TextBlock Text="{Binding CanLabel}" FontSize="12" Foreground="#647A8E"/>
    </StackPanel>
-   <TextBlock Grid.Column="3" Text="{Binding StationLampStatus}"
-    Visibility="{Binding ProductionIndicatorVisibility}"
-    TextTrimming="CharacterEllipsis" FontSize="11" Foreground="#8294A7"
-    VerticalAlignment="Center" HorizontalAlignment="Right"
-    Margin="12,0,12,0" ToolTip="{Binding StationLampStatus}"/>
+   
 
   </Grid>
 
@@ -428,7 +425,7 @@
      <ProgressBar Grid.Row="1" Minimum="0" Maximum="100"
       Height="4" Value="{Binding ProductionCaseProgressValue,Mode=OneWay}"
       Foreground="#236CC8" Background="#EDF2F8" BorderThickness="0"
-      ToolTip="仅代表实际已执行的 TEST 用例，不代表前置 FLASH 或整个工位进度"/>
+      ToolTip="测试用例进度"/>
      <Grid Grid.Row="2" Background="#F8FAFC">
       <Grid.ColumnDefinitions>
        <ColumnDefinition Width="62"/>
