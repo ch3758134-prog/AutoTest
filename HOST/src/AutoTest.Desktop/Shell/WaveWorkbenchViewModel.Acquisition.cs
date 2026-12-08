@@ -329,14 +329,16 @@ public sealed partial class WaveWorkbenchViewModel
     }
     // WPF selects the stable choice by ID. Autosave updates the recipe
     // snapshot without replacing the ComboBox's selected choice object.
-    public Guid SelectedAcquisitionRecipeId
+    public Guid? SelectedAcquisitionRecipeId
     {
-        get => _selectedAcquisitionRecipe?.Id ?? Guid.Empty;
+        get => _selectedAcquisitionRecipe?.Id;
         set
         {
-            if (value == Guid.Empty || value == _selectedAcquisitionRecipe?.Id)
+            // No recipe is a valid state when the direct-capture page opens.
+            // A nullable WPF SelectedValue avoids a failed null-to-Guid binding.
+            if (value is not { } id || id == _selectedAcquisitionRecipe?.Id)
                 return;
-            if (_recipesById.TryGetValue(value, out var recipe))
+            if (_recipesById.TryGetValue(id, out var recipe))
                 SelectedAcquisitionRecipe = recipe;
             else RaisePropertyChanged(nameof(SelectedAcquisitionRecipeId));
         }
