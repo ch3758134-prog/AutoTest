@@ -181,6 +181,8 @@ public sealed partial class WaveWorkbenchViewModel
             if (_project.Current is null) return "请先打开 ECU 工程。";
             if (Tracks.Count != 1) return "先选择一条 DBC 信号。";
             if (!_hardware.IsConnected) return "请先连接主控 USB。";
+            if (!_hardware.IsEcuCanBitrateApplied)
+                return "请先应用 ECU CAN 波特率。";
             if (_realTest.IsRunning) return "TEST 执行结束后可以开始独立采集。";
             return "可以开始记录，再通过台架或 ECU 动作触发电流变化。";
         }
@@ -292,7 +294,7 @@ public sealed partial class WaveWorkbenchViewModel
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         dispatcher?.BeginInvoke(new Action(() =>
         {
-            if (!_closed) RefreshAcquisitionCommands();
+            if (!_closed) RefreshCaptureCommands();
         }));
     }
 
@@ -372,6 +374,11 @@ public sealed partial class WaveWorkbenchViewModel
             Status = IsIndependentArchive
                 ? "当前只查看历史记录。采集请切回工程并选择 DBC 信号。"
                 : "请打开工程、连接主控并选择 DBC 信号；运行测试时不能启动采集。";
+            return false;
+        }
+        if (!_hardware.IsEcuCanBitrateApplied)
+        {
+            Status = "ECU CAN 波特率尚未应用，不能记录有效的 ECU CAN 波形。";
             return false;
         }
         try
