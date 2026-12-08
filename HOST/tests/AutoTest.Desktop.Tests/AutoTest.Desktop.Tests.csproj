@@ -39,6 +39,18 @@
           Link="WorkbenchContracts/CanMonitorView.xaml"
           CopyToOutputDirectory="PreserveNewest" />
 
+    <None Include="../../src/AutoTest.Desktop/Shell/ManualBenchWindow.xaml"
+          Link="WorkbenchContracts/ManualBenchWindow.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/UdsWorkbenchWindow.xaml"
+          Link="WorkbenchContracts/UdsWorkbenchWindow.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Production/ProductionStationWindow.xaml"
+          Link="WorkbenchContracts/ProductionStationWindow.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.FlashLab/Shell/FlashLabWindow.xaml"
+          Link="WorkbenchContracts/FlashLabWindow.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
     <!-- Keep both standalone application resource graphs in the regression tests.
          A renamed Desktop theme must not break Production startup. -->
     <None Include="../../src/AutoTest.Desktop/App.xaml"
