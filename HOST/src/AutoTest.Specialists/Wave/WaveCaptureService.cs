@@ -254,6 +254,45 @@ public sealed class WaveCaptureService : IWaveformService
             ImmutableArray.Create(evidence.Evidence, comparisonId)));
     }
 
+    /// <summary>
+    /// A feature verdict and its exact editable limits are append-only,
+    /// independently re-computable evidence. This MUST NOT synthesize or
+    /// replace any original ECU CAN samples.
+    /// </summary>
+    public ValueTask<ComparisonResult> EvaluateFeaturesForRunAsync(
+        WaveEvidenceRef evidence, ReferenceRef reference,
+        IReadOnlyList<WaveFeatureRule> rules, RunId run, StepId step,
+        Guid occurrence, bool verifiedEquivalentDbc, WaveSeries section)
+    {
+        WaveFeatureRules.Validate(rules);
+        var captured = _evidence.Read(evidence.Evidence);
+        if (captured.Kind != "Capture" || captured.Run != run ||
+            !captured.Actual.SourceRevision.Matches(evidence.SourceRevision) ||
+            captured.Actual.Signal.Unit != evidence.Unit ||
+            captured.Actual.Origin.Quality != evidence.Quality ||
+            !WaveCropAnalysis.IsCanonicalTestSection(captured.Actual, section))
+            throw new InvalidDataException("真实波形与自动截取的原始证据不匹配。");
+        var expected = _references.LoadReference(reference);
+        var result = WaveFeatureAnalysis.Evaluate(section, expected.Series, rules,
+            verifiedEquivalentDbc);
+        var id = EvidenceRef.New();
+        _evidence.Write(new WaveEvidenceDocument(id, "Features", section,
+            expected.Series, reference, expected.Name, evidence.Evidence, null,
+            null, run, step, DateTimeOffset.UtcNow)
+        {
+            StepOccurrenceId = occurrence,
+            VerifiedEquivalentDbc = verifiedEquivalentDbc,
+            FeatureRules = rules.ToArray(),
+            FeatureEvaluation = result
+        });
+        // Verify both the immutable checksum and independently recomputed
+        // feature measurements before handing evidence to the TEST executor.
+        _ = _evidence.Read(id);
+        return ValueTask.FromResult(new ComparisonResult(result.Verdict, 1,
+            result.Code + ": " + result.Summary,
+            ImmutableArray.Create(evidence.Evidence, id)));
+    }
+
     public WaveEvidenceDocument ReadEvidence(EvidenceRef id) => _evidence.Read(id);
 }
 
