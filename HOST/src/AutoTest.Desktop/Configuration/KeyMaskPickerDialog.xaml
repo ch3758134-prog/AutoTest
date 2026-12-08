@@ -12,7 +12,7 @@
   </Grid.RowDefinitions>
   <TextBlock x:Name="Heading" Grid.Row="0" FontSize="18" FontWeight="SemiBold"
              Margin="0,0,0,9"/>
-  <TextBlock Grid.Row="1" Text="这些是 KEY_SIM 电阻网络开关，并不是 ECU 的功能按键。可同时选择多个开关，最终电压必须实测。"
+  <TextBlock Grid.Row="1" Text="选择 20 Key 开关组合，输出电压需实测确认。"
              TextWrapping="Wrap" Foreground="{StaticResource Subtle}" Margin="0,0,0,13"/>
   <UniformGrid x:Name="KeyGrid" Grid.Row="2" Columns="5" Rows="4"
     Margin="0,0,0,12"/>

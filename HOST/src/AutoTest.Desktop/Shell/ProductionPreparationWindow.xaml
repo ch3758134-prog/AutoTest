@@ -66,11 +66,11 @@
     <Border Style="{StaticResource Panel}">
      <StackPanel>
       <TextBlock Text="夹具动作" Style="{StaticResource Section}"/>
-      <TextBlock Text="仅夹具 1 自动压紧；检测完成后释放夹具 1。"
+      <TextBlock Text="夹具 1 · 自动压紧与释放"
        Foreground="#263D52" FontSize="14" TextWrapping="Wrap"/>
-      <TextBlock Text="收到 START 后压紧夹具 1、IGN ON，再以新收到的 ECU CAN 报文确认通信就绪。"
+      <TextBlock Text="检测流程：压紧夹具 → IGN ON → ECU 通信确认"
        Foreground="#547087" TextWrapping="Wrap" Margin="0,9,0,0"/>
-      <TextBlock Text="ECU 通信确认不是机械位置传感器，也不替代独立的人员安全防护。"
+      <TextBlock Text="ECU 通信确认不代表夹具机械到位。"
        Foreground="#647B8D" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0"/>
       <TextBlock x:Name="FixtureSummary" Foreground="#547087"
        TextWrapping="Wrap" Margin="0,7,0,0"/>
@@ -117,7 +117,7 @@
         </ComboBox>
        </StackPanel>
       </Grid>
-      <TextBlock Text="绿色按完整按下/松开触发；黄色在 FLASH 或当前用例结束后暂停；红色请求中止，不能代替独立的硬件安全急停。"
+      <TextBlock Text="绿：开始/继续　黄：暂停　红：停止（不代替硬件急停）"
        FontSize="12" Foreground="#647B8D" Margin="0,9,0,0" TextWrapping="Wrap"/>
      </StackPanel>
     </Border>
