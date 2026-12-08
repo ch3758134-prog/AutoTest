@@ -11,6 +11,20 @@ public sealed record ProjectWorkspaceDelta(
 
 public static class ProjectWorkspaceChangeClassifier
 {
+    /// <summary>
+    /// A TEST/DBC autosave or a project display-name edit is not a project
+    /// switch. The shell must retain the operator's status and navigation.
+    /// </summary>
+    public static bool IsProjectSwitch(
+        OpenProjectContext? previous, OpenProjectContext? current)
+    {
+        if (previous is null || current is null)
+            return (previous is null) != (current is null);
+        return previous.Definition.Id != current.Definition.Id ||
+            !string.Equals(previous.ManifestPath, current.ManifestPath,
+                StringComparison.OrdinalIgnoreCase);
+    }
+
     public static ProjectWorkspaceDelta Compare(
         OpenProjectContext? previous, OpenProjectContext? current)
     {

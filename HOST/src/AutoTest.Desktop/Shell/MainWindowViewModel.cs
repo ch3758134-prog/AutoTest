@@ -242,6 +242,17 @@ public sealed partial class MainWindowViewModel : BindableBase
         InitializeCanMonitorUi();
         _workspace.CurrentChanged += (_, _) =>
         {
+            var previous = _resourceTreeSnapshot;
+            var current = _workspace.Current;
+            var isProjectSwitch = ProjectWorkspaceChangeClassifier.IsProjectSwitch(
+                previous, current);
+            var projectInfoChanged = isProjectSwitch ||
+                !string.Equals(previous?.Definition.Name, current?.Definition.Name,
+                    StringComparison.Ordinal) ||
+                !string.Equals(previous?.Definition.EcuModelCode,
+                    current?.Definition.EcuModelCode, StringComparison.Ordinal) ||
+                !string.Equals(previous?.Definition.CustomerCode,
+                    current?.Definition.CustomerCode, StringComparison.Ordinal);
             RaisePropertyChanged(nameof(SelectedConfigurationSummary));
             if (_activeEditorProjectPath is not null &&
                 !string.Equals(_activeEditorProjectPath, _workspace.Current?.ManifestPath,
@@ -249,7 +260,8 @@ public sealed partial class MainWindowViewModel : BindableBase
                 ClearEditor();
             RaisePropertyChanged(nameof(HasProject));
             RaisePropertyChanged(nameof(CurrentProjectName));
-            SyncEngineeringProjectInfoDraft();
+            // TEST autosave cannot overwrite an in-progress engineering-info draft.
+            if (projectInfoChanged) SyncEngineeringProjectInfoDraft();
             RaisePropertyChanged(nameof(CurrentProjectPath));
             RaisePropertyChanged(nameof(AssetCount));
             RaisePropertyChanged(nameof(TestProjectCount));
@@ -272,16 +284,23 @@ public sealed partial class MainWindowViewModel : BindableBase
             // switching and step edits must never clear live signals or DATA.
             _ = RefreshCanMonitorDecodingAsync();
             RaiseStartStateChanged();
-            StatusMessage = _workspace.Current is { } current
-                ? "工程已载入：" + current.ManifestPath
-                : "尚未打开工程";
-            if (_workspace.Current is { } opened)
+            // Resource edits and idle autosaves are not project-opening events.
+            // Do not overwrite an actual run, save or hardware status with a
+            // generic "project loaded" message on every manifest revision.
+            if (isProjectSwitch)
             {
-                try { _recentProjects.Remember(opened.ManifestPath); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-                                                   ArgumentException or JsonException)
+                StatusMessage = current is not null
+                    ? "工程已载入：" + current.ManifestPath
+                    : "尚未打开工程";
+                if (current is not null)
                 {
-                    StatusMessage = "工程已打开，但无法保存最近工程记录：" + error.Message;
+                    try { _recentProjects.Remember(current.ManifestPath); }
+                    catch (Exception error) when (error is IOException or
+                        UnauthorizedAccessException or ArgumentException or JsonException)
+                    {
+                        StatusMessage = "工程已打开，但无法保存最近工程记录：" +
+                            error.Message;
+                    }
                 }
             }
             RefreshCommands();

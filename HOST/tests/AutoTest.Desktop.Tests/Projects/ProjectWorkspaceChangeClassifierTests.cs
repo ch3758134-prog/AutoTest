@@ -95,6 +95,23 @@ public sealed class ProjectWorkspaceChangeClassifierTests
     }
 
     [Fact]
+    public void AutosaveOrMetadataEditDoesNotBecomeAProjectSwitch()
+    {
+        var original = ProjectDefinition.Create("HydEPB");
+        var context = Context(original);
+        Assert.False(ProjectWorkspaceChangeClassifier.IsProjectSwitch(
+            context, Context(original.WithRevision())));
+        Assert.False(ProjectWorkspaceChangeClassifier.IsProjectSwitch(
+            context, Context(original with { Name = "HydEPB_绿通" })));
+        Assert.True(ProjectWorkspaceChangeClassifier.IsProjectSwitch(null, context));
+        Assert.True(ProjectWorkspaceChangeClassifier.IsProjectSwitch(context, null));
+        Assert.True(ProjectWorkspaceChangeClassifier.IsProjectSwitch(
+            context, Context(original, "C:/AutoTest/another.autotest")));
+        Assert.True(ProjectWorkspaceChangeClassifier.IsProjectSwitch(
+            context, Context(ProjectDefinition.Create("Other"))));
+    }
+
+    [Fact]
     public void SwitchingProjectRequiresTreeRebuild()
     {
         var definition = ProjectDefinition.Create("ECU");
