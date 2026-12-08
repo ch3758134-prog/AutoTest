@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace AutoTest.Desktop.Shell;
@@ -97,6 +98,7 @@ public sealed class ProductionHidScanner : IDisposable
     private string? _activeDevice;
     private bool _pairing;
     private bool _disposed;
+    private DateTimeOffset _lastScannerKeyAt = DateTimeOffset.MinValue;
     private sealed record Binding(string DevicePath);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -188,6 +190,7 @@ public sealed class ProductionHidScanner : IDisposable
             throw new Win32Exception(Marshal.GetLastWin32Error(), "注册扫码枪 HID 监听失败");
         }
         _windowSource.AddHook(WindowHook);
+        InputManager.Current.PreProcessInput += SuppressLegacyScannerKeys;
         _timer.Start();
         DiscoverDevices();
     }
@@ -219,6 +222,15 @@ public sealed class ProductionHidScanner : IDisposable
         }
         // 保留 Windows 常规键盘输入，不劫持系统按键。
         return IntPtr.Zero;
+    }
+
+    private void SuppressLegacyScannerKeys(object? sender, PreProcessInputEventArgs e)
+    {
+        // HID 键盘接口也会产生 WPF 传统按键事件；扫码尾部的 Enter
+        // 不能误触发当前焦点上的“开始检测”或“识别扫码枪”等按钮。
+        if (e.StagingItem.Input is KeyEventArgs key &&
+            DateTimeOffset.UtcNow - _lastScannerKeyAt < TimeSpan.FromMilliseconds(250))
+            key.Handled = true;
     }
 
     private void DiscoverDevices()
@@ -286,6 +298,8 @@ public sealed class ProductionHidScanner : IDisposable
                 !_devices.TryGetValue(header.Device, out var device)) return;
             if (!_pairing && device != _activeDevice) return;
             if (_pairing && !IsPhysicalUsb(device)) return;
+            _lastScannerKeyAt = DateTimeOffset.UtcNow;
+            Keyboard.ClearFocus();
             var key = Marshal.PtrToStructure<RawKeyboard>(
                 IntPtr.Add(memory, (int)headerSize));
             if (!_frames.TryGetValue(header.Device, out var frame))
@@ -354,6 +368,7 @@ public sealed class ProductionHidScanner : IDisposable
         if (_disposed) return;
         _disposed = true;
         _timer.Stop();
+        InputManager.Current.PreProcessInput -= SuppressLegacyScannerKeys;
         _windowSource?.RemoveHook(WindowHook);
         _windowSource = null;
         _frames.Clear();
