@@ -54,7 +54,7 @@ public sealed class WaveStandardAuthoringWorkflowTests
             var savedStandard = Assert.Single(references.ListStandards());
             Assert.Equal("MotorBrake", savedStandard.Name);
             Assert.Equal(recorded.Origin.Utc,
-                savedStandard.Channels[0].SourceCapturedUtc);
+                savedStandard.Channels[0].SourceCapturedUtc!.Value);
             // Approved profiles pin an immutable reference name and identity:
             // catalog rename must not bypass that reviewed project contract.
             await Assert.ThrowsAsync<InvalidDataException>(() =>
@@ -117,7 +117,7 @@ public sealed class WaveStandardAuthoringWorkflowTests
             Assert.Equal(originalRef, renamed.Channels[0].Reference);
             Assert.Equal("新名称", Assert.Single(catalog.ListStandards()).Name);
             Assert.Equal(source.Origin.Utc,
-                Assert.Single(catalog.ListStandards()).Channels[0].SourceCapturedUtc);
+                Assert.Single(catalog.ListStandards()).Channels[0].SourceCapturedUtc!.Value);
             Assert.Throws<InvalidDataException>(() =>
                 catalog.RenameStandard(Guid.NewGuid(), "不存在"));
 
