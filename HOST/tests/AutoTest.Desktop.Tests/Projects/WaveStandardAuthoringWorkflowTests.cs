@@ -86,6 +86,47 @@ public sealed class WaveStandardAuthoringWorkflowTests
     }
 
     [Fact]
+    public async Task StandardRenameReplaceAndRemoveNeverRewriteOriginalReference()
+    {
+        var folder = Path.Combine(Path.GetTempPath(),
+            "autotest-standard-manage-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Manage", folder);
+            var dbc = await workspace.CreateDbcAsync("ECU");
+            var source = RealStampedSignal(dbc);
+            var catalog = new WaveReferenceCatalog(
+                ProjectWavePaths.References(workspace.Current!.RootDirectory));
+            var first = catalog.SaveStandard("原标准", [source]);
+            var id = WaveReferenceCatalog.Identity(first);
+            var originalRef = first.Channels[0].Reference;
+            var initial = catalog.Load(originalRef).Series;
+
+            var renamed = catalog.RenameStandard(id, "新名称");
+            Assert.Equal(id, WaveReferenceCatalog.Identity(renamed));
+            Assert.Equal(originalRef, renamed.Channels[0].Reference);
+            Assert.Equal("新名称", Assert.Single(catalog.ListStandards()).Name);
+            Assert.Throws<InvalidDataException>(() =>
+                catalog.RenameStandard(Guid.NewGuid(), "不存在"));
+
+            var newCapture = RealStampedSignal(dbc);
+            var replacement = catalog.ReplaceStandard(id, [newCapture]);
+            Assert.Equal(id, WaveReferenceCatalog.Identity(replacement));
+            Assert.NotEqual(originalRef, replacement.Channels[0].Reference);
+            Assert.Equal(initial, catalog.Load(originalRef).Series);
+            Assert.Single(catalog.ListStandards());
+
+            catalog.RemoveStandard(id);
+            Assert.Empty(catalog.ListStandards());
+            Assert.Equal(initial, catalog.Load(originalRef).Series);
+            Assert.Equal(newCapture, catalog.Load(replacement.Channels[0].Reference).Series);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
     public void WaveCompareStepHasNoFabricatedDefaultReferenceName()
     {
         var step = StepDescriptorCatalog.Builtins()
