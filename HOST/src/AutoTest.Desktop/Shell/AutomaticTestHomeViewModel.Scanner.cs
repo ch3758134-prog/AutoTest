@@ -38,6 +38,7 @@ public sealed partial class AutomaticTestHomeViewModel
     private void OnScannerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(SerialScannerWorkbenchViewModel.IsConnected) or
+            nameof(SerialScannerWorkbenchViewModel.IsInputAvailable) or
             nameof(SerialScannerWorkbenchViewModel.ConnectedPort) or
             nameof(SerialScannerWorkbenchViewModel.IsHidConnected) or
             nameof(SerialScannerWorkbenchViewModel.ConnectedHidPath))
