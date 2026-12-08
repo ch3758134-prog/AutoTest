@@ -53,6 +53,13 @@ public sealed class WaveStandardAuthoringWorkflowTests
                 ProjectWavePaths.References(project.Current!.RootDirectory));
             var savedStandard = Assert.Single(references.ListStandards());
             Assert.Equal("MotorBrake", savedStandard.Name);
+            Assert.Equal(recorded.Origin.Utc,
+                savedStandard.Channels[0].SourceCapturedUtc);
+            // Approved profiles pin an immutable reference name and identity:
+            // catalog rename must not bypass that reviewed project contract.
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                WaveStandardManagementService.RenameAsync(
+                    project, savedStandard, "未经批准的改名"));
             var mapping = Assert.Single(await TestTargetCatalog.LoadAsync(project),
                 x => x.Mapping.Kind == TestTargetKind.WaveProfile);
             Assert.True(mapping.WaveSettings!.IsComparisonReviewCurrent);
@@ -109,6 +116,8 @@ public sealed class WaveStandardAuthoringWorkflowTests
             Assert.Equal(id, WaveReferenceCatalog.Identity(renamed));
             Assert.Equal(originalRef, renamed.Channels[0].Reference);
             Assert.Equal("新名称", Assert.Single(catalog.ListStandards()).Name);
+            Assert.Equal(source.Origin.Utc,
+                Assert.Single(catalog.ListStandards()).Channels[0].SourceCapturedUtc);
             Assert.Throws<InvalidDataException>(() =>
                 catalog.RenameStandard(Guid.NewGuid(), "不存在"));
 
