@@ -1,23 +1,34 @@
-# HOST · Windows ECU 测试上位机
+# AutoTest HOST · Windows 上位机
 
-本目录是独立的 Windows HOST 工程，使用 .NET 10、WPF、Prism；主控板和按键板固件不属于本工程目录。
+本目录只维护 Windows 上位机的正式源码、单元测试和必要的设备诊断工具。当前目标是稳定的 R1 Release，而不是独立 UI 原型或历史 G4 入口。
 
-- 主解决方案：[`AutoTest.sln`](AutoTest.sln)，后端过滤方案 [`AutoTest.Backend.slnf`](AutoTest.Backend.slnf)
-- WPF 启动项目：[`src/AutoTest.Desktop/`](src/AutoTest.Desktop/)
-- 领域与设备：`src/AutoTest.Core`、`src/AutoTest.Testing`、`src/AutoTest.Devices`、`src/AutoTest.Specialists`
-- 自动化测试：[`tests/`](tests/)
-- 工具：[`tools/`](tools/)，样例 [`samples/`](samples/)，脚本 [`scripts/`](scripts/)
+## 正式应用
 
-在本目录的 Windows PowerShell 中运行：
+| 项目 | 用途 | Release EXE |
+| --- | --- | --- |
+| `src/AutoTest.Desktop` | 工程开发、TEST/DBC/UDS/波形/设备调试 | `AutoTest.Desktop.exe` |
+| `src/AutoTest.Production` | 扫码、夹具、IGN、前置 FLASH、完整 TEST、报告 | `AutoTest.Production.exe` |
+
+其他 `src/AutoTest.*` 是两个程序复用的领域、设备和业务库，不是多套 ECU 工程。正式解决方案为 `AutoTest.sln`，只包含两个应用、共享模块和相关测试；独立诊断程序可单独构建，不属于默认正式解决方案。
+
+## 本地验证（Windows .NET 10）
 
 ```powershell
-dotnet restore AutoTest.sln
-dotnet build AutoTest.sln -c Debug --no-restore
-dotnet test AutoTest.sln -c Debug --no-build --no-restore
+dotnet build AutoTest.sln -c Release
+dotnet test AutoTest.sln -c Release --no-build
 ```
 
-日常功能研发和实测在 GitHub `HOST` 分支；此 `main` 目录为固定源码快照。独立 UDS/FLASH 专项候选经过审查再接入 HOST。最新 UI 设计仍由 `ui/ide-design` 分支负责。
+也可分别构建正式 EXE：
 
-硬件控制接口及两块板固件位于仓库根目录的平级工程 [`Main_Control/`](../Main_Control/) 和 [`Key_Sim/`](../Key_Sim/)。跨专业技术资料位于 [`../docs/`](../docs/)。
+```powershell
+dotnet build src/AutoTest.Desktop/AutoTest.Desktop.csproj -c Release
+dotnet build src/AutoTest.Production/AutoTest.Production.csproj -c Release
+```
 
-**当前限制**：本次目录调整没有执行 Windows Restore/Build/WPF 启动、实体硬件或自动 TEST 全链验收。不能把源码/目录存在当作功能通过。
+编译成功后直接运行 `src/<项目名>/bin/Release/net10.0-windows/<程序名>.exe`。Windows 界面、USB/CAN、扫码和 ECU 现场测试必须实机验收；不通过构建、源码检查或模拟数据宣称现场通过。
+
+## 数据与设备边界
+
+工程 `.autotest` 与配套 DBC、TEST、FLASH、标准波形属于外部 ECU 工程数据；工位设备/扫码本机设置属于 `%LOCALAPPDATA%/AutoTest`。重克隆只替换 Git 源码，不会重置工位配置。
+
+主控板和 KEY_SIM 的固件分别在仓库根目录 `Main_Control/`、`Key_Sim/`。R1 软件收敛不得擅改硬件协议与已现场确认的状态保持行为。

@@ -1,6 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
- <!-- Shared G4 test editor resources: compiled by both Desktop and UiPreview. -->
+ <!-- Active TEST editor controls used by the Desktop application. -->
  <ResourceDictionary.MergedDictionaries>
   <ResourceDictionary Source="../Tokens/PreviewTokens.xaml"/>
  </ResourceDictionary.MergedDictionaries>

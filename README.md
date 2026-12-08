@@ -1,39 +1,30 @@
-# AutoTest · 系统开发基线
+# AutoTest · R1
 
-`main` 保存 **三个平级工程** 的受控源码快照；不是单独的上位机仓库，也不是把固件放到 HOST 里。各专业在对应分支研发，经过审查才更新 `main`。
+Windows ECU 检测与工程调试软件，仓库同时保存主控板和按键板的真实固件源码。
 
-```text
-AutoTest/
-├── HOST/                   Windows WPF 上位机工程
-│   ├── AutoTest.sln
-│   ├── src/
-│   ├── tests/
-│   ├── tools/
-│   ├── samples/
-│   └── scripts/
-├── Main_Control/           MK20 主控板 Keil 固件工程
-│   ├── Project/             Template.uvprojx、源码、启动文件
-│   └── docs/                USB / IO / 硬件技术资料
-├── Key_Sim/                MC9S08 按键板 CodeWarrior 固件工程
-│   └── EPB_EOL/            .project、.cproject、Sources
-├── docs/                   跨专业架构、历史研究及受控记录
-├── tools/project-control-v2/   系统级项目管理工具
-└── .github/                仓库配置
+## 当前研发和交付
+
+- `R1`：当前唯一活跃的软件收敛与验收分支；`main` 是受控整机基线，未经确认不修改。
+- `HOST/`：.NET 10 / WPF / Prism，上位机包含两个正式入口：`AutoTest.Desktop.exe`（工程开发）与 `AutoTest.Production.exe`（生产检测）。
+- `Main_Control/`：MK20 主控板 Keil 固件；`Key_Sim/`：按键板固件。固件改动与上位机收敛分离。
+- `HOST/tests/`：真实业务规则、工程文件与执行边界的回归测试；不以 mock 结果冒充实体 ECU 实测。
+- `tools/project-control-v2/`：独立的项目管理系统，暂保留原仓库作为独立资产；不属于 AutoTest 应用编译和交付。确认独立迁移目标后才能安全移出仓库。
+
+## Windows 本地构建
+
+在仓库根目录，使用 .NET SDK 10.0.400：
+
+```powershell
+dotnet build HOST/src/AutoTest.Desktop/AutoTest.Desktop.csproj -c Release
+dotnet build HOST/src/AutoTest.Production/AutoTest.Production.csproj -c Release
 ```
 
-| 子工程 | 固定源码入口 | 日常研发分支 |
-|---|---|---|
-| 上位机 | [HOST/](HOST/) | [HOST 分支](https://github.com/ch3758134-prog/AutoTest/tree/HOST) |
-| 主控板 | [Main_Control/](Main_Control/) | [Main_Control 分支](https://github.com/ch3758134-prog/AutoTest/tree/Main_Control) |
-| 按键板 | [Key_Sim/](Key_Sim/) | [Key_Sim 分支](https://github.com/ch3758134-prog/AutoTest/tree/Key_Sim) |
+直接从各自的 `bin/Release/net10.0-windows/` 目录运行对应 EXE。不需要 Publish、CI 或额外的启动脚本。两个应用共享真实工位设备，不能同时占有主控。
 
-**HOST 编译**：进入 `HOST/` 后使用 `dotnet restore AutoTest.sln`、`dotnet build AutoTest.sln -c Debug --no-restore`；启动 `HOST/src/AutoTest.Desktop`。根目录不再放上位机的解决方案或 `src/`。
+## 工程数据
 
-**固件工程**：打开 [Keil 项目](Main_Control/Project/Template.uvprojx) 或 [CodeWarrior 项目](Key_Sim/EPB_EOL/.project)；两块板单独构建、烧录，不依附 HOST 解决方案。
+- `.autotest` 位于用户创建/打开的 ECU 工程根目录；TEST、DBC、FLASH、标准波形等是该工程资源，不保存在源码 `src/` 下。
+- 本机工位的工程登记、设备和扫码绑定位于 `%LOCALAPPDATA%/AutoTest`；重新克隆源码不会清除这些个人数据，也不会修复已失效的外部工程路径。
+- 不要将本地唯一的 ECU 工程、HEX、标准波形、检测记录和报告随源码目录一同删除。
 
-- [系统结构和迁移说明](docs/architecture/REPOSITORY_STRUCTURE_20261119.md)
-- [固件逐文件来源与 SHA 清单](docs/baselines/FIRMWARE_SOURCE_20261119.json)
-- [项目管理资料](docs/project-management/README.md)；实时管理审批以 `Project_Management` 分支为准
-- [Fluent 浅色 UI 专项设计](https://github.com/ch3758134-prog/AutoTest/tree/ui/ide-design)
-
-**证据边界**：目录迁移只保证源码与 Git 对象可追溯，不能证明 Windows 构建、Keil/CodeWarrior 编译或实体 ECU 测试通过；G4、FLASH、UDS、IO 和 KEY 的未完成验收状态不变。
+当前源码实施约束：见 [AGENTS.md](AGENTS.md)。主控固件与按键板源码分别见 [Main_Control](Main_Control) 和 [Key_Sim](Key_Sim)。历史方案和变更可在 Git 提交历史查阅，不作为当前程序操作说明。
