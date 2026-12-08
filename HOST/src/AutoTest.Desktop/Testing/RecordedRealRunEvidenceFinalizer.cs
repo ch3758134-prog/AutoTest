@@ -198,7 +198,8 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                     var comparison = waveStore.Read(new EvidenceRef(comparisonId));
                     var validOrigins = fact.Type == "WaveCheck"
                         ? realCaptureOrigins : realStartOccurrences;
-                    if (capture.Kind != "Capture" || comparison.Kind != "Comparison" ||
+                    if (capture.Kind != "Capture" ||
+                        comparison.Kind is not ("Comparison" or "Features") ||
                         capture.Run != run || comparison.Run != run ||
                         capture.Step is not { } captureStep ||
                         capture.StepOccurrenceId is not { } captureOccurrence ||
@@ -206,7 +207,9 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                         comparison.Step != fact.Step ||
                         comparison.StepOccurrenceId != fact.StepOccurrenceId ||
                         comparison.CaptureEvidence?.Value != captureId ||
-                        comparison.Result?.Verdict != Verdict.Pass)
+                        (comparison.Kind == "Comparison"
+                            ? comparison.Result?.Verdict
+                            : comparison.FeatureEvaluation?.Verdict) != Verdict.Pass)
                         missing++;
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or
