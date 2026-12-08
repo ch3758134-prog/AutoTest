@@ -260,7 +260,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         "Running" => "正在检测",
         "Ready" => "等待开始",
         "Attention" => "检查工程",
-        _ => _scanner.IsConnected && _hardware.IsConnected ? "等待扫码" : "待连接"
+        _ => _scanner.IsInputAvailable && _hardware.IsConnected ? "等待扫码" : "待连接"
     };
 
     public string ProductionVisualDescription => ProductionVisualMode switch
@@ -274,7 +274,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                      Cases.Count + " 项检测",
         "Ready" => "工程与编号已匹配 · 等待启动",
         "Attention" => "当前 TEST 或资源需要检查",
-        _ => _scanner.IsConnected && _hardware.IsConnected
+        _ => _scanner.IsInputAvailable && _hardware.IsConnected
             ? "扫描 ECU 编号后识别工程" : "连接主控与扫码枪后开始"
     };
 
@@ -296,7 +296,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _productionVerdict == "PASS" ? "检测合格" :
         _productionVerdict == "FAIL" ? "检测不合格" :
         _productionVerdict is "记录失败" or "检测未完成" ? "本次检测未完成" :
-        !_scanner.IsConnected ? "等待扫码枪连接" :
+        !_scanner.IsInputAvailable ? "等待扫码枪连接" :
         !_hardware.IsConnected ? "等待主控连接" :
         _plans.Current is null ? "等待扫码识别 ECU" :
         !_plans.Current.ResourceReady ? "当前工程需要修复" :
