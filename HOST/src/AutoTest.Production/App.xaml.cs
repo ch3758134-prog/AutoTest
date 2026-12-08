@@ -72,6 +72,9 @@ public partial class App : PrismApplication
             Shutdown(-1);
             return;
         }
+        // Avoid changing station setup selections by merely scrolling over
+        // an unopened combo box; the same interaction rule as Engineering.
+        ComboBoxWheelGuard.Install();
         base.OnStartup(e);
     }
 

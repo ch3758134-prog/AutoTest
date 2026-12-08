@@ -8,9 +8,9 @@ namespace AutoTest.Desktop.Testing;
 /// <summary>
 /// 工程编辑的统一鼠标滚轮约定：封闭的下拉框不能因为滚轮经过而改变值。
 /// 展开后仍允许在候选列表内滚动；未展开时向外层页面传递滚动意图。
-/// 只在 Desktop 工程程序中安装，生产检测独立入口不受影响。
+/// 两个独立 EXE 各自初始化一次；已展开的下拉列表照常滚动。
 /// </summary>
-internal static class ComboBoxWheelGuard
+public static class ComboBoxWheelGuard
 {
     private static bool _installed;
 
