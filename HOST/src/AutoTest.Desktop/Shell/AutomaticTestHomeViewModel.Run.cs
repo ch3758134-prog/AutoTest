@@ -966,6 +966,26 @@ public sealed partial class AutomaticTestHomeViewModel
             return;
         }
 
+        // Pin the chosen destination before any fixture, IGN or FLASH action.
+        // Never scatter one ECU's report and CAN capture across two folders.
+        string productionDataRoot;
+        string receiptDataRoot;
+        try
+        {
+            var selectedRoot = InspectionOutputStorage.GetRoot();
+            productionDataRoot = InspectionOutputStorage.ProductionDirectory(selectedRoot);
+            receiptDataRoot = formalProduction
+                ? productionDataRoot : InspectionOutputStorage.EngineeringDirectory(selectedRoot);
+            InspectionOutputStorage.EnsureWritable(receiptDataRoot);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            StartRequestStatus = "检测数据保存位置不可用，未开始检测：" + error.Message +
+                "。请在“数据存储”中选择可写文件夹。";
+            return;
+        }
+
         var frozen = _prepared!;
         var sessionEpoch = _hardware.CurrentStationEpoch;
         var started = DateTimeOffset.UtcNow;
@@ -1078,7 +1098,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 StationDisposition = _productionStopDisposition,
                 FunctionalFailure = _productionFunctionalFailure
             };
-        void Snapshot() => OperatorReceiptWriter.SaveJson(opened.RootDirectory, CurrentReceipt());
+        void Snapshot() => OperatorReceiptWriter.SaveJson(receiptDataRoot, CurrentReceipt());
 
         void RequireFrozenCanRate()
         {
@@ -1097,7 +1117,7 @@ public sealed partial class AutomaticTestHomeViewModel
             // Begin full-DUT capture before any clamp, IGN, FLASH or TEST action.
             if (formalProduction)
                 inspectionCapture = new ProductionInspectionCapture(
-                    _hardware, started, _operatorRunId);
+                    _hardware, started, _operatorRunId, productionDataRoot);
             outcome = "执行中";
             Snapshot();
             OperatorRecordState = "已创建本台 ECU 过程记录";
@@ -1777,7 +1797,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 var reportOutcome = formalProduction && failure is null &&
                     productionOutcomeCandidate is not null
                     ? productionOutcomeCandidate : outcome;
-                var htmlReport = OperatorReceiptWriter.SaveHtml(opened.RootDirectory,
+                var htmlReport = OperatorReceiptWriter.SaveHtml(receiptDataRoot,
                     CurrentReceipt() with { Outcome = reportOutcome });
                 // Final JSON is the single durable parent verdict. Only commit
                 // the candidate AFTER report creation and fixture cleanup.
@@ -1804,13 +1824,14 @@ public sealed partial class AutomaticTestHomeViewModel
                     if (inspectionCapture is null)
                         throw new IOException("本台检测缺少完整归档采集器。");
                     await inspectionCapture.PackageAsync(
-                        Path.Combine(ProductionInspectionArchive.FolderFor(started),
+                        Path.Combine(ProductionInspectionArchive.FolderFor(started, productionDataRoot),
                             _operatorRunId.ToString("N") + ".json"),
                         htmlReport, opened,
                         results.Select(x => (x.RunId, x.ReportFile)).ToArray(),
                         frozen.PreparationFingerprint, frozen.FirmwareSha256);
                     ProductionInspectionArchive.CommitTerminal(
-                        started, _operatorRunId, outcome, requireArchive: true);
+                        started, _operatorRunId, outcome, productionDataRoot,
+                        requireArchive: true);
                     terminalCommitted = true;
                     // Publish the exact committed result before any UI or
                     // report-link notification can fail.
@@ -1824,8 +1845,8 @@ public sealed partial class AutomaticTestHomeViewModel
                     ? "生产检测报告：" : "工程验证报告：") + htmlReport +
                     "\n真实原始记录：" +
                     Path.Combine(formalProduction
-                            ? ProductionInspectionArchive.FolderFor(started)
-                            : Path.Combine(opened.RootDirectory, "test-records", "operator-verifications"),
+                            ? ProductionInspectionArchive.FolderFor(started, productionDataRoot)
+                            : Path.Combine(receiptDataRoot, "test-records", "operator-verifications"),
                         _operatorRunId.ToString("N") + ".json");
             }
             catch (Exception error)
@@ -1861,8 +1882,8 @@ public sealed partial class AutomaticTestHomeViewModel
                         error.Message;
                     OperatorRunEvidence = "原始 JSON：" +
                         Path.Combine(formalProduction
-                                ? ProductionInspectionArchive.FolderFor(started)
-                                : Path.Combine(opened.RootDirectory, "test-records", "operator-verifications"),
+                                ? ProductionInspectionArchive.FolderFor(started, productionDataRoot)
+                                : Path.Combine(receiptDataRoot, "test-records", "operator-verifications"),
                             _operatorRunId.ToString("N") + ".json");
                     AddOperatorEvent("检测报告或归档失败；原始记录仍可查看：" + error.Message);
                 }
