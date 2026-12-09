@@ -159,6 +159,12 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void SetProductionStopReason(string reason)
     {
+        // The initial execution fault remains the primary diagnosis. A later
+        // IGN/clamp/archive failure is additional evidence, not a replacement.
+        if (!string.IsNullOrWhiteSpace(_productionStopReason) &&
+            !string.IsNullOrWhiteSpace(reason) &&
+            !reason.StartsWith(_productionStopReason, StringComparison.Ordinal))
+            reason = _productionStopReason + "；附加异常：" + reason;
         _productionStopReason = reason;
         OperatorFailure = reason;
         RaisePropertyChanged(nameof(ProductionStopReason));
