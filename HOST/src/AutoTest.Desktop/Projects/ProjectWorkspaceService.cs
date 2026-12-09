@@ -231,10 +231,10 @@ public sealed partial class ProjectWorkspaceService
                     ProjectStorageLayout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("PROJECT_LAYOUT",
                     "请选择工程根目录中的 .autotest 文件；不再使用内部 JSON 清单入口。");
-            var definition = await ProjectRepository.OpenDefinitionAsync(full, ct).ConfigureAwait(false);
+            var (definition, hash) =
+                await ProjectRepository.OpenWithFingerprintAsync(full, ct).ConfigureAwait(false);
             await ValidateEngineeringProjectAsync(definition, Path.GetDirectoryName(full)!, ct)
                 .ConfigureAwait(false);
-            var hash = await HashFileAsync(full, ct).ConfigureAwait(false);
             return new OpenProjectContext(definition, full, hash);
         }, ct);
         Current = result;

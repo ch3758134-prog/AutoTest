@@ -23,6 +23,35 @@ public sealed class ProjectRepositoryContractTests
         }
         finally { Directory.Delete(root, true); }
     }
+    [Fact]
+    public async Task ProjectManifestDefinitionAndHashAlwaysComeFromTheSameRead()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-atomic-project-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = ProjectStorageLayout.ManifestPath(root, "HydEPB");
+            var original = ProjectDefinition.Create("HydEPB");
+            await ProjectRepository.SaveDefinitionAsync(original, path);
+
+            var first = await ProjectRepository.OpenWithFingerprintAsync(path);
+            var actualBytes = await File.ReadAllBytesAsync(path);
+            Assert.Equal(original.Id, first.Definition.Id);
+            Assert.Equal(Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(actualBytes)), first.Sha256);
+
+            await ProjectRepository.SaveDefinitionAsync(original.WithRevision(), path);
+            var second = await ProjectRepository.OpenWithFingerprintAsync(path);
+            Assert.Equal(original.Revision + 1, second.Definition.Revision);
+            Assert.NotEqual(first.Sha256, second.Sha256);
+            Assert.Equal(Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(
+                    await File.ReadAllBytesAsync(path))), second.Sha256);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Fact] public void Verify_B1_T02()
     {
         var edit = new ResourceEditService(ProjectDefinition.Create("Test"));

@@ -1,5 +1,4 @@
 using System.IO;
-using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Threading;
 using AutoTest.Desktop.Hardware;
@@ -138,10 +137,9 @@ public sealed class ProductionStationHostViewModel : BindableBase
         var exact = await StationEcuProjectRegistry.OpenProjectAsync(selected.ManifestPath);
         if (exact.ProjectId != selected.ProjectId)
             throw new InvalidDataException("路径对应的 ECU 工程已经改变，请重新定位工程。");
-        var manifest = await File.ReadAllBytesAsync(exact.ManifestPath);
-        var definition = await ProjectRepository.OpenDefinitionAsync(exact.ManifestPath);
-        var context = new OpenProjectContext(definition, exact.ManifestPath,
-            Convert.ToHexString(SHA256.HashData(manifest)));
+        var (definition, manifestHash) =
+            await ProjectRepository.OpenWithFingerprintAsync(exact.ManifestPath);
+        var context = new OpenProjectContext(definition, exact.ManifestPath, manifestHash);
         var flash = await NativeFlashProfileStore.LoadAsync(context.RootDirectory);
         if (flash is not null)
         {

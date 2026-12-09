@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using System.Text.Json;
 using AutoTest.Core;
 using AutoTest.Contracts;
@@ -77,43 +78,71 @@ public sealed class ProjectRepository : IProjectService
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
-    public static async Task<ProjectDefinition> OpenDefinitionAsync(string path, CancellationToken ct = default)
+    /// <summary>
+    /// Read one immutable manifest byte image and return its parsed definition
+    /// and fingerprint together. Both production and engineering must use
+    /// this same fact, never hash a separate read of the file.
+    /// </summary>
+    public static async Task<(ProjectDefinition Definition, string Sha256)> OpenWithFingerprintAsync(
+        string path, CancellationToken ct = default)
     {
         try
         {
             var full = Path.GetFullPath(path);
-            var bytes = await File.ReadAllBytesAsync(full, ct);
-            if (bytes.Length > 16 * 1024 * 1024)
-                throw new ProjectDataException("PROJECT_TOO_LARGE", "工程文件超出允许大小。");
-            var stored = JsonSerializer.Deserialize<StoredProject>(bytes, Json)
-                ?? throw new ProjectDataException("PROJECT_CORRUPT", "Project JSON is null.");
-            if (stored.SchemaVersion != ProjectDefinition.CurrentSchema)
-                throw new ProjectDataException("PROJECT_VERSION", "Unsupported project format version.");
-            if (!ProjectId.TryParse(stored.Id, out var id) || stored.Assets is null || stored.Dependencies is null)
-                throw new ProjectDataException("PROJECT_CORRUPT", "Invalid project identifier or collections.");
-            var assets = stored.Assets.Select(a =>
-            {
-                if (a is null || !AssetId.TryParse(a.Id, out var assetId)) throw new ProjectDataException("PROJECT_CORRUPT", "Invalid asset id.");
-                ProjectPathPolicy.Normalize(Path.GetDirectoryName(full)!, a.RelativePath);
-                return new AssetEntry(assetId, a.Revision, a.Kind, a.Name, a.RelativePath, a.Sha256);
-            }).ToImmutableArray();
-            var dependencies = stored.Dependencies.Select(d =>
-            {
-                if (d is null || !AssetId.TryParse(d.From, out var from) || !AssetId.TryParse(d.To, out var to))
-                    throw new ProjectDataException("PROJECT_CORRUPT", "Invalid dependency identifier.");
-                return new AssetDependency(from, to, d.RequiredRevision, d.Purpose);
-            }).ToImmutableArray();
-            return new ProjectDefinition(id, stored.SchemaVersion, stored.Revision, stored.Name, assets, dependencies,
-                stored.EcuModelCode, stored.BarcodeExpectation, stored.CustomerCode).Validate();
+            var bytes = await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false);
+            var definition = DecodeDefinition(bytes, full);
+            return (definition, Convert.ToHexString(SHA256.HashData(bytes)));
         }
-        catch (JsonException e) { throw new ProjectDataException("PROJECT_CORRUPT", "工程入口文件内容无法解析：" + e.Message); }
+        catch (JsonException error)
+        {
+            throw new ProjectDataException("PROJECT_CORRUPT",
+                "工程入口文件内容无法解析：" + error.Message);
+        }
+    }
+
+    public static async Task<ProjectDefinition> OpenDefinitionAsync(
+        string path, CancellationToken ct = default) =>
+        (await OpenWithFingerprintAsync(path, ct).ConfigureAwait(false)).Definition;
+
+    private static ProjectDefinition DecodeDefinition(ReadOnlySpan<byte> bytes, string full)
+    {
+        if (bytes.Length > 16 * 1024 * 1024)
+            throw new ProjectDataException("PROJECT_TOO_LARGE", "工程文件超出允许大小。");
+        var stored = JsonSerializer.Deserialize<StoredProject>(bytes, Json)
+            ?? throw new ProjectDataException("PROJECT_CORRUPT", "Project JSON is null.");
+        if (stored.SchemaVersion != ProjectDefinition.CurrentSchema)
+            throw new ProjectDataException("PROJECT_VERSION", "Unsupported project format version.");
+        if (!ProjectId.TryParse(stored.Id, out var id) ||
+            stored.Assets is null || stored.Dependencies is null)
+            throw new ProjectDataException("PROJECT_CORRUPT", "Invalid project identifier or collections.");
+        var root = Path.GetDirectoryName(full)!;
+        var assets = stored.Assets.Select(asset =>
+        {
+            if (asset is null || !AssetId.TryParse(asset.Id, out var assetId))
+                throw new ProjectDataException("PROJECT_CORRUPT", "Invalid asset id.");
+            ProjectPathPolicy.Normalize(root, asset.RelativePath);
+            return new AssetEntry(assetId, asset.Revision, asset.Kind, asset.Name,
+                asset.RelativePath, asset.Sha256);
+        }).ToImmutableArray();
+        var dependencies = stored.Dependencies.Select(dependency =>
+        {
+            if (dependency is null || !AssetId.TryParse(dependency.From, out var from) ||
+                !AssetId.TryParse(dependency.To, out var to))
+                throw new ProjectDataException("PROJECT_CORRUPT", "Invalid dependency identifier.");
+            return new AssetDependency(from, to, dependency.RequiredRevision,
+                dependency.Purpose);
+        }).ToImmutableArray();
+        return new ProjectDefinition(id, stored.SchemaVersion, stored.Revision,
+            stored.Name, assets, dependencies, stored.EcuModelCode,
+            stored.BarcodeExpectation, stored.CustomerCode).Validate();
     }
     public async ValueTask<OperationResult<ProjectSnapshot>> OpenAsync(string path, CancellationToken ct)
     {
         try
         {
-            var definition = await OpenDefinitionAsync(path, ct);
-            var fingerprint = RevisionFingerprint.FromBytes(await File.ReadAllBytesAsync(path, ct));
+            var (definition, manifestSha256) =
+                await OpenWithFingerprintAsync(path, ct).ConfigureAwait(false);
+            var fingerprint = RevisionFingerprint.FromSha256(manifestSha256);
             return OperationResult<ProjectSnapshot>.Accepted(new ProjectSnapshot(definition.Id,
                 new ProjectRevision(definition.Revision), fingerprint,
                 definition.Assets.Select(a => a.ToReference()).ToImmutableArray(), definition.SchemaVersion));
