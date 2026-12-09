@@ -14,6 +14,10 @@ using Prism.Commands;
 
 namespace AutoTest.Desktop.Shell;
 
+/// <summary>Observed execution occurrence; never a TEST runner or a verdict.</summary>
+public sealed record ProductionExecutionRow(
+    int CaseIndex, StepId? Step, string Time, string Name, string State, bool IsCase);
+
 /// <summary>
 /// Real operator-initiated full-project engineering verification. It runs
 /// FLASH once, then every configured test case using the existing physical
@@ -198,6 +202,8 @@ public sealed partial class AutomaticTestHomeViewModel
         // a PASS banner from the last DUT. Its archived report stays available.
         _operatorLastStepByAuthoredId.Clear();
         _operatorCaseSummaryFacts.Clear();
+        ProductionStepTimeline.Clear();
+        RaisePropertyChanged(nameof(HasProductionStepTimeline));
         _operatorActiveCaseIndex = -1;
         _operatorActiveStepId = null;
         OperatorCurrentCase = "—";
@@ -241,6 +247,8 @@ public sealed partial class AutomaticTestHomeViewModel
     public DelegateCommand StartOperatorVerificationCommand { get; private set; } = null!;
     public DelegateCommand StopOperatorVerificationCommand { get; private set; } = null!;
     public ObservableCollection<string> OperatorEvents { get; } = new();
+    public ObservableCollection<ProductionExecutionRow> ProductionStepTimeline { get; } = new();
+    public bool HasProductionStepTimeline => ProductionStepTimeline.Count > 0;
     public bool IsOperatorRunning
     {
         get => _operatorRunning;
@@ -483,6 +491,10 @@ public sealed partial class AutomaticTestHomeViewModel
             OperatorExpected = "—";
             OperatorFailure = "";
             ChangeStepState(id, "执行中");
+            if (_operatorActiveCaseIndex >= 0)
+                AddProductionTimelineRow(new ProductionExecutionRow(
+                    _operatorActiveCaseIndex, id, DateTime.Now.ToString("HH:mm:ss"),
+                    name, "执行中", false));
             if (OperatorEvents.Count < 1000)
                 AddOperatorEvent("步骤开始 · " + phase + " · " + name);
         });
@@ -508,6 +520,8 @@ public sealed partial class AutomaticTestHomeViewModel
             if (_operatorActiveCaseIndex >= 0)
                 _operatorLastStepByAuthoredId[(_operatorActiveCaseIndex, fact.Step)] = fact;
             ChangeStepState(fact.Step, state);
+            CompleteProductionTimelineStep(_operatorActiveCaseIndex, fact.Step,
+                state, fact.Type);
             if (_selectedOperatorCaseIndex == _operatorActiveCaseIndex &&
                 _selectedOperatorStepId == fact.Step)
                 RefreshSelectedOperatorEvidence();
@@ -524,6 +538,75 @@ public sealed partial class AutomaticTestHomeViewModel
                 AddOperatorEvent("步骤 · " + fact.Type + " · " + fact.Status +
                     " · " + fact.Detail);
         });
+
+    private void AddProductionTimelineRow(ProductionExecutionRow row)
+    {
+        ProductionStepTimeline.Add(row);
+        while (ProductionStepTimeline.Count > 500)
+            ProductionStepTimeline.RemoveAt(0);
+        RaisePropertyChanged(nameof(HasProductionStepTimeline));
+    }
+
+    private static string FindProductionStepName(
+        IReadOnlyList<AutomaticTestStep> items, StepId id)
+    {
+        foreach (var item in items)
+        {
+            if (item.AuthoredStepId == id) return item.Name;
+            var nested = FindProductionStepName(item.Children, id);
+            if (nested.Length != 0) return nested;
+        }
+        return "";
+    }
+
+    private void CompleteProductionTimelineStep(int caseIndex, StepId id,
+        string state, string fallbackName)
+    {
+        if (caseIndex < 0 || caseIndex >= Cases.Count) return;
+        for (var i = ProductionStepTimeline.Count - 1; i >= 0; i--)
+        {
+            var row = ProductionStepTimeline[i];
+            if (row.IsCase || row.CaseIndex != caseIndex ||
+                row.Step != id || row.State != "执行中") continue;
+            ProductionStepTimeline[i] = row with { State = state };
+            return;
+        }
+        var name = FindProductionStepName(Cases[caseIndex].Children, id);
+        AddProductionTimelineRow(new ProductionExecutionRow(
+            caseIndex, id, DateTime.Now.ToString("HH:mm:ss"),
+            name.Length != 0 ? name : fallbackName, state, false));
+    }
+
+    private void FinishProductionTimelineCase(int caseIndex, string state)
+    {
+        for (var i = ProductionStepTimeline.Count - 1; i >= 0; i--)
+        {
+            var row = ProductionStepTimeline[i];
+            if (row.IsCase && row.CaseIndex == caseIndex)
+            {
+                ProductionStepTimeline[i] = row with { State = state };
+                return;
+            }
+        }
+    }
+
+    // Immutable facts close the event/dispatcher race at each case boundary.
+    private void ReconcileProductionTimeline(int caseIndex,
+        IReadOnlyList<RealStepFact> facts)
+    {
+        var seen = new Dictionary<(StepId Step, string State), int>();
+        foreach (var fact in facts)
+        {
+            var state = ActualStepStateLabel(fact.Status);
+            var key = (fact.Step, state);
+            seen.TryGetValue(key, out var count);
+            seen[key] = ++count;
+            if (ProductionStepTimeline.Count(row => !row.IsCase &&
+                row.CaseIndex == caseIndex && row.Step == fact.Step &&
+                row.State == state) < count)
+                CompleteProductionTimelineStep(caseIndex, fact.Step, state, fact.Type);
+        }
+    }
 
     private void AddOperatorEvent(string line)
     {
@@ -742,6 +825,8 @@ public sealed partial class AutomaticTestHomeViewModel
         EndPauseForCleanup();
         var ct = _operatorStop.Token;
         OperatorEvents.Clear();
+        ProductionStepTimeline.Clear();
+        RaisePropertyChanged(nameof(HasProductionStepTimeline));
         _operatorEventTotal = 0;
         _operatorLastStepByAuthoredId.Clear();
         _operatorCaseSummaryFacts.Clear();
@@ -1059,6 +1144,10 @@ public sealed partial class AutomaticTestHomeViewModel
                 OperatorCurrentStep = "正在准备...";
                 OperatorRunState = "正在测试 · " + OperatorCurrentCase;
                 ChangeCaseState(i, "执行中");
+                AddProductionTimelineRow(new ProductionExecutionRow(
+                    i, null, DateTime.Now.ToString("HH:mm:ss"),
+                    (i + 1).ToString("D2") + " · " + item.Entry.DisplayName,
+                    "执行中", true));
                 AddOperatorEvent("用例开始 · " + item.Entry.DisplayName);
                 var prepared = projectScope.PrepareNextCase(item.Program);
                 if (!prepared.Diagnostics.IsEmpty)
@@ -1073,6 +1162,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 // real step solely because the run has already transitioned.
                 foreach (var fact in run.Facts)
                     ChangeStepState(fact.Step, ActualStepStateLabel(fact.Status));
+                ReconcileProductionTimeline(i, run.Facts);
                 var lastMeasured = run.Facts.LastOrDefault(fact =>
                     !string.IsNullOrWhiteSpace(fact.Actual) ||
                     !string.IsNullOrWhiteSpace(fact.Expected));
@@ -1123,6 +1213,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 if (highlighted is not null)
                     _operatorCaseSummaryFacts[i] = highlighted;
                 ChangeCaseState(i, caseState);
+                FinishProductionTimelineCase(i, caseState);
                 if (_selectedOperatorCaseIndex == i &&
                     _selectedOperatorStepId is null)
                     RefreshSelectedOperatorEvidence();
