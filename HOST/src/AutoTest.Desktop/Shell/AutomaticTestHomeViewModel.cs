@@ -283,8 +283,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     {
         "Pass" => "检测通过",
         "Fail" => "检测不合格",
-        "Stopped" => ProductionStopPosition.Length == 0
-            ? "本台检测未正常完成" : "发生位置：" + ProductionStopPosition,
+        "Stopped" => ProductionStopProgress,
         "Stopping" => "正在执行安全收尾",
         "Running" => "已完成 " + ProductionCompletedCaseCount + " / " +
                      Cases.Count + " 项",
