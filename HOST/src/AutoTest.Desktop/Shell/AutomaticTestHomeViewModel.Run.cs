@@ -45,7 +45,11 @@ public sealed partial class AutomaticTestHomeViewModel
     public string ProductionStopPosition => _productionStopPosition;
     public string ProductionStopReason => _productionStopReason;
     public string ProductionStopProgress =>
-        "已执行 " + ProductionCompletedCaseCount + " / " + Cases.Count + " 项";
+        "已完成 " + Cases.Count(item => item.State is "实测通过" or
+            "功能判定失败" or "动作完成 · 无功能判定" or
+            "数据不足 · 未得结论") + " / " + Cases.Count + " 项" +
+        (Cases.Any(item => item.State is "已停止" or "执行异常")
+            ? " · 当前用例中断" : "");
     public string ProductionStopDisposition => _productionStopDisposition;
     public bool ProductionTestsFullyExecuted => _productionAllCasesExecuted;
 
