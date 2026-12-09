@@ -4,7 +4,6 @@ using System.Windows.Threading;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Testing;
-using AutoTest.FlashLab.Programming;
 using AutoTest.Projects.Project;
 using Microsoft.Win32;
 using Prism.Commands;
@@ -42,7 +41,6 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private bool _importing;
     private bool _started;
     private Task? _startupRestoreTask;
-    private int _connectionFailures;
     private DateTimeOffset _nextConnectAttempt = DateTimeOffset.MinValue;
     private string _status = "准备生产工位";
 
@@ -140,28 +138,15 @@ public sealed class ProductionStationHostViewModel : BindableBase
         var (definition, manifestHash) =
             await ProjectRepository.OpenWithFingerprintAsync(exact.ManifestPath);
         var context = new OpenProjectContext(definition, exact.ManifestPath, manifestHash);
-        var flash = await NativeFlashProfileStore.LoadAsync(context.RootDirectory);
-        if (flash is not null)
+        // Both EXEs use the same real CAN-rate policy. Station gate prevents
+        // race with automatic USB connection while selecting a new model.
+        await _usbGate.WaitAsync();
+        try
         {
-            // Initial USB discovery may be running in parallel with project
-            // restoration. Use the existing USB gate before touching its CAN
-            // configuration, so a project switch cannot race the connection.
-            await _usbGate.WaitAsync();
-            try
-            {
-                if (_hardware.IsConnected)
-                {
-                    _hardware.SelectRequestedEcuCanBitrate(flash.Profile.EcuCanKbps);
-                    if (!_hardware.IsEcuCanBitrateApplied)
-                    {
-                        var actual = await _hardware.ApplyRequestedEcuCanBitrateAsync();
-                        if (actual != flash.Profile.EcuCanKbps)
-                            throw new IOException("真实主控 ECU CAN 波特率配置失败，不能开始检测。");
-                    }
-                }
-            }
-            finally { _usbGate.Release(); }
+            await StationCanConnectionService.ApplyProjectRateIfConnectedAsync(
+                _hardware, context.RootDirectory);
         }
+        finally { _usbGate.Release(); }
 
         var prior = _plans.Current?.Project;
         try
@@ -304,27 +289,14 @@ public sealed class ProductionStationHostViewModel : BindableBase
         {
             if (StationIsBusy || _hardware.IsConnected &&
                 _hardware.IsEcuCanBitrateApplied) return;
-            if (_hardware.HasSession && !_hardware.IsConnected)
-                await _hardware.DisconnectAsync();
-
-            var project = _plans.Current?.Project;
-            if (project is not null)
-            {
-                var native = await NativeFlashProfileStore.LoadAsync(project.RootDirectory);
-                if (native is not null)
-                    _hardware.SelectRequestedEcuCanBitrate(native.Profile.EcuCanKbps);
-            }
-            if (!_hardware.IsConnected) await _hardware.ConnectAsync();
-            if (!_hardware.IsEcuCanBitrateApplied)
-                await _hardware.ApplyRequestedEcuCanBitrateAsync();
-            _connectionFailures = 0;
+            await StationCanConnectionService.EnsureConnectedAsync(
+                _hardware, _plans.Current?.Project?.RootDirectory);
             _nextConnectAttempt = DateTimeOffset.MinValue;
             Operator.PublishUsbAutoStatus("主控 USB 已连接");
             Status = "主控已连接 · " + _hardware.EcuCanBitrateStatus;
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _connectionFailures++;
             // A temporary USB timeout must not make the operator wait 30s.
             _nextConnectAttempt = DateTimeOffset.UtcNow.AddSeconds(3);
             Operator.PublishUsbAutoStatus("主控连接失败，自动重试");

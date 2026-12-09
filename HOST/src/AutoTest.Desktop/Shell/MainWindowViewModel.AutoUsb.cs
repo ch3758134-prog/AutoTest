@@ -1,6 +1,6 @@
 using System.IO;
 using System.Windows.Threading;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Desktop.Hardware;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -15,7 +15,6 @@ public sealed partial class MainWindowViewModel
     private DispatcherTimer? _automaticUsbTimer;
     private bool _automaticUsbEnabled;
     private string? _exclusiveUsbTool;
-    private int _autoUsbFailures;
     private DateTimeOffset _nextAutoUsbAttempt;
     private bool _applicationClosing;
     private bool _usbClosingPreparation;
@@ -81,31 +80,9 @@ public sealed partial class MainWindowViewModel
                 _operatorProjectImportBusy ||
                 _usbClosingPreparation ||
                 (_hardware.IsConnected && _hardware.IsEcuCanBitrateApplied)) return;
-            if (_hardware.HasSession && !_hardware.IsConnected)
-                await _hardware.DisconnectAsync();
-
-            // A saved native ECU profile is the authoritative project target.
-            // Development and production share the same setting and USB session.
             var project = _automaticTestPlans.Current?.Project ?? _workspace.Current;
-            if (project is not null)
-            {
-                try
-                {
-                    var native = await NativeFlashProfileStore.LoadAsync(project.RootDirectory);
-                    if (native is not null)
-                        _hardware.SelectRequestedEcuCanBitrate(native.Profile.EcuCanKbps);
-                }
-                catch (Exception error) when (error is IOException or InvalidDataException or
-                    UnauthorizedAccessException or ArgumentException)
-                {
-                    StatusMessage = "工程 CAN 目标配置读取失败：" + error.Message;
-                }
-            }
-            if (!_hardware.IsConnected) await _hardware.ConnectAsync();
-            // USB PING confirms controller protocol, not ECU bus traffic.
-            if (!_hardware.IsEcuCanBitrateApplied)
-                await _hardware.ApplyRequestedEcuCanBitrateAsync();
-            _autoUsbFailures = 0;
+            await StationCanConnectionService.EnsureConnectedAsync(
+                _hardware, project?.RootDirectory);
             _nextAutoUsbAttempt = DateTimeOffset.MinValue;
             HardwareStatus = "主控自动连接成功 · " + _hardware.EcuCanBitrateStatus;
             StatusMessage = "主控已连接";
@@ -115,7 +92,6 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception error)
         {
-            _autoUsbFailures++;
             // Connection faults do not warrant a growing 6–30 second wait.
             const int retrySeconds = 3;
             _nextAutoUsbAttempt = DateTimeOffset.UtcNow.AddSeconds(retrySeconds);
