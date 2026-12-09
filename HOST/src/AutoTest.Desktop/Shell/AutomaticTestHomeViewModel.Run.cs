@@ -90,6 +90,7 @@ public sealed partial class AutomaticTestHomeViewModel
     private void ResetProductionPresentationForNewDut()
     {
         if (IsOperatorRunning || _emergencyStopLatched) return;
+        StartRequestStatus = "";
         _productionVerdict = "等待检测结果";
         _productionFunctionalFailure = "";
         _productionPostCommitWarning = "";
@@ -969,8 +970,19 @@ public sealed partial class AutomaticTestHomeViewModel
         var stationOperationsMayHaveStarted = false;
         var fixtureScopeGranted = false;
         var fixtureScopeRevoked = false;
-        ProductionPhysicalKeyGate? physicalInputs =
-            formalProduction ? TakePhysicalGateForRun() : null;
+        ProductionPhysicalKeyGate? physicalInputs;
+        try
+        {
+            physicalInputs = formalProduction ? TakePhysicalGateForRun() : null;
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException)
+        {
+            // No physical actuation or inspection has started. A disposed
+            // START observer must not escape as an unobserved async failure.
+            StartRequestStatus = "实体 START 状态已变化，未启动检测：" +
+                error.Message + "。可使用界面重新开始。";
+            return;
+        }
         ProductionInspectionCapture? inspectionCapture = null;
         var ignOnAttempted = false;
         // Until an IGN ON command is attempted there is no new IGN state to undo.
@@ -999,6 +1011,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _operatorStop = new CancellationTokenSource();
         EndPauseForCleanup();
         var ct = _operatorStop.Token;
+        StartRequestStatus = "";
         _operatorCancellationReason = "";
         _productionStopPosition = "";
         _productionStopReason = "";
