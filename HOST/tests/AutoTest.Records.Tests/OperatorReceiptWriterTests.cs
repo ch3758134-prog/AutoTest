@@ -56,6 +56,9 @@ public sealed class OperatorReceiptWriterTests
             Assert.Contains("ECU 工程验证报告", html);
             Assert.Contains("静态驻车 &lt;验证&gt;", html);
             Assert.Contains("实测：1", html);
+            // A completed FAIL must count as an executed test case, not be
+            // incorrectly reported as 0/1 completed.
+            Assert.Contains("1 / 1 项已执行", html);
             Assert.DoesNotContain("生产检测 PASS", html);
         }
         finally { Directory.Delete(root, recursive: true); }

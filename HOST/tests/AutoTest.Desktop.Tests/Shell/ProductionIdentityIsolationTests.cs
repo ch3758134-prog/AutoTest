@@ -41,6 +41,18 @@ public sealed class ProductionIdentityIsolationTests
     }
 
     [Fact]
+    public void TerminalOutcomeCannotBeOverwrittenByPostCommitCleanup()
+    {
+        var code = Source("AutomaticTestHomeViewModel.Run.cs");
+        Assert.Contains("var terminalCommitted = false;", code);
+        Assert.Contains("terminalCommitted = true;", code);
+        Assert.Contains("formalProduction && terminalCommitted", code);
+        Assert.Contains("SetProductionPostCommitWarning(", code);
+        Assert.Contains("ProductionRunStage.Archive", code);
+        Assert.Contains("ProductionFunctionalFailure", code);
+    }
+
+    [Fact]
     public void FinalResultKeepsTheBarCodeOfItsOwnExecution()
     {
         var source = Source("AutomaticTestHomeViewModel.cs");

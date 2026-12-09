@@ -38,7 +38,43 @@ public sealed partial class AutomaticTestHomeViewModel
     private string _productionStopPosition = "";
     private string _productionStopReason = "";
     private string _productionStopDisposition = "";
+    private string _productionFunctionalFailure = "";
+    private string _productionPostCommitWarning = "";
     private bool _productionAllCasesExecuted;
+
+    // UI diagnosis follows the existing real physical sequence. This stage
+    // never controls IO, grants authority or substitutes for execution facts.
+    private enum ProductionRunStage
+    {
+        Preflight,
+        Clamp,
+        Ign,
+        EcuResponse,
+        Flash,
+        Test,
+        Cleanup,
+        Archive
+    }
+
+    private ProductionRunStage _productionRunStage = ProductionRunStage.Preflight;
+
+    private string ProductionRunStageLabel => _productionRunStage switch
+    {
+        ProductionRunStage.Preflight => "启动前检查",
+        ProductionRunStage.Clamp => "夹具压紧",
+        ProductionRunStage.Ign => "打开 IGN",
+        ProductionRunStage.EcuResponse => "等待 ECU 通信响应",
+        ProductionRunStage.Flash => "烧录",
+        ProductionRunStage.Test => "测试执行",
+        ProductionRunStage.Cleanup => "工位收尾",
+        ProductionRunStage.Archive => "检测记录归档",
+        _ => "执行过程"
+    };
+
+    public string ProductionFunctionalFailure => _productionFunctionalFailure;
+    public string ProductionPostCommitWarning => _productionPostCommitWarning;
+    public bool HasProductionPostCommitWarning =>
+        !string.IsNullOrWhiteSpace(_productionPostCommitWarning);
 
     public bool HasProductionStopDetails => !IsOperatorRunning &&
         (_productionVerdict is "检测未完成" or "记录失败");
@@ -55,6 +91,9 @@ public sealed partial class AutomaticTestHomeViewModel
     {
         if (IsOperatorRunning) return;
         _productionVerdict = "等待检测结果";
+        _productionFunctionalFailure = "";
+        _productionPostCommitWarning = "";
+        RaisePropertyChanged(nameof(HasProductionPostCommitWarning));
         _activeRunBarcode = "";
         _productionAllCasesExecuted = false;
         _productionStopPosition = "";
@@ -93,21 +132,28 @@ public sealed partial class AutomaticTestHomeViewModel
     private void CaptureProductionStopPosition()
     {
         if (_productionStopPosition.Length != 0) return;
-        if (_productionAllCasesExecuted)
-            _productionStopPosition = "全部测试用例结束后 · 工位收尾或检测归档";
-        else if (_operatorActiveCaseIndex >= 0 &&
-                 _operatorActiveCaseIndex < Cases.Count &&
-                 Cases[_operatorActiveCaseIndex].State == "执行中")
+
+        _productionStopPosition = ProductionRunStageLabel;
+        if (_productionRunStage == ProductionRunStage.Test &&
+            _operatorActiveCaseIndex >= 0 &&
+            _operatorActiveCaseIndex < Cases.Count)
         {
-            _productionStopPosition = "第 " + (_operatorActiveCaseIndex + 1) +
-                " 项 · " + Cases[_operatorActiveCaseIndex].Name;
-            if (_operatorActiveStepId is not null &&
+            var active = Cases[_operatorActiveCaseIndex];
+            _productionStopPosition += " · 第 " + (_operatorActiveCaseIndex + 1) +
+                " 项 " + active.Name;
+            if (active.State == "执行中" &&
+                _operatorActiveStepId is not null &&
                 OperatorCurrentStep is not ("—" or "正在准备..."))
                 _productionStopPosition += " / " + OperatorCurrentStep;
         }
-        else
-            _productionStopPosition = OperatorRunState;
         RaisePropertyChanged(nameof(ProductionStopPosition));
+    }
+
+    private void SetProductionPostCommitWarning(string message)
+    {
+        _productionPostCommitWarning = message;
+        RaisePropertyChanged(nameof(ProductionPostCommitWarning));
+        RaisePropertyChanged(nameof(HasProductionPostCommitWarning));
     }
 
     private void SetProductionStopReason(string reason)
@@ -956,6 +1002,9 @@ public sealed partial class AutomaticTestHomeViewModel
         _productionStopPosition = "";
         _productionStopReason = "";
         _productionStopDisposition = "";
+        _productionFunctionalFailure = "";
+        _productionPostCommitWarning = "";
+        _productionRunStage = ProductionRunStage.Preflight;
         _productionAllCasesExecuted = false;
         OperatorEvents.Clear();
         ProductionStepTimeline.Clear();
@@ -1135,6 +1184,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     frozen.PreparationFingerprint, fixturePlan.AllowedOutputMask,
                     allowIgn: true, ct: ct);
                 fixtureScopeGranted = true;
+                _productionRunStage = ProductionRunStage.Clamp;
                 OperatorRunState = "正在压紧夹具";
                 ProductionFixtureState = "正在请求夹具 1 压紧";
                 foreach (var action in fixturePlan.Press)
@@ -1178,6 +1228,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 // counted as an official production Inspection.
                 ignOnAttempted = true;
                 ignOffConfirmed = false;
+                _productionRunStage = ProductionRunStage.Ign;
                 OperatorRunState = "夹具压紧完成 · 正在打开 IGN";
                 AddOperatorEvent("准备发送 IGN ON；实际电气状态由硬件观测。");
                 Snapshot();
@@ -1188,6 +1239,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 ProductionFixtureState =
                     "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应";
                 fixtureCanFeedback!.ArmAfterPress();
+                _productionRunStage = ProductionRunStage.EcuResponse;
                 OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
                 AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
                 var verifiedFrame = await fixtureCanFeedback.WaitAsync(
@@ -1213,6 +1265,7 @@ public sealed partial class AutomaticTestHomeViewModel
             RequireFrozenCanRate();
             Snapshot();
 
+            _productionRunStage = ProductionRunStage.Flash;
             OperatorRunState = "正在烧录";
             _flashTelemetryOpen = true;
             _flashTotalBytes = frozen.Job.PlannedBytes;
@@ -1275,6 +1328,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 OperatorCurrentCase = (i + 1) + "/" + programs.Cases.Count +
                     " · " + item.Entry.DisplayName;
                 OperatorCurrentStep = "正在准备...";
+                _productionRunStage = ProductionRunStage.Test;
                 OperatorRunState = "正在测试 · " + OperatorCurrentCase;
                 ChangeCaseState(i, "执行中");
                 AddProductionTimelineRow(new ProductionExecutionRow(
@@ -1373,6 +1427,18 @@ public sealed partial class AutomaticTestHomeViewModel
                     // overall verdict, but does not automatically tear down a
                     // healthy VCU environment needed by subsequent diagnostics.
                     anyFunctionalFail = true;
+                    if (_productionFunctionalFailure.Length == 0)
+                    {
+                        var failedFact = run.Facts.FirstOrDefault(f =>
+                            f.Status is not (RealStepStatus.Completed or
+                                RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
+                        _productionFunctionalFailure = "第 " + (i + 1) + " 项 · " +
+                            item.Entry.DisplayName + "；" +
+                            DescribeBlockingStep(item.Program, failedFact);
+                        RaisePropertyChanged(nameof(ProductionFunctionalFailure));
+                        RaisePropertyChanged(nameof(ProductionTaskFailure));
+                        RaisePropertyChanged(nameof(ShowProductionTaskFailure));
+                    }
                     AddOperatorEvent("功能 FAIL 已记录；继续执行后续已冻结用例，" +
                         "不会将本项目最终结果覆盖为 PASS。");
                 }
@@ -1480,6 +1546,7 @@ public sealed partial class AutomaticTestHomeViewModel
         }
         finally
         {
+            _productionRunStage = ProductionRunStage.Cleanup;
             // Keep monitoring physical STOP THROUGH the controlled IGN OFF
             // and fixture release. It is safe to finish an authorized cleanup
             // despite cancellation, but not to publish a normal PASS afterward.
@@ -1638,6 +1705,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 Cases[activeCaseIndex].State == "执行中")
                 ChangeCaseState(activeCaseIndex, operatorCancelled
                     ? "已停止" : "执行异常");
+            _productionRunStage = ProductionRunStage.Archive;
             // Close continuous CAN recording after the physical station cleanup.
             // Missing packets or an archive writer failure cannot certify PASS.
             if (formalProduction)
@@ -1672,6 +1740,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 fixtureActuationAttempted, fixtureReleaseComplete,
                 fixturePlan.Press.Count == 0);
             var jsonSaved = false;
+            var terminalCommitted = false;
             try
             {
                 // The snapshot before HTML remains pending, so a process
@@ -1715,6 +1784,7 @@ public sealed partial class AutomaticTestHomeViewModel
                         frozen.PreparationFingerprint, frozen.FirmwareSha256);
                     ProductionInspectionArchive.CommitTerminal(
                         started, _operatorRunId, outcome, requireArchive: true);
+                    terminalCommitted = true;
                 }
                 OperatorHtmlReportPath = htmlReport;
                 OperatorRecordState = formalProduction
@@ -1732,6 +1802,16 @@ public sealed partial class AutomaticTestHomeViewModel
             }
             catch (Exception error)
             {
+                if (terminalCommitted)
+                {
+                    // The durable terminal marker is authoritative. A later
+                    // UI/report-opening failure cannot rewrite PASS/FAIL.
+                    AddOperatorEvent("正式记录已提交，界面后处理异常：" + error.Message);
+                    SetProductionPostCommitWarning(
+                        "本台结果已归档，界面后处理发生异常：" + error.Message);
+                }
+                else
+                {
                 CaptureProductionStopPosition();
                 SetProductionStopReason("检测记录或报告归档失败：" + error.Message);
                 outcome = "检测记录或报告归档失败";
@@ -1765,6 +1845,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     OperatorRecordState = "测试记录保存失败：" + error.Message;
                     AddOperatorEvent("本次真实运行汇总未能归档：" + error.Message);
                 }
+                }
             }
             if (inspectionCapture is not null)
             {
@@ -1772,7 +1853,14 @@ public sealed partial class AutomaticTestHomeViewModel
                 catch (Exception error)
                 {
                     AddOperatorEvent("连续 CAN 档案关闭异常：" + error.Message);
-                    if (formalProduction)
+                    if (formalProduction && terminalCommitted)
+                    {
+                        // Already packaged, hashed and committed. Keep that
+                        // official outcome immutable; surface the cleanup warning.
+                        SetProductionPostCommitWarning(
+                            "本台结果已归档，采集资源收尾异常：" + error.Message);
+                    }
+                    else if (formalProduction)
                     {
                         _productionVerdict = "记录失败";
                         SetProductionStopReason("连续 CAN 档案关闭异常：" + error.Message);

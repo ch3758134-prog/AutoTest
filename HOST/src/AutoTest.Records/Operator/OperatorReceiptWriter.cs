@@ -104,9 +104,12 @@ public static class OperatorReceiptWriter
         var passed = receipt.Outcome == "生产检测 PASS";
         var failed = receipt.Outcome == "生产检测 FAIL";
         var verdict = passed ? "PASS" : failed ? "FAIL" : "未完成";
-        var completed = receipt.Cases.Count(x =>
-            x.Verdict is "Passed" or
-                "CompletedNoAssertion");
+        // This is execution coverage, not the number of PASS results:
+        // a completed functional FAIL or an inconclusive verdict still has
+        // a finished case record and must not disappear from progress.
+        var executed = receipt.Cases.Count(x =>
+            x.Verdict is "Passed" or "Failed" or
+                "CompletedNoAssertion" or "Inconclusive");
         var html = new System.Text.StringBuilder(4096);
         html.Append("""
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
@@ -149,7 +152,7 @@ details{display:none}}
         Pair("完成时间", receipt.EndedUtc?.ToLocalTime()
             .ToString("yyyy-MM-dd HH:mm:ss") ?? "未结束");
         Pair("检测结论", verdict);
-        Pair("测试项目", completed + " / " + receipt.Cases.Count + " 项完成");
+        Pair("测试项目", executed + " / " + receipt.Cases.Count + " 项已执行");
         Pair("烧录情况", receipt.FlashState.Contains("烧录完成", StringComparison.Ordinal)
             ? "烧录完成" : receipt.FlashState);
         html.Append("</dl>");

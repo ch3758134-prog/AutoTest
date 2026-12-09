@@ -343,9 +343,13 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         (ProductionVisualMode is "Fail" or "Stopped") &&
         !string.IsNullOrWhiteSpace(ProductionTaskFailure);
 
-    public string ProductionTaskFailure =>
-        ProductionVisualMode == "Stopped" && ProductionStopReason.Length != 0
-            ? ProductionStopReason : OperatorFailure;
+    public string ProductionTaskFailure => ProductionVisualMode switch
+    {
+        "Stopped" when ProductionStopReason.Length != 0 => ProductionStopReason,
+        "Fail" when ProductionFunctionalFailure.Length != 0 =>
+            ProductionFunctionalFailure,
+        _ => OperatorFailure
+    };
 
     public bool HasProductionReport =>
         !string.IsNullOrWhiteSpace(OperatorHtmlReportPath);
@@ -367,6 +371,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionTaskDescription));
         RaisePropertyChanged(nameof(ProductionTaskFailure));
         RaisePropertyChanged(nameof(ShowProductionTaskFailure));
+        RaisePropertyChanged(nameof(HasProductionPostCommitWarning));
+        RaisePropertyChanged(nameof(ProductionPostCommitWarning));
         RaisePropertyChanged(nameof(HasProductionStopDetails));
         RaisePropertyChanged(nameof(ProductionStopPosition));
         RaisePropertyChanged(nameof(ProductionStopReason));
@@ -380,7 +386,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _emergencyStopLatched ? (IsOperatorRunning ? "紧急中止 · 正在受控收尾" : "紧急中止锁定 · 禁止启动") :
         _pauseActive ? "检测已暂停" :
         IsOperatorRunning && _pauseRequested ? "正在等待暂停边界" :
-        IsOperatorRunning ? "正在检测 ECU" :
+        IsOperatorRunning ? "正在检测" :
         _scanAlertRequired ? "扫码未匹配 · 当前 ECU 未开始检测" :
         _productionVerdict == "PASS" ? "检测合格" :
         _productionVerdict == "FAIL" ? "检测不合格" :

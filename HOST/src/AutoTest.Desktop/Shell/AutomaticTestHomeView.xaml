@@ -653,6 +653,11 @@
         <TextBlock Text="{Binding ProductionStopDisposition}" FontSize="12"
          Foreground="#516A80" TextWrapping="Wrap" ToolTip="{Binding ProductionStopDisposition}"/>
        </StackPanel>
+       <Border Visibility="{Binding HasProductionPostCommitWarning,Converter={StaticResource BoolToVisibility}}"
+        Background="#FFF9EF" Padding="12" CornerRadius="5" Margin="0,10,0,0">
+        <TextBlock Text="{Binding ProductionPostCommitWarning}" Foreground="#8D682A"
+         FontSize="12" TextWrapping="Wrap"/>
+       </Border>
        <Border Visibility="{Binding HasInspectedNode,Converter={StaticResource BoolToVisibility}}"
         Margin="0,26,0,0" Padding="0,17,0,0"
         BorderBrush="#E5EAEF" BorderThickness="0,1,0,0">
