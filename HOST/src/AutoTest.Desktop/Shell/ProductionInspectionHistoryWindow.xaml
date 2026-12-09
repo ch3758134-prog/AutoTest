@@ -108,10 +108,14 @@
        Click="ExportArchive_Click" IsEnabled="False"
        HorizontalAlignment="Left" Padding="13,8" Margin="0,0,0,6"
        Background="White" BorderBrush="#CBD7E3"/>
-      <Button x:Name="OpenReceiptButton" Content="查看原始检测记录"
-       Click="OpenReceipt_Click" IsEnabled="False" Margin="0,13,0,0"
-       HorizontalAlignment="Left" Padding="10,6" Background="White"
-       BorderBrush="#CBD7E3"/>
+      <StackPanel Orientation="Horizontal" Margin="0,13,0,0">
+       <Button x:Name="OpenReceiptButton" Content="查看原始检测记录"
+        Click="OpenReceipt_Click" IsEnabled="False"
+        Padding="10,6" Background="White" BorderBrush="#CBD7E3"/>
+       <Button x:Name="OpenRecordFolderButton" Content="打开文件位置"
+        Click="OpenRecordFolder_Click" IsEnabled="False" Margin="8,0,0,0"
+        Padding="10,6" Background="White" BorderBrush="#CBD7E3"/>
+      </StackPanel>
      </StackPanel>
     </ScrollViewer>
    </Border>
