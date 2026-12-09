@@ -1,6 +1,7 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using AutoTest.Records.Operator;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -12,13 +13,10 @@ namespace AutoTest.Desktop.Shell;
 /// </summary>
 public static class ProductionInspectionArchive
 {
-    public static string Root => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "AutoTest", "records", "inspections");
+    public static string Root => InspectionRecordPaths.Root;
 
     public static string FolderFor(DateTimeOffset startedUtc, string? root = null) =>
-        Path.Combine(root ?? Root, startedUtc.ToLocalTime().ToString("yyyyMMdd",
-            System.Globalization.CultureInfo.InvariantCulture));
+        InspectionRecordPaths.FolderFor(startedUtc, root);
 
     private sealed record TerminalCommit(int SchemaVersion, Guid VerificationId,
         string Outcome, string ReceiptSha256, string HtmlSha256,

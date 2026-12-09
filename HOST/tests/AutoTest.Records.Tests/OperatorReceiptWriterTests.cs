@@ -1,0 +1,74 @@
+using System.Text.Json;
+using AutoTest.Records.Operator;
+using Xunit;
+
+namespace AutoTest.Records.Tests;
+
+/// <summary>
+/// Pure file/report contract. Test data does not assert an ECU production PASS.
+/// </summary>
+public sealed class OperatorReceiptWriterTests
+{
+    [Fact]
+    public void ParentReceiptAndHtmlShareOneIdentityAndPreserveRealResultFields()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-receipt-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var inspection = Guid.NewGuid();
+            var caseEvidence = new RealOperatorCaseEvidence(
+                "静态驻车 <验证>", Guid.NewGuid(), "Failed", "case.json")
+            {
+                Findings =
+                [
+                    new RealOperatorJudgementEvidence(
+                        "KeyStat", "条件不成立", "== 2", "1", "实测不符合期望")
+                ]
+            };
+            var now = DateTimeOffset.UtcNow;
+            var receipt = new RealOperatorRunReceipt(
+                inspection, "ENGINEERING_VERIFICATION", now, now,
+                "HYDEPB-0001", Guid.NewGuid(), "SCANNER", "project.autotest",
+                "fingerprint", "firmware", "usb", 1,
+                "烧录完成", [caseEvidence], "工程验证 FAIL", "信号不符合条件",
+                ["CAN RX 0x702"], 1, 0, "HydEPB", "SOFTWARE_START");
+
+            OperatorReceiptWriter.SaveJson(root, receipt);
+            var htmlPath = OperatorReceiptWriter.SaveHtml(root, receipt);
+            var folder = Path.Combine(root, "test-records", "operator-verifications");
+            var jsonPath = Path.Combine(folder, inspection.ToString("N") + ".json");
+            Assert.True(File.Exists(jsonPath));
+            Assert.Equal(Path.Combine(folder, inspection.ToString("N") + ".html"),
+                htmlPath);
+
+            using var saved = JsonDocument.Parse(File.ReadAllBytes(jsonPath));
+            var parsed = saved.RootElement;
+            Assert.Equal(inspection, parsed.GetProperty("VerificationId").GetGuid());
+            Assert.Equal("HYDEPB-0001", parsed.GetProperty("DutSerial").GetString());
+            Assert.Equal("Failed", parsed.GetProperty("Cases")[0]
+                .GetProperty("Verdict").GetString());
+            Assert.Equal("1", parsed.GetProperty("Cases")[0]
+                .GetProperty("Findings")[0].GetProperty("Actual").GetString());
+
+            var html = File.ReadAllText(htmlPath);
+            Assert.Contains("ECU 工程验证报告", html);
+            Assert.Contains("静态驻车 &lt;验证&gt;", html);
+            Assert.Contains("实测：1", html);
+            Assert.DoesNotContain("生产检测 PASS", html);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void InspectionDayPathAndEngineeringRecordPathRemainSeparate()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "autotest-archive");
+        var started = new DateTimeOffset(2026, 12, 8, 8, 0, 0, TimeSpan.Zero);
+        Assert.Equal(Path.Combine(root,
+            started.ToLocalTime().ToString("yyyyMMdd",
+                System.Globalization.CultureInfo.InvariantCulture)),
+            InspectionRecordPaths.FolderFor(started, root));
+    }
+}
