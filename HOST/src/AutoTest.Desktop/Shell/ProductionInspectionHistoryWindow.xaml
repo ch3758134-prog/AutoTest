@@ -71,7 +71,11 @@
        Foreground="#567087" TextWrapping="Wrap" Margin="0,0,0,4"/>
       <TextBlock x:Name="SelectedStart" Text="START：—"
        Foreground="#567087" TextWrapping="Wrap" Margin="0,0,0,9"/>
-      <TextBlock Text="失败与异常" Foreground="#61788F" FontSize="12"
+      <TextBlock x:Name="SelectedStopPosition" TextWrapping="Wrap"
+        Foreground="#567087" Margin="0,0,0,4" Visibility="Collapsed"/>
+       <TextBlock x:Name="SelectedStationDisposition" TextWrapping="Wrap"
+        Foreground="#567087" Margin="0,0,0,9" Visibility="Collapsed"/>
+       <TextBlock Text="检测结论与异常" Foreground="#61788F" FontSize="12"
        Margin="0,0,0,4"/>
       <TextBlock x:Name="SelectedError" Text="—" TextWrapping="Wrap"
        Foreground="#A53A32" Margin="0,0,0,12"/>
@@ -84,7 +88,7 @@
         Click="OpenEvidence_Click" IsEnabled="False"
         Background="White" BorderBrush="#C9D6E3" Padding="11,7"/>
       </StackPanel>
-      <TextBlock Text="实际执行用例" FontWeight="SemiBold" FontSize="14"
+      <TextBlock Text="用例执行情况" FontWeight="SemiBold" FontSize="14"
        Margin="0,0,0,7"/>
       <DataGrid x:Name="CaseGrid" AutoGenerateColumns="False" IsReadOnly="True"
        CanUserAddRows="False" HeadersVisibility="Column" BorderThickness="1"
@@ -95,7 +99,7 @@
         <DataGridTextColumn Header="结果" Binding="{Binding VerdictLabel}" Width="94"/>
        </DataGrid.Columns>
       </DataGrid>
-      <TextBlock Text="已保存本台检测数据和 CAN 日志。"
+      <TextBlock x:Name="EvidenceStatusText" Text="选择记录查看归档状态"
        Foreground="#718799" FontSize="12" TextWrapping="Wrap"
        Margin="0,16,0,8"/>
       <Button x:Name="ExportArchiveButton" Content="导出完整检测档案"
