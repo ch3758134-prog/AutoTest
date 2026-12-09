@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using AutoTest.Desktop.Projects;
+using AutoTest.Desktop.Hardware;
 using Prism.Commands;
 
 namespace AutoTest.Desktop.Shell;
