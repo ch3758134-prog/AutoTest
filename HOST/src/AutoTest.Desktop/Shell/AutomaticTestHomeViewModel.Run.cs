@@ -32,6 +32,62 @@ public sealed partial class AutomaticTestHomeViewModel
     private bool _operatorRunning;
     private int _startRequestInFlight;
     private string _productionVerdict = "等待检测结果";
+    // A terminal failure is captured from the authoritative run, not inferred
+    // from the final banner or the last successful step.
+    private string _operatorCancellationReason = "";
+    private string _productionStopPosition = "";
+    private string _productionStopReason = "";
+    private string _productionStopDisposition = "";
+    private bool _productionAllCasesExecuted;
+
+    public bool HasProductionStopDetails => !IsOperatorRunning &&
+        _productionVerdict is "检测未完成" or "记录失败";
+    public string ProductionStopPosition => _productionStopPosition;
+    public string ProductionStopReason => _productionStopReason;
+    public string ProductionStopProgress =>
+        "已执行 " + ProductionCompletedCaseCount + " / " + Cases.Count + " 项";
+    public string ProductionStopDisposition => _productionStopDisposition;
+    public bool ProductionTestsFullyExecuted => _productionAllCasesExecuted;
+
+    private void CaptureProductionStopPosition()
+    {
+        if (_productionStopPosition.Length != 0) return;
+        if (_productionAllCasesExecuted)
+            _productionStopPosition = "全部测试用例结束后 · 工位收尾或检测归档";
+        else if (_operatorActiveCaseIndex >= 0 &&
+                 _operatorActiveCaseIndex < Cases.Count &&
+                 Cases[_operatorActiveCaseIndex].State == "执行中")
+        {
+            _productionStopPosition = "第 " + (_operatorActiveCaseIndex + 1) +
+                " 项 · " + Cases[_operatorActiveCaseIndex].Name;
+            if (_operatorActiveStepId is not null &&
+                OperatorCurrentStep is not ("—" or "正在准备..."))
+                _productionStopPosition += " / " + OperatorCurrentStep;
+        }
+        else
+            _productionStopPosition = OperatorRunState;
+        RaisePropertyChanged(nameof(ProductionStopPosition));
+    }
+
+    private void SetProductionStopReason(string reason)
+    {
+        _productionStopReason = reason;
+        OperatorFailure = reason;
+        RaisePropertyChanged(nameof(ProductionStopReason));
+        RefreshProductionVisualState();
+    }
+
+    private void SetProductionStopDisposition(bool ignAttempted, bool ignOff,
+        bool fixtureAttempted, bool fixtureReleased, bool noFixture)
+    {
+        var ign = !ignAttempted ? "IGN 未启动" :
+            ignOff ? "IGN OFF 主控回读已确认" : "IGN OFF 未确认";
+        var fixture = noFixture ? "未配置自动夹具动作" :
+            fixtureReleased ? "夹具释放指令已回读（机械状态未测量）" :
+            fixtureAttempted ? "夹具释放未确认，需现场核查" : "夹具尚未动作";
+        _productionStopDisposition = ign + "；" + fixture;
+        RaisePropertyChanged(nameof(ProductionStopDisposition));
+    }
     // The active DUT remains pinned to its inspection RunId even if another
     // barcode is observed during the physical cycle.
     private string _activeRunBarcode = "";
@@ -840,6 +896,11 @@ public sealed partial class AutomaticTestHomeViewModel
         _operatorStop = new CancellationTokenSource();
         EndPauseForCleanup();
         var ct = _operatorStop.Token;
+        _operatorCancellationReason = "";
+        _productionStopPosition = "";
+        _productionStopReason = "";
+        _productionStopDisposition = "";
+        _productionAllCasesExecuted = false;
         OperatorEvents.Clear();
         ProductionStepTimeline.Clear();
         RaisePropertyChanged(nameof(HasProductionStepTimeline));
@@ -1282,6 +1343,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 AddOperatorEvent("项目 MCU 周期 CAN · " + OperatorPeriodicStatus +
                     "（帧表回读不等于物理总线 TX 证据）");
             }
+            _productionAllCasesExecuted = true;
             // A pause request after the final case is no longer meaningful:
             // finish controlled cleanup rather than pausing with the fixture held.
             if (_pauseRequested)
@@ -1327,24 +1389,30 @@ public sealed partial class AutomaticTestHomeViewModel
         }
         catch (OperationCanceledException)
         {
+            CaptureProductionStopPosition();
             operatorCancelled = true;
             FinishInterruptedProductionTimeline("已停止");
             if (flashAttemptStarted)
                 OperatorFlashState = "烧录中断，ECU 状态待现场核查";
-            outcome = "操作员停止；实体状态待核查";
-            failure = "测试已取消；如曾进入烧录，须重新核实 ECU 状态。";
-            OperatorRunState = "已停止，设备状态待核查";
-            AddOperatorEvent(failure);
+            outcome = "执行被取消，检测未完成";
+            failure = string.IsNullOrWhiteSpace(_operatorCancellationReason)
+                ? "执行收到了取消请求，但本次未记录到明确的取消来源。请核对工位事件与设备连接。"
+                : _operatorCancellationReason;
+            OperatorRunState = "检测已中止";
+            SetProductionStopReason(failure);
+            AddOperatorEvent("检测中止 · " + _productionStopPosition + " · " + failure);
         }
         catch (Exception error)
         {
+            CaptureProductionStopPosition();
             FinishInterruptedProductionTimeline("执行异常");
             if (flashAttemptStarted)
                 OperatorFlashState = "烧录未验证完成，ECU 状态未知";
-            outcome = "真实执行中断";
+            outcome = "执行异常，检测未完成";
             failure = error.Message;
-            OperatorRunState = "测试中断";
-            AddOperatorEvent("执行失败 · " + error.Message);
+            OperatorRunState = "检测中断";
+            SetProductionStopReason(failure);
+            AddOperatorEvent("执行异常 · " + _productionStopPosition + " · " + error.Message);
         }
         finally
         {
@@ -1528,6 +1596,17 @@ public sealed partial class AutomaticTestHomeViewModel
                     AddOperatorEvent(failure);
                 }
             }
+            if (failure is not null)
+            {
+                CaptureProductionStopPosition();
+                SetProductionStopReason(failure);
+                // A report/JSON lookup must include the stage as well as the
+                // original exception, even if the operator window is closed.
+                failure = "发生位置：" + _productionStopPosition + "；" + failure;
+            }
+            SetProductionStopDisposition(ignOnAttempted, ignOffConfirmed,
+                fixtureActuationAttempted, fixtureReleaseComplete,
+                fixturePlan.Press.Count == 0);
             var jsonSaved = false;
             try
             {
@@ -1589,6 +1668,18 @@ public sealed partial class AutomaticTestHomeViewModel
             }
             catch (Exception error)
             {
+                CaptureProductionStopPosition();
+                SetProductionStopReason("检测记录或报告归档失败：" + error.Message);
+                outcome = "检测记录或报告归档失败";
+                failure = "发生位置：" + _productionStopPosition + "；" +
+                    _productionStopReason;
+                // The previous snapshot may describe a pending PASS. Never
+                // leave that as the last readable JSON after an archive error.
+                try { Snapshot(); }
+                catch (Exception saveError)
+                {
+                    AddOperatorEvent("失败原因写入原始记录失败：" + saveError.Message);
+                }
                 if (jsonSaved)
                 {
                     if (formalProduction) _productionVerdict = "记录失败";
@@ -1601,7 +1692,7 @@ public sealed partial class AutomaticTestHomeViewModel
                                 ? ProductionInspectionArchive.FolderFor(started)
                                 : Path.Combine(opened.RootDirectory, "test-records", "operator-verifications"),
                             _operatorRunId.ToString("N") + ".json");
-                    AddOperatorEvent("工程报告生成失败；原始记录仍可查看：" + error.Message);
+                    AddOperatorEvent("检测报告或归档失败；原始记录仍可查看：" + error.Message);
                 }
                 else
                 {
@@ -1617,7 +1708,12 @@ public sealed partial class AutomaticTestHomeViewModel
                 catch (Exception error)
                 {
                     AddOperatorEvent("连续 CAN 档案关闭异常：" + error.Message);
-                    if (formalProduction) _productionVerdict = "记录失败";
+                    if (formalProduction)
+                    {
+                        _productionVerdict = "记录失败";
+                        SetProductionStopReason("连续 CAN 档案关闭异常：" + error.Message);
+                        CaptureProductionStopPosition();
+                    }
                 }
             }
             _flashTelemetryOpen = false;
@@ -1629,7 +1725,7 @@ public sealed partial class AutomaticTestHomeViewModel
             _requestedProductionStartSource = null;
             _engineeringVerificationArmed = false;
             if (formalProduction)
-                InvalidateScan("本台 ECU 检测已完成；请扫描下一台。", requiresAttention: false);
+                InvalidateScan("本次检测已结束；请扫描下一台。", requiresAttention: false);
             _operatorActiveCaseIndex = -1;
             _operatorActiveStepId = null;
             IsOperatorRunning = false;
@@ -1669,12 +1765,17 @@ public sealed partial class AutomaticTestHomeViewModel
                     : "");
             if (formalProduction)
                 await RefreshProductionBatchAsync();
+            RaisePropertyChanged(nameof(ProductionStopProgress));
+            RaisePropertyChanged(nameof(HasProductionStopDetails));
+            RaisePropertyChanged(nameof(ProductionTestsFullyExecuted));
             Notify();
         }
     }
 
     public async Task StopOperatorForShutdownAsync()
     {
+        if (IsOperatorRunning && _operatorCancellationReason.Length == 0)
+            _operatorCancellationReason = "程序关闭期间请求中止检测";
         EndPauseForCleanup();
         _operatorStop?.Cancel();
         _operatorEngine.RequestStop();
