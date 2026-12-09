@@ -74,7 +74,7 @@ dotnet build src/AutoTest.Production/AutoTest.Production.csproj -c Release
 
 ### 本地正式检查
 
-执行 `verify-release.ps1`：还原、Release 编译、运行 .NET 测试并核对两个 EXE 是否产生。这只覆盖软件层；真实扫码、夹具、IGN、ECU CAN/KEY、烧录、波形与报告仍须现场验收。
+在 Windows 的 `HOST` 目录双击 `验证R1.cmd`（或执行 `verify-release.ps1`）：检查 .NET 10 SDK，完成还原、Release 编译、.NET 自动测试并核对两个 EXE；完整日志保存在 `%LOCALAPPDATA%\\AutoTest\\logs\\release-validation`。这只覆盖软件层；真实扫码、夹具、IGN、ECU CAN/KEY、烧录、波形与报告仍须现场验收。
 
 ## 数据与设备边界
 
