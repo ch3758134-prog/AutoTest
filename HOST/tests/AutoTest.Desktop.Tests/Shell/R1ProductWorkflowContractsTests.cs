@@ -85,7 +85,7 @@ public sealed class R1ProductWorkflowContractsTests
         Assert.DoesNotContain("TestEditorView", text);
         Assert.DoesNotContain("WaveWorkbenchWindow", text);
         Assert.DoesNotContain("MainWindowViewModel", text);
-        Assert.Equal(3, production.Descendants()
+        Assert.Equal(2, production.Descendants()
             .Count(e => e.Name.LocalName == "RowDefinition"));
         var operatorView = Open("AutomaticTestHomeView.xaml");
         var commands = operatorView.Descendants()
@@ -96,6 +96,8 @@ public sealed class R1ProductWorkflowContractsTests
         Assert.Contains("{Binding StopOperatorVerificationCommand}", commands);
         Assert.Contains("{Binding OpenCurrentReportCommand}", commands);
         Assert.Contains("HasDistinctLastObservedBarcode", operatorView.ToString());
+        Assert.Contains("{Binding ShowProductionCaseProgress", operatorView.ToString());
+        Assert.DoesNotContain("详细步骤与 CAN 通信请到检测记录中查看", operatorView.ToString());
     }
 
     [Fact]

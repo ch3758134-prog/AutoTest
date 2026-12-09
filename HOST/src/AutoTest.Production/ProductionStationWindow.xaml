@@ -6,25 +6,24 @@
  MinWidth="920" MinHeight="580"
  WindowStartupLocation="CenterScreen"
  FontFamily="{StaticResource UiFont}" FontSize="13"
- Background="#F2F6FB" Foreground="#193149" UseLayoutRounding="True">
+ Background="#F4F6F8" Foreground="#263D51" UseLayoutRounding="True">
  <Window.Resources>
   <Style x:Key="ProductionHeaderNav" TargetType="Button">
    <Setter Property="Background" Value="Transparent"/>
    <Setter Property="BorderThickness" Value="0"/>
-   <Setter Property="Foreground" Value="#61788E"/>
-   <Setter Property="FontSize" Value="12"/>
+   <Setter Property="Foreground" Value="#526A7E"/>
+   <Setter Property="FontSize" Value="13"/>
    <Setter Property="Padding" Value="13,8"/>
    <Setter Property="Cursor" Value="Hand"/>
   </Style>
  </Window.Resources>
  <Grid>
   <Grid.RowDefinitions>
-   <RowDefinition Height="66"/>
+   <RowDefinition Height="64"/>
    <RowDefinition Height="*"/>
-   <RowDefinition Height="34"/>
   </Grid.RowDefinitions>
 
-  <Border Grid.Row="0" Background="White" BorderBrush="#E0E8F1"
+  <Border Grid.Row="0" Background="White" BorderBrush="#E2E7ED"
    BorderThickness="0,0,0,1">
    <DockPanel Margin="25,0" LastChildFill="True">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
@@ -42,7 +41,7 @@
       Style="{StaticResource ProductionHeaderNav}"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-     <Border Width="37" Height="37" Background="#236CC8"
+     <Border Width="37" Height="37" Background="#2B669F"
       CornerRadius="9">
       <TextBlock Text="AT" Foreground="White" FontSize="15"
        FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -58,14 +57,5 @@
 
   <shell:AutomaticTestHomeView Grid.Row="1" DataContext="{Binding Operator}"/>
 
-  <Border Grid.Row="2" Background="White" BorderBrush="#DEE7F0"
-   BorderThickness="0,1,0,0">
-   <DockPanel Margin="24,0" LastChildFill="True">
-    
-    <TextBlock Text="{Binding Status}" FontSize="11"
-     Foreground="#738A9D" VerticalAlignment="Center"
-     TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/>
-   </DockPanel>
-  </Border>
- </Grid>
+</Grid>
 </Window>

@@ -49,7 +49,13 @@ public sealed class ProductionOperatorViewContractTests
         var document = System.Xml.Linq.XDocument.Load(path);
         var content = document.ToString();
         Assert.Contains("检测项目", content);
-        Assert.Contains("检测详情", content);
+        Assert.Contains("当前任务", content);
+        Assert.Contains("ProductionTaskTitle", content);
+        Assert.Contains("ProductionTaskDescription", content);
+        Assert.Contains("HasProductionReport", content);
+        Assert.Contains("ScanIssue", content);
+        Assert.DoesNotContain("{Binding ProductionGuidance}", content);
+        Assert.DoesNotContain("{Binding ProductionAlert}", content);
         Assert.DoesNotContain("执行事件", content);
         Assert.DoesNotContain("OperatorTrace", content);
         Assert.DoesNotContain("ProductionFlashProgressValue", content);

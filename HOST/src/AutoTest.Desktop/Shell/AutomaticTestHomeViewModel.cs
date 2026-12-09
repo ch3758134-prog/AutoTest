@@ -224,14 +224,21 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     // Operator display only. These values project the existing station/run
     // state; they never authorize a device command or create another run model.
+    // One operator-facing state. Input/matching faults are NOT test verdicts.
+    // Device readiness never changes a completed functional PASS/FAIL into a
+    // scan failure and never bypasses the existing START interlocks.
     public string ProductionVisualMode =>
-        _emergencyStopLatched || _scanAlertRequired ||
-        _productionVerdict is "FAIL" or "记录失败" or "检测未完成"
-            ? "Fail" :
-        !IsOperatorRunning && _productionVerdict == "PASS" ? "Pass" :
+        IsOperatorRunning && _emergencyStopLatched ? "Stopping" :
         IsOperatorRunning ? "Running" :
-        IdentityAccepted && CanBitrateReady ? "Ready" :
-        _plans.Current is { ResourceReady: false } ? "Attention" : "Idle";
+        _emergencyStopLatched ? "Stopped" :
+        _scanAlertRequired ? "ScanIssue" :
+        _productionVerdict == "PASS" ? "Pass" :
+        _productionVerdict == "FAIL" ? "Fail" :
+        _productionVerdict is "记录失败" or "检测未完成" ? "Stopped" :
+        _plans.Current is { ResourceReady: false } ? "Attention" :
+        _prepared is not null && (!CanBitrateReady || !IdentityAccepted)
+            ? "DeviceIssue" :
+        IdentityAccepted && CanBitrateReady ? "Ready" : "Idle";
 
     public string ProductionVisualSerial =>
         IsOperatorRunning && !string.IsNullOrWhiteSpace(_activeRunBarcode)
@@ -241,43 +248,100 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     public string ProductionVisualKicker => ProductionVisualMode switch
     {
-        "Pass" => "最终检测结果",
-        "Fail" => _emergencyStopLatched ? "工位中止" : "检测异常",
-        "Flash" => "正在检测",
-        "Running" => "工位正在执行",
-        "Ready" => "已准备就绪",
-        "Attention" => "工程需要处理",
-        _ => "工位状态"
+        "Pass" or "Fail" => "本台检测结果",
+        "Running" => "检测进行中",
+        "Stopping" => "正在中止",
+        "Stopped" => "工位状态",
+        "ScanIssue" => "扫码识别",
+        "Ready" => "检测准备",
+        "DeviceIssue" => "设备状态",
+        "Attention" => "工程状态",
+        _ => "扫码识别"
     };
 
     public string ProductionVisualTitle => ProductionVisualMode switch
     {
         "Pass" => "PASS",
-        "Fail" when _productionVerdict == "FAIL" => "FAIL",
-        "Fail" when _emergencyStopLatched => "中止锁定",
-        "Fail" => "无法放行",
-        "Flash" => "正在检测",
+        "Fail" => "FAIL",
+        "Stopped" => _emergencyStopLatched ? "中止锁定" : "检测未完成",
+        "Stopping" => "正在停止",
         "Running" when _pauseActive => "已暂停",
+        "Running" when _pauseRequested => "正在暂停",
         "Running" => "正在检测",
+        "ScanIssue" => "编号未识别",
         "Ready" => "等待开始",
+        "DeviceIssue" => "设备未就绪",
         "Attention" => "检查工程",
-        _ => _scanner.IsInputAvailable && _hardware.IsConnected ? "等待扫码" : "待连接"
+        _ => "等待扫码"
     };
 
     public string ProductionVisualDescription => ProductionVisualMode switch
     {
         "Pass" => "检测通过",
-        "Fail" when _productionVerdict == "FAIL" => "检测不合格，请查看失败步骤",
-        "Fail" when _emergencyStopLatched => "已停止，请检查夹具状态",
-        "Fail" => "当前编号或检测结果无法放行",
-        "Flash" => "检测进行中",
+        "Fail" => "检测不合格",
+        "Stopped" => "需确认工位状态",
+        "Stopping" => "正在执行安全收尾",
         "Running" => "已完成 " + ProductionCompletedCaseCount + " / " +
-                     Cases.Count + " 项检测",
-        "Ready" => "扫码匹配成功，可以开始检测",
-        "Attention" => "检测工程需要检查",
-        _ => _scanner.IsInputAvailable && _hardware.IsConnected
-            ? "请扫描 ECU 编号" : "等待设备连接"
+                     Cases.Count + " 项",
+        "ScanIssue" => "尚未开始检测，请重新扫码",
+        "Ready" => "编号及工程已匹配",
+        "DeviceIssue" => "启动条件尚未满足",
+        "Attention" => "工程资源尚未就绪",
+        _ => "请扫描 ECU 编号"
     };
+
+    // Right panel: one current operator task, not three copies of a scan error.
+    // These are read-only projections of the existing production state.
+    public string ProductionTaskTitle => ProductionVisualMode switch
+    {
+        "Pass" => "本台检测完成",
+        "Fail" => "查看失败项目",
+        "Stopped" => "检查工位状态",
+        "Stopping" => "等待安全停止",
+        "Running" => HasCurrentProductionCase ? OperatorCurrentCase : OperatorRunState,
+        "ScanIssue" => "请重新扫码",
+        "Ready" => "按绿色开始键",
+        "DeviceIssue" => !_hardware.IsConnected ? "等待主控连接" : "检查 CAN 配置",
+        "Attention" => "检查检测工程",
+        _ => "请扫描 ECU 标签"
+    };
+
+    public string ProductionTaskDescription => ProductionVisualMode switch
+    {
+        "Pass" => "可查看本台报告，取出 ECU 后扫描下一台。",
+        "Fail" => "本台检测不合格，请核对失败项目与检测记录。",
+        "Stopped" => _emergencyStopLatched
+            ? "确认夹具和 IGN 状态后，再复位中止。"
+            : "本台检测未正常完成，请检查设备及记录。",
+        "Stopping" => "系统正在停止测试并收尾，请勿取走 ECU。",
+        "Running" when _pauseActive => "检测已暂停，可按绿色键或点击继续。",
+        "Running" when _pauseRequested => "正在等待安全暂停位置。",
+        "Running" when HasTestStepFacts => OperatorCurrentStep + " · " + OperatorStepStatus,
+        "Running" => OperatorRunState,
+        "ScanIssue" when _lastObservedBarcode.Any(char.IsWhiteSpace) =>
+            "编号包含空格或空白字符，请扫描有效 ECU 标签。",
+        "ScanIssue" => _scanStatus,
+        "Ready" => "工程和设备已准备好，可点击“开始检测”。",
+        "DeviceIssue" => !_hardware.IsConnected
+            ? "主控尚未连接，连接后将重新核对启动条件。"
+            : "请检查主控 CAN 波特率是否与工程一致。",
+        "Attention" => "当前工程的测试或烧录资源需要检查。",
+        _ => "扫码后自动匹配检测工程。"
+    };
+
+    public bool ShowProductionTaskFailure =>
+        (ProductionVisualMode is "Fail" or "Stopped") &&
+        !string.IsNullOrWhiteSpace(OperatorFailure);
+
+    public string ProductionTaskFailure => OperatorFailure;
+
+    public bool HasProductionReport =>
+        !string.IsNullOrWhiteSpace(OperatorHtmlReportPath);
+
+    public bool ShowProductionCaseProgress => IsOperatorRunning ||
+        (!_scanAlertRequired && (_productionVerdict is
+            "PASS" or "FAIL" or "记录失败" or "检测未完成"));
+
 
     private void RefreshProductionVisualState()
     {
@@ -287,6 +351,12 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionVisualKicker));
         RaisePropertyChanged(nameof(ProductionVisualTitle));
         RaisePropertyChanged(nameof(ProductionVisualDescription));
+        RaisePropertyChanged(nameof(ProductionTaskTitle));
+        RaisePropertyChanged(nameof(ProductionTaskDescription));
+        RaisePropertyChanged(nameof(ProductionTaskFailure));
+        RaisePropertyChanged(nameof(ShowProductionTaskFailure));
+        RaisePropertyChanged(nameof(ShowProductionCaseProgress));
+        RaisePropertyChanged(nameof(HasProductionReport));
     }
 
     public string ProductionHeadline =>
@@ -309,9 +379,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public string ProductionDisplayStage =>
         _emergencyStopLatched && !IsOperatorRunning ? "紧急中止锁定" :
         IsOperatorRunning ? OperatorRunState :
-        _scanAlertRequired ? "扫码核对失败" :
+        _scanAlertRequired ? "扫码识别" :
         _productionVerdict != "等待检测结果" ? "检测结果" :
-        _prepared is null ? "扫码识别" : "等待 START";
+        _prepared is null ? "扫码识别" : "等待开始";
 
     public string ProductionGuidance =>
         _emergencyStopLatched ? (IsOperatorRunning
@@ -427,7 +497,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                     ? "尚未打开检测工程。进入开发与调试创建或打开 ECU 工程。"
                     : _draftIssue;
     public string ProjectName => _scanAlertRequired && !IsOperatorRunning
-        ? "当前编号未匹配工程" : _plans.Current?.Project.Definition.Name ??
+        ? "未匹配工程" : _plans.Current?.Project.Definition.Name ??
         (_isProductionWorkspace() ? "正式检测工程未确认" :
             _draftPreview?.Project.Definition.Name ?? "未打开工程");
     public bool MainControllerConnected => _hardware.IsConnected;

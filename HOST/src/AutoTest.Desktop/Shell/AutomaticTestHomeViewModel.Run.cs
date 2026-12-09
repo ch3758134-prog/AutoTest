@@ -66,6 +66,7 @@ public sealed partial class AutomaticTestHomeViewModel
             {
                 OpenCurrentReportCommand?.RaiseCanExecuteChanged();
                 RaisePropertyChanged(nameof(ProductionReportButtonText));
+                RaisePropertyChanged(nameof(HasProductionReport));
             }
         }
     }
@@ -276,7 +277,10 @@ public sealed partial class AutomaticTestHomeViewModel
         private set
         {
             if (SetProperty(ref _operatorCurrentCase, value))
+            {
                 RaisePropertyChanged(nameof(ProductionCurrentCase));
+                RaisePropertyChanged(nameof(ProductionTaskTitle));
+            }
         }
     }
     public string OperatorCurrentStep
@@ -288,6 +292,7 @@ public sealed partial class AutomaticTestHomeViewModel
             {
                 RaisePropertyChanged(nameof(ProductionCurrentStep));
                 RaisePropertyChanged(nameof(HasTestStepFacts));
+                RaisePropertyChanged(nameof(ProductionTaskDescription));
             }
         }
     }
@@ -297,6 +302,7 @@ public sealed partial class AutomaticTestHomeViewModel
             {
                 RaisePropertyChanged(nameof(ProductionStepStatus));
                 RaisePropertyChanged(nameof(HasTestStepFacts));
+                RaisePropertyChanged(nameof(ProductionTaskDescription));
             }
         } }
     public string OperatorActual { get => _operatorActual; private set
@@ -312,7 +318,11 @@ public sealed partial class AutomaticTestHomeViewModel
     public string OperatorFailure { get => _operatorFailure; private set
         {
             if (SetProperty(ref _operatorFailure, value))
+            {
                 RaisePropertyChanged(nameof(ProductionFailure));
+                RaisePropertyChanged(nameof(ProductionTaskFailure));
+                RaisePropertyChanged(nameof(ShowProductionTaskFailure));
+            }
         } }
 
     public string OperatorRunEvidence

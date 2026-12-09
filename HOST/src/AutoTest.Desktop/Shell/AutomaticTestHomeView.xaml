@@ -144,8 +144,8 @@
    </Style.Triggers>
   </Style>
   <Style x:Key="HeroStatusPanel" TargetType="Border">
-   <Setter Property="Background" Value="#F6F9FC"/>
-   <Setter Property="BorderBrush" Value="#9CAFC0"/>
+   <Setter Property="Background" Value="#F7F9FB"/>
+   <Setter Property="BorderBrush" Value="#B5C1CD"/>
    <Style.Triggers>
     <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Ready">
      <Setter Property="Background" Value="#F0F9F5"/>
@@ -155,10 +155,6 @@
      <Setter Property="Background" Value="#F2F7FE"/>
      <Setter Property="BorderBrush" Value="#236CC8"/>
     </DataTrigger>
-    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Flash">
-     <Setter Property="Background" Value="#FFF9EF"/>
-     <Setter Property="BorderBrush" Value="#C28B24"/>
-    </DataTrigger>
     <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Pass">
      <Setter Property="Background" Value="#EEF9F3"/>
      <Setter Property="BorderBrush" Value="#16865E"/>
@@ -167,16 +163,32 @@
      <Setter Property="Background" Value="#FFF0F1"/>
      <Setter Property="BorderBrush" Value="#CA4448"/>
     </DataTrigger>
+    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="ScanIssue">
+     <Setter Property="Background" Value="#FFF9EF"/>
+     <Setter Property="BorderBrush" Value="#BA8431"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Stopped">
+     <Setter Property="Background" Value="#FFF5F5"/>
+     <Setter Property="BorderBrush" Value="#B8434D"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Stopping">
+     <Setter Property="Background" Value="#FFF5F5"/>
+     <Setter Property="BorderBrush" Value="#B8434D"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="DeviceIssue">
+     <Setter Property="Background" Value="#F5F7FA"/>
+     <Setter Property="BorderBrush" Value="#8398AA"/>
+    </DataTrigger>
     <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Attention">
-     <Setter Property="Background" Value="#FFF8EC"/>
-     <Setter Property="BorderBrush" Value="#C28B24"/>
+     <Setter Property="Background" Value="#FFF9EF"/>
+     <Setter Property="BorderBrush" Value="#BA8431"/>
     </DataTrigger>
    </Style.Triggers>
   </Style>
   <Style x:Key="HeroStatusTitle" TargetType="TextBlock">
-   <Setter Property="FontSize" Value="27"/>
+   <Setter Property="FontSize" Value="26"/>
    <Setter Property="FontWeight" Value="Bold"/>
-   <Setter Property="Foreground" Value="#607A90"/>
+   <Setter Property="Foreground" Value="#425B70"/>
    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
    <Style.Triggers>
     <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Ready">
@@ -184,9 +196,6 @@
     </DataTrigger>
     <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Running">
      <Setter Property="Foreground" Value="#236CC8"/>
-    </DataTrigger>
-    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Flash">
-     <Setter Property="Foreground" Value="#B07C1B"/>
     </DataTrigger>
     <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Pass">
      <Setter Property="Foreground" Value="#16865E"/>
@@ -196,8 +205,21 @@
      <Setter Property="Foreground" Value="#CA4448"/>
      <Setter Property="FontSize" Value="34"/>
     </DataTrigger>
+    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="ScanIssue">
+     <Setter Property="Foreground" Value="#94651E"/>
+     <Setter Property="FontSize" Value="23"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Stopped">
+     <Setter Property="Foreground" Value="#AF424B"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Stopping">
+     <Setter Property="Foreground" Value="#AF424B"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding ProductionVisualMode}" Value="DeviceIssue">
+     <Setter Property="Foreground" Value="#51677C"/>
+    </DataTrigger>
     <DataTrigger Binding="{Binding ProductionVisualMode}" Value="Attention">
-     <Setter Property="Foreground" Value="#B07C1B"/>
+     <Setter Property="Foreground" Value="#94651E"/>
     </DataTrigger>
    </Style.Triggers>
   </Style>
@@ -250,52 +272,49 @@
   </Style>
  </UserControl.Resources>
 
- <Grid Background="#F2F6FB" Margin="24,18,24,16">
+ <Grid Background="#F4F6F8" Margin="20,16,20,16">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/>
-   <RowDefinition Height="33"/>
+   <RowDefinition Height="42"/>
    <RowDefinition Height="*"/>
   </Grid.RowDefinitions>
 
   <!-- Hero: one ECU identity, one real station state and actions. -->
-  <Border Grid.Row="0" Background="White" BorderBrush="#E0E8F1"
-   BorderThickness="1" CornerRadius="10" MinHeight="148">
+  <Border Grid.Row="0" Background="White" BorderBrush="#E2E7ED"
+   BorderThickness="1" CornerRadius="9" MinHeight="152">
    <Grid>
     <Grid.ColumnDefinitions>
      <ColumnDefinition Width="*"/>
-     <ColumnDefinition Width="275"/>
-     <ColumnDefinition Width="172"/>
+     <ColumnDefinition Width="260"/>
+     <ColumnDefinition Width="164"/>
     </Grid.ColumnDefinitions>
     <StackPanel Grid.Column="0" VerticalAlignment="Center"
-     Margin="24,12,18,12">
+     Margin="22,14,18,14">
      <TextBlock Text="当前 ECU 编号" Style="{StaticResource OperatorCaption}"
       FontWeight="Bold"/>
-     <TextBlock Text="{Binding ProductionVisualSerial}" FontSize="25"
-      FontWeight="Bold" Foreground="#1B3550" Margin="0,7,0,12"
+     <TextBlock Text="{Binding ProductionVisualSerial}" FontSize="24"
+      FontWeight="SemiBold" Foreground="#263D51" Margin="0,8,0,14"
       TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentInspectionBarcode}"/>
      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
       <Border Background="#EFF4FA" CornerRadius="3" Padding="8,4"
        Margin="0,0,9,0">
-       <TextBlock Text="当前工程" FontSize="11" FontWeight="SemiBold"
+       <TextBlock Text="对应工程" FontSize="11" FontWeight="SemiBold"
         Foreground="#587693"/>
       </Border>
       <TextBlock Text="{Binding ProjectName}" FontSize="13"
        FontWeight="SemiBold" Foreground="#536D84" VerticalAlignment="Center"
        TextTrimming="CharacterEllipsis" ToolTip="{Binding ProjectName}"/>
      </StackPanel>
-     <TextBlock Text="{Binding ScanStatus}" FontSize="11" Foreground="#73899E"
-      Margin="0,8,0,0" TextTrimming="CharacterEllipsis"
-      ToolTip="{Binding ScanStatus}"/>
      <DockPanel Margin="0,5,0,0" LastChildFill="True"
       Visibility="{Binding HasDistinctLastObservedBarcode,Converter={StaticResource BoolToVisibility}}">
-      <TextBlock Text="最近收到：" FontSize="11" Foreground="#627C92"/>
+      <TextBlock Text="检测中另收到：" FontSize="11" Foreground="#627C92"/>
       <TextBlock Text="{Binding LastObservedBarcode}" FontSize="11"
        Foreground="#215B8C" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
        ToolTip="{Binding LastObservedBarcode}"/>
      </DockPanel>
     </StackPanel>
 
-    <Border Grid.Column="1" BorderThickness="4,0,0,0"
+    <Border Grid.Column="1" BorderThickness="3,0,0,0"
      Style="{StaticResource HeroStatusPanel}" Padding="17,12,13,12">
      <StackPanel VerticalAlignment="Center">
       <TextBlock Text="{Binding ProductionVisualKicker}" FontSize="11"
@@ -310,7 +329,7 @@
     </Border>
 
     <StackPanel Grid.Column="2" VerticalAlignment="Center"
-     Margin="17,12" HorizontalAlignment="Stretch">
+     Margin="12,12" HorizontalAlignment="Stretch">
      <Button Content="{Binding SoftwareStartButtonText}"
       Command="{Binding RequestSoftwareStartCommand}"
       Visibility="{Binding SoftwareStartVisibility}"
@@ -319,21 +338,22 @@
      <Button Content="请求暂停" Command="{Binding PauseOperatorCommand}"
       Visibility="{Binding StationPauseVisibility}"
       Style="{StaticResource StationQuietButton}" Height="35" Margin="0,0,0,7"/>
-     <Button Content="紧急中止" Command="{Binding StopOperatorVerificationCommand}"
+     <Button Content="停止检测" Command="{Binding StopOperatorVerificationCommand}"
       Visibility="{Binding ProductionStopVisibility}"
       Style="{StaticResource StationCriticalButton}" Height="40" Margin="0,0,0,7"
-      ToolTip="软件请求取消并受控收尾，不代替独立硬件安全急停"/>
+      ToolTip="软件受控停止；实体红色按键用于硬件急停"/>
      <Button Content="复位中止" Command="{Binding ResetEmergencyStopCommand}"
       Visibility="{Binding StationResetVisibility}"
       Style="{StaticResource StationCriticalButton}" Height="36" Margin="0,0,0,7"/>
      <Button Content="{Binding ProductionReportButtonText}"
       Command="{Binding OpenCurrentReportCommand}"
+      Visibility="{Binding HasProductionReport,Converter={StaticResource BoolToVisibility}}"
       Style="{StaticResource StationQuietButton}" Height="32"/>
     </StackPanel>
    </Grid>
   </Border>
 
-  <Grid Grid.Row="1" Margin="3,8,3,5">
+  <Grid Grid.Row="1" Margin="3,11,3,8">
    <Grid.ColumnDefinitions>
     <ColumnDefinition Width="Auto"/>
     <ColumnDefinition Width="Auto"/>
@@ -393,13 +413,13 @@
 
   <Grid Grid.Row="2">
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="59*"/>
-    <ColumnDefinition Width="41*"/>
+    <ColumnDefinition Width="60*"/>
+    <ColumnDefinition Width="40*"/>
    </Grid.ColumnDefinitions>
 
    <!-- Full authored TEST, always visible when a saved project is loaded. -->
-   <Border Grid.Column="0" Background="White" BorderBrush="#DEE7F1"
-    BorderThickness="1" CornerRadius="10" Margin="0,0,14,0">
+   <Border Grid.Column="0" Background="White" BorderBrush="#E2E7ED"
+    BorderThickness="1" CornerRadius="9" Margin="0,0,14,0">
     <Grid>
      <Grid.RowDefinitions>
       <RowDefinition Height="63"/>
@@ -424,8 +444,9 @@
        FontSize="12" Foreground="#56728B" VerticalAlignment="Center"/>
      </Grid>
      <ProgressBar Grid.Row="1" Minimum="0" Maximum="100"
+      Visibility="{Binding ShowProductionCaseProgress,Converter={StaticResource BoolToVisibility}}"
       Height="4" Value="{Binding ProductionCaseProgressValue,Mode=OneWay}"
-      Foreground="#236CC8" Background="#EDF2F8" BorderThickness="0"
+      Foreground="#2B669F" Background="#EEF1F4" BorderThickness="0"
       ToolTip="测试用例进度"/>
      <Grid Grid.Row="2" Background="#F8FAFC">
       <Grid.ColumnDefinitions>
@@ -544,43 +565,46 @@
     </Grid>
    </Border>
 
-   <!-- Production is about CASE status, not a live source-code trace. -->
-   <Border Grid.Column="1" Background="White" BorderBrush="#DEE7F1"
-    BorderThickness="1" CornerRadius="10">
+   <!-- One actionable stage and on-demand test evidence; no duplicate alerts. -->
+   <Border Grid.Column="1" Background="White" BorderBrush="#E2E7ED"
+    BorderThickness="1" CornerRadius="9">
     <Grid>
      <Grid.RowDefinitions>
       <RowDefinition Height="62"/>
       <RowDefinition Height="1"/>
       <RowDefinition Height="*"/>
      </Grid.RowDefinitions>
-     <TextBlock Grid.Row="0" Text="检测详情" FontSize="17" FontWeight="Bold"
-      Foreground="#243F58" Margin="20,0" VerticalAlignment="Center"/>
-     <Border Grid.Row="1" Background="#E8EEF5"/>
+     <TextBlock Grid.Row="0" Text="当前任务" FontSize="17" FontWeight="SemiBold"
+      Foreground="#263D51" Margin="21,0" VerticalAlignment="Center"/>
+     <Border Grid.Row="1" Background="#E5EAEF"/>
      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-      <StackPanel Margin="20,20,20,18">
-       <TextBlock Text="{Binding ProductionCurrentCase}" FontSize="19"
-        FontWeight="SemiBold" Foreground="#203B55" TextWrapping="Wrap"
-        Visibility="{Binding HasCurrentProductionCase,Converter={StaticResource BoolToVisibility}}"/>
-       <TextBlock Text="{Binding ProductionGuidance}" FontSize="13"
-        Foreground="#60798D" TextWrapping="Wrap" Margin="0,12,0,0"/>
-       <TextBlock Text="{Binding ProductionFailure}" FontSize="13"
-        Foreground="#B64142" FontWeight="SemiBold" TextWrapping="Wrap"
-        Margin="0,14,0,0"/>
-       <TextBlock Text="{Binding ProductionAlert}" FontSize="13"
-        Foreground="#B64142" FontWeight="SemiBold" TextWrapping="Wrap"
-        Margin="0,10,0,0"/>
+      <StackPanel Margin="22,23,22,22">
+       <TextBlock Text="{Binding ProductionDisplayStage}" FontSize="12"
+        Foreground="#73889A"/>
+       <TextBlock Text="{Binding ProductionTaskTitle}" FontSize="21"
+        FontWeight="SemiBold" Foreground="#263D51"
+        TextWrapping="Wrap" Margin="0,10,0,0"/>
+       <TextBlock Text="{Binding ProductionTaskDescription}" FontSize="13"
+        Foreground="#546B7F" TextWrapping="Wrap" Margin="0,12,0,0"
+        LineHeight="21"/>
+       <Border Visibility="{Binding ShowProductionTaskFailure,Converter={StaticResource BoolToVisibility}}"
+        Background="#FFF4F4" CornerRadius="5" Padding="12"
+        Margin="0,16,0,0">
+        <TextBlock Text="{Binding ProductionTaskFailure}" FontSize="12"
+         Foreground="#A9424B" TextWrapping="Wrap"/>
+       </Border>
        <Border Visibility="{Binding HasInspectedNode,Converter={StaticResource BoolToVisibility}}"
-        Margin="0,20,0,0" Padding="0,14,0,0"
-        BorderBrush="#E5ECF2" BorderThickness="0,1,0,0">
+        Margin="0,26,0,0" Padding="0,17,0,0"
+        BorderBrush="#E5EAEF" BorderThickness="0,1,0,0">
         <StackPanel>
-         <TextBlock Text="所选检测项目" FontSize="11" Foreground="#7A8FA1"/>
+         <TextBlock Text="所选检测项目" FontSize="11" Foreground="#788C9E"/>
          <TextBlock Text="{Binding InspectedNode}" FontSize="15"
-          FontWeight="SemiBold" Foreground="#294D6D" Margin="0,5,0,0"
+          FontWeight="SemiBold" Foreground="#29465C" Margin="0,7,0,0"
           TextWrapping="Wrap"/>
-         <TextBlock Text="{Binding InspectedStatus}" FontSize="13"
-          Foreground="#60798D" Margin="0,5,0,0" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding InspectedStatus,Converter={StaticResource OperatorStateTextConverter}}"
+          FontSize="12" Foreground="#60798D" TextWrapping="Wrap" Margin="0,6,0,0"/>
          <Grid Visibility="{Binding HasInspectedExecutionFact,Converter={StaticResource BoolToVisibility}}"
-          Margin="0,12,0,0">
+          Margin="0,14,0,0">
           <Grid.ColumnDefinitions>
            <ColumnDefinition Width="*"/>
            <ColumnDefinition Width="12"/>
@@ -597,13 +621,10 @@
             Foreground="#294863" TextWrapping="Wrap" Margin="0,5,0,0"/>
           </StackPanel>
          </Grid>
-         <TextBlock Text="{Binding InspectedFailure}" Foreground="#B64142"
-          FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+         <TextBlock Text="{Binding InspectedFailure}" Foreground="#A9424B"
+          FontSize="12" TextWrapping="Wrap" Margin="0,9,0,0"/>
         </StackPanel>
        </Border>
-       <TextBlock Text="详细步骤与 CAN 通信请到检测记录中查看。"
-        Foreground="#8A9BAC" FontSize="11" TextWrapping="Wrap"
-        Margin="0,24,0,0"/>
       </StackPanel>
      </ScrollViewer>
     </Grid>
