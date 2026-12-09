@@ -37,6 +37,8 @@
      VerticalAlignment="Center">
      <Button Content="返回工程首页" Command="{Binding OpenEngineeringHomeCommand}"
       Style="{StaticResource AssetAction}"/>
+     <Button Content="资源库" Command="{Binding OpenResourceLibraryCommand}"
+      Style="{StaticResource AssetAction}"/>
      <Button Content="刷新" Command="{Binding RefreshEngineeringResourcesCommand}"
       Style="{StaticResource AssetAction}"/>
     </StackPanel>

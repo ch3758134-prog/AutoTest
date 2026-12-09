@@ -16,6 +16,7 @@ namespace AutoTest.Desktop.Shell;
 public sealed partial class MainWindowViewModel
 {
     public DelegateCommand OpenEngineeringResourcesCommand { get; private set; } = null!;
+    public DelegateCommand OpenResourceLibraryCommand { get; private set; } = null!;
     public DelegateCommand RefreshEngineeringResourcesCommand { get; private set; } = null!;
     public DelegateCommand NewEngineeringDbcCommand { get; private set; } = null!;
     public DelegateCommand<ResourceTreeNode> OpenEngineeringFlowCommand { get; private set; } = null!;
@@ -81,6 +82,7 @@ public sealed partial class MainWindowViewModel
     {
         OpenEngineeringResourcesCommand = new DelegateCommand(OpenEngineeringResources,
             () => HasProject && !IsBusy);
+        OpenResourceLibraryCommand = new DelegateCommand(OpenResourceLibrary);
         RefreshEngineeringResourcesCommand =
             new DelegateCommand(async () => await RefreshEngineeringResourcesAsync());
         NewEngineeringDbcCommand = new DelegateCommand(async () =>
@@ -118,6 +120,12 @@ public sealed partial class MainWindowViewModel
         ActivateEditor("engineering-resources",
             new EngineeringResourcesView { DataContext = this },
             "工程资源", () => true);
+    }
+
+    private void OpenResourceLibrary()
+    {
+        ActivateEditor("resource-library", new ResourceLibraryView(_workspace),
+            "资源库", () => true);
     }
 
     private async Task RefreshEngineeringResourcesAsync()
