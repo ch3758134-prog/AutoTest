@@ -5,6 +5,7 @@ using AutoTest.Core;
 using AutoTest.Contracts;
 using AutoTest.Specialists.Wave;
 using AutoTest.Desktop.Projects;
+using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
 using Xunit;
 
