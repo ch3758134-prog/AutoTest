@@ -67,7 +67,7 @@ public sealed class ProductionKeyboardWedgeCapture
             return false;
 
         var budget = TimeSpan.FromMilliseconds(
-            Math.Min(2500, Math.Max(550, barcode.Length * 85)));
+            Math.Min(4000, Math.Max(900, barcode.Length * 85 + 650)));
         return finished - start <= budget;
     }
 }

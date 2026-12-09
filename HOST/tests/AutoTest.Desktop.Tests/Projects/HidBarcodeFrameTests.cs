@@ -102,6 +102,17 @@ public sealed class HidBarcodeFrameTests
     }
 
     [Fact]
+    public void ShortBarcodeWithoutSuffixRemainsValidAfterIdle()
+    {
+        var capture = new ProductionKeyboardWedgeCapture();
+        var began = DateTimeOffset.UtcNow;
+        for (var i = 0; i < 6; i++)
+            capture.PushText((i + 1).ToString(), began.AddMilliseconds(i * 20));
+        Assert.Null(capture.Flush(began.AddMilliseconds(400)));
+        Assert.Equal("123456", capture.Flush(began.AddMilliseconds(700)));
+    }
+
+    [Fact]
     public void WpfKeyboardFallbackRejectsPasteAndSlowTyping()
     {
         var capture = new ProductionKeyboardWedgeCapture();
