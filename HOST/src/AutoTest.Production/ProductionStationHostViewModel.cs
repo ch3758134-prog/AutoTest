@@ -4,12 +4,13 @@ using System.Windows.Threading;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Testing;
+using AutoTest.Desktop.Shell;
 using AutoTest.Projects.Project;
 using Microsoft.Win32;
 using Prism.Commands;
 using Prism.Mvvm;
 
-namespace AutoTest.Desktop.Shell;
+namespace AutoTest.Production;
 
 /// <summary>
 /// Composition root for the SEPARATE production executable.

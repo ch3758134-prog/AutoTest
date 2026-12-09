@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Windows.Controls;
 using System.Threading;
 using AutoTest.Desktop.Shell;
+using AutoTest.Production;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Testing;
 using AutoTest.Desktop.Projects;
@@ -19,6 +20,10 @@ public sealed class StandaloneProductionHostTests
     [Fact]
     public void ProductionHostConstructsWithoutEngineeringShellOrEditor()
     {
+        // The production composition root is owned by the production EXE,
+        // not buried in the engineering Desktop assembly.
+        Assert.Equal("AutoTest.Production",
+            typeof(ProductionStationHostViewModel).Assembly.GetName().Name);
         var constructor = Assert.Single(typeof(ProductionStationHostViewModel).GetConstructors());
         var parameters = constructor.GetParameters().Select(p => p.ParameterType).ToArray();
         Assert.DoesNotContain(typeof(MainWindowViewModel), parameters);
