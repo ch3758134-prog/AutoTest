@@ -12,8 +12,8 @@ using Microsoft.Win32;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>
-/// 生产端 ECU 工程管理：一行一份工程，右侧直接修改基本信息。
-/// 所有资源只从原始 .autotest 读取，绝不创建另一套测试配方。
+/// 生产端只维护工位可用工程的关联与位置，不编辑 ECU 工程定义。
+/// 工程名称、产品型号及客户代码由工程调试端负责保存。
 /// </summary>
 public sealed class StationEcuProjectsWindow : Window
 {
@@ -21,13 +21,12 @@ public sealed class StationEcuProjectsWindow : Window
     private readonly Func<bool> _canEdit;
     private readonly Action _changed;
     private readonly DataGrid _projects = new();
-    private readonly TextBox _name = new();
-    private readonly TextBox _model = new();
-    private readonly TextBox _customer = new();
+    private readonly TextBlock _name = new();
+    private readonly TextBlock _model = new();
+    private readonly TextBlock _customer = new();
     private readonly TextBlock _resources = new();
     private readonly TextBlock _location = new();
     private readonly TextBlock _status = new();
-    private readonly Button _save;
     private readonly Button _relocate;
     private readonly Button _remove;
     private bool _busy;
@@ -42,7 +41,6 @@ public sealed class StationEcuProjectsWindow : Window
         _registry = registry;
         _canEdit = canEdit;
         _changed = changed;
-        _save = MakeButton("保存修改", Save_Click);
         _relocate = MakeButton("重新定位", Relocate_Click);
         _remove = MakeButton("移除工程", Remove_Click);
         BuildWindow();
@@ -133,15 +131,6 @@ public sealed class StationEcuProjectsWindow : Window
             Binding = new Binding(nameof(ProjectRow.Customer))
         });
         _projects.SelectionChanged += async (_, _) => await ShowSelectionAsync();
-        _projects.MouseDoubleClick += (_, _) =>
-        {
-            // 双击列表直接定位到右侧可编辑内容，不弹出第二个窗口。
-            if (_projects.CurrentColumn == _projects.Columns[1]) _model.Focus();
-            else if (_projects.CurrentColumn == _projects.Columns[2]) _customer.Focus();
-            else _name.Focus();
-            Keyboard.Focus(_projects.CurrentColumn == _projects.Columns[1] ? _model :
-                _projects.CurrentColumn == _projects.Columns[2] ? _customer : _name);
-        };
         Grid.SetColumn(_projects, 0);
         center.Children.Add(_projects);
 
@@ -163,7 +152,7 @@ public sealed class StationEcuProjectsWindow : Window
         };
         detailStack.Children.Add(new TextBlock
         {
-            Text = "工程信息",
+            Text = "工程详情",
             FontSize = 17,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 12)
@@ -172,13 +161,6 @@ public sealed class StationEcuProjectsWindow : Window
         detailStack.Children.Add(Field("工程名称", _name));
         detailStack.Children.Add(Field("产品型号", _model));
         detailStack.Children.Add(Field("客户代码", _customer));
-
-        _save.Padding = new Thickness(18, 8, 18, 8);
-        _save.Background = ColorBrush(0x19, 0x6D, 0xB0);
-        _save.Foreground = Brushes.White;
-        _save.BorderThickness = new Thickness(0);
-        _save.HorizontalAlignment = HorizontalAlignment.Left;
-        detailStack.Children.Add(_save);
 
         detailStack.Children.Add(new Border
         {
@@ -229,19 +211,20 @@ public sealed class StationEcuProjectsWindow : Window
         SetEditorEnabled(false);
     }
 
-    private static StackPanel Field(string title, TextBox input)
+    private static StackPanel Field(string title, TextBlock output)
     {
-        input.MinHeight = 32;
-        input.Padding = new Thickness(8, 5, 8, 5);
-        input.Margin = new Thickness(0, 3, 0, 10);
-        input.BorderBrush = ColorBrush(0xCA, 0xD7, 0xE4);
+        output.MinHeight = 30;
+        output.Margin = new Thickness(0, 4, 0, 12);
+        output.TextWrapping = TextWrapping.Wrap;
+        output.FontWeight = FontWeights.SemiBold;
+        output.Foreground = ColorBrush(0x24, 0x47, 0x65);
         var stack = new StackPanel();
         stack.Children.Add(new TextBlock
         {
             Text = title,
             Foreground = ColorBrush(0x4C, 0x64, 0x79)
         });
-        stack.Children.Add(input);
+        stack.Children.Add(output);
         return stack;
     }
 
@@ -264,10 +247,6 @@ public sealed class StationEcuProjectsWindow : Window
 
     private void SetEditorEnabled(bool value)
     {
-        _name.IsEnabled = value;
-        _model.IsEnabled = value;
-        _customer.IsEnabled = value;
-        _save.IsEnabled = value;
         _relocate.IsEnabled = value;
         _remove.IsEnabled = value;
     }
@@ -281,25 +260,9 @@ public sealed class StationEcuProjectsWindow : Window
             try
             {
                 var detail = await _registry.GetDetailsAsync(project);
-                var assets = detail.Definition.Assets;
-                var testCount = assets.Count(a => a.Kind == ProjectWorkspaceService.TestProgramKind);
-                var dbc = assets.FirstOrDefault(a => a.Kind == ProjectWorkspaceService.DbcKind);
-                var waves = assets.Count(a => a.Kind.StartsWith("wave", StringComparison.Ordinal));
-                var flashStatus = "未配置";
-                try
-                {
-                    var flash = await NativeFlashProfileStore.LoadAsync(
-                        Path.GetDirectoryName(project.ManifestPath)!);
-                    if (flash is not null) flashStatus = "已配置";
-                }
-                catch (Exception error) when (error is not OutOfMemoryException)
-                {
-                    flashStatus = "无法读取：" + error.Message;
-                }
-                var resourceText = "TEST：" + testCount + " 个用例" +
-                    "\nDBC：" + (dbc?.Name ?? "未绑定") +
-                    "\nFLASH：" + flashStatus +
-                    "\n波形相关资源：" + waves + " 项";
+                var overview = await ProjectResourceOverviewReader.ReadAsync(
+                    detail.Definition, detail.Project.ManifestPath);
+                var resourceText = overview.OperatorSummary;
                 rows.Add(new ProjectRow(detail.Project, detail.Project.ProjectName,
                     detail.ModelCode, detail.CustomerCode, resourceText,
                     detail.Project.ManifestPath));
@@ -351,23 +314,8 @@ public sealed class StationEcuProjectsWindow : Window
             var project = await _registry.ImportFileAsync(dialog.FileName);
             await _registry.AddAsync(project);
             await RefreshAsync(project.ProjectId);
-            _status.Text = "工程已添加，请核对型号和客户。";
+            _status.Text = "工程已添加。型号和客户由工程调试端维护。";
             _changed();
-        });
-    }
-
-    private async void Save_Click(object sender, RoutedEventArgs e)
-    {
-        if (!CanChange() || Selected is not { } row) return;
-        var name = _name.Text;
-        var model = _model.Text;
-        var customer = _customer.Text;
-        await ModifyAsync(async () =>
-        {
-            await _registry.UpdateProjectAsync(row.Project.ProjectId, name, model, customer);
-            _changed();
-            await RefreshAsync(row.Project.ProjectId);
-            _status.Text = "工程名称、型号和客户已保存。";
         });
     }
 
