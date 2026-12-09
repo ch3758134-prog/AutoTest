@@ -44,6 +44,7 @@ public partial class AutomaticTestHomeView : UserControl
         if (_observedModel is not null)
         {
             _observedModel.Cases.CollectionChanged += OnCasePresentationChanged;
+            _observedModel.ProductionStepTimeline.CollectionChanged += OnTimelineChanged;
         }
     }
 
@@ -52,6 +53,7 @@ public partial class AutomaticTestHomeView : UserControl
         if (_observedModel is not null)
         {
             _observedModel.Cases.CollectionChanged -= OnCasePresentationChanged;
+            _observedModel.ProductionStepTimeline.CollectionChanged -= OnTimelineChanged;
         }
         _observedModel = null;
     }
@@ -64,22 +66,62 @@ public partial class AutomaticTestHomeView : UserControl
             DispatcherPriority.Loaded);
     }
 
+    private void OnTimelineChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!IsLoaded || OperatorFollowExecution.IsChecked != true ||
+            e.Action is not (NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Replace))
+            return;
+        _ = Dispatcher.BeginInvoke(new Action(ScrollTimelineToLatest),
+            DispatcherPriority.Loaded);
+    }
+
+    private void ScrollTimelineToLatest()
+    {
+        if (!IsLoaded || OperatorFollowExecution.IsChecked != true ||
+            _observedModel is null || _observedModel.ProductionStepTimeline.Count == 0)
+            return;
+        ExecutionTimeline.ScrollIntoView(_observedModel.ProductionStepTimeline[^1]);
+    }
+
+    private static bool ContainsRunningStep(AutomaticTestStep step) =>
+        step.State == "执行中" || step.Children.Any(ContainsRunningStep);
+
+    private static bool HasExecutionActivity(AutomaticTestStep step) =>
+        step.State is not ("未执行" or "步骤已禁用（不执行）") ||
+        step.Children.Any(HasExecutionActivity);
+
+    private static bool ScrollToActiveStep(ItemsControl parent,
+        IReadOnlyList<AutomaticTestStep> steps)
+    {
+        var target = steps.FirstOrDefault(ContainsRunningStep);
+        target ??= steps.LastOrDefault(HasExecutionActivity);
+        if (target is null ||
+            parent.ItemContainerGenerator.ContainerFromItem(target) is not TreeViewItem row)
+            return false;
+        if (target.Children.Any(HasExecutionActivity))
+        {
+            row.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
+            row.UpdateLayout();
+            if (ScrollToActiveStep(row, target.Children)) return true;
+        }
+        row.BringIntoView();
+        return true;
+    }
+
     private void FollowActualExecution()
     {
         if (!IsLoaded || OperatorFollowExecution.IsChecked != true ||
             _observedModel is null) return;
-        var active = _observedModel.Cases.FirstOrDefault(
-            item => item.State == "执行中");
+        var active = _observedModel.Cases.FirstOrDefault(item => item.State == "执行中");
         active ??= _observedModel.Cases.LastOrDefault(item =>
-            item.State is "执行异常" or "已停止" ||
-            item.State.StartsWith("实测", StringComparison.Ordinal) &&
-            item.State != "实测通过");
-        if (active is null) return;
-        if (CasesTree.ItemContainerGenerator.ContainerFromItem(active)
-            is not TreeViewItem caseRow) return;
-        // Follow only the case. Steps are intentionally collapsed in
-        // production; a running action must not unfold the TEST source tree.
-        caseRow.BringIntoView();
+            item.State is not ("未执行" or "引用需修复"));
+        if (active is null ||
+            CasesTree.ItemContainerGenerator.ContainerFromItem(active) is not TreeViewItem caseRow)
+            return;
+        caseRow.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
+        caseRow.UpdateLayout();
+        if (!ScrollToActiveStep(caseRow, active.Children))
+            caseRow.BringIntoView();
     }
 
     private void CasesTree_SelectedItemChanged(object sender,
