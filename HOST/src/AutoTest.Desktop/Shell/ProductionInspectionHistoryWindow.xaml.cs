@@ -102,6 +102,18 @@ public partial class ProductionInspectionHistoryWindow : Window
         SelectedFlash.Text = "烧录：" + (row?.FlashState ?? "—");
         SelectedStart.Text = "启动方式：" + (row?.StartSourceLabel ?? "—");
         SelectedError.Text = row?.ErrorLabel ?? "—";
+        SelectedStopPosition.Text = "发生位置：" + (row?.InterruptionStage ?? "");
+        SelectedStopPosition.Visibility =
+            !string.IsNullOrWhiteSpace(row?.InterruptionStage)
+                ? Visibility.Visible : Visibility.Collapsed;
+        SelectedStationDisposition.Text = "工位收尾：" + (row?.StationDisposition ?? "");
+        SelectedStationDisposition.Visibility =
+            !string.IsNullOrWhiteSpace(row?.StationDisposition)
+                ? Visibility.Visible : Visibility.Collapsed;
+        EvidenceStatusText.Text = row is null ? "选择记录查看归档状态" :
+            row.EvidenceArchivePath is not null ? "完整检测档案已归档，可导出。" :
+            row.HasCertifiedReport ? "检测报告已保存，完整检测档案不可导出。" :
+            "本次检测没有通过正式归档校验，不可作为放行依据。";
         CaseGrid.ItemsSource = row?.Cases;
         OpenReceiptButton.IsEnabled = row is not null &&
             File.Exists(row.ReceiptPath);
