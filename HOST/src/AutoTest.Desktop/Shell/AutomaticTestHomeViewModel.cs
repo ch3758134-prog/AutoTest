@@ -215,7 +215,11 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public string StartRequestStatus
     {
         get => _startRequestStatus;
-        private set => SetProperty(ref _startRequestStatus, value);
+        private set
+        {
+            if (SetProperty(ref _startRequestStatus, value))
+                RefreshProductionVisualState();
+        }
     }
 
     // A rejected new scan is the current operator task. Do not present the
@@ -310,6 +314,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         "Stopping" => "等待安全停止",
         "Running" => HasCurrentProductionCase ? OperatorCurrentCase : OperatorRunState,
         "ScanIssue" => "请重新扫码",
+        "Ready" when StartRequestStatus.StartsWith("实体 START 不可用",
+            StringComparison.Ordinal) => "可使用界面开始",
         "Ready" => "按绿色开始键",
         "DeviceIssue" => !_hardware.IsConnected ? "等待主控连接" : "检查 CAN 配置",
         "Attention" => "检查检测工程",
@@ -331,7 +337,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         "ScanIssue" when _lastObservedBarcode.Any(char.IsWhiteSpace) =>
             "编号包含空格或空白字符，请扫描有效 ECU 标签。",
         "ScanIssue" => _scanStatus,
-        "Ready" => "工程和设备已准备好，可点击“开始检测”。",
+        "Ready" => !string.IsNullOrWhiteSpace(StartRequestStatus)
+            ? StartRequestStatus : "编号及工程已匹配，可以开始检测。",
         "DeviceIssue" => !_hardware.IsConnected
             ? "主控尚未连接，连接后将重新核对启动条件。"
             : "请检查主控 CAN 波特率是否与工程一致。",
