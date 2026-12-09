@@ -222,9 +222,11 @@ public partial class ResourceLibraryView : UserControl
                     failures.Add(asset.Name + "：" + error.Message);
                 }
             }
-            if (StillSameProject()) try
+            if (StillSameProject())
             {
-                var catalog = new WaveReferenceCatalog(
+                try
+                {
+                    var catalog = new WaveReferenceCatalog(
                     ProjectWavePaths.References(project.RootDirectory));
                 foreach (var standard in catalog.ListStandards())
                 {
@@ -247,11 +249,12 @@ public partial class ResourceLibraryView : UserControl
                     }
                 }
             }
-            catch (Exception error) when (error is IOException or
-                InvalidDataException or UnauthorizedAccessException or
-                ArgumentException or FormatException or System.Text.Json.JsonException)
-            {
-                failures.Add("标准波形目录：" + error.Message);
+                catch (Exception error) when (error is IOException or
+                    InvalidDataException or UnauthorizedAccessException or
+                    ArgumentException or FormatException or System.Text.Json.JsonException)
+                {
+                    failures.Add("标准波形目录：" + error.Message);
+                }
             }
             Refresh();
             LibraryStatus.Text = "已保存 " + saved + " 项" +
