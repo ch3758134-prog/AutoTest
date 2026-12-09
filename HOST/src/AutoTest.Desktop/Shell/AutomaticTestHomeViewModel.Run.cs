@@ -1052,7 +1052,13 @@ public sealed partial class AutomaticTestHomeViewModel
                 OperatorEvents.ToArray(), _operatorEventTotal,
                 Math.Max(0, _operatorEventTotal - OperatorEvents.Count),
                 opened.Definition.Name, startSource)
-            { PlannedCases = plannedCaseNames };
+            {
+                PlannedCases = plannedCaseNames,
+                InterruptionStage = _productionStopPosition,
+                InterruptionReason = _productionStopReason,
+                StationDisposition = _productionStopDisposition,
+                FunctionalFailure = _productionFunctionalFailure
+            };
         void Snapshot() => OperatorReceiptWriter.SaveJson(opened.RootDirectory, CurrentReceipt());
 
         void RequireFrozenCanRate()
