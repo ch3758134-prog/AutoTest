@@ -112,7 +112,17 @@ public sealed partial class AutomaticTestHomeViewModel
         _pendingPhysicalCancellation = null;
         cancellation?.Cancel();
         cancellation?.Dispose();
-        gate?.MarkRunAccepted();
-        return gate;
+        try
+        {
+            gate?.MarkRunAccepted();
+            return gate;
+        }
+        catch
+        {
+            // The pending gate is no longer owned by the scanner. Ensure its
+            // USB event subscription cannot survive a failed START transfer.
+            gate?.Dispose();
+            throw;
+        }
     }
 }
