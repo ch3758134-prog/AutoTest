@@ -124,14 +124,29 @@ public static class ProductionInspectionArchive
                     StringComparison.OrdinalIgnoreCase));
     }
 
+    // Switching output location must not make past inspections disappear from
+    // history. The default station directory is read-only historical input
+    // once the user chooses a new location; writes always target the new root.
+    private static IReadOnlyList<string> SearchRoots(string? archiveRoot)
+    {
+        if (archiveRoot is not null) return [archiveRoot];
+        var current = Root;
+        var original = InspectionOutputStorage.ProductionDirectory(
+            InspectionOutputStorage.DefaultRoot);
+        return string.Equals(current, original, StringComparison.OrdinalIgnoreCase)
+            ? [current] : [current, original];
+    }
+
     public static DaySummary ReadDay(DateTime? localDate = null,
         string? archiveRoot = null)
     {
         var today = (localDate ?? DateTime.Today).Date;
-        var folder = Path.Combine(archiveRoot ?? Root,
-            today.ToString("yyyyMMdd",
-                System.Globalization.CultureInfo.InvariantCulture));
-        if (!Directory.Exists(folder)) return new(0, 0, 0, 0, 0);
+        var date = today.ToString("yyyyMMdd",
+            System.Globalization.CultureInfo.InvariantCulture);
+        var folders = SearchRoots(archiveRoot)
+            .Select(root => Path.Combine(root, date))
+            .Where(Directory.Exists).ToArray();
+        if (folders.Length == 0) return new(0, 0, 0, 0, 0);
         var passed = 0;
         var failed = 0;
         var incomplete = 0;
@@ -139,6 +154,7 @@ public static class ProductionInspectionArchive
         var corrupt = 0;
         var seen = new HashSet<Guid>();
         var uniqueDuts = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var folder in folders)
         foreach (var path in Directory.EnumerateFiles(folder, "*.json",
                      SearchOption.TopDirectoryOnly)
                  .Where(x => !x.EndsWith(".committed.json",
@@ -159,13 +175,16 @@ public static class ProductionInspectionArchive
                 if (data.GetProperty("Mode").GetString() != "PRODUCTION")
                     continue;
                 var run = data.GetProperty("VerificationId").GetGuid();
-                if (run == Guid.Empty || !seen.Add(run) ||
+                if (run == Guid.Empty ||
                     !string.Equals(Path.GetFileNameWithoutExtension(path),
                         run.ToString("N"), StringComparison.OrdinalIgnoreCase))
                 {
                     corrupt++;
                     continue;
                 }
+                // A previously copied attempt is still one inspection, not a
+                // second DUT result merely because both folders contain it.
+                if (!seen.Add(run)) continue;
                 if (data.GetProperty("StartedUtc").GetDateTimeOffset()
                         .ToLocalTime().Date != today)
                 {
@@ -295,10 +314,12 @@ public static class ProductionInspectionArchive
     {
         if (maxResults is < 1 or > 5000)
             throw new ArgumentOutOfRangeException(nameof(maxResults));
-        var root = archiveRoot ?? Root;
-        if (!Directory.Exists(root)) return [];
+        var roots = SearchRoots(archiveRoot).Where(Directory.Exists).ToArray();
+        if (roots.Length == 0) return [];
         var result = new List<InspectionHistoryEntry>();
+        var seen = new HashSet<Guid>();
         var filter = (dutSearch ?? "").Trim();
+        foreach (var root in roots)
         foreach (var day in Directory.EnumerateDirectories(root)
             .OrderByDescending(x => Path.GetFileName(x), StringComparer.Ordinal))
         {
@@ -379,6 +400,7 @@ public static class ProductionInspectionArchive
                             if (item.ValueKind == JsonValueKind.String)
                                 events.Add(item.GetString() ?? "");
                     }
+                    if (!seen.Add(id)) continue;
                     result.Add(new(id, dut, started, ended, verdict,
                         Field(row, "ProjectName"), Field(row, "ProjectPath"),
                         Field(row, "FlashState"), Field(row, "Error"),
