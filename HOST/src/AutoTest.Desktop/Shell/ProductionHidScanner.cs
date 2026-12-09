@@ -252,7 +252,8 @@ public sealed class ProductionHidScanner : IDisposable
     }
 
     private static bool IsEditingControl() =>
-        Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox;
+        Keyboard.FocusedElement is TextBoxBase { IsReadOnly: false } or
+            PasswordBox or ComboBox { IsEditable: true };
 
     private bool IgnoreKeyboardFallback()
     {
@@ -274,7 +275,7 @@ public sealed class ProductionHidScanner : IDisposable
     private void CaptureKeyboardTerminator(object sender, KeyEventArgs e)
     {
         if (_disposed || e.Handled || IgnoreKeyboardFallback()) return;
-        if (e.Key is Key.Return or Key.Enter or Key.Tab)
+        if (e.Key is Key.Return or Key.Tab)
         {
             var hadScanCandidate = _keyboardFallback.PendingLength >= 6;
             var barcode = _keyboardFallback.Terminate(DateTimeOffset.UtcNow);
@@ -309,7 +310,7 @@ public sealed class ProductionHidScanner : IDisposable
     {
         if (_windowSource is null)
         {
-            _scanner.ReportHidError("生产扫码枪 HID 接收尚未启动。");
+            _scanner.ReportHidError("HID 监听尚未启动；USB 键盘模式可直接扫码。");
             return;
         }
         _pairing = true;
