@@ -1,0 +1,48 @@
+using System.IO;
+using System.Xml.Linq;
+using AutoTest.Desktop.Shell;
+using Xunit;
+
+namespace AutoTest.Desktop.Tests.Shell;
+
+public sealed class ProductionStepTimelineTests
+{
+    [Fact]
+    public void CompletedCasesAndStepsRemainExpanded()
+    {
+        var idle = new AutomaticTestStep("01", "读取信号", "未执行", []);
+        Assert.False(idle.IsExpanded);
+        var completed = idle with { State = "已完成" };
+        Assert.True(completed.IsExpanded);
+        var flow = new AutomaticTestStep("02", "公共流程", "未执行", [completed]);
+        Assert.True(flow.IsExpanded);
+        var idleCase = new AutomaticTestCase("01", "检测", default)
+        {
+            Children = [idle]
+        };
+        Assert.False(idleCase.IsExpanded);
+        var completedCase = idleCase with { State = "实测通过", Children = [flow] };
+        Assert.True(completedCase.IsExpanded);
+    }
+
+    [Fact]
+    public void ProductionShowsScrollableLiveExecutionRows()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
+            "AutomaticTestHomeView.xaml");
+        var document = XDocument.Load(path);
+        var timeline = Assert.Single(document.Descendants(),
+            element => element.Name.LocalName == "ListBox" &&
+                element.Attributes().Any(attribute =>
+                    attribute.Name.LocalName == "Name" &&
+                    attribute.Value == "ExecutionTimeline"));
+        Assert.Contains("ProductionStepTimeline",
+            (string?)timeline.Attribute("ItemsSource") ?? "");
+        Assert.Contains("VerticalScrollBarVisibility",
+            timeline.Attributes().Select(attribute => attribute.Name.LocalName));
+        Assert.Contains("跟随执行步骤", document.ToString());
+        Assert.Contains("IsExpanded,Mode=OneWay", document.ToString());
+        Assert.NotNull(typeof(AutomaticTestHomeViewModel)
+            .GetProperty("ProductionStepTimeline"));
+    }
+}
