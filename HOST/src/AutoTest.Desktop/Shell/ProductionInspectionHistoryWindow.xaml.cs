@@ -131,6 +131,8 @@ public partial class ProductionInspectionHistoryWindow : Window
         CaseGrid.ItemsSource = row?.Cases;
         OpenReceiptButton.IsEnabled = row is not null &&
             File.Exists(row.ReceiptPath);
+        OpenRecordFolderButton.IsEnabled = row is not null &&
+            Directory.Exists(Path.GetDirectoryName(row.ReceiptPath));
         ExportArchiveButton.IsEnabled = row?.EvidenceArchivePath is { } archive &&
             File.Exists(archive);
         OpenReportButton.IsEnabled = row is { HasCertifiedReport: true } &&
@@ -185,6 +187,24 @@ public partial class ProductionInspectionHistoryWindow : Window
             System.ComponentModel.Win32Exception)
         {
             MessageBox.Show(this, error.Message, "打开原始记录失败",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenRecordFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } selected) return;
+        try
+        {
+            var folder = Path.GetDirectoryName(selected.ReceiptPath);
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+                throw new DirectoryNotFoundException("本次检测文件夹已不存在。");
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(this, error.Message, "无法打开检测文件夹",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
