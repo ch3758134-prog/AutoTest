@@ -1,0 +1,201 @@
+using System.IO;
+using System.Text;
+using AutoTest.Projects.Dbc;
+using AutoTest.Projects.Dbc.Editing;
+using AutoTest.Projects.Project;
+using AutoTest.Projects.Resources;
+using AutoTest.Testing.Authoring;
+
+namespace AutoTest.Desktop.Projects;
+
+/// <summary>
+/// A file-based, searchable library of reusable DBC, TEST and FLOW definitions.
+/// Its folders are ordinary user files, not a second project database. An ECU
+/// project owns a separate, explicit copy when the engineer selects a resource.
+/// </summary>
+public sealed record LibraryResource(string Kind, string Name,
+    string FullPath, string Folder, DateTime LastEditedUtc)
+{
+    public string KindLabel => Kind switch
+    {
+        ProjectWorkspaceService.DbcKind => "DBC",
+        ProjectWorkspaceService.TestProgramKind => "TEST 用例",
+        ProjectWorkspaceService.PublicFlowKind => "公共流程",
+        _ => Kind
+    };
+}
+
+public sealed class LocalResourceLibrary
+{
+    private const int MaxResourceBytes = 8 * 1024 * 1024;
+    private readonly string _root;
+
+    public LocalResourceLibrary(string? root = null)
+    {
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        _root = Path.GetFullPath(root ??
+            Path.Combine(documents, "AutoTest", "资源库"));
+    }
+
+    public string RootDirectory => _root;
+
+    private static string FolderFor(string kind) => kind switch
+    {
+        ProjectWorkspaceService.DbcKind => "DBC",
+        ProjectWorkspaceService.TestProgramKind => "TEST",
+        ProjectWorkspaceService.PublicFlowKind => "FLOW",
+        _ => throw new ArgumentException("资源库不支持这种资源。", nameof(kind))
+    };
+
+    private static string ExtensionFor(string kind) => kind switch
+    {
+        ProjectWorkspaceService.DbcKind => ".dbc",
+        ProjectWorkspaceService.TestProgramKind => ".test.json",
+        ProjectWorkspaceService.PublicFlowKind => ".flow.json",
+        _ => throw new ArgumentException("资源库不支持这种资源。", nameof(kind))
+    };
+
+    public static bool CanStore(string kind) =>
+        kind is ProjectWorkspaceService.DbcKind or
+            ProjectWorkspaceService.TestProgramKind or
+            ProjectWorkspaceService.PublicFlowKind;
+
+    public static string KindForFile(string path)
+    {
+        if (path.EndsWith(".test.json", StringComparison.OrdinalIgnoreCase))
+            return ProjectWorkspaceService.TestProgramKind;
+        if (path.EndsWith(".flow.json", StringComparison.OrdinalIgnoreCase))
+            return ProjectWorkspaceService.PublicFlowKind;
+        if (path.EndsWith(".dbc", StringComparison.OrdinalIgnoreCase))
+            return ProjectWorkspaceService.DbcKind;
+        throw new InvalidDataException("请选择 DBC、TEST 用例或公共流程文件。");
+    }
+
+    public IReadOnlyList<LibraryResource> List(string? search = null)
+    {
+        var result = new List<LibraryResource>();
+        foreach (var kind in new[] {
+            ProjectWorkspaceService.DbcKind,
+            ProjectWorkspaceService.TestProgramKind,
+            ProjectWorkspaceService.PublicFlowKind })
+        {
+            var folder = Path.Combine(_root, FolderFor(kind));
+            if (!Directory.Exists(folder)) continue;
+            var extension = ExtensionFor(kind);
+            foreach (var file in Directory.EnumerateFiles(folder, "*",
+                SearchOption.AllDirectories))
+            {
+                if (!file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                    continue;
+                var relative = Path.GetRelativePath(folder, file);
+                var name = Path.GetFileName(file)[..^extension.Length];
+                if (!string.IsNullOrWhiteSpace(search) &&
+                    !name.Contains(search, StringComparison.OrdinalIgnoreCase) &&
+                    !relative.Contains(search, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                result.Add(new(kind, name, file,
+                    Path.GetDirectoryName(relative) is "." ? "" :
+                        Path.GetDirectoryName(relative) ?? "",
+                    File.GetLastWriteTimeUtc(file)));
+            }
+        }
+        return result.OrderBy(x => x.KindLabel, StringComparer.CurrentCulture)
+            .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+
+    public async Task<LibraryResource> ImportFileAsync(string file,
+        CancellationToken ct = default)
+    {
+        var kind = KindForFile(file);
+        var name = Path.GetFileName(file)[..^ExtensionFor(kind).Length];
+        return await StoreAsync(kind, name, await File.ReadAllBytesAsync(file, ct), ct);
+    }
+
+    public async Task<LibraryResource> SaveProjectResourceAsync(
+        OpenProjectContext project, AssetEntry resource, CancellationToken ct = default)
+    {
+        if (!CanStore(resource.Kind))
+            throw new InvalidDataException("此资源不是可复用的 DBC、用例或公共流程。");
+        var bytes = await AutomaticTestResourceContract.ReadPinnedAsync(
+            project, resource, ct);
+        return await StoreAsync(resource.Kind, resource.Name, bytes, ct);
+    }
+
+    public async Task<LibraryResource> StoreAsync(string kind, string name,
+        byte[] bytes, CancellationToken ct = default)
+    {
+        var extension = ExtensionFor(kind);
+        ProjectStorageLayout.ValidateFileStem(name);
+        if (bytes.Length is < 1 or > MaxResourceBytes)
+            throw new InvalidDataException("资源文件为空或超过 8 MB。");
+        var utf8 = new UTF8Encoding(false, true);
+        switch (kind)
+        {
+            case ProjectWorkspaceService.DbcKind:
+                if (bytes.Length > 4 * 1024 * 1024)
+                    throw new InvalidDataException("DBC 文件超过 4 MB。");
+                _ = DbcWorkbenchDocument.Import(name, DbcSource.Load(bytes).Text);
+                break;
+            case ProjectWorkspaceService.TestProgramKind:
+                _ = TestDocumentCodec.Deserialize(utf8.GetString(bytes));
+                break;
+            case ProjectWorkspaceService.PublicFlowKind:
+                _ = PublicFlowCodec.Deserialize(utf8.GetString(bytes));
+                break;
+        }
+        var dir = Path.Combine(_root, FolderFor(kind));
+        Directory.CreateDirectory(dir);
+        var nameBase = name;
+        for (var suffix = 1; suffix <= 10000; suffix++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var candidate = suffix == 1 ? nameBase : nameBase + " (" + suffix + ")";
+            ProjectStorageLayout.ValidateFileStem(candidate);
+            var path = Path.Combine(dir, candidate + extension);
+            if (File.Exists(path))
+            {
+                var current = await File.ReadAllBytesAsync(path, ct);
+                if (bytes.AsSpan().SequenceEqual(current))
+                    return new(kind, candidate, path, "", File.GetLastWriteTimeUtc(path));
+                continue;
+            }
+            var temp = Path.Combine(dir, "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                await File.WriteAllBytesAsync(temp, bytes, ct);
+                try { File.Move(temp, path, overwrite: false); }
+                catch (IOException) when (File.Exists(path)) { continue; }
+                return new(kind, candidate, path, "", File.GetLastWriteTimeUtc(path));
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+        throw new IOException("同名资源过多，请先整理资源库文件夹。");
+    }
+
+    public async Task<AssetEntry> AddToProjectAsync(
+        ProjectWorkspaceService workspace, LibraryResource resource,
+        CancellationToken ct = default)
+    {
+        if (workspace.Current is null)
+            throw new InvalidOperationException("请先打开目标 ECU 工程。");
+        var full = Path.GetFullPath(resource.FullPath);
+        var folder = Path.GetFullPath(Path.Combine(_root, FolderFor(resource.Kind)))
+            .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(KindForFile(full), resource.Kind, StringComparison.Ordinal))
+            throw new InvalidDataException("资源不属于当前资源库。");
+        if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("不能从链接文件绑定工程资源。");
+        return resource.Kind switch
+        {
+            ProjectWorkspaceService.DbcKind => await workspace.ImportDbcAsync(full, ct),
+            ProjectWorkspaceService.TestProgramKind =>
+                await workspace.ImportAndAppendTestProgramAsync(full, ct),
+            ProjectWorkspaceService.PublicFlowKind =>
+                await workspace.ImportPublicFlowAsync(full, ct),
+            _ => throw new InvalidDataException("不支持的资源类别。")
+        };
+    }
+}
