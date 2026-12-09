@@ -11,6 +11,7 @@ using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Can;
 using AutoTest.FlashLab.Programming;
 using AutoTest.Projects.Project;
+using AutoTest.Records.Operator;
 using AutoTest.Specialists.Wave;
 
 namespace AutoTest.Desktop.Shell;

@@ -1,8 +1,8 @@
 using System.Text.Json;
-using AutoTest.Desktop.Shell;
+using AutoTest.Records.Operator;
 using Xunit;
 
-namespace AutoTest.Desktop.Tests.Projects;
+namespace AutoTest.Records.Tests;
 
 public sealed class ProductionInspectionArchiveTests
 {

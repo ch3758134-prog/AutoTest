@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using AutoTest.Records.Operator;
 
 namespace AutoTest.Desktop.Shell;
 

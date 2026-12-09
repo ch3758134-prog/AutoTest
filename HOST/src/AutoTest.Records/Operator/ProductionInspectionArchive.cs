@@ -1,9 +1,7 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
-using AutoTest.Records.Operator;
-
-namespace AutoTest.Desktop.Shell;
+namespace AutoTest.Records.Operator;
 
 /// <summary>
 /// A station-owned parent Inspection is ONE physical attempt, not a TEST case.
