@@ -587,6 +587,25 @@
        <TextBlock Text="{Binding ProductionTaskDescription}" FontSize="13"
         Foreground="#546B7F" TextWrapping="Wrap" Margin="0,12,0,0"
         LineHeight="21"/>
+       <!-- Genuine FLASH transfer feedback, sourced from ECU 0x76 ACKs.
+            Before the first data ACK, negotiation/erase has no measurable
+            byte percentage, so WPF uses an indeterminate progress bar. -->
+       <StackPanel Margin="0,20,0,0"
+        Visibility="{Binding ShowProductionFlashProgress,Converter={StaticResource BoolToVisibility}}">
+        <Grid>
+         <TextBlock Text="烧录" FontSize="13" FontWeight="SemiBold"
+          Foreground="#2A475F" VerticalAlignment="Center"/>
+         <TextBlock Text="{Binding ProductionFlashProgressLabel}" FontSize="12"
+          Foreground="#60798D" HorizontalAlignment="Right"
+          VerticalAlignment="Center"/>
+        </Grid>
+        <ProgressBar Margin="0,10,0,0" Height="9"
+         Minimum="0" Maximum="100"
+         Value="{Binding ProductionFlashProgressValue,Mode=OneWay}"
+         IsIndeterminate="{Binding IsProductionFlashProgressIndeterminate,Mode=OneWay}"
+         Background="#E8EEF5" Foreground="#236CC8"
+         BorderThickness="0" AutomationProperties.Name="烧录进度"/>
+       </StackPanel>
        <Border Visibility="{Binding ShowProductionTaskFailure,Converter={StaticResource BoolToVisibility}}"
         Background="#FFF4F4" CornerRadius="5" Padding="12"
         Margin="0,16,0,0">

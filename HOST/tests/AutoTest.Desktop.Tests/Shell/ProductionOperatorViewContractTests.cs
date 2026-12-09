@@ -58,7 +58,26 @@ public sealed class ProductionOperatorViewContractTests
         Assert.DoesNotContain("{Binding ProductionAlert}", content);
         Assert.DoesNotContain("执行事件", content);
         Assert.DoesNotContain("OperatorTrace", content);
-        Assert.DoesNotContain("ProductionFlashProgressValue", content);
+        // The operator must see the existing physical FLASH transfer feedback.
+        // There is no elapsed-time simulation or separate FLASH state machine.
+        Assert.Contains("ShowProductionFlashProgress", content);
+        Assert.Contains("ProductionFlashProgressValue", content);
+        Assert.Contains("ProductionFlashProgressLabel", content);
+        Assert.Contains("IsProductionFlashProgressIndeterminate", content);
+        Assert.Contains("烧录进度", content);
+    }
+
+    [Fact]
+    public void ProductionFlashProgressUsesExistingOperatorSignals()
+    {
+        var vm = typeof(AutomaticTestHomeViewModel);
+        Assert.Equal(typeof(bool), vm.GetProperty("ShowProductionFlashProgress")?.PropertyType);
+        Assert.Equal(typeof(bool),
+            vm.GetProperty("IsProductionFlashProgressIndeterminate")?.PropertyType);
+        Assert.Equal(typeof(double),
+            vm.GetProperty("ProductionFlashProgressValue")?.PropertyType);
+        Assert.Equal(typeof(string),
+            vm.GetProperty("ProductionFlashProgressLabel")?.PropertyType);
     }
 
     [Fact]

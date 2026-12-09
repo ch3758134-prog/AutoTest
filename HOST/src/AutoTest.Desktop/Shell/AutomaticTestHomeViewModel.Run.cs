@@ -93,15 +93,20 @@ public sealed partial class AutomaticTestHomeViewModel
             : "共 " + Cases.Count + " 项";
     public double ProductionCaseProgressValue =>
         Cases.Count == 0 ? 0 : 100d * ProductionCompletedCaseCount / Cases.Count;
-    public bool HasRealFlashProgress => _flashTelemetryOpen && _flashTotalBytes > 0;
+    // FLASH is a real physical operation; progress comes from ECU transfer ACKs.
+    // Before the first ACK the bar is indeterminate (security/erase/setup).
+    public bool ShowProductionFlashProgress => IsOperatorRunning && _flashTelemetryOpen;
+    public bool IsProductionFlashProgressIndeterminate =>
+        ShowProductionFlashProgress && _flashAckedBytes == 0;
     public double ProductionFlashProgressValue =>
         _flashTotalBytes > 0 ? 100d * Math.Clamp(_flashAckedBytes, 0, _flashTotalBytes) /
             _flashTotalBytes : 0;
-    public string ProductionFlashTransferLabel => _flashTotalBytes > 0
-        ? "传输 ACK " + _flashAckedBytes.ToString("N0") + " / " +
-          _flashTotalBytes.ToString("N0") + " 字节 · 已验证 " +
-          _flashVerifiedBytes.ToString("N0") + " 字节"
-        : "等待主控真实 FLASH 传输反馈";
+    public string ProductionFlashProgressLabel =>
+        _flashAckedBytes == 0 ? "准备中" :
+        _flashTotalBytes > 0 && _flashAckedBytes >= _flashTotalBytes
+            ? _flashVerifiedBytes >= _flashTotalBytes ? "正在完成烧录" : "传输完成，正在校验"
+            : "已传输 " + ProductionFlashProgressValue.ToString("0",
+                System.Globalization.CultureInfo.InvariantCulture) + "%";
 
     private void RefreshCaseProgress()
     {
@@ -115,9 +120,10 @@ public sealed partial class AutomaticTestHomeViewModel
     private void RefreshFlashProgress()
     {
         RefreshProductionVisualState();
-        RaisePropertyChanged(nameof(HasRealFlashProgress));
+        RaisePropertyChanged(nameof(ShowProductionFlashProgress));
+        RaisePropertyChanged(nameof(IsProductionFlashProgressIndeterminate));
         RaisePropertyChanged(nameof(ProductionFlashProgressValue));
-        RaisePropertyChanged(nameof(ProductionFlashTransferLabel));
+        RaisePropertyChanged(nameof(ProductionFlashProgressLabel));
     }
 
     /// <summary>
@@ -989,33 +995,42 @@ public sealed partial class AutomaticTestHomeViewModel
             RequireFrozenCanRate();
             Snapshot();
 
-            OperatorRunState = "正在烧录 ECU";
+            OperatorRunState = "正在烧录";
             _flashTelemetryOpen = true;
+            _flashTotalBytes = frozen.Job.PlannedBytes;
+            RefreshFlashProgress();
             // Record possible destructive activity before issuing the real job.
             flashAttemptStarted = true;
             flashState = "烧录已启动 · 后续若中断 ECU 状态可能未知";
             OperatorFlashState = flashState;
             Snapshot();
             AddOperatorEvent("FLASH 开始 · HEX/S19=" + frozen.FirmwareSha256[..12]);
-            var flash = await _hardware.ProgramTestFlashAsync(frozen.Job,
-                frozen.Job.Consent, ct);
-            // The returned FLASH result is the authoritative final counter,
-            // including callbacks that were queued behind WPF dispatcher.
-            _flashAckedBytes = flash.TransferAcknowledged;
-            _flashVerifiedBytes = flash.VerifiedBytes;
-            _flashTotalBytes = frozen.Job.PlannedBytes;
-            _flashTelemetryOpen = false;
-            RefreshFlashProgress();
-            if (!flash.ResetAcknowledged || !flash.AppSessionObserved ||
-                flash.TransferAcknowledged != frozen.Job.PlannedBytes ||
-                flash.VerifiedBytes != frozen.Job.PlannedBytes)
-                throw new InvalidDataException("FLASH 未完成 APP 复位与传输验证：" +
-                    flash.Outcome);
-            flashState = "烧录完成 · APP 诊断会话已确认（非固件版本验收）";
-            flashAttemptStarted = false;
-            OperatorFlashState = flashState;
-            Snapshot();
-            AddOperatorEvent(flashState);
+            try
+            {
+                var flash = await _hardware.ProgramTestFlashAsync(frozen.Job,
+                    frozen.Job.Consent, ct);
+                // The returned FLASH result is the authoritative final counter,
+                // including callbacks that were queued behind WPF dispatcher.
+                _flashAckedBytes = flash.TransferAcknowledged;
+                _flashVerifiedBytes = flash.VerifiedBytes;
+                _flashTotalBytes = frozen.Job.PlannedBytes;
+                if (!flash.ResetAcknowledged || !flash.AppSessionObserved ||
+                    flash.TransferAcknowledged != frozen.Job.PlannedBytes ||
+                    flash.VerifiedBytes != frozen.Job.PlannedBytes)
+                    throw new InvalidDataException("FLASH 未完成 APP 复位与传输验证：" +
+                        flash.Outcome);
+                flashState = "烧录完成 · APP 诊断会话已确认（非固件版本验收）";
+                flashAttemptStarted = false;
+                OperatorFlashState = flashState;
+                Snapshot();
+                AddOperatorEvent(flashState);
+            }
+            finally
+            {
+                // A failed/cancelled flash must not leave a stale active bar.
+                _flashTelemetryOpen = false;
+                RefreshFlashProgress();
+            }
             await WaitAtPauseBoundaryAsync("FLASH 完成后", ct);
 
             // All ordered invocations use one physical TEST scope and preserve
