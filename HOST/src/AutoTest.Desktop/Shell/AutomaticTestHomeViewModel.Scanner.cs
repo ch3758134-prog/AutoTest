@@ -97,7 +97,8 @@ public sealed partial class AutomaticTestHomeViewModel
         _scanStatus = "已收到：" + raw +
             " · 输入设备来源无法确认，当前不能开始检测。";
         _scanAlertRequired = true;
-        ShowProductionLamp(0, "扫码来源未确认");
+        if (!_emergencyStopLatched)
+            ShowProductionLamp(0, "扫码来源未确认");
         Notify();
     });
 
@@ -130,6 +131,14 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             // Repeated pending barcode: keep the original START observer.
             _scanStatus = "ECU " + raw + " 已匹配，等待 START。";
+            Notify();
+            return;
+        }
+        // Red STOP latches physical station authority. Scanning another DUT
+        // never clears the red indicator or the stopped inspection display.
+        if (_isProductionWorkspace() && _emergencyStopLatched)
+        {
+            _scanStatus = "中止尚未复位。确认工位状态后才能扫描下一台。";
             Notify();
             return;
         }
