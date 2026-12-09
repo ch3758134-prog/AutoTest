@@ -438,7 +438,7 @@
         Foreground="#223D55"/>
       </StackPanel>
       <CheckBox Grid.Column="1" x:Name="OperatorFollowExecution"
-       Content="跟随当前项目" IsChecked="True" FontSize="12"
+       Content="跟随执行步骤" IsChecked="True" FontSize="12"
        VerticalAlignment="Center" Foreground="#6B8195" Margin="0,0,16,0"/>
       <TextBlock Grid.Column="2" Text="{Binding ProductionCaseProgressLabel}"
        FontSize="12" Foreground="#56728B" VerticalAlignment="Center"/>
@@ -468,7 +468,7 @@
       ScrollViewer.VerticalScrollBarVisibility="Auto">
       <TreeView.ItemContainerStyle>
        <Style TargetType="TreeViewItem">
-        <Setter Property="IsExpanded" Value="False"/>
+        <Setter Property="IsExpanded" Value="{Binding IsExpanded,Mode=OneWay}"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="Margin" Value="0"/>
@@ -572,12 +572,14 @@
      <Grid.RowDefinitions>
       <RowDefinition Height="62"/>
       <RowDefinition Height="1"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="42"/>
       <RowDefinition Height="*"/>
      </Grid.RowDefinitions>
      <TextBlock Grid.Row="0" Text="当前任务" FontSize="17" FontWeight="SemiBold"
       Foreground="#263D51" Margin="21,0" VerticalAlignment="Center"/>
      <Border Grid.Row="1" Background="#E5EAEF"/>
-     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+     <ScrollViewer Grid.Row="2" MaxHeight="242" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="22,23,22,22">
        <TextBlock Text="{Binding ProductionDisplayStage}" FontSize="12"
         Foreground="#73889A"/>
@@ -646,6 +648,69 @@
        </Border>
       </StackPanel>
      </ScrollViewer>
+     <Grid Grid.Row="3" Margin="20,0">
+      <TextBlock Text="执行步骤" FontSize="15" FontWeight="SemiBold"
+       Foreground="#263D51" VerticalAlignment="Center"/>
+      <TextBlock Text="按执行顺序" FontSize="11" Foreground="#8295A7"
+       VerticalAlignment="Center" HorizontalAlignment="Right"/>
+     </Grid>
+     <Grid Grid.Row="4" Margin="0,0,0,8">
+      <ListBox x:Name="ExecutionTimeline" ItemsSource="{Binding ProductionStepTimeline}"
+       BorderThickness="0" Background="White" Padding="0"
+       ScrollViewer.VerticalScrollBarVisibility="Auto"
+       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+       VirtualizingStackPanel.IsVirtualizing="True"
+       VirtualizingStackPanel.VirtualizationMode="Recycling">
+       <ListBox.ItemContainerStyle>
+        <Style TargetType="ListBoxItem">
+         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+         <Setter Property="Focusable" Value="False"/>
+         <Setter Property="Padding" Value="0"/>
+         <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+       </ListBox.ItemContainerStyle>
+       <ListBox.ItemTemplate>
+        <DataTemplate DataType="{x:Type local:ProductionExecutionRow}">
+         <Border MinHeight="43" BorderBrush="#EFF2F5" BorderThickness="0,0,0,1"
+          Padding="16,7,16,7">
+          <Border.Style>
+           <Style TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Style.Triggers>
+             <DataTrigger Binding="{Binding State}" Value="执行中">
+              <Setter Property="Background" Value="#EAF4FF"/>
+             </DataTrigger>
+             <DataTrigger Binding="{Binding IsCase}" Value="True">
+              <Setter Property="Background" Value="#F4F7FB"/>
+             </DataTrigger>
+            </Style.Triggers>
+           </Style>
+          </Border.Style>
+          <Grid>
+           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="65"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="96"/>
+           </Grid.ColumnDefinitions>
+           <TextBlock Grid.Column="0" Text="{Binding Time}" Foreground="#8B9CAC"
+            FontSize="11" VerticalAlignment="Center"/>
+           <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12"
+            Foreground="#304B62" FontWeight="SemiBold" VerticalAlignment="Center"
+            TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+           <TextBlock Grid.Column="2"
+            Text="{Binding State,Converter={StaticResource OperatorStateTextConverter}}"
+            Style="{StaticResource OperatorState}" TextAlignment="Right"
+            HorizontalAlignment="Right" Margin="8,0,0,0" ToolTip="{Binding State}"/>
+          </Grid>
+         </Border>
+        </DataTemplate>
+       </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Text="开始测试后显示执行步骤" FontSize="12"
+       Foreground="#96A7B6" VerticalAlignment="Center" HorizontalAlignment="Center"
+       IsHitTestVisible="False"
+       Visibility="{Binding HasProductionStepTimeline,Converter={StaticResource OperatorInverseBoolToVisibilityConverter}}"/>
+     </Grid>
     </Grid>
    </Border>
   </Grid>
