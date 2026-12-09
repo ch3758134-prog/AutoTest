@@ -53,6 +53,11 @@ public sealed class WaveStandardAuthoringWorkflowTests
                 ProjectWavePaths.References(project.Current!.RootDirectory));
             var savedStandard = Assert.Single(references.ListStandards());
             Assert.Equal("MotorBrake", savedStandard.Name);
+            var overview = await ProjectResourceOverviewReader.ReadAsync(
+                project.Current!.Definition, project.Current.ManifestPath);
+            Assert.Equal(1, overview.WaveStandardCount);
+            Assert.Equal(1, overview.WaveRuleCount);
+            Assert.Equal(1, overview.ExecutionCount);
             Assert.Equal(recorded.Origin.Utc,
                 savedStandard.Channels[0].SourceCapturedUtc!.Value);
             // Approved profiles pin an immutable reference name and identity:
@@ -108,6 +113,12 @@ public sealed class WaveStandardAuthoringWorkflowTests
             var catalog = new WaveReferenceCatalog(
                 ProjectWavePaths.References(workspace.Current!.RootDirectory));
             var first = catalog.SaveStandard("原标准", [source]);
+            var summary = await ProjectResourceOverviewReader.ReadAsync(
+                workspace.Current!.Definition, workspace.Current.ManifestPath);
+            // A reference-only standard is real even without a wave-settings
+            // entry in the .autotest asset list.
+            Assert.Equal(1, summary.WaveStandardCount);
+            Assert.Equal(0, summary.WaveRuleCount);
             var id = WaveReferenceCatalog.Identity(first);
             var originalRef = first.Channels[0].Reference;
             var initial = catalog.Load(originalRef).Series;
