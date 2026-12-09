@@ -30,6 +30,10 @@ namespace AutoTest.Records.Operator;
         // Frozen authored case order of the DUT. Execution evidence remains in
         // Cases; cases not reached by an interrupted run must not disappear.
         public IReadOnlyList<string> PlannedCases { get; init; } = Array.Empty<string>();
+        public string InterruptionStage { get; init; } = "";
+        public string InterruptionReason { get; init; } = "";
+        public string StationDisposition { get; init; } = "";
+        public string FunctionalFailure { get; init; } = "";
     }
 
 
@@ -162,7 +166,15 @@ details{display:none}}
         Pair("测试项目", executed + " / " + totalPlanned + " 项已执行");
         Pair("烧录情况", receipt.FlashState.Contains("烧录完成", StringComparison.Ordinal)
             ? "烧录完成" : receipt.FlashState);
+        if (!string.IsNullOrWhiteSpace(receipt.InterruptionStage))
+            Pair("中断位置", receipt.InterruptionStage);
+        if (!string.IsNullOrWhiteSpace(receipt.StationDisposition))
+            Pair("工位收尾", receipt.StationDisposition);
         html.Append("</dl>");
+
+        if (failed && !string.IsNullOrWhiteSpace(receipt.FunctionalFailure))
+            html.Append("<h2>首项功能不符合</h2><p class=\"note\">")
+                .Append(H(receipt.FunctionalFailure)).Append("</p>");
 
         if (!string.IsNullOrWhiteSpace(receipt.Error))
             html.Append("<h2>异常说明</h2><p class=\"note\">")
