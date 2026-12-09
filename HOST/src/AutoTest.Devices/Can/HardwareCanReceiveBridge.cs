@@ -23,7 +23,7 @@ public sealed class HardwareCanReceiveBridge : IAsyncDisposable
     private readonly Channel<Indication> _queue;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _worker;
-    private long _enqueued, _queueDropped, _malformed, _published;
+    private long _enqueued, _queueDropped, _unreportedQueueDrops, _malformed, _published;
     private readonly object _sync = new();
     private bool _disposed;
     public event Action<HardwareCanTrace>? Trace;
@@ -61,7 +61,11 @@ public sealed class HardwareCanReceiveBridge : IAsyncDisposable
         long generation = _usb.Generation;
         var fact = new Indication(response, DateTimeOffset.UtcNow, Stopwatch.GetTimestamp(), generation);
         if (_queue.Writer.TryWrite(fact)) Interlocked.Increment(ref _enqueued);
-        else Interlocked.Increment(ref _queueDropped);
+        else
+        {
+            Interlocked.Increment(ref _queueDropped);
+            Interlocked.Increment(ref _unreportedQueueDrops);
+        }
     }
     private async Task PumpAsync()
     {
@@ -82,8 +86,12 @@ public sealed class HardwareCanReceiveBridge : IAsyncDisposable
                 else
                 {
                     var stamp = TimePoint.FromHostArrival(item.Utc, item.Ticks);
+                    // Cumulative bridge drops remain visible through DroppedBeforeDecode.
+                    // A single overload must not mark all later healthy CAN
+                    // frames as lost forever (and poison TEST/DBC judgements).
+                    var pendingLoss = Interlocked.Exchange(ref _unreportedQueueDrops, 0);
                     _hub.Publish(new CanObservation(frame!, stamp, EvidenceQuality.HostObserved,
-                        item.Generation, DroppedBeforeDecode, EvidenceRef.New()));
+                        item.Generation, pendingLoss, EvidenceRef.New()));
                     Interlocked.Increment(ref _published);
                 }
                 var line = new HardwareCanTrace(item.Utc, item.Ticks, item.Generation,

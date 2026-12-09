@@ -46,7 +46,9 @@ public sealed class RealRunEvidenceRecorder : IDisposable
     private void OnFrame(CanObservation observed)
     {
         Interlocked.Increment(ref _observedFrames);
-        if (observed.LostFrames != 0) Interlocked.Exchange(ref _sourceLost, observed.LostFrames);
+        // LostFrames is now an event delta, not a lifetime counter.
+        // Preserve every observed gap in the run's cumulative evidence.
+        if (observed.LostFrames != 0) Interlocked.Add(ref _sourceLost, observed.LostFrames);
         var f = observed.Frame;
         Append(new Line(observed.Time.Utc, "CAN_RX",
             f.Role + " " + (f.ExtendedId ? "EXT" : "STD") +

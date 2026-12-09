@@ -29,8 +29,11 @@ public sealed class CanFrameHub : ICanFrameHub, IDisposable
                 if(listener.Spec.Role!=observation.Frame.Role ||
                    (!listener.Spec.AllowedIds.IsDefaultOrEmpty && !listener.Spec.AllowedIds.Contains(observation.Frame.Id))) continue;
                 // Explicitly account for overflow before a replacement (no silent DropOldest).
-                if(!listener.Queue.Writer.TryWrite(observation with { LostFrames=observation.LostFrames+listener.Dropped }))
-                { listener.Dropped++; TotalDropped++; }
+                // A loss fact belongs to the NEXT successfully queued frame,
+                // not every frame for the rest of this USB connection.
+                if(listener.Queue.Writer.TryWrite(observation with { LostFrames=observation.LostFrames+listener.Dropped }))
+                    listener.Dropped=0;
+                else { listener.Dropped++; TotalDropped++; }
             }
         }
     }
@@ -44,7 +47,7 @@ public sealed class CanFrameHub : ICanFrameHub, IDisposable
         var listener=new Subscriber { Spec=spec, Queue=Channel.CreateBounded<CanObservation>(new BoundedChannelOptions(spec.Capacity)
             { SingleReader=true,SingleWriter=false,FullMode=BoundedChannelFullMode.Wait }) };
         lock(_sync) { if(_disposed) throw new ObjectDisposedException(nameof(CanFrameHub)); _subscribers.Add(listener); }
-        try { await foreach(var item in listener.Queue.Reader.ReadAllAsync(ct)) yield return item; }
+        try { await foreach(var item in listener.Queue.Reader.ReadAllAsync(ct).ConfigureAwait(false)) yield return item; }
         finally { lock(_sync) { _subscribers.Remove(listener); listener.Queue.Writer.TryComplete(); } }
     }
     public ValueTask<OperationResult<CanTxReceipt>> TransmitAsync(CanTxRequest request,LeaseToken lease,CancellationToken ct)

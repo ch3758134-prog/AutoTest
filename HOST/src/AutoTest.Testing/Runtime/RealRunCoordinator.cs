@@ -326,7 +326,7 @@ public sealed class RealRunCoordinator
                             var maxAge = Milliseconds(node, "maxAgeMs");
                             var signalRead = await _signals.ReadAsync(signalTarget,
                                 TestReadMode.Next, TimeSpan.FromMilliseconds(timeout),
-                                TimeSpan.FromMilliseconds(maxAge), ct);
+                                TimeSpan.FromMilliseconds(maxAge), ct).ConfigureAwait(false);
                             if (signalRead.Observation is { } sample &&
                                 !MatchesFrozenSignal(signalTarget, sample))
                             {
@@ -525,7 +525,8 @@ public sealed class RealRunCoordinator
                         var target = Target(node);
                         var result = await _signals.ReadAsync(target, mode,
                             TimeSpan.FromMilliseconds(Milliseconds(node, "timeoutMs")),
-                            TimeSpan.FromMilliseconds(Milliseconds(node, "maxAgeMs")), ct);
+                            TimeSpan.FromMilliseconds(Milliseconds(node, "maxAgeMs")), ct)
+                            .ConfigureAwait(false);
                         if (result.Observation is { } sample &&
                             !MatchesFrozenSignal(target, sample))
                         {
@@ -577,7 +578,7 @@ public sealed class RealRunCoordinator
                         try
                         {
                             await foreach (var raw in _signals.ObserveAsync(match, timer.Token)
-                                .WithCancellation(timer.Token))
+                                .WithCancellation(timer.Token).ConfigureAwait(false))
                             {
                                 var sample = raw;
                                 if (raw.Observation is { } signal &&
@@ -655,7 +656,7 @@ public sealed class RealRunCoordinator
                         try
                         {
                             await foreach (var raw in _signals.ObserveAsync(target, timeoutStop.Token)
-                                .WithCancellation(timeoutStop.Token))
+                                .WithCancellation(timeoutStop.Token).ConfigureAwait(false))
                             {
                                 var sample = raw;
                                 if (raw.Observation is { } signal &&

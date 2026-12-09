@@ -259,7 +259,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         wait.CancelAfter(timeout);
         try
         {
-            await foreach (var sample in ObserveAsync(target, wait.Token).WithCancellation(wait.Token))
+            await foreach (var sample in ObserveAsync(target, wait.Token).WithCancellation(wait.Token).ConfigureAwait(false))
                 return sample;
             return new(TestSignalStatus.Disconnected, null, "Signal stream ended");
         }
@@ -290,7 +290,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         }
         try
         {
-            await foreach (var sample in sink.Channel.Reader.ReadAllAsync(ct))
+            await foreach (var sample in sink.Channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
                 yield return sample;
         }
         finally
@@ -316,7 +316,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
     private async IAsyncEnumerable<SignalObservation> StreamWave(TestTargetMapping mapping, long epoch,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        await foreach (var sample in ObserveAsync(mapping, ct).WithCancellation(ct))
+        await foreach (var sample in ObserveAsync(mapping, ct).WithCancellation(ct).ConfigureAwait(false))
         {
             if (_hardware.CurrentStationEpoch != epoch)
                 throw new WaveCaptureException("SESSION_CHANGED", "USB/CAN session changed during capture.");

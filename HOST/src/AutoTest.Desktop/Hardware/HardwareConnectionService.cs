@@ -541,7 +541,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable
         {
             var spec = new CanSubscriptionSpec(role, ImmutableArray<uint>.Empty,
                 CanBackpressurePolicy.DropWithLossFact, 1024);
-            await foreach (var frame in hub.SubscribeAsync(spec, ct))
+            await foreach (var frame in hub.SubscribeAsync(spec, ct).ConfigureAwait(false))
             {
                 if (IsFlashSecuritySensitive) continue; // Do not publish raw Seed/Key frames.
                 // A closed window or bad UI observer must never terminate the
