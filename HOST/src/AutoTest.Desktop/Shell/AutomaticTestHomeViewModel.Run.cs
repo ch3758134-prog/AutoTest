@@ -556,6 +556,22 @@ public sealed partial class AutomaticTestHomeViewModel
                 AddOperatorEvent("步骤开始 · " + phase + " · " + name);
         });
 
+    private static string DescribeBlockingStep(TestDocument program, RealStepFact? fact)
+    {
+        if (fact is null)
+            return "执行器没有返回可以定位的异常步骤，请查看本次原始记录。";
+        var name = program.Walk().FirstOrDefault(node => node.Id == fact.Step)?.Name ??
+            fact.Type;
+        var text = "步骤：" + name + "；状态：" + ActualStepStateLabel(fact.Status);
+        if (!string.IsNullOrWhiteSpace(fact.Detail))
+            text += "；原因：" + fact.Detail;
+        if (!string.IsNullOrWhiteSpace(fact.Expected))
+            text += "；期望：" + fact.Expected;
+        if (!string.IsNullOrWhiteSpace(fact.Actual))
+            text += "；实测：" + fact.Actual;
+        return text;
+    }
+
     private static string ActualStepStateLabel(RealStepStatus status) => status switch
     {
         RealStepStatus.Completed => "已完成",
@@ -1306,11 +1322,14 @@ public sealed partial class AutomaticTestHomeViewModel
                     // A failed PREPARE gate or failed scripted CLEANUP is a
                     // prerequisite/physical-state fault, not a normal ECU
                     // functional FAIL that can safely be carried forward.
-                    if (run.Facts.Any(f => f.Type == "PrepareGate" ||
+                    var boundaryFault = run.Facts.FirstOrDefault(f =>
+                        f.Type == "PrepareGate" ||
                         f.Phase is TestPhase.Prepare or TestPhase.Cleanup &&
-                        f.Status is not (RealStepStatus.Completed or RealStepStatus.Skipped)))
-                        throw new InvalidDataException("用例准备或收尾失败，不允许继续下一台架动作：" +
-                            item.Entry.DisplayName + "；请检查对应 StepOccurrence。");
+                        f.Status is not (RealStepStatus.Completed or RealStepStatus.Skipped));
+                    if (boundaryFault is not null)
+                        throw new InvalidDataException("用例准备或收尾失败，不能继续：" +
+                            item.Entry.DisplayName + "；" +
+                            DescribeBlockingStep(item.Program, boundaryFault));
                     // A functional FAIL remains in its own RECORD and in the
                     // overall verdict, but does not automatically tear down a
                     // healthy VCU environment needed by subsequent diagnostics.
@@ -1320,8 +1339,13 @@ public sealed partial class AutomaticTestHomeViewModel
                 }
                 else if (run.Verdict is not (RealTestVerdict.Passed or
                     RealTestVerdict.CompletedNoAssertion))
-                    throw new InvalidDataException("用例因数据无效、硬件故障或 STOP 未能安全继续：" +
-                        item.Entry.DisplayName + " · " + run.Verdict);
+                {
+                    var blockingFact = run.Facts.FirstOrDefault(f =>
+                        f.Status is not (RealStepStatus.Completed or
+                            RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
+                    throw new InvalidDataException("用例未能继续：" + item.Entry.DisplayName +
+                        "；" + DescribeBlockingStep(item.Program, blockingFact));
+                }
                 // Periodic senders are still owned by projectScope here.
                 await projectScope.Actions.CheckHealthAsync(ct);
                 var board = await _hardware.ReadMcuBroadcastAsync(ct);
