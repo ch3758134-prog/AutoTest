@@ -41,7 +41,7 @@ public sealed partial class AutomaticTestHomeViewModel
     private bool _productionAllCasesExecuted;
 
     public bool HasProductionStopDetails => !IsOperatorRunning &&
-        _productionVerdict is "检测未完成" or "记录失败";
+        (_productionVerdict is "检测未完成" or "记录失败");
     public string ProductionStopPosition => _productionStopPosition;
     public string ProductionStopReason => _productionStopReason;
     public string ProductionStopProgress =>
