@@ -95,8 +95,8 @@ public static class PortableWaveStandardLibrary
                 s.Name == recorded.Signal.SignalName && s.Unit == recorded.Signal.Unit)
                 ?? throw new InvalidDataException("标准波形信号在当前 DBC 中不存在。");
             channels.Add(new(PortableWaveDecoder.From(message, signal),
-                WaveEvidenceCodec.WriteReference(AssetId.New(),
-                    AssetRevision.Create(1), standard.Name, recorded)));
+                WaveEvidenceCodec.WriteReference(entry.Reference.Asset.Id,
+                    entry.Reference.Asset.Revision, standard.Name, recorded)));
         }
         return JsonSerializer.SerializeToUtf8Bytes(
             new PortableWaveStandard(Schema, standard.Name, channels), Json);
