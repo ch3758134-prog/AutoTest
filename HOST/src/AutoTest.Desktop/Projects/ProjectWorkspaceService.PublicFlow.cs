@@ -25,6 +25,42 @@ public sealed partial class ProjectWorkspaceService
             new UTF8Encoding(false).GetBytes(json), ct);
     }
 
+    /// <summary>Import a standalone flow as a new project-owned definition.</summary>
+    public async Task<AssetEntry> ImportPublicFlowAsync(string sourceFile,
+        CancellationToken ct = default)
+    {
+        var full = Path.GetFullPath(sourceFile);
+        var bytes = await File.ReadAllBytesAsync(full, ct);
+        if (bytes.Length is < 1 or > 8 * 1024 * 1024)
+            throw new InvalidDataException("公共流程文件为空或超过 8 MB。");
+        var source = PublicFlowCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
+        if (source.References.Length > 0 ||
+            source.Walk().Any(x => x.Type == "CallPublicFlow") ||
+            source.Mappings.Any(x => x.Kind is TestTargetKind.Button or TestTargetKind.WaveProfile))
+            throw new InvalidDataException("公共流程包含工程专属资源引用，必须在原工程处理引用后才能复用。");
+        var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
+        foreach (var mapping in source.Mappings)
+            await AutomaticTestResourceContract.ValidateMappingAsync(
+                current, mapping.ForCurrentProjectDbc(), ct);
+        var original = source.Name;
+        ValidateResourceName(original);
+        var used = current.Definition.Assets.Where(x => x.Kind == PublicFlowKind)
+            .Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var name = original;
+        for (var suffix = 2; used.Contains(name); suffix++)
+        {
+            name = original + " (" + suffix + ")";
+            ValidateResourceName(name);
+        }
+        var copy = source.CopyAs(name) with
+        {
+            Mappings = source.Mappings.Select(x => x.ForCurrentProjectDbc())
+                .ToImmutableArray()
+        };
+        var data = new UTF8Encoding(false).GetBytes(PublicFlowCodec.Serialize(copy));
+        return await AddAssetAsync(PublicFlowKind, name, ".flow.json", data, ct);
+    }
+
     public async Task<PublicFlowEditorSession> OpenPublicFlowEditorAsync(
         AssetId id, CancellationToken ct = default)
     {

@@ -16,9 +16,63 @@ public sealed partial class ProjectWorkspaceService
     /// invocation to the unique formal TEST project. A failed write never
     /// commits a detached case to the project manifest.
     /// </summary>
-    public async Task<AssetEntry> CreateAndAppendTestProgramAsync(
+    public Task<AssetEntry> CreateAndAppendTestProgramAsync(
         AssetId planId, int observedPlanRevision, string name,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        AppendTestDocumentAsync(planId, observedPlanRevision, name,
+            TestDocument.Create(name), ct);
+
+    /// <summary>
+    /// Import a reusable TEST definition into the current ECU project.
+    /// Copy all step IDs, validate live DBC signal references, and commit its
+    /// execution-tree invocation together with the physical test file.
+    /// Private wave/controller/flow bindings cannot silently cross projects.
+    /// </summary>
+    public async Task<AssetEntry> ImportAndAppendTestProgramAsync(
+        string sourceFile, CancellationToken ct = default)
+    {
+        var full = Path.GetFullPath(sourceFile);
+        var bytes = await File.ReadAllBytesAsync(full, ct);
+        if (bytes.Length is < 1 or > 8 * 1024 * 1024)
+            throw new InvalidDataException("TEST 用例文件为空或超过 8 MB。");
+        var source = TestDocumentCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
+        var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
+        if (source.Walk().Any(step => step.Type == "CallPublicFlow"))
+            throw new InvalidDataException("该用例调用了其他工程的公共流程，请先在原工程解除或重建对应引用。");
+        foreach (var mapping in source.Mappings)
+        {
+            if (mapping.Kind is TestTargetKind.Button or TestTargetKind.WaveProfile)
+                throw new InvalidDataException("该用例含工程专属按键或波形绑定，不能未经核对直接导入其他工程。");
+            await AutomaticTestResourceContract.ValidateMappingAsync(
+                current, mapping.ForCurrentProjectDbc(), ct);
+        }
+        var name = source.Name;
+        if (string.IsNullOrWhiteSpace(name))
+            name = Path.GetFileName(full).Replace(".test.json", "", StringComparison.OrdinalIgnoreCase);
+        ValidateResourceName(name);
+        var used = current.Definition.Assets.Where(x => x.Kind == TestProgramKind)
+            .Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var original = name;
+        for (var suffix = 2; used.Contains(name); suffix++)
+        {
+            name = original + " (" + suffix + ")";
+            ValidateResourceName(name);
+        }
+        var copy = source with
+        {
+            Id = TestDocumentId.New(),
+            Name = name,
+            Phases = source.Phases.ToImmutableDictionary(x => x.Key,
+                x => x.Value.Select(node => node.CloneNewIds()).ToImmutableArray()),
+            Mappings = source.Mappings.Select(x => x.ForCurrentProjectDbc()).ToImmutableArray()
+        };
+        var plan = current.Definition.Assets.Single(x => x.Kind == TestProjectKind);
+        return await AppendTestDocumentAsync(plan.Id, plan.Revision, name, copy, ct);
+    }
+
+    private async Task<AssetEntry> AppendTestDocumentAsync(
+        AssetId planId, int observedPlanRevision, string name,
+        TestDocument caseDocument, CancellationToken ct)
     {
         ValidateResourceName(name);
         await _writeLock.WaitAsync(ct);
@@ -41,7 +95,6 @@ public sealed partial class ProjectWorkspaceService
             if (!planHash.Equals(planAsset.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("TEST 顺序已由外部修改，不能覆盖。");
             var oldPlan = TestProjectCodec.Decode(await File.ReadAllBytesAsync(planPath, ct));
-            var caseDocument = TestDocument.Create(name);
             var caseData = new UTF8Encoding(false).GetBytes(
                 TestDocumentCodec.Serialize(caseDocument));
             var caseRelative = ProjectStorageLayout.TestCasePath(name);
