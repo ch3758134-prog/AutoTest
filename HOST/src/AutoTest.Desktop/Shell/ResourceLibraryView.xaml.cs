@@ -92,7 +92,7 @@ public partial class ResourceLibraryView : UserControl
     private void UpdateButtons()
     {
         UseResourceButton.IsEnabled = !_busy && _workspace.Current is not null &&
-            LibraryGrid.SelectedItem is LibraryResource;
+            LibraryGrid.SelectedItems.Count > 0;
         SaveProjectResourceButton.IsEnabled = !_busy && _workspace.Current is not null &&
             ProjectResourceList.SelectedItem is ProjectOption;
         ImportFilesButton.IsEnabled = !_busy;
@@ -154,21 +154,54 @@ public partial class ResourceLibraryView : UserControl
 
     private async void UseResource_Click(object sender, RoutedEventArgs e)
     {
-        if (LibraryGrid.SelectedItem is not LibraryResource chosen ||
-            _workspace.Current is not { } project) return;
-        if (chosen.Kind == ProjectWorkspaceService.DbcKind &&
+        var choices = LibraryGrid.SelectedItems.OfType<LibraryResource>().ToArray();
+        if (choices.Length == 0 || _workspace.Current is not { } project) return;
+        var dbcs = choices.Where(x => x.Kind == ProjectWorkspaceService.DbcKind).ToArray();
+        if (dbcs.Length > 1)
+        {
+            LibraryStatus.Text = "同一 ECU 工程只能选择一份有效 DBC，请取消多选。";
+            return;
+        }
+        if (dbcs.Length == 1 &&
             project.Definition.Assets.Any(x => x.Kind == ProjectWorkspaceService.DbcKind))
         {
             if (MessageBox.Show(Window.GetWindow(this),
-                "替换当前工程的 DBC？请确认新数据库与 TEST、标准波形使用的实际信号定义一致。",
+                "替换当前工程的 DBC？请核对 TEST 和标准波形使用的实际信号定义。",
                 "替换 DBC", MessageBoxButton.YesNo, MessageBoxImage.Question,
                 MessageBoxResult.No) != MessageBoxResult.Yes) return;
         }
+        // Resolve the active DBC first, then shared flows and ordered TEST.
+        // Each imported resource is individually committed; errors are shown.
+        var ordered = choices.OrderBy(x => x.Kind switch
+        {
+            ProjectWorkspaceService.DbcKind => 0,
+            ProjectWorkspaceService.PublicFlowKind => 1,
+            _ => 2
+        }).ToArray();
         await RunAsync(async () =>
         {
-            var asset = await _library.AddToProjectAsync(_workspace, chosen);
+            var added = 0;
+            var errors = new List<string>();
+            foreach (var resource in ordered)
+            {
+                try
+                {
+                    await _library.AddToProjectAsync(_workspace, resource);
+                    added++;
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or
+                    UnauthorizedAccessException or ArgumentException or
+                    AutoTest.Projects.Project.ProjectDataException or
+                    FormatException or NotSupportedException or InvalidOperationException)
+                {
+                    errors.Add(resource.Name + "：" + error.Message);
+                }
+            }
             RefreshProject();
-            LibraryStatus.Text = "已加入工程：" + asset.Name;
+            LibraryStatus.Text = "已加入 " + added + " 项" +
+                (errors.Count == 0 ? "" :
+                    "；未加入 " + errors.Count + " 项：" +
+                    string.Join("；", errors.Take(3)));
         });
     }
 }

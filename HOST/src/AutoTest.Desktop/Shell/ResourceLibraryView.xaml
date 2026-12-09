@@ -41,7 +41,7 @@
      </StackPanel>
      <DataGrid x:Name="LibraryGrid" AutoGenerateColumns="False" IsReadOnly="True"
       CanUserAddRows="False" RowHeaderWidth="0" RowHeight="38"
-      ColumnHeaderHeight="38" SelectionMode="Single" GridLinesVisibility="Horizontal"
+      ColumnHeaderHeight="38" SelectionMode="Extended" GridLinesVisibility="Horizontal"
       SelectionChanged="Selection_Changed" BorderBrush="#DDE6EF">
       <DataGrid.Columns>
        <DataGridTextColumn Header="资源名称" Binding="{Binding Name}" Width="2*"/>
