@@ -178,19 +178,8 @@ public sealed partial class MainWindowViewModel
     /// canonical TEST resolver. Diagnostic only: never creates an alternate
     /// test plan or changes physical execution permissions.</summary>
     public string SetupTestIssueDetails => _setupTestIssueDetails;
-    public string SetupResourcesStatus
-    {
-        get
-        {
-            var assets = _workspace.Current?.Definition.Assets;
-            if (assets is null) return "请先打开 ECU 工程。";
-            var dbc = assets.Value.Count(x => x.Kind == ProjectWorkspaceService.DbcKind);
-            var wave = assets.Value.Count(x =>
-                x.Kind is ProjectWorkspaceService.WaveKind or
-                    ProjectWorkspaceService.WaveSettingsKind);
-            return "DBC " + dbc + " 份 · 波形/判定资源 " + wave + " 项";
-        }
-    }
+    private string _setupResourcesStatus = "未打开工程";
+    public string SetupResourcesStatus => _setupResourcesStatus;
     public string SetupScanStatus => _setupScanStatus;
     public string SetupFlashStatus => _setupFlashStatus;
     public string SetupStationStatus => _setupStationStatus;
@@ -226,6 +215,7 @@ public sealed partial class MainWindowViewModel
         var project = _workspace.Current;
         if (project is null)
         {
+            _setupResourcesStatus = "未打开工程";
             _setupTestIssueDetails = "请先打开 ECU 工程。";
             RaisePropertyChanged(nameof(SetupTestIssueDetails));
             SetupDependencyGroups.Clear();
@@ -242,6 +232,7 @@ public sealed partial class MainWindowViewModel
             : "当前工程型号：" + project.Definition.EcuModelCode;
         var test = "正在检查测试资源…";
         var testDetails = "正在检查资源引用。";
+        var resources = "正在读取工程资源…";
         IReadOnlyList<ResourceDependencyGroup> problemGroups =
             Array.Empty<ResourceDependencyGroup>();
         var scan = "正在检查生产工程登记…";
@@ -274,6 +265,19 @@ public sealed partial class MainWindowViewModel
             {
                 test = "TEST 项目需要处理：" + error.Message;
                 testDetails = "当前测试顺序暂时无法读取：" + error.Message;
+            }
+
+            try
+            {
+                var overview = await ProjectResourceOverviewReader.ReadAsync(
+                    project.Definition, project.ManifestPath);
+                resources = overview.EngineeringSummary;
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or
+                UnauthorizedAccessException or ArgumentException or FormatException or
+                System.Text.Json.JsonException)
+            {
+                resources = "工程资源读取失败：" + error.Message;
             }
 
             try
@@ -339,6 +343,7 @@ public sealed partial class MainWindowViewModel
                 string.Equals(project.ManifestPath, _workspace.Current?.ManifestPath,
                     StringComparison.OrdinalIgnoreCase))
             {
+                _setupResourcesStatus = resources;
                 _setupTestIssueDetails = testDetails;
                 RaisePropertyChanged(nameof(SetupTestIssueDetails));
                 SetupDependencyGroups.Clear();
