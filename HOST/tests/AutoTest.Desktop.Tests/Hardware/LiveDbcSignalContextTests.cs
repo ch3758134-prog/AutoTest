@@ -1,7 +1,6 @@
 using System.Reflection;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
-using AutoTest.Testing.Runtime;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Hardware;
@@ -29,13 +28,6 @@ public sealed class LiveDbcSignalContextTests
         Assert.NotSame(field!.GetValue(test), field.GetValue(can));
         Assert.NotSame(field.GetValue(can), field.GetValue(wave));
         Assert.NotSame(field.GetValue(test), field.GetValue(wave));
-
-        Assert.IsAssignableFrom<ITestCausalSignalPort>(test);
-        var history = typeof(LiveDbcSignalService).GetField(
-            "_recent", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(history);
-        Assert.NotSame(history!.GetValue(test), history.GetValue(can));
-        Assert.NotSame(history.GetValue(test), history.GetValue(wave));
 
         can.Dispose();
         // Closing CAN monitoring must not dispose the TEST decoder or

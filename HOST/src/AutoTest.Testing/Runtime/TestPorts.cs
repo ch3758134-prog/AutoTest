@@ -16,12 +16,6 @@ public sealed record TestSignalResult(TestSignalStatus Status, SignalObservation
 {
     public bool HasUsableValue => Status == TestSignalStatus.Valid &&
         Observation?.Value is double number && double.IsFinite(number);
-
-    // Optional REAL CAN/DBC evidence, attached by the physical signal decoder.
-    // Keep it structured to avoid allocating large diagnostic strings per frame.
-    // Never synthesize a frame in production from a decoded numeric value.
-    public CanFrame? SourceFrame { get; init; }
-    public string? DecoderDefinition { get; init; }
 }
 
 public interface ITestSignalPort
@@ -30,57 +24,6 @@ public interface ITestSignalPort
         TimeSpan timeout, TimeSpan maxAge, CancellationToken ct);
     IAsyncEnumerable<TestSignalResult> ObserveAsync(TestTargetMapping target,
         CancellationToken ct);
-}
-
-/// <summary>
-/// Optional history-aware read of REAL signal observations after a known
-/// physical action started. The implementation must atomically subscribe to
-/// future frames and replay only actual observations from this same run and
-/// connection after the requested UTC boundary. No value may be synthesized.
-/// Normal ObserveAsync remains future-only.
-/// </summary>
-public interface ITestCausalSignalPort : ITestSignalPort
-{
-    IAsyncEnumerable<TestSignalResult> ObserveAfterAsync(
-        TestTargetMapping target, DateTimeOffset actionStartedUtc,
-        CancellationToken ct);
-}
-
-/// <summary>
-/// Replay only physical state transitions occurring AFTER a Write begins.
-/// Constant pre-existing values must be confirmed by a NEW live frame instead
-/// of being treated as an action response. Quality faults remain observable.
-/// </summary>
-public static class CausalSignalReplay
-{
-    public static IEnumerable<TestSignalResult> AfterAction(
-        IEnumerable<TestSignalResult> observed,
-        DateTimeOffset actionStartedUtc, DateTimeOffset oldestAllowedUtc)
-    {
-        double? precedingValue = null;
-        foreach (var sample in observed)
-        {
-            if (sample.Observation is not { } signal)
-                continue;
-            if (signal.Time.Utc < actionStartedUtc)
-            {
-                if (sample.HasUsableValue)
-                    precedingValue = signal.Value!.Value;
-                continue;
-            }
-            if (signal.Time.Utc < oldestAllowedUtc)
-                continue;
-            if (!sample.HasUsableValue)
-            {
-                yield return sample;
-                continue;
-            }
-            var current = signal.Value!.Value;
-            if (precedingValue is null || precedingValue.Value != current)
-                yield return sample;
-            precedingValue = current;
-        }
-    }
 }
 
 /// <summary>Real operations must return a device fact, not a DUT pass/fail judgement.</summary>
