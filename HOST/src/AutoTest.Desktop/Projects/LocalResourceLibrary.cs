@@ -5,6 +5,7 @@ using AutoTest.Projects.Dbc.Editing;
 using AutoTest.Projects.Project;
 using AutoTest.Projects.Resources;
 using AutoTest.Testing.Authoring;
+using AutoTest.Specialists.Wave;
 
 namespace AutoTest.Desktop.Projects;
 
@@ -21,13 +22,15 @@ public sealed record LibraryResource(string Kind, string Name,
         ProjectWorkspaceService.DbcKind => "DBC",
         ProjectWorkspaceService.TestProgramKind => "TEST 用例",
         ProjectWorkspaceService.PublicFlowKind => "公共流程",
+        LocalResourceLibrary.WaveStandardKind => "标准波形",
         _ => Kind
     };
 }
 
 public sealed class LocalResourceLibrary
 {
-    private const int MaxResourceBytes = 8 * 1024 * 1024;
+    private const int MaxResourceBytes = 64 * 1024 * 1024;
+    public const string WaveStandardKind = "wave-standard";
     private readonly string _root;
 
     public LocalResourceLibrary(string? root = null)
@@ -44,6 +47,7 @@ public sealed class LocalResourceLibrary
         ProjectWorkspaceService.DbcKind => "DBC",
         ProjectWorkspaceService.TestProgramKind => "TEST",
         ProjectWorkspaceService.PublicFlowKind => "FLOW",
+        WaveStandardKind => "WAVE",
         _ => throw new ArgumentException("资源库不支持这种资源。", nameof(kind))
     };
 
@@ -52,6 +56,7 @@ public sealed class LocalResourceLibrary
         ProjectWorkspaceService.DbcKind => ".dbc",
         ProjectWorkspaceService.TestProgramKind => ".test.json",
         ProjectWorkspaceService.PublicFlowKind => ".flow.json",
+        WaveStandardKind => ".wave-standard.json",
         _ => throw new ArgumentException("资源库不支持这种资源。", nameof(kind))
     };
 
@@ -62,13 +67,15 @@ public sealed class LocalResourceLibrary
 
     public static string KindForFile(string path)
     {
+        if (path.EndsWith(".wave-standard.json", StringComparison.OrdinalIgnoreCase))
+            return WaveStandardKind;
         if (path.EndsWith(".test.json", StringComparison.OrdinalIgnoreCase))
             return ProjectWorkspaceService.TestProgramKind;
         if (path.EndsWith(".flow.json", StringComparison.OrdinalIgnoreCase))
             return ProjectWorkspaceService.PublicFlowKind;
         if (path.EndsWith(".dbc", StringComparison.OrdinalIgnoreCase))
             return ProjectWorkspaceService.DbcKind;
-        throw new InvalidDataException("请选择 DBC、TEST 用例或公共流程文件。");
+        throw new InvalidDataException("请选择 DBC、TEST、公共流程或标准波形文件。");
     }
 
     public IReadOnlyList<LibraryResource> List(string? search = null)
@@ -77,7 +84,8 @@ public sealed class LocalResourceLibrary
         foreach (var kind in new[] {
             ProjectWorkspaceService.DbcKind,
             ProjectWorkspaceService.TestProgramKind,
-            ProjectWorkspaceService.PublicFlowKind })
+            ProjectWorkspaceService.PublicFlowKind,
+            WaveStandardKind })
         {
             var folder = Path.Combine(_root, FolderFor(kind));
             if (!Directory.Exists(folder)) continue;
@@ -103,6 +111,26 @@ public sealed class LocalResourceLibrary
         }
         return result.OrderBy(x => x.KindLabel, StringComparer.CurrentCulture)
             .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+
+    public async Task<LibraryResource> SaveWaveStandardAsync(
+        OpenProjectContext project, WaveStandardGroup standard,
+        CancellationToken ct = default)
+    {
+        var bytes = await PortableWaveStandardLibrary.ExportAsync(
+            project, standard, ct);
+        return await StoreAsync(WaveStandardKind, standard.Name, bytes, ct);
+    }
+
+    public async Task<WaveStandardGroup> AddWaveStandardToProjectAsync(
+        OpenProjectContext project, LibraryResource resource,
+        CancellationToken ct = default)
+    {
+        if (resource.Kind != WaveStandardKind)
+            throw new InvalidDataException("请选择标准波形。");
+        ValidateLibraryFile(resource);
+        var bytes = await File.ReadAllBytesAsync(resource.FullPath, ct);
+        return await PortableWaveStandardLibrary.ImportAsync(project, bytes, ct);
     }
 
     public async Task<LibraryResource> ImportFileAsync(string file,
@@ -144,6 +172,9 @@ public sealed class LocalResourceLibrary
             case ProjectWorkspaceService.PublicFlowKind:
                 _ = PublicFlowCodec.Deserialize(utf8.GetString(bytes));
                 break;
+            case WaveStandardKind:
+                _ = PortableWaveStandardLibrary.Read(bytes);
+                break;
         }
         var dir = Path.Combine(_root, FolderFor(kind));
         Directory.CreateDirectory(dir);
@@ -174,12 +205,8 @@ public sealed class LocalResourceLibrary
         throw new IOException("同名资源过多，请先整理资源库文件夹。");
     }
 
-    public async Task<AssetEntry> AddToProjectAsync(
-        ProjectWorkspaceService workspace, LibraryResource resource,
-        CancellationToken ct = default)
+    private string ValidateLibraryFile(LibraryResource resource)
     {
-        if (workspace.Current is null)
-            throw new InvalidOperationException("请先打开目标 ECU 工程。");
         var full = Path.GetFullPath(resource.FullPath);
         var folder = Path.GetFullPath(Path.Combine(_root, FolderFor(resource.Kind)))
             .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -188,6 +215,16 @@ public sealed class LocalResourceLibrary
             throw new InvalidDataException("资源不属于当前资源库。");
         if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("不能从链接文件绑定工程资源。");
+        return full;
+    }
+
+    public async Task<AssetEntry> AddToProjectAsync(
+        ProjectWorkspaceService workspace, LibraryResource resource,
+        CancellationToken ct = default)
+    {
+        if (workspace.Current is null)
+            throw new InvalidOperationException("请先打开目标 ECU 工程。");
+        var full = ValidateLibraryFile(resource);
         return resource.Kind switch
         {
             ProjectWorkspaceService.DbcKind => await workspace.ImportDbcAsync(full, ct),
