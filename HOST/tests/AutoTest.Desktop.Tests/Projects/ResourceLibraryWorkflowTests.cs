@@ -88,6 +88,44 @@ public sealed class ResourceLibraryWorkflowTests
     }
 
     [Fact]
+    public async Task LibraryDbcBecomesIndependentProjectFileAfterBinding()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            var library = new LocalResourceLibrary(Path.Combine(root, "Shared"));
+            const string dbc = """
+                VERSION ""
+
+                NS_ :
+
+                BS_:
+
+                BU_: ECU Tester
+
+                BO_ 291 MotorStatus: 8 ECU
+                 SG_ Mot_L_current : 0|16@1+ (0.1,0) [0|6553.5] "A" Tester
+                """;
+            var stored = await library.StoreAsync(ProjectWorkspaceService.DbcKind,
+                "HydEPB", Encoding.UTF8.GetBytes(dbc));
+            var workspace = new ProjectWorkspaceService();
+            var project = await workspace.CreateAsync("Hyd", root);
+            var selected = await library.AddToProjectAsync(workspace, stored);
+            var source = ProjectPathPolicy.Normalize(project.RootDirectory,
+                selected.RelativePath);
+            Assert.Equal(dbc, await File.ReadAllTextAsync(source));
+            await File.WriteAllTextAsync(stored.FullPath,
+                dbc.Replace("(0.1,0)", "(0.5,0)"));
+            Assert.Equal(dbc, await File.ReadAllTextAsync(source));
+            var reopened = new ProjectWorkspaceService();
+            await reopened.OpenAsync(project.ManifestPath);
+            Assert.Single(reopened.Current!.Definition.Assets,
+                x => x.Kind == ProjectWorkspaceService.DbcKind);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task StandaloneFlowImportsAsNewProjectOwnedResource()
     {
         var root = CreateTempRoot();
