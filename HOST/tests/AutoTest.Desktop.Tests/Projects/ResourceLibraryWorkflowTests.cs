@@ -220,6 +220,9 @@ public sealed class ResourceLibraryWorkflowTests
             var library = new LocalResourceLibrary(Path.Combine(root, "Shared"));
             var portable = await library.SaveWaveStandardAsync(
                 originalWorkspace.Current, group);
+            var savedTwice = await library.SaveWaveStandardAsync(
+                originalWorkspace.Current, group);
+            Assert.Equal(portable.FullPath, savedTwice.FullPath);
             Assert.Equal("标准波形", portable.KindLabel);
             Assert.Single(library.List("左电机电流"));
 
