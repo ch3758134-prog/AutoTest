@@ -34,6 +34,25 @@ public sealed class StandaloneProductionHostTests
     }
 
     [Fact]
+    public void ProductionHostMayAccessItsOperatorCoordinationMethodsAcrossAssemblies()
+    {
+        var operatorType = typeof(AutomaticTestHomeViewModel);
+        foreach (var name in new[]
+        {
+            nameof(AutomaticTestHomeViewModel.SetProductionImportInProgress),
+            nameof(AutomaticTestHomeViewModel.SelectProductionProjectAfterImport),
+            nameof(AutomaticTestHomeViewModel.ReportProductionImportError),
+            nameof(AutomaticTestHomeViewModel.OnPublishedConfigurationChanged)
+        })
+        {
+            var method = operatorType.GetMethod(name,
+                BindingFlags.Public | BindingFlags.Instance);
+            Assert.NotNull(method);
+            Assert.True(method!.IsPublic);
+        }
+    }
+
+    [Fact]
     public void InstalledEcuProjectWindowCanLoadItsCompiledWpfMarkup()
     {
         // Reproduces the real production "工程" button's window creation.

@@ -172,7 +172,7 @@ public sealed partial class AutomaticTestHomeViewModel
         else dispatcher.BeginInvoke(action);
     }
 
-    internal void OnPublishedConfigurationChanged() => OnUi(() =>
+    public void OnPublishedConfigurationChanged() => OnUi(() =>
         InvalidateScan("扫码匹配规则或工位设备设置发生变化，请重新扫描当前 ECU。"));
 
     private void InvalidateScan(string reason, bool requiresAttention = true)

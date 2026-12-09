@@ -166,7 +166,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public DelegateCommand OpenProductionLibraryCommand { get; }
     public DelegateCommand ImportProductionProjectCommand { get; }
 
-    internal void SetProductionImportInProgress(bool inProgress)
+    /// <summary>Production host lifecycle/scan coordination; no user-edited TEST changes.</summary>
+    public void SetProductionImportInProgress(bool inProgress)
     {
         _productionImportInProgress = inProgress;
         if (inProgress)
@@ -183,7 +184,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         Notify();
     }
 
-    internal void SelectProductionProjectAfterImport(StationEcuProject package)
+    /// <summary>Production host lifecycle/scan coordination; no user-edited TEST changes.</summary>
+    public void SelectProductionProjectAfterImport(StationEcuProject package)
     {
         _productionVerdict = "等待检测结果";
         _activeRunBarcode = "";
@@ -196,7 +198,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         Notify();
     }
 
-    internal void ReportProductionImportError(string error)
+    /// <summary>Production host lifecycle/scan coordination; no user-edited TEST changes.</summary>
+    public void ReportProductionImportError(string error)
     {
         InvalidateScan("ECU 工程导入未完成：" + error, requiresAttention: false);
         ProductionImportStatus = "导入未完成：" + error;
