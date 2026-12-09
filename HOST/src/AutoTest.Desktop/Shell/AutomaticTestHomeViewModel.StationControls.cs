@@ -138,6 +138,8 @@ public sealed partial class AutomaticTestHomeViewModel
     {
         if (pressedLevel.HasValue) _lastPhysicalStopPressedLevel = pressedLevel;
         if (_emergencyStopLatched) return;
+        if (_operatorCancellationReason.Length == 0)
+            _operatorCancellationReason = source + "：已请求停止检测";
         _emergencyStopLatched = true;
         AddOperatorEvent(source + " · 已锁定工位，正在请求中止与受控收尾；不保证机械急停。");
         _resumeSignal?.TrySetResult(true);
