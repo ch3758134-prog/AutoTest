@@ -235,6 +235,7 @@ public static class ProductionInspectionArchive
             "CompletedNoAssertion" => "动作完成",
             "Inconclusive" => "未得结论",
             "Aborted" => "已停止",
+            "NotRun" => "未执行",
             _ => "执行异常"
         };
         public string Label => Name + " · " + VerdictLabel;
@@ -249,7 +250,8 @@ public static class ProductionInspectionArchive
         string StartSource)
     {
         public string StartedLabel => StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
-        public string CaseCountLabel => Cases.Count + " 个用例";
+        public string CaseCountLabel =>
+            Cases.Count(x => x.Verdict != "NotRun") + "/" + Cases.Count + " 项";
         public string ErrorLabel => string.IsNullOrWhiteSpace(Error) ? "无失败说明" : Error;
         public bool HasCertifiedReport => ReportPath is not null;
         public string? EvidenceArchivePath { get; init; }
@@ -346,6 +348,15 @@ public static class ProductionInspectionArchive
                             cases.Add(new(Field(item, "Name"), Field(item, "Verdict"),
                                 Field(item, "RunId"), Field(item, "ReportFile")));
                         }
+                    }
+                    if (row.TryGetProperty("PlannedCases", out var planned) &&
+                        planned.ValueKind == JsonValueKind.Array)
+                    {
+                        var ordered = planned.EnumerateArray().ToArray();
+                        for (var i = cases.Count; i < ordered.Length; i++)
+                            if (ordered[i].ValueKind == JsonValueKind.String)
+                                cases.Add(new(
+                                    ordered[i].GetString() ?? "", "NotRun", "", ""));
                     }
                     var events = new List<string>();
                     if (row.TryGetProperty("ObservedEvents", out var eventArray) &&

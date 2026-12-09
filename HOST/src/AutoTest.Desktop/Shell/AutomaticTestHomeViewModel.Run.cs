@@ -963,6 +963,7 @@ public sealed partial class AutomaticTestHomeViewModel
         var sessionEpoch = _hardware.CurrentStationEpoch;
         var started = DateTimeOffset.UtcNow;
         var results = new List<RealOperatorCaseEvidence>();
+        var plannedCaseNames = plan.Cases.Select(item => item.Name).ToArray();
         var flashState = "未执行";
         var startSource = formalProduction ? requestedStart! : "工程软件确认";
         var stationOperationsMayHaveStarted = false;
@@ -1050,7 +1051,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 sessionEpoch, flashState, results.ToArray(), outcome, failure,
                 OperatorEvents.ToArray(), _operatorEventTotal,
                 Math.Max(0, _operatorEventTotal - OperatorEvents.Count),
-                opened.Definition.Name, startSource);
+                opened.Definition.Name, startSource)
+            { PlannedCases = plannedCaseNames };
         void Snapshot() => OperatorReceiptWriter.SaveJson(opened.RootDirectory, CurrentReceipt());
 
         void RequireFrozenCanRate()

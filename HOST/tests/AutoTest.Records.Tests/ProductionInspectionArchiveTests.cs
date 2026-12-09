@@ -92,6 +92,47 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void InterruptedHistoryShowsAllPlannedCasesAndUnreachedCasesAsNotRun()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-incomplete-cases-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Guid.NewGuid();
+            var filename = Path.Combine(day, id.ToString("N") + ".json");
+            var record = new
+            {
+                Mode = "PRODUCTION", VerificationId = id,
+                StartedUtc = started, EndedUtc = started.AddSeconds(7),
+                DutSerial = "EPB-015", Outcome = "检测未完成",
+                Error = "第 2 项执行中断",
+                Cases = new[]
+                {
+                    new { Name = "夹具检测", Verdict = "Passed", RunId = "", ReportFile = "" }
+                },
+                PlannedCases = new[] { "夹具检测", "电机检测", "诊断检测" }
+            };
+            File.WriteAllText(filename, JsonSerializer.Serialize(record));
+            File.WriteAllText(Path.Combine(day, id.ToString("N") + ".html"),
+                "<html>incomplete</html>");
+            ProductionInspectionArchive.CommitTerminal(
+                started, id, "检测未完成", root, requireArchive: false);
+
+            var entry = Assert.Single(ProductionInspectionArchive.ReadHistory(
+                "EPB-015", 10, root));
+            Assert.Equal("1/3 项", entry.CaseCountLabel);
+            Assert.Equal(3, entry.Cases.Count);
+            Assert.Equal("通过", entry.Cases[0].VerdictLabel);
+            Assert.Equal("未执行", entry.Cases[1].VerdictLabel);
+            Assert.Equal("诊断检测", entry.Cases[2].Name);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void CandidatePassWithoutMarkerMustNeverCountAsPass()
     {
         var root = Path.Combine(Path.GetTempPath(),

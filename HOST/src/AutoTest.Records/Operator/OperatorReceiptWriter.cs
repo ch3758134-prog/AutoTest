@@ -25,7 +25,12 @@ namespace AutoTest.Records.Operator;
         string FlashState, IReadOnlyList<RealOperatorCaseEvidence> Cases,
         string Outcome, string? Error, IReadOnlyList<string> ObservedEvents,
         long EventCount, long EventsEvictedFromLiveView, string ProjectName,
-        string StartSource);
+        string StartSource)
+    {
+        // Frozen authored case order of the DUT. Execution evidence remains in
+        // Cases; cases not reached by an interrupted run must not disappear.
+        public IReadOnlyList<string> PlannedCases { get; init; } = Array.Empty<string>();
+    }
 
 
 public static class InspectionRecordPaths
@@ -97,6 +102,7 @@ public static class OperatorReceiptWriter
             "CompletedNoAssertion" => "动作完成（无功能判定）",
             "Inconclusive" => "未得结论",
             "Aborted" => "已停止",
+            "NotRun" => "未执行",
             _ => "执行异常"
         };
 
@@ -152,7 +158,8 @@ details{display:none}}
         Pair("完成时间", receipt.EndedUtc?.ToLocalTime()
             .ToString("yyyy-MM-dd HH:mm:ss") ?? "未结束");
         Pair("检测结论", verdict);
-        Pair("测试项目", executed + " / " + receipt.Cases.Count + " 项已执行");
+        var totalPlanned = Math.Max(receipt.Cases.Count, receipt.PlannedCases.Count);
+        Pair("测试项目", executed + " / " + totalPlanned + " 项已执行");
         Pair("烧录情况", receipt.FlashState.Contains("烧录完成", StringComparison.Ordinal)
             ? "烧录完成" : receipt.FlashState);
         html.Append("</dl>");
@@ -164,12 +171,15 @@ details{display:none}}
         html.Append("<h2>检测项目与判定</h2><table><thead><tr>")
             .Append("<th style=\"width:60px\">序号</th><th>检测项目</th>")
             .Append("<th style=\"width:190px\">结果</th></tr></thead><tbody>");
-        for (var index = 0; index < receipt.Cases.Count; index++)
+        for (var index = 0; index < totalPlanned; index++)
         {
-            var item = receipt.Cases[index];
+            var executedCase = index < receipt.Cases.Count ? receipt.Cases[index] : null;
+            var name = executedCase?.Name ??
+                (index < receipt.PlannedCases.Count ? receipt.PlannedCases[index] : "");
             html.Append("<tr><td>").Append(index + 1).Append("</td><td>")
-                .Append(H(item.Name)).Append("</td><td>")
-                .Append(H(CaseVerdict(item.Verdict))).Append("</td></tr>");
+                .Append(H(name)).Append("</td><td>")
+                .Append(executedCase is null ? "未执行" : H(CaseVerdict(executedCase.Verdict)))
+                .Append("</td></tr>");
         }
         html.Append("</tbody></table>");
 

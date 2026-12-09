@@ -33,7 +33,10 @@ public sealed class OperatorReceiptWriterTests
                 "HYDEPB-0001", Guid.NewGuid(), "SCANNER", "project.autotest",
                 "fingerprint", "firmware", "usb", 1,
                 "烧录完成", [caseEvidence], "工程验证 FAIL", "信号不符合条件",
-                ["CAN RX 0x702"], 1, 0, "HydEPB", "SOFTWARE_START");
+                ["CAN RX 0x702"], 1, 0, "HydEPB", "SOFTWARE_START")
+            {
+                PlannedCases = ["静态驻车 <验证>", "电机电流检测", "整组收尾"]
+            };
 
             OperatorReceiptWriter.SaveJson(root, receipt);
             var htmlPath = OperatorReceiptWriter.SaveHtml(root, receipt);
@@ -58,7 +61,10 @@ public sealed class OperatorReceiptWriterTests
             Assert.Contains("实测：1", html);
             // A completed FAIL must count as an executed test case, not be
             // incorrectly reported as 0/1 completed.
-            Assert.Contains("1 / 1 项已执行", html);
+            Assert.Contains("1 / 3 项已执行", html);
+            Assert.Contains("电机电流检测", html);
+            Assert.Contains("整组收尾", html);
+            Assert.Contains("未执行", html);
             Assert.DoesNotContain("生产检测 PASS", html);
         }
         finally { Directory.Delete(root, recursive: true); }
