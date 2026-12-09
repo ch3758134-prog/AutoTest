@@ -60,11 +60,24 @@ public sealed partial class ProjectWorkspaceService
             await EnsureManifestUnchangedAsync(current, ct).ConfigureAwait(false);
             if (!(await HashFileAsync(path, ct).ConfigureAwait(false)).Equals(actual, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("保存前文件发生变化：" + source.Name);
-            // Preserve the exact previous bytes before replacing the ONLY
-            // current working file. A missing old revision must never be
-            // silently invented by binding to the newest asset.
-            await ProjectResourceRevisionArchive.PreserveCurrentAsync(
-                current.RootDirectory, source, path, ct).ConfigureAwait(false);
+            // A normal edit is not version control. TEST, FLOW and other
+            // resources retain only the transaction backup until commit.
+            // One old DBC is retained only when a saved reference waveform
+            // actually names that exact decoder source and needs to compare
+            // its signal semantics after a DBC edit.
+            if (source.Kind == DbcKind)
+            {
+                var catalog = new AutoTest.Specialists.Wave.WaveReferenceCatalog(
+                    ProjectWavePaths.References(current.RootDirectory));
+                var requiredByStandard = catalog.List().Any(reference =>
+                    reference.Signal.DbcAsset.Id == source.Id &&
+                    reference.Signal.DbcAsset.Revision.Value == source.Revision &&
+                    string.Equals(reference.Signal.DbcAsset.Fingerprint.Sha256,
+                        source.Sha256, StringComparison.OrdinalIgnoreCase));
+                if (requiredByStandard)
+                    await ProjectResourceRevisionArchive.PreserveCurrentAsync(
+                        current.RootDirectory, source, path, ct).ConfigureAwait(false);
+            }
             ct.ThrowIfCancellationRequested();
             File.Replace(temporary, path, backup);
             replaced = true;

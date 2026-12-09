@@ -146,8 +146,8 @@ public sealed partial class ProjectWorkspaceService
                     StringComparison.OrdinalIgnoreCase))
                     throw new IOException("TEST 顺序被其它操作修改，无法加入新用例。");
 
-                await ProjectResourceRevisionArchive.PreserveCurrentAsync(
-                    current.RootDirectory, planAsset, planPath, ct);
+                // No permanent TEST revision archive on each edit. The
+                // temporary backup is enough to roll back this transaction.
                 ct.ThrowIfCancellationRequested();
                 File.Replace(tempPlan, planPath, planBackup);
                 replaced = true;
