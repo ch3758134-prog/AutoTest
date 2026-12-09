@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Resources;
+using AutoTest.Specialists.Wave;
 using Microsoft.Win32;
 
 namespace AutoTest.Desktop.Shell;
@@ -11,7 +12,8 @@ namespace AutoTest.Desktop.Shell;
 /// <summary>Search, save and select reusable files without maintaining a second project manifest.</summary>
 public partial class ResourceLibraryView : UserControl
 {
-    private sealed record ProjectOption(AssetEntry Asset, string Label);
+    private sealed record ProjectOption(AssetEntry? Asset,
+        WaveStandardGroup? Standard, string Label);
     private readonly ProjectWorkspaceService _workspace;
     private readonly LocalResourceLibrary _library = new();
     private readonly ObservableCollection<LibraryResource> _items = new();
@@ -53,7 +55,7 @@ public partial class ResourceLibraryView : UserControl
             foreach (var item in _library.List(LibrarySearch.Text)) _items.Add(item);
             LibraryGrid.SelectedItem = _items.FirstOrDefault(x =>
                 string.Equals(x.FullPath, path, StringComparison.OrdinalIgnoreCase));
-            LibraryStatus.Text = _items.Count == 0 ? "暂无资源。可导入 DBC、TEST 或公共流程。"
+            LibraryStatus.Text = _items.Count == 0 ? "暂无资源。可导入 DBC、TEST、公共流程或标准波形。"
                 : "找到 " + _items.Count + " 项资源";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -67,7 +69,7 @@ public partial class ResourceLibraryView : UserControl
     {
         var current = _workspace.Current;
         ProjectName.Text = current?.Definition.Name ?? "尚未打开工程";
-        var oldId = (ProjectResourceList.SelectedItem as ProjectOption)?.Asset.Id;
+        var previous = (ProjectResourceList.SelectedItem as ProjectOption)?.Label;
         _projectItems.Clear();
         if (current is not null)
         {
@@ -80,11 +82,27 @@ public partial class ResourceLibraryView : UserControl
                     ProjectWorkspaceService.TestProgramKind => "TEST",
                     _ => "公共流程"
                 };
-                _projectItems.Add(new(item, title + " · " + item.Name));
+                _projectItems.Add(new(item, null, title + " · " + item.Name));
+            }
+            try
+            {
+                var standards = new WaveReferenceCatalog(
+                    ProjectWavePaths.References(current.RootDirectory))
+                    .ListStandards();
+                foreach (var standard in standards)
+                    _projectItems.Add(new(null, standard,
+                        "标准波形 · " + standard.Name));
+            }
+            catch (Exception error) when (error is IOException or
+                UnauthorizedAccessException or InvalidDataException or
+                ArgumentException or FormatException or
+                System.Text.Json.JsonException)
+            {
+                LibraryStatus.Text = "标准波形读取失败：" + error.Message;
             }
         }
         ProjectResourceList.SelectedItem =
-            _projectItems.FirstOrDefault(x => x.Asset.Id == oldId) ??
+            _projectItems.FirstOrDefault(x => x.Label == previous) ??
             _projectItems.FirstOrDefault();
         UpdateButtons();
     }
@@ -126,7 +144,7 @@ public partial class ResourceLibraryView : UserControl
         var dialog = new OpenFileDialog
         {
             Title = "向资源库添加文件",
-            Filter = "资源文件 (*.dbc;*.test.json;*.flow.json)|*.dbc;*.test.json;*.flow.json",
+            Filter = "资源文件 (*.dbc;*.test.json;*.flow.json;*.wave-standard.json)|*.dbc;*.test.json;*.flow.json;*.wave-standard.json",
             Multiselect = true,
             CheckFileExists = true
         };
@@ -145,7 +163,9 @@ public partial class ResourceLibraryView : UserControl
             _workspace.Current is not { } project) return;
         await RunAsync(async () =>
         {
-            var saved = await _library.SaveProjectResourceAsync(project, source.Asset);
+            var saved = source.Standard is { } standard
+                ? await _library.SaveWaveStandardAsync(project, standard)
+                : await _library.SaveProjectResourceAsync(project, source.Asset!);
             Refresh();
             LibraryGrid.SelectedItem = _items.FirstOrDefault(x => x.FullPath == saved.FullPath);
             LibraryStatus.Text = "已保存到资源库：" + saved.Name;
@@ -175,8 +195,9 @@ public partial class ResourceLibraryView : UserControl
         var ordered = choices.OrderBy(x => x.Kind switch
         {
             ProjectWorkspaceService.DbcKind => 0,
-            ProjectWorkspaceService.PublicFlowKind => 1,
-            _ => 2
+            LocalResourceLibrary.WaveStandardKind => 1,
+            ProjectWorkspaceService.PublicFlowKind => 2,
+            _ => 3
         }).ToArray();
         await RunAsync(async () =>
         {
@@ -198,7 +219,10 @@ public partial class ResourceLibraryView : UserControl
                 }
                 try
                 {
-                    await _library.AddToProjectAsync(_workspace, resource);
+                    if (resource.Kind == LocalResourceLibrary.WaveStandardKind)
+                        await _library.AddWaveStandardToProjectAsync(current, resource);
+                    else
+                        await _library.AddToProjectAsync(_workspace, resource);
                     added++;
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or

@@ -156,8 +156,9 @@ public sealed class LocalResourceLibrary
     {
         var extension = ExtensionFor(kind);
         ProjectStorageLayout.ValidateFileStem(name);
-        if (bytes.Length is < 1 or > MaxResourceBytes)
-            throw new InvalidDataException("资源文件为空或超过 8 MB。");
+        if (bytes.Length is < 1 or > MaxResourceBytes ||
+            (kind != WaveStandardKind && bytes.Length > 8 * 1024 * 1024))
+            throw new InvalidDataException("资源文件为空或超过该类型的大小限制。");
         var utf8 = new UTF8Encoding(false, true);
         switch (kind)
         {
