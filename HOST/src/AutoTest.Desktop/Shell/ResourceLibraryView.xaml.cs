@@ -197,10 +197,19 @@ public partial class ResourceLibraryView : UserControl
         {
             var saved = 0;
             var failures = new List<string>();
+            bool StillSameProject() => _workspace.Current is { } current &&
+                current.Definition.Id == project.Definition.Id &&
+                string.Equals(current.ManifestPath, project.ManifestPath,
+                    StringComparison.OrdinalIgnoreCase);
             var assets = project.Definition.Assets.Where(x =>
                 LocalResourceLibrary.CanStore(x.Kind)).ToArray();
             foreach (var asset in assets)
             {
+                if (!StillSameProject())
+                {
+                    failures.Add("工程已切换，批量保存提前结束");
+                    break;
+                }
                 try
                 {
                     await _library.SaveProjectResourceAsync(project, asset);
@@ -213,12 +222,17 @@ public partial class ResourceLibraryView : UserControl
                     failures.Add(asset.Name + "：" + error.Message);
                 }
             }
-            try
+            if (StillSameProject()) try
             {
                 var catalog = new WaveReferenceCatalog(
                     ProjectWavePaths.References(project.RootDirectory));
                 foreach (var standard in catalog.ListStandards())
                 {
+                    if (!StillSameProject())
+                    {
+                        failures.Add("工程已切换，标准波形未继续保存");
+                        break;
+                    }
                     try
                     {
                         await _library.SaveWaveStandardAsync(project, standard);
