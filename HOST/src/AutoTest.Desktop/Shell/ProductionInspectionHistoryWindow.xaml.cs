@@ -203,6 +203,7 @@ public partial class ProductionInspectionHistoryWindow : Window
             var dialog = new SaveFileDialog
             {
                 Title = "导出本台 ECU 完整检测档案",
+                InitialDirectory = InspectionOutputStorage.GetRoot(),
                 Filter = "检测档案 (*.zip)|*.zip",
                 FileName = selected.InspectionId.ToString("N") + ".zip",
                 AddExtension = true,

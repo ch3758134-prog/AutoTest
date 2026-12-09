@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Data;
 using Microsoft.Win32;
 using AutoTest.Records.Exports;
+using AutoTest.Records.Operator;
 using AutoTest.Records.Operations;
 using AutoTest.Records.Queries;
 using AutoTest.Records.Storage;
@@ -569,6 +570,7 @@ public partial class RecordHistoryWindow : Window
         var picker = new SaveFileDialog
         {
             Title = "批量打包已归档的真实检测报告",
+            InitialDirectory = InspectionOutputStorage.GetRoot(),
             FileName = "AutoTest_Reports_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"),
             Filter = "HTML 报告 ZIP (*.zip)|*.zip|JSON 证据 ZIP (*.zip)|*.zip",
             DefaultExt = ".zip",

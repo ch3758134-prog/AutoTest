@@ -37,8 +37,8 @@ public partial class InspectionStorageSettingsWindow : Window
     {
         try
         {
-            if (!Directory.Exists(_selected))
-                throw new DirectoryNotFoundException("所选文件夹不存在。");
+            // The default location may not exist until the first inspection.
+            Directory.CreateDirectory(_selected);
             Process.Start(new ProcessStartInfo(_selected) { UseShellExecute = true });
         }
         catch (Exception error) when (error is IOException or
