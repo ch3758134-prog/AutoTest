@@ -109,6 +109,8 @@ public sealed class ProductionInspectionArchiveTests
                 StartedUtc = started, EndedUtc = started.AddSeconds(7),
                 DutSerial = "EPB-015", Outcome = "检测未完成",
                 Error = "第 2 项执行中断",
+                InterruptionStage = "TEST · 第 2 项 电机检测",
+                StationDisposition = "IGN OFF 已确认；夹具释放未确认",
                 Cases = new[]
                 {
                     new { Name = "夹具检测", Verdict = "Passed", RunId = "", ReportFile = "" }
@@ -124,6 +126,8 @@ public sealed class ProductionInspectionArchiveTests
             var entry = Assert.Single(ProductionInspectionArchive.ReadHistory(
                 "EPB-015", 10, root));
             Assert.Equal("1/3 项", entry.CaseCountLabel);
+            Assert.Equal("TEST · 第 2 项 电机检测", entry.InterruptionStage);
+            Assert.Contains("夹具释放未确认", entry.StationDisposition);
             Assert.Equal(3, entry.Cases.Count);
             Assert.Equal("通过", entry.Cases[0].VerdictLabel);
             Assert.Equal("未执行", entry.Cases[1].VerdictLabel);
