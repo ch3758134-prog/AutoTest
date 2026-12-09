@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -105,6 +107,8 @@ public sealed class ProductionHidScanner : IDisposable
     private readonly SerialScannerWorkbenchViewModel _scanner;
     private readonly Dictionary<IntPtr, string> _devices = new();
     private readonly Dictionary<IntPtr, HidBarcodeFrameAssembler> _frames = new();
+    private readonly ProductionKeyboardWedgeCapture _keyboardFallback = new();
+    private readonly HashSet<Window> _keyboardWindows = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private static readonly string SettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -184,16 +188,26 @@ public sealed class ProductionHidScanner : IDisposable
         {
             _scanner.ReportHidError("读取已绑定扫码枪失败：" + ex.Message);
         }
-        _timer.Tick += (_, _) => FlushFrames();
+        _timer.Tick += (_, _) =>
+        {
+            FlushFrames();
+            FlushKeyboardFallback();
+        };
     }
 
     public void Attach(Window window)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        AttachKeyboardInputWindow(window);
+        _timer.Start();
         if (_windowSource is not null) return;
         var hwnd = new WindowInteropHelper(window).Handle;
-        _windowSource = HwndSource.FromHwnd(hwnd) ??
-            throw new InvalidOperationException("生产窗口没有有效的消息句柄。");
+        _windowSource = HwndSource.FromHwnd(hwnd);
+        if (_windowSource is null)
+        {
+            _scanner.ReportHidError("HID 监听不可用；仍可使用 USB 键盘扫码。");
+            return;
+        }
         var registration = new[]
         {
             new RawRegistration { Page = 1, Usage = 6,
@@ -203,12 +217,92 @@ public sealed class ProductionHidScanner : IDisposable
                 (uint)Marshal.SizeOf<RawRegistration>()))
         {
             _windowSource = null;
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "注册扫码枪 HID 监听失败");
+            _scanner.ReportHidError("HID 设备监听未启动（Windows " +
+                Marshal.GetLastWin32Error() + "）；可直接用 USB 键盘扫码。");
+            return;
         }
         _windowSource.AddHook(WindowHook);
         InputManager.Current.PreProcessInput += SuppressLegacyScannerKeys;
-        _timer.Start();
-        DiscoverDevices();
+        try { DiscoverDevices(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _scanner.ReportHidError("HID 设备枚举失败：" + error.Message +
+                "；仍可使用 USB 键盘扫码。");
+        }
+    }
+
+    /// <summary>Register keyboard-wedge fallback also in the separate scanner
+    /// settings window. Raw Input remains the primary device-specific path.</summary>
+    public void AttachKeyboardInputWindow(Window window)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_keyboardWindows.Add(window)) return;
+        window.PreviewTextInput += CaptureKeyboardText;
+        window.PreviewKeyDown += CaptureKeyboardTerminator;
+        window.Closed += KeyboardWindowClosed;
+    }
+
+    private void KeyboardWindowClosed(object? sender, EventArgs e)
+    {
+        if (sender is not Window window || !_keyboardWindows.Remove(window)) return;
+        window.PreviewTextInput -= CaptureKeyboardText;
+        window.PreviewKeyDown -= CaptureKeyboardTerminator;
+        window.Closed -= KeyboardWindowClosed;
+        _keyboardFallback.Clear();
+    }
+
+    private static bool IsEditingControl() =>
+        Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox;
+
+    private bool IgnoreKeyboardFallback()
+    {
+        if (_scanner.IsHidConnected || IsEditingControl() ||
+            DateTimeOffset.UtcNow - _lastScannerKeyAt < TimeSpan.FromMilliseconds(250))
+        {
+            _keyboardFallback.Clear();
+            return true;
+        }
+        return false;
+    }
+
+    private void CaptureKeyboardText(object sender, TextCompositionEventArgs e)
+    {
+        if (_disposed || e.Handled || IgnoreKeyboardFallback()) return;
+        _keyboardFallback.PushText(e.Text, DateTimeOffset.UtcNow);
+    }
+
+    private void CaptureKeyboardTerminator(object sender, KeyEventArgs e)
+    {
+        if (_disposed || e.Handled || IgnoreKeyboardFallback()) return;
+        if (e.Key is Key.Return or Key.Enter or Key.Tab)
+        {
+            var hadScanCandidate = _keyboardFallback.PendingLength >= 6;
+            var barcode = _keyboardFallback.Terminate(DateTimeOffset.UtcNow);
+            if (barcode is not null)
+                AcceptKeyboardFallback(barcode);
+            // A scanner suffix must never click the focused START button.
+            if (hadScanCandidate) e.Handled = true;
+        }
+        else if (e.Key is Key.Back or Key.Escape or Key.Delete ||
+            Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ||
+            Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+            _keyboardFallback.Clear();
+    }
+
+    private void FlushKeyboardFallback()
+    {
+        if (_disposed || IgnoreKeyboardFallback()) return;
+        var barcode = _keyboardFallback.Flush(DateTimeOffset.UtcNow);
+        if (barcode is not null) AcceptKeyboardFallback(barcode);
+    }
+
+    private void AcceptKeyboardFallback(string barcode)
+    {
+        _pairing = false;
+        _scanner.SubmitKeyboardBarcode(barcode);
+        if (_windowSource is null || _activeDevice is null)
+            _scanner.SetHidAvailability(_activeDevice,
+                "USB 键盘扫码已接收，无需选择 COM 端口。");
     }
 
     public void BeginPairing()
@@ -421,6 +515,8 @@ public sealed class ProductionHidScanner : IDisposable
         if (_disposed) return;
         _disposed = true;
         _timer.Stop();
+        foreach (var window in _keyboardWindows.ToArray()) KeyboardWindowClosed(window, EventArgs.Empty);
+        _keyboardFallback.Clear();
         InputManager.Current.PreProcessInput -= SuppressLegacyScannerKeys;
         _windowSource?.RemoveHook(WindowHook);
         _windowSource = null;

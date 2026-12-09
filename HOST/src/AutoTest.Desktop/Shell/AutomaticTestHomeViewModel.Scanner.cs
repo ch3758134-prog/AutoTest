@@ -78,6 +78,19 @@ public sealed partial class AutomaticTestHomeViewModel
         Notify();
     });
 
+    private void OnUnboundBarcodeObserved(string raw) => OnUi(() =>
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return;
+        if (!IsOperatorRunning)
+            InvalidateScan("扫码枪尚未绑定，请在扫码枪设置中识别设备。");
+        _lastObservedBarcode = raw;
+        _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
+        _scanStatus = "已收到：" + raw +
+            " · 尚未确认扫码设备，不能开始检测。请打开“扫码枪”完成识别。";
+        _scanAlertRequired = true;
+        Notify();
+    });
+
     private void OnCompleteBarcodeReceived(string raw) => OnUi(() =>
     {
         if (string.IsNullOrEmpty(raw)) return;

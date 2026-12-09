@@ -40,6 +40,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private string _lastBarcodePort = "";
     private string _hidDevicePath = "";
     private bool _hidVerifiedByBarcode;
+    private bool _keyboardScanVerified;
     private string _hidDeviceStatus = "正在识别 USB HID 扫码枪";
     private string _hidInputDiagnostic = "尚未收到 USB HID 输入事件";
     private int _hidInputCount;
@@ -95,6 +96,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     // Captured frames, including rejected frames, are observations only.
     public event Action<string>? IncompleteBarcodeObserved;
+    // Unknown HID source: show its raw barcode, but never arm a station run.
+    public event Action<string>? UnboundBarcodeObserved;
     // One event per complete scan, independent of barcode interpretation.
     // A scan never grants physical START or authorizes a fixture operation.
     public event Action<string>? BarcodeReceived;
@@ -132,7 +135,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     }
     public bool CanEditConnection => !IsConnected;
     public bool IsInputAvailable => IsHidConnected ||
-        (IsConnected && _serialVerifiedByScan) || _keyboardCaptureEnabled;
+        (IsConnected && _serialVerifiedByScan) || IsKeyboardScanVerified;
+    public bool IsKeyboardScanVerified => _keyboardCaptureEnabled && _keyboardScanVerified;
     public bool IsHidConnected => _hidDevicePath.Length > 0 && _hidVerifiedByBarcode;
     public bool HasHidCandidate => _hidDevicePath.Length > 0;
     public string ConnectedHidPath => _hidDevicePath;
@@ -161,6 +165,11 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         LastHex = Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes(raw));
         ObserveHidInput(device, "收到完整条码，待确认设备");
         Status = "已收到 HID 条码，但尚未确认来源设备；请点击识别扫码枪。";
+        try { UnboundBarcodeObserved?.Invoke(raw); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            ReportSubscriberFailure("unbound HID barcode", error);
+        }
     }
 
     public void SetHidAvailability(string? devicePath, string description)
@@ -203,7 +212,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             ? IsHidConnected && string.Equals(source[4..], ConnectedHidPath,
                 StringComparison.OrdinalIgnoreCase)
             : string.Equals(source, "KEYBOARD", StringComparison.Ordinal)
-                ? _keyboardCaptureEnabled
+                ? IsKeyboardScanVerified
                 : IsConnected && string.Equals(source, ConnectedPort,
                     StringComparison.OrdinalIgnoreCase);
     public string ConnectedPort
@@ -412,8 +421,17 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             });
             return;
         }
-        OnUi(() => DeliverBarcode(raw, Convert.ToHexString(
-            System.Text.Encoding.UTF8.GetBytes(raw)), "KEYBOARD"));
+        OnUi(() =>
+        {
+            if (!_keyboardScanVerified)
+            {
+                _keyboardScanVerified = true;
+                RaisePropertyChanged(nameof(IsKeyboardScanVerified));
+                RaisePropertyChanged(nameof(IsInputAvailable));
+            }
+            DeliverBarcode(raw, Convert.ToHexString(
+                System.Text.Encoding.UTF8.GetBytes(raw)), "KEYBOARD");
+        });
     }
 
     private async Task ReadLoopAsync(CancellationToken ct)

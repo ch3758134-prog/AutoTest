@@ -52,7 +52,8 @@ public sealed class ProductionStationHostViewModel : BindableBase
     {
         _hardware = hardware;
         _realTest = realTest;
-        _scanner = new SerialScannerWorkbenchViewModel(SetStatusOnUi);
+        _scanner = new SerialScannerWorkbenchViewModel(SetStatusOnUi,
+            keyboardCaptureEnabled: true);
         _hidScanner = new ProductionHidScanner(_scanner);
         Operator = new AutomaticTestHomeViewModel(_plans, hardware, _scanner,
             projectWorkspace, realTest,
@@ -249,6 +250,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
             Owner = global::System.Windows.Application.Current?.MainWindow
         };
         _scannerWindow = window;
+        _hidScanner.AttachKeyboardInputWindow(window);
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(_scannerWindow, window)) _scannerWindow = null;
