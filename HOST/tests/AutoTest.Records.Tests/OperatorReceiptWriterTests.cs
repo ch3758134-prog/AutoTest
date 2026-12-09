@@ -35,7 +35,11 @@ public sealed class OperatorReceiptWriterTests
                 "烧录完成", [caseEvidence], "工程验证 FAIL", "信号不符合条件",
                 ["CAN RX 0x702"], 1, 0, "HydEPB", "SOFTWARE_START")
             {
-                PlannedCases = ["静态驻车 <验证>", "电机电流检测", "整组收尾"]
+                PlannedCases = ["静态驻车 <验证>", "电机电流检测", "整组收尾"],
+                InterruptionStage = "TEST · 第 1 项 静态驻车",
+                InterruptionReason = "信号不符合条件",
+                StationDisposition = "IGN OFF 主控回读已确认；夹具释放指令已回读",
+                FunctionalFailure = "静态驻车 <验证>：实测不符合期望"
             };
 
             OperatorReceiptWriter.SaveJson(root, receipt);
@@ -50,6 +54,8 @@ public sealed class OperatorReceiptWriterTests
             var parsed = saved.RootElement;
             Assert.Equal(inspection, parsed.GetProperty("VerificationId").GetGuid());
             Assert.Equal("HYDEPB-0001", parsed.GetProperty("DutSerial").GetString());
+            Assert.Equal("TEST · 第 1 项 静态驻车",
+                parsed.GetProperty("InterruptionStage").GetString());
             Assert.Equal("Failed", parsed.GetProperty("Cases")[0]
                 .GetProperty("Verdict").GetString());
             Assert.Equal("1", parsed.GetProperty("Cases")[0]
@@ -62,6 +68,8 @@ public sealed class OperatorReceiptWriterTests
             // A completed FAIL must count as an executed test case, not be
             // incorrectly reported as 0/1 completed.
             Assert.Contains("1 / 3 项已执行", html);
+            Assert.Contains("工位收尾", html);
+            Assert.Contains("IGN OFF 主控回读已确认", html);
             Assert.Contains("电机电流检测", html);
             Assert.Contains("整组收尾", html);
             Assert.Contains("未执行", html);
