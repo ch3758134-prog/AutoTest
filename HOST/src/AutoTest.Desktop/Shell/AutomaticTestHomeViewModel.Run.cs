@@ -590,6 +590,22 @@ public sealed partial class AutomaticTestHomeViewModel
         }
     }
 
+    private void FinishInterruptedProductionTimeline(string state)
+    {
+        var index = _operatorActiveCaseIndex;
+        if (index < 0 || index >= Cases.Count ||
+            Cases[index].State != "执行中") return;
+        if (_operatorActiveStepId is StepId active)
+            ChangeStepState(active, state);
+        for (var i = 0; i < ProductionStepTimeline.Count; i++)
+        {
+            var row = ProductionStepTimeline[i];
+            if (row.CaseIndex == index && row.State == "执行中")
+                ProductionStepTimeline[i] = row with { State = state };
+        }
+        ChangeCaseState(index, state);
+    }
+
     // Immutable facts close the event/dispatcher race at each case boundary.
     private void ReconcileProductionTimeline(int caseIndex,
         IReadOnlyList<RealStepFact> facts)
@@ -1312,6 +1328,7 @@ public sealed partial class AutomaticTestHomeViewModel
         catch (OperationCanceledException)
         {
             operatorCancelled = true;
+            FinishInterruptedProductionTimeline("已停止");
             if (flashAttemptStarted)
                 OperatorFlashState = "烧录中断，ECU 状态待现场核查";
             outcome = "操作员停止；实体状态待核查";
@@ -1321,6 +1338,7 @@ public sealed partial class AutomaticTestHomeViewModel
         }
         catch (Exception error)
         {
+            FinishInterruptedProductionTimeline("执行异常");
             if (flashAttemptStarted)
                 OperatorFlashState = "烧录未验证完成，ECU 状态未知";
             outcome = "真实执行中断";
