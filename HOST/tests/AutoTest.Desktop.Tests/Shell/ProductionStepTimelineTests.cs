@@ -38,8 +38,9 @@ public sealed class ProductionStepTimelineTests
                     attribute.Value == "ExecutionTimeline"));
         Assert.Contains("ProductionStepTimeline",
             (string?)timeline.Attribute("ItemsSource") ?? "");
-        Assert.Contains("VerticalScrollBarVisibility",
-            timeline.Attributes().Select(attribute => attribute.Name.LocalName));
+        Assert.Contains(timeline.Attributes(), attribute =>
+            attribute.Name.LocalName == "ScrollViewer.VerticalScrollBarVisibility" &&
+            attribute.Value == "Auto");
         Assert.Contains("跟随执行步骤", document.ToString());
         Assert.Contains("IsExpanded,Mode=OneWay", document.ToString());
         Assert.NotNull(typeof(AutomaticTestHomeViewModel)
