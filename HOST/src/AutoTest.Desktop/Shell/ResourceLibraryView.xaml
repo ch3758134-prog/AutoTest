@@ -35,6 +35,8 @@
        <Button x:Name="ImportFilesButton" Content="导入文件" Click="ImportFiles_Click"
         Style="{StaticResource LibAction}"/>
        <Button Content="刷新" Click="Refresh_Click" Style="{StaticResource LibAction}"/>
+       <Button x:Name="EditDbcButton" Content="编辑 DBC" Click="EditDbc_Click"
+        Style="{StaticResource LibAction}"/>
        <Button x:Name="UseResourceButton" Content="加入当前工程"
         Click="UseResource_Click" Style="{StaticResource LibAction}"/>
       </WrapPanel>

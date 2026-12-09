@@ -15,14 +15,17 @@ public partial class ResourceLibraryView : UserControl
     private sealed record ProjectOption(AssetEntry? Asset,
         WaveStandardGroup? Standard, string Label);
     private readonly ProjectWorkspaceService _workspace;
+    private readonly Func<string, Task> _openIndependentDbc;
     private readonly LocalResourceLibrary _library = new();
     private readonly ObservableCollection<LibraryResource> _items = new();
     private readonly ObservableCollection<ProjectOption> _projectItems = new();
     private bool _busy;
 
-    public ResourceLibraryView(ProjectWorkspaceService workspace)
+    public ResourceLibraryView(ProjectWorkspaceService workspace,
+        Func<string, Task> openIndependentDbc)
     {
         _workspace = workspace;
+        _openIndependentDbc = openIndependentDbc;
         InitializeComponent();
         LibraryGrid.ItemsSource = _items;
         ProjectResourceList.ItemsSource = _projectItems;
@@ -114,6 +117,9 @@ public partial class ResourceLibraryView : UserControl
         SaveProjectResourceButton.IsEnabled = !_busy && _workspace.Current is not null &&
             ProjectResourceList.SelectedItem is ProjectOption;
         ImportFilesButton.IsEnabled = !_busy;
+        EditDbcButton.IsEnabled = !_busy && LibraryGrid.SelectedItems.Count == 1 &&
+            LibraryGrid.SelectedItem is LibraryResource
+            { Kind: ProjectWorkspaceService.DbcKind };
     }
 
     private void Search_Changed(object sender, TextChangedEventArgs e)
@@ -125,6 +131,14 @@ public partial class ResourceLibraryView : UserControl
 
     private void Selection_Changed(object sender, SelectionChangedEventArgs e) =>
         UpdateButtons();
+
+    private async void EditDbc_Click(object sender, RoutedEventArgs e)
+    {
+        if (LibraryGrid.SelectedItems.Count != 1 ||
+            LibraryGrid.SelectedItem is not LibraryResource
+            { Kind: ProjectWorkspaceService.DbcKind } selected) return;
+        await RunAsync(() => _openIndependentDbc(selected.FullPath));
+    }
 
     private async Task RunAsync(Func<Task> action)
     {

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using AutoTest.Desktop.Projects;
+using AutoTest.Desktop.Dbc;
 using AutoTest.FlashLab.Programming;
 using AutoTest.Specialists.Wave;
 using Prism.Commands;
@@ -124,8 +125,28 @@ public sealed partial class MainWindowViewModel
 
     private void OpenResourceLibrary()
     {
-        ActivateEditor("resource-library", new ResourceLibraryView(_workspace),
+        ActivateEditor("resource-library",
+            new ResourceLibraryView(_workspace, OpenLibraryDbcAsync),
             "资源库", () => true);
+    }
+
+    private async Task OpenLibraryDbcAsync(string path)
+    {
+        if (_closeGuardActive || IsBusy) return;
+        var full = Path.GetFullPath(path);
+        if (!full.EndsWith(".dbc", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("请选择 DBC 文件。");
+        var existing = _dbcToolWindows.Values.FirstOrDefault(x =>
+            string.Equals(x.Editor.FilePath, full, StringComparison.OrdinalIgnoreCase));
+        if (existing.Window is { IsVisible: true })
+        {
+            existing.Window.Activate();
+            return;
+        }
+        var loaded = await AutoTest.Projects.Dbc.Editing.DbcDocumentStore.OpenAsync(full);
+        var editor = DbcWorkbenchViewModel.ForIndependentFile(
+            _dbcDialogs, loaded.Document, loaded.Receipt);
+        ShowDbcWindowCore(Guid.NewGuid(), Path.GetFileName(full), editor);
     }
 
     private async Task RefreshEngineeringResourcesAsync()
