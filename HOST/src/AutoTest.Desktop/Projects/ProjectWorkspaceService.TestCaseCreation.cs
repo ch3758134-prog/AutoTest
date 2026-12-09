@@ -39,6 +39,8 @@ public sealed partial class ProjectWorkspaceService
         var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
         if (source.Walk().Any(step => step.Type == "CallPublicFlow"))
             throw new InvalidDataException("该用例调用了其他工程的公共流程，请先在原工程解除或重建对应引用。");
+        if (source.Walk().Any(step => step.Type == "WaveCheck"))
+            throw new InvalidDataException("该用例绑定了其他工程的标准波形，请先在目标工程重新选择标准波形。");
         foreach (var mapping in source.Mappings)
         {
             if (mapping.Kind is TestTargetKind.Button or TestTargetKind.WaveProfile)
@@ -58,12 +60,36 @@ public sealed partial class ProjectWorkspaceService
             name = original + " (" + suffix + ")";
             ValidateResourceName(name);
         }
+        var newIds = source.Walk().ToDictionary(node => node.Id,
+            _ => StepId.New());
+        StepNode CopyStep(StepNode node)
+        {
+            // Preserve explicit internal step references if a future reusable
+            // step has them. Never leave an anchor pointing into the original
+            // external TEST definition.
+            var properties = node.Properties;
+            foreach (var key in new[] { "startStepId", "endStepId", "targetStepId" })
+            {
+                if (!properties.TryGetValue(key, out var oldText) ||
+                    !StepId.TryParse(oldText, out var oldId)) continue;
+                if (!newIds.TryGetValue(oldId, out var replacement))
+                    throw new InvalidDataException("用例步骤引用了自身范围之外的步骤：" + key);
+                properties = properties.SetItem(key, replacement.ToString());
+            }
+            return node with
+            {
+                Id = newIds[node.Id],
+                Properties = properties,
+                Slots = node.Slots.ToImmutableDictionary(x => x.Key,
+                    x => x.Value.Select(CopyStep).ToImmutableArray())
+            };
+        }
         var copy = source with
         {
             Id = TestDocumentId.New(),
             Name = name,
             Phases = source.Phases.ToImmutableDictionary(x => x.Key,
-                x => x.Value.Select(node => node.CloneNewIds()).ToImmutableArray()),
+                x => x.Value.Select(CopyStep).ToImmutableArray()),
             Mappings = source.Mappings.Select(x => x.ForCurrentProjectDbc()).ToImmutableArray()
         };
         var plan = current.Definition.Assets.Single(x => x.Kind == TestProjectKind);
