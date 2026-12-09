@@ -20,6 +20,7 @@ namespace AutoTest.Desktop.Shell;
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
+    private ProductionHidScanner? _hidScanner;
     private readonly DispatcherTimer _autosaveTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private DateTime _lastInteractionUtc = DateTime.UtcNow;
     private bool _autosaveTickActive;
@@ -85,6 +86,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _autosaveTimer.Stop();
+            _hidScanner?.Dispose();
             _viewModel.PropertyChanged -= OnVmPropertyChanged;
             _viewModel.OpenEditors.CollectionChanged -= OnOpenEditorsChanged;
             EditorDocumentSurface.Children.Clear();
@@ -142,6 +144,17 @@ public partial class MainWindow : Window
     {
         _windowSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
         _windowSource?.AddHook(WorkAreaWindowProc);
+        try
+        {
+            _hidScanner = new ProductionHidScanner(_viewModel.ScannerSetupModel,
+                () => _viewModel.CanObserveOperatorScan);
+            _hidScanner.Attach(this);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _viewModel.ScannerSetupModel.ReportHidError(
+                "扫码接收未启动：" + error.Message);
+        }
     }
 
     private IntPtr WorkAreaWindowProc(IntPtr hwnd, int message, IntPtr wParam,

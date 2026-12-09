@@ -78,15 +78,17 @@ public sealed partial class AutomaticTestHomeViewModel
         Notify();
     });
 
+    public bool IsEngineeringVerificationArmed => _engineeringVerificationArmed;
+
     private void OnUnboundBarcodeObserved(string raw) => OnUi(() =>
     {
         if (string.IsNullOrWhiteSpace(raw)) return;
         if (!IsOperatorRunning)
-            InvalidateScan("扫码枪尚未绑定，请在扫码枪设置中识别设备。");
+            InvalidateScan("当前扫码输入来源无法确认。");
         _lastObservedBarcode = raw;
         _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
         _scanStatus = "已收到：" + raw +
-            " · 尚未确认扫码设备，不能开始检测。请打开“扫码枪”完成识别。";
+            " · 输入设备来源无法确认，当前不能开始检测。";
         _scanAlertRequired = true;
         Notify();
     });

@@ -10,13 +10,15 @@ public sealed partial class MainWindowViewModel
     private SerialScannerWindow? _serialScannerWindow;
 
     internal SerialScannerWorkbenchViewModel ScannerSetupModel => _scannerWorkbench;
+    internal bool CanObserveOperatorScan => IsProductionWorkspace ||
+        _automaticTestHome is { IsEngineeringVerificationArmed: true };
 
     public DelegateCommand OpenSerialScannerCommand { get; private set; } = null!;
 
     private void InitializeScannerWorkbench()
     {
         _scannerWorkbench = new SerialScannerWorkbenchViewModel(
-            status => ScanStatus = status, keyboardCaptureEnabled: true);
+            status => ScanStatus = status);
         OpenSerialScannerCommand = new DelegateCommand(OpenSerialScannerWindow);
     }
 

@@ -10,24 +10,18 @@
   </Grid.RowDefinitions>
   <StackPanel>
    <TextBlock Text="扫码枪连接" FontSize="20" FontWeight="SemiBold" Foreground="#263D50"/>
-   <TextBlock Text="未识别设备时，点击“识别扫码枪”并扫描一次。"
+   <TextBlock Text="USB 扫码枪直接扫描，编号会立即显示。"
      Foreground="#657B8D" Margin="0,5,0,12"/>
   </StackPanel>
   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
    <StackPanel>
     <Border Background="White" Padding="15" BorderBrush="#DFE8EF" BorderThickness="1"
       CornerRadius="8" Margin="0,0,0,13">
-     <DockPanel LastChildFill="True">
-      <Button Content="识别扫码枪" DockPanel.Dock="Right"
-       Command="{Binding BindHidScannerCommand}" Padding="12,7" Margin="12,0,0,0"/>
-      <StackPanel>
-       <TextBlock Text="USB HID 扫码枪" FontWeight="SemiBold" Foreground="#263D50"/>
-       <TextBlock Text="{Binding HidDeviceStatus}" TextWrapping="Wrap"
-        Foreground="#425E76" Margin="0,7,0,0"/>
-
-       
-      </StackPanel>
-     </DockPanel>
+     <StackPanel>
+      <TextBlock Text="USB 扫码枪" FontWeight="SemiBold" Foreground="#263D50"/>
+      <TextBlock Text="{Binding HidDeviceStatus}" TextWrapping="Wrap"
+       Foreground="#425E76" Margin="0,7,0,0"/>
+     </StackPanel>
     </Border>
     <Expander Header="串口模式（高级）" IsExpanded="False" Margin="0,0,0,13">
     <Border Background="White" Padding="15" BorderBrush="#DFE8EF" BorderThickness="1"

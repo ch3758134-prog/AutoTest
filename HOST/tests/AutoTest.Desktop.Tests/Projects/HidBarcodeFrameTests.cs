@@ -57,78 +57,23 @@ public sealed class HidBarcodeFrameTests
         Assert.Equal("b", decoder.Push(0x0D, false, now.AddSeconds(3.1)));
     }
     [Fact]
-    public void FastPhysicalScanCanIdentifyUnknownHidVendor()
+    public void FirstShortBarcodeCompletesWithEnter()
     {
-        var at = DateTimeOffset.UtcNow;
-        Assert.True(HidScannerRecognition.LooksLikeFastScan(
-            "HYDEPB-LvTong-20261130-00001",
-            at, at.AddMilliseconds(900)));
-    }
-
-    [Theory]
-    [InlineData("SHORT123", 200)]
-    [InlineData("HYDEPB-LvTong-20261130-00001", 5000)]
-    [InlineData("abcdefghijklmnopqrstuvwx", 300)]
-    public void IncompleteOrSlowHumanLikeInputDoesNotAutoBind(
-        string text, int elapsedMs)
-    {
-        var at = DateTimeOffset.UtcNow;
-        Assert.False(HidScannerRecognition.LooksLikeFastScan(
-            text, at, at.AddMilliseconds(elapsedMs)));
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var key in "123456")
+            decoder.Push((ushort)key, false, now);
+        Assert.Equal("123456", decoder.Push(0x0D, false, now.AddMilliseconds(100)));
     }
 
     [Fact]
-    public void WpfKeyboardFallbackAcceptsRapidBarcodeAndEnter()
+    public void ShortBarcodeWithoutSuffixCompletesAfterIdle()
     {
-        var capture = new ProductionKeyboardWedgeCapture();
-        var began = DateTimeOffset.UtcNow;
-        var barcode = "HYDEPB-LvTong-20261130-00001";
-        for (var i = 0; i < barcode.Length; i++)
-            capture.PushText(barcode[i].ToString(), began.AddMilliseconds(i * 12));
-        Assert.Equal(barcode, capture.Terminate(began.AddMilliseconds(400)));
-        Assert.Null(capture.Flush(began.AddSeconds(2)));
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var key in "123456")
+            decoder.Push((ushort)key, false, now);
+        Assert.Null(decoder.Flush(now.AddMilliseconds(200)));
+        Assert.Equal("123456", decoder.Flush(now.AddMilliseconds(600)));
     }
-
-    [Fact]
-    public void WpfKeyboardFallbackWorksWithoutEnterSuffix()
-    {
-        var capture = new ProductionKeyboardWedgeCapture();
-        var began = DateTimeOffset.UtcNow;
-        var barcode = "HYDEPB-LvTong-20261130-00001";
-        for (var i = 0; i < barcode.Length; i++)
-            capture.PushText(barcode[i].ToString(), began.AddMilliseconds(i * 12));
-        Assert.Null(capture.Flush(began.AddMilliseconds(500)));
-        Assert.Equal(barcode, capture.Flush(began.AddMilliseconds(800)));
-    }
-
-    [Fact]
-    public void ShortBarcodeWithoutSuffixRemainsValidAfterIdle()
-    {
-        var capture = new ProductionKeyboardWedgeCapture();
-        var began = DateTimeOffset.UtcNow;
-        for (var i = 0; i < 6; i++)
-            capture.PushText((i + 1).ToString(), began.AddMilliseconds(i * 20));
-        Assert.Null(capture.Flush(began.AddMilliseconds(400)));
-        Assert.Equal("123456", capture.Flush(began.AddMilliseconds(700)));
-    }
-
-    [Fact]
-    public void WpfKeyboardFallbackRejectsPasteAndSlowTyping()
-    {
-        var capture = new ProductionKeyboardWedgeCapture();
-        var began = DateTimeOffset.UtcNow;
-        capture.PushText("HYDEPB-LvTong-20261130-00001", began);
-        Assert.Null(capture.Terminate(began.AddMilliseconds(10)));
-        for (var i = 0; i < 16; i++)
-            capture.PushText("1", began.AddMilliseconds(i * 400));
-        Assert.Null(capture.Terminate(began.AddMilliseconds(6500)));
-    }
-
-    [Fact]
-    public void MissingStartTimestampNeverBecomesTrustedScanner()
-    {
-        Assert.False(HidScannerRecognition.LooksLikeFastScan(
-            "HYDEPB-LvTong-20261130-00001", null, DateTimeOffset.UtcNow));
-    }
-
 }
