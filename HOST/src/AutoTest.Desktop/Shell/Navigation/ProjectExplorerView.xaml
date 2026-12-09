@@ -28,11 +28,20 @@
   </Border>
   <Border DockPanel.Dock="Bottom" Background="White"
    BorderBrush="#DFE8F1" BorderThickness="0,1,0,0" Padding="10,10">
-   <Button Content="工程资源"
-    Command="{Binding OpenEngineeringResourcesCommand}"
-    Style="{StaticResource AtQuietButton}" HorizontalAlignment="Stretch"
-    HorizontalContentAlignment="Left" Padding="9,7"
-    ToolTip="DBC、标准波形、公共流程"/>
+   <Grid>
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/>
+     <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+    <Button Grid.Column="0" Content="工程资源"
+     Command="{Binding OpenEngineeringResourcesCommand}"
+     Style="{StaticResource AtQuietButton}" Padding="9,7"
+     HorizontalContentAlignment="Center" ToolTip="当前 ECU 工程选用的资源"/>
+    <Button Grid.Column="2" Content="资源库"
+     Command="{Binding OpenResourceLibraryCommand}"
+     Style="{StaticResource AtQuietButton}" Padding="9,7"
+     HorizontalContentAlignment="Center" ToolTip="所有可复用 DBC、TEST 和公共流程"/>
+   </Grid>
   </Border>
   <Grid>
    <TreeView x:Name="CaseTree" ItemsSource="{Binding OrderedCaseTreeRoots}"
