@@ -204,9 +204,13 @@ public sealed class RealRunCoordinator
         // not at the next AssertSignal step. This is local to one TEST run and
         // never carries evidence across ECU units or case executions.
         DateTimeOffset? lastActionStartedUtc = null;
+        // The same transient frame must not satisfy repeated assertions in
+        // one action window. The second check requires fresh CAN evidence.
+        var replayedTargets = new HashSet<TestTargetMapping>();
         IAsyncEnumerable<TestSignalResult> ObserveCausalSignal(
             TestTargetMapping target, CancellationToken token) =>
-            lastActionStartedUtc is { } started && _signals is ITestCausalSignalPort history
+            lastActionStartedUtc is { } started &&
+                !replayedTargets.Contains(target) && _signals is ITestCausalSignalPort history
                 ? history.ObserveAfterAsync(target, started, token)
                 : _signals.ObserveAsync(target, token);
         // UNKNOWN IF must not trigger further writes. User-authored tail
@@ -502,7 +506,10 @@ public sealed class RealRunCoordinator
                         var actionStartedUtc = DateTimeOffset.UtcNow;
                         var result = await _actions.WriteAsync(target, action, ct);
                         if (result.Acknowledged)
+                        {
                             lastActionStartedUtc = actionStartedUtc;
+                            replayedTargets.Clear();
+                        }
                         Fact(node, result.Acknowledged ? RealStepStatus.Completed : RealStepStatus.DeviceError,
                             Property(node, "value"), result.Code, result.Diagnostic, result.Evidence);
                         if (!result.Acknowledged) throw new IOException("Device did not acknowledge: " + result.Code);
@@ -532,6 +539,7 @@ public sealed class RealRunCoordinator
                         // Do not reuse old physical-write responses after a
                         // distinct periodic-stop operation.
                         lastActionStartedUtc = null;
+                        replayedTargets.Clear();
                         break;
                     }
                     case "Read":
@@ -627,6 +635,7 @@ public sealed class RealRunCoordinator
                             }
                         }
                         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+                        replayedTargets.Add(match);
                         variables[varName + ".met"] = new TestDatum(matched ? "true" : "false",
                             sawValid ? TestSignalStatus.Valid : bindingInvalid
                                 ? TestSignalStatus.DecodeError : TestSignalStatus.NoFrame,
@@ -708,6 +717,7 @@ public sealed class RealRunCoordinator
                             }
                         }
                         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+                        replayedTargets.Add(target);
                         if (!sawValid)
                         {
                             incomplete = true;

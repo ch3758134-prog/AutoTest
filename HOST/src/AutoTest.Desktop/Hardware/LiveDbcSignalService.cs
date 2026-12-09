@@ -327,13 +327,8 @@ public sealed class LiveDbcSignalService : ITestCausalSignalPort, IWaveSignalSou
             if (fromUtc is { } start && _recent.TryGetValue(target, out var previous))
             {
                 var cutoff = DateTimeOffset.UtcNow - HistorySpan;
-                foreach (var sample in previous)
-                {
-                    if (sample.Observation is { } observation &&
-                        observation.Time.Utc >= start &&
-                        observation.Time.Utc >= cutoff)
-                        sink.Channel.Writer.TryWrite(sample);
-                }
+                foreach (var sample in CausalSignalReplay.AfterAction(previous, start, cutoff))
+                    sink.Channel.Writer.TryWrite(sample);
             }
             _sinks.Add(sink);
         }

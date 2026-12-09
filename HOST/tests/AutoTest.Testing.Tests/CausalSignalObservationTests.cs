@@ -42,7 +42,7 @@ public sealed class CausalSignalObservationTests
             .WithProperty("variable", "observed")
             .WithProperty("timeoutMs", "500");
 
-    private static PreparedTestPlan Plan(StepNode check)
+    private static PreparedTestPlan Plan(params StepNode[] checks)
     {
         var doc = TestDocument.Create("CAN 响应窗口") with
         {
@@ -50,7 +50,8 @@ public sealed class CausalSignalObservationTests
         };
         var tx = new StepEditTransaction(doc);
         tx.Insert(TestPhase.Test, null, null, 0, Write());
-        tx.Insert(TestPhase.Test, null, null, 1, check);
+        for (var i = 0; i < checks.Length; i++)
+            tx.Insert(TestPhase.Test, null, null, i + 1, checks[i]);
         var prepared = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
         Assert.Empty(prepared.Diagnostics);
         return prepared;
@@ -59,6 +60,7 @@ public sealed class CausalSignalObservationTests
     private sealed class Observations : ITestCausalSignalPort
     {
         private readonly List<TestSignalResult> _physical = [];
+        public IReadOnlyList<TestSignalResult> Physical => _physical;
 
         public void Receive(double value)
         {
@@ -92,8 +94,8 @@ public sealed class CausalSignalObservationTests
             TestTargetMapping target, DateTimeOffset started,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
-            foreach (var sample in _physical.Where(x =>
-                         x.Observation is { } observed && observed.Time.Utc >= started))
+            foreach (var sample in CausalSignalReplay.AfterAction(
+                         _physical, started, DateTimeOffset.UtcNow - TimeSpan.FromSeconds(8)))
                 yield return sample;
             await Task.CompletedTask;
         }
@@ -160,6 +162,37 @@ public sealed class CausalSignalObservationTests
             fact.Type == "AssertSignal" &&
             fact.Status == RealStepStatus.ConditionFalse &&
             fact.Actual == "1");
+    }
+
+    [Fact]
+    public async Task AnUnchangedPreexistingValueCannotBeReplayedAsWriteResponse()
+    {
+        var bus = new Observations();
+        bus.Receive(2);
+        await Task.Delay(10);
+        var actionStarted = DateTimeOffset.UtcNow;
+        bus.Receive(2); // repeated value is not evidence of a new transition
+        Assert.Empty(CausalSignalReplay.AfterAction(
+            bus.Physical, actionStarted, actionStarted - TimeSpan.FromSeconds(8))
+            .Where(sample => sample.HasUsableValue));
+    }
+
+    [Fact]
+    public async Task OneTransientStateChangeCannotPassTwoIndependentAssertions()
+    {
+        var bus = new Observations();
+        var action = new PhysicalWrite(() =>
+        {
+            bus.Receive(2);
+            bus.Receive(1);
+        });
+        var result = await new RealRunCoordinator(bus, action, new NoWave())
+            .StartAsync(Plan(AssertKeyStat(), AssertKeyStat()));
+        Assert.Equal(RealTestVerdict.Failed, result.Verdict);
+        Assert.Equal(1, result.Facts.Count(fact => fact.Type == "AssertSignal" &&
+            fact.Status == RealStepStatus.Completed));
+        Assert.Equal(1, result.Facts.Count(fact => fact.Type == "AssertSignal" &&
+            fact.Status == RealStepStatus.ConditionFalse));
     }
 
     private sealed class NoWave : ITestWavePort

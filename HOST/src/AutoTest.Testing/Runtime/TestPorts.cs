@@ -46,6 +46,43 @@ public interface ITestCausalSignalPort : ITestSignalPort
         CancellationToken ct);
 }
 
+/// <summary>
+/// Replay only physical state transitions occurring AFTER a Write begins.
+/// Constant pre-existing values must be confirmed by a NEW live frame instead
+/// of being treated as an action response. Quality faults remain observable.
+/// </summary>
+public static class CausalSignalReplay
+{
+    public static IEnumerable<TestSignalResult> AfterAction(
+        IEnumerable<TestSignalResult> observed,
+        DateTimeOffset actionStartedUtc, DateTimeOffset oldestAllowedUtc)
+    {
+        double? precedingValue = null;
+        foreach (var sample in observed)
+        {
+            if (sample.Observation is not { } signal)
+                continue;
+            if (signal.Time.Utc < actionStartedUtc)
+            {
+                if (sample.HasUsableValue)
+                    precedingValue = signal.Value!.Value;
+                continue;
+            }
+            if (signal.Time.Utc < oldestAllowedUtc)
+                continue;
+            if (!sample.HasUsableValue)
+            {
+                yield return sample;
+                continue;
+            }
+            var current = signal.Value!.Value;
+            if (precedingValue is null || precedingValue.Value != current)
+                yield return sample;
+            precedingValue = current;
+        }
+    }
+}
+
 /// <summary>Real operations must return a device fact, not a DUT pass/fail judgement.</summary>
 public sealed record TestOperationResult(bool Acknowledged, bool StateKnown,
     string Code, string Diagnostic, DateTimeOffset At, string? Evidence = null);
