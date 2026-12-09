@@ -1,0 +1,77 @@
+<UserControl x:Class="AutoTest.Desktop.Shell.ResourceLibraryView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ FontFamily="{StaticResource UiFont}" Background="#F8FAFD" FontSize="13"
+ Loaded="View_Loaded" Unloaded="View_Unloaded">
+ <UserControl.Resources>
+  <Style x:Key="LibAction" TargetType="Button" BasedOn="{StaticResource AtQuietButton}">
+   <Setter Property="MinHeight" Value="35"/>
+   <Setter Property="Padding" Value="12,6"/>
+   <Setter Property="Margin" Value="0,0,8,6"/>
+  </Style>
+ </UserControl.Resources>
+ <Grid Margin="24,19">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <StackPanel Grid.Row="0" Margin="0,0,0,16">
+   <TextBlock Text="资源库" FontSize="25" FontWeight="SemiBold" Foreground="#1B3953"/>
+   <TextBlock x:Name="LibraryLocation" FontSize="12" Foreground="#71869A"
+    TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+  </StackPanel>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="3*"/><ColumnDefinition Width="14"/>
+    <ColumnDefinition Width="2*"/>
+   </Grid.ColumnDefinitions>
+   <Border Grid.Column="0" Background="White" BorderBrush="#DFE7EF"
+    BorderThickness="1" CornerRadius="8" Padding="15">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Top">
+      <TextBox x:Name="LibrarySearch" MinHeight="34" Padding="9,6"
+       TextChanged="Search_Changed" ToolTip="搜索资源" Margin="0,0,0,10"/>
+      <WrapPanel Margin="0,0,0,8">
+       <Button x:Name="ImportFilesButton" Content="导入文件" Click="ImportFiles_Click"
+        Style="{StaticResource LibAction}"/>
+       <Button Content="刷新" Click="Refresh_Click" Style="{StaticResource LibAction}"/>
+       <Button x:Name="UseResourceButton" Content="加入当前工程"
+        Click="UseResource_Click" Style="{StaticResource LibAction}"/>
+      </WrapPanel>
+     </StackPanel>
+     <DataGrid x:Name="LibraryGrid" AutoGenerateColumns="False" IsReadOnly="True"
+      CanUserAddRows="False" RowHeaderWidth="0" RowHeight="38"
+      ColumnHeaderHeight="38" SelectionMode="Single" GridLinesVisibility="Horizontal"
+      SelectionChanged="Selection_Changed" BorderBrush="#DDE6EF">
+      <DataGrid.Columns>
+       <DataGridTextColumn Header="资源名称" Binding="{Binding Name}" Width="2*"/>
+       <DataGridTextColumn Header="类别" Binding="{Binding KindLabel}" Width="94"/>
+       <DataGridTextColumn Header="分组" Binding="{Binding Folder}" Width="*"/>
+      </DataGrid.Columns>
+     </DataGrid>
+    </DockPanel>
+   </Border>
+   <Border Grid.Column="2" Background="White" BorderBrush="#DFE7EF"
+    BorderThickness="1" CornerRadius="8" Padding="17">
+    <StackPanel>
+     <TextBlock Text="当前工程" FontSize="18" FontWeight="SemiBold"
+      Foreground="#23425D"/>
+     <TextBlock x:Name="ProjectName" Margin="0,9,0,17"
+      TextTrimming="CharacterEllipsis" Foreground="#526D85"/>
+     <TextBlock Text="保存工程资源到库" FontWeight="SemiBold"
+      Margin="0,0,0,7"/>
+     <ComboBox x:Name="ProjectResourceList" MinHeight="34" DisplayMemberPath="Label"
+      Margin="0,0,0,12" SelectionChanged="Selection_Changed"/>
+     <Button x:Name="SaveProjectResourceButton" Content="保存到资源库"
+      Click="SaveFromProject_Click" Style="{StaticResource LibAction}"
+      HorizontalAlignment="Left"/>
+     <Border Height="1" Background="#E4EBF2" Margin="0,14,0,16"/>
+     <TextBlock Text="工程使用独立资源副本；修改资源库文件不会直接改变生产测试。"
+      Foreground="#667E92" TextWrapping="Wrap"/>
+    </StackPanel>
+   </Border>
+  </Grid>
+  <TextBlock x:Name="LibraryStatus" Grid.Row="2" Margin="0,12,0,0"
+   Foreground="#436482" TextWrapping="Wrap"/>
+ </Grid>
+</UserControl>

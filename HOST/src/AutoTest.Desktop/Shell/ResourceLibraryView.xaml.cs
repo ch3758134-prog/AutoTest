@@ -1,0 +1,174 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using AutoTest.Desktop.Projects;
+using AutoTest.Projects.Resources;
+using Microsoft.Win32;
+
+namespace AutoTest.Desktop.Shell;
+
+/// <summary>Search, save and select reusable files without maintaining a second project manifest.</summary>
+public partial class ResourceLibraryView : UserControl
+{
+    private sealed record ProjectOption(AssetEntry Asset, string Label);
+    private readonly ProjectWorkspaceService _workspace;
+    private readonly LocalResourceLibrary _library = new();
+    private readonly ObservableCollection<LibraryResource> _items = new();
+    private readonly ObservableCollection<ProjectOption> _projectItems = new();
+    private bool _busy;
+
+    public ResourceLibraryView(ProjectWorkspaceService workspace)
+    {
+        _workspace = workspace;
+        InitializeComponent();
+        LibraryGrid.ItemsSource = _items;
+        ProjectResourceList.ItemsSource = _projectItems;
+        LibraryLocation.Text = _library.RootDirectory;
+        LibraryLocation.ToolTip = _library.RootDirectory;
+    }
+
+    private void View_Loaded(object sender, RoutedEventArgs e)
+    {
+        _workspace.CurrentChanged -= WorkspaceChanged;
+        _workspace.CurrentChanged += WorkspaceChanged;
+        Refresh();
+    }
+
+    private void View_Unloaded(object sender, RoutedEventArgs e) =>
+        _workspace.CurrentChanged -= WorkspaceChanged;
+
+    private void WorkspaceChanged(object? sender, EventArgs e)
+    {
+        if (Dispatcher.CheckAccess()) RefreshProject();
+        else Dispatcher.BeginInvoke((Action)RefreshProject);
+    }
+
+    private void Refresh()
+    {
+        var path = (LibraryGrid.SelectedItem as LibraryResource)?.FullPath;
+        try
+        {
+            _items.Clear();
+            foreach (var item in _library.List(LibrarySearch.Text)) _items.Add(item);
+            LibraryGrid.SelectedItem = _items.FirstOrDefault(x =>
+                string.Equals(x.FullPath, path, StringComparison.OrdinalIgnoreCase));
+            LibraryStatus.Text = _items.Count == 0 ? "暂无资源。可导入 DBC、TEST 或公共流程。"
+                : "找到 " + _items.Count + " 项资源";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            LibraryStatus.Text = "资源库读取失败：" + error.Message;
+        }
+        RefreshProject();
+    }
+
+    private void RefreshProject()
+    {
+        var current = _workspace.Current;
+        ProjectName.Text = current?.Definition.Name ?? "尚未打开工程";
+        var oldId = (ProjectResourceList.SelectedItem as ProjectOption)?.Asset.Id;
+        _projectItems.Clear();
+        if (current is not null)
+        {
+            foreach (var item in current.Definition.Assets.Where(x =>
+                LocalResourceLibrary.CanStore(x.Kind)).OrderBy(x => x.Name))
+            {
+                var title = item.Kind switch
+                {
+                    ProjectWorkspaceService.DbcKind => "DBC",
+                    ProjectWorkspaceService.TestProgramKind => "TEST",
+                    _ => "公共流程"
+                };
+                _projectItems.Add(new(item, title + " · " + item.Name));
+            }
+        }
+        ProjectResourceList.SelectedItem =
+            _projectItems.FirstOrDefault(x => x.Asset.Id == oldId) ??
+            _projectItems.FirstOrDefault();
+        UpdateButtons();
+    }
+
+    private void UpdateButtons()
+    {
+        UseResourceButton.IsEnabled = !_busy && _workspace.Current is not null &&
+            LibraryGrid.SelectedItem is LibraryResource;
+        SaveProjectResourceButton.IsEnabled = !_busy && _workspace.Current is not null &&
+            ProjectResourceList.SelectedItem is ProjectOption;
+        ImportFilesButton.IsEnabled = !_busy;
+    }
+
+    private void Search_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (LibraryGrid is not null) Refresh();
+    }
+
+    private void Refresh_Click(object sender, RoutedEventArgs e) => Refresh();
+
+    private void Selection_Changed(object sender, SelectionChangedEventArgs e) =>
+        UpdateButtons();
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        UpdateButtons();
+        try { await action(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            LibraryStatus.Text = "操作未完成：" + error.Message;
+        }
+        finally { _busy = false; UpdateButtons(); }
+    }
+
+    private async void ImportFiles_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "向资源库添加文件",
+            Filter = "资源文件 (*.dbc;*.test.json;*.flow.json)|*.dbc;*.test.json;*.flow.json",
+            Multiselect = true,
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        await RunAsync(async () =>
+        {
+            foreach (var path in dialog.FileNames) await _library.ImportFileAsync(path);
+            Refresh();
+            LibraryStatus.Text = "已处理 " + dialog.FileNames.Length + " 份资源";
+        });
+    }
+
+    private async void SaveFromProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectResourceList.SelectedItem is not ProjectOption source ||
+            _workspace.Current is not { } project) return;
+        await RunAsync(async () =>
+        {
+            var saved = await _library.SaveProjectResourceAsync(project, source.Asset);
+            Refresh();
+            LibraryGrid.SelectedItem = _items.FirstOrDefault(x => x.FullPath == saved.FullPath);
+            LibraryStatus.Text = "已保存到资源库：" + saved.Name;
+        });
+    }
+
+    private async void UseResource_Click(object sender, RoutedEventArgs e)
+    {
+        if (LibraryGrid.SelectedItem is not LibraryResource chosen ||
+            _workspace.Current is not { } project) return;
+        if (chosen.Kind == ProjectWorkspaceService.DbcKind &&
+            project.Definition.Assets.Any(x => x.Kind == ProjectWorkspaceService.DbcKind))
+        {
+            if (MessageBox.Show(Window.GetWindow(this),
+                "替换当前工程的 DBC？请确认新数据库与 TEST、标准波形使用的实际信号定义一致。",
+                "替换 DBC", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        }
+        await RunAsync(async () =>
+        {
+            var asset = await _library.AddToProjectAsync(_workspace, chosen);
+            RefreshProject();
+            LibraryStatus.Text = "已加入工程：" + asset.Name;
+        });
+    }
+}
