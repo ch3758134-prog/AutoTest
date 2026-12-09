@@ -363,11 +363,14 @@ public sealed partial class MainWindowViewModel : BindableBase
                 if (SetProperty(ref _time, value))
                 {
                     RaisePropertyChanged(nameof(CompactTime));
+                    RaisePropertyChanged(nameof(MonitorTime));
                 }
             }
         }
         // Keep the full timestamp for tooltips; the live table is compact.
         public string CompactTime => Time.Length > 9 ? Time[^9..] : Time;
+        public string MonitorTime => Time.Length >= 8 ? Time[..8] : Time;
+        public string CompactData => CanByteDisplay.Compact(Data, Dlc);
         // One complete hex payload in the CAN monitor. DLC is the real
         // frame length, so shorter frames never display fabricated bytes.
         public string SpacedData => CanByteDisplay.Spaced(Data, Dlc);
@@ -377,7 +380,10 @@ public sealed partial class MainWindowViewModel : BindableBase
             private set
             {
                 if (SetProperty(ref _data, value))
+                {
                     RaisePropertyChanged(nameof(SpacedData));
+                    RaisePropertyChanged(nameof(CompactData));
+                }
             }
         }
         public byte Dlc
@@ -386,7 +392,10 @@ public sealed partial class MainWindowViewModel : BindableBase
             private set
             {
                 if (SetProperty(ref _dlc, value))
+                {
                     RaisePropertyChanged(nameof(SpacedData));
+                    RaisePropertyChanged(nameof(CompactData));
+                }
             }
         }
         public long Count
@@ -408,6 +417,21 @@ public sealed partial class MainWindowViewModel : BindableBase
             private set => SetProperty(ref _periodDisplay, value);
         }
         public long LastOrder { get; private set; }
+
+        /// <summary>
+        /// Immutable-in-practice display snapshot for Pause. RX continues to
+        /// update the live source, without touching this row or the hardware.
+        /// </summary>
+        public CanIdMonitorRow Snapshot()
+        {
+            var frame = new CanMonitorRow(Time, Port, Id, Format, Dlc,
+                Data, Lost, Direction);
+            var snapshot = new CanIdMonitorRow(frame, LastOrder, Count)
+            {
+                PeriodDisplay = PeriodDisplay
+            };
+            return snapshot;
+        }
 
         internal void Update(CanMonitorRow frame, long order, long observations = 1)
         {

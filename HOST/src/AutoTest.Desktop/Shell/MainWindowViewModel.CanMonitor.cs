@@ -256,6 +256,21 @@ public sealed partial class MainWindowViewModel
         private set => SetProperty(ref _mcuBroadcastMonitorStatus, value);
     }
 
+    /// <summary>
+    /// Clear only this engineering CAN display. No USB command, CAN
+    /// transmission, TEST step or durable RECORD is affected.
+    /// The next physical frame repopulates its ID with a fresh count.
+    /// </summary>
+    public void ClearCanIdMonitorDisplay()
+    {
+        lock (_monitorDisplayGate)
+            _pendingCanIdUi.Clear();
+        _canIdIndex.Clear();
+        CanIdRecords.Clear();
+        SelectCanMonitorFrame(null);
+        CanIdMonitorDisplayStatus = "0 个 ID";
+    }
+
     private void ClearMcuIdMonitor()
     {
         foreach (var row in CanIdRecords.Where(x => x.Direction == "MCU").ToArray())

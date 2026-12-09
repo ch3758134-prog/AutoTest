@@ -1,21 +1,26 @@
+using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Threading;
 using AutoTest.Desktop.Shell;
 
 namespace AutoTest.Desktop.Hardware;
 
 /// <summary>
-/// One CAN monitoring view owned by the engineering shell, not a TEST case.
-/// It observes the existing real USB/CAN stream, without a second reader.
+/// Narrow engineering CAN monitor; only presents the existing shared CAN
+/// observations. It never owns a CAN reader, modifies hardware, or resets TEST.
 /// </summary>
 public partial class EngineeringCanMonitorView : UserControl
 {
     private readonly DispatcherTimer _followTimer =
         new() { Interval = TimeSpan.FromMilliseconds(300) };
     private MainWindowViewModel? _source;
+    private ListCollectionView? _liveRows;
     private ListCollectionView? _rows;
+    private ObservableCollection<MainWindowViewModel.CanIdMonitorRow>? _frozenRows;
     private DateTimeOffset _lastPeriodicPoll = DateTimeOffset.MinValue;
 
     public EngineeringCanMonitorView()
@@ -29,50 +34,41 @@ public partial class EngineeringCanMonitorView : UserControl
     public void BindSource(MainWindowViewModel source)
     {
         if (_source is not null)
-            throw new InvalidOperationException("CAN 监视数据源只允许初始化一次。");
+            throw new InvalidOperationException("CAN 监视数据源只允许初始化一次.");
+
         _source = source;
-        _rows = new ListCollectionView(source.CanIdRecords)
-        {
-            Filter = item => item is MainWindowViewModel.CanIdMonitorRow row &&
-                row.Direction == "RX"
-        };
-        CanTable.DataContext = source;
+        _liveRows = new ListCollectionView(source.CanIdRecords);
+        _rows = _liveRows;
         CanTable.ItemsSource = _rows;
         SignalDetailPanel.DataContext = source;
-        FeedStatus.DataContext = source;
-        SetFeedStatusBinding(nameof(MainWindowViewModel.CanIdMonitorDisplayStatus));
+        ApplyFilters();
     }
 
-    private void SetFeedStatusBinding(string property)
-    {
-        FeedStatus.SetBinding(TextBlock.TextProperty, new Binding(property));
-        FeedStatus.SetBinding(TextBlock.ToolTipProperty, new Binding(property));
-    }
+    private string SelectedDirection =>
+        (DirectionFilter.SelectedItem as ComboBoxItem)?.Tag as string ?? "RX";
 
-    private void CanTable_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void ApplyFilters()
     {
-        // Preserve one complete 8-byte data field before auxiliary counters.
-        if (CanTable.Columns.Count < 4) return;
-        // Prioritize complete 8-byte DATA in the narrow engineering dock.
-        // Show the two auxiliary metrics together only when space permits.
-        var showStatistics = e.NewSize.Width >= 505;
-        CanTable.Columns[2].Visibility = showStatistics
-            ? Visibility.Visible : Visibility.Collapsed;
-        CanTable.Columns[3].Visibility = showStatistics
-            ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void Filter_Checked(object sender, RoutedEventArgs e)
-    {
-        // WPF raises initial Checked before the shell supplies the source.
-        if (_rows is null || _source is null ||
-            sender is not RadioButton { Tag: string direction }) return;
+        if (_rows is null) return;
+        var direction = SelectedDirection;
+        var idQuery = IdSearch.Text.Trim();
         _rows.Filter = item => item is MainWindowViewModel.CanIdMonitorRow row &&
-            row.Direction == direction;
-        SetFeedStatusBinding(direction == "MCU"
-            ? nameof(MainWindowViewModel.McuBroadcastMonitorStatus)
-            : nameof(MainWindowViewModel.CanIdMonitorDisplayStatus));
-        if (direction == "MCU")
+            row.Direction == direction &&
+            (idQuery.Length == 0 ||
+             row.Id.Contains(idQuery, StringComparison.OrdinalIgnoreCase));
+        UpdateStatus();
+        if (direction != "RX")
+        {
+            SignalDetailPanel.Visibility = Visibility.Collapsed;
+            SignalDetailPanel.IsExpanded = false;
+        }
+    }
+
+    private void Filter_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_rows is null || _source is null) return;
+        ApplyFilters();
+        if (SelectedDirection == "MCU" && _frozenRows is null)
         {
             _lastPeriodicPoll = DateTimeOffset.UtcNow;
             _ = _source.RefreshMcuBroadcastMonitorAsync();
@@ -80,17 +76,94 @@ public partial class EngineeringCanMonitorView : UserControl
         FollowCurrentObservation();
     }
 
+    private void IdSearch_TextChanged(object sender, TextChangedEventArgs e) =>
+        ApplyFilters();
+
+    private void Pause_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_source is null || _liveRows is null) return;
+        if (PauseDisplay.IsChecked == true)
+        {
+            _frozenRows = new ObservableCollection<MainWindowViewModel.CanIdMonitorRow>(
+                _source.CanIdRecords.Select(row => row.Snapshot()));
+            _rows = new ListCollectionView(_frozenRows);
+            PauseDisplay.Content = "继续";
+        }
+        else
+        {
+            _frozenRows = null;
+            _rows = _liveRows;
+            PauseDisplay.Content = "暂停";
+        }
+        CanTable.ItemsSource = _rows;
+        ApplyFilters();
+    }
+
+    private void Clear_Click(object sender, RoutedEventArgs e)
+    {
+        if (_source is null) return;
+        // Only the monitor display is cleared; all background CAN receiving
+        // and evidence recording continue uninterrupted.
+        _source.ClearCanIdMonitorDisplay();
+        _frozenRows?.Clear();
+        CanTable.SelectedItem = null;
+        SignalDetailPanel.Visibility = Visibility.Collapsed;
+        SignalDetailPanel.IsExpanded = false;
+        UpdateStatus();
+    }
+
+    private void CanTable_PreviewMouseRightButtonDown(
+        object sender, MouseButtonEventArgs e)
+    {
+        // Copy the row the user right-clicked, not a previously selected ID.
+        if (e.OriginalSource is DependencyObject origin &&
+            ItemsControl.ContainerFromElement(CanTable, origin) is DataGridRow row)
+            CanTable.SelectedItem = row.Item;
+    }
+
+    private void CopyRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (CanTable.SelectedItem is not MainWindowViewModel.CanIdMonitorRow row) return;
+        CopyText(row.Time + "\t" + row.Id + "\t" +
+            row.CompactData + "\t" + row.CountDisplay);
+    }
+
+    private void CopyData_Click(object sender, RoutedEventArgs e)
+    {
+        if (CanTable.SelectedItem is MainWindowViewModel.CanIdMonitorRow row)
+            CopyText(row.CompactData);
+    }
+
+    private void CopyText(string text)
+    {
+        try { Clipboard.SetText(text); }
+        catch (ExternalException error)
+        {
+            FeedStatus.Text = "复制失败";
+            FeedStatus.ToolTip = error.Message;
+        }
+    }
+
+    private void UpdateStatus()
+    {
+        if (_rows is null) return;
+        FeedStatus.Text = _frozenRows is null
+            ? _rows.Count + " 个 ID"
+            : "已暂停 · " + _rows.Count + " ID";
+        FeedStatus.ToolTip = SelectedDirection == "MCU"
+            ? _source?.McuBroadcastMonitorStatus
+            : "次数是监视期间实际接收或确认的数量，清空后重新累计";
+    }
+
     private void CanTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_source is null) return;
         var selected = CanTable.SelectedItem as MainWindowViewModel.CanIdMonitorRow;
-        // The dock is direction-filtered. It must not erase the common
-        // selected frame when a specialist chooses a frame currently hidden
-        // by this dock's RX / TX-ACK / MCU filter.
+        // The selected RX frame drives the existing DBC signal panel, but
+        // switching a filter never clears specialist monitor selections.
         if (selected is not null &&
             !ReferenceEquals(_source.SelectedCanMonitorFrame, selected))
             _source.SelectCanMonitorFrame(selected);
-        // TX acknowledgements and MCU 0x53 are not real ECU measurements.
         var hasRx = selected is { Direction: "RX" };
         SignalDetailPanel.Visibility = hasRx ? Visibility.Visible : Visibility.Collapsed;
         SignalDetailPanel.IsExpanded = hasRx;
@@ -99,15 +172,17 @@ public partial class EngineeringCanMonitorView : UserControl
     private void FollowCurrentObservation()
     {
         if (_source is null || !IsVisible) return;
-        // Show 0x53 scheduler state even while monitoring actual RX frames.
         if (DateTimeOffset.UtcNow - _lastPeriodicPoll >=
                 TimeSpan.FromMilliseconds(2000))
         {
             _lastPeriodicPoll = DateTimeOffset.UtcNow;
             _ = _source.RefreshMcuBroadcastMonitorAsync();
         }
-        if (AutoFollow.IsChecked != true || _rows is null || _rows.IsEmpty)
+        UpdateStatus();
+        if (_frozenRows is not null || AutoFollow.IsChecked != true ||
+            _rows is null || _rows.IsEmpty)
             return;
+
         var latest = _rows.Cast<MainWindowViewModel.CanIdMonitorRow>()
             .MaxBy(row => row.LastOrder);
         if (latest is not null) CanTable.ScrollIntoView(latest);

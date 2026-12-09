@@ -21,4 +21,10 @@ public static class CanByteDisplay
     public static string Spaced(string? data, byte dlc) =>
         string.Join(" ", Enumerable.Range(0, Math.Min(8, (int)dlc))
             .Select(i => At(data, dlc, i)));
+
+    // Narrow dock: exactly the received DLC bytes without visual separators.
+    // The tooltip can still show Spaced() for byte-by-byte reading.
+    public static string Compact(string? data, byte dlc) =>
+        string.Concat(Enumerable.Range(0, Math.Min(8, (int)dlc))
+            .Select(i => At(data, dlc, i)));
 }
