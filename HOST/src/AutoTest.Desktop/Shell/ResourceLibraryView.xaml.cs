@@ -184,6 +184,18 @@ public partial class ResourceLibraryView : UserControl
             var errors = new List<string>();
             foreach (var resource in ordered)
             {
+                // Import may await disk access. A project switch must stop
+                // this batch rather than silently binding the remainder into
+                // a different ECU model.
+                var current = _workspace.Current;
+                if (current is null ||
+                    current.Definition.Id != project.Definition.Id ||
+                    !string.Equals(current.ManifestPath, project.ManifestPath,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    errors.Add("工程已经切换，剩余资源未加入");
+                    break;
+                }
                 try
                 {
                     await _library.AddToProjectAsync(_workspace, resource);
