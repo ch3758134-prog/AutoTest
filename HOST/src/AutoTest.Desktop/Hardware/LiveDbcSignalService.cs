@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Threading.Channels;
 using AutoTest.Contracts;
@@ -19,10 +20,10 @@ namespace AutoTest.Desktop.Hardware;
 /// its own bindings and subscriptions while observing the SAME physical CAN
 /// receive feed. No decoder opens a USB session or changes MCU state.
 /// </summary>
-public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, IDisposable
+public sealed class LiveDbcSignalService : ITestCausalSignalPort, IWaveSignalSource, IDisposable
 {
     private sealed record Bound(TestTargetMapping Mapping, SignalRef Ref,
-        DbcLiveSignalDecoder Decoder);
+        DbcLiveSignalDecoder Decoder, string Definition);
     private sealed class Sink
     {
         public required TestTargetMapping Mapping;
@@ -36,6 +37,11 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
     // Full typed pins distinguish same-name signals from different cases.
     private readonly Dictionary<TestTargetMapping, Bound> _bindings = new();
     private readonly Dictionary<TestTargetMapping, TestSignalResult> _latest = new();
+    // Real observations from the same USB session and bound DBC, retained
+    // briefly to include responses occurring while a real Write executes.
+    private readonly Dictionary<TestTargetMapping, Queue<TestSignalResult>> _recent = new();
+    private static readonly TimeSpan HistorySpan = TimeSpan.FromSeconds(8);
+    private const int HistoryCapacityPerSignal = 1024;
     private readonly HashSet<Sink> _sinks = new();
     private bool _disposed;
     private long _generation;
@@ -74,6 +80,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         {
             _generation = epoch;
             _latest.Clear();
+            _recent.Clear();
             foreach (var sink in _sinks) sink.Channel.Writer.TryComplete();
             _sinks.Clear();
         }
@@ -103,6 +110,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
             _boundProjectManifest = null;
             _bindings.Clear();
             _latest.Clear();
+            _recent.Clear();
             foreach (var sink in _sinks) sink.Channel.Writer.TryComplete();
             _sinks.Clear();
         }
@@ -134,8 +142,12 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
             var signal = ProjectDbcDefinition.Signal(message, mapping);
             var reference = new SignalRef(asset.ToReference(), mapping.Role,
                 message.ArbitrationId, signal.Name, signal.Unit);
+            var definition = signal.StartBit + "|" + signal.BitLength + "@" +
+                (signal.Intel ? "1" : "0") + (signal.Signed ? "-" : "+") +
+                " (" + signal.Factor.ToString("R", CultureInfo.InvariantCulture) +
+                "," + signal.Offset.ToString("R", CultureInfo.InvariantCulture) + ")";
             if (!next.TryAdd(mapping, new Bound(mapping, reference,
-                    new DbcLiveSignalDecoder(asset, entry.Dbc))))
+                    new DbcLiveSignalDecoder(asset, entry.Dbc), definition)))
                 throw new ProjectDataException("MAPPING_DUPLICATE", mapping.Name);
         }
         if (runProject is null &&
@@ -148,6 +160,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
             _boundProjectManifest = project.ManifestPath;
             _boundToIndependentRun = runProject is not null;
             _latest.Clear();
+            _recent.Clear();
             foreach (var sink in _sinks) sink.Channel.Writer.TryComplete();
             _sinks.Clear();
             _generation = 0;
@@ -172,6 +185,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
             _boundProjectManifest = null;
             _bindings.Clear();
             _latest.Clear();
+            _recent.Clear();
             foreach (var sink in _sinks) sink.Channel.Writer.TryComplete();
             _sinks.Clear();
         }
@@ -200,6 +214,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
             {
                 _generation = epoch;
                 _latest.Clear();
+                _recent.Clear();
             }
             foreach (var item in _bindings)
             {
@@ -209,8 +224,20 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
                 var state = frame.LostFrames > 0 ? TestSignalStatus.LostFrames :
                     observation.Value.HasValue && !observation.HasGap
                         ? TestSignalStatus.Valid : TestSignalStatus.DecodeError;
-                var result = new TestSignalResult(state, observation, state.ToString());
+                var result = new TestSignalResult(state, observation, state.ToString())
+                {
+                    SourceFrame = frame.Frame,
+                    DecoderDefinition = b.Definition
+                };
                 _latest[item.Key] = result;
+                if (!_recent.TryGetValue(item.Key, out var previous))
+                    _recent[item.Key] = previous = new Queue<TestSignalResult>();
+                previous.Enqueue(result);
+                var cutoff = frame.Time.Utc - HistorySpan;
+                while (previous.Count > HistoryCapacityPerSignal ||
+                    previous.Count > 0 && previous.Peek().Observation is { } oldest &&
+                    oldest.Time.Utc < cutoff)
+                    previous.Dequeue();
                 ready.Add((b.Mapping.Name, result));
                 foreach (var sink in _sinks)
                 {
@@ -272,20 +299,42 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         throw new InvalidOperationException("Unreachable observation state");
     }
 
-    public async IAsyncEnumerable<TestSignalResult> ObserveAsync(TestTargetMapping target,
+    public IAsyncEnumerable<TestSignalResult> ObserveAsync(
+        TestTargetMapping target, CancellationToken ct) =>
+        ObserveCoreAsync(target, null, ct);
+
+    public IAsyncEnumerable<TestSignalResult> ObserveAfterAsync(
+        TestTargetMapping target, DateTimeOffset actionStartedUtc, CancellationToken ct) =>
+        ObserveCoreAsync(target, actionStartedUtc, ct);
+
+    private async IAsyncEnumerable<TestSignalResult> ObserveCoreAsync(
+        TestTargetMapping target, DateTimeOffset? fromUtc,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         var sink = new Sink
         {
             Mapping = target,
-            Channel = Channel.CreateBounded<TestSignalResult>(new BoundedChannelOptions(1024)
+            Channel = Channel.CreateBounded<TestSignalResult>(new BoundedChannelOptions(2048)
                 { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait })
         };
         lock (_gate)
         {
-            if (!_bindings.TryGetValue(target, out var b) || b.Mapping != target)
+            if (!_bindings.ContainsKey(target))
                 throw new InvalidOperationException("DBC mapping unavailable or stale.");
             if (_disposed) throw new ObjectDisposedException(nameof(LiveDbcSignalService));
+            // Atomically replay past real frames and subscribe to future frames.
+            // There is no unobserved transition between these two operations.
+            if (fromUtc is { } start && _recent.TryGetValue(target, out var previous))
+            {
+                var cutoff = DateTimeOffset.UtcNow - HistorySpan;
+                foreach (var sample in previous)
+                {
+                    if (sample.Observation is { } observation &&
+                        observation.Time.Utc >= start &&
+                        observation.Time.Utc >= cutoff)
+                        sink.Channel.Writer.TryWrite(sample);
+                }
+            }
             _sinks.Add(sink);
         }
         try
@@ -332,6 +381,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         {
             if (_disposed) return;
             _disposed = true;
+            _recent.Clear();
             foreach (var sink in _sinks) sink.Channel.Writer.TryComplete();
             _sinks.Clear();
         }

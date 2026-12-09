@@ -200,6 +200,15 @@ public sealed class RealRunCoordinator
         var verdict = RealTestVerdict.Inconclusive;
         bool asserted = false, failed = false, error = false, aborted = false, incomplete = false;
         bool preparing = false;
+        // The response window begins with the previous actual physical Write,
+        // not at the next AssertSignal step. This is local to one TEST run and
+        // never carries evidence across ECU units or case executions.
+        DateTimeOffset? lastActionStartedUtc = null;
+        IAsyncEnumerable<TestSignalResult> ObserveCausalSignal(
+            TestTargetMapping target, CancellationToken token) =>
+            lastActionStartedUtc is { } started && _signals is ITestCausalSignalPort history
+                ? history.ObserveAfterAsync(target, started, token)
+                : _signals.ObserveAsync(target, token);
         // UNKNOWN IF must not trigger further writes. User-authored tail
         // operations are ordinary TEST steps, never exception compensation.
         bool stopAfterUnknownBranch = false;
@@ -490,7 +499,10 @@ public sealed class RealRunCoordinator
                                     ":" + duration.ToString(CultureInfo.InvariantCulture) + ":" + action;
                             }
                         }
+                        var actionStartedUtc = DateTimeOffset.UtcNow;
                         var result = await _actions.WriteAsync(target, action, ct);
+                        if (result.Acknowledged)
+                            lastActionStartedUtc = actionStartedUtc;
                         Fact(node, result.Acknowledged ? RealStepStatus.Completed : RealStepStatus.DeviceError,
                             Property(node, "value"), result.Code, result.Diagnostic, result.Evidence);
                         if (!result.Acknowledged) throw new IOException("Device did not acknowledge: " + result.Code);
@@ -517,6 +529,9 @@ public sealed class RealRunCoordinator
                         }
                         else
                             throw new FormatException("非法周期 CAN 停止范围。");
+                        // Do not reuse old physical-write responses after a
+                        // distinct periodic-stop operation.
+                        lastActionStartedUtc = null;
                         break;
                     }
                     case "Read":
@@ -577,7 +592,7 @@ public sealed class RealRunCoordinator
                         timer.CancelAfter(ms);
                         try
                         {
-                            await foreach (var raw in _signals.ObserveAsync(match, timer.Token)
+                            await foreach (var raw in ObserveCausalSignal(match, timer.Token)
                                 .WithCancellation(timer.Token).ConfigureAwait(false))
                             {
                                 var sample = raw;
@@ -649,13 +664,16 @@ public sealed class RealRunCoordinator
                         }
                         var timeout = Milliseconds(node, "timeoutMs");
                         bool sawValid = false, matched = false;
+                        int validSamples = 0;
+                        DateTimeOffset? lastSignalUtc = null;
+                        TestSignalResult? lastValidSample = null;
                         string actual = "";
                         string? evidence = null;
                         using var timeoutStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
                         timeoutStop.CancelAfter(timeout);
                         try
                         {
-                            await foreach (var raw in _signals.ObserveAsync(target, timeoutStop.Token)
+                            await foreach (var raw in ObserveCausalSignal(target, timeoutStop.Token)
                                 .WithCancellation(timeoutStop.Token).ConfigureAwait(false))
                             {
                                 var sample = raw;
@@ -676,7 +694,10 @@ public sealed class RealRunCoordinator
                                 }
                                 if (!sample.HasUsableValue) continue;
                                 sawValid = true;
-                                actual = sample.Observation!.Value!.Value.ToString("R",
+                                validSamples++;
+                                lastValidSample = sample;
+                                lastSignalUtc = sample.Observation!.Time.Utc;
+                                actual = sample.Observation.Value!.Value.ToString("R",
                                     CultureInfo.InvariantCulture);
                                 evidence = sample.Observation.Evidence.ToString();
                                 if (Compare(actual, op, expected))
@@ -702,9 +723,25 @@ public sealed class RealRunCoordinator
                         {
                             asserted = true;
                             failed |= !matched;
+                            // Detailed evidence is calculated only for a failed
+                            // assertion, never allocated for every CAN sample.
+                            var source = lastValidSample?.SourceFrame is { } physical
+                                ? "；CAN " + (physical.ExtendedId ? "扩展" : "标准") +
+                                  " ID=0x" + physical.Id.ToString("X") +
+                                  " DLC=" + physical.Dlc +
+                                  " DATA=" + Convert.ToHexString(physical.Data.AsSpan()) +
+                                  (string.IsNullOrWhiteSpace(lastValidSample?.DecoderDefinition)
+                                      ? "" : "；DBC=" + lastValidSample.DecoderDefinition)
+                                : "";
                             Fact(node, matched ? RealStepStatus.Completed : RealStepStatus.ConditionFalse,
                                 op + " " + expected, actual,
-                                matched ? "CAN 信号判定通过" : "CAN 信号未在规定时间内满足判定条件",
+                                matched ? "CAN 信号判定通过" :
+                                    "CAN 0x" + target.CanId.ToString("X") + "." +
+                                    target.SignalName + "：期望 " + op + expected +
+                                    "，实际最新 " + actual + "；有效样本 " +
+                                    validSamples + "，最后采样 " +
+                                    lastSignalUtc?.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) +
+                                    " UTC" + source + "。",
                                 evidence);
                         }
                         break;

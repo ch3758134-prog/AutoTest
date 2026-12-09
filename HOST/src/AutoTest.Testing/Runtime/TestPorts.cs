@@ -16,6 +16,12 @@ public sealed record TestSignalResult(TestSignalStatus Status, SignalObservation
 {
     public bool HasUsableValue => Status == TestSignalStatus.Valid &&
         Observation?.Value is double number && double.IsFinite(number);
+
+    // Optional REAL CAN/DBC evidence, attached by the physical signal decoder.
+    // Keep it structured to avoid allocating large diagnostic strings per frame.
+    // Never synthesize a frame in production from a decoded numeric value.
+    public CanFrame? SourceFrame { get; init; }
+    public string? DecoderDefinition { get; init; }
 }
 
 public interface ITestSignalPort
@@ -23,6 +29,20 @@ public interface ITestSignalPort
     Task<TestSignalResult> ReadAsync(TestTargetMapping target, TestReadMode mode,
         TimeSpan timeout, TimeSpan maxAge, CancellationToken ct);
     IAsyncEnumerable<TestSignalResult> ObserveAsync(TestTargetMapping target,
+        CancellationToken ct);
+}
+
+/// <summary>
+/// Optional history-aware read of REAL signal observations after a known
+/// physical action started. The implementation must atomically subscribe to
+/// future frames and replay only actual observations from this same run and
+/// connection after the requested UTC boundary. No value may be synthesized.
+/// Normal ObserveAsync remains future-only.
+/// </summary>
+public interface ITestCausalSignalPort : ITestSignalPort
+{
+    IAsyncEnumerable<TestSignalResult> ObserveAfterAsync(
+        TestTargetMapping target, DateTimeOffset actionStartedUtc,
         CancellationToken ct);
 }
 

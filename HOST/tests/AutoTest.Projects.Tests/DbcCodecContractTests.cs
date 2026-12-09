@@ -31,6 +31,32 @@ public sealed class DbcCodecContractTests
         Assert.Empty(observed);
         Assert.Single(source.Messages);
     }
+    [Fact]
+    public void HistoricHydEpbKeyAndCarStatusSignalsKeepTheirOriginalBitSemantics()
+    {
+        // Definitions recovered from the user's earlier verified HydEPB
+        // project: 0x702.KeyStat start=4 length=4 Intel factor=1;
+        // 0x705.Car_State start=60 length=4 Intel factor=1.
+        // This proves the generic DBC parser/codec, not a claim that the
+        // current physical ECU has transmitted these example bytes.
+        var dbc = DbcParserAdapter.Parse(
+            """
+            BU_: ECU
+            BO_ 1794 KEY: 8 ECU
+             SG_ KeyStat : 4|4@1+ (1,0) [0|15] "" ECU
+            BO_ 1797 CAR: 8 ECU
+             SG_ Car_State : 60|4@1+ (1,0) [0|15] "" ECU
+            """,
+            "HydEPB signal-contract example");
+        var key = dbc.FindSignal(0x702, "KeyStat");
+        var car = dbc.FindSignal(0x705, "Car_State");
+        var keyFrame = new byte[] { 0x21, 0, 0, 0, 0, 0, 0, 0 };
+        var carFrame = new byte[] { 0, 0, 0, 0, 0, 0, 0, 0x50 };
+        Assert.Equal(2d, DbcSignalCodec.DecodePhysical(key, keyFrame));
+        Assert.Equal(5d, DbcSignalCodec.DecodePhysical(car, carFrame));
+        Assert.Equal(0d, DbcSignalCodec.DecodePhysical(key, new byte[8]));
+    }
+
     [Fact] public void Verify_B2_T04()
     {
         var original = DbcParserAdapter.Parse("BU_: ECU\nBO_ 123 ECU: 1 ECU\n SG_ Speed : 0|8@1+ (1,0) [0|255] \"km/h\" ECU", "demo");
