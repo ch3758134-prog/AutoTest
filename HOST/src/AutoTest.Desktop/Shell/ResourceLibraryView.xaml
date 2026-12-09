@@ -64,11 +64,14 @@
       Margin="0,0,0,7"/>
      <ComboBox x:Name="ProjectResourceList" MinHeight="34" DisplayMemberPath="Label"
       Margin="0,0,0,12" SelectionChanged="Selection_Changed"/>
-     <Button x:Name="SaveProjectResourceButton" Content="保存到资源库"
+     <Button x:Name="SaveProjectResourceButton" Content="保存选中资源"
       Click="SaveFromProject_Click" Style="{StaticResource LibAction}"
       HorizontalAlignment="Left"/>
-     <Border Height="1" Background="#E4EBF2" Margin="0,14,0,16"/>
-     <TextBlock Text="工程使用独立资源副本；修改资源库文件不会直接改变生产测试。"
+     <Button x:Name="SaveAllResourcesButton" Content="批量保存工程资源"
+      Click="SaveAllFromProject_Click" Style="{StaticResource LibAction}"
+      HorizontalAlignment="Left"/>
+     <Border Height="1" Background="#E4EBF2" Margin="0,11,0,12"/>
+     <TextBlock Text="加入工程后，资源在该工程中独立保存。"
       Foreground="#667E92" TextWrapping="Wrap"/>
     </StackPanel>
    </Border>

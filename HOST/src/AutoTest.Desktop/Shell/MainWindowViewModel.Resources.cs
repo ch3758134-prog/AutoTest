@@ -126,8 +126,15 @@ public sealed partial class MainWindowViewModel
     private void OpenResourceLibrary()
     {
         ActivateEditor("resource-library",
-            new ResourceLibraryView(_workspace, OpenLibraryDbcAsync),
+            new ResourceLibraryView(_workspace, OpenLibraryDbcAsync,
+                OnLibraryResourcesChangedAsync),
             "资源库", () => true);
+    }
+
+    private async Task OnLibraryResourcesChangedAsync()
+    {
+        await RefreshEngineeringResourcesAsync();
+        QueueEngineeringSetupRefresh();
     }
 
     private async Task OpenLibraryDbcAsync(string path)

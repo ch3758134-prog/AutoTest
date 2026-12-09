@@ -16,16 +16,19 @@ public partial class ResourceLibraryView : UserControl
         WaveStandardGroup? Standard, string Label);
     private readonly ProjectWorkspaceService _workspace;
     private readonly Func<string, Task> _openIndependentDbc;
+    private readonly Func<Task> _onProjectResourcesChanged;
     private readonly LocalResourceLibrary _library = new();
     private readonly ObservableCollection<LibraryResource> _items = new();
     private readonly ObservableCollection<ProjectOption> _projectItems = new();
     private bool _busy;
 
     public ResourceLibraryView(ProjectWorkspaceService workspace,
-        Func<string, Task> openIndependentDbc)
+        Func<string, Task> openIndependentDbc,
+        Func<Task> onProjectResourcesChanged)
     {
         _workspace = workspace;
         _openIndependentDbc = openIndependentDbc;
+        _onProjectResourcesChanged = onProjectResourcesChanged;
         InitializeComponent();
         LibraryGrid.ItemsSource = _items;
         ProjectResourceList.ItemsSource = _projectItems;
@@ -117,6 +120,7 @@ public partial class ResourceLibraryView : UserControl
         SaveProjectResourceButton.IsEnabled = !_busy && _workspace.Current is not null &&
             ProjectResourceList.SelectedItem is ProjectOption;
         ImportFilesButton.IsEnabled = !_busy;
+        SaveAllResourcesButton.IsEnabled = !_busy && _workspace.Current is not null;
         EditDbcButton.IsEnabled = !_busy && LibraryGrid.SelectedItems.Count == 1 &&
             LibraryGrid.SelectedItem is LibraryResource
             { Kind: ProjectWorkspaceService.DbcKind };
@@ -186,6 +190,63 @@ public partial class ResourceLibraryView : UserControl
         });
     }
 
+    private async void SaveAllFromProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace.Current is not { } project) return;
+        await RunAsync(async () =>
+        {
+            var saved = 0;
+            var failures = new List<string>();
+            var assets = project.Definition.Assets.Where(x =>
+                LocalResourceLibrary.CanStore(x.Kind)).ToArray();
+            foreach (var asset in assets)
+            {
+                try
+                {
+                    await _library.SaveProjectResourceAsync(project, asset);
+                    saved++;
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or
+                    UnauthorizedAccessException or ArgumentException or FormatException or
+                    AutoTest.Projects.Project.ProjectDataException)
+                {
+                    failures.Add(asset.Name + "：" + error.Message);
+                }
+            }
+            try
+            {
+                var catalog = new WaveReferenceCatalog(
+                    ProjectWavePaths.References(project.RootDirectory));
+                foreach (var standard in catalog.ListStandards())
+                {
+                    try
+                    {
+                        await _library.SaveWaveStandardAsync(project, standard);
+                        saved++;
+                    }
+                    catch (Exception error) when (error is IOException or
+                        InvalidDataException or UnauthorizedAccessException or
+                        ArgumentException or FormatException or
+                        AutoTest.Projects.Project.ProjectDataException)
+                    {
+                        failures.Add(standard.Name + "：" + error.Message);
+                    }
+                }
+            }
+            catch (Exception error) when (error is IOException or
+                InvalidDataException or UnauthorizedAccessException or
+                ArgumentException or FormatException or System.Text.Json.JsonException)
+            {
+                failures.Add("标准波形目录：" + error.Message);
+            }
+            Refresh();
+            LibraryStatus.Text = "已保存 " + saved + " 项" +
+                (failures.Count == 0 ? "" :
+                    "，失败 " + failures.Count + " 项：" +
+                    string.Join("；", failures.Take(2)));
+        });
+    }
+
     private async void UseResource_Click(object sender, RoutedEventArgs e)
     {
         var choices = LibraryGrid.SelectedItems.OfType<LibraryResource>().ToArray();
@@ -248,6 +309,7 @@ public partial class ResourceLibraryView : UserControl
                 }
             }
             RefreshProject();
+            if (added > 0) await _onProjectResourcesChanged();
             LibraryStatus.Text = "已加入 " + added + " 项" +
                 (errors.Count == 0 ? "" :
                     "；未加入 " + errors.Count + " 项：" +
