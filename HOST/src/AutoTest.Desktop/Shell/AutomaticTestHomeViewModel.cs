@@ -475,7 +475,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     public string ControllerLabel => MainControllerConnected ? "主控已连接" : "主控未连接";
     public string ScannerLabel => _scanner.IsHidConnected
         ? "USB HID 扫码已确认" : _scanner.IsKeyboardScanVerified
-            ? "USB 键盘扫码已确认" : _scanner.HasHidCandidate
+            ? "USB 键盘扫码已接收" : _scanner.HasHidCandidate
             ? "已发现 HID · 待扫码" : _scanner.IsConnected
                 ? "COM 已打开 · 待数据" : "扫码枪未连接";
     public string CanLabel => CanBitrateReady ? "CAN 已配置" : "CAN 待配置";
