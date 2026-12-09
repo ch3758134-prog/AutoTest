@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using AutoTest.Desktop.Shell;
 
@@ -39,6 +40,27 @@ public partial class ProductionStationWindow : Window
             }
         };
         Closing += OnClosing;
+    }
+
+    private void OpenDataStorage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_host.IsStationBusyForStorage)
+        {
+            MessageBox.Show(this, "请先结束本台检测，再调整保存位置。",
+                "数据存储", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            var dialog = new InspectionStorageSettingsWindow { Owner = this };
+            dialog.ShowDialog();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or InvalidDataException or ArgumentException)
+        {
+            MessageBox.Show(this, error.Message, "数据存储",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)

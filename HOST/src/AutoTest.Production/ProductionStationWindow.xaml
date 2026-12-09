@@ -33,6 +33,8 @@
       Margin="0,0,7,0"/>
      <Button Content="检测记录" Command="{Binding OpenHistoryCommand}"
       Style="{StaticResource ProductionHeaderNav}"/>
+     <Button Content="数据存储" Click="OpenDataStorage_Click"
+      Style="{StaticResource ProductionHeaderNav}"/>
      <Border Background="#DDE6EF" Width="1" Height="19"/>
      <Button Content="检测工程" Command="{Binding OpenBarcodeBindingsCommand}"
       Style="{StaticResource ProductionHeaderNav}"/>

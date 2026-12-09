@@ -122,6 +122,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _hardware.IsManualKeyActionApproved;
 
     private bool StationIsBusy => PhysicalStationIsBusy || _importing;
+    public bool IsStationBusyForStorage => StationIsBusy;
 
     /// <summary>
     /// No engineer's Current project, no copied TEST or approval marker.

@@ -33,6 +33,20 @@ public partial class ProductionInspectionHistoryWindow : Window
     private async void Query_Click(object sender, RoutedEventArgs e) =>
         await RefreshAsync();
 
+    private async void StorageFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (new InspectionStorageSettingsWindow { Owner = this }.ShowDialog() == true)
+                await RefreshAsync();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or InvalidDataException or ArgumentException)
+        {
+            StatusText.Text = "保存位置不可用：" + error.Message;
+        }
+    }
+
     private async void All_Click(object sender, RoutedEventArgs e)
     {
         DutFilter.Text = "";

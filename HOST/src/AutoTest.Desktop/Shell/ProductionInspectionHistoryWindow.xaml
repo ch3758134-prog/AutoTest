@@ -23,6 +23,8 @@
      BorderThickness="0" FontWeight="SemiBold"/>
     <Button Content="全部记录" Click="All_Click" MinWidth="92" Height="36"
      Margin="8,0,0,0" Background="White" BorderBrush="#D5E0EA"/>
+    <Button Content="保存位置" Click="StorageFolder_Click" MinWidth="90" Height="36"
+     Margin="8,0,0,0" Background="White" BorderBrush="#D5E0EA"/>
    </StackPanel>
   </DockPanel>
   <TextBlock x:Name="StatusText" Grid.Row="1" Text="正在读取检测记录…"

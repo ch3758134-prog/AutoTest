@@ -95,6 +95,21 @@ public partial class MainWindow : Window
         };
     }
 
+    private void OpenDataStorage_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new InspectionStorageSettingsWindow { Owner = this };
+            dialog.ShowDialog();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or InvalidDataException or ArgumentException)
+        {
+            MessageBox.Show(this, error.Message, "数据存储",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private async void OnAutosaveTick(object? sender, EventArgs e)
     {
         if (_autosaveTickActive || _shutdownStarted || _closeAttemptPending ||

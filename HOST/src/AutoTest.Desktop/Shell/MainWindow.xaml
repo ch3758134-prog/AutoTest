@@ -155,6 +155,7 @@
        <MenuItem Header="手动台架" Command="{Binding OpenManualBenchCommand}"/>
        <MenuItem Header="CAN 实时监视" Click="ShowEngineeringCanFromMenu_Click"/>
        <MenuItem Header="扫码枪通信" Command="{Binding OpenSerialScannerCommand}"/>
+       <MenuItem Header="数据存储" Click="OpenDataStorage_Click"/>
        <Separator/>
        <MenuItem Header="生产 ECU 工程" Command="{Binding OpenProductionProjectLibraryCommand}"/>
        <MenuItem Header="主控 USB 连接 / 断开" Command="{Binding ConnectHardwareCommand}"/>
