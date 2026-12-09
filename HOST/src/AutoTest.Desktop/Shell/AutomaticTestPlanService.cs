@@ -19,7 +19,8 @@ public sealed record AutomaticTestStep(string Index, string Name, string State,
     // Authored StepId is retained strictly for visual correlation with real
     // execution facts; this does not create a second execution definition.
     public StepId? AuthoredStepId { get; init; }
-    public bool IsExpanded => State is "执行中" or "执行异常" ||
+    public bool IsExpanded =>
+        State is not ("未执行" or "步骤已禁用（不执行）" or "引用需修复") ||
         Children.Any(child => child.IsExpanded);
     public string Detail => string.IsNullOrEmpty(ActionSummary)
         ? State : State + " · " + ActionSummary;
@@ -30,7 +31,8 @@ public sealed record AutomaticTestCase(string Index, string Name, TestDocumentId
     string State = "未执行")
 {
     public IReadOnlyList<AutomaticTestStep> Children { get; init; } = [];
-    public bool IsExpanded => State is "执行中" or "执行异常" ||
+    public bool IsExpanded =>
+        State is not ("未执行" or "步骤已禁用（不执行）" or "引用需修复") ||
         Children.Any(child => child.IsExpanded);
     public string Detail => State;
     public string StepCountLabel => Children.Count + " 步";
