@@ -319,10 +319,10 @@ public sealed partial class MainWindowViewModel
                 var ecuModelCode = project.Definition.EcuModelCode;
                 var ecuCustomerCode = project.Definition.CustomerCode;
                 productionPin = !registered
-                    ? "工程尚未加入生产端";
+                    ? "工程尚未加入生产端"
                     : string.IsNullOrWhiteSpace(ecuModelCode) ||
                       string.IsNullOrWhiteSpace(ecuCustomerCode)
-                        ? "请填写产品型号和客户代码";
+                        ? "请填写产品型号和客户代码"
                         : "已关联生产端 · " + ecuModelCode + " / " + ecuCustomerCode;
             }
             catch (Exception error) when (error is IOException or InvalidDataException or
