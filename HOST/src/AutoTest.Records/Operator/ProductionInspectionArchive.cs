@@ -252,15 +252,28 @@ public static class ProductionInspectionArchive
         public string StartedLabel => StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
         public string CaseCountLabel =>
             Cases.Count(x => x.Verdict != "NotRun") + "/" + Cases.Count + " 项";
-        public string ErrorLabel => string.IsNullOrWhiteSpace(Error) ? "无失败说明" : Error;
+        public string ErrorLabel => Result switch
+        {
+            "记录异常" => "检测档案完整性校验失败，不能确认检测结果。" +
+                (string.IsNullOrWhiteSpace(Error) ? "" : " 原始异常：" + Error),
+            "未结案" => "本次检测没有形成正式归档结果。" +
+                (string.IsNullOrWhiteSpace(Error) ? "" : " " + Error),
+            _ when !string.IsNullOrWhiteSpace(Error) => Error,
+            "FAIL" when FunctionalFailure.Length > 0 => FunctionalFailure,
+            "PASS" => "未发现功能判定失败",
+            _ => "本次记录没有提供明确的终止原因"
+        };
+        public string InterruptionStage { get; init; } = "";
+        public string StationDisposition { get; init; } = "";
+        public string FunctionalFailure { get; init; } = "";
         public bool HasCertifiedReport => ReportPath is not null;
         public string? EvidenceArchivePath { get; init; }
         public string InspectionNumber => InspectionId.ToString("N");
         public string StartSourceLabel => StartSource switch
         {
-            "PHYSICAL_START" => "真实实体 START",
-            "SOFTWARE_START" => "操作员界面 START",
-            _ => string.IsNullOrWhiteSpace(StartSource) ? "旧记录未提供启动来源" : StartSource
+            "PHYSICAL_START" => "实体按键",
+            "SOFTWARE_START" => "界面按钮",
+            _ => string.IsNullOrWhiteSpace(StartSource) ? "未记录" : StartSource
         };
     }
 
@@ -374,7 +387,10 @@ public static class ProductionInspectionArchive
                     {
                         EvidenceArchivePath = certified &&
                             File.Exists(ArchivePath(day, id))
-                            ? ArchivePath(day, id) : null
+                            ? ArchivePath(day, id) : null,
+                        InterruptionStage = Field(row, "InterruptionStage"),
+                        StationDisposition = Field(row, "StationDisposition"),
+                        FunctionalFailure = Field(row, "FunctionalFailure")
                     });
                 }
                 catch (Exception error) when (error is IOException or
