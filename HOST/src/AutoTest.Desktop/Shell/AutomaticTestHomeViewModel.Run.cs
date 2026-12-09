@@ -89,7 +89,7 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void ResetProductionPresentationForNewDut()
     {
-        if (IsOperatorRunning) return;
+        if (IsOperatorRunning || _emergencyStopLatched) return;
         _productionVerdict = "等待检测结果";
         _productionFunctionalFailure = "";
         _productionPostCommitWarning = "";
@@ -1793,13 +1793,14 @@ public sealed partial class AutomaticTestHomeViewModel
                     ProductionInspectionArchive.CommitTerminal(
                         started, _operatorRunId, outcome, requireArchive: true);
                     terminalCommitted = true;
+                    // Publish the exact committed result before any UI or
+                    // report-link notification can fail.
+                    _productionVerdict = outcome == "生产检测 PASS" ? "PASS" :
+                        outcome == "生产检测 FAIL" ? "FAIL" : "检测未完成";
                 }
                 OperatorHtmlReportPath = htmlReport;
                 OperatorRecordState = formalProduction
                     ? "生产检测记录与报告已保存" : "工程测试记录与报告已保存";
-                if (formalProduction)
-                    _productionVerdict = outcome == "生产检测 PASS" ? "PASS" :
-                        outcome == "生产检测 FAIL" ? "FAIL" : "检测未完成";
                 OperatorRunEvidence = (formalProduction
                     ? "生产检测报告：" : "工程验证报告：") + htmlReport +
                     "\n真实原始记录：" +
