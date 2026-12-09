@@ -14,7 +14,7 @@ using AutoTest.Projects.Project;
 using AutoTest.Records.Operator;
 using AutoTest.Specialists.Wave;
 
-namespace AutoTest.Desktop.Shell;
+namespace AutoTest.Desktop.Testing;
 
 /// <summary>
 /// One inspection, one continuous disk-backed CAN capture. It starts before the

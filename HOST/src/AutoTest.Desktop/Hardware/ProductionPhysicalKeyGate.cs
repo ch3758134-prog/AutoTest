@@ -3,7 +3,7 @@ using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Usb;
 
-namespace AutoTest.Desktop.Shell;
+namespace AutoTest.Desktop.Hardware;
 
 /// <summary>
 /// Three independent production inputs: KEY1 green START/RESUME,
