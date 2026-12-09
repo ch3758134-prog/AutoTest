@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Text;
 using AutoTest.Core;
+using AutoTest.Contracts;
+using AutoTest.Specialists.Wave;
 using AutoTest.Desktop.Projects;
 using AutoTest.Testing.Authoring;
 using Xunit;
@@ -173,6 +175,83 @@ public sealed class ResourceLibraryWorkflowTests
             Assert.Equal(oldCount, workspace.Current!.Definition.Assets.Length);
             Assert.Single(workspace.Current.Definition.Assets,
                 x => x.Kind == ProjectWorkspaceService.TestProgramKind);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task WaveStandardCanMoveBetweenEquivalentDbcsWithoutHistoricalCopies()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            const string dbc = """
+                VERSION ""
+
+                NS_ :
+
+                BS_:
+
+                BU_: ECU Tester
+
+                BO_ 291 MotorStatus: 8 ECU
+                 SG_ Mot_L_current : 0|16@1+ (0.1,0) [0|6553.5] "A" Tester
+                """;
+            var dbcPath = Path.Combine(root, "same.dbc");
+            await File.WriteAllTextAsync(dbcPath, dbc);
+            var originalWorkspace = new ProjectWorkspaceService();
+            await originalWorkspace.CreateAsync("Source", root);
+            var sourceDbc = await originalWorkspace.ImportDbcAsync(dbcPath);
+            var signal = new SignalRef(sourceDbc.ToReference(), BusRole.DutCan,
+                291u, "Mot_L_current", "A");
+            var origin = new TimePoint(DateTimeOffset.UtcNow, 0,
+                TimeSource.HostArrival, TimeQuality.HostArrivalOnly);
+            var buffer = new WaveSampleBuffer(signal, origin, 32);
+            for (var i = 1; i <= 8; i++)
+            {
+                buffer.Append(new SignalObservation(signal, i * 0.2, "A",
+                    new TimePoint(origin.Utc.AddMilliseconds(i * 100), i,
+                        TimeSource.HostArrival, TimeQuality.HostArrivalOnly),
+                    EvidenceQuality.Derived, EvidenceRef.New(), false));
+            }
+            var sourceCatalog = new WaveReferenceCatalog(ProjectWavePaths.References(
+                originalWorkspace.Current!.RootDirectory));
+            var group = sourceCatalog.SaveStandard("左电机电流", [buffer.Snapshot()]);
+            var library = new LocalResourceLibrary(Path.Combine(root, "Shared"));
+            var portable = await library.SaveWaveStandardAsync(
+                originalWorkspace.Current, group);
+            Assert.Equal("标准波形", portable.KindLabel);
+            Assert.Single(library.List("左电机电流"));
+
+            var targetWorkspace = new ProjectWorkspaceService();
+            await targetWorkspace.CreateAsync("Target", root);
+            var targetDbc = await targetWorkspace.ImportDbcAsync(dbcPath);
+            Assert.NotEqual(sourceDbc.Id, targetDbc.Id);
+            var imported = await library.AddWaveStandardToProjectAsync(
+                targetWorkspace.Current!, portable);
+            Assert.Equal("左电机电流", imported.Name);
+            var targetCatalog = new WaveReferenceCatalog(ProjectWavePaths.References(
+                targetWorkspace.Current!.RootDirectory));
+            var target = Assert.Single(targetCatalog.ListStandards());
+            Assert.Equal("左电机电流", target.Name);
+            var copiedSeries = targetCatalog.Load(
+                Assert.Single(target.Channels).Reference).Series;
+            Assert.Equal(targetDbc.Id, copiedSeries.Signal.DbcAsset.Id);
+            Assert.Equal(8, copiedSeries.Samples.Length);
+            Assert.Equal(origin.Utc, copiedSeries.Origin.Utc);
+            Assert.Equal(1, (await ProjectResourceOverviewReader.ReadAsync(
+                targetWorkspace.Current.Definition,
+                targetWorkspace.Current.ManifestPath)).WaveStandardCount);
+
+            var bad = new ProjectWorkspaceService();
+            await bad.CreateAsync("WrongDecoder", root);
+            var badDbc = Path.Combine(root, "wrong.dbc");
+            await File.WriteAllTextAsync(badDbc, dbc.Replace("(0.1,0)", "(0.5,0)"));
+            await bad.ImportDbcAsync(badDbc);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                library.AddWaveStandardToProjectAsync(bad.Current!, portable));
+            Assert.Empty(new WaveReferenceCatalog(
+                ProjectWavePaths.References(bad.Current!.RootDirectory)).ListStandards());
         }
         finally { Directory.Delete(root, recursive: true); }
     }
