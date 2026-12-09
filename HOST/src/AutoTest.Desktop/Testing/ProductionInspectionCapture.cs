@@ -52,13 +52,13 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     public long Received => Interlocked.Read(ref _received);
 
     public ProductionInspectionCapture(HardwareConnectionService hardware,
-        DateTimeOffset startedUtc, Guid inspectionId)
+        DateTimeOffset startedUtc, Guid inspectionId, string archiveRoot)
     {
         _hardware = hardware;
         _initialIngressDropped = hardware.CanIngressDropped;
         _initialSubscriptionDropped = hardware.CanSubscriptionDropped;
         _inspectionId = inspectionId;
-        var folder = ProductionInspectionArchive.FolderFor(startedUtc);
+        var folder = ProductionInspectionArchive.FolderFor(startedUtc, archiveRoot);
         Directory.CreateDirectory(folder);
         var stem = inspectionId.ToString("N");
         _rawPath = Path.Combine(folder, stem + ".can.jsonl");

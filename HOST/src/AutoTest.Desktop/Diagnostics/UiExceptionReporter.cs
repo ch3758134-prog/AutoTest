@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using AutoTest.Records.Operator;
 
 namespace AutoTest.Desktop.Diagnostics;
 
@@ -28,9 +29,7 @@ public static class UiExceptionReporter
         ArgumentNullException.ThrowIfNull(exception);
         try
         {
-            var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (string.IsNullOrWhiteSpace(root)) root = Path.GetTempPath();
-            var folder = Path.Combine(root, "AutoTest", "logs");
+            var folder = InspectionOutputStorage.DiagnosticsRoot;
             Directory.CreateDirectory(folder);
             var file = Path.Combine(folder, "ui-errors.log");
             var body = Environment.NewLine + "=== " +

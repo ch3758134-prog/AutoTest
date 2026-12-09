@@ -39,9 +39,7 @@ namespace AutoTest.Records.Operator;
 
 public static class InspectionRecordPaths
 {
-    public static string Root => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "AutoTest", "records", "inspections");
+    public static string Root => InspectionOutputStorage.ProductionRoot;
 
     public static string FolderFor(DateTimeOffset startedUtc, string? root = null) =>
         Path.Combine(root ?? Root, startedUtc.ToLocalTime().ToString("yyyyMMdd",
@@ -58,7 +56,7 @@ public static class OperatorReceiptWriter
     public static void SaveJson(string root, RealOperatorRunReceipt receipt)
     {
         var folder = receipt.Mode == "PRODUCTION"
-            ? InspectionRecordPaths.FolderFor(receipt.StartedUtc)
+            ? InspectionRecordPaths.FolderFor(receipt.StartedUtc, root)
             : Path.Combine(root, "test-records", "operator-verifications");
         Directory.CreateDirectory(folder);
         var file = Path.Combine(folder, receipt.VerificationId.ToString("N") + ".json");
@@ -93,7 +91,7 @@ public static class OperatorReceiptWriter
         string root, RealOperatorRunReceipt receipt)
     {
         var folder = receipt.Mode == "PRODUCTION"
-            ? InspectionRecordPaths.FolderFor(receipt.StartedUtc)
+            ? InspectionRecordPaths.FolderFor(receipt.StartedUtc, root)
             : Path.Combine(root, "test-records", "operator-verifications");
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, receipt.VerificationId.ToString("N") + ".html");
