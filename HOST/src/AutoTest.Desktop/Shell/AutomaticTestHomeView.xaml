@@ -48,7 +48,26 @@
     <DataTrigger Binding="{Binding State}" Value="引用需修复">
      <Setter Property="Foreground" Value="#CA4448"/>
     </DataTrigger>
-   </Style.Triggers>
+   
+     <DataTrigger Binding="{Binding State}" Value="超时">
+      <Setter Property="Foreground" Value="#CA4448"/>
+     </DataTrigger>
+     <DataTrigger Binding="{Binding State}" Value="数据无效">
+      <Setter Property="Foreground" Value="#CA4448"/>
+     </DataTrigger>
+     <DataTrigger Binding="{Binding State}" Value="设备异常">
+      <Setter Property="Foreground" Value="#CA4448"/>
+     </DataTrigger>
+     <DataTrigger Binding="{Binding State}" Value="无数据">
+      <Setter Property="Foreground" Value="#AE7523"/>
+     </DataTrigger>
+     <DataTrigger Binding="{Binding State}" Value="已取消">
+      <Setter Property="Foreground" Value="#AE7523"/>
+     </DataTrigger>
+     <DataTrigger Binding="{Binding State}" Value="已跳过">
+      <Setter Property="Foreground" Value="#9A7A45"/>
+     </DataTrigger>
+    </Style.Triggers>
   </Style>
   <Style x:Key="CaseBackground" TargetType="Border">
    <Setter Property="Background" Value="White"/>
@@ -524,7 +543,17 @@
             <DataTrigger Binding="{Binding State}" Value="执行异常">
              <Setter Property="Background" Value="#FFF1F2"/>
             </DataTrigger>
-           </Style.Triggers>
+           
+             <DataTrigger Binding="{Binding State}" Value="超时">
+              <Setter Property="Background" Value="#FFF1F2"/>
+             </DataTrigger>
+             <DataTrigger Binding="{Binding State}" Value="设备异常">
+              <Setter Property="Background" Value="#FFF1F2"/>
+             </DataTrigger>
+             <DataTrigger Binding="{Binding State}" Value="数据无效">
+              <Setter Property="Background" Value="#FFF1F2"/>
+             </DataTrigger>
+            </Style.Triggers>
           </Style>
          </Border.Style>
          <Grid>
@@ -682,6 +711,19 @@
              </DataTrigger>
              <DataTrigger Binding="{Binding IsCase}" Value="True">
               <Setter Property="Background" Value="#F4F7FB"/>
+             </DataTrigger>
+            
+             <DataTrigger Binding="{Binding State}" Value="超时">
+              <Setter Property="Background" Value="#FFF2F3"/>
+             </DataTrigger>
+             <DataTrigger Binding="{Binding State}" Value="数据无效">
+              <Setter Property="Background" Value="#FFF2F3"/>
+             </DataTrigger>
+             <DataTrigger Binding="{Binding State}" Value="设备异常">
+              <Setter Property="Background" Value="#FFF2F3"/>
+             </DataTrigger>
+             <DataTrigger Binding="{Binding State}" Value="无数据">
+              <Setter Property="Background" Value="#FFF9EF"/>
              </DataTrigger>
             </Style.Triggers>
            </Style>
