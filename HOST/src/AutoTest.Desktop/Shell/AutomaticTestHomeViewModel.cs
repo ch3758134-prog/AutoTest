@@ -266,7 +266,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     {
         "Pass" => "PASS",
         "Fail" => "FAIL",
-        "Stopped" => _emergencyStopLatched ? "中止锁定" : "检测未完成",
+        "Stopped" => _emergencyStopLatched ? "中止锁定" :
+            ProductionTestsFullyExecuted ? "检测结束 · 不可放行" : "检测中断",
         "Stopping" => "正在停止",
         "Running" when _pauseActive => "已暂停",
         "Running" when _pauseRequested => "正在暂停",
@@ -282,7 +283,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     {
         "Pass" => "检测通过",
         "Fail" => "检测不合格",
-        "Stopped" => "需确认工位状态",
+        "Stopped" => ProductionStopPosition.Length == 0
+            ? "本台检测未正常完成" : "发生位置：" + ProductionStopPosition,
         "Stopping" => "正在执行安全收尾",
         "Running" => "已完成 " + ProductionCompletedCaseCount + " / " +
                      Cases.Count + " 项",
@@ -299,7 +301,8 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     {
         "Pass" => "本台检测完成",
         "Fail" => "查看失败项目",
-        "Stopped" => "检查工位状态",
+        "Stopped" => ProductionTestsFullyExecuted
+            ? "检测已结束 · 不可放行" : "检测中断",
         "Stopping" => "等待安全停止",
         "Running" => HasCurrentProductionCase ? OperatorCurrentCase : OperatorRunState,
         "ScanIssue" => "请重新扫码",
@@ -313,9 +316,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
     {
         "Pass" => "可查看本台报告，取出 ECU 后扫描下一台。",
         "Fail" => "本台检测不合格，请核对失败项目与检测记录。",
-        "Stopped" => _emergencyStopLatched
-            ? "确认夹具和 IGN 状态后，再复位中止。"
-            : "本台检测未正常完成，请检查设备及记录。",
+        "Stopped" => ProductionStopPosition.Length > 0
+            ? "发生位置：" + ProductionStopPosition
+            : "当前操作未形成可放行结果，查看下方原因及工位状态。",
         "Stopping" => "系统正在停止测试并收尾，请勿取走 ECU。",
         "Running" when _pauseActive => "检测已暂停，可按绿色键或点击继续。",
         "Running" when _pauseRequested => "正在等待安全暂停位置。",
@@ -334,9 +337,11 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     public bool ShowProductionTaskFailure =>
         (ProductionVisualMode is "Fail" or "Stopped") &&
-        !string.IsNullOrWhiteSpace(OperatorFailure);
+        !string.IsNullOrWhiteSpace(ProductionTaskFailure);
 
-    public string ProductionTaskFailure => OperatorFailure;
+    public string ProductionTaskFailure =>
+        ProductionVisualMode == "Stopped" && ProductionStopReason.Length != 0
+            ? ProductionStopReason : OperatorFailure;
 
     public bool HasProductionReport =>
         !string.IsNullOrWhiteSpace(OperatorHtmlReportPath);
@@ -358,6 +363,11 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         RaisePropertyChanged(nameof(ProductionTaskDescription));
         RaisePropertyChanged(nameof(ProductionTaskFailure));
         RaisePropertyChanged(nameof(ShowProductionTaskFailure));
+        RaisePropertyChanged(nameof(HasProductionStopDetails));
+        RaisePropertyChanged(nameof(ProductionStopPosition));
+        RaisePropertyChanged(nameof(ProductionStopReason));
+        RaisePropertyChanged(nameof(ProductionStopProgress));
+        RaisePropertyChanged(nameof(ProductionStopDisposition));
         RaisePropertyChanged(nameof(ShowProductionCaseProgress));
         RaisePropertyChanged(nameof(HasProductionReport));
     }
@@ -855,8 +865,10 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
                 !_hardware.IsEcuCanBitrateApplied ||
                 _hardware.ConfirmedEcuCanBitrateKbps != pinned.EcuCanKbps)
             {
-                AddOperatorEvent("实体整组验证期间 ECU CAN 配置不再匹配冻结版本，" +
-                    "请求停止；后续 FLASH/TEST 不再继承旧配置。");
+                const string reason = "主控 ECU CAN 波特率或配置与本次检测不一致，已取消后续操作。";
+                if (_operatorCancellationReason.Length == 0)
+                    _operatorCancellationReason = reason;
+                AddOperatorEvent(reason);
                 _operatorStop?.Cancel();
                 _operatorEngine.RequestStop();
             }
@@ -880,6 +892,9 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             // immediately; do not let a paused or waiting case inherit it.
             if (IsOperatorRunning)
             {
+                if (_operatorCancellationReason.Length == 0)
+                    _operatorCancellationReason = "主控 USB 会话中断或重建，已取消本台检测";
+                AddOperatorEvent("检测中止请求 · " + _operatorCancellationReason);
                 _operatorStop?.Cancel();
                 _operatorEngine.RequestStop();
                 UpdateConnection();
