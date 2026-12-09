@@ -83,13 +83,21 @@ public sealed partial class AutomaticTestHomeViewModel
     private void OnUnboundBarcodeObserved(string raw) => OnUi(() =>
     {
         if (string.IsNullOrWhiteSpace(raw)) return;
-        if (!IsOperatorRunning)
-            InvalidateScan("当前扫码输入来源无法确认。");
         _lastObservedBarcode = raw;
         _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
+        if (IsOperatorRunning)
+        {
+            // The scanner is not part of the pinned inspection after START.
+            // A stray observation must never invalidate this DUT's verdict.
+            AddOperatorEvent("运行期间收到来源未确认的扫码数据（未用于本次检测）：" + raw);
+            Notify();
+            return;
+        }
+        InvalidateScan("当前扫码输入来源无法确认。");
         _scanStatus = "已收到：" + raw +
             " · 输入设备来源无法确认，当前不能开始检测。";
         _scanAlertRequired = true;
+        ShowProductionLamp(0, "扫码来源未确认");
         Notify();
     });
 
@@ -116,18 +124,20 @@ public sealed partial class AutomaticTestHomeViewModel
         // A new complete scan is a NEW pending DUT, even while its project
         // lookup is in progress. Keep prior TEST rows for inspection, but do
         // not show the previous DUT's PASS as the new DUT's verdict.
-        if (_isProductionWorkspace())
-            _productionVerdict = "等待检测结果";
         if (_isProductionWorkspace() &&
             string.Equals(_prepared?.AcceptedScannerObservation?.RawBarcode,
                 raw, StringComparison.Ordinal))
         {
-            // A second scan of the same DUT before START is the SAME pending
-            // identity. Preserve its one armed physical START listener.
+            // Repeated pending barcode: keep the original START observer.
             _scanStatus = "ECU " + raw + " 已匹配，等待 START。";
             Notify();
             return;
         }
+        // New complete observation starts a NEW display scope immediately.
+        // Previous DUT's green case rows, step timeline and report must not
+        // appear alongside the next barcode, even before pressing START.
+        if (_isProductionWorkspace())
+            ResetProductionPresentationForNewDut();
         if (!_isProductionWorkspace() && !_engineeringVerificationArmed)
         {
             _scanAlertRequired = false;

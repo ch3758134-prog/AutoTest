@@ -12,6 +12,15 @@
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeView.xaml"
           Link="OperatorContracts/AutomaticTestHomeView.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Scanner.cs"
+          Link="OperatorContracts/AutomaticTestHomeViewModel.Scanner.cs"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
+          Link="OperatorContracts/AutomaticTestHomeViewModel.Run.cs"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.cs"
+          Link="OperatorContracts/AutomaticTestHomeViewModel.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <!-- Protect the single physical USB connect and manifest-read call sites. -->
     <None Include="../../src/AutoTest.Desktop/Shell/MainWindowViewModel.AutoUsb.cs"
           Link="SourceContracts/EngineeringAutoUsb.cs"

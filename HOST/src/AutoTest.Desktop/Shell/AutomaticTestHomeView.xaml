@@ -326,7 +326,7 @@
      </StackPanel>
      <DockPanel Margin="0,5,0,0" LastChildFill="True"
       Visibility="{Binding HasDistinctLastObservedBarcode,Converter={StaticResource BoolToVisibility}}">
-      <TextBlock Text="检测中另收到：" FontSize="11" Foreground="#627C92"/>
+      <TextBlock Text="另收到（未用于检测）：" FontSize="11" Foreground="#627C92"/>
       <TextBlock Text="{Binding LastObservedBarcode}" FontSize="11"
        Foreground="#215B8C" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
        ToolTip="{Binding LastObservedBarcode}"/>
@@ -360,7 +360,7 @@
      <Button Content="停止检测" Command="{Binding StopOperatorVerificationCommand}"
       Visibility="{Binding ProductionStopVisibility}"
       Style="{StaticResource StationCriticalButton}" Height="40" Margin="0,0,0,7"
-      ToolTip="软件受控停止；实体红色按键用于硬件急停"/>
+      ToolTip="软件受控中止；实体红色按钮同样发起软件中止，不替代独立硬件急停"/>
      <Button Content="复位中止" Command="{Binding ResetEmergencyStopCommand}"
       Visibility="{Binding StationResetVisibility}"
       Style="{StaticResource StationCriticalButton}" Height="36" Margin="0,0,0,7"/>

@@ -220,9 +220,13 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
 
     // A rejected new scan is the current operator task. Do not present the
     // PREVIOUS successful ECU barcode as if it were this rejected observation.
+    private bool IsPinnedProductionIdentityVisible =>
+        (IsOperatorRunning ||
+            _isProductionWorkspace() && _productionVerdict != "等待检测结果") &&
+        !string.IsNullOrWhiteSpace(_activeRunBarcode);
+
     public string CurrentInspectionBarcode =>
-        IsOperatorRunning && !string.IsNullOrEmpty(_activeRunBarcode)
-            ? _activeRunBarcode : LastObservedBarcode;
+        IsPinnedProductionIdentityVisible ? _activeRunBarcode : LastObservedBarcode;
 
 
     // Operator display only. These values project the existing station/run
@@ -244,10 +248,11 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         IdentityAccepted && CanBitrateReady ? "Ready" : "Idle";
 
     public string ProductionVisualSerial =>
-        IsOperatorRunning && !string.IsNullOrWhiteSpace(_activeRunBarcode)
-            ? _activeRunBarcode
-            : string.IsNullOrWhiteSpace(_lastObservedBarcode)
-                ? "等待扫描 ECU 编号" : _lastObservedBarcode;
+        IsPinnedProductionIdentityVisible ? _activeRunBarcode :
+        _prepared?.AcceptedScannerObservation?.RawBarcode is { Length: > 0 } accepted
+            ? accepted :
+        string.IsNullOrWhiteSpace(_lastObservedBarcode)
+            ? "等待扫描 ECU 编号" : _lastObservedBarcode;
 
     public string ProductionVisualKicker => ProductionVisualMode switch
     {

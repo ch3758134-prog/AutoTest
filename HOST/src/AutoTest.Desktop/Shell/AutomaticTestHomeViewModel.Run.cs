@@ -51,6 +51,45 @@ public sealed partial class AutomaticTestHomeViewModel
     public string ProductionStopDisposition => _productionStopDisposition;
     public bool ProductionTestsFullyExecuted => _productionAllCasesExecuted;
 
+    private void ResetProductionPresentationForNewDut()
+    {
+        if (IsOperatorRunning) return;
+        _productionVerdict = "等待检测结果";
+        _activeRunBarcode = "";
+        _productionAllCasesExecuted = false;
+        _productionStopPosition = "";
+        _productionStopReason = "";
+        _productionStopDisposition = "";
+        _operatorCancellationReason = "";
+        OperatorHtmlReportPath = "";
+        OperatorRunEvidence = "";
+        OperatorCurrentCase = "—";
+        OperatorCurrentStep = "—";
+        OperatorStepStatus = "未执行";
+        OperatorActual = "—";
+        OperatorExpected = "—";
+        OperatorFailure = "";
+        OperatorFlashState = "尚未开始";
+        ProductionFixtureState = "等待本台检测";
+        OperatorRunState = "等待开始检测";
+        _operatorActiveCaseIndex = -1;
+        _operatorActiveStepId = null;
+        _operatorLastStepByAuthoredId.Clear();
+        _operatorCaseSummaryFacts.Clear();
+        SelectOperatorNode(null);
+        OperatorEvents.Clear();
+        ProductionStepTimeline.Clear();
+        RaisePropertyChanged(nameof(HasProductionStepTimeline));
+        for (var i = 0; i < Cases.Count; i++)
+            Cases[i] = Cases[i] with
+            {
+                State = "未执行",
+                Children = Cases[i].Children.Select(ResetStepProjection).ToArray()
+            };
+        RefreshCaseProgress();
+        ShowProductionLamp(0, "等待本台编号匹配");
+    }
+
     private void CaptureProductionStopPosition()
     {
         if (_productionStopPosition.Length != 0) return;
