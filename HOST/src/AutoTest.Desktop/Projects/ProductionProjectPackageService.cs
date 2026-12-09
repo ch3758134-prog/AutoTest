@@ -42,10 +42,12 @@ public static class ProductionProjectPackageService
         var manifestPath = Path.GetFullPath(projectManifestPath);
         var root = Path.GetDirectoryName(manifestPath)!;
         var project = await ProjectRepository.OpenDefinitionAsync(manifestPath, ct);
+        // Project display name may change without renaming the physical entry
+        // file. Normalize only the archived name; never modify source files.
+        if (!string.Equals(Path.GetExtension(manifestPath),
+                ProjectStorageLayout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("请选择 .autotest 工程入口文件。");
         var manifestName = ProjectManifestName(project.Name);
-        if (!string.Equals(Path.GetFileName(manifestPath), manifestName,
-                StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("请选择工程根目录中的 " + manifestName + " 文件。");
         await ProjectBundleContractAudit.ValidateAsync(project, manifestPath, ct);
         var draft = await NativeFlashProfileStore.LoadAsync(root, ct)
             ?? throw new InvalidDataException("工程尚未保存原生 FLASH 参数。");
@@ -91,7 +93,8 @@ public static class ProductionProjectPackageService
         foreach (var relative in paths.OrderBy(x => x, StringComparer.Ordinal))
         {
             var safe = SafeRelative(relative);
-            var full = NativeFlashProfileStore.InsideRoot(root, safe);
+            var full = string.Equals(safe, manifestName, StringComparison.OrdinalIgnoreCase)
+                ? manifestPath : NativeFlashProfileStore.InsideRoot(root, safe);
             if (!File.Exists(full))
                 throw new FileNotFoundException("工程依赖文件不存在：" + safe, full);
             var info = new FileInfo(full);
@@ -135,7 +138,9 @@ public static class ProductionProjectPackageService
                     var entry = zip.CreateEntry(file.RelativePath, CompressionLevel.Optimal);
                     entry.LastWriteTime = header.LastWriteTime;
                     await using var source = File.OpenRead(
-                        NativeFlashProfileStore.InsideRoot(root, file.RelativePath));
+                        string.Equals(file.RelativePath, manifestName, StringComparison.OrdinalIgnoreCase)
+                            ? manifestPath
+                            : NativeFlashProfileStore.InsideRoot(root, file.RelativePath));
                     await using var destinationStream = entry.Open();
                     await source.CopyToAsync(destinationStream, ct);
                     if (source.Length != file.Length)

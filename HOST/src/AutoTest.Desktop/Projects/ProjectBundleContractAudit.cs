@@ -50,28 +50,40 @@ public static class ProjectBundleContractAudit
                 mapping.Validate();
                 if (mapping.Kind is TestTargetKind.Ignition or TestTargetKind.RawCan or TestTargetKind.RawKey)
                     continue;
+                if (mapping.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage)
+                {
+                    // TEST stores an ID/signal semantic reference. It intentionally
+                    // does not pin the DBC's generation SHA. The current project's
+                    // one active DBC is the only execution decoder authority.
+                    var active = project.Assets.SingleOrDefault(asset =>
+                        asset.Kind == ProjectWorkspaceService.DbcKind)
+                        ?? throw new InvalidDataException("TEST 使用了 DBC，但工程尚未选择 DBC。");
+                    if (!dbcs.TryGetValue(active.Id.Value, out var dbc))
+                    {
+                        dbc = DbcParserAdapter.Parse(
+                            DbcSource.Load(await Read(active).ConfigureAwait(false)).Text,
+                            active.Name, allowSignalOverlaps: true);
+                        dbcs.Add(active.Id.Value, dbc);
+                    }
+                    var message = dbc.Messages.SingleOrDefault(m =>
+                        m.ArbitrationId == mapping.CanId && m.IsExtended == mapping.Extended)
+                        ?? throw new InvalidDataException("TEST 对象 " + mapping.Name +
+                            " 对应报文不存在。");
+                    if (mapping.Kind == TestTargetKind.Signal &&
+                        !message.Signals.Any(signal => signal.Name == mapping.SignalName &&
+                            (string.IsNullOrEmpty(mapping.Unit) || signal.Unit == mapping.Unit)))
+                        throw new InvalidDataException("TEST 对象 " + mapping.Name +
+                            " 对应信号或单位不一致。");
+                    continue;
+                }
                 var kind = mapping.Kind switch
                 {
-                    TestTargetKind.Signal or TestTargetKind.CanMessage => ProjectWorkspaceService.DbcKind,
                     TestTargetKind.Button => ProjectWorkspaceService.ControllerKind,
                     TestTargetKind.WaveProfile => ProjectWorkspaceService.WaveSettingsKind,
                     _ => throw new InvalidDataException("无效映射类型：" + mapping.Name)
                 };
-                var dependency = Require(mapping.Asset.Value, mapping.AssetRevision, mapping.AssetSha256,
+                _ = Require(mapping.Asset.Value, mapping.AssetRevision, mapping.AssetSha256,
                     "TEST 对象 " + mapping.Name, kind);
-                if (kind != ProjectWorkspaceService.DbcKind) continue;
-                if (!dbcs.TryGetValue(dependency.Id.Value, out var dbc))
-                {
-                    dbc = DbcParserAdapter.Parse(DbcSource.Load(await Read(dependency).ConfigureAwait(false)).Text,
-                        dependency.Name, allowSignalOverlaps: true);
-                    dbcs.Add(dependency.Id.Value, dbc);
-                }
-                var message = dbc.Messages.SingleOrDefault(m =>
-                    m.ArbitrationId == mapping.CanId && m.IsExtended == mapping.Extended)
-                    ?? throw new InvalidDataException("TEST 对象 " + mapping.Name + " 对应报文不存在。");
-                if (mapping.Kind == TestTargetKind.Signal &&
-                    !message.Signals.Any(s => s.Name == mapping.SignalName && s.Unit == mapping.Unit))
-                    throw new InvalidDataException("TEST 对象 " + mapping.Name + " 对应信号或单位不一致。");
             }
         }
         void CheckCalls(IEnumerable<StepNode> nodes)
