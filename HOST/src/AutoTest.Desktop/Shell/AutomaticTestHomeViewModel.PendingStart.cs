@@ -1,5 +1,6 @@
 using System.IO;
 using AutoTest.Desktop.Projects;
+using AutoTest.Desktop.Hardware;
 
 namespace AutoTest.Desktop.Shell;
 
