@@ -251,6 +251,40 @@ public sealed class TestEditorViewModel : BindableBase
             SelectItem(value.Item);
         }
     }
+    // The editor selection is a document selection, not a temporary ListBox row.
+    // Multiple roots must share one sibling list so their original ordering and
+    // one-step Undo semantics remain unambiguous.
+    private AutoTest.Core.StepId[] _selectedBatchStepIds = [];
+    public int SelectedStepCount => _selectedBatchStepIds.Length;
+
+    public void UpdateBatchSelection(IEnumerable<StepRowProjection> selectedRows)
+    {
+        var ids = selectedRows.Where(row => row.IsStep && row.Item.Step is not null)
+            .Select(row => row.Item.Step!.Id).Distinct().ToArray();
+        if (_selectedBatchStepIds.SequenceEqual(ids)) return;
+        _selectedBatchStepIds = ids;
+        RaisePropertyChanged(nameof(SelectedStepCount));
+    }
+
+    private StepNode[] SelectedClipboardRoots()
+    {
+        var ids = _selectedBatchStepIds.Length > 1
+            ? _selectedBatchStepIds : _selectedItem?.Step is { } selected
+                ? [selected.Id] : [];
+        if (ids.Length == 0)
+            throw new InvalidOperationException("请先选择测试步骤。");
+        var lookup = ids.ToHashSet();
+        var rows = StepRows.Where(row => row.IsStep &&
+            row.Item.Step is { } node && lookup.Contains(node.Id)).ToArray();
+        if (rows.Length != ids.Length)
+            throw new InvalidOperationException("选中步骤已变化，请重新选择。");
+        var first = rows[0].Item;
+        if (rows.Any(row => row.Item.Phase != first.Phase ||
+            !ReferenceEquals(row.Item.Parent, first.Parent)))
+            throw new InvalidOperationException("请选择同一层级的步骤进行批量操作。");
+        return rows.Select(row => row.Item.Step!).ToArray();
+    }
+
     public string StepFind
     {
         get => _stepFind;
@@ -907,15 +941,19 @@ public sealed class TestEditorViewModel : BindableBase
 
     private void CopyToClipboard()
     {
-        if (!CanEditSelectedStep || !CanProceed() ||
-            _selectedItem?.Step is not { } step) return;
+        if (!CanEditSelectedStep || !CanProceed()) return;
         try
         {
-            var source = _transaction.Current.Walk().First(x => x.Id == step.Id);
-            var snapshot = TestStepClipboardSnapshot.Capture(
-                _session.ProjectId.Value, _transaction.Current, source);
+            var roots = SelectedClipboardRoots();
+            var liveIds = roots.Select(root => root.Id).ToHashSet();
+            var source = _transaction.Current.Walk().Where(node =>
+                liveIds.Contains(node.Id)).ToDictionary(node => node.Id);
+            var snapshot = TestStepClipboardSnapshot.Capture(_session.ProjectId.Value,
+                _transaction.Current, roots.Select(root => source[root.Id]).ToArray());
             TestStepClipboard.Copy(snapshot);
-            StatusMessage = "已复制“" + source.Name + "”，可切换到其他用例粘贴。";
+            StatusMessage = roots.Length == 1
+                ? "已复制步骤，可切换到其他用例粘贴。"
+                : "已复制 " + roots.Length + " 个步骤，可切换到其他用例粘贴。";
         }
         catch (Exception error) when (IsEditorError(error))
         {
@@ -945,14 +983,15 @@ public sealed class TestEditorViewModel : BindableBase
                 ? StepInsertionMode.After : StepInsertionMode.Append;
             var insertion = StepInsertionTarget.Resolve(location, mode);
             insertion.ValidateNode(snapshot.Tree);
-            var id = _transaction.PasteSnapshot(insertion.Phase,
+            var inserted = _transaction.PasteSnapshots(insertion.Phase,
                 insertion.ParentId, insertion.Slot, insertion.Index,
-                snapshot.Tree, snapshot.RequiredMappings);
+                snapshot.Trees, snapshot.RequiredMappings);
             if (!ValidateLatestAuthoringMutation()) return;
             RefreshMappings();
-            RefreshTree(id);
-            StatusMessage = "已粘贴独立步骤“" + snapshot.Tree.Name +
-                "”，可编辑、撤销或再次粘贴。";
+            RefreshTree(inserted[0]);
+            StatusMessage = inserted.Length == 1
+                ? "已粘贴独立步骤，可编辑、撤销或再次粘贴。"
+                : "已粘贴 " + inserted.Length + " 个独立步骤，可一次撤销。";
         }
         catch (Exception error) when (IsEditorError(error))
         {
@@ -1095,9 +1134,21 @@ public sealed class TestEditorViewModel : BindableBase
 
     private void Delete()
     {
-        if (!CanEditSelectedStep || _selectedItem?.Step is not { } node || !CanProceed()) return;
-        if (!_dialogs.Confirm("删除此步骤及其全部子步骤？可通过撤销恢复。")) return;
-        Mutate(() => _transaction.Delete(node.Id), null, "步骤已删除（可撤销）");
+        if (!CanEditSelectedStep || !CanProceed()) return;
+        StepNode[] roots;
+        try { roots = SelectedClipboardRoots(); }
+        catch (Exception error) when (IsEditorError(error))
+        {
+            StatusMessage = error.Message;
+            return;
+        }
+        var message = roots.Length == 1
+            ? "删除此步骤及其全部子步骤？可通过撤销恢复。"
+            : "删除选中的 " + roots.Length + " 个步骤及其子步骤？可一次撤销恢复。";
+        if (!_dialogs.Confirm(message)) return;
+        Mutate(() => _transaction.DeleteMany(roots.Select(root => root.Id).ToArray()),
+            null, roots.Length == 1 ? "步骤已删除（可撤销）" :
+                "已删除 " + roots.Length + " 个步骤（可一次撤销）");
     }
 
     private void Move(int direction)
