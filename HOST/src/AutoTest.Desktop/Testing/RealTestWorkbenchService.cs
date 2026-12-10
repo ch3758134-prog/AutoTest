@@ -213,7 +213,7 @@ public sealed partial class RealTestWorkbenchService
             // StepFact reference that might be mis-associated during export.
             wave.BindActualRun(record.RunId);
             var capture = new RecordedRealRunEvidenceFinalizer(evidence, writer,
-                artifacts, recordRoot);
+                artifacts, recordRoot, project.RootDirectory);
             var session = new RealTestRecordSession(record, writer, reports, capture);
             if (!_hardware.IsConnected ||
                 _hardware.CurrentStationEpoch != openingEpoch)

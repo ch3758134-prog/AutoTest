@@ -16,13 +16,19 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
     private readonly RunRecordWriter _writer;
     private readonly ArtifactRepository _artifacts;
     private readonly string _root;
+    private readonly string _projectRoot;
     private RealRunResult? _completed;
     public string? RawEvidencePath { get; private set; }
 
     public RecordedRealRunEvidenceFinalizer(RealRunEvidenceRecorder raw,
-        RunRecordWriter writer, ArtifactRepository artifacts, string root)
+        RunRecordWriter writer, ArtifactRepository artifacts, string recordRoot,
+        string projectRoot)
     {
-        _raw = raw; _writer = writer; _artifacts = artifacts; _root = root;
+        _raw = raw;
+        _writer = writer;
+        _artifacts = artifacts;
+        _root = recordRoot;
+        _projectRoot = projectRoot;
     }
 
     public void ObserveCompletedRun(RealRunResult completed)
@@ -118,7 +124,7 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                 (f.Type is "WaveAnalyze" or "WaveCompare" or "WaveCheck") &&
                 f.StepOccurrenceId != Guid.Empty)
             .Select(f => (f.Step, f.StepOccurrenceId)).ToHashSet();
-        var waveDirectory = ProjectWavePaths.Evidence(_root);
+        var waveDirectory = ProjectWavePaths.Evidence(_projectRoot);
         var waveStore = new WaveEvidenceStore(waveDirectory);
         foreach (var waveId in waveIds)
         {

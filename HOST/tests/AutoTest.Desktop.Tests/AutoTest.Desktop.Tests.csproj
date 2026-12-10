@@ -90,6 +90,12 @@
     <None Include="../../src/AutoTest.Desktop/Testing/RealTestWorkbenchService.Project.cs"
           Link="RecordLocationContracts/RealTestWorkbenchService.Project.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Testing/ProductionInspectionCapture.cs"
+          Link="RecordLocationContracts/ProductionInspectionCapture.cs"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Testing/RecordedRealRunEvidenceFinalizer.cs"
+          Link="RecordLocationContracts/RecordedRealRunEvidenceFinalizer.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
           Link="RecordLocationContracts/AutomaticTestHomeViewModel.Run.cs"
           CopyToOutputDirectory="PreserveNewest" />

@@ -34,6 +34,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     private readonly Task _writer;
     private readonly string _rawPath;
     private readonly string _archivePath;
+    private readonly string _recordRoot;
     private readonly Guid _inspectionId;
     private readonly long _initialIngressDropped;
     private readonly long _initialSubscriptionDropped;
@@ -58,7 +59,10 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
         _initialIngressDropped = hardware.CanIngressDropped;
         _initialSubscriptionDropped = hardware.CanSubscriptionDropped;
         _inspectionId = inspectionId;
-        var folder = ProductionInspectionArchive.FolderFor(startedUtc, archiveRoot);
+        // This is the exact storage root pinned before clamp/IGN/FLASH. Case
+        // evidence is not in the authored ECU project any more.
+        _recordRoot = Path.GetFullPath(archiveRoot);
+        var folder = ProductionInspectionArchive.FolderFor(startedUtc, _recordRoot);
         Directory.CreateDirectory(folder);
         var stem = inspectionId.ToString("N");
         _rawPath = Path.Combine(folder, stem + ".can.jsonl");
@@ -222,7 +226,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
                         var item = cases[index];
                         var name = "cases/" + (index + 1).ToString("D2");
                         await AddAsync(item.ReportFile, name + "-report.html");
-                        var raw = Path.Combine(sourceRoot, "test-records",
+                        var raw = Path.Combine(_recordRoot, "test-records",
                             item.RunId.ToString("N") + ".json");
                         await AddAsync(raw, name + "-steps-and-can.json");
 
@@ -238,7 +242,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
                         {
                             if (fact.ValueKind != JsonValueKind.Object ||
                                 !fact.TryGetProperty("Type", out var kind) ||
-                                kind.GetString() is not ("WaveStop" or "WaveAnalyze" or "WaveCompare") ||
+                                kind.GetString() is not ("WaveStop" or "WaveAnalyze" or "WaveCompare" or "WaveCheck") ||
                                 !fact.TryGetProperty("Evidence", out var value) ||
                                 value.ValueKind != JsonValueKind.String)
                                 continue;
@@ -253,7 +257,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
 
                     // Verified capture/comparison pairs from this run only.
                     var caseRuns = cases.Select(x => x.RunId).ToHashSet();
-                    var waveFolder = Path.Combine(sourceRoot, "wave-records", "evidence");
+                    var waveFolder = ProjectWavePaths.Evidence(sourceRoot);
                     foreach (var waveId in waveIds)
                     {
                         var name = waveId.ToString("N") + ".wave.json";

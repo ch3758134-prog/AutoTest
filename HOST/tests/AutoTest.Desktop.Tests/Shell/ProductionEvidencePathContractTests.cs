@@ -1,0 +1,36 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace AutoTest.Desktop.Tests.Shell;
+
+/// <summary>
+/// Source contract protecting the split between immutable engineering WAVE
+/// sources and inspection-owned per-case runtime facts/archives.
+/// </summary>
+public sealed class ProductionEvidencePathContractTests
+{
+    private static string Source(string name) => File.ReadAllText(Path.Combine(
+        AppContext.BaseDirectory, "RecordLocationContracts", name));
+
+    [Fact]
+    public void ZipPackagerReadsRuntimeEvidenceFromPinnedOutputRoot()
+    {
+        var code = Source("ProductionInspectionCapture.cs");
+        Assert.Contains("Path.Combine(_recordRoot, \"test-records\"", code);
+        Assert.DoesNotContain("Path.Combine(sourceRoot, \"test-records\"", code);
+        Assert.Contains("ProjectWavePaths.Evidence(sourceRoot)", code);
+        Assert.Contains("\"WaveCheck\"", code);
+        Assert.DoesNotContain("\"wave-records\"", code);
+    }
+
+    [Fact]
+    public void VerifiedWaveReaderDoesNotConfuseOutputWithAuthoredProject()
+    {
+        var capture = Source("RecordedRealRunEvidenceFinalizer.cs");
+        Assert.Contains("ProjectWavePaths.Evidence(_projectRoot)", capture);
+        Assert.Contains("_raw.SaveAsync(_root, result, ct)", capture);
+        var runner = Source("RealTestWorkbenchService.cs");
+        Assert.Contains("artifacts, recordRoot, project.RootDirectory", runner);
+    }
+}
