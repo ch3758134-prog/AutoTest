@@ -1381,7 +1381,7 @@ public sealed class TestEditorViewModel : BindableBase
                     a => a.Id == _session.AssetId)?.Revision != _session.AssetRevision)
             {
                 RunVisualStatus = "准备失败";
-                RunCurrentStep = "文件修订不一致或仍在编辑，请核对 TEST 后再运行";
+                RunCurrentStep = "TEST 内容在准备后发生变化，请保存并重新运行";
                 StatusMessage = RunCurrentStep;
                 return;
             }

@@ -88,6 +88,18 @@ foreach ($file in $tests) {
         $failures.Add("Regression test still references a removed API: $($file.FullName)")
     }
 }
+# Human-facing workspaces may not display internal fallback / revision codes.
+foreach ($relative in @(
+    'src/AutoTest.Desktop/Shell/MainWindowViewModel.cs',
+    'src/AutoTest.Desktop/Testing/TestProjectWorkbenchViewModel.cs',
+    'src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs',
+    'src/AutoTest.Desktop/Configuration/ConfigurationWorkbenchViewModel.cs'
+)) {
+    $uiSource = Read-Source $relative
+    if ([regex]::IsMatch($uiSource, '"(?:BLOCKED_BY_|BLOCKED_PREFLIGHT|STALE_REFERENCE:)')) {
+        $failures.Add("Internal diagnostic code leaked into user-facing text: $relative")
+    }
+}
 foreach ($file in $xaml) {
     $src = [IO.File]::ReadAllText($file.FullName)
     try {

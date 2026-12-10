@@ -34,7 +34,7 @@ public sealed record TestStepFieldChoice(string Value, string Label);
 
 public sealed record PublicFlowChoice(Guid AssetId, int Revision, string Sha256, string Name)
 {
-    public string Label => Name + " · 修订 " + Revision;
+    public string Label => Name;
 }
 
 public sealed class TestStepInputField : BindableBase
@@ -715,7 +715,7 @@ public partial class TestStepInspector : UserControl
                 !choices.Any(x => string.Equals(x.Value, variable,
                     StringComparison.OrdinalIgnoreCase)))
                 choices.Add(new TestStepFieldChoice(variable,
-                    variable + "（目前没有可保证的上游来源，运行前阻断）"));
+                    variable + "（前面的步骤尚未赋值）"));
             ParameterFields.Clear();
             ParameterFields.Add(new TestStepInputField("variable", variable,
                 "条件来源（必须是前面真实产生的变量）", "Switch", choices));
@@ -750,8 +750,8 @@ public partial class TestStepInspector : UserControl
                     StringComparison.OrdinalIgnoreCase));
         PublicFlowPicker.SelectedItem = pinned;
         PublicFlowReferenceStatus.Text = pinned is not null || idText.Length == 0
-            ? "固定当前选中的公共流程修订；后续更新需显式重新选择。"
-            : "STALE_REFERENCE：原流程引用未匹配当前修订，不能自动替换。";
+            ? "选择公共流程；若流程内容更新，请重新选择。"
+            : "当前公共流程内容已改变，请重新选择。";
     }
 
     private void BuildTargets(TestActionOption action)
@@ -1286,7 +1286,7 @@ public partial class TestStepInspector : UserControl
             TargetDetail.Text = "CAN ID  0x" + choice.Mapping.CanId.ToString("X") +
                 (choice.Mapping.Extended ? " · 扩展帧" : " · 标准帧") +
                 "\n信号  " + choice.Mapping.SignalName +
-                "\nDBC 修订  " + choice.Mapping.AssetRevision +
+                "\n信号定义  " + (signal is null ? "待检查" : "已找到") +
                 (signal is null ? "\n原始信号定义未找到，请重新选择有效资源。" :
                     "\n物理范围  " + signal.Minimum.ToString("G", CultureInfo.InvariantCulture) +
                     " ～ " + signal.Maximum.ToString("G", CultureInfo.InvariantCulture) + " " + signal.Unit +
@@ -1297,7 +1297,7 @@ public partial class TestStepInspector : UserControl
         TargetDetailCard.Visibility = Visibility.Visible;
         if (choice.WaveSettings is not { } settings || choice.WaveProjectRoot is null)
         {
-            TargetDetail.Text = "波形配置版本未能解析。请重新选择有效的工程资源。";
+            TargetDetail.Text = "未能读取波形判定配置，请检查工程资源。";
             return;
         }
         var cfg = settings.Comparison;
@@ -1312,10 +1312,9 @@ public partial class TestStepInspector : UserControl
             "\n最大连续越界  " + (cfg.MaximumOutOfToleranceSeconds * 1000).ToString("G") + " ms" +
             "\n比较类型  " + (cfg.InterpolationMode == WaveInterpolationMode.StepHold
                 ? "离散状态（阶梯保持）" : "连续数值（线性插值）") +
-            "\n配置修订  " + choice.Mapping.AssetRevision +
-            "\n新版算法批准  " + (settings.IsComparisonReviewCurrent
-                ? "已复核" : "未复核 · 正式 TEST 将阻断") +
-            "\n判定参数由所引用的工程波形配置维护；此处仅核对。";
+            "\n判定设置  " + (settings.IsComparisonReviewCurrent
+                ? "已确认" : "待确认") +
+            "\n参数可在波形判定配置中修改。";
         if (string.IsNullOrWhiteSpace(settings.ReferenceName) || !settings.DbcAssetId.HasValue)
         {
             WaveReferenceStatus.Text = "尚无已配置参考波形。";
@@ -1343,7 +1342,7 @@ public partial class TestStepInspector : UserControl
                     x.Signal.FrameId == settings.CanId && x.Signal.SignalName == settings.SignalName &&
                     x.Signal.Unit == settings.Unit).ToArray();
                 if (matches.Length != 1)
-                    throw new InvalidDataException("参考名称与当前信号修订没有唯一匹配。");
+                    throw new InvalidDataException("无法找到与当前信号唯一匹配的标准波形，请重新选择。");
                 var reference = catalog.Load(matches[0].Reference);
                 var data = WaveChartAnalysis.FromSeries(reference.Series);
                 if (data.Length < 2 || data[^1].Seconds <= data[0].Seconds)

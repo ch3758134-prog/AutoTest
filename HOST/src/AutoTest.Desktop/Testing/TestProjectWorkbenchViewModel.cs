@@ -704,7 +704,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         ResetFrozenSelection();
         if (_realTest is null || _hardware is null)
         {
-            StatusMessage = "BLOCKED_BY_BACKEND：项目批量真实执行服务尚未注入。";
+            StatusMessage = "测试执行服务尚未就绪，请重新打开工程调试程序。";
             return;
         }
         if (IsDirty)
@@ -731,7 +731,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         }
         if (!_hardware.IsConnected || _hardware.CurrentStationEpoch <= 0)
         {
-            StatusMessage = "BLOCKED_BY_HW：先连接真实 USB 主控，不能使用模拟设备。";
+            StatusMessage = "请先连接 USB 主控，再运行选中的用例。";
             return;
         }
         IsBusy = true;
@@ -743,7 +743,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                 a.Id == _session.AssetId && a.Kind == ProjectWorkspaceService.TestProjectKind);
             if (projectAsset is null || projectAsset.Revision != _session.AssetRevision ||
                 !projectAsset.Sha256.Equals(_session.FileSha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("测试项目自身修订已变化；请重新打开并确认。");
+                throw new InvalidDataException("TEST 顺序已发生变化，请重新打开并检查。");
 
             var fixedManifest = context.ManifestSha256;
             var fixedEpoch = _hardware.CurrentStationEpoch;
@@ -794,7 +794,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             // resource errors must be reported inline instead of escaping an
             // async WPF DelegateCommand and crashing the application.
             ResetFrozenSelection();
-            StatusMessage = "BLOCKED_PREFLIGHT：" + ex.Message;
+            StatusMessage = "运行前检查未通过：" + ex.Message;
         }
         finally
         {
@@ -877,7 +877,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                 if (latest.AssetRevision != item.AssetRevision ||
                     !latest.FileHash.Equals(item.AssetSha256, StringComparison.OrdinalIgnoreCase) ||
                     _realTest.Prepare(latest.Document).Fingerprint != item.PlanSha256)
-                    throw new IOException("运行前 TEST 资源指纹已变动：" + item.Entry.DisplayName);
+                    throw new IOException("TEST 内容在准备后发生变化，请重新检查：" + item.Entry.DisplayName);
 
                 StatusMessage = "正在执行 " + index + "/" + batch.Length + "：" +
                     item.Entry.DisplayName + "；真实步骤持续写入 RECORD。";
@@ -1210,7 +1210,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                 SelectedPackage = selectedItem;
             _ = RefreshStepCountsAsync();
             RaisePropertyChanged(nameof(Revision));
-            StatusMessage = "测试项目已保存。用例列表引用当前修订；不会自动运行或连接台架。";
+            StatusMessage = "TEST 顺序已保存。";
         }
         catch (Exception error) when (error is IOException or InvalidDataException or
                                       InvalidOperationException or ArgumentException or
@@ -1229,7 +1229,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             asset.Revision == _session.AssetRevision) return;
         if (IsDirty)
         {
-            StatusMessage = "测试项目修订已随用例更新；未保存的顺序草稿仍保留，请核对后重新加载。";
+            StatusMessage = "测试用例已更新，请检查当前 TEST 顺序并保存。";
             return;
         }
         await ReloadAsync();

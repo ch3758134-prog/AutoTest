@@ -2458,7 +2458,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             // The project-station action resource was retired. Do not
             // reopen an obsolete editor; the project cannot be exported until
             // this asset is removed and product actions live in TEST.
-            StatusMessage = "旧版工程工位动作已停用，请删除该资源；" +
+            StatusMessage = "此工位动作已不再使用；" +
                 "固定夹具由工位控制，产品动作在 TEST 中编辑。";
             return;
         }

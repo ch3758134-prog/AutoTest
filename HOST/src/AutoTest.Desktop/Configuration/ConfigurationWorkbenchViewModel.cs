@@ -220,7 +220,7 @@ public sealed class ConfigurationWorkbenchViewModel : BindableBase
     public bool IsFlash => _session.Kind == ProjectConfigurationCodec.FlashSettingsKind;
     public string TypeLabel => _session.Kind switch
     {
-        ProjectConfigurationCodec.ControllerKind => "旧控制器资源（仅兼容既有工程）",
+        ProjectConfigurationCodec.ControllerKind => "控制器配置",
         ProjectConfigurationCodec.WaveSettingsKind => "波形判定配置",
         ProjectConfigurationCodec.FlashSettingsKind => "烧录配置",
         _ => "工程配置"
@@ -514,7 +514,7 @@ public sealed class ConfigurationWorkbenchViewModel : BindableBase
                 wave.Comparison.InterpolationMode == WaveInterpolationMode.StepHold
                     ? "离散状态（阶梯保持）" : "连续数值（线性插值）",
                 "连续数值适用电压/电流；离散状态适用 KeyStat/Car_State 等枚举。" +
-                "判定使用原始 CAN 时间序列，修改后需保存新的 WAVE 资源修订。",
+                "判定使用真实采集的 CAN 时间序列；修改后请保存。",
                 new[] { "连续数值（线性插值）", "离散状态（阶梯保持）" });
             AddField("abs", "绝对容差", Format(wave.Comparison.AbsoluteTolerance));
             AddField("rel", "相对容差", Format(wave.Comparison.RelativeTolerance));
@@ -526,14 +526,14 @@ public sealed class ConfigurationWorkbenchViewModel : BindableBase
             AddField("duration", "最小有效持续 秒", Format(wave.Comparison.MinimumCoveredDurationSeconds));
             AddField("sync", "要求硬件同步时间", wave.Comparison.RequireSynchronizedHardwareTime ? "是" : "否", "", YesNo);
             AddField("approvalStatus", "当前判据的审查状态",
-                wave.IsComparisonReviewCurrent ? "已确认 · 算法版本 2" :
-                    "尚未复核新版算法，正式 TEST 禁止使用",
-                "旧版配置可以打开编辑，但不能在未复核阈值、DBC、参考波形的情况下用于实测判定。",
+                wave.IsComparisonReviewCurrent ? "已确认" :
+                    "待确认",
+                "用于正式测试前，请核对信号、标准波形及判定阈值。",
                 readOnly: true);
             AddField("confirmReview", "确认已复核本次波形判据",
                 "否",
-                "选择“是”并保存后，会冻结本次 DBC 信号、命名参考、比较算法、容差和时间阈值的 SHA256。" +
-                "任何后续更改都会使原批准失效。此确认不代表真实 ECU 已通过验证。",
+                "选择“是”并保存，表示你已核对信号、标准波形和当前判定参数。" +
+                "之后修改这些参数需再次确认。此操作不代表 ECU 已通过测试。",
                 YesNo);
         }
         else if (_working is FlashSettingsDocument flash)
@@ -735,7 +735,7 @@ public sealed class ConfigurationWorkbenchViewModel : BindableBase
                         entry.Signal.Unit == candidate.Unit).ToArray();
                     if (matchingReferences.Length != 1)
                         throw new ProjectDataException("WAVE_REVIEW_REFERENCE",
-                            "无法唯一核对标准波形资产的修订/SHA，请重新选择已保存的真实参考。");
+                            "当前标准波形与所选信号无法唯一对应，请重新选择已保存的参考波形。");
                     var referenceAsset = matchingReferences[0].Reference.Asset;
                     // Read+verify immutable reference bytes before approving.
                     _ = catalog.Load(matchingReferences[0].Reference);
@@ -1019,7 +1019,7 @@ public sealed class ConfigurationWorkbenchViewModel : BindableBase
             RebuildNodes();
             RaisePropertyChanged(nameof(Revision));
             RaisePropertyChanged(nameof(IsDirty));
-            StatusMessage = "配置已保存并重新读取；工程资源修订 " + Revision;
+            StatusMessage = "配置已保存。";
         }
         catch (Exception error) when (error is ProjectDataException or IOException or
                                     UnauthorizedAccessException or ArgumentException or

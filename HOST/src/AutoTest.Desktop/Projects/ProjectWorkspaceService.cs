@@ -286,7 +286,7 @@ public sealed partial class ProjectWorkspaceService
             if (assetIndex < 0) throw new ProjectDataException("DBC_ASSET_MISSING", "DBC 资源已从工程移除。");
             var asset = current.Definition.Assets[assetIndex];
             if (asset.Kind != DbcKind)
-                throw new ProjectDataException("DBC_REVISION_CONFLICT", "DBC 资源修订已变化，请重新加载后再保存。");
+                throw new ProjectDataException("DBC_REVISION_CONFLICT", "DBC 内容已在其他位置修改，请重新打开后保存。");
 
             var bytes = new UTF8Encoding(false).GetBytes(opened.Document.ExportText());
             var result = await Task.Run(async () =>
@@ -296,7 +296,7 @@ public sealed partial class ProjectWorkspaceService
                 var path = ProjectPathPolicy.Normalize(next.RootDirectory, updated.RelativePath);
                 var check = await DbcDocumentStore.OpenAsync(path, CancellationToken.None).ConfigureAwait(false);
                 if (!string.Equals(check.Receipt.Sha256, updated.Sha256, StringComparison.OrdinalIgnoreCase))
-                    throw new ProjectDataException("DBC_SAVE_VERIFY", "DBC 保存后文件指纹不一致。");
+                    throw new ProjectDataException("DBC_SAVE_VERIFY", "DBC 保存校验失败，请检查文件位置与权限后重试。");
                 return (Context: next, Document: check.Document, Receipt: check.Receipt, Revision: updated.Revision);
             }, ct);
             Current = result.Context;
@@ -354,7 +354,7 @@ public sealed partial class ProjectWorkspaceService
             var asset = current.Definition.Assets[index];
             if (!string.Equals(asset.Kind, TestProgramKind, StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("TEST_REVISION_CONFLICT",
-                    "测试资源已被另一编辑操作修改，不能覆盖旧版本。");
+                    "测试用例已在其他位置修改，请重新打开，避免覆盖已有内容。");
 
             var result = await Task.Run(async () =>
             {
