@@ -104,22 +104,28 @@ public sealed record RunStepFact(AutoTest.Core.RunId Run, Guid EventId, AutoTest
                  SignalProvenance.TimeSource == "HostArrival" &&
                  SignalProvenance.TimeQuality == "HostArrivalOnly");
 
-            // This is NOT verified waveform proof. It is an explicit PENDING
-            // claim with two immutable evidence identities. The finalizer must
-            // archive both real wave files, recompute the passing comparison
-            // and attach them to this exact StepOccurrence before FORMAL PASS.
-            var pendingWave = JudgementEvidenceKind == "WaveComparisonPendingArchive" &&
+            // A pending waveform claim is NOT proof by itself. WaveCompare
+            // requires one capture/comparison pair; WaveCheck can compare up to
+            // 12 separately captured channels. Each pair must have distinct,
+            // nonempty identities. Physical verification of every pair's
+            // source, SHA, occurrence and PASS verdict happens in the finalizer.
+            var pendingWave = JudgementEvidenceKind is
+                    "WaveComparisonPendingArchive" or "WaveCheckPendingArchive" &&
                 StepOccurrenceId is not null && CaseAttemptId is not null &&
                 Phase == "Test" && Disposition == "Completed" &&
                 Expected == "Pass" && Actual == "Pass" &&
                 Quality == AutoTest.Core.EvidenceQuality.HostObserved &&
-                SignalProvenance is null && Evidence.Length == 2 &&
-                Evidence[0].Value != Guid.Empty && Evidence[1].Value != Guid.Empty &&
-                Evidence[0] != Evidence[1];
+                SignalProvenance is null &&
+                Evidence.Length is >= 2 and <= 24 &&
+                Evidence.Length % 2 == 0 &&
+                (JudgementEvidenceKind != "WaveComparisonPendingArchive" ||
+                    Evidence.Length == 2) &&
+                Evidence.All(x => x.Value != Guid.Empty) &&
+                Evidence.Select(x => x.Value).Distinct().Count() == Evidence.Length;
 
             if (!directDbc && !pendingWave)
                 throw new InvalidDataException(
-                    "Judgement needs its own valid DBC occurrence or a two-file pending waveform archive.");
+                    "Judgement needs its own valid DBC occurrence or complete pending waveform evidence pairs.");
         }
         if (StepOccurrenceId is not null &&
             (StartedUtc is null || CompletedUtc is null || Duration is null ||
