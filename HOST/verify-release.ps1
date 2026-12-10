@@ -39,6 +39,12 @@ try {
     $transcriptStarted = $true
     Push-Location $root
     try {
+        Write-Host 'AutoTest R1 / Whole-codebase consistency' -ForegroundColor Cyan
+        & (Join-Path $root 'tools\Check-ProductConsistency.ps1')
+        if ($LASTEXITCODE -ne 0) {
+            throw "Full-source product consistency audit failed: $LASTEXITCODE"
+        }
+
         Write-Host 'AutoTest R1 / SDK' -ForegroundColor Cyan
         & dotnet --version
         if ($LASTEXITCODE -ne 0) { throw "SDK selection failed. Check HOST/global.json." }

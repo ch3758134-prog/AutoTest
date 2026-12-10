@@ -36,8 +36,9 @@ public sealed class ProductionRecordLocationContractTests
     public void RecordHistoryLoadsCurrentAndLegacySources()
     {
         var window = Source("RecordHistoryWindow.xaml.cs");
-        Assert.Contains("InspectionOutputStorage.ProductionRoot", window);
-        Assert.Contains("InspectionOutputStorage.EngineeringRoot", window);
+        Assert.Contains("InspectionOutputStorage.ReadKnownRoots()", window);
+        Assert.Contains("InspectionOutputStorage.ProductionDirectory(root)", window);
+        Assert.Contains("InspectionOutputStorage.EngineeringDirectory(root)", window);
         Assert.Contains("projectRoot, \"test-records\"", window);
     }
 }

@@ -1,0 +1,114 @@
+<#
+AutoTest R1 source-wide consistency gate.
+Run locally before Release builds; does not touch USB, firmware, engineering
+resources, inspection records, or the git working tree.
+Checks real source files on disk, not a curated list of XAML screenshots.
+#>
+[CmdletBinding()]
+param()
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$hostRoot = Split-Path -Parent $PSScriptRoot
+$sourceRoot = Join-Path $hostRoot 'src'
+$failures = New-Object 'System.Collections.Generic.List[string]'
+$excludeDirs = '[\\/](?:bin|obj)[\\/]'
+function Read-Source([string]$relative) {
+    $path = Join-Path $hostRoot ($relative.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    if (-not (Test-Path -LiteralPath $path)) {
+        $failures.Add("Missing required source: $relative")
+        return ''
+    }
+    return [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)
+}
+function Need([bool]$condition, [string]$message) {
+    if (-not $condition) { $failures.Add($message) }
+}
+if (-not (Test-Path -LiteralPath $sourceRoot)) {
+    throw "Missing R1 sources at $sourceRoot"
+}
+$cs = @(Get-ChildItem $sourceRoot -Filter '*.cs' -File -Recurse |
+    Where-Object { $_.FullName -notmatch $excludeDirs })
+$xaml = @(Get-ChildItem $sourceRoot -Filter '*.xaml' -File -Recurse |
+    Where-Object { $_.FullName -notmatch $excludeDirs })
+Need ($cs.Count -ge 300) "Incomplete C# source tree: $($cs.Count) files"
+Need ($xaml.Count -ge 45) "Incomplete WPF XAML source tree: $($xaml.Count) files"
+
+# Shared project, TEST navigation and state ownership.
+$main = Read-Source 'src/AutoTest.Desktop/Shell/MainWindowViewModel.cs'
+Need ($main.Contains('_workspace.Current?.Definition.Name')) '工程名称必须来自唯一 ProjectDefinition.Name'
+Need ($main.Contains('projects.Length == 1 ? "TEST 顺序"')) '工程树须以 TEST 顺序呈现唯一测试项目'
+$testUi = Read-Source 'src/AutoTest.Desktop/Testing/TestProjectWorkbenchView.xaml'
+Need ($testUi.Contains('Text="TEST 顺序"')) 'TEST 编辑区不允许重现第二个工程名称'
+$operatorUi = Read-Source 'src/AutoTest.Desktop/Shell/AutomaticTestHomeView.xaml'
+Need ($operatorUi.Contains('ProductionStepTimeline')) '生产检测必须滚动呈现真实执行步骤'
+Need ($operatorUi.Contains('ShowProductionFlashProgress')) '生产检测须展示真实烧录进度'
+Need (-not $operatorUi.Contains('ECU烧录')) '生产显示标题禁止恢复 ECU烧录'
+
+# Scan routing, frozen preparation and authorized TEST START use one rule.
+$matcher = Read-Source 'src/AutoTest.Application/Production/EcuProjectBarcodeMatch.cs'
+$station = Read-Source 'src/AutoTest.Desktop/Projects/StationEcuProjectRegistry.cs'
+$prepare = Read-Source 'src/AutoTest.Desktop/Projects/ProductionPreparationService.cs'
+$session = Read-Source 'src/AutoTest.Desktop/Testing/RealTestWorkbenchService.Project.cs'
+Need ($matcher.Contains('void RequireMatch(')) '扫码工程匹配规则缺少启动前验证入口'
+Need ($station.Contains('EcuProjectBarcodeMatch.Matches(')) '工位扫码未使用统一匹配器'
+Need ($prepare.Contains('EcuProjectBarcodeMatch.ValidRaw(') -or $prepare.Contains('fullBarcode.Length > 256')) '冻结准备缺少扫码长度校验'
+Need ($session.Contains('EcuProjectBarcodeMatch.RequireMatch(')) '真实执行入口未核实同一匹配规则'
+
+# Runtime RECORD and source WAVE evidence are different, single-owned roots.
+$runner = Read-Source 'src/AutoTest.Desktop/Testing/RealTestWorkbenchService.cs'
+$archive = Read-Source 'src/AutoTest.Desktop/Testing/ProductionInspectionCapture.cs'
+$wave = Read-Source 'src/AutoTest.Desktop/Testing/RecordedRealRunEvidenceFinalizer.cs'
+$operator = Read-Source 'src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs'
+$history = Read-Source 'src/AutoTest.Desktop/Shell/RecordHistoryWindow.xaml.cs'
+Need ($runner.Contains('projectSession?.RecordRoot')) '测试证据未沿用同一工位记录目录'
+Need ($runner.Contains('artifacts, recordRoot, project.RootDirectory')) '运行归档混淆结果与标准波形路径'
+Need ($session.Contains('Path.Combine(RecordRoot,')) '整组记录未写入固定输出根目录'
+Need ($archive.Contains('Path.Combine(_recordRoot, "test-records"')) '完整归档仍从工程资源目录读取用例记录'
+Need ($archive.Contains('ProjectWavePaths.Evidence(sourceRoot)')) '完整归档波形来源不一致'
+Need ($wave.Contains('ProjectWavePaths.Evidence(_projectRoot)')) '证据校验器未读取真实波形来源'
+Need ($operator.Contains('outputDirectory: receiptDataRoot')) '生产调度未传递冻结的记录目录'
+Need ($history.Contains('InspectionOutputStorage.ReadKnownRoots()')) '历史记录未查询所有已选择的存储根目录'
+Need ($operator.Contains('Path.Combine(receiptDataRoot, "test-records")')) '未在硬件动作前核查内部记录目录'
+
+# Analyze every file and report the exact source path rather than guessing.
+foreach ($file in $cs) {
+    $src = [IO.File]::ReadAllText($file.FullName)
+    if ([regex]::IsMatch($src, '\b(?:StationBarcodeMatcher|EcuProductionBarcode)\b')) {
+        $failures.Add("Duplicate retired barcode rule in $($file.FullName)")
+    }
+}
+foreach ($file in $xaml) {
+    $src = [IO.File]::ReadAllText($file.FullName)
+    try {
+        $xml = New-Object System.Xml.XmlDocument
+        $xml.XmlResolver = $null
+        $xml.LoadXml($src)
+    }
+    catch {
+        $failures.Add("Invalid XAML XML: $($file.FullName): $($_.Exception.Message)")
+        continue
+    }
+    foreach ($match in [regex]::Matches($src, 'ColumnHeaderHeight\s*=\s*"([0-9]+)"')) {
+        if ([int]$match.Groups[1].Value -lt 34) {
+            $failures.Add("Table header below 34 DIP: $($file.FullName): $($match.Value)")
+        }
+    }
+    # Only UI attributes: comments and backend messages are not operator copy.
+    if ([regex]::IsMatch($src,
+        '(?:Text|Content|Header)="[^"]*(?:BLOCKED_RESOURCE|旧格式|新格式|SHA256)[^"]*"')) {
+        $failures.Add("Internal developer text visible in $($file.FullName)")
+    }
+}
+$tables = Read-Source 'src/AutoTest.Desktop/Themes/Controls/Tables.xaml'
+Need ($tables.Contains('Property="FontFamily" Value="{StaticResource UiFont}"')) '共享表头未指定中文字形'
+Need ($tables.Contains('Property="MinHeight" Value="34"')) '共享表头缺少防裁切高度'
+$monitor = Read-Source 'src/AutoTest.Desktop/Hardware/EngineeringCanMonitorView.xaml'
+Need ($monitor.Contains('ColumnHeaderHeight="36"')) 'CAN 监视表头高度应大于中文字体行高'
+Need ($monitor.Contains('DataGrid.ColumnHeaderStyle')) 'CAN 监视需独立中文表头字体'
+Write-Host ("Product consistency checked {0} C# + {1} XAML files." -f $cs.Count, $xaml.Count)
+if ($failures.Count -gt 0) {
+    foreach ($problem in $failures) { Write-Error $problem -ErrorAction Continue }
+    exit 1
+}
+Write-Host 'PASS: cross-workspace source consistency.'
+exit 0

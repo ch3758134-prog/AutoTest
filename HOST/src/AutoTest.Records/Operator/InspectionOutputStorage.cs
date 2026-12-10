@@ -115,7 +115,17 @@ public static class InspectionOutputStorage
         // Previous destinations remain read-only history sources. Keep a
         // small, bounded list so a changed drive cannot grow the record view
         // without limit or silently erase all prior locations.
-        var previous = ReadKnownRoots()
+        // A user explicitly selecting a new folder must be able to repair a
+        // damaged old settings file. Runtime GetRoot() still fails loudly;
+        // only SaveRoot() may recover from the invalid preference document.
+        IReadOnlyList<string> previousRoots;
+        try { previousRoots = ReadKnownRoots(); }
+        catch (Exception error) when (error is JsonException or
+            InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            previousRoots = [DefaultRoot];
+        }
+        var previous = previousRoots
             .Where(path => !string.Equals(path, root,
                 StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(path, DefaultRoot,
