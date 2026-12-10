@@ -295,4 +295,58 @@ public sealed class TestStepReuseTests
     }
 
 
+    [Fact]
+    public void ExtractingContiguousStepsReplacesRangeWithOneCallAndIsUndoable()
+    {
+        var before = StepNode.Create("Wait", "开头");
+        var a = StepNode.Create("Wait", "步骤 A");
+        var b = StepNode.Create("Wait", "步骤 B");
+        var after = StepNode.Create("Wait", "末尾");
+        var source = TestDocument.Create("用例") with
+        {
+            Phases = TestDocument.Create("临时").Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(before, a, b, after))
+        };
+        var edit = new StepEditTransaction(source);
+        var flowId = AssetId.New();
+        var call = StepDescriptorCatalog.Builtins()
+            .CreateNodeForAction("call-public-flow")
+            .WithProperty("flowAssetId", flowId.ToString())
+            .WithProperty("flowRevision", "2")
+            .WithProperty("flowSha", new string('c', 64));
+        edit.ReplaceSelectionWithCall([a.Id, b.Id], call);
+        var rows = edit.Current.Get(TestPhase.Test);
+        Assert.Equal(3, rows.Length);
+        Assert.Equal(before.Id, rows[0].Id);
+        Assert.Equal(call.Id, rows[1].Id);
+        Assert.Equal(after.Id, rows[2].Id);
+        edit.Undo();
+        Assert.Equal(new[] { before.Id, a.Id, b.Id, after.Id },
+            edit.Current.Get(TestPhase.Test).Select(x => x.Id));
+        Assert.False(edit.CanUndo);
+        edit.Redo();
+        Assert.Equal(call.Id, edit.Current.Get(TestPhase.Test)[1].Id);
+    }
+
+    [Fact]
+    public void ExtractingDisconnectedStepsIsRejectedWithoutChanges()
+    {
+        var a = StepNode.Create("Wait", "A");
+        var b = StepNode.Create("Wait", "B");
+        var c = StepNode.Create("Wait", "C");
+        var source = TestDocument.Create("用例") with
+        {
+            Phases = TestDocument.Create("临时").Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(a, b, c))
+        };
+        var edit = new StepEditTransaction(source);
+        var call = StepNode.Create("CallPublicFlow", "公共动作");
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            edit.ReplaceSelectionWithCall([a.Id, c.Id], call));
+        Assert.Contains("连续", exception.Message);
+        Assert.Same(source, edit.Current);
+        Assert.False(edit.CanUndo);
+    }
+
+
 }
