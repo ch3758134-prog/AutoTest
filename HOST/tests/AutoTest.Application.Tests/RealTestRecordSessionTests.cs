@@ -35,15 +35,26 @@ public sealed class RealTestRecordSessionTests
             Artifacts = new ArtifactRepository(Path.Combine(_root, "objects"));
             Reports = new RunReportExporter(Database, Artifacts);
         }
-        public RunRecord Record(PreparedTestPlan plan)
+        public RunRecord Record(PreparedTestPlan plan, params AssetRef[] currentProjectAssets)
         {
+            // A real run locks the current project DBC. Do the same in contract
+            // tests: a TEST mapping is NOT itself the authoritative DBC pin.
+            var assets = currentProjectAssets.Length == 0
+                ? plan.RestoreDocument().Mappings
+                    .Where(m => m.Kind == TestTargetKind.Signal &&
+                        m.Asset.Value != Guid.Empty && m.AssetRevision > 0 &&
+                        m.AssetSha256.Length == 64)
+                    .Select(m => new AssetRef(m.Asset, AssetRevision.Create(m.AssetRevision),
+                        RevisionFingerprint.FromSha256(m.AssetSha256)))
+                    .Distinct().ToImmutableArray()
+                : currentProjectAssets.ToImmutableArray();
             var project = new ProjectSnapshot(ProjectId.New(), new ProjectRevision(1),
-                RevisionFingerprint.FromSha256(new string('a', 64)), ImmutableArray<AssetRef>.Empty, 1);
+                RevisionFingerprint.FromSha256(new string('a', 64)), assets, 1);
             var station = new StationProfile(StationId.Create("UNIT-TEST-STATION"),
                 new BusRoleMap(RevisionFingerprint.FromSha256(new string('b', 64)), 1, 0),
                 "UNIT-TEST-NO-PHYSICAL-VOLTAGE", RevisionFingerprint.FromSha256(new string('c', 64)));
             var snapshot = new RunSnapshot(RunId.New(), project, station,
-                RevisionFingerprint.FromSha256(plan.Fingerprint), ImmutableArray<AssetRef>.Empty);
+                RevisionFingerprint.FromSha256(plan.Fingerprint), assets);
             return RunRecord.CreateFromSnapshot(snapshot,
                 new SessionIdentity("UNIT-TEST-DUT", new string('d', 64), "UNIT-TEST-NOT-SCAN"),
                 RecordRunMode.Development, DateTimeOffset.UtcNow, "UNIT-TEST-BUILD");
@@ -374,6 +385,62 @@ public sealed class RealTestRecordSessionTests
         var onlyJudgement = Assert.Single(await fixture.Database.ReadStepFactsAsync(runRecord.RunId));
         Assert.Equal("DirectDbcSignal", onlyJudgement.JudgementEvidenceKind);
         Assert.Contains("DirectDbcSignal", reportJson);
+    }
+
+    [Fact]
+    public async Task LogicalSignalMappingUsesTheCurrentFrozenProjectDbc()
+    {
+        using var fixture = new Fixture();
+        var (current, sample) = Signal(6);
+        // Production TEST binds a logical CAN signal, while the ECU project
+        // owns the single active DBC and its revision/hash.
+        var authored = new TestTargetMapping(current.Name, current.Kind,
+            default, 0, "", current.Role, current.CanId,
+            SignalName: current.SignalName, Unit: current.Unit);
+        var plan = Plan(authored, "6");
+        var observed = sample.Observation!;
+        var record = fixture.Record(plan, observed.Signal.DbcAsset);
+        var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
+            observed.Evidence);
+        var result = await new RealTestRecordSession(
+            record, fixture.Writer, fixture.Reports, finalizer).ExecuteAsync(
+                new RealRunCoordinator(new Signals(sample), new Actions(), new Waves()),
+                plan, fixture.ReportFolder);
+
+        Assert.Equal(RealTestVerdict.Passed, result.Result.Verdict);
+        var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
+        Assert.Equal(Verdict.Pass, history!.Verdict);
+        var step = Assert.Single(await fixture.Database.ReadStepFactsAsync(record.RunId));
+        Assert.Equal("DirectDbcSignal", step.JudgementEvidenceKind);
+        Assert.Equal(observed.Signal.DbcAsset.Id.Value, step.SignalProvenance!.DbcAssetId);
+    }
+
+    [Fact]
+    public async Task RealSignalFromDbcNotPinnedInThisProjectCannotProvePass()
+    {
+        using var fixture = new Fixture();
+        var (current, sample) = Signal(6);
+        var authored = new TestTargetMapping(current.Name, current.Kind,
+            default, 0, "", current.Role, current.CanId,
+            SignalName: current.SignalName, Unit: current.Unit);
+        var plan = Plan(authored, "6");
+        var observed = sample.Observation!;
+        var wrongPin = new AssetRef(observed.Signal.DbcAsset.Id,
+            observed.Signal.DbcAsset.Revision,
+            RevisionFingerprint.FromSha256(new string('e', 64)));
+        var record = fixture.Record(plan, wrongPin);
+        var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
+            observed.Evidence);
+        var result = await new RealTestRecordSession(
+            record, fixture.Writer, fixture.Reports, finalizer).ExecuteAsync(
+                new RealRunCoordinator(new Signals(sample), new Actions(), new Waves()),
+                plan, fixture.ReportFolder);
+
+        Assert.Equal(RealTestVerdict.Passed, result.Result.Verdict);
+        var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
+        Assert.Equal(Verdict.Inconclusive, history!.Verdict);
+        var step = Assert.Single(await fixture.Database.ReadStepFactsAsync(record.RunId));
+        Assert.Null(step.JudgementEvidenceKind);
     }
 
     [Fact]
