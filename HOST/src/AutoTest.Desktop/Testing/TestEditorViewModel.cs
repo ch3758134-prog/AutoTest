@@ -1200,8 +1200,17 @@ public sealed class TestEditorViewModel : BindableBase
 
     private void Move(int direction)
     {
-        if (!CanEditSelectedStep || _selectedItem?.Step is not { } node) return;
-        if (direction == -1 && !CanMoveUp || direction == 1 && !CanMoveDown || !CanProceed()) return;
+        if (!CanEditSelectedStep || !CanProceed()) return;
+        if (_selectedBatchStepIds.Length > 1)
+        {
+            var ids = _selectedBatchStepIds.ToArray();
+            Mutate(() => _transaction.MoveSelection(ids, direction), ids[0],
+                "已批量调整步骤顺序（可一次撤销）");
+            return;
+        }
+        if (_selectedItem?.Step is not { } node) return;
+        if (direction == -1 && !CanMoveUp || direction == 1 && !CanMoveDown)
+            return;
         var selected = _selectedItem;
         var sibling = selected.CoordinatesForSibling(0);
         var destination = direction < 0 ? selected.Index - 1 : selected.Index + 2;
