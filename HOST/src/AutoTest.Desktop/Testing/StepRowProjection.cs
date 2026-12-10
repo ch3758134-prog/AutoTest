@@ -160,7 +160,7 @@ public sealed class StepRowProjection : BindableBase
         string? search = null, bool newDraft = false,
         IReadOnlyList<TestTargetMapping>? mappings = null,
         RealStepFact? realFact = null, string? draftActionKey = null,
-        string? waveSourceLabel = null)
+        string? waveSourceLabel = null, bool refreshSearchMatch = true)
     {
         Item = item;
         _mappings = mappings ?? Array.Empty<TestTargetMapping>();
@@ -189,7 +189,7 @@ public sealed class StepRowProjection : BindableBase
                  .Where(x => StepUiCatalog.IsOperatorProperty(x.Key))
                  .Select(x => StepUiCatalog.PropertyLabel(x.Key) + " " + x.Value)))
                 .Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase);
-        Item.UpdateSearchMatch(IsSearchMatch);
+        if (refreshSearchMatch) Item.UpdateSearchMatch(IsSearchMatch);
         if (step is null)
         {
             Summary = "";
@@ -374,7 +374,8 @@ public sealed class StepRowProjection : BindableBase
         // the verdict classification, and never turn an action into a PASS.
         var updated = new StepRowProjection(Item, Depth, IsCollapsed,
             search: null, newDraft: IsNewDraft, mappings: _mappings,
-            realFact: fact, draftActionKey: _draftActionKey);
+            realFact: fact, draftActionKey: _draftActionKey,
+            refreshSearchMatch: false);
         State = updated.State;
         StateDetail = updated.StateDetail;
         Item.UpdatePresentation(updated.Summary, updated.State);
