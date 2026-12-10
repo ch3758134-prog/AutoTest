@@ -4,18 +4,32 @@ using AutoTest.Testing.Authoring;
 namespace AutoTest.Desktop.Testing;
 
 /// <summary>
-/// An immutable, in-process TEST authoring clipboard. Unlike a StepId, a
-/// snapshot survives switching or closing the source case. It is never an
-/// executable resource, and copying never modifies the source document.
+/// Detached, immutable authoring selection. It can be copied between TEST tabs
+/// without retaining a live row, source editor or WPF control reference.
 /// </summary>
 public sealed record TestStepClipboardSnapshot(Guid SourceProjectId,
-    StepNode Tree, ImmutableArray<TestTargetMapping> RequiredMappings)
+    ImmutableArray<StepNode> Trees, ImmutableArray<TestTargetMapping> RequiredMappings)
 {
+    public TestStepClipboardSnapshot(Guid projectId, StepNode tree,
+        ImmutableArray<TestTargetMapping> mappings)
+        : this(projectId, [tree], mappings) { }
+
+    // Compatibility for existing single-step actions and tests.
+    public StepNode Tree => Trees[0];
+
     public static TestStepClipboardSnapshot Capture(Guid projectId,
-        TestDocument source, StepNode tree)
+        TestDocument source, StepNode tree) =>
+        Capture(projectId, source, new[] { tree });
+
+    public static TestStepClipboardSnapshot Capture(Guid projectId,
+        TestDocument source, IReadOnlyList<StepNode> trees)
     {
         if (projectId == Guid.Empty) throw new ArgumentException("缺少来源工程。");
-        var usedNames = TestDocument.WalkNodes([tree])
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(trees);
+        if (trees.Count == 0 || trees.Any(x => x is null))
+            throw new ArgumentException("必须选择有效的测试步骤。", nameof(trees));
+        var usedNames = trees.SelectMany(root => TestDocument.WalkNodes([root]))
             .SelectMany(step => new[]
             {
                 step.Properties.GetValueOrDefault("target", ""),
@@ -23,18 +37,17 @@ public sealed record TestStepClipboardSnapshot(Guid SourceProjectId,
             })
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return new(projectId, tree,
+        return new(projectId, trees.ToImmutableArray(),
             source.Mappings.Where(m => usedNames.Contains(m.Name)).ToImmutableArray());
     }
 
     public bool CanPasteInto(Guid projectId)
     {
         if (projectId == SourceProjectId) return true;
-        // A cross-project paste may bring only literal, project-independent
-        // steps. DBC, ECU actions, wave standards and flow calls must first
-        // be explicitly imported/bound to the destination ECU project.
+        // Project-bound actions must be explicitly rebound; never silently
+        // carry a different ECU's CAN, waveform or flow resource reference.
         return RequiredMappings.IsEmpty &&
-            !TestDocument.WalkNodes([Tree]).Any(step =>
+            !Trees.SelectMany(root => TestDocument.WalkNodes([root])).Any(step =>
                 step.Type is "CallPublicFlow" or "WaveCheck" ||
                 step.Properties.ContainsKey("target") ||
                 step.Properties.ContainsKey("profile") ||
