@@ -4,6 +4,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
+using Syncfusion.UI.Xaml.Grid;
+using Syncfusion.UI.Xaml.Grid.Helpers;
+using Syncfusion.UI.Xaml.ScrollAxis;
 using System.Windows.Threading;
 using AutoTest.Desktop.Shell;
 
@@ -116,9 +120,19 @@ public partial class EngineeringCanMonitorView : UserControl
         object sender, MouseButtonEventArgs e)
     {
         // Copy the row the user right-clicked, not a previously selected ID.
-        if (e.OriginalSource is DependencyObject origin &&
-            ItemsControl.ContainerFromElement(CanTable, origin) is DataGridRow row)
-            CanTable.SelectedItem = row.Item;
+        // SfDataGrid virtualizes GridRows; lookup from the clicked cell's
+        // DataContext instead of assuming a WPF DataGridRow exists.
+        if (e.OriginalSource is not DependencyObject origin) return;
+        for (DependencyObject? current = origin; current is not null;
+             current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is FrameworkElement { DataContext:
+                MainWindowViewModel.CanIdMonitorRow row })
+            {
+                CanTable.SelectedItem = row;
+                return;
+            }
+        }
     }
 
     private void CopyRow_Click(object sender, RoutedEventArgs e)
@@ -155,7 +169,7 @@ public partial class EngineeringCanMonitorView : UserControl
             : "次数是监视期间实际接收或确认的数量，清空后重新累计";
     }
 
-    private void CanTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void CanTable_SelectionChanged(object sender, GridSelectionChangedEventArgs e)
     {
         if (_source is null) return;
         var selected = CanTable.SelectedItem as MainWindowViewModel.CanIdMonitorRow;
@@ -185,6 +199,11 @@ public partial class EngineeringCanMonitorView : UserControl
 
         var latest = _rows.Cast<MainWindowViewModel.CanIdMonitorRow>()
             .MaxBy(row => row.LastOrder);
-        if (latest is not null) CanTable.ScrollIntoView(latest);
+        if (latest is not null)
+        {
+            var rowIndex = CanTable.ResolveToRowIndex(latest);
+            if (rowIndex >= 0)
+                CanTable.ScrollInView(new RowColumnIndex(rowIndex, 1));
+        }
     }
 }
