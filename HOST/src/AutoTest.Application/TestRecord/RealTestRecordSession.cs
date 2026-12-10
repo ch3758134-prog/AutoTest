@@ -81,10 +81,19 @@ public sealed class RealTestRecordSession : IRealRunEventSink
         if (!_frozenJudgementTargets.TryGetValue(fact.Step, out var target) ||
             target.Kind != TestTargetKind.Signal) return false;
         var signal = observed.Signal;
-        return signal.DbcAsset.Id == target.Asset &&
-            signal.DbcAsset.Revision.Value == target.AssetRevision &&
-            string.Equals(signal.DbcAsset.Fingerprint.Sha256, target.AssetSha256,
-                StringComparison.OrdinalIgnoreCase) &&
+        // TEST maps a logical signal, not a private historical DBC revision.
+        // The current project's actual DBC is pinned by this run's immutable
+        // snapshot. Verify the sampled DBC against THAT pin, then verify the
+        // exact logical signal requested by the compiled TEST step.
+        // Otherwise a correct ECU observation is rejected merely because an
+        // authored TEST mapping has an empty/older asset identity.
+        var projectDbcPinned = _record.Snapshot.LockedAssets.Any(asset =>
+            asset.Id == signal.DbcAsset.Id &&
+            asset.Revision == signal.DbcAsset.Revision &&
+            string.Equals(asset.Fingerprint.Sha256,
+                signal.DbcAsset.Fingerprint.Sha256,
+                StringComparison.OrdinalIgnoreCase));
+        return projectDbcPinned &&
             signal.Role == target.Role && signal.FrameId == target.CanId &&
             string.Equals(signal.SignalName, target.SignalName, StringComparison.Ordinal) &&
             string.Equals(signal.Unit, target.Unit, StringComparison.Ordinal) &&
