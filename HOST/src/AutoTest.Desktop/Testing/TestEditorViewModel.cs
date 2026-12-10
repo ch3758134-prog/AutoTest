@@ -190,8 +190,12 @@ public sealed class TestEditorViewModel : BindableBase
         CopyStepCommand = new DelegateCommand(CopyToClipboard, () => CanEditSelectedStep);
         CopyAsPublicFlowCommand = new DelegateCommand(
             async () => await CopyAsPublicFlowAsync(), () => CanEditSelectedStep);
+        InsertPublicFlowCommand = new DelegateCommand(InsertPublicFlowAtSelection,
+            () => !IsBusy && SelectedItem is not null);
+        // Available in any open TEST case; the clipboard is a detached
+        // snapshot shared by all editor tabs, not an ID in this document.
         PasteStepCommand = new DelegateCommand(PasteFromClipboard,
-            () => !IsBusy && SelectedItem is not null && _clipboardStepId is not null);
+            () => !IsBusy && SelectedItem is not null);
         AddMappingCommand = new DelegateCommand(async () => await AddMappingAsync(), () => !IsBusy);
         RemoveMappingCommand = new DelegateCommand(RemoveMapping, () => SelectedMapping is not null && !IsBusy);
         PrepareRunApprovalCommand = new DelegateCommand(PrepareRealRunApproval,
@@ -297,7 +301,6 @@ public sealed class TestEditorViewModel : BindableBase
         return true;
     }
     private string _stepFind = "";
-    private StepId? _clipboardStepId;
     public void ToggleExpansion(StepRowProjection row)
     {
         var wanted = StepSelectionKey.Of(row.Item);
@@ -827,6 +830,7 @@ public sealed class TestEditorViewModel : BindableBase
     public DelegateCommand PreflightCommand { get; }
     public DelegateCommand CopyStepCommand { get; }
     public DelegateCommand CopyAsPublicFlowCommand { get; }
+    public DelegateCommand InsertPublicFlowCommand { get; }
     public DelegateCommand PasteStepCommand { get; }
     /// <summary>
     /// Reuse an existing real TEST action by copying its validated step tree
@@ -880,37 +884,74 @@ public sealed class TestEditorViewModel : BindableBase
         finally { IsBusy = false; }
     }
 
+    /// <summary>
+    /// Direct TEST insertion of a saved project flow. A pinned call remains
+    /// an editable TEST step and is expanded by the normal run compiler.
+    /// </summary>
+    private void InsertPublicFlowAtSelection()
+    {
+        if (IsBusy || _selectedItem is null || !CanProceed()) return;
+        if (_workspace.Current?.Definition.Assets.Any(x =>
+            x.Kind == ProjectWorkspaceService.PublicFlowKind) != true)
+        {
+            StatusMessage = "当前工程还没有公共流程。请先在工程资源中创建或从公共资源库加入。";
+            return;
+        }
+        BeginInsertAtSelection("call-public-flow");
+    }
+
     private void CopyToClipboard()
     {
-        if (_selectedItem?.Step is not { } step) return;
-        _clipboardStepId = step.Id;
-        StatusMessage = "已复制步骤，选择位置后粘贴。";
-        PasteStepCommand.RaiseCanExecuteChanged();
+        if (!CanEditSelectedStep || !CanProceed() ||
+            _selectedItem?.Step is not { } step) return;
+        try
+        {
+            var source = _transaction.Current.Walk().First(x => x.Id == step.Id);
+            var snapshot = TestStepClipboardSnapshot.Capture(
+                _session.ProjectId.Value, _transaction.Current, source);
+            TestStepClipboard.Copy(snapshot);
+            StatusMessage = "已复制“" + source.Name + "”，可切换到其他用例粘贴。";
+        }
+        catch (Exception error) when (IsEditorError(error))
+        {
+            StatusMessage = "复制步骤失败：" + error.Message;
+        }
     }
+
     private void PasteFromClipboard()
     {
-        if (IsBusy || !CanProceed() || _clipboardStepId is not { } source ||
-            _selectedItem is not { } selected) return;
-        if (!_transaction.Current.Walk().Any(x => x.Id == source))
+        if (IsBusy || _selectedItem is not { } selected || !CanProceed()) return;
+        var snapshot = TestStepClipboard.Current;
+        if (snapshot is null)
         {
-            StatusMessage = "复制的原步骤已经不存在，无法在本用例中粘贴。";
-            _clipboardStepId = null;
-            PasteStepCommand.RaiseCanExecuteChanged();
+            StatusMessage = "请先复制一个步骤或步骤分组。";
+            return;
+        }
+        if (!snapshot.CanPasteInto(_session.ProjectId.Value))
+        {
+            StatusMessage = "来源步骤引用了其他 ECU 工程的资源。请先把公共资源加入当前工程，再配置调用；不会自动借用原工程的绑定。";
             return;
         }
         try
         {
-            var before = _transaction.Current.Walk().Select(x => x.Id).ToHashSet();
-            var coords = selected.Kind == StepTreeItemKind.Step
-                ? selected.CoordinatesForSibling() : selected.CoordinatesForAppend();
-            _transaction.Copy(source, selected.Phase, coords.ParentId, coords.Slot, coords.Index);
-            var clone = _transaction.Current.Walk().First(x => !before.Contains(x.Id));
-            RefreshTree(clone.Id);
-            StatusMessage = "已粘贴步骤。";
+            var location = ResolveLiveTreeItem(selected)
+                ?? throw new InvalidOperationException("插入位置已变化，请重新选择。");
+            var mode = location.Kind == StepTreeItemKind.Step
+                ? StepInsertionMode.After : StepInsertionMode.Append;
+            var insertion = StepInsertionTarget.Resolve(location, mode);
+            insertion.ValidateNode(snapshot.Tree);
+            var id = _transaction.PasteSnapshot(insertion.Phase,
+                insertion.ParentId, insertion.Slot, insertion.Index,
+                snapshot.Tree, snapshot.RequiredMappings);
+            if (!ValidateLatestAuthoringMutation()) return;
+            RefreshMappings();
+            RefreshTree(id);
+            StatusMessage = "已粘贴独立步骤“" + snapshot.Tree.Name +
+                "”，可编辑、撤销或再次粘贴。";
         }
         catch (Exception error) when (IsEditorError(error))
         {
-            StatusMessage = "无法粘贴到该分支：" + error.Message;
+            StatusMessage = "无法粘贴步骤：" + error.Message;
         }
     }
     public DelegateCommand AddMappingCommand { get; }
@@ -2052,6 +2093,7 @@ public sealed class TestEditorViewModel : BindableBase
         PreflightCommand?.RaiseCanExecuteChanged();
         CopyStepCommand?.RaiseCanExecuteChanged();
         CopyAsPublicFlowCommand?.RaiseCanExecuteChanged();
+        InsertPublicFlowCommand?.RaiseCanExecuteChanged();
         PasteStepCommand?.RaiseCanExecuteChanged();
         AddMappingCommand?.RaiseCanExecuteChanged();
         RemoveMappingCommand?.RaiseCanExecuteChanged();
