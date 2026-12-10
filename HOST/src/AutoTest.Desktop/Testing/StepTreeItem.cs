@@ -33,6 +33,27 @@ public sealed class StepTreeItem : BindableBase
     }
 
     public string Label { get; }
+    // The professional TreeGrid observes the same status and summary as the
+    // original TEST row projection. Real execution is never simulated here.
+    private string _status = "";
+    private string _details = "";
+    public string Status => _status;
+    public string Details => _details;
+    public string Sequence => Kind == StepTreeItemKind.Step
+        ? (Index + 1).ToString("D2") : "";
+    public void UpdatePresentation(string details, string status)
+    {
+        if (_details != details)
+        {
+            _details = details;
+            RaisePropertyChanged(nameof(Details));
+        }
+        if (_status != status)
+        {
+            _status = status;
+            RaisePropertyChanged(nameof(Status));
+        }
+    }
     public string Icon => Kind switch
     {
         StepTreeItemKind.Phase => "▣",
