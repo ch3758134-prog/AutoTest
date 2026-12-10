@@ -14,7 +14,7 @@
    <RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
   <DockPanel Grid.Row="0" Margin="0,0,0,11">
-   <TextBlock DockPanel.Dock="Right" Text="每次采集 1 路"
+   <TextBlock DockPanel.Dock="Right" Text="同次最多 12 路"
     FontSize="12" Foreground="#64748B" VerticalAlignment="Center"/>
    <TextBlock Text="选择采集信号" FontSize="18" FontWeight="SemiBold"
     Foreground="#1E3E5B"/>
