@@ -31,6 +31,9 @@ public partial class ResourceLibraryView : UserControl
         _onProjectResourcesChanged = onProjectResourcesChanged;
         InitializeComponent();
         LibraryGrid.ItemsSource = _items;
+        // SfDataGrid raises its own GridSelectionChangedEventArgs rather
+        // than WPF's SelectionChangedEventArgs used by the ComboBox.
+        LibraryGrid.SelectionChanged += (_, _) => UpdateButtons();
         ProjectResourceList.ItemsSource = _projectItems;
         LibraryLocation.Text = _library.RootDirectory;
         LibraryLocation.ToolTip = _library.RootDirectory;
