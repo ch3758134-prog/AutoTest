@@ -199,6 +199,31 @@ public sealed class StepEditTransaction
         var (phase, parent, slot, index) = Find(id);
         ChangeList(phase, parent, slot, nodes => nodes.RemoveAt(index));
     }
+    /// <summary>Delete a batch of siblings in one undoable document transaction.</summary>
+    public void DeleteMany(IReadOnlyCollection<StepId> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var distinct = ids.Distinct().ToArray();
+        if (distinct.Length == 0)
+            throw new ArgumentException("至少选择一个步骤。", nameof(ids));
+        var first = Find(distinct[0]);
+        foreach (var id in distinct.Skip(1))
+        {
+            var next = Find(id);
+            if (next.phase != first.phase || next.parent != first.parent ||
+                next.slot != first.slot)
+                throw new InvalidOperationException("批量删除只能操作同一层级的步骤。");
+        }
+        var lookup = distinct.ToHashSet();
+        ChangeList(first.phase, first.parent, first.slot, nodes =>
+        {
+            var updated = nodes.Where(node => !lookup.Contains(node.Id)).ToImmutableArray();
+            if (nodes.Length - updated.Length != distinct.Length)
+                throw new InvalidOperationException("选中步骤与当前文档不一致。");
+            return updated;
+        });
+    }
+
     public void Copy(StepId id, TestPhase targetPhase, StepId? parent, string? slot, int index) =>
         Insert(targetPhase, parent, slot, index,
             CloneForReuse(Current.Walk().First(x => x.Id == id)));
