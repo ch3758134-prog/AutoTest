@@ -354,14 +354,24 @@ public partial class WaveWorkbenchWindow : Window
     {
         _workspaceMode = WaveWorkspaceMode.Capture;
         HighlightMode(CaptureModeButton);
+        // Merely navigating back to Capture must not throw away the A/B
+        // selection from history. Starting a NEW capture is explicit.
+        if (_model.SelectedSession is null && !_model.IsCapturing &&
+            !_model.IsAcquisitionRunning && !_model.IsObserving)
+            _model.ShowLiveCommand?.Execute();
+        SetEvidencePanelOpen(false);
+        UpdateWaveVisualFocus();
+    }
+
+    private void StartNewCapture_Click(object sender, RoutedEventArgs e)
+    {
         if (!_model.IsCapturing && !_model.IsAcquisitionRunning &&
             !_model.IsObserving)
         {
             _model.SelectedSession = null;
             _model.ShowLiveCommand?.Execute();
         }
-        SetEvidencePanelOpen(false);
-        UpdateWaveVisualFocus();
+        ShowCaptureHome_Click(sender, e);
     }
 
     private void ShowHistory_Click(object sender, RoutedEventArgs e)
