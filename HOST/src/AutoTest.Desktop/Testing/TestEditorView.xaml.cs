@@ -5,6 +5,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Syncfusion.UI.Xaml.Grid;
+using Syncfusion.UI.Xaml.TreeGrid.Helpers;
+using Syncfusion.UI.Xaml.ScrollAxis;
 using AutoTest.Desktop.Shell;
 
 namespace AutoTest.Desktop.Testing;
@@ -451,9 +453,17 @@ public partial class TestEditorView : UserControl
         if (e.Key is not (Key.Enter or Key.Return)) return;
         e.Handled = true;
         if (_viewModel.NavigateSearch(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) &&
-            _viewModel.SelectedRow is { } row)
-            StepsList.ScrollIntoView(row);
+            _viewModel.SelectedItem is { } item)
+            ScrollProfessionalStepIntoView(item);
         StepSearch.Focus();
+    }
+
+    private void ScrollProfessionalStepIntoView(StepTreeItem item)
+    {
+        if (!IsLoaded || ProfessionalStepsTree is null) return;
+        var rowIndex = ProfessionalStepsTree.ResolveToRowIndex(item);
+        if (rowIndex < 0) return;
+        ProfessionalStepsTree.ScrollInView(new RowColumnIndex(rowIndex, 1));
     }
 
     private async void SaveEditor_Click(object sender, RoutedEventArgs e)
@@ -496,10 +506,11 @@ public partial class TestEditorView : UserControl
     private void FollowCurrentRunStep(AutoTest.Core.StepId id)
     {
         if (!IsLoaded || FollowRunningStep?.IsChecked != true) return;
-        var row = _viewModel.StepRows.FirstOrDefault(x => x.Item.Step?.Id == id);
-        // Scroll only; do not change the engineer's selection or open an
-        // inspector while hardware steps are executing.
-        if (row is not null) StepsList.ScrollIntoView(row);
+        var item = StepTreeItem.Walk(_viewModel.StepRoots)
+            .FirstOrDefault(x => x.Step?.Id == id);
+        // Scroll only. Do not change the engineer's multi-selection, open
+        // an inspector or interfere with CAN receiving while the test runs.
+        if (item is not null) ScrollProfessionalStepIntoView(item);
     }
 
     private void AddAtRow_Click(object sender, RoutedEventArgs e)
