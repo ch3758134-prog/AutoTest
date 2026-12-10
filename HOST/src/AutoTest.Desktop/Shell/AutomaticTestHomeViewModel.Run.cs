@@ -639,6 +639,29 @@ public sealed partial class AutomaticTestHomeViewModel
         return text;
     }
 
+    private static string DescribeCaseResultProblem(
+        TestDocument program, RealRunResult result, RealStepFact? failedStep)
+    {
+        // An evidence-review failure is not a missing executor step.
+        if (failedStep is not null) return DescribeBlockingStep(program, failedStep);
+        return result.RecordFailureReason switch
+        {
+            "EVIDENCE_GATE_NOT_MET" =>
+                "所有步骤可能已执行完成，但记录中的功能判定未全部通过" +
+                "本次工程和真实采样证据核对。本项不能判为合格，" +
+                "需要核对本次用例的判定来源。",
+            "TEST_ACTION_EVIDENCE_INCOMPLETE" =>
+                "操作已执行，但原始执行记录不完整，本项结果无法确认。",
+            "TEST_EXECUTION_ERROR" =>
+                "用例执行期间发生内部错误，记录中没有对应的失败步骤。",
+            "TEST_OPERATOR_ABORTED" =>
+                "执行收到停止请求，当前用例未完成。",
+            "TEST_NO_CONCLUSIVE_ECU_VERDICT" =>
+                "用例未产生可确认的 ECU 功能检测结果。",
+            _ => "用例没有形成确定的检测结果，未继续执行后续用例。"
+        };
+    }
+
     private static string ActualStepStateLabel(RealStepStatus status) => status switch
     {
         RealStepStatus.Completed => "已完成",
@@ -1414,6 +1437,9 @@ public sealed partial class AutomaticTestHomeViewModel
                     RealTestVerdict.Passed => "实测通过",
                     RealTestVerdict.CompletedNoAssertion => "动作完成 · 无功能判定",
                     RealTestVerdict.Failed => "功能判定失败",
+                    RealTestVerdict.Inconclusive when
+                        run.RecordFailureReason == "EVIDENCE_GATE_NOT_MET" =>
+                        "判定证据未核实",
                     RealTestVerdict.Inconclusive => "数据不足 · 未得结论",
                     RealTestVerdict.Aborted => "已停止",
                     _ => "执行异常"
@@ -1476,7 +1502,7 @@ public sealed partial class AutomaticTestHomeViewModel
                         f.Status is not (RealStepStatus.Completed or
                             RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
                     throw new InvalidDataException("用例未能继续：" + item.Entry.DisplayName +
-                        "；" + DescribeBlockingStep(item.Program, blockingFact));
+                        "；" + DescribeCaseResultProblem(item.Program, run, blockingFact));
                 }
                 // Periodic senders are still owned by projectScope here.
                 await projectScope.Actions.CheckHealthAsync(ct);
@@ -1557,6 +1583,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 ? "执行收到了取消请求，但本次未记录到明确的取消来源。请核对工位事件与设备连接。"
                 : _operatorCancellationReason;
             OperatorRunState = "检测已中止";
+            OperatorFailure = failure;
             SetProductionStopReason(failure);
             AddOperatorEvent("检测中止 · " + _productionStopPosition + " · " + failure);
         }
@@ -1568,6 +1595,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 OperatorFlashState = "烧录未验证完成，ECU 状态未知";
             outcome = "执行异常，检测未完成";
             failure = error.Message;
+            OperatorFailure = failure;
             OperatorRunState = "检测中断";
             SetProductionStopReason(failure);
             AddOperatorEvent("执行异常 · " + _productionStopPosition + " · " + error.Message);
