@@ -4,6 +4,7 @@
  xmlns:chrome="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
  xmlns:navigation="clr-namespace:AutoTest.Desktop.Shell.Navigation"
  xmlns:hardware="clr-namespace:AutoTest.Desktop.Hardware"
+ xmlns:syncfusion="http://schemas.syncfusion.com/wpf"
  Title="{Binding WindowTitle}" Width="1530" Height="880" MinWidth="820" MinHeight="455"
  WindowStartupLocation="CenterScreen" WindowState="Maximized" WindowStyle="None"
  PreviewKeyDown="Window_PreviewKeyDown"
@@ -405,24 +406,38 @@
       Width="5" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
       Background="#D6E1ED" HorizontalAlignment="Stretch" ShowsPreview="True"
       DragCompleted="EngineeringCanSplitter_DragCompleted"/>
-     <hardware:EngineeringCanMonitorView x:Name="EngineeringCanMonitor"
-      Grid.Column="2"/>
-     <GridSplitter Grid.Column="3" ResizeDirection="Columns"
-      Background="#EDF2F7" HorizontalAlignment="Stretch" ShowsPreview="True"/>
-     <Grid Grid.Column="4" Background="#FAFBFB">
-      <Grid.RowDefinitions><RowDefinition Height="35"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <Border Grid.Row="0" Background="#FAFBFB" BorderBrush="#E1E5E9" BorderThickness="0,0,0,1">
-       <DockPanel Margin="12,0">
-        <Button DockPanel.Dock="Right" Content="×" Click="ToggleInspector_Click"
-         Width="24" Height="24" MinWidth="0" MinHeight="0" Style="{StaticResource AtQuietButton}"
-         VerticalAlignment="Center" ToolTip="隐藏属性"/>
-        <TextBlock Text="{Binding InspectorHeading}" FontSize="12" FontWeight="SemiBold"
-         VerticalAlignment="Center"/>
-       </DockPanel>
-      </Border>
-      <ContentControl Grid.Row="1" Content="{Binding ActiveEditorInspector}"
-       HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-     </Grid>
+     <!-- The real CAN service stays alive across tool-window docking.
+          Only its view is hosted here; no new subscription or USB session. -->
+     <syncfusion:DockingManager x:Name="EngineeringToolDocks"
+      Grid.Column="2" Grid.ColumnSpan="3" PersistState="True"
+      UseDocumentContainer="False">
+      <hardware:EngineeringCanMonitorView x:Name="EngineeringCanMonitor"
+       syncfusion:DockingManager.Header="CAN 监视"
+       syncfusion:DockingManager.State="Dock"
+       syncfusion:DockingManager.SideInDockedMode="Left"/>
+      <Grid x:Name="InspectorDock" Background="#FAFBFB"
+       syncfusion:DockingManager.Header="步骤属性"
+       syncfusion:DockingManager.State="Dock"
+       syncfusion:DockingManager.SideInDockedMode="Right">
+       <Grid.RowDefinitions>
+        <RowDefinition Height="35"/>
+        <RowDefinition Height="*"/>
+       </Grid.RowDefinitions>
+       <Border Grid.Row="0" Background="#FAFBFB" BorderBrush="#E1E5E9"
+        BorderThickness="0,0,0,1">
+        <DockPanel Margin="12,0">
+         <Button DockPanel.Dock="Right" Content="×" Click="ToggleInspector_Click"
+          Width="24" Height="24" MinWidth="0" MinHeight="0"
+          Style="{StaticResource AtQuietButton}" VerticalAlignment="Center"
+          ToolTip="隐藏属性"/>
+         <TextBlock Text="{Binding InspectorHeading}" FontSize="12"
+          FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
+       </Border>
+       <ContentControl Grid.Row="1" Content="{Binding ActiveEditorInspector}"
+        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+      </Grid>
+     </syncfusion:DockingManager>
     </Grid>
    </Grid>
   </Grid>
