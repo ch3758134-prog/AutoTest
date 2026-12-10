@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Syncfusion.UI.Xaml.Grid;
 using AutoTest.Desktop.Shell;
 
 namespace AutoTest.Desktop.Testing;
@@ -16,6 +17,7 @@ public partial class TestEditorView : UserControl
     private TestStepInspector? _inspector;
     private bool _inspectorInitialized;
     private bool _restoringStepRow;
+    private bool _restoringProfessionalTree;
     private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
     private TestActionOption[] _visiblePaletteActions = [];
     private StepPaletteSection[] _paletteSections = [];
@@ -41,6 +43,12 @@ public partial class TestEditorView : UserControl
         _viewModel.InspectorLoading += ShowInspectorLoading;
         _viewModel.ActionPaletteRequested += OpenActionPalette;
         _viewModel.AllowEditorAction = TryLeaveInspector;
+        _viewModel.PropertyChanged += (_, changed) =>
+        {
+            if (changed.PropertyName == nameof(TestEditorViewModel.SelectedRow))
+                Dispatcher.BeginInvoke(new Action(SyncProfessionalSelection),
+                    DispatcherPriority.Background);
+        };
         _viewModel.CanAutoPersist = () =>
             !IsPropertyEditorOpen && _activeQuickRow?.IsInlineEditing != true;
         Loaded += (_, _) =>
@@ -50,6 +58,8 @@ public partial class TestEditorView : UserControl
             if (_inspectorInitialized) return;
             _inspectorInitialized = true;
             _viewModel.ResetInspector();
+            ProfessionalStepsTree.ExpandAllNodes();
+            SyncProfessionalSelection();
         };
     }
 
@@ -502,6 +512,52 @@ public partial class TestEditorView : UserControl
         if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
         if (_viewModel.AddChildCommand.CanExecute())
             _viewModel.AddChildCommand.Execute();
+    }
+
+    /// <summary>
+    /// Syncfusion selection is owned by the real hierarchical TEST view.
+    /// Business operations still go through the shared authoring transaction.
+    /// </summary>
+    private void ProfessionalStepsTree_SelectionChanged(
+        object sender, GridSelectionChangedEventArgs e)
+    {
+        if (_restoringProfessionalTree) return;
+        var selected = ProfessionalStepsTree.SelectedItems
+            .OfType<StepTreeItem>().ToArray();
+        _viewModel.UpdateSelectedItems(selected);
+        if (ProfessionalStepsTree.SelectedItem is not StepTreeItem item) return;
+        _viewModel.SelectItem(item);
+        if (!ReferenceEquals(_viewModel.SelectedItem, item))
+            SyncProfessionalSelection();
+    }
+
+    private void SyncProfessionalSelection()
+    {
+        if (_restoringProfessionalTree || ProfessionalStepsTree is null ||
+            _viewModel.SelectedItem is not { } item ||
+            ReferenceEquals(ProfessionalStepsTree.SelectedItem, item)) return;
+        _restoringProfessionalTree = true;
+        try
+        {
+            ProfessionalStepsTree.SelectedItem = item;
+        }
+        finally { _restoringProfessionalTree = false; }
+    }
+
+    private void ProfessionalStepsTree_DoubleClick(object sender,
+        MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || IsPropertyEditorOpen ||
+            ProfessionalStepsTree.SelectedItem is not StepTreeItem
+                { Kind: StepTreeItemKind.Step } item) return;
+        _viewModel.SelectItem(item);
+        if (!ReferenceEquals(_viewModel.SelectedItem, item)) return;
+        if (_viewModel.EditParametersCommand.CanExecute())
+        {
+            _focusPrimaryOnNextInspector = true;
+            _viewModel.EditParametersCommand.Execute();
+            e.Handled = true;
+        }
     }
 
     private void StepsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
