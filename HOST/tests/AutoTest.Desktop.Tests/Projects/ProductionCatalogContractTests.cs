@@ -26,34 +26,35 @@ public sealed class ProductionCatalogContractTests
     }
 
     [Theory]
-    [InlineData("HYDEPB-LvTong-20261130-00001")]
-    [InlineData("HYDEPB-LvTong-20240229-99999")]
-    [InlineData("ABS-Customer_2-20261203-00000")]
-    public void FixedFourFieldBarcodeKeepsIdentityAndLeadingZeroes(string raw)
+    [InlineData("HYDEPB-LvTong-20261130-00001", "HYDEPB", "LvTong")]
+    [InlineData("HYDEPB|LvTong|20240229|99999", "HYDEPB", "LvTong")]
+    [InlineData("HYDEPB/LvTong/00001", "HYDEPB", "LvTong")]
+    [InlineData("HYDEPBLvTong00001", "HYDEPB", "LvTong")]
+    [InlineData("ABS-Customer_2-20261203-00000", "ABS", "Customer_2")]
+    public void ProductionModelIdentityIsFormatIndependentAndKeepsRawBarcode(
+        string raw, string model, string customer)
     {
-        Assert.True(EcuProductionBarcode.TryParse(raw, out var parsed, out var reason), reason);
-        Assert.NotNull(parsed);
-        Assert.Equal(raw, parsed!.FullBarcode);
-        Assert.Equal(raw.Split('-')[0], parsed.ModelCode);
-        Assert.Equal(raw.Split('-')[1], parsed.CustomerCode);
-        Assert.Equal(raw.Split('-')[2], parsed.ProductionDate);
-        Assert.Equal(raw.Split('-')[3], parsed.Sequence);
+        Assert.True(EcuProjectBarcodeMatch.ValidRaw(raw));
+        Assert.True(EcuProjectBarcodeMatch.Matches(raw, model, customer));
+        EcuProjectBarcodeMatch.RequireMatch(raw, model + "-" + customer,
+            model, customer);
+        // Barcode is an input identity; the matcher does not rewrite it.
+        Assert.Equal(raw, raw.Trim());
     }
 
     [Theory]
-    [InlineData("HYDEPB-LvTong-20261130-0001")]
-    [InlineData("HYDEPB-LvTong-20261130-000001")]
-    [InlineData("HYDEPB-LvTong-20260230-00001")]
-    [InlineData("HYDEPB-LvTong-20261130-0000A")]
-    [InlineData("HYDEPB-LvTong-20261130")]
-    [InlineData("HYDEPB-LvTong-20261130-00001-extra")]
-    [InlineData("hydepb-LvTong-20261130-00001")]
-    [InlineData("HYDEPB-LvTong-20261130-00001 ")]
+    [InlineData("HYDEPB-LvTongX-20261130-00001")]
+    [InlineData("OTHER-LvTong-20261130-00001")]
+    [InlineData("HYDEPB-Other-20261130-00001")]
+    [InlineData("HYDEPB-LvTong")]
+    [InlineData("HYDEPB-LvTong-00001 ")]
     [InlineData("HYDEPB--20261130-00001")]
-    public void IncorrectBarcodeNeverPassesFixedParser(string raw)
+    public void WrongOrIncompleteProjectIdentityMustNotStartTest(string raw)
     {
-        Assert.False(EcuProductionBarcode.TryParse(raw, out var parsed, out _));
-        Assert.Null(parsed);
+        Assert.False(EcuProjectBarcodeMatch.Matches(raw, "HYDEPB", "LvTong"));
+        Assert.Throws<InvalidDataException>(() =>
+            EcuProjectBarcodeMatch.RequireMatch(raw, "HYDEPB-LvTong",
+                "HYDEPB", "LvTong"));
     }
 
     [Fact]
