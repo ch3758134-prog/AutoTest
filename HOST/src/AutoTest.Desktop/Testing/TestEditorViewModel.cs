@@ -261,10 +261,13 @@ public sealed class TestEditorViewModel : BindableBase
     private AutoTest.Core.StepId[] _selectedBatchStepIds = [];
     public int SelectedStepCount => _selectedBatchStepIds.Length;
 
-    public void UpdateBatchSelection(IEnumerable<StepRowProjection> selectedRows)
+    public void UpdateBatchSelection(IEnumerable<StepRowProjection> selectedRows) =>
+        UpdateSelectedItems(selectedRows.Select(row => row.Item));
+
+    public void UpdateSelectedItems(IEnumerable<StepTreeItem> selectedItems)
     {
-        var ids = selectedRows.Where(row => row.IsStep && row.Item.Step is not null)
-            .Select(row => row.Item.Step!.Id).Distinct().ToArray();
+        var ids = selectedItems.Where(item => item.Kind == StepTreeItemKind.Step &&
+            item.Step is not null).Select(item => item.Step!.Id).Distinct().ToArray();
         if (_selectedBatchStepIds.SequenceEqual(ids)) return;
         _selectedBatchStepIds = ids;
         RaisePropertyChanged(nameof(SelectedStepCount));
@@ -277,16 +280,19 @@ public sealed class TestEditorViewModel : BindableBase
                 ? new[] { selected.Id } : Array.Empty<StepId>();
         if (ids.Length == 0)
             throw new InvalidOperationException("请先选择测试步骤。");
-        var lookup = ids.ToHashSet();
-        var rows = StepRows.Where(row => row.IsStep &&
-            row.Item.Step is { } node && lookup.Contains(node.Id)).ToArray();
-        if (rows.Length != ids.Length)
+        var selectedIds = ids.ToHashSet();
+        var treeItems = StepTreeItem.Walk(StepRoots)
+            .Where(item => item.Step is { } step && selectedIds.Contains(step.Id))
+            .ToArray();
+        if (treeItems.Length != selectedIds.Count)
             throw new InvalidOperationException("选中步骤已变化，请重新选择。");
-        var first = rows[0].Item;
-        if (rows.Any(row => row.Item.Phase != first.Phase ||
-            !ReferenceEquals(row.Item.Parent, first.Parent)))
+        var first = treeItems[0];
+        if (treeItems.Any(item => item.Phase != first.Phase ||
+            !ReferenceEquals(item.Parent, first.Parent)))
             throw new InvalidOperationException("请选择同一层级的步骤进行批量操作。");
-        return rows.Select(row => row.Item.Step!).ToArray();
+        var live = _transaction.Current.Walk().ToDictionary(step => step.Id);
+        return treeItems.OrderBy(item => item.Index)
+            .Select(item => live[item.Step!.Id]).ToArray();
     }
 
     public string StepFind
@@ -892,9 +898,9 @@ public sealed class TestEditorViewModel : BindableBase
         if (replaceSource)
         {
             var selected = sourceIds.ToHashSet();
-            var indices = StepRows.Where(row => row.IsStep &&
-                row.Item.Step is { } step && selected.Contains(step.Id))
-                .Select(row => row.Item.Index).OrderBy(x => x).ToArray();
+            var indices = StepTreeItem.Walk(StepRoots).Where(item =>
+                item.Step is { } step && selected.Contains(step.Id))
+                .Select(item => item.Index).OrderBy(x => x).ToArray();
             if (indices.Length != roots.Length ||
                 indices[^1] - indices[0] + 1 != indices.Length)
             {
