@@ -5,6 +5,10 @@
     <PackageVersion Include="Prism.DryIoc" Version="9.0.537" />
     <!-- MIT-licensed open-source WPF Fluent controls, no commercial key. -->
     <PackageVersion Include="WPF-UI" Version="4.3.0" />
+    <!-- Syncfusion Community License: personal-use eligibility is verified by Syncfusion. -->
+    <PackageVersion Include="Syncfusion.SfGrid.WPF" Version="35.2.15" />
+    <PackageVersion Include="Syncfusion.Tools.WPF" Version="35.2.15" />
+    <PackageVersion Include="Syncfusion.Licensing" Version="35.2.15" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <PackageVersion Include="System.IO.Ports" Version="10.0.12" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
