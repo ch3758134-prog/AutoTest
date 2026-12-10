@@ -786,8 +786,8 @@ public sealed partial class WaveWorkbenchViewModel
                     References.Add(entry);
                 if (!Items.Any(x => x.IsReference && x.Id == id))
                     Items.Add(new WaveItem(entry.Name,
-                        "标准 · " + entry.Signal.SignalName + " · " +
-                        entry.CreatedUtc.ToLocalTime().ToString("MM-dd HH:mm"),
+                        "参考 · " + entry.Signal.SignalName + " · " +
+                        entry.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
                         id, true, entry, "Reference"));
             }
             // Keep the saved name visible for immediate confirmation.
