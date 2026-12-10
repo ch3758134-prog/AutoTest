@@ -38,6 +38,10 @@ public sealed class WaveSignalTrack : BindableBase
     public DateTimeOffset? LastSampleUtc { get; private set; }
     public IReadOnlyList<WaveChartPoint> Points => _recent.ToArray();
     private double _lastSeconds = double.NegativeInfinity;
+    private bool _pendingPreview;
+    private string _pendingLatest = "";
+    private string _pendingClock = "";
+    private string _pendingState = "";
     public bool StepStyle
     {
         get => _stepStyle;
@@ -60,6 +64,7 @@ public sealed class WaveSignalTrack : BindableBase
     {
         _recent.Clear();
         _lastSeconds = double.NegativeInfinity;
+        _pendingPreview = false;
         _hasGap = false;
         _hasTimeError = false;
         ClockLabel = "未收到时间戳";
@@ -70,34 +75,68 @@ public sealed class WaveSignalTrack : BindableBase
     }
 
     public void Add(double seconds, double value, DateTimeOffset utc, bool gap,
-        TimeQuality quality)
+        TimeQuality quality, bool deferUi = false)
     {
-        if (!double.IsFinite(seconds) || !double.IsFinite(value)) { State = "无效数据"; return; }
+        if (!double.IsFinite(seconds) || !double.IsFinite(value))
+        {
+            Mark("无效数据");
+            return;
+        }
         if (seconds <= _lastSeconds)
         {
             _hasTimeError = true;
-            State = "时间戳未递增";
+            Mark("时间戳未递增");
             return;
         }
         _recent.Enqueue(new WaveChartPoint(seconds, value));
         _lastSeconds = seconds;
         while (_recent.Count > 6000) _recent.Dequeue();
-        Latest = value.ToString("G6", CultureInfo.InvariantCulture) +
-            (string.IsNullOrWhiteSpace(Unit) ? "" : " " + Unit);
         LastSampleUtc = utc;
-        Received++;
         _hasGap |= gap;
-        ClockLabel = quality switch
+        var latest = value.ToString("G6", CultureInfo.InvariantCulture) +
+            (string.IsNullOrWhiteSpace(Unit) ? "" : " " + Unit);
+        var clock = quality switch
         {
             TimeQuality.HostArrivalOnly => "主机接收时间 · 非硬件同步",
             TimeQuality.SynchronizedHardware => "硬件同步时间",
             _ => "时间质量：" + quality
         };
-        State = _hasTimeError ? "时间序列异常" :
+        var state = _hasTimeError ? "时间序列异常" :
             _hasGap ? "曾出现数据缺口" : "接收正常";
+        if (deferUi)
+        {
+            // Hundreds of real CAN events can arrive in one UI tick. Only
+            // the latest display properties need WPF change notifications.
+            _received++;
+            _pendingLatest = latest;
+            _pendingClock = clock;
+            _pendingState = state;
+            _pendingPreview = true;
+        }
+        else
+        {
+            Latest = latest;
+            ClockLabel = clock;
+            State = state;
+            Received++;
+        }
     }
 
-    public void Mark(string message) => State = message;
+    public void PublishPreview()
+    {
+        if (!_pendingPreview) return;
+        _pendingPreview = false;
+        Latest = _pendingLatest;
+        ClockLabel = _pendingClock;
+        State = _pendingState;
+        RaisePropertyChanged(nameof(Received));
+    }
+
+    public void Mark(string message)
+    {
+        if (_pendingPreview) _pendingState = message;
+        State = message;
+    }
 }
 
 /// <summary>One displayed lane uses a shared horizontal time axis. Reference
