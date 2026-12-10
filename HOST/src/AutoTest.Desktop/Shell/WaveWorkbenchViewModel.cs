@@ -116,10 +116,15 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
             if (!SetProperty(ref _selected, value)) return;
             if (value is not null)
             {
+                // An explicitly selected single evidence item replaces the
+                // active grouped session. Invalidate a pending group load so
+                // it cannot repaint the wrong waveform after this selection.
                 _selectedSession = null;
+                _isSessionLoading = false;
                 RaisePropertyChanged(nameof(SelectedSession));
                 ++_sessionLoadGeneration;
                 _sessionSeries.Clear();
+                ClearDisplayProjections();
                 ClearCrop();
                 IsLiveView = false;
                 RaisePropertyChanged(nameof(DisplayMode));
