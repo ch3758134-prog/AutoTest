@@ -147,7 +147,27 @@ public sealed partial class WaveWorkbenchViewModel
         return created;
     }
 
-    private void ClearDisplayProjections() => _displayProjections.Clear();
+    private readonly Dictionary<WaveSeries, (DateTimeOffset Origin, IReadOnlyList<WaveChartPoint> Points)>
+        _sessionAxisProjections = new(ReferenceEqualityComparer.Instance);
+
+    private IReadOnlyList<WaveChartPoint> ProjectOnSessionAxis(
+        WaveSeries series, DateTimeOffset sharedOrigin)
+    {
+        if (_sessionAxisProjections.TryGetValue(series, out var cached) &&
+            cached.Origin == sharedOrigin) return cached.Points;
+        var raw = ProjectForDisplay(series).Points;
+        var offset = (series.Origin.Utc - sharedOrigin).TotalSeconds;
+        var points = Math.Abs(offset) < 1e-9 ? raw : raw.Select(p =>
+            new WaveChartPoint(p.Seconds + offset, p.Value)).ToArray();
+        _sessionAxisProjections[series] = (sharedOrigin, points);
+        return points;
+    }
+
+    private void ClearDisplayProjections()
+    {
+        _displayProjections.Clear();
+        _sessionAxisProjections.Clear();
+    }
     private int _sessionLoadGeneration;
     private WaveReferenceEntry? _selectedReference;
     private WaveSeries? _referenceOverlay;
@@ -390,13 +410,8 @@ public sealed partial class WaveWorkbenchViewModel
                 double.IsFinite(relative) && relative >= 0;
             return _sessionSeries.Select((s, i) =>
             {
-                var offset = (s.Origin.Utc - start).TotalSeconds;
                 var projection = ProjectForDisplay(s);
-                // Actual sample coordinates are immutable; only the shared
-                // origin offset changes when a different session is selected.
-                var points = Math.Abs(offset) < 1e-9 ? projection.Points :
-                    projection.Points.Select(p =>
-                        new WaveChartPoint(p.Seconds + offset, p.Value)).ToArray();
+                var points = ProjectOnSessionAxis(s, start);
                 // The recorded signal itself is the proposed standard.
                 // Preview the comparison envelope; this does NOT constitute
                 // a TEST verdict or change the saved measurement evidence.
