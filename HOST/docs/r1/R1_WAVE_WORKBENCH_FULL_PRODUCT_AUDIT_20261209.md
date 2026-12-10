@@ -154,7 +154,7 @@
 
 **审查结论**：目前最大问题是产品流程与技术执行策略错位。卡顿不是可以通过“减少文字/减少按钮”解决的；连续性不是增加「下一步」提示就能解决的；视角引导也不是把右侧栏做宽就能解决的。必须让性能、稳定工作对象、任务焦点和真实测试契约一体化实施。
 
-**已证实**：上述源码中的同步计算/文件操作、全量重绘、全量清空刷新、状态耦合和遮挡路径客观存在。**尚未证实**：各点在用户 Windows 上分别占多少毫秒、是否存在独立驱动/USB 阻塞、GPU/RDP/DPI 相关因素，需 Release 实测追踪。**本次没有修改 UI/业务源码，不声称卡顿已经修复。**
+**已证实**：上述源码中的同步计算/文件操作、全量重绘、全量清空刷新、状态耦合和遮挡路径客观存在。**尚未证实**：各点在用户 Windows 上分别占多少毫秒、是否存在独立驱动/USB 阻塞、GPU/RDP/DPI 相关因素，需 Release 实测追踪。**以上为审查阶段结论；随后已进入 R1 源码实施，实施范围与未完成项见第 9 节。**
 
 参考成熟产品的原则（借鉴组织方式，不照搬界面）：微软 WPF 官方提倡保持 Dispatcher 短任务和轻量绘制对象，见
 https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/threading-model 和
@@ -163,3 +163,43 @@ Saleae Logic 2 区分连接、通道、采集、会话与测量位置，见
 https://www.saleae.com/support/logic-software/viewing-and-analyzing-data/navigating-the-software ；
 NI FlexLogger 将测量设置、采集、可视化和可追溯记录组织为连续操作，见
 https://www.ni.com/en/shop/data-acquisition-and-control/flexlogger/running-a-test-in-flexlogger-.html 。
+
+
+## 9. 2026-12-09 · R1 源码实施结果与剩余验收
+
+**状态：实际修改并推送了 R1 源码；尚未在 Windows 上编译、运行 WPF、测量延迟或进行 ECU 台架试验。** 此阶段不运行 CI，不修改主控/KEY 固件、USB 命令协议、物理动作保持语义或正式判定安全门槛。
+
+### 9.1 已在源码实现
+
+1. **绘图与操作延迟**：`WaveWorkbenchViewModel.Workspace.cs` 缓存不可变真实波形的坐标投影、数据质量及多通道相对 UTC 轴；实时预览轨道重用绘图快照，不在每次 CAN 回调发出所有 WPF 属性通知；`WaveWorkbenchWindow.xaml.cs` 把同一 Dispatcher 周期内的多次绘图请求合并一次执行。
+2. **A/B 跟手性**：曲线绘图与可拖动 A/B 游标分开；鼠标移动更新现有标线与区外阴影，而不重建 Canvas；保存选区改成按版本有序的后台 I/O，用户输入事件不执行 `WriteThrough/Flush(true)`。
+3. **同一份波形的使用连续性**：历史刷新按资产身份增量对齐，不再先清空所有列表/图；从历史切回采集不默认取消选中 A/B，显式「重新采集」才新建上下文；新记录在后台验证时保留上一画面，但比较/另存命令需要新对象真正加载后才可执行，避免错误标准；加载失败不会把旧数据当新记录。
+4. **直接比较和视觉**：独立比较模式重新露出参考、阈值和比较按钮，实际 `ComparisonSummary` 显示在同一工作面板，历史页面可重新截取/保存；分离 `Capture/History/Standards/Comparison` 视角状态；标准管理采用大列空间；图表不再把实测自身画成“参考”；当前图标题按「采集→等待响应→截取→保存/比较」切换。
+5. **多通道同次波形**：DBC 选择器、动作采集方案、主录波器、会话共同 A/B 截取、标准保存统一为 1～12 路；自动截取对各电流通道分别寻找活动区间，再取首次离零到最后回零的公共区间；不完整时退回全范围且保留人工调整；每路至少需要两条真实样本。
+6. **TEST 基本可操作性**：WaveCheck 仅使用整体波形比较时可合法保存，不强制添加可选的特征规则；编辑器新增规则参数建议、单条/批量历史试算改为工作线程计算并核对选择版本，避免同步读取最多 50 份证据阻塞 UI。
+7. **DBC 工程资源变化**：同一路径普通工程自动保存不重置当前波形，生效 DBC 资产身份变化触发选择器更新；采集期间推迟刷新到停止后执行。
+
+增量测试源码：`HOST/tests/AutoTest.Specialists.Tests/Wave/WaveLabAnalysisTests.cs` 补两条双通道共用自动截取/缺回零测试；`HOST/tests/AutoTest.Desktop.Tests/Shell/WaveStimulusRecipeTests.cs` 增加十二路采集方案保存、读取、刺激动作不变测试。**测试源码已经提交，不等于已运行或已通过。**
+
+### 9.2 已确认但本次尚未完成/不冒称完成的部分
+
+- 当前绘图虽已减少数据处理与事件抖动，**实际曲线层仍是 WPF Canvas 的多元素重建**。全量轻量图元渲染器 (`DrawingVisual/StreamGeometry`) 及大量数据的实测 P95 尚未完成；这也是后续仍可能出现卡顿的最大已知风险。
+- **TEST 的 `featureRules` 与 `overall` 比较目前为二选一，不是整体 + 峰值/时长同时判定**。必须成套修改 `IWavePort`、`ConfiguredWavePort`、`RealRunCoordinator`、`RealTestRecordSession` 和证据归档/校验合同，而不能只在界面添加复选框；否则可能出现 3 份证据/通道而 RECORD 只接受 2 份。**此轮未改变生产判定算法或安全证据准入**。
+- 标准管理现已扩出操作空间，但仍使用 `WaveEvidenceTabs` 的旧项模型，完整的全文检索、TEST 引用展示及 UI 重排尚未完成。
+- `RefreshAsync` 改成结果差量合并并保留选中对象，但后台仍全量扫描至多 500 个历史 evidence、200 个 session；长期历史海量检索仍需要独立持久索引/分页设计。
+- 当前 Windows 构建、XAML 加载、不同 DPI/窗口尺寸的遮挡、长时间 CAN 预览、真实制动钳负载判定、周期 CAN/KEY 持有、USB 断连恢复没有在此环境执行。没有性能轨迹，因此不得宣称卡顿彻底消失。
+- 标准多通道与特征规则 UI 联动仍须按 **明确的每路规则与结果归档**评审，不能沿用单通道快速试算做多路判定。
+
+### 9.3 Windows 本地确认命令及验收
+
+从 `F:\AutoTest\Host\HOST` 的 Git 工作树获取 R1 最新源码；用户可在独立非 Git 发布目录构建，但不得将 `F:\AutoTest\Host` 是非 Git 目录误作缺陷。主解决方案是 `HOST/AutoTest.sln`。
+
+```powershell
+# 在 Git 工作树中更新；若本地不是 Git 工作树，请从 R1 克隆
+git switch R1
+git pull --ff-only origin R1
+dotnet build HOST/AutoTest.sln -c Release
+dotnet test HOST/AutoTest.sln -c Release --no-build
+```
+
+随后人工按路径：①单路直接采集→拖动 A/B→保存标准→历史再开；②双路同次录波→共同裁剪→标准管理中查看两路；③历史/标准/比较快速切换，当前曲线、选择和键鼠响应正常；④TEST 只作整体判定的步骤可编辑保存并运行；⑤真实制动钳负载下验证 CAN 不丢帧、单次/批量结果和 RECORD 报告一致。遇编译错误记录原始错误码与文件行号，不得把「已提交」冒充通过测试。
