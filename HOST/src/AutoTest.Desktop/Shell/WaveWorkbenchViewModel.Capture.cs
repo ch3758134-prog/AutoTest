@@ -776,6 +776,20 @@ public sealed partial class WaveWorkbenchViewModel
             if (!Standards.Any(x => string.Equals(x.Name, standard.Name,
                 StringComparison.OrdinalIgnoreCase)))
                 Standards.Add(standard);
+            // The new standard must immediately be previewable. Adding only
+            // its group left "查看" with no matching WaveItem until Refresh.
+            foreach (var channel in standard.Channels)
+            {
+                var entry = channel;
+                var id = entry.Reference.Asset.Id.Value;
+                if (!References.Any(x => x.Reference.Asset.Id.Value == id))
+                    References.Add(entry);
+                if (!Items.Any(x => x.IsReference && x.Id == id))
+                    Items.Add(new WaveItem(entry.Name,
+                        "标准 · " + entry.Signal.SignalName + " · " +
+                        entry.CreatedUtc.ToLocalTime().ToString("MM-dd HH:mm"),
+                        id, true, entry, "Reference"));
+            }
             // Keep the saved name visible for immediate confirmation.
             // Keep the acquired waveform on screen. Refreshing the whole
             // workbench here would erase the crop the engineer just checked.
