@@ -130,11 +130,9 @@ public static class ProductionInspectionArchive
     private static IReadOnlyList<string> SearchRoots(string? archiveRoot)
     {
         if (archiveRoot is not null) return [archiveRoot];
-        var current = Root;
-        var original = InspectionOutputStorage.ProductionDirectory(
-            InspectionOutputStorage.DefaultRoot);
-        return string.Equals(current, original, StringComparison.OrdinalIgnoreCase)
-            ? [current] : [current, original];
+        return InspectionOutputStorage.ReadKnownRoots()
+            .Select(InspectionOutputStorage.ProductionDirectory)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     public static DaySummary ReadDay(DateTime? localDate = null,

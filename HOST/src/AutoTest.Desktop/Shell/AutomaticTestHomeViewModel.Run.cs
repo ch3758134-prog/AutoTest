@@ -952,6 +952,10 @@ public sealed partial class AutomaticTestHomeViewModel
             receiptDataRoot = formalProduction
                 ? productionDataRoot : InspectionOutputStorage.EngineeringDirectory(selectedRoot);
             InspectionOutputStorage.EnsureWritable(receiptDataRoot);
+            // Complete RECORD creation is a preflight requirement, not a
+            // surprise after clamp, IGN or irreversible FLASH have started.
+            InspectionOutputStorage.EnsureWritable(
+                Path.Combine(receiptDataRoot, "test-records"));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             InvalidDataException or ArgumentException or NotSupportedException)

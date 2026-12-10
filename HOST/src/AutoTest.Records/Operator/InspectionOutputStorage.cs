@@ -11,7 +11,10 @@ namespace AutoTest.Records.Operator;
 /// </summary>
 public static class InspectionOutputStorage
 {
-    private sealed record Setting(string Directory);
+    private sealed record Setting(string Directory)
+    {
+        public string[] PreviousDirectories { get; init; } = [];
+    }
 
     private static string ApplicationData => Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData);
@@ -38,6 +41,26 @@ public static class InspectionOutputStorage
             throw new InvalidDataException("检测数据存储配置无法读取：" +
                 error.Message, error);
         }
+    }
+
+    /// <summary>
+    /// Search all explicitly selected locations without moving their bytes.
+    /// Current output always comes first. Default historical data is always
+    /// searchable even after repeated directory changes.
+    /// </summary>
+    public static IReadOnlyList<string> ReadKnownRoots()
+    {
+        var roots = new List<string> { GetRoot() };
+        if (File.Exists(SettingsPath))
+        {
+            var saved = JsonSerializer.Deserialize<Setting>(
+                File.ReadAllText(SettingsPath, Encoding.UTF8));
+            foreach (var old in saved?.PreviousDirectories ?? [])
+                if (!string.IsNullOrWhiteSpace(old))
+                    roots.Add(Normalize(old));
+        }
+        roots.Add(DefaultRoot);
+        return roots.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     public static string ProductionDirectory(string root) =>
@@ -89,13 +112,23 @@ public static class InspectionOutputStorage
         EnsureWritable(EngineeringDirectory(root));
         EnsureWritable(DiagnosticsDirectory(root));
 
+        // Previous destinations remain read-only history sources. Keep a
+        // small, bounded list so a changed drive cannot grow the record view
+        // without limit or silently erase all prior locations.
+        var previous = ReadKnownRoots()
+            .Where(path => !string.Equals(path, root,
+                StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(path, DefaultRoot,
+                    StringComparison.OrdinalIgnoreCase))
+            .Take(5).ToArray();
         var location = SettingsPath;
         Directory.CreateDirectory(Path.GetDirectoryName(location)!);
         var temp = location + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             File.WriteAllText(temp,
-                JsonSerializer.Serialize(new Setting(root),
+                JsonSerializer.Serialize(new Setting(root)
+                    { PreviousDirectories = previous },
                     new JsonSerializerOptions { WriteIndented = true }),
                 new UTF8Encoding(false));
             File.Move(temp, location, overwrite: true);
