@@ -51,8 +51,8 @@ public sealed partial class WaveWorkbenchViewModel
     public bool HasCropSelection => _currentCrop?.HasSelection == true;
     public bool CanPublishSelectedCrop => _currentCrop is
         { HasSelection: true } &&
-        SelectedSession is not null && _sessionSeries.Count == 1 &&
-        _sessionSeries[0].Samples.Length >= 2;
+        SelectedSession is not null && _sessionSeries.Count is >= 1 and <= 12 &&
+        _sessionSeries.All(s => s.Samples.Length >= 2);
     public string CropStatus
     {
         get => _cropStatus;
@@ -201,29 +201,33 @@ public sealed partial class WaveWorkbenchViewModel
     /// <summary>Update A/B in memory first; metadata storage is optional.</summary>
     public void SelectCropInterval(double first, double second)
     {
-        if (SelectedSession is not { } session || _sessionSeries.Count != 1 ||
+        if (SelectedSession is not { } session ||
+            _sessionSeries.Count is < 1 or > 12 ||
             IsCapturing || !double.IsFinite(first) || !double.IsFinite(second))
             return;
 
-        var series = _sessionSeries[0];
-        if (series.Samples.Length < 2) return;
-        var min = (series.Samples[0].Sample.Time.Utc - series.Origin.Utc).TotalSeconds;
-        var max = (series.Samples[^1].Sample.Time.Utc - series.Origin.Utc).TotalSeconds;
+        if (_sessionSeries.Any(series => series.Samples.Length < 2)) return;
+        var origin = _sessionSeries.Min(s => s.Origin.Utc);
+        var min = _sessionSeries.Min(series =>
+            (series.Samples[0].Sample.Time.Utc - origin).TotalSeconds);
+        var max = _sessionSeries.Max(series =>
+            (series.Samples[^1].Sample.Time.Utc - origin).TotalSeconds);
         var begin = Math.Max(min, Math.Min(first, second));
         var end = Math.Min(max, Math.Max(first, second));
         if (!double.IsFinite(min) || !double.IsFinite(max) || end <= begin)
             return;
 
-        // At least two physical observations must be present in the selected
-        // time interval, otherwise it cannot become a wave standard.
-        var actualCount = series.Samples.Count(sample =>
+        // Every selected channel must have at least two genuine observations
+        // inside the SAME physical UTC window. Never fabricate missing lanes.
+        var validForEveryChannel = _sessionSeries.All(series =>
+            series.Samples.Count(sample =>
+            {
+                var seconds = (sample.Sample.Time.Utc - origin).TotalSeconds;
+                return seconds >= begin && seconds <= end;
+            }) >= 2);
+        if (!validForEveryChannel)
         {
-            var seconds = (sample.Sample.Time.Utc - series.Origin.Utc).TotalSeconds;
-            return seconds >= begin && seconds <= end;
-        });
-        if (actualCount < 2)
-        {
-            CropStatus = "请将 A/B 调整到至少包含两个采样点。";
+            CropStatus = "请调整 A/B，让每一路信号都包含至少两个采样点。";
             return;
         }
 
@@ -275,8 +279,8 @@ public sealed partial class WaveWorkbenchViewModel
 
     public void RestoreSuggestedCrop()
     {
-        if (SelectedSession is not { } session || _sessionSeries.Count != 1 ||
-            IsCapturing) return;
+        if (SelectedSession is not { } session ||
+            _sessionSeries.Count is < 1 or > 12 || IsCapturing) return;
         _currentCrop = BuildCrop(session.Id, session.EvidenceIds,
             _sessionSeries, _currentCrop?.Actions ?? []);
         CropStatus = _currentCrop is { HasSelection: true }
