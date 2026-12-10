@@ -272,9 +272,9 @@ public sealed class TestEditorViewModel : BindableBase
 
     private StepNode[] SelectedClipboardRoots()
     {
-        var ids = _selectedBatchStepIds.Length > 1
+        StepId[] ids = _selectedBatchStepIds.Length > 1
             ? _selectedBatchStepIds : _selectedItem?.Step is { } selected
-                ? [selected.Id] : [];
+                ? new[] { selected.Id } : Array.Empty<StepId>();
         if (ids.Length == 0)
             throw new InvalidOperationException("请先选择测试步骤。");
         var lookup = ids.ToHashSet();
