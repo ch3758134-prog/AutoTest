@@ -85,7 +85,8 @@ public static class ProductionPreparationService
         FrozenProductionPreparation verified, string marker, string barcode)
     {
         ArgumentNullException.ThrowIfNull(verified);
-        if (!EcuProjectBarcodeMatch.ValidRaw(barcode))
+        if (string.IsNullOrWhiteSpace(barcode) || barcode.Length > 256 ||
+            barcode.Any(char.IsControl))
             throw new InvalidDataException("本次 ECU 编号无效。");
         var fingerprint = ComputeFingerprint(marker, barcode, verified.ProjectId,
             verified.ManifestSha256, verified.TestProjectAssetId,
@@ -122,7 +123,7 @@ public static class ProductionPreparationService
     {
         if (string.IsNullOrWhiteSpace(fullBarcode))
             throw new InvalidDataException("缺少本次 ECU 完整扫码编号。");
-        if (!EcuProjectBarcodeMatch.ValidRaw(fullBarcode))
+        if (fullBarcode.Length > 256 || fullBarcode.Any(char.IsControl))
             throw new InvalidDataException("外部唯一编号长度或控制字符无效。");
         var actual = await ProjectRepository.OpenDefinitionAsync(
             opened.ManifestPath, ct).ConfigureAwait(false);
