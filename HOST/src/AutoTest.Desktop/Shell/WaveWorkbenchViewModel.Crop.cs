@@ -51,7 +51,8 @@ public sealed partial class WaveWorkbenchViewModel
     public bool HasCropSelection => _currentCrop?.HasSelection == true;
     public bool CanPublishSelectedCrop => _currentCrop is
         { HasSelection: true } &&
-        SelectedSession is not null && _sessionSeries.Count is >= 1 and <= 12 &&
+        SelectedSession is not null && !_isSessionLoading &&
+        _sessionSeries.Count is >= 1 and <= 12 &&
         _sessionSeries.All(s => s.Samples.Length >= 2);
     public string CropStatus
     {
