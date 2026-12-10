@@ -103,20 +103,7 @@
       </ContextMenu>
     </syncfusion:SfDataGrid.ContextMenu>
    </syncfusion:SfDataGrid>
-   <TextBlock Text="暂无 CAN 数据" FontSize="12"
-    HorizontalAlignment="Center" VerticalAlignment="Center"
-    Foreground="#91A1AF" IsHitTestVisible="False">
-    <TextBlock.Style>
-     <Style TargetType="TextBlock">
-      <Setter Property="Visibility" Value="Visible"/>
-      <Style.Triggers>
-       <DataTrigger Binding="{Binding HasItems,ElementName=CanTable}" Value="True">
-        <Setter Property="Visibility" Value="Collapsed"/>
-       </DataTrigger>
-      </Style.Triggers>
-     </Style>
-    </TextBlock.Style>
-   </TextBlock>
+
   </Grid>
 
   <Expander x:Name="SignalDetailPanel" Grid.Row="3"
@@ -131,6 +118,7 @@
      Foreground="#1F4568" TextTrimming="CharacterEllipsis"
      ToolTip="{Binding MonitorSelectedFrameTitle}"/>
     <syncfusion:SfDataGrid x:Name="DecodedSignalsTable"
+    ItemsSource="{Binding MonitorSelectedSignals}"
     AutoGenerateColumns="False" AllowEditing="False" AllowSorting="True"
     SelectionMode="Single" SelectionUnit="Row" ColumnSizer="Star"
     HeaderRowHeight="30" RowHeight="29" FontSize="12"
