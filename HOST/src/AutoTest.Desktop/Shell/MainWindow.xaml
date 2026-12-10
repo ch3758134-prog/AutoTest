@@ -252,29 +252,53 @@
     <Border Grid.Row="0" Height="38" Background="#F6F9FC"
      BorderBrush="#E1E7EE" BorderThickness="0,0,0,1"
      Visibility="{Binding HasActiveEditor,Converter={StaticResource BoolToVisibility}}">
-     <DockPanel Margin="10,0" LastChildFill="True">
-      <ComboBox DockPanel.Dock="Right" Width="220" Height="28"
-       Margin="7,4,5,4" VerticalAlignment="Center"
+     <DockPanel Margin="9,0" LastChildFill="True">
+      <!-- Document tabs are now visible; the combo remains an overflow navigator.
+           The content is still retained in EditorDocumentSurface, not reparented
+           by the tab header and never re-created during a TEST case switch. -->
+      <ComboBox DockPanel.Dock="Right" Width="164" Height="28"
+       Margin="9,4,2,4" VerticalAlignment="Center"
        ItemsSource="{Binding OpenEditors}" DisplayMemberPath="Title"
        SelectedItem="{Binding ActiveEditorTab,Mode=TwoWay}"
-       ToolTip="切换已打开的测试用例、公共流程或检查内容"/>
+       ToolTip="查找或切换已打开的内容"/>
       <Button DockPanel.Dock="Right" Content="返回用例"
        Command="{Binding ReturnToTestCommand}"
-       Style="{StaticResource AtQuietButton}" Padding="8,3" Margin="0,4,7,4"
-       ToolTip="返回上次编辑的 TEST 用例，保留原编辑上下文"/>
-      <Button DockPanel.Dock="Right" Content="关闭当前"
-       Tag="{Binding ActiveEditorTab}" Click="CloseEditorTab_Click"
-       Style="{StaticResource AtQuietButton}" Margin="0,4,6,4"
-       Padding="8,3" ToolTip="关闭当前编辑内容，不删除工程资源"/>
-      <TextBlock Text="{Binding ActiveEditorTitle}" FontSize="13"
-       FontWeight="SemiBold" Foreground="#3B536C" VerticalAlignment="Center"
-       TextTrimming="CharacterEllipsis" Margin="3,0,8,0"/>
-      <!-- Keep the native TabControl selection event contract for draft
-           validation while removing its visible multirow chrome. -->
-      <TabControl x:Name="DocumentTabs" Visibility="Collapsed"
-       ItemsSource="{Binding OpenEditors}"
+       Style="{StaticResource AtQuietButton}" Padding="8,3" Margin="0,4,3,4"
+       ToolTip="返回上次编辑的 TEST 用例"/>
+      <TabControl x:Name="DocumentTabs" Height="36" BorderThickness="0"
+       Background="Transparent" ItemsSource="{Binding OpenEditors}"
        SelectedItem="{Binding ActiveEditorTab,Mode=TwoWay}"
-       SelectionChanged="DocumentTabs_SelectionChanged"/>
+       SelectionChanged="DocumentTabs_SelectionChanged">
+       <TabControl.ItemContainerStyle>
+        <Style TargetType="TabItem" BasedOn="{StaticResource DocumentTabItem}">
+         <Setter Property="HeaderTemplate">
+          <Setter.Value>
+           <DataTemplate>
+            <DockPanel LastChildFill="True">
+             <Button DockPanel.Dock="Right" Content="×"
+              Tag="{Binding}" Click="CloseEditorTab_Click"
+              Style="{StaticResource AtQuietButton}" Focusable="False"
+              Width="20" Height="22" Padding="0" MinWidth="0" MinHeight="0"
+              Margin="7,0,0,0" ToolTip="关闭当前内容"/>
+             <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+              MaxWidth="145" VerticalAlignment="Center" FontSize="12"/>
+            </DockPanel>
+           </DataTemplate>
+          </Setter.Value>
+         </Setter>
+        </Style>
+       </TabControl.ItemContainerStyle>
+       <!-- Headers only; the stable document viewport lives below. WPF must
+            not create a second instance of a TEST editor in selected content. -->
+       <TabControl.Template>
+        <ControlTemplate TargetType="TabControl">
+         <ScrollViewer HorizontalScrollBarVisibility="Auto"
+          VerticalScrollBarVisibility="Disabled" Focusable="False">
+          <TabPanel IsItemsHost="True" HorizontalAlignment="Left"/>
+         </ScrollViewer>
+        </ControlTemplate>
+       </TabControl.Template>
+      </TabControl>
      </DockPanel>
     </Border>
     <Grid Grid.Row="1">
