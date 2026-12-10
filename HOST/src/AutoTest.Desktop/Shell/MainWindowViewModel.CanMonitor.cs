@@ -500,11 +500,10 @@ public sealed partial class MainWindowViewModel
     {
         // Keep only actual ECU data (DLC bytes), not the eight-byte USB
         // padding or any decoded DBC value. TX-ACK is a separate display mode.
+        // Preserve one canonical HEX representation from the physical frame.
+        // The view is responsible only for grouping bytes for human reading.
+        // Never re-encode, pad or reinterpret DLC data in the ID index.
         var frame = ToMonitorRow(observed);
-        var data = frame.Data;
-        var spaced = string.Join(" ", Enumerable.Range(0, data.Length / 2)
-            .Select(i => data.Substring(i * 2, 2)));
-        frame = frame with { Data = spaced };
         var key = (frame.Port, frame.Direction, frame.Format, frame.Id);
         var order = ++_canIdObservationOrder;
         if (_canIdIndex.TryGetValue(key, out var existing))
