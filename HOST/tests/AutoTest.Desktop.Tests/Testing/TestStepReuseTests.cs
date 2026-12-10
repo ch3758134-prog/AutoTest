@@ -364,4 +364,50 @@ public sealed class TestStepReuseTests
             x => (string?)x.Attribute("Click") == "CloseEditorTab_Click");
     }
 
+    [Fact]
+    public void BatchReorderPreservesOrderAndCanUndoInOneOperation()
+    {
+        var a = StepNode.Create("Wait", "A");
+        var b = StepNode.Create("Wait", "B");
+        var c = StepNode.Create("Wait", "C");
+        var d = StepNode.Create("Wait", "D");
+        var e = StepNode.Create("Wait", "E");
+        var source = TestDocument.Create("用例") with
+        {
+            Phases = TestDocument.Create("临时").Phases.SetItem(
+                TestPhase.Test, ImmutableArray.Create(a, b, c, d, e))
+        };
+        var edit = new StepEditTransaction(source);
+        edit.MoveSelection([b.Id, d.Id], -1);
+        Assert.Equal(new[] { b.Id, a.Id, d.Id, c.Id, e.Id },
+            edit.Current.Get(TestPhase.Test).Select(x => x.Id));
+        edit.Undo();
+        Assert.Equal(new[] { a.Id, b.Id, c.Id, d.Id, e.Id },
+            edit.Current.Get(TestPhase.Test).Select(x => x.Id));
+        Assert.False(edit.CanUndo);
+        edit.MoveSelection([b.Id, c.Id], 1);
+        Assert.Equal(new[] { a.Id, d.Id, b.Id, c.Id, e.Id },
+            edit.Current.Get(TestPhase.Test).Select(x => x.Id));
+    }
+
+    [Fact]
+    public void BatchReorderRejectsBoundaryAndMixedHierarchy()
+    {
+        var a = StepNode.Create("Wait", "A");
+        var nested = StepNode.Create("Wait", "Nested");
+        var group = StepNode.Create("Sequence", "Group").WithSlot("body", nested);
+        var source = TestDocument.Create("用例") with
+        {
+            Phases = TestDocument.Create("临时").Phases.SetItem(
+                TestPhase.Test, ImmutableArray.Create(a, group))
+        };
+        var edit = new StepEditTransaction(source);
+        Assert.Throws<InvalidOperationException>(() => edit.MoveSelection([a.Id], -1));
+        Assert.Throws<InvalidOperationException>(() =>
+            edit.MoveSelection([a.Id, nested.Id], 1));
+        Assert.Same(source, edit.Current);
+        Assert.False(edit.CanUndo);
+    }
+
+
 }
