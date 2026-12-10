@@ -172,11 +172,11 @@
        <TextBlock Text="请求序列" FontWeight="SemiBold" FontSize="16"
          VerticalAlignment="Center"/>
       </DockPanel>
-      <DataGrid x:Name="ServiceGrid" Grid.Row="1" ItemsSource="{Binding ServiceRows}"
+      <ui:DataGrid x:Name="ServiceGrid" Grid.Row="1" ItemsSource="{Binding ServiceRows}"
         AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
         SelectionMode="Single" RowHeaderWidth="0" RowHeight="37" ColumnHeaderHeight="36"
         GridLinesVisibility="Horizontal" SelectionChanged="Selected_Changed">
-       <DataGrid.Columns>
+       <ui:DataGrid.Columns>
         <DataGridTextColumn Header="名称" Width="1.05*" MinWidth="85"
           Binding="{Binding Name,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
         <DataGridTextColumn Header="请求 PDU" Width="1.15*" MinWidth="110"
@@ -185,8 +185,8 @@
           Binding="{Binding Status}"/>
         <DataGridTextColumn Header="响应" Width="1.15*" MinWidth="115" IsReadOnly="True"
           Binding="{Binding ResponsePreview}"/>
-       </DataGrid.Columns>
-      </DataGrid>
+       </ui:DataGrid.Columns>
+      </ui:DataGrid>
      </Grid>
     </Border>
     <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch"
