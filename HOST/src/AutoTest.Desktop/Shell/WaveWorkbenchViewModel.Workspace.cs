@@ -523,13 +523,20 @@ public sealed partial class WaveWorkbenchViewModel
                 // Auto-crop can inspect and sort many real samples. Do this
                 // before returning to the WPF UI thread.
                 var crop = ReadOrBuildCrop(session, root, actual);
-                return (Actual: actual, Crop: crop);
+                var display = actual.Select(series => (
+                    Series: series,
+                    Points: (IReadOnlyList<WaveChartPoint>)WaveChartAnalysis.FromSeries(series),
+                    Quality: DescribeQuality(series))).ToArray();
+                return (Actual: actual, Crop: crop, Display: display);
             });
             if (_closed || version != _sessionLoadGeneration || SelectedSession != session ||
                 WaveSourceIdentity != sourceIdentity) return;
             _sessionSeries.Clear();
             ClearDisplayProjections();
             _sessionSeries.AddRange(loaded.Actual);
+            foreach (var display in loaded.Display)
+                _displayProjections.Add(display.Series,
+                    (display.Points, display.Quality));
             _isSessionLoading = false;
             ApplyLoadedCrop(loaded.Crop);
             IsLiveView = false;
