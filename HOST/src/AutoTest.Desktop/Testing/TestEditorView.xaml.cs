@@ -714,6 +714,7 @@ public partial class TestEditorView : UserControl
         {
             Item("▶ 运行此步骤（真实 ECU 诊断）", _viewModel.RunSelectedStepCommand);
             Item("在当前步骤下方插入", _viewModel.AddAfterCommand);
+            Item("调用公共流程…", _viewModel.InsertPublicFlowCommand);
             if (target.Children.Count > 0)
             {
                 menu.Items.Add(new Separator());
@@ -729,6 +730,8 @@ public partial class TestEditorView : UserControl
                 }
             }
         }
+        if (target.Kind != StepTreeItemKind.Step)
+            Item("调用公共流程…", _viewModel.InsertPublicFlowCommand);
         menu.Items.Add(new Separator());
         Item("▶ 单独运行当前用例", _viewModel.RunCommand);
         menu.Items.Add(new Separator());
@@ -736,8 +739,8 @@ public partial class TestEditorView : UserControl
         Item("复制步骤及子分支", _viewModel.DuplicateCommand);
         if (target.Kind == StepTreeItemKind.Step)
             Item("复制为公共流程…", _viewModel.CopyAsPublicFlowCommand);
-        Item("复制到当前用例剪贴板（Ctrl+C）", _viewModel.CopyStepCommand);
-        Item("粘贴到当前位置（Ctrl+V）", _viewModel.PasteStepCommand);
+        Item("复制步骤（Ctrl+C）", _viewModel.CopyStepCommand);
+        Item("粘贴步骤（Ctrl+V）", _viewModel.PasteStepCommand);
         Item("上移", _viewModel.MoveUpCommand);
         Item("下移", _viewModel.MoveDownCommand);
         Item("删除", _viewModel.DeleteCommand);
