@@ -27,7 +27,7 @@ public partial class WaveAcquisitionCaseEditorWindow : Window, INotifyPropertyCh
     private readonly Stack<WaveStimulusStepData[]> _redo = new();
     private WaveStimulusStepData[] _known = [];
     private WaveStimulusRow? _selectedAction;
-    private string _selectedSignal;
+    private string[] _selectedSignals;
     private bool _restoring;
     private Point? _dragStart;
     private WaveStimulusRow? _dragItem;
@@ -35,8 +35,11 @@ public partial class WaveAcquisitionCaseEditorWindow : Window, INotifyPropertyCh
     public event PropertyChangedEventHandler? PropertyChanged;
     public ObservableCollection<WaveStimulusRow> Actions { get; } = new();
     public string CaseName { get; set; }
-    public string SelectedSignalTitle => string.IsNullOrEmpty(_selectedSignal)
-        ? "请选择 DBC 信号…" : _selectedSignal;
+    public string SelectedSignalTitle => _selectedSignals.Length == 0
+        ? "请选择 DBC 信号…" :
+        _selectedSignals.Length == 1 ? _selectedSignals[0] :
+        _selectedSignals.Length + " 路 · " + string.Join("、", _selectedSignals.Take(3)) +
+        (_selectedSignals.Length > 3 ? "…" : "");
     public WaveStimulusRow? SelectedAction
     {
         get => _selectedAction;
@@ -55,7 +58,7 @@ public partial class WaveAcquisitionCaseEditorWindow : Window, INotifyPropertyCh
     {
         _original = original;
         _availableSignals = availableSignals;
-        _selectedSignal = original.Signals.FirstOrDefault() ?? "";
+        _selectedSignals = original.Signals.Take(12).ToArray();
         CaseName = original.Name;
         foreach (var data in original.Steps)
             Append(WaveStimulusRow.From(data));
@@ -326,11 +329,11 @@ public partial class WaveAcquisitionCaseEditorWindow : Window, INotifyPropertyCh
             return;
         }
         var dialog = new WaveAcquisitionSignalPickerDialog(_availableSignals,
-            string.IsNullOrEmpty(_selectedSignal) ? [] : [_selectedSignal])
+            _selectedSignals)
         { Owner = this };
         if (dialog.ShowDialog() != true ||
-            dialog.SelectedChoices.Count != 1) return;
-        _selectedSignal = dialog.SelectedChoices[0].Mapping.Name;
+            dialog.SelectedChoices.Count is < 1 or > 12) return;
+        _selectedSignals = dialog.SelectedChoices.Select(x => x.Mapping.Name).ToArray();
         PropertyChanged?.Invoke(this,
             new PropertyChangedEventArgs(nameof(SelectedSignalTitle)));
     }
@@ -448,16 +451,20 @@ public partial class WaveAcquisitionCaseEditorWindow : Window, INotifyPropertyCh
             var name = CaseNameInput.Text.Trim();
             if (name.Length is < 1 or > 80)
                 throw new InvalidDataException("请输入 1～80 个字符的用例名称。");
-            if (_availableSignals.All(choice => !string.Equals(choice.Mapping.Name,
-                _selectedSignal, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidDataException("请选择当前 DBC 中的一条信号。");
+            if (_selectedSignals.Length is < 1 or > 12 ||
+                _selectedSignals.Distinct(StringComparer.OrdinalIgnoreCase).Count() !=
+                    _selectedSignals.Length ||
+                _selectedSignals.Any(name => !_availableSignals.Any(choice =>
+                    string.Equals(choice.Mapping.Name, name,
+                        StringComparison.OrdinalIgnoreCase))))
+                throw new InvalidDataException("请从当前 DBC 选择 1～12 路不同的采集信号。");
             if (Actions.Count is < 1 or > 100)
                 throw new InvalidDataException("请添加 1～100 个动作。");
             var result = _original with
             {
                 Name = name,
                 Steps = Snapshot(),
-                Signals = [_selectedSignal],
+                Signals = _selectedSignals.ToArray(),
                 ResponseTailSeconds = 0
             };
             _ = WaveStimulusRecipeCompiler.Compile(result);
