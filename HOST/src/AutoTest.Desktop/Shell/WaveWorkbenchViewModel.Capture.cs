@@ -295,6 +295,12 @@ public sealed partial class WaveWorkbenchViewModel
         ApplyStandardRulesCommand?.RaiseCanExecuteChanged();
         RaisePropertyChanged(nameof(CanManageStandard));
         RefreshAcquisitionCommands();
+        if (_dbcReloadPending && !_closed && !IsCapturing && !IsObserving &&
+            !_acquisitionRunning)
+        {
+            _dbcReloadPending = false;
+            ReloadAvailableSignals();
+        }
     }
 
     private void CaptureCanBitrateChanged(int bitrate)
