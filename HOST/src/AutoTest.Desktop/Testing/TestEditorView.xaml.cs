@@ -507,9 +507,16 @@ public partial class TestEditorView : UserControl
     private void StepsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_restoringStepRow || !ReferenceEquals(e.OriginalSource, StepsList)) return;
+        _viewModel.UpdateBatchSelection(
+            StepsList.SelectedItems.OfType<StepRowProjection>().ToArray());
+        // Do not force a multi-selection back to one SelectedRow. Single-row
+        // restore remains necessary when an uncommitted Inspector rejects
+        // moving the current editor focus.
+        if (StepsList.SelectedItems.Count > 1) return;
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (ReferenceEquals(StepsList.SelectedItem, _viewModel.SelectedRow)) return;
+            if (StepsList.SelectedItems.Count > 1 ||
+                ReferenceEquals(StepsList.SelectedItem, _viewModel.SelectedRow)) return;
             _restoringStepRow = true;
             try { StepsList.SelectedItem = _viewModel.SelectedRow; }
             finally { _restoringStepRow = false; }
@@ -696,11 +703,13 @@ public partial class TestEditorView : UserControl
         var container = source is null ? null :
             ItemsControl.ContainerFromElement(StepsList, source) as ListBoxItem;
         if (container is null) return;
-        StepsList.SelectedItem = container.DataContext;
+        var keepBatch = StepsList.SelectedItems.Count > 1 &&
+            StepsList.SelectedItems.Contains(container.DataContext);
+        if (!keepBatch) StepsList.SelectedItem = container.DataContext;
         if (container.DataContext is not StepRowProjection clicked) return;
         // If the previous Inspector contains invalid inputs, the selection is
         // deliberately rejected. The context menu must never edit a stale row.
-        if (StepSelectionKey.Of(_viewModel.SelectedItem) !=
+        if (!keepBatch && StepSelectionKey.Of(_viewModel.SelectedItem) !=
             StepSelectionKey.Of(clicked.Item)) return;
         var menu = new ContextMenu();
         void Item(string title, ICommand command)
@@ -708,6 +717,19 @@ public partial class TestEditorView : UserControl
             menu.Items.Add(new MenuItem { Header = title, Command = command });
         }
         var target = clicked.Item;
+        // Multi-row context actions are limited to the whole selected range.
+        // Never accidentally execute a single ECU step when multiple rows
+        // are selected through the native Extended selection model.
+        if (keepBatch)
+        {
+            Item("复制选中步骤（Ctrl+C）", _viewModel.CopyStepCommand);
+            Item("删除选中步骤", _viewModel.DeleteCommand);
+            menu.Items.Add(new Separator());
+            Item("撤销", _viewModel.UndoCommand);
+            Item("重做", _viewModel.RedoCommand);
+            container.ContextMenu = menu;
+            return;
+        }
         if (target.Kind is StepTreeItemKind.Phase or StepTreeItemKind.Slot)
             Item("＋ 在此阶段／分支末尾添加", _viewModel.AddChildCommand);
         if (target.Kind == StepTreeItemKind.Step)
@@ -799,6 +821,21 @@ public partial class TestEditorView : UserControl
             StepSearch.Focus(); StepSearch.SelectAll(); e.Handled = true; return;
         }
         if (typing) return; // text editing owns Delete and text Undo/Redo
+        if (ctrl && e.Key == Key.A && _viewModel.SelectedItem is { } current)
+        {
+            if (!TryLeaveInspector()) { e.Handled = true; return; }
+            var peers = StepsList.Items.OfType<StepRowProjection>()
+                .Where(row => row.IsStep &&
+                    ReferenceEquals(row.Item.Parent, current.Parent)).ToArray();
+            if (peers.Length > 0)
+            {
+                StepsList.SelectedItems.Clear();
+                foreach (var row in peers) StepsList.SelectedItems.Add(row);
+                _viewModel.UpdateBatchSelection(peers);
+            }
+            e.Handled = true;
+            return;
+        }
         ICommand? command = null;
         if (ctrl && e.Key == Key.Z) command = _viewModel.UndoCommand;
         else if (ctrl && e.Key == Key.Y) command = _viewModel.RedoCommand;
