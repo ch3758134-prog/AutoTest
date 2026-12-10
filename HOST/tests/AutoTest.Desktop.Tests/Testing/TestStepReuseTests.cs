@@ -1,0 +1,126 @@
+using System.Collections.Immutable;
+using System.IO;
+using System.Xml.Linq;
+using AutoTest.Contracts;
+using AutoTest.Core;
+using AutoTest.Desktop.Testing;
+using AutoTest.Testing.Authoring;
+using Xunit;
+
+namespace AutoTest.Desktop.Tests.Testing;
+
+/// <summary>
+/// TEST reuse must be independent of open editor tabs and must never
+/// silently replace a target case's physical resource mappings.
+/// These are source/authoring tests, not real ECU execution tests.
+/// </summary>
+public sealed class TestStepReuseTests
+{
+    private static readonly Guid ProjectId = Guid.NewGuid();
+
+    private static TestTargetMapping CanTarget(uint id) =>
+        new("RAW-ECU-CAN", TestTargetKind.RawCan, default, 0, "",
+            BusRole.DutCan, id);
+
+    [Fact]
+    public void CopyFromClosedCasePastesWholeSubtreeWithFreshIdsAndMappings()
+    {
+        var mapping = CanTarget(0x321);
+        var child = StepNode.Create("Write", "发送测试报文")
+            .WithProperty("target", mapping.Name);
+        var original = StepNode.Create("Sequence", "准备通讯")
+            .WithSlot("body", child);
+        var source = TestDocument.Create("来源用例") with
+        {
+            Phases = TestDocument.Create("临时").Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(original)),
+            Mappings = ImmutableArray.Create(mapping)
+        };
+        var copied = TestStepClipboardSnapshot.Capture(ProjectId, source, original);
+        TestStepClipboard.Copy(copied);
+        var target = new StepEditTransaction(TestDocument.Create("目标用例"));
+        var pasted = target.PasteSnapshot(TestPhase.Test, null, null, 0,
+            TestStepClipboard.Current!.Tree, TestStepClipboard.Current.RequiredMappings);
+        var inserted = Assert.Single(target.Current.Get(TestPhase.Test));
+        Assert.Equal(pasted, inserted.Id);
+        Assert.NotEqual(original.Id, inserted.Id);
+        Assert.NotEqual(child.Id, Assert.Single(inserted.Slots["body"]).Id);
+        Assert.Equal("准备通讯", inserted.Name);
+        Assert.Equal(mapping, Assert.Single(target.Current.Mappings));
+        // Source document and copied snapshot remain intact. A second paste
+        // produces a new independent step, without duplicate mapping entries.
+        target.PasteSnapshot(TestPhase.Test, null, null, 1,
+            copied.Tree, copied.RequiredMappings);
+        Assert.Equal(2, target.Current.Get(TestPhase.Test).Length);
+        Assert.NotEqual(target.Current.Get(TestPhase.Test)[0].Id,
+            target.Current.Get(TestPhase.Test)[1].Id);
+        Assert.Single(target.Current.Mappings);
+        target.Undo();
+        Assert.Single(target.Current.Get(TestPhase.Test));
+        target.Redo();
+        Assert.Equal(2, target.Current.Get(TestPhase.Test).Length);
+        Assert.Single(source.Get(TestPhase.Test));
+    }
+
+    [Fact]
+    public void MappingConflictCannotAlterExistingTargetCase()
+    {
+        var copied = StepNode.Create("Write", "写入").WithProperty("target", "RAW-ECU-CAN");
+        var target = new StepEditTransaction(TestDocument.Create("目标用例") with
+        {
+            Mappings = ImmutableArray.Create(CanTarget(0x123))
+        });
+        var before = target.Current;
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            target.PasteSnapshot(TestPhase.Test, null, null, 0,
+                copied, [CanTarget(0x321)]));
+        Assert.Contains("不同", error.Message);
+        Assert.Same(before, target.Current);
+        Assert.False(target.CanUndo);
+    }
+
+    [Fact]
+    public void CrossProjectPasteRequiresExplicitResourceBinding()
+    {
+        var doc = TestDocument.Create("来源") with
+        {
+            Mappings = ImmutableArray.Create(CanTarget(0x123))
+        };
+        var raw = StepNode.Create("Write", "发送")
+            .WithProperty("target", "RAW-ECU-CAN");
+        var copy = TestStepClipboardSnapshot.Capture(ProjectId, doc, raw);
+        Assert.True(copy.CanPasteInto(ProjectId));
+        Assert.False(copy.CanPasteInto(Guid.NewGuid()));
+        var flow = StepNode.Create("CallPublicFlow", "调用流程")
+            .WithProperty("flowAssetId", Guid.NewGuid().ToString("D"));
+        Assert.False(TestStepClipboardSnapshot.Capture(ProjectId, doc, flow)
+            .CanPasteInto(Guid.NewGuid()));
+        var wait = StepNode.Create("Wait", "等待")
+            .WithProperty("milliseconds", "100");
+        Assert.True(TestStepClipboardSnapshot.Capture(ProjectId, doc, wait)
+            .CanPasteInto(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public void PublicFlowCanBeInsertedDirectlyAndUsesPinnedResourceProperties()
+    {
+        var catalog = StepDescriptorCatalog.Builtins();
+        var action = Assert.Single(catalog.Actions, a => a.Key == "call-public-flow");
+        Assert.Equal("CallPublicFlow", action.StepType);
+        var id = Guid.NewGuid();
+        var node = catalog.CreateNodeForAction("call-public-flow")
+            .WithProperty("flowAssetId", id.ToString("D"))
+            .WithProperty("flowRevision", "3")
+            .WithProperty("flowSha", new string('a', 64));
+        var transaction = new StepEditTransaction(TestDocument.Create("复用流程"));
+        transaction.Insert(TestPhase.Test, null, null, 0, node);
+        Assert.Equal(id.ToString("D"),
+            Assert.Single(transaction.Current.Get(TestPhase.Test))
+                .Properties["flowAssetId"]);
+        Assert.True(transaction.CanUndo);
+        var view = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorView.xaml"));
+        Assert.Contains(view.Descendants(),
+            x => (string?)x.Attribute("Command") == "{Binding InsertPublicFlowCommand}");
+    }
+}
