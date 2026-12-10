@@ -457,7 +457,7 @@
    Background="White" BorderBrush="#E1E7EF">
    <syncfusion:SfTreeGrid.Columns>
     <syncfusion:TreeGridTextColumn HeaderText="序号" MappingName="Sequence" Width="46"/>
-    <syncfusion:TreeGridTextColumn HeaderText="TEST 步骤 / 分支" MappingName="Label"/>
+    <syncfusion:TreeGridTextColumn HeaderText="TEST 步骤 / 分支" MappingName="DisplayLabel"/>
     <syncfusion:TreeGridTextColumn HeaderText="操作概要" MappingName="Details"/>
     <syncfusion:TreeGridTextColumn HeaderText="状态" MappingName="Status" Width="94"/>
    </syncfusion:SfTreeGrid.Columns>
