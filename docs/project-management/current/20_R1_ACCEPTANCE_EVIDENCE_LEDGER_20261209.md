@@ -1,0 +1,37 @@
+# AutoTest R1 · 发布证据台账（截至 2026-12-09）
+> 被审源码：R1@d51e15a005ea59407488763929714e5fe36c6cd5。**以下 NOT_RUN 表示没有拿到该 SHA 的可复核证据，不表示一定失败。** 禁止用旧 SHA 的成功、GitHub 提交、静态 XAML 或旧截图填充当前结果。
+
+| Gate | 实际验收范围 | 此次审查证据 | 状态 |
+|---|---|---|---|
+| G0 · 源码树 | 研发分支、提交、11 项目、模块依赖、历史管理差异 | 已读 GitHub R1/PM/main、关键 csproj、执行/资源/记录源码 | SOURCE_REVIEWED |
+| G1 · 本地 Release | 精确 SHA、`dotnet restore`、Release build、`dotnet test`、全部测试 | 只发现 `HOST/验收R1.cmd`、`verify-release.ps1` 等脚本，未见本 SHA Windows 实际执行结果 | **NOT_RUN** |
+| G2 · 工程端 UI | 两 EXE 启动、工程/DBC/TEST/UDS/WAVE/FLASH/手动台架、长文本和 DPI | 用户先前报告过遮挡、操作闭环和波形数据问题；没有本 SHA 的全部窗口验收 | **NOT_RUN** |
+| G3 · 真实工位 | 扫码、压紧、IGN、CAN RX、实体按键、FLASH ACK、TEST 与收尾 | 历史局部现场反馈，不是本 SHA 全流程成功/失败证据 | **NOT_RUN** |
+| G4 · 记录/报告 | SQLite、CAN 原始日志、波形证据、HTML/ZIP、重启查询与数据完整性 | 有最新源码路径修复，但没有本 SHA 的实文件归档与读回清单 | **NOT_RUN** |
+| G5 · 生产准出 | 正常 PASS、功能 FAIL、STOP、超时、断连、归档失败，全部可定位 | 缺完整同 SHA 工位/操作证据 | **NO-GO** |
+
+## 现场验证不能省略的完整链路
+
+**成功**：扫码完整显示→唯一工程匹配→夹具/IGN→实际 ECU CAN 报文确认→烧录 ACK 真实进度/校验→所有有效用例→真实 WAVE/UDS/CAN 事实→工位收尾→终态 PASS→文件回读。
+
+**功能 FAIL**：保留失败的用例、步骤、实际/期望和时间；按用例逻辑继续或中止，最终不能被剩余动作覆盖成 PASS。
+
+**设备中断**：STOP、USB 断连、扫码冲突、主控会话变化、CAN 无响应各自展示真实第一原因与处理结果，不能显示不明自动中断。
+
+**记录异常**：存储不可写应在物理动作前拒绝；中途磁盘/归档失败不能假装完整报告已经保存；历史跨目录可打开。
+
+**UI**：至少 100% / 125% / 150% 缩放，两套 EXE 的所有主要操作页面、长工程名/资源名、DBC 多报文选择、CAN 监视表头和数据、波形采集与标准管理、TEST 步骤面板都可操作。
+
+## 本地执行与提交记录模板
+
+- 同步的 R1 SHA：`[待现场填写]`
+- 目录：`F:\AutoTest\Host\HOST`
+- Windows、.NET SDK 版本：`[待现场填写]`
+- `HOST/验收R1.cmd`（含完整 consistency/Restore/Release/test）的退出码及日志路径：`[NOT_RUN]`
+- 工程端 EXE 路径/启动时间/截图及问题：`[NOT_RUN]`
+- 生产端 EXE 路径/启动时间/截图及问题：`[NOT_RUN]`
+- 工位/主控固件/按键板固件/ECU 型号和测试用 HEX/DBC/TEST：`[NOT_RUN]`
+- PASS/FAIL/STOP/断连等案例的 RunId、证据文件、关键输出：`[NOT_RUN]`
+- 操作者现场验收结论：`[NOT_RUN]`
+
+**判定规则**：G1～G4 缺证据时，不得将 G5 标记通过。当前计划与任务见 [18](18_R1_CONVERGENCE_EXECUTION_REGISTER_20261209.md)；现场结果填入本页并关联 [#88](https://github.com/ch3758134-prog/AutoTest/issues/88)。
