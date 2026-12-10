@@ -1,6 +1,6 @@
 # AutoTest｜项目管理正式入口
 
-> **现行正式管理基线：2026-12-09** · [当前首页](current/README.md) · [成熟度](current/17_R1_SOURCE_TRUTH_AND_MATURITY_20261209.md) · [实施台账](current/18_R1_CONVERGENCE_EXECUTION_REGISTER_20261209.md) · [GitHub 治理](current/19_R1_GITHUB_GOVERNANCE_20261209.md) · [验收证据](current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md)。下方 2026-11-21 的 00～16 条目为历史管理材料，不再自动代表当前实现。
+> **现行正式管理基线：2026-12-09** · [当前首页](current/README.md) · [成熟度](current/17_R1_SOURCE_TRUTH_AND_MATURITY_20261209.md) · [实施台账](current/18_R1_CONVERGENCE_EXECUTION_REGISTER_20261209.md) · [GitHub 治理](current/19_R1_GITHUB_GOVERNANCE_20261209.md) · [验收证据](current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md) · [全仓库资产清单](current/21_R1_GITHUB_COMPLETE_INVENTORY_20261209.md)。下方 2026-11-21 的 00～16 条目为历史管理材料，不再自动代表当前实现。
 
 
 **当前唯一管理基线：[现行系统总入口](current/README.md)**（2026-11-21 依据负责人本轮逐项确认的产品要求重新全面整理并直接落档）。

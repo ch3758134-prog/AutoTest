@@ -9,7 +9,7 @@
 |---|---|---|
 | GitHub 仓库 | `ch3758134-prog/AutoTest`，默认 `main@ffb23f8c05ec4a64b82cd781db6357685d082c04`；唯一活跃 HOST 研发分支 `R1@d51e15a` | 默认 main 即最新 HOST，或 R1 已受控合入 main |
 | 管理分支 | `Project_Management@42c4779c543f1067a9ac0ee732be0abcf359b6fa`，11 月 29 日基线 | 旧 `current/`、Issue #70/#71/#72 与 12 月源码一致 |
-| 源码目录 | R1 有 11 个 `HOST/src/AutoTest.*` 工程；约 355 个 C# 源文件、59 个 XAML、148 个 C# 测试文件（快照统计） | 全部文件逐行审查、全部测试通过或 GUI 无遮挡 |
+| 源码目录 | R1 有 11 个 `HOST/src/AutoTest.*` 工程；约 355 个 C# 源文件、59 个 XAML、149 个 C# 测试文件（快照统计） | 全部文件逐行审查、全部测试通过或 GUI 无遮挡 |
 | 真实产物 | 两个正式项目 `AutoTest.Desktop`、`AutoTest.Production`，已写有 `HOST/验收R1.cmd` 与 `verify-release.ps1` | 本 SHA 的 Windows Restore/Release/Test/启动已执行 |
 | 现场证据 | 用户在多轮讨论中反馈 CAN 监视、波形采集、生产界面等实际操作问题；这些反馈是缺陷依据 | 本 SHA 的完整扫码→装夹→IGN→烧录→TEST→归档及各失败路径已经通过 |
 | 本地工作树 | 用户指定 `F:\AutoTest\Host` 作为本地同步、Release、验收目录 | GitHub 可证明该磁盘现有内容与 R1 完全一致 |
