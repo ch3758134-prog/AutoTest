@@ -27,6 +27,9 @@
   <ItemGroup>
     <PackageReference Include="Prism.DryIoc" />
     <PackageReference Include="WPF-UI" />
+    <PackageReference Include="Syncfusion.SfGrid.WPF" />
+    <PackageReference Include="Syncfusion.Tools.WPF" />
+    <PackageReference Include="Syncfusion.Licensing" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <ProjectReference Include="../AutoTest.Projects/AutoTest.Projects.csproj" />
     <ProjectReference Include="../AutoTest.Testing/AutoTest.Testing.csproj" />
