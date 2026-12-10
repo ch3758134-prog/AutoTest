@@ -431,7 +431,8 @@ public sealed partial class WaveWorkbenchViewModel
         });
         CompareCommand = new DelegateCommand(async () => await CompareSelectedAsync(),
             () => !_closed && !IsCapturing && _series is not null &&
-                Selected is { IsReference: false, Kind: "Capture" } && SelectedReference is not null &&
+                Selected is { IsReference: false, Kind: "Capture" } &&
+                ReferenceEquals(_loadedItem, Selected) && SelectedReference is not null &&
                 !string.IsNullOrWhiteSpace(AbsoluteToleranceText));
         ClearComparisonCommand = new DelegateCommand(() =>
         {
@@ -558,6 +559,7 @@ public sealed partial class WaveWorkbenchViewModel
     private async Task CompareSelectedAsync()
     {
         if (_series is null || Selected is not { IsReference: false, Kind: "Capture" } ||
+            !ReferenceEquals(_loadedItem, Selected) ||
             SelectedReference is not { } reference || WaveSourceRoot is null)
             return;
         if (!double.TryParse(AbsoluteToleranceText, NumberStyles.Float,
