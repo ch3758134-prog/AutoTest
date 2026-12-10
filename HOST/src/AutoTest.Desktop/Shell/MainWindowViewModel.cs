@@ -2008,12 +2008,12 @@ public sealed partial class MainWindowViewModel : BindableBase
             if (_workspace.Current?.Definition.Assets.Any(x =>
                 x.Id.Value == packageId && x.Kind == ProjectWorkspaceService.TestProgramKind) != true)
             {
-                StatusMessage = "BLOCKED_RESOURCE：项目引用的测试用例不在当前工程中。";
+                StatusMessage = "TEST 顺序引用的用例不在当前工程中，请检查工程资源。";
                 return;
             }
             if (packageId == Guid.Empty)
             {
-                StatusMessage = "测试项目引用的用例 AssetId 为空，已阻止无效导航。请检查工程包。";
+                StatusMessage = "TEST 顺序存在无效用例引用，请检查工程资源。";
                 return;
             }
             SelectAsset(AssetId.Create(packageId));
@@ -2144,7 +2144,8 @@ public sealed partial class MainWindowViewModel : BindableBase
             .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         foreach (var project in projects)
         {
-            var node = new ResourceTreeNode(project.Name, "", project.RelativePath,
+            var node = new ResourceTreeNode(projects.Length == 1 ? "TEST 顺序" :
+                "TEST 顺序 · " + project.Name, "", project.RelativePath,
                 ProjectWorkspaceService.TestProjectKind, project, role: "Project", count: "…");
             ResourceNodes.Add(node);
             _ = PopulateProjectCasesAsync(current, project, node);
