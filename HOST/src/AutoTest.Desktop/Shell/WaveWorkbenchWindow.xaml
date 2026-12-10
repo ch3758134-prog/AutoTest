@@ -374,7 +374,7 @@
        </Grid>
        <DockPanel x:Name="WaveCropSaveFooter" LastChildFill="True" Margin="0,0,0,5">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-         <Button Content="重新采集" Click="ShowCaptureHome_Click"
+         <Button Content="重新采集" Click="StartNewCapture_Click"
           Style="{StaticResource WaveButton}" Padding="7,3" Margin="0,0,6,0"/>
          <Button Content="重设范围" Click="RestoreAutoCrop_Click"
           IsEnabled="{Binding HasCropSelection}" Style="{StaticResource WaveButton}"
