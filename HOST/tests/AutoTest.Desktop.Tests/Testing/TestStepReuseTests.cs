@@ -196,4 +196,103 @@ public sealed class TestStepReuseTests
         Assert.Contains(view.Descendants(),
             x => (string?)x.Attribute("Command") == "{Binding InsertPublicFlowCommand}");
     }
+    [Fact]
+    public void MultiStepSelectionPastesInOrderWithSharedWaveReferencesAndOneUndo()
+    {
+        var start = StepNode.Create("WaveStart", "开始采集")
+            .WithProperty("captureKey", "session_1");
+        var stop = StepNode.Create("WaveStop", "停止采集")
+            .WithProperty("captureKey", "session_1");
+        var check = StepNode.Create("WaveCheck", "波形判定")
+            .WithProperty("startStepId", start.Id.ToString())
+            .WithProperty("captureKey", "session_1");
+        var source = TestDocument.Create("来源") with
+        {
+            Phases = TestDocument.Create("临时").Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(start, stop, check))
+        };
+        var snapshot = TestStepClipboardSnapshot.Capture(ProjectId, source,
+            new[] { start, stop, check });
+        Assert.Equal(3, snapshot.Trees.Length);
+
+        var target = new StepEditTransaction(TestDocument.Create("目标"));
+        var ids = target.PasteSnapshots(TestPhase.Test, null, null, 0,
+            snapshot.Trees, snapshot.RequiredMappings);
+        Assert.Equal(3, ids.Length);
+        var pasted = target.Current.Get(TestPhase.Test);
+        Assert.Equal(new[] { "开始采集", "停止采集", "波形判定" },
+            pasted.Select(x => x.Name));
+        Assert.All(pasted, x => Assert.DoesNotContain(x.Id,
+            new[] { start.Id, stop.Id, check.Id }));
+        Assert.Equal(pasted[0].Id.ToString(), pasted[2].Properties["startStepId"]);
+        Assert.Equal(pasted[0].Properties["captureKey"],
+            pasted[1].Properties["captureKey"]);
+        Assert.Equal(pasted[0].Properties["captureKey"],
+            pasted[2].Properties["captureKey"]);
+        Assert.NotEqual("session_1", pasted[0].Properties["captureKey"]);
+
+        target.Undo();
+        Assert.Empty(target.Current.Get(TestPhase.Test));
+        Assert.False(target.CanUndo);
+        target.Redo();
+        Assert.Equal(3, target.Current.Get(TestPhase.Test).Length);
+    }
+
+    [Fact]
+    public void MultiStepResourceConflictDoesNotPartiallyInsertOrChangeUndo()
+    {
+        var first = StepNode.Create("Write", "CAN A")
+            .WithProperty("target", "RAW-ECU-CAN");
+        var second = StepNode.Create("Wait", "等待")
+            .WithProperty("milliseconds", "20");
+        var target = new StepEditTransaction(TestDocument.Create("目标") with
+        {
+            Mappings = ImmutableArray.Create(CanTarget(0x123))
+        });
+        var prior = target.Current;
+        Assert.Throws<InvalidOperationException>(() =>
+            target.PasteSnapshots(TestPhase.Test, null, null, 0,
+                [first, second], [CanTarget(0x321)]));
+        Assert.Same(prior, target.Current);
+        Assert.False(target.CanUndo);
+    }
+
+    [Fact]
+    public void DeletingMultipleSiblingsIsOneUndoAndRejectsMixedParents()
+    {
+        var first = StepNode.Create("Wait", "A");
+        var second = StepNode.Create("Wait", "B");
+        var nested = StepNode.Create("Wait", "Nested");
+        var group = StepNode.Create("Sequence", "Group").WithSlot("body", nested);
+        var source = TestDocument.Create("批量") with
+        {
+            Phases = TestDocument.Create("临时").Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(first, second, group))
+        };
+        var edit = new StepEditTransaction(source);
+        var prior = edit.Current;
+        Assert.Throws<InvalidOperationException>(() =>
+            edit.DeleteMany([first.Id, nested.Id]));
+        Assert.Same(prior, edit.Current);
+        Assert.False(edit.CanUndo);
+        edit.DeleteMany([first.Id, second.Id]);
+        Assert.Equal(group.Id, Assert.Single(edit.Current.Get(TestPhase.Test)).Id);
+        edit.Undo();
+        Assert.Equal(3, edit.Current.Get(TestPhase.Test).Length);
+        Assert.False(edit.CanUndo);
+    }
+
+    [Fact]
+    public void TestStepListExposesNativeMultiSelection()
+    {
+        var view = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorView.xaml"));
+        var list = Assert.Single(view.Descendants(),
+            x => (string?)x.Attribute(
+                XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ==
+                "StepsList");
+        Assert.Equal("Extended", (string?)list.Attribute("SelectionMode"));
+    }
+
+
 }
