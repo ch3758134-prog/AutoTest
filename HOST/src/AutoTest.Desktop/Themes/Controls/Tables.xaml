@@ -28,6 +28,8 @@
   <Setter Property="FontSize" Value="13"/>
   <Setter Property="FontWeight" Value="SemiBold"/>
   <Setter Property="Padding" Value="8,3"/>
+  <Setter Property="MinHeight" Value="34"/>
+  <Setter Property="SnapsToDevicePixels" Value="True"/>
   <Setter Property="BorderBrush" Value="#E4EBF3"/>
   <Setter Property="BorderThickness" Value="0,0,0,1"/>
   <Setter Property="HorizontalContentAlignment" Value="Left"/>

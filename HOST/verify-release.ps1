@@ -18,7 +18,19 @@ if (-not (Test-Path -LiteralPath $solution)) {
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw 'Install .NET SDK 10.0.400 or a later compatible 10.0 patch.'
 }
-$logDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'AutoTest\logs\release-validation'
+# Respect the single configured log output root; never silently fall back.
+$local = [Environment]::GetFolderPath('LocalApplicationData')
+$configPath = Join-Path $local 'AutoTest\settings\data-storage.json'
+$dataRoot = Join-Path $local 'AutoTest\records'
+if (Test-Path -LiteralPath $configPath) {
+    $setting = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    if ([string]::IsNullOrWhiteSpace($setting.Directory)) {
+        throw 'Invalid data-storage.json: Directory is empty.'
+    }
+    $dataRoot = [System.IO.Path]::GetFullPath(
+        [Environment]::ExpandEnvironmentVariables($setting.Directory.Trim()))
+}
+$logDirectory = Join-Path $dataRoot 'logs\release-validation'
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
 $logPath = Join-Path $logDirectory ("R1-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.txt')
 $transcriptStarted = $false
