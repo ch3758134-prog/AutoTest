@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using AutoTest.FlashLab.Programming;
 using AutoTest.Projects.Project;
+using AutoTest.Application.Production;
 using AutoTest.Testing.Authoring;
 
 namespace AutoTest.Desktop.Projects;
@@ -84,8 +85,7 @@ public static class ProductionPreparationService
         FrozenProductionPreparation verified, string marker, string barcode)
     {
         ArgumentNullException.ThrowIfNull(verified);
-        if (string.IsNullOrWhiteSpace(barcode) || barcode.Length > 129 ||
-            barcode.Any(char.IsControl))
+        if (!EcuProjectBarcodeMatch.ValidRaw(barcode))
             throw new InvalidDataException("本次 ECU 编号无效。");
         var fingerprint = ComputeFingerprint(marker, barcode, verified.ProjectId,
             verified.ManifestSha256, verified.TestProjectAssetId,
@@ -122,7 +122,7 @@ public static class ProductionPreparationService
     {
         if (string.IsNullOrWhiteSpace(fullBarcode))
             throw new InvalidDataException("缺少本次 ECU 完整扫码编号。");
-        if (fullBarcode.Length > 129 || fullBarcode.Any(char.IsControl))
+        if (!EcuProjectBarcodeMatch.ValidRaw(fullBarcode))
             throw new InvalidDataException("外部唯一编号长度或控制字符无效。");
         var actual = await ProjectRepository.OpenDefinitionAsync(
             opened.ManifestPath, ct).ConfigureAwait(false);

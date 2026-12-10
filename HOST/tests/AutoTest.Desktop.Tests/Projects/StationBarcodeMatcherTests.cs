@@ -1,4 +1,5 @@
 using AutoTest.Desktop.Projects;
+using AutoTest.Application.Production;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Projects;
@@ -12,7 +13,7 @@ public sealed class StationBarcodeMatcherTests
     [InlineData("HYDEPBLvTong00001")]
     public void ProjectIdentityMatchesWithoutFixedBarcodeStructure(string raw)
     {
-        Assert.True(StationBarcodeMatcher.Matches(raw, "HYDEPB", "LvTong"));
+        Assert.True(EcuProjectBarcodeMatch.Matches(raw, "HYDEPB", "LvTong"));
     }
 
     [Theory]
@@ -24,7 +25,7 @@ public sealed class StationBarcodeMatcherTests
     [InlineData(" HYDEPB-LvTong-00001")]
     public void MissingOrInexactProjectIdentityDoesNotMatch(string raw)
     {
-        Assert.False(StationBarcodeMatcher.Matches(raw, "HYDEPB", "LvTong"));
+        Assert.False(EcuProjectBarcodeMatch.Matches(raw, "HYDEPB", "LvTong"));
     }
 
     [Fact]

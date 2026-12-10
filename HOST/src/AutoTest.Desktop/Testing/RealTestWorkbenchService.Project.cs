@@ -97,19 +97,9 @@ public sealed partial class RealTestWorkbenchService
             // 正式生产只能使用唯一固定格式，匹配号必须来自已经选定的工程。
             // 不能使用包含任意关键词的旧判断，否则可能烧录错误产品。
             if (productionRun)
-            {
-                if (!EcuProductionBarcode.TryParse(dutIdentity, out var barcode,
-                        out var reason) || barcode is null)
-                    throw new ArgumentException("正式生产的 ECU 编号无效：" + reason);
-                if (!string.Equals(scannerMarker, barcode.MatchKey,
-                        StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(project.Definition.EcuModelCode, barcode.ModelCode,
-                        StringComparison.Ordinal) ||
-                    !string.Equals(project.Definition.CustomerCode, barcode.CustomerCode,
-                        StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException(
-                        "正式生产扫码型号/客户与当前 ECU 工程不一致，禁止启动 TEST。");
-            }
+                EcuProjectBarcodeMatch.RequireMatch(dutIdentity,
+                    scannerMarker ?? "", project.Definition.EcuModelCode,
+                    project.Definition.CustomerCode);
             var epoch = _hardware.CurrentStationEpoch;
             if (!_hardware.IsConnected || epoch <= 0)
                 throw new IOException("整组 TEST 必须绑定已连接的真实主控 USB 会话。");

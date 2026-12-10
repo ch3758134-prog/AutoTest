@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using AutoTest.Projects.Project;
+using AutoTest.Application.Production;
 
 namespace AutoTest.Desktop.Projects;
 
@@ -288,7 +289,7 @@ public sealed class StationEcuProjectRegistry
         StationEcuMatch Reject(string code, string message, string key = "") =>
             new(false, code, message, raw, key, null);
 
-        if (!StationBarcodeMatcher.ValidRaw(raw))
+        if (!EcuProjectBarcodeMatch.ValidRaw(raw))
             return Reject("BARCODE_INVALID", "收到编号，但内容为空、过长或包含无效字符。");
 
         var saved = await ReadAsync(ct);
@@ -304,7 +305,7 @@ public sealed class StationEcuProjectRegistry
                 unreadable.Add(registered.ProjectName);
                 continue;
             }
-            if (StationBarcodeMatcher.Matches(raw, current.ModelCode,
+            if (EcuProjectBarcodeMatch.Matches(raw, current.ModelCode,
                     current.CustomerCode))
                 matches.Add((current.Project,
                     current.ModelCode + "-" + current.CustomerCode));
