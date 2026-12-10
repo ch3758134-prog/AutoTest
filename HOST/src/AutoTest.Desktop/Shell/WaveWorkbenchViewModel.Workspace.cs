@@ -440,26 +440,15 @@ public sealed partial class WaveWorkbenchViewModel
         if (_sessionSeries.Count > 0)
         {
             var start = _sessionSeries.Min(s => s.Origin.Utc);
-            double relative = 0;
-            var hasTolerance = double.TryParse(AbsoluteToleranceText,
-                NumberStyles.Float, CultureInfo.InvariantCulture, out var absolute) &&
-                double.IsFinite(absolute) && absolute >= 0 &&
-                double.TryParse(StandardRelativeToleranceText,
-                    NumberStyles.Float, CultureInfo.InvariantCulture, out relative) &&
-                double.IsFinite(relative) && relative >= 0;
             return _sessionSeries.Select((s, i) =>
             {
                 var projection = ProjectForDisplay(s);
                 var points = ProjectOnSessionAxis(s, start);
-                // The recorded signal itself is the proposed standard.
-                // Preview the comparison envelope; this does NOT constitute
-                // a TEST verdict or change the saved measurement evidence.
+                // A saved capture is not its own reference. Draw a reference
+                // only after the operator selected an independent standard.
                 return new WavePlotLane(s.Signal.SignalName, s.Signal.Unit,
                     TraceColors[i % TraceColors.Length], points,
-                    hasTolerance ? points : null,
-                    hasTolerance ? absolute : null,
-                    HistoryStepStyle, projection.Quality,
-                    hasTolerance ? relative : 0);
+                    null, null, HistoryStepStyle, projection.Quality);
             }).ToArray();
         }
         if (_series is null) return Array.Empty<WavePlotLane>();
