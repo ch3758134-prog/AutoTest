@@ -74,7 +74,7 @@ public sealed class TestStepReuseTests
         var error = Assert.Throws<InvalidOperationException>(() =>
             target.PasteSnapshot(TestPhase.Test, null, null, 0,
                 copied, [CanTarget(0x321)]));
-        Assert.Contains("不同", error.Message);
+        Assert.Contains("不一致", error.Message);
         Assert.Same(before, target.Current);
         Assert.False(target.CanUndo);
     }
