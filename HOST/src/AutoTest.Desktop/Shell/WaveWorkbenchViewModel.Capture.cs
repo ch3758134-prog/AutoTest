@@ -167,10 +167,16 @@ public sealed partial class WaveWorkbenchViewModel
     }
     public string PauseLabel => IsPreviewPaused ? "继续画面" : "暂停画面";
     // A direct capture has no mandatory automated stimulus sequence.
-    public string CaptureSignalName => Tracks.Count == 1
-        ? DbcPresentation.CanId(Tracks[0].Choice.Mapping.CanId) + " · " +
-            DbcSignalHierarchy.SignalTitle(Tracks[0].Choice)
-        : "尚未选择信号";
+    public string CaptureSignalName => Tracks.Count switch
+    {
+        0 => "尚未选择信号",
+        1 => DbcPresentation.CanId(Tracks[0].Choice.Mapping.CanId) + " · " +
+             DbcSignalHierarchy.SignalTitle(Tracks[0].Choice),
+        _ => Tracks.Count + " 路信号 · " +
+             string.Join("、", Tracks.Take(3).Select(x =>
+                 DbcSignalHierarchy.SignalTitle(x.Choice))) +
+             (Tracks.Count > 3 ? "…" : "")
+    };
 
     public string DirectCapturePreparationText
     {
@@ -179,7 +185,7 @@ public sealed partial class WaveWorkbenchViewModel
             if (IsCapturing) return "正在记录 ECU 信号，动作完成后结束记录。";
             if (IsIndependentArchive) return "请切回当前工程后采集。";
             if (_project.Current is null) return "请先打开 ECU 工程。";
-            if (Tracks.Count != 1) return "先选择一条 DBC 信号。";
+            if (Tracks.Count is < 1 or > 12) return "先选择 1～12 路 DBC 信号。";
             if (!_hardware.IsConnected) return "请先连接主控 USB。";
             if (!_hardware.IsEcuCanBitrateApplied)
                 return "请先应用 ECU CAN 波特率。";
@@ -215,9 +221,9 @@ public sealed partial class WaveWorkbenchViewModel
                 Status = "该信号已经在观察列表中。";
                 return;
             }
-            if (Tracks.Count >= 1)
+            if (Tracks.Count >= 12)
             {
-                Status = "每次只采集一条波形，请在信号选择器中更换。";
+                Status = "同次最多采集 12 路波形。";
                 return;
             }
             var track = new WaveSignalTrack(choice, TraceColors[Tracks.Count % TraceColors.Length]);
@@ -247,7 +253,7 @@ public sealed partial class WaveWorkbenchViewModel
         StartCaptureCommand = new DelegateCommand(async () => await StartCaptureAsync(),
             () => !_closed && !IsIndependentArchive && !IsCapturing && !_realTest.IsRunning &&
                 _hardware.IsConnected && _hardware.IsEcuCanBitrateApplied &&
-                Tracks.Count == 1);
+                Tracks.Count is >= 1 and <= 12);
         StopCaptureCommand = new DelegateCommand(async () => await StopCaptureAsync(),
             () => !_closed && IsCapturing && !_acquisitionRunning);
         SaveReferenceCommand = new DelegateCommand(
@@ -257,7 +263,7 @@ public sealed partial class WaveWorkbenchViewModel
                 !string.IsNullOrWhiteSpace(ReferenceName));
         SaveStandardCommand = new DelegateCommand(async () => await SaveStandardAsync(),
             () => !_closed && !IsCapturing && !_savingReference &&
-                SelectedSession is not null && _sessionSeries.Count == 1 &&
+                SelectedSession is not null && _sessionSeries.Count is >= 1 and <= 12 &&
                 CanPublishSelectedCrop && !string.IsNullOrWhiteSpace(ReferenceName));
         ApplyStandardRulesCommand = new DelegateCommand<WaveStandardGroup>(
             async group => await ApplyStandardRulesAsync(group),
@@ -475,7 +481,7 @@ public sealed partial class WaveWorkbenchViewModel
 
     private async Task StartCaptureAsync()
     {
-        if (_closed || IsCapturing || Tracks.Count != 1) return;
+        if (_closed || IsCapturing || Tracks.Count is < 1 or > 12) return;
         if (!IsObserving && !await StartObservationAsync()) return;
         if (IsIndependentArchive || _project.Current is not { } project || !_hardware.IsConnected) return;
         try
@@ -733,7 +739,7 @@ public sealed partial class WaveWorkbenchViewModel
     private async Task SaveStandardAsync()
     {
         if (_closed || IsCapturing || _savingReference || SelectedSession is null ||
-            _sessionSeries.Count != 1 || !CanPublishSelectedCrop ||
+            _sessionSeries.Count is < 1 or > 12 || !CanPublishSelectedCrop ||
             string.IsNullOrWhiteSpace(ReferenceName))
             return;
         if (IsIndependentArchive || _project.Current is null)
