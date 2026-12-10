@@ -51,6 +51,49 @@ public sealed class StepEditTransaction
         }));
     }
 
+    /// <summary>
+    /// Paste a detached step subtree together with its referenced TEST mappings.
+    /// Reject mismatched existing mappings instead of silently rebinding an
+    /// action to a different ECU. The entire operation is one Undo entry.
+    /// </summary>
+    public StepId PasteSnapshot(TestPhase phase, StepId? parent, string? slot,
+        int index, StepNode copied, IReadOnlyList<TestTargetMapping> mappings)
+    {
+        ArgumentNullException.ThrowIfNull(copied);
+        ArgumentNullException.ThrowIfNull(mappings);
+        var document = Current;
+        foreach (var mapping in mappings)
+        {
+            mapping.Validate();
+            var existing = document.Mappings.FirstOrDefault(x =>
+                string.Equals(x.Name, mapping.Name, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                if (existing != mapping)
+                    throw new InvalidOperationException(
+                        "目标用例的操作对象与复制步骤不一致：" + mapping.Name +
+                        "。请先核对工程资源，不会自动替换。");
+                continue;
+            }
+            document = document with { Mappings = document.Mappings.Add(mapping) };
+        }
+        var errors = TestTargetMappings.Validate(document.Mappings);
+        if (errors.Length > 0)
+            throw new InvalidDataException(string.Join("；", errors));
+        var clone = copied.CloneNewIds();
+        var originalIds = Current.Walk().Select(x => x.Id).ToHashSet();
+        if (TestDocument.WalkNodes([clone]).Any(x => originalIds.Contains(x.Id)))
+            throw new InvalidOperationException("复制步骤的身份重复。");
+        var next = EditList(document, phase, parent, slot, nodes =>
+        {
+            if (index < 0 || index > nodes.Length)
+                throw new ArgumentOutOfRangeException(nameof(index));
+            return nodes.Insert(index, clone);
+        });
+        Apply(next);
+        return clone.Id;
+    }
+
     /// <summary>Existing step edit and a newly selected object use the same atomic history entry.</summary>
     public void ReplaceWithMapping(StepId id, StepNode edited, TestTargetMapping? mapping)
     {
