@@ -58,6 +58,7 @@ HydEPB DBC（资源 ID、revision 4、SHA 均存在），但历史 RECORD 校验
 - `WaveCheck` 单通道一对已归档真实身份：正式 RECORD 可 PASS。
 - `WaveCheck` 双通道两对全部已归档身份：正式 RECORD 可 PASS。
 - `WaveCheck` 两路中缺少一个归档证据：不得 PASS。
+- 同一用例的 CAN 信号判定即便通过，也不能替没有波形证据的 `WaveCheck` 签发 PASS。
 - 已有拒绝错误 CAN ID、数据缺失、丢帧、字面量冒充有效 ECU 判定的测试保持。
 
 **尚未完成的独立验收：** 当前环境无 Windows .NET SDK、WPF、实物 ECU。
