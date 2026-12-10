@@ -65,6 +65,31 @@ public sealed class TestStepReuseTests
     }
 
     [Fact]
+    public void CopiedWaveGroupRemapsItsOwnStartAnchorAndCaptureKey()
+    {
+        var start = StepNode.Create("WaveStart", "开始采样")
+            .WithProperty("captureKey", "capture_original");
+        var stop = StepNode.Create("WaveStop", "结束采样")
+            .WithProperty("captureKey", "capture_original");
+        var verdict = StepNode.Create("WaveCheck", "判定")
+            .WithProperty("startStepId", start.Id.ToString());
+        var bundle = StepNode.Create("Sequence", "波形测试")
+            .WithSlot("body", start, stop, verdict);
+        var target = new StepEditTransaction(TestDocument.Create("用例 B"));
+        var id = target.PasteSnapshot(TestPhase.Test, null, null, 0, bundle, []);
+        Assert.NotEqual(bundle.Id, id);
+        var cloned = Assert.Single(target.Current.Get(TestPhase.Test));
+        var children = cloned.Slots["body"];
+        Assert.Equal(3, children.Length);
+        Assert.NotEqual(start.Id, children[0].Id);
+        Assert.Equal(children[0].Id.ToString(),
+            children[2].Properties["startStepId"]);
+        Assert.NotEqual("capture_original", children[0].Properties["captureKey"]);
+        Assert.Equal(children[0].Properties["captureKey"],
+            children[1].Properties["captureKey"]);
+    }
+
+    [Fact]
     public void MappingConflictCannotAlterExistingTargetCase()
     {
         var copied = StepNode.Create("Write", "写入").WithProperty("target", "RAW-ECU-CAN");
