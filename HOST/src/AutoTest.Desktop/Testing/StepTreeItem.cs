@@ -33,6 +33,14 @@ public sealed class StepTreeItem : BindableBase
     }
 
     public string Label { get; }
+    private bool _searchMatch;
+    public string DisplayLabel => _searchMatch ? "● " + Label : Label;
+    public void UpdateSearchMatch(bool matching)
+    {
+        if (_searchMatch == matching) return;
+        _searchMatch = matching;
+        RaisePropertyChanged(nameof(DisplayLabel));
+    }
     // The professional TreeGrid observes the same status and summary as the
     // original TEST row projection. Real execution is never simulated here.
     private string _status = "";
