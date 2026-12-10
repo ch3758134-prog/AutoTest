@@ -41,23 +41,20 @@ public sealed class TableHeaderLayoutContractTests
     {
         var document = Workbench("EngineeringCanMonitorView.xaml");
         var grid = Assert.Single(document.Descendants().Where(x =>
-            x.Name.LocalName == "DataGrid" &&
+            x.Name.LocalName == "SfDataGrid" &&
             x.Attributes().Any(a => a.Name.LocalName == "Name" &&
                 a.Value == "CanTable")));
-        Assert.True(double.Parse((string?)grid.Attribute("ColumnHeaderHeight") ?? "0",
+        Assert.True(double.Parse((string?)grid.Attribute("HeaderRowHeight") ?? "0",
             System.Globalization.CultureInfo.InvariantCulture) >= 34);
-        var header = Assert.Single(grid.Elements().Where(x =>
-            x.Name.LocalName == "DataGrid.ColumnHeaderStyle"))
-            .Elements().Single(x => x.Name.LocalName == "Style");
-        Assert.Equal("Center", Setter(header, "VerticalContentAlignment"));
-        Assert.Contains("UiFont", Setter(header, "FontFamily"));
-        Assert.Equal("6,3", Setter(header, "Padding"));
-        var labels = grid.Descendants()
-            .Where(x => x.Name.LocalName == "DataGridTextColumn")
-            .Select(x => (string?)x.Attribute("Header")).ToArray();
-        Assert.Equal(new[] { "时间", "ID", "DATA", "次数" }, labels);
-        Assert.Equal("Auto", grid.Attributes().First(x =>
-            x.Name.LocalName == "ScrollViewer.HorizontalScrollBarVisibility").Value);
+        Assert.True(double.Parse((string?)grid.Attribute("RowHeight") ?? "0",
+            System.Globalization.CultureInfo.InvariantCulture) >= 26);
+        Assert.Equal("Star", (string?)grid.Attribute("ColumnSizer"));
+        var columns = grid.Descendants()
+            .Where(x => x.Name.LocalName == "GridTextColumn").ToArray();
+        Assert.Equal(new[] { "时间", "ID", "DATA", "次数" },
+            columns.Select(x => (string?)x.Attribute("HeaderText")));
+        Assert.Equal(new[] { "MonitorTime", "Id", "SpacedData", "CountDisplay" },
+            columns.Select(x => (string?)x.Attribute("MappingName")));
     }
 
     [Fact]
