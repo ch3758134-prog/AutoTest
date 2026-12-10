@@ -86,6 +86,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
     }
     private string _emptyListMessage = "";
     private WaveItem? _selected;
+    private WaveItem? _loadedItem;
     private WaveSeries? _series;
     private IReadOnlyList<WaveChartPoint> _points = Array.Empty<WaveChartPoint>();
     private string _status = "打开工程后刷新，查看已保存的真实波形证据与参考波形。";
@@ -228,6 +229,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
         _selectionGeneration++;
         ++_sessionLoadGeneration;
         _selected = null;
+        _loadedItem = null;
         _selectedSession = null;
         _selectedReference = null;
         _series = null;
@@ -397,11 +399,19 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
     private async Task LoadSelectedAsync()
     {
         var generation = ++_selectionGeneration;
-        _series = null;
-        _points = Array.Empty<WaveChartPoint>();
-        Info = "";
-        NotifyChartChanged();
-        if (_closed || Selected is not { } selected) return;
+        _loadedItem = null;
+        CompareCommand?.RaiseCanExecuteChanged();
+        SaveReferenceCommand?.RaiseCanExecuteChanged();
+        if (_closed || Selected is not { } selected)
+        {
+            _series = null;
+            _points = Array.Empty<WaveChartPoint>();
+            Info = "";
+            NotifyChartChanged();
+            return;
+        }
+        // Keep the previous rendered curve visible until the newly selected
+        // immutable evidence has been read and projected in the background.
         var root = WaveSourceRoot;
         var manifest = WaveSourceIdentity;
         if (root is null || manifest is null) return;
@@ -424,6 +434,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
                 Selected != selected || WaveSourceIdentity != manifest) return;
             _series = projected.Series;
             _points = projected.Points;
+            _loadedItem = selected;
             if (projected.Evidence is { Kind: "Comparison", Reference: not null,
                     Result: not null } record)
             {
@@ -461,6 +472,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
             if (_closed || generation != _selectionGeneration) return;
             _points = Array.Empty<WaveChartPoint>();
             _series = null;
+            _loadedItem = null;
             Info = "";
             Status = "波形证据无法读取：" + error.Message;
         }
