@@ -1,5 +1,16 @@
 # AutoTest R1 专业 WPF 组件选型、迁移边界与验收规范
 
+> **2026-12-10 用户授权边界更新（覆盖本文旧版付费主选）**：用户为个人自用、非商用，明确允许符合资格的**免费社区版**以及免费开源组件。故本文原 DevExpress 商业订阅作为主选的决议已撤销；不再把“必须 OSI 开源”当成唯一门槛，也不允许任何需要实际付费的库。
+> 
+> **现行候选组合**：Syncfusion Essential Studio for WPF v35.2.17（官方 2026-12-08 发布）作为复杂专业交互的优先评估对象：SfTreeGrid（TEST 多选/层级/编辑）、SfDataGrid（DBC/CAN/资源）、DockingManager（多文档/工具面板）、PropertyGrid（通用属性）。WPF UI v4.3.0（MIT、支持 net10.0-windows）作为 Fluent 轻量基础层；ScottPlot.WPF 和 AvalonDock 作为有性能/许可/行为证据时才引入的备选，不把三套容器/主题混用。
+> 
+> **授权事实**：Syncfusion 官网明确 Community License 向符合条件的个人开发者开放，申请需通过官方资格确认，密钥必须由用户登录获得。个人非商用并不自动免除条款和注册要求。nuget.org 页面将其标为商业产品，但满足 Community License 的开发者有免费许可使用渠道。正式组件依赖不能在无密钥/无实际 .NET 构建情况下被宣称可分发。
+> 
+> **实施状态**：R1 已提交 WPF UI 4.3.0 的双 EXE 主题与 TEST、CAN、公共资源表格的初步替换；尚无 Syncfusion 正式控件集成，也无 Windows Release/硬件验收记录。以 [Issue #89](https://github.com/ch3758134-prog/AutoTest/issues/89) 为活跃迁移与验收基线。下文 DevExpress 价格/技术章节保留为历史研究，不再代表当前执行选型。
+> 
+> 证据：[社区许可](https://www.syncfusion.com/products/communitylicense)、[WPF v35.2.17 更新日志](https://help.syncfusion.com/wpf/release-notes/v35.2.17)、[SfTreeGrid 多选与拖拽](https://help.syncfusion.com/wpf/treegrid/interactive-features)、[许可证注册](https://help.syncfusion.com/wpf/licensing/how-to-register-in-an-application)、[WPF UI NuGet](https://www.nuget.org/packages/WPF-UI/4.3.0)。
+
+
 **研究日期**：2026-12-10  
 **审查对象**：GitHub `R1`，本次取样 HEAD `01a38c75a2de393e34386a5c68225a627526d81c`  
 **性质**：厂商正式文档 + 版本/许可核查 + 仓库静态代码审查；**不是** Windows 安装、试用许可证、Release 构建或硬件验收。  
