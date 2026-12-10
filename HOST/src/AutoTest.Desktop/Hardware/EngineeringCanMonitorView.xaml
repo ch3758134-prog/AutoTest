@@ -138,7 +138,7 @@
        <Style TargetType="TextBlock">
         <Setter Property="TextWrapping" Value="NoWrap"/>
         <Setter Property="TextTrimming" Value="None"/>
-        <Setter Property="ToolTip" Value="{Binding Data}"/>
+        <Setter Property="ToolTip" Value="{Binding SpacedData}"/>
        </Style>
       </DataGridTextColumn.ElementStyle>
      </DataGridTextColumn>
