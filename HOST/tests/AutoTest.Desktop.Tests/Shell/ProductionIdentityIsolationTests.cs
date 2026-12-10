@@ -48,7 +48,7 @@ public sealed class ProductionIdentityIsolationTests
         Assert.Contains("terminalCommitted = true;", code);
         Assert.Contains("formalProduction && terminalCommitted", code);
         Assert.Contains("SetProductionPostCommitWarning(", code);
-        Assert.Contains("ProductionRunStage.Archive", code);
+        Assert.Contains("InspectionStage.Archive", code);
         Assert.Contains("ProductionFunctionalFailure", code);
     }
 
