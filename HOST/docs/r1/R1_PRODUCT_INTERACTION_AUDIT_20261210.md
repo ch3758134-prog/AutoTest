@@ -1,5 +1,13 @@
 # AutoTest R1 产品交互与易用性系统审查
 
+> **2026-12-10 架构方向复核（覆盖本文原先“继续优化 WPF 工作区”的默认前提）**：用户明确指出问题可能来自底层交互框架及组件生态。经源码审查，`AutoTest.Desktop` 为 `UseWPF=true` + `Prism.DryIoc`；`AutoTest.Production` 直接引用 Desktop；`MainWindowViewModel.cs` 同时管理 WPF 窗口与实际设备/测试协调，`ProjectWorkspaceService` 还直接使用 `System.Windows.Application.Current.Dispatcher`。因此不应将本报告下方 P1～P3 解读为“继续对 WPF 页面做完整视觉改造”。**新的首选研究方向是 React + TypeScript 独立交互层，提取无 WPF 依赖的 .NET 工程/测试/硬件服务；Electron 优先验证，Tauri 2 为备选。原有 C# 协议与真实执行链路不得因换 UI 被重写。** 此为待原型验证的技术建议，不是已获性能、安全和现场验收的技术选型。
+>
+> 必须用真实任务原型同时证明：多选跨用例复制与公共流程调用、独立 CAN 监视与无损记录、波形实时显示与标准选择、生产扫码→启动→烧录→TEST→报告；验证真实 USB 权限、进程退出/重启恢复、两 EXE 相互排斥、离线 Release 包、内存占用与显示性能。不得仅以 UI 截图作为完成证据。
+>
+> 外部技术参照：[Electron IPC](https://www.electronjs.org/docs/latest/tutorial/ipc)、[Tauri sidecar](https://v2.tauri.app/develop/sidecar/)、[Radix UI](https://www.radix-ui.com/primitives)、[TanStack Virtual](https://tanstack.com/virtual/latest/docs/introduction)、[dnd-kit](https://dndkit.com/react/quickstart/)、[uPlot](https://leeoniya.github.io/uPlot/)。
+
+
+
 - 日期：2026-12-10
 - 审查基线：GitHub `R1`，先前 HEAD `92a828e95c8a6883b52eb787c665bb39971ef624`
 - 类型：产品设计／用户任务／现有源码静态审查；**非 Windows 编译、截图走查、现场 ECU 验收**
