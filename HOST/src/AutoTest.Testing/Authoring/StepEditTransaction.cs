@@ -346,6 +346,57 @@ public sealed class StepEditTransaction
         Update(id, x => x with { Name = name,
             Properties = properties.ToImmutableDictionary(StringComparer.Ordinal) });
     }
+    /// <summary>
+    /// Move a selected group by one sibling position while preserving relative
+    /// order and enclosing all document changes in one undo transaction.
+    /// Does not cross TEST phases or container slots.
+    /// </summary>
+    public void MoveSelection(IReadOnlyCollection<StepId> stepIds, int direction)
+    {
+        ArgumentNullException.ThrowIfNull(stepIds);
+        if (direction is not (-1 or 1))
+            throw new ArgumentOutOfRangeException(nameof(direction));
+        var selected = stepIds.Distinct().ToArray();
+        if (selected.Length == 0)
+            throw new ArgumentException("请选择测试步骤。", nameof(stepIds));
+        var first = Find(selected[0]);
+        foreach (var id in selected.Skip(1))
+        {
+            var other = Find(id);
+            if (other.phase != first.phase || other.parent != first.parent ||
+                other.slot != first.slot)
+                throw new InvalidOperationException("只能同时移动同一层级的步骤。");
+        }
+        var lookup = selected.ToHashSet();
+        ChangeList(first.phase, first.parent, first.slot, nodes =>
+        {
+            var list = nodes.ToList();
+            if (list.Count(node => lookup.Contains(node.Id)) != lookup.Count)
+                throw new InvalidOperationException("选中步骤已变化，请重新选择。");
+            if (direction < 0)
+            {
+                for (var i = 1; i < list.Count; i++)
+                {
+                    if (lookup.Contains(list[i].Id) &&
+                        !lookup.Contains(list[i - 1].Id))
+                        (list[i - 1], list[i]) = (list[i], list[i - 1]);
+                }
+            }
+            else
+            {
+                for (var i = list.Count - 2; i >= 0; i--)
+                {
+                    if (lookup.Contains(list[i].Id) &&
+                        !lookup.Contains(list[i + 1].Id))
+                        (list[i + 1], list[i]) = (list[i], list[i + 1]);
+                }
+            }
+            if (list.Select(node => node.Id).SequenceEqual(nodes.Select(node => node.Id)))
+                throw new InvalidOperationException("所选步骤已到达当前层级的边界。");
+            return list.ToImmutableArray();
+        });
+    }
+
     public void Move(StepId id, TestPhase phase, StepId? parent, string? slot, int index)
     {
         var node = Current.Walk().First(x => x.Id == id);
