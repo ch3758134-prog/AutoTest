@@ -8,6 +8,32 @@ namespace AutoTest.Desktop.Tests.Shell;
 public sealed class WaveStimulusRecipeTests
 {
     [Fact]
+    public void TwelveChannelsRoundTripWithoutChangingPhysicalStimulusActions()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "wave-twelve-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var signals = Enumerable.Range(1, 12)
+                .Select(i => "MotorCurrent" + i).ToArray();
+            var recipe = new WaveStimulusRecipe(Guid.NewGuid(), "多路波形采集",
+                [new("Wait", "", "", "1000")], signals);
+            WaveStimulusRecipeStore.Save(root, [recipe]);
+            var loaded = Assert.Single(WaveStimulusRecipeStore.Load(root));
+            Assert.Equal(signals, loaded.Signals);
+            Assert.Equal(12, loaded.Signals.Length);
+            var program = WaveStimulusRecipeCompiler.Compile(loaded);
+            var action = Assert.Single(program.Get(TestPhase.Test));
+            Assert.Equal("Wait", action.Type);
+            Assert.Equal("1000", action.Properties["milliseconds"]);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void RecipeNameChangesDoNotReplaceTheSelectedWpfItem()
     {
         var first = new WaveRecipeChoice(Guid.NewGuid(), "驻车采集");
