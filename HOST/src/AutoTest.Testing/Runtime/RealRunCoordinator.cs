@@ -36,6 +36,9 @@ public sealed record RealRunResult(RunId Run, string PlanFingerprint, RealTestVe
     ImmutableArray<RealStepFact> Facts, IReadOnlyDictionary<string, TestDatum> Variables)
 {
     public string? EvidencePath { get; init; }
+    // Persisted RECORD completion reason; distinguish post-execution evidence
+    // review from an executor step failure in production diagnostics.
+    public string? RecordFailureReason { get; init; }
     // Links the actual RECORD CaseAttemptId into the parent ProjectRun receipt.
     public Guid CaseAttemptId { get; init; }
 }
