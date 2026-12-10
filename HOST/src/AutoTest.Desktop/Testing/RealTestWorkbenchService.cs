@@ -243,6 +243,7 @@ public sealed partial class RealTestWorkbenchService
             {
                 Verdict = formalVerdict,
                 EvidencePath = finished.Reports.HtmlPath,
+                RecordFailureReason = summary.Header.FailureReason,
                 CaseAttemptId = session.CaseAttemptId
             };
             try { DevelopmentRunCompleted?.Invoke(document.Id, reported); }
