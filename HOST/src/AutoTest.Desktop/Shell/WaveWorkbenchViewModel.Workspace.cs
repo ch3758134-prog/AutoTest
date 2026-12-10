@@ -16,6 +16,7 @@ namespace AutoTest.Desktop.Shell;
 public sealed class WaveSignalTrack : BindableBase
 {
     private readonly Queue<WaveChartPoint> _recent = new();
+    private WaveChartPoint[]? _plotSnapshot;
     private string _latest = "—";
     private string _state = "等待数据";
     private long _received;
@@ -36,7 +37,7 @@ public sealed class WaveSignalTrack : BindableBase
     public long Received { get => _received; private set => SetProperty(ref _received, value); }
     public bool Visible { get => _visible; set => SetProperty(ref _visible, value); }
     public DateTimeOffset? LastSampleUtc { get; private set; }
-    public IReadOnlyList<WaveChartPoint> Points => _recent.ToArray();
+    public IReadOnlyList<WaveChartPoint> Points => _plotSnapshot ??= _recent.ToArray();
     private double _lastSeconds = double.NegativeInfinity;
     private bool _pendingPreview;
     private string _pendingLatest = "";
@@ -63,6 +64,7 @@ public sealed class WaveSignalTrack : BindableBase
     public void Reset()
     {
         _recent.Clear();
+        _plotSnapshot = null;
         _lastSeconds = double.NegativeInfinity;
         _pendingPreview = false;
         _hasGap = false;
@@ -89,6 +91,7 @@ public sealed class WaveSignalTrack : BindableBase
             return;
         }
         _recent.Enqueue(new WaveChartPoint(seconds, value));
+        _plotSnapshot = null;
         _lastSeconds = seconds;
         while (_recent.Count > 6000) _recent.Dequeue();
         LastSampleUtc = utc;
@@ -543,6 +546,9 @@ public sealed partial class WaveWorkbenchViewModel
             if (!_closed && version == _sessionLoadGeneration)
             {
                 _isSessionLoading = false;
+                _sessionSeries.Clear();
+                ClearDisplayProjections();
+                ClearCrop();
                 SaveStandardCommand?.RaiseCanExecuteChanged();
                 Status = "无法打开采集记录：" + ex.Message;
             }
