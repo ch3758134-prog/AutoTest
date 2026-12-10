@@ -178,6 +178,7 @@
   </Border>
 
   <ListBox x:Name="StepsList" Grid.Row="3" ItemsSource="{Binding StepRows}"
+   SelectionMode="Extended"
    SelectedItem="{Binding SelectedRow,Mode=TwoWay}"
    SelectionChanged="StepsList_SelectionChanged"
    BorderThickness="0" Background="White"
