@@ -982,7 +982,8 @@ public sealed class TestEditorViewModel : BindableBase
             var mode = location.Kind == StepTreeItemKind.Step
                 ? StepInsertionMode.After : StepInsertionMode.Append;
             var insertion = StepInsertionTarget.Resolve(location, mode);
-            insertion.ValidateNode(snapshot.Tree);
+            foreach (var copiedNode in snapshot.Trees)
+                insertion.ValidateNode(copiedNode);
             var inserted = _transaction.PasteSnapshots(insertion.Phase,
                 insertion.ParentId, insertion.Slot, insertion.Index,
                 snapshot.Trees, snapshot.RequiredMappings);
