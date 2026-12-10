@@ -884,14 +884,20 @@ public partial class TestEditorView : UserControl
         if (ctrl && e.Key == Key.A && _viewModel.SelectedItem is { } current)
         {
             if (!TryLeaveInspector()) { e.Handled = true; return; }
-            var peers = StepsList.Items.OfType<StepRowProjection>()
-                .Where(row => row.IsStep &&
-                    ReferenceEquals(row.Item.Parent, current.Parent)).ToArray();
+            var peers = StepTreeItem.Walk(_viewModel.StepRoots)
+                .Where(item => item.Kind == StepTreeItemKind.Step &&
+                    ReferenceEquals(item.Parent, current.Parent)).ToArray();
             if (peers.Length > 0)
             {
-                StepsList.SelectedItems.Clear();
-                foreach (var row in peers) StepsList.SelectedItems.Add(row);
-                _viewModel.UpdateBatchSelection(peers);
+                _restoringProfessionalTree = true;
+                try
+                {
+                    ProfessionalStepsTree.SelectedItems.Clear();
+                    foreach (var item in peers)
+                        ProfessionalStepsTree.SelectedItems.Add(item);
+                }
+                finally { _restoringProfessionalTree = false; }
+                _viewModel.UpdateSelectedItems(peers);
             }
             e.Handled = true;
             return;
