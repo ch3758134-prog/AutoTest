@@ -80,4 +80,40 @@ public sealed class ProfessionalComponentContractsTests
                 x => x.Name.LocalName == "ControlsDictionary");
         }
     }
+    [Fact]
+    public void DbcAndUdsMaintainNativeEditableGridContractUnderFluentSkin()
+    {
+        var dbc = View("DbcWorkbenchView.xaml");
+        foreach (var name in new[] { "MessageGrid", "SignalGrid", "EnumGrid" })
+        {
+            var grid = Named(dbc, name);
+            Assert.Equal("DataGrid", grid.Name.LocalName);
+            Assert.Equal("http://schemas.lepo.co/wpfui/2022/xaml",
+                grid.Name.NamespaceName);
+            Assert.Contains(grid.Descendants(), x =>
+                x.Name.LocalName == "DataGridTextColumn" ||
+                x.Name.LocalName == "DataGridTemplateColumn");
+        }
+        var uds = View("UdsWorkbenchWindow.xaml");
+        var requests = Named(uds, "ServiceGrid");
+        Assert.Equal("DataGrid", requests.Name.LocalName);
+        Assert.Equal("http://schemas.lepo.co/wpfui/2022/xaml",
+            requests.Name.NamespaceName);
+        Assert.Equal("Selected_Changed",
+            (string?)requests.Attribute("SelectionChanged"));
+    }
+
+    [Fact]
+    public void DecodedCanSignalsStayBoundAndViewDoesNotOverlayStaleEmptyHint()
+    {
+        var monitor = View("EngineeringCanMonitorView.xaml");
+        var signals = Named(monitor, "DecodedSignalsTable");
+        Assert.Equal("{Binding MonitorSelectedSignals}",
+            (string?)signals.Attribute("ItemsSource"));
+        Assert.DoesNotContain(monitor.Descendants(),
+            x => x.Name.LocalName == "DataTrigger" &&
+                ((string?)x.Attribute("Binding"))?.Contains("HasItems",
+                    StringComparison.Ordinal) == true);
+    }
+
 }
