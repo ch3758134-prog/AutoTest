@@ -189,6 +189,7 @@ public sealed class StepRowProjection : BindableBase
                  .Where(x => StepUiCatalog.IsOperatorProperty(x.Key))
                  .Select(x => StepUiCatalog.PropertyLabel(x.Key) + " " + x.Value)))
                 .Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase);
+        Item.UpdateSearchMatch(IsSearchMatch);
         if (step is null)
         {
             Summary = "";
