@@ -1,5 +1,8 @@
 # AutoTest · R1
 
+> **当前项目管理与成熟度（2026-12-09）：** [唯一管理入口](docs/project-management/current/README.md) · [源码成熟度 M2/5、准出 NO-GO](docs/project-management/current/17_R1_SOURCE_TRUTH_AND_MATURITY_20261209.md) · [全量收敛工作包](docs/project-management/current/18_R1_CONVERGENCE_EXECUTION_REGISTER_20261209.md)。审查的源码为 R1@d51e15a；GitHub 源码提交不代表 Windows/ECU 验收；默认 main 仍是旧的受控交付基线。
+
+
 Windows ECU 检测与工程调试软件，仓库同时保存主控板和按键板的真实固件源码。
 
 ## 当前研发和交付

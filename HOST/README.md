@@ -1,5 +1,8 @@
 # AutoTest HOST · Windows 上位机
 
+> **当前工程状态与验收**：先看 [R1 当前管理入口](../docs/project-management/current/README.md) 和 [验收证据台账](../docs/project-management/current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md)。当前是 M2/5 的源码候选，生产 NO-GO。要在本地验证，可在 `F:\AutoTest\Host\HOST` 运行 `验收R1.cmd`；未提供本 SHA 的 Windows 和 ECU 完整 PASS 证据。工程/资源/真机历史数据不得跟随源码更新被覆盖。
+
+
 本目录只维护 Windows 上位机的正式源码、单元测试和必要的设备诊断工具。当前目标是稳定的 R1 Release，而不是独立 UI 原型或历史 G4 入口。
 
 ## 正式应用
