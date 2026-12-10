@@ -193,7 +193,9 @@ public sealed class WaveRecipeChoice : BindableBase
     }
 
     private static string Describe(WaveStimulusRecipe recipe) =>
-        (recipe.Signals.FirstOrDefault() ?? "未选择信号") +
+        (recipe.Signals.Length == 0 ? "未选择信号" :
+            recipe.Signals.Length + " 路 · " + string.Join("、", recipe.Signals.Take(2)) +
+            (recipe.Signals.Length > 2 ? "…" : "")) +
         " · " + recipe.Steps.Length + " 个动作";
 }
 
@@ -260,10 +262,10 @@ public sealed partial class WaveWorkbenchViewModel
             if (IsIndependentArchive) return "当前是独立记录目录；切回工程才能采集。";
             if (_project.Current is null) return "请先打开 ECU 工程。";
             if (SelectedAcquisitionRecipe is null) return "请先选择采集方案。";
-            if (Tracks.Count != 1) return "请先选择一条采集信号。";
-            if (SelectedAcquisitionRecipe.Signals.Length != 1 ||
-                !string.Equals(SelectedAcquisitionRecipe.Signals[0], Tracks[0].Key,
-                    StringComparison.OrdinalIgnoreCase))
+            if (Tracks.Count is < 1 or > 12) return "请选择 1～12 路采集信号。";
+            if (SelectedAcquisitionRecipe.Signals.Length != Tracks.Count ||
+                !SelectedAcquisitionRecipe.Signals.ToHashSet(
+                    StringComparer.OrdinalIgnoreCase).SetEquals(Tracks.Select(x => x.Key)))
                 return "采集用例和当前信号不一致，请重新选择用例。";
             if (AcquisitionActions.Count == 0) return "请先添加至少 1 个采集动作。";
             if (!_hardware.IsConnected) return "主控 USB 未连接，请先连接设备。";
@@ -277,8 +279,7 @@ public sealed partial class WaveWorkbenchViewModel
     public string CaptureOverview => SelectedAcquisitionRecipe is null
         ? "尚无采集用例。点击“新建”开始配置。"
         : AcquisitionName + " · " +
-            (SelectedAcquisitionRecipe.Signals.Length == 1
-                ? "1 路信号" : "未选择信号") +
+            SelectedAcquisitionRecipe.Signals.Length + " 路信号" +
             " · " + AcquisitionActions.Count + " 个动作";
 
     public ObservableCollection<WaveRecipeChoice> AcquisitionRecipes { get; } = new();
@@ -409,9 +410,10 @@ public sealed partial class WaveWorkbenchViewModel
             StringComparer.OrdinalIgnoreCase);
         var unique = desired.Select(x => x.Mapping.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (unique.Length != 1 || unique.Any(key => !available.ContainsKey(key)))
+        if (unique.Length is < 1 or > 12 ||
+            unique.Any(key => !available.ContainsKey(key)))
             throw new InvalidDataException(
-                "每次只采集一条真实 DBC 信号，请重新选择。");
+                "请选择当前工程 DBC 中的 1～12 路真实信号。");
         var wanted = unique.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var obsolete in Tracks.Where(t => !wanted.Contains(t.Key)).ToArray())
             RemoveTrackCommand.Execute(obsolete);
@@ -517,7 +519,7 @@ public sealed partial class WaveWorkbenchViewModel
         if (SelectedAcquisitionRecipe is not { } recipe || IsObserving || IsCapturing)
             return;
         if (AvailableSignals.Count == 0) return;
-        foreach (var signal in recipe.Signals.Take(1))
+        foreach (var signal in recipe.Signals.Take(12))
         {
             if (Tracks.Any(t => string.Equals(t.Key, signal,
                 StringComparison.OrdinalIgnoreCase))) continue;
@@ -539,11 +541,13 @@ public sealed partial class WaveWorkbenchViewModel
         var name = draft.Name.Trim();
         if (name.Length is < 1 or > 80)
             throw new InvalidDataException("用例名称需要 1～80 个字符。");
-        if (draft.Signals.Length != 1 ||
-            !AvailableSignals.Any(choice =>
-                string.Equals(choice.Mapping.Name, draft.Signals[0],
-                    StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("请从当前工程 DBC 选择一条采集信号。");
+        if (draft.Signals.Length is < 1 or > 12 ||
+            draft.Signals.Distinct(StringComparer.OrdinalIgnoreCase).Count() !=
+                draft.Signals.Length ||
+            draft.Signals.Any(name => !AvailableSignals.Any(choice =>
+                string.Equals(choice.Mapping.Name, name,
+                    StringComparison.OrdinalIgnoreCase))))
+            throw new InvalidDataException("请从当前工程 DBC 选择 1～12 路不同的采集信号。");
         if (draft.Steps.Length is < 1 or > 100)
             throw new InvalidDataException("采集用例需要 1～100 个动作。");
 
@@ -644,10 +648,10 @@ public sealed partial class WaveWorkbenchViewModel
         !_closed && !_acquisitionRunning &&
         !IsIndependentArchive &&
         _project.Current is not null && SelectedAcquisitionRecipe is not null &&
-        AcquisitionActions.Count > 0 && Tracks.Count == 1 &&
-        SelectedAcquisitionRecipe.Signals.Length == 1 &&
-        string.Equals(SelectedAcquisitionRecipe.Signals[0], Tracks[0].Key,
-            StringComparison.OrdinalIgnoreCase) &&
+        AcquisitionActions.Count > 0 && Tracks.Count is >= 1 and <= 12 &&
+        SelectedAcquisitionRecipe.Signals.Length == Tracks.Count &&
+        SelectedAcquisitionRecipe.Signals.ToHashSet(
+            StringComparer.OrdinalIgnoreCase).SetEquals(Tracks.Select(x => x.Key)) &&
         _hardware.IsConnected && !_realTest.IsRunning && !IsCapturing &&
         _hardware.IsEcuCanBitrateApplied;
 
@@ -682,8 +686,8 @@ public sealed partial class WaveWorkbenchViewModel
         {
             var recipe = SelectedAcquisitionRecipe ??
                 throw new InvalidDataException("当前没有采集方案。");
-            if (Tracks.Count != 1)
-                throw new InvalidDataException("一次只能记录一条波形，请先选择一个信号。");
+            if (Tracks.Count is < 1 or > 12)
+                throw new InvalidDataException("请选择 1～12 路同次采集信号。");
             program = WaveStimulusRecipeCompiler.Compile(recipe);
             var prepared = _realTest.Prepare(program);
             if (!prepared.Diagnostics.IsEmpty)
