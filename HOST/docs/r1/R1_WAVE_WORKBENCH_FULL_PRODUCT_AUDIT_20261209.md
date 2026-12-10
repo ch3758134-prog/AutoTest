@@ -1,93 +1,165 @@
-# AutoTest R1 · 波形工作台全产品审查与收敛设计（2026-12-09）
+# AutoTest R1 · 波形工作台反向全量审查与统一收敛设计
 
-> 状态：R1 真实源码静态审查；本次未修改波形业务源码、主控固件或 USB/CAN 协议。尚无 Windows WPF 实际排版和真实 ECU 验收，本报告不冒充已通过实测。审查代码基线 `a007be1f885bc0e862566cc7f88e881fa9896be5`。
+**2026-12-09 · 第 2 次审查 · 基线：30872929e0bed52e27af6f85259f6925fabb298a**
 
-## 1. 业务目标
+> 审查发起原因：用户实际使用感受以「卡顿、操作不连续、视角引导和操作引导差」为主。上一轮以功能清单和 UI 控件为中心，遗漏了交互性能与用户工作上下文。本轮从用户动作和 WPF 调用链反向审查，并重排治理优先级。只做源码静态审查、设计与项目记录；**未修改波形业务源码，未在 Windows 实际运行/采样性能，未改主控 USB/CAN 协议**。
 
-AutoTest 是 ECU 工程调试与生产检测产品；WAVE 处理的是当前工程 DBC 信号随 CAN 采样时间形成的序列，而不是模拟示波器原始电气波形。必须让工程师从「选一个或多个 DBC 信号 →（可选）预设 KEY/CAN/IGN 动作 → 实际采集 → 查看自动零点到零点截取并用 A/B 调整 → 命名、保存标准 → 在 TEST 步骤直接选标准、选采集起点、调整整体/时间/峰值规则 → 运行自动判定 → 查看原始及分析证据」形成明确、可回访的闭环。
+## 0. 认知重构：产品是连续工作环境，而非功能集合
 
-标准波形、真实采集、TEST 参数和单次比较结果是四种不同业务对象。TEST 绑定工程标准（且在单次执行中冻结）。原始采集不因调整、创建标准、删除索引而被改写。用户不应面对内部资源代次、算法 SHA 或审计细节。
+**旧评价视角（本轮废弃）：** 有采集、标准、历史、比较四个入口；画面能显示波形；功能逐条可访问，因此成熟度较高。
 
-## 2. P0：功能闭环或用户信任缺陷（源码确认）
+**新评价视角：** 用户对同一份波形完成一系列操作时，不应因页面切换丢失选中对象，不应因拖动/保存阻塞鼠标，不应让用户寻找已藏起来的下一步。四个工作区围绕**同一工作对象和操作上下文**投影；改变视角 ≠ 改变对象 ≠ 改变真实设备状态。
 
-### W-01 「比较分析」按钮使比较操作区消失
-- `WaveWorkbenchWindow.xaml.cs` 的 `ShowComparison_Click` 设置 `_isCaptureTask=false`，同时展开 `CompareSettings`。
-- 但是 `UpdateWaveVisualFocus` 将 `WaveResultPanel` 显示条件固定为 `!busy && _isCaptureTask && SelectedSession != null`。
-- `WaveWorkbenchWindow.xaml` 的参考选择、阈值、执行比较按钮都放在这个被隐藏的面板里。
-- 真实路径：点顶部「比较分析」，页面能打开原始记录栏，却无法操作比较参数和执行按钮。
+审查标准从「功能是否存在」改为四条：①输入到反馈是否及时；②上下文是否保留；③当前任务和下一步是否一眼可辨；④真实采样—标准—TEST 判定—报告是否使用同一业务对象与证据。
 
-### W-02 历史录波无法自然执行“重新截取并保存标准”
-- 同次采集选择列表在右侧 `WaveEvidenceTabs`，但 `WaveResultPanel` 仍要求 `_isCaptureTask=true`。
-- `ShowHistory_Click` 设置 false；`ShowCaptureHome_Click` 尝试回采集模式时把 `SelectedSession=null`；因此不具备用户可理解的历史回访/重新保存路径。
-- `GoSaveStandard_Click`、`ShowLatestCapture_Click` 有方法但未连接到工作台 XAML。标准保存与历史读取没有统一的对象操作。
+**不以提示文字补救界面结构问题**；不为新状态建立新资源格式、平行存储、模拟波形或历史格式说明。
 
-### W-03 TEST 的 WaveCheck 无特征规则时不能保存默认“整体波形判定”
-- `TestStepInspector.xaml.cs:1902` 无条件执行 `WaveFeatureRules.Serialize(WaveRuleItems...)`。
-- `WaveFeatureRules.Validate` 要求 1～32 条；新建或普通整体波形比较时 `InitializeWaveRules` 可能保持零规则，而 `WaveCheckScope` 的 runtime contract 明确支持没有 featureRules、只用 per-channel tolerances 的整体比较。
-- 因此独立特征规则并非可选；它意外变成了保存所有 WaveCheck 的必填项。必须恢复两种模式各自合法的保存合同。
+## 1. 用户旅程逆向审查
 
-### W-04 工作台强制单通道，与标准和生产判定系统冲突
-- `WaveAcquisitionSignalPickerDialog.xaml.cs` `MaxSignals=1`；
-  `WaveWorkbenchViewModel.Acquisition.cs` `ApplyAcquisitionSignalSelection` 与 `SaveAcquisitionCase`、`CanRunAcquisition` 要求恰好一条；
-  `WaveWorkbenchViewModel.Capture.cs` `Tracks.Count == 1`、`_sessionSeries.Count == 1`；
-  `WaveWorkbenchViewModel.Crop.cs` 的 A/B 修改也要求单通道。
-- 反观 `WaveStandardAuthoringService`、`WaveCheckScope`、`ConfiguredWavePort`、RECORD 已支持 1～12 路。最终用户无法从波形主界面创建左右电机同步多通道标准。必须统一数量、共同 UTC 时间轴、逐路检查数据质量，而不是仅把单选框改成多选框。
+| 用户动作 | 当前实现与可观察风险 | 正确交互结果 |
+|---|---|---|
+| 打开波形工具 | 画图与模式更新由多个事件触发；欢迎层覆盖空图，左侧固定 310px | 首屏直接选信号，已明确显示当前工程/连接状态与唯一主要动作；无需读长说明 |
+| 选 DBC 信号 | 采集选择器硬限制 1 路，与标准/TEST 1～12 路能力冲突 | 搜索报文/信号、1～12 路同次选择；显示选中信号和预计保存位置 |
+| 选择自动动作方案 | `SelectedAcquisitionRecipe` 会清除 `SelectedSession` 并重建 Tracks；列表在折叠区固定高度 | 选方案只更新执行预案，不无提示清空刚查看的波形；当前动作序列可见 |
+| 启动观察/记录 | 250ms UI 定时器可能一轮处理最多 3000 次观察更新，再触发全部绘图 | 真实采集和预览解耦，主控数据不丢，画图按可控帧率合并更新；按钮始终可操作 |
+| 自动刺激执行中 | `UpdateWaveVisualFocus` 把左侧配置面板隐藏，仅用局部状态文字表达进度 | 当前信号、步骤号、当前动作、已完成/待执行状态轻量可见；停止/记录结束位置固定 |
+| 完成采集 | `RefreshAsync` 先清空列表/选择，然后重新遍历验证证据；中心图可能闪空 | 原图保持，采集结果增量加入，自动聚焦 A/B 和“保存标准” |
+| 拖动 A/B | 每约 35ms 触发整图重建；释放调用同步 Sidecar `WriteThrough/Flush(true)` | 拖动仅更新游标覆层、无文件 IO；松手及时反馈，异步持久化/失败明确提醒 |
+| 以后重新打开记录 | 历史模式隐藏 `WaveResultPanel`；返回采集模式清空选中会话 | 历史选中直接查看/重截取/命名保存，不需要切换到“新采集”任务 |
+| 进入标准管理 | 仅固定 335px 右栏，中心大图占主空间；重命名/替换/删除都会全局 Refresh | 完整检索列表+当前标准多通道详情，修改后原位置保持、局部更新 |
+| 进入比较分析 | `ShowComparison_Click` 设 `_isCaptureTask=false`，反而隐藏容纳比较表单的结果面板 | 明确“实测 vs 标准”配对，叠加、结果和指标同屏，原选择保持 |
+| 新增 TEST 波形步骤 | 无特征规则时无条件序列化导致只做整体波形比较也难以保存 | 整体比对可独立保存，峰值/时间差是可选附加条件；真实生效的参数才显示 |
+| TEST 历史试算 | 同步读取和计算最多 50 条标准，可能卡住 TEST Inspector | 后台计算 + 有限可见增量结果，操作员可继续编辑与取消 |
 
-### W-05 “参考”曲线可能来自实测自身，而非外部标准
-- `WaveWorkbenchViewModel.Workspace.cs:GetPlotLanes` 在 `_sessionSeries.Count>0` 且容差有效时设置 `Reference=points`，即与当前实测同一组点。
-- `WaveWorkbenchWindow.xaml.cs:RenderWave` 将 `lane.Reference` 绘制成虚线并标为「参考」，还显示容差带。
-- 这样容易制造“已经和独立标准叠加”错觉。必须把「采样范围预览」和「实际参考波形」分开，绝不能自比较冠名参考。
+## 2. 性能证据链（静态已确认；实际耗时待采样）
 
-### W-06 离线比较结论不展示
-- `CompareSelectedAsync` 计算 `ComparisonSummary` / `ComparisonTone`，包含覆盖率、RMSE、最大偏差、超差持续时间。
-- `WaveWorkbenchWindow.xaml` 未使用 `ComparisonSummary` 或 `ComparisonTone` 绑定；因此即使通过其他路径执行分析，结果区仍不能自然直观看到结论、原因和指标。
+### PERF-01 P0：每轮全量重建 WPF 视觉树
 
-## 3. P1：业务语义、数据与体验一致性
+`WaveWorkbenchWindow.xaml.cs:OnChartChanged → RenderWave`；`RenderWave` 从 `WavePlot.Children.Clear()` 开始重建文字、网格、曲线、背景、多段折线、参考容差和游标。图表变化、鼠标 A/B 预览、尺寸变化与模式改变都可能触发。新建大量 `Line`/`Rectangle`/`Polyline`/`TextBlock`，可引起布局/分配/GC/输入延迟。界面线程完成一次绘制之前，其他鼠标消息无法处理。
 
-### W-07 成组历史质量状态错误
-`WaveWorkbenchViewModel.Workspace.cs:DataQuality` 仅依赖 `_series`，但 `LoadSessionAsync` 将 `_sessionSeries` 填入后把 `_series=null`。用户看到实际波形但质量文字可能写成「暂无已打开的历史记录」或旧值，且没有对应属性通知。应基于当前显示的真实数据源统一质量投影。
+**修复方向**：图形采用持久绘图层；坐标网格、真实曲线、参考曲线、A/B 游标分层；优先用 `DrawingVisual`/`DrawingContext`、`StreamGeometry` 等轻量机制，更新时仅变动层，不每帧重建 WPF 元素。
 
-### W-08 特征规则和整体比较的参数语义混用
-`TestStepInspector.xaml` 总是显示容差、shiftMs、durationToleranceMs、gapMs、特征规则。 `RealRunCoordinator` 只要有非空 featureRules 就调用 `JudgeFeaturesAsync(checkId, featureRulesJson, gapMs)`，该路径未传入步骤的独立 shift/durationTolerance/tolerances，实际使用规则自己的参数或不同算法。必须按判定模式只展示真实生效参数；对于多通道峰值/活动时长规则，还须明确每路独立阈值，而当前 `WaveFeatureRule` 不含通道选择字段。
+### PERF-02 P0：历史波形的每次重绘会重投影+重算质量
 
-### W-09 自动截取预览与正式 TEST 判定可用性不等价
-`WaveCropAnalysis.Suggest` 只处理单通道且要求基线、三次连续采样、末端回零；`BuildCrop` 找不到时允许退回完整采样并保存标准。正式 `SelectForTest` 在找不到可靠零点活动时直接返回 NO_DATA / FAIL / INCONCLUSIVE，不会进行全范围比较。结果可能是同一真实样本能保存标准却无法满足自动 TEST 截取前提。需要明确「标准是否适合本项目自动采集策略」，保留原始波形但提前给工程师可操作的原因，不在生产现场才发现。
+`WaveWorkbenchViewModel.Workspace.cs:GetPlotLanes` 对所有选中 Session 的每条 `WaveSeries` 调用 `WaveChartAnalysis.FromSeries` 并复制/相对时间偏移；同一调用又执行 `DescribeQuality(s)`。后者调用 `WaveTimeQuality.Describe`：检查所有真实样本并对时间间隔数组执行 `Array.Sort`（随采样点数增长）。`VisibleTimeBounds` 又将各轨点集合拼成数组寻找范围。更糟糕的是 `NotifyChartChanged` 更新 `EmptyWaveMessage` 时再次调用 `GetPlotLanes`，随后 `OnChartChanged` 调用 `RenderWave` 还会重新调用。历史波形越长，游标与面板切换越可能卡顿。
 
-### W-10 状态管理混乱，四个顶部模式被一个 bool 控制
-`WaveWorkbenchWindow.xaml.cs` 使用 `_isCaptureTask` 代表“采集 vs 其他全部”，其他模式实际只是 `WaveEvidenceTabs` 的切换，导致比较、历史、标准互相覆盖可见条件。应统一为 `WaveWorkspaceMode(Capture,History,Standards,Analyze)` 和独立 `CaptureState`，让导航、保存、右侧属性和中心画图有明确投影。
+**修复方向**：采集写入与波形显示分离；每条载入的不可变实际曲线只投影一次、质量/完整性只核验一次（若证据版本不变则缓存）；按当前窗口独立生成和复用极值保留降采样；A/B 更新不碰这些缓存。
 
-### W-11 标准管理不是标准管理页面
-`ShowStandards_Click` 仍将大部分可用空间保留给图表，列表只在固定 335px 栏；该栏内每个标准展开三个横排按钮、通道列表，缺少搜索、标准详情、方便的预览/替换确认；独立档案模式仍显示“当前工程标准”，管理按钮禁用但原因不直观。
+### PERF-03 P0：实时 UI 更新批处理位置错误
 
-### W-12 已实现的发布功能没有主界面操作入口
-`WaveWorkbenchViewModel.Capture.cs` 有 `ApplyStandardRulesCommand` 和 `SaveReferenceCommand`，但 `WaveWorkbenchWindow.xaml` 没有绑定对应命令。不能以 ViewModel 中有代码，认定用户已经可以执行。应淘汰无用户价值的孤立入口，TEST 判据回归 TEST Inspector 的明确配置流程。
+`WaveWorkbenchViewModel.Capture.cs:PollCapturePreview` 每 250ms 在 UI Dispatcher 上最多处理 3000 个 `OnLiveSignal` 队列项目，每条可能刷新 Track 的 `Latest`、`Received`、`ClockLabel`、`State`；随后直接通知重绘。缓存队列 15000，溢出后丢弃预览而非物理归档；虽然有容量限制，但大流量时会使单次 UI 回调过长。另 `WaveSignalTrack.Add` 使用 `Queue.Last()` 检查最后时间戳，在队列中可能逐次枚举而非 O(1) 尾值。
 
-### W-13 动作执行过程中用户看不到充分的动作序列
-`UpdateWaveVisualFocus` 将左侧采集配置在 `busy` 时整个隐藏；对于可选自动动作流程，界面以一个状态句代替已执行、当前、待执行动作。应提供紧凑的实时动作步骤与采集状态，不重新引入满屏协议和工程说明。
+**修复方向**：采集源维护不可变/安全快照；UI 单帧只汇总最新值与显示所需采样，最后时戳显式字段；UI 每帧有时间预算，原始采集速率与画面帧率分离。测量 250ms Tick 的实际 CPU 占用，不把降低刷新率误当作解决算法阻塞。
 
-### W-14 同工程 DBC 变更时波形目录刷新条件不充分
-`WaveWorkbenchViewModel.cs:ProjectChanged` 因 manifest 路径相同直接 return，从而不刷新可选 DBC 信号；这能保护当前图表，却不能保证保存 DBC 后信号目录已经更新。需要基于资源内容版本变化更新选择器和信号绑定，采集中禁止悄然变更，不将工程 autosave 当作切换工程。
+### PERF-04 P0：拖动游标会整图重绘并在释放时同步刷盘
 
-### W-15 历史档案管理缺少真实可检索性
-`ReadSessionIndex` 只取最近 200 条，会静默忽略无效 session 文件；波形证据列表只取最近 500 条并在读取错误时静默跳过。没有按产品/信号/标准/采集时间/状态检索，错误文件也缺少业务上可理解的反馈。资源数据不会凭 UI 没显示就变成不存在。
+`WavePlot_MouseMove → PreviewCropCursor → NotifyCropChanged → NotifyChartChanged → RenderWave`，节流约 35ms；`CommitCropCursor/SelectCropInterval` 在 UI 线程上同步执行 `TryPersistCrop → WaveCropStore.Save`，使用 `FileOptions.WriteThrough` + `Flush(true)`。即便文件小，磁盘/杀软/网络盘均可能使鼠标释放明显停顿；写失败仅写开发者异常记录，操作者可能认为调整已持久化。
 
-## 4. 整体产品决策（禁止局部加补丁）
+**修复方向**：预览只更改游标几何，结束编辑后提交状态，独立异步、去抖落盘；保存失败在局部有短提示，原始波形不受损。
 
-1. **业务对象合一**：CaptureSession（真实原始记录、1～12 路信号，共同采集窗口）、CropSelection（A/B，共同时间轴，自动建议 + 人工修订）、WaveStandard（命名、通道、版本和来源）、TestWaveCriteria（整体匹配为基础，时间/峰值作为可选独立判据）、WaveComparisonOutcome（PASS/FAIL/无法判定 + 原因、指标和证据）。
-2. **工作台按任务分区**：采集（信号→可选动作→实时曲线→A/B→保存）；历史（搜索列表+详情+可再次标定/保存）；标准（列表+详情+多通道预览+重命名/替换/删除，引用安全）；比较（实测/参考明确配对+叠加+指标+保存结论）。
-3. **TEST 只绑定标准和判定条件**：采集起点、最大采样时间、整体容差、时间偏移/时长、峰值和统计可编辑；独立附加规则可空，按通道显示各自阈值；避免功能在「标准波形」和「TEST配置」重复发布。
-4. **状态统一**：窗口 mode 枚举，真实 recorder lifecycle，工程/DBC 绑定身份，选中对象与焦点不因标签切换丢失；保留真实数据及保存后的 A/B；异常、无数据、无波形参考或不完整采集原因从源头传到当前任务位置。
-5. **图表可信**：真实/参考不同笔触、标签/图例可见，无真实参考就不画“参考”；必须显示数据质量、采样间隔/Gap、游标量测，时间轴与多轨并列清晰。CAN host-arrival 不是精密硬件时钟。
-6. **先契约再换 UI**：一致的单/多通道采集、标准和 TEST 结果，之后一次性替换窗口状态和页面布局，移除旧路径、冗余事件与开发残留，不增加兼容弹窗或平行资源表。
+### PERF-05 P0：更新索引却重载整库，带来“卡顿 + 闪空”
 
-## 5. 实施与验收顺序
+`WaveWorkbenchViewModel.cs:RefreshAsync` 每次进入前清空 `Items/Captures/Comparisons/References/Standards/Sessions`、原选中对象、当前曲线、A/B 状态；随后 `Task.Run` 遍历至多 500 个波形 evidence、完整 Read、至多 200 条 session、目录标准。保存参考、重命名、删除、替换标准都可触发此操作。后台读盘**不能挽救先清空状态造成的 UI 断层**。
 
-- P0-A：修复 WaveCheck 空特征规则保存、比较模式操作区显示及结果展示；清除自参考叠加；恢复历史会话任意时刻“截取→保存为标准”。
-- P0-B：采集、标准、TEST 统一 1～12 通道合同，左右电机同次记录、共同 A/B、每路数据质量、失败时归档不误判。
-- P1-C：统一模式/视图状态、标准管理完整页面、TEST 判定模式与参数有效性；合并或删除不被使用的旧命令入口。
-- P1-D：完整回归：启动/关闭与 USB 断连；DBC 修改；采集/停止；自动动作和KEY保持；自动截取/手动 A/B；历史会话再编辑；跨标准多通道、重名/替换、被 TEST 引用的标准禁止误删除；直观比较结果；波形 Step 保存+再打开；有效/不足/失败判定；连续生产整组结果和报告一致。
-- Final Windows：不同 DPI 和窗口大小下视觉排版、鼠标 A/B 精调、海量 DBC 信号查找、长时间 CAN 采样绘图、真实制动钳机械负载采集和已知正确/错误波形试验。单元与静态验证不能替代此步。
+**修复方向**：数据层维护可检索元数据索引，局部 mutation 后仅刷新对应项；全量重扫作为独立用户操作，原列表与选择不清空，后台结果通过版本戳差量合并，出错保留原画面。
 
-## 6. 现状评价
+### PERF-06 P1：TEST Inspector 的自动建议/历史试算同步读多条标准
 
-不是“底层缺乏波形算法”，而是当前 UI 和业务契约没有完成成熟产品的闭环。以当前源码静态评估：波形底层具备可复用基础，但界面任务闭环、标准管理、跨界面一致性未达到可交付水平。先收敛同一业务对象和用户操作，再做视觉统一，避免一边修某页、一边将用户必经路径关掉。以上为事实性代码审查；打分不代表未经实测的合格认证。
+`TestStepInspector.WaveRules.cs:CandidateRule` 与 `PreviewAllWaveRules_Click` 同步遍历最多 50 条参考；`TestEditorViewModel.LoadWaveReferenceForInspector` 使用 `WaveReferenceCatalog.Load` 同步读真实文件，再执行 `WaveFeatureAnalysis.Evaluate`，均处于点击处理链。对多条/长波形，用户每次点新增规则、历史试算都可能感觉“点不动”。
+
+**修复方向**：后台安全读取并计算，UI 显示先完成，再更新建议与试算；基于资源指纹缓存，允许取消、去重；勿在 UI 消息中执行遍历 50 份文件。
+
+### PERF-07 P1：事件触发可能重复计算和重排
+
+`NotifyChartChanged` 通知后，`OnChartChanged` 立刻 `UpdateWaveVisualFocus + RenderWave`；而 `SetEvidencePanelOpen`、`SetCapturePreparationVisible` 又显式 `RenderWave`；`SizeChanged` 也重绘。切换模式、窗口调整和记录选择可能在短时间多次计算同一帧。
+
+**修复方向**：按绘图版本/变更原因标记 Dirty，合并为单个下一帧绘制；模式/布局只计算一次，不连环调用全量 Render。
+
+## 3. 视角和操作连续性（比 UI 文案更高优先级）
+
+- **STATE-01**：`_isCaptureTask` 把四个模式缩成 bool；历史/标准/比较既不是独立状态，也无法定义各自的可见操作。比较入口把比较按钮自身隐藏（W-01）。
+- **STATE-02**：`SelectedSession`、`Selected`、`IsLiveView`、`SelectedAcquisitionRecipe` 互相清空；使用者“换视角”被执行成“更换对象”；用户上下文丢失（W-02）。
+- **STATE-03**：`RefreshAsync` 在文件读取前立即清空全部对象，导致保存后画面跳变；任何异步完成都可能激发另一轮重绘。
+- **STATE-04**：录制执行时左侧当前信号/动作方案完全隐藏，正在执行哪一步、采集动作和响应记录处于何时只能读局部状态文字，无法保持整体掌握。
+- **STATE-05**：相同业务数据分别出现在「同次采集」「原始记录」「历史记录」「标准波形」中，但操作入口依赖当前按钮显隐而非数据对象功能；同一条记录在不同入口的功能不同。
+- **STATE-06**：参考与实际的图层定义不可信：`GetPlotLanes` 可把当次实际曲线本身设置成 Reference 并标注「参考」；还缺少总览结果 `ComparisonSummary` 的 XAML 绑定（W-05/W-06）。
+- **STATE-07**：每个功能上有多个 `Status`/`Info`/`DataQuality`/`AcquisitionStatus`，没有一条按用户任务定义的主状态；某些状态位于底部单行并以省略号裁剪，用户需要猜测失败原因。
+- **STATE-08**：标准管理固定 335px 侧栏，不提供有效的管理表格/检索/预览/当前引用；右侧边栏/中心大图的空间使用由历史遗留视图决定，不随任务切换。
+- **STATE-09**：同次采集 `LoadSessionAsync` 设置 `_series=null`，`DataQuality` 只读 `_series`；画出真实数据却显示「暂无已打开的历史记录」（W-07）。
+- **STATE-10**：未给出稳定的下一步操作：采集后“调整→保存”、保存后“前往 TEST 选用”、历史回访时“查看→修改 A/B→另存标准”必须保持在同一焦点范围，不能靠介绍性文字和跨 Tab 找入口。
+
+## 4. 整体功能/业务契约同时核对
+
+保留上轮问题，按真正影响任务的优先级解决：
+
+- **CONTRACT-01 P0**：`WaveCheck` 整体波形比较与可选特征规则逻辑冲突。Inspector 无条件 `WaveFeatureRules.Serialize`，空列表按错误处理，而运行时整体比较允许无特征规则（W-03）。不能让“峰值/特征扩展”成为使用基础整体比较的强制前置。
+- **CONTRACT-02 P0**：工作台选择/采集/A-B/保存只有 1 路，标准/TEST/RECORD 支持最多 12 路；必须一次性统一多通道资源与共享时间轴合同（W-04）。
+- **CONTRACT-03 P0**：标准波形与正式 `WaveCheck` 对自动零电流区间识别的前提不一致，允许保存不等于保证能用于该 TEST；必须在 TEST 配置前预检并给可操作的处理建议，不偷偷将全波形无条件判 PASS（W-09）。
+- **CONTRACT-04 P1**：特征判定路径与整体比较路径使用参数不同，界面混排 `shiftMs`、持续时间差、逐路容差，实际某些字段在特征路径未使用，属于假可配置（W-08）。
+- **CONTRACT-05 P1**：标准管理/判据发布接口已有代码但 UI 没有可见入口；无用的重复发布能力要删除，TEST 配置只在 TEST 属性进行，标准管理只管理标准（W-12）。
+- **CONTRACT-06 P1**：同工程清单路径不变的 DBC 改动 `ProjectChanged` 不刷新信号目录；必须按当前生效 DBC 资源变化触发局部重载，不依赖 manifest 路径（W-14）。
+- **CONTRACT-07 P1**：历史 session 只列最近 200、evidence 只读最近 500，损坏记录静默跳过；真实资源的检索与状态必须独立于一次 UI 页面的截取数量（W-15）。
+
+## 5. 统一产品设计：同一对象，四种任务视角，三个操作阶段
+
+### 5.1 稳定的工作对象
+
+`WaveWorkspaceContext`（仅工作台投影，不是新资源格式）应包含：当前工程/DBC 版本、选中信号集合、当前采集方案、当前 `CaptureSession`、当前 `CropSelection`、当前 `WaveStandard`、当前实测-参考比较对、一次运行状态及未提交编辑。只有显式「新建采集」「选择另一记录」「切换工程」会改变工作对象，且旧对象可回访。切换导航标签、展开面板、保存索引不能重置上下文。
+
+已保存真实对象仍使用现有 evidence/session/cut/standard 数据与 TEST/RECORD 契约，不并行创建一套波形数据。
+
+### 5.2 四视角按任务分配空间，不是同一狭窄栏切 Tab
+
+- **采集**：左侧当前信号+可选动作方案，中央实时大波形；右侧/底部随进度呈现「当前动作/采集状态→A/B 微调→保存标准」。采集期间始终看得到当前通道与动作进度；停止/结束按钮位置稳定。
+- **历史**：全宽可搜索列表与中央图表，选择任一记录直接进入相同的 A/B/另存标准操作；返回历史列表不重置正在编辑的选区。
+- **标准**：大列表+详细多通道预览+对应 TEST 引用，重命名/替换/删除不吞掉原对象与滚动位置；文件/资源不当作用户需要理解的“修订/哈希障碍”。
+- **比较**：明确的「实测 X / 标准 Y」选择，中央叠加图与关键指标（整体、时间、峰值、数据质量），结果和原因在眼前；不能拿实测自身画“参考”。
+
+### 5.3 采集过程中的自然焦点迁移
+
+**准备**：信号/可选动作清晰，首要动作为「开始采集」。无硬件条件只显示一个可解决的原因，其他技术信息折叠。
+
+**进行中**：真实曲线最大化，固定可见的信号标签、当前动作进度和结束/中止；完成动作 ≠ 完成 ECU 响应，仍能继续采集到回零。
+
+**已采集**：图中心直接显示自动 A/B、两端仍有余量；鼠标直接拖动微调；就近输入名称、「保存标准」；保存后图不消失，显示「已保存」并可继续采集或到 TEST 选用。
+
+历史波形从任何时间点可直接进入相同“已采集”操作，不借道新采集首页。标准是工程共享资源，TEST 仅选择标准/采集起点/整体对比容差/可选时间峰值规则。
+
+### 5.4 视觉与文字
+
+- 层级按「对象→状态→当前操作→结果」排，读得懂且无需读说明书；取消长串开发说明与“无可编辑操作”等内部文本。
+- 关键业务结果可见：`Pass/Fail/Inconclusive` 对应中文说明和真实理由，算法详细技术证据放在展开详情；任何“处理中”不隐式清屏。
+- 资源和动作操作遵循单击选中、双击打开编辑、拖动微调 A/B；以产品操作稳定性为准，不因节省代码成本而取消专业的交互能力。
+- 真实设备操作的必要确认保留；普通浏览、另存、重命名不反复弹出确认框。
+
+## 6. 实施顺序：先解除 UI 卡顿，再重做操作体验，最后闭合 TEST
+
+- **F0 测量与基线**：在 Windows Release 实测插桩 `RenderWave`（绘图/转换/质量）、`PollCapturePreview`、`RefreshAsync`、A/B MouseMove/MouseUp、`CandidateRule`；区分 IO、CPU、WPF layout 与 GC；记录 1/2/12 路、10k/100k 采样、长时间运行，以及 USB 65ms 周期真实电机数据。只记录耗时/数量，不额外打扰用户界面。
+- **F1 绘图和数据投影减负**：共用采样缓存、质量一次计算、绘图层持久化、A/B 独立绘图层、事件合并、异步 sidecar、禁止 UI 同步扫描 50 个参考。
+- **F2 稳定会话状态和保存/刷新**：工作对象生命周期明确；界面刷新局部合并，保存后不跳选；历史重进 A/B；比较结果直接可见；设备动作/采集状态不因切换工作区消失。
+- **F3 统一 UI 架构**：四任务的空间/信息/焦点按阶段安排；标准真正独立管理；多通道采集与预览；移除过时命令和重复状态/提示。
+- **F4 TEST 全链路一致**：空规则合法整体波形对比，扩展参数按模式有效；自动截取/时序质量/参考冻结；真实执行、RECORD 归档、生产报告一致。
+- **F5 回归/验收**：Windows 不同 DPI/窗口尺寸、高量 DBC 信号、长采样、连续拖 A/B、历史/标准快速切换、真实主控 USB 断连、KEEP 状态、周期 CAN/IGN、真实制动钳负载；不以 mock 或只读源码取代台架验证。
+
+## 7. 验收标准（先提出目标，未经实测不能写为 PASS）
+
+1. 拖动 A/B、缩放和页面切换不能明显卡住鼠标；**暂定目标**：一般交互响应 P95 ≤ 100ms，拖动帧 P95 ≤ 33ms；超过时先取性能轨迹，不瞎改阈值。
+2. 1/2/12 通道及 10k/100k 采样场景，UI 渲染调度可合并、无随历史记录增长而显著恶化的重复全量加载；真实采样和归档继续完整。
+3. 保存/刷新/重命名/切导航必须保持图表、选中对象、A/B 范围、滚动位置和未提交操作；只有明确的新对象/工程命令允许变更工作对象。
+4. 操作员首次使用能完成「选信号 → 采集 → 完整响应 → A/B → 保存 → TEST 绑定」，主窗口始终可辨唯一主要动作，不靠长提示或内部术语。
+5. 多通道同次采集和标准生成可行，数据质量逐路核验；失败不可误 PASS；CAN/KEY/IGN 不因纯 UI 改动而意外释放或停止。
+6. 正确/错误的真实 ECU 电机电流曲线、短暂回零、自动截取失败退完整采样、超差/超时/无数据，都有合理结论与现场可理解的原因。
+
+## 8. 结论与风险边界
+
+**审查结论**：目前最大问题是产品流程与技术执行策略错位。卡顿不是可以通过“减少文字/减少按钮”解决的；连续性不是增加「下一步」提示就能解决的；视角引导也不是把右侧栏做宽就能解决的。必须让性能、稳定工作对象、任务焦点和真实测试契约一体化实施。
+
+**已证实**：上述源码中的同步计算/文件操作、全量重绘、全量清空刷新、状态耦合和遮挡路径客观存在。**尚未证实**：各点在用户 Windows 上分别占多少毫秒、是否存在独立驱动/USB 阻塞、GPU/RDP/DPI 相关因素，需 Release 实测追踪。**本次没有修改 UI/业务源码，不声称卡顿已经修复。**
+
+参考成熟产品的原则（借鉴组织方式，不照搬界面）：微软 WPF 官方提倡保持 Dispatcher 短任务和轻量绘制对象，见
+https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/threading-model 和
+https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/optimizing-performance-2d-graphics-and-imaging ；
+Saleae Logic 2 区分连接、通道、采集、会话与测量位置，见
+https://www.saleae.com/support/logic-software/viewing-and-analyzing-data/navigating-the-software ；
+NI FlexLogger 将测量设置、采集、可视化和可追溯记录组织为连续操作，见
+https://www.ni.com/en/shop/data-acquisition-and-control/flexlogger/running-a-test-in-flexlogger-.html 。
