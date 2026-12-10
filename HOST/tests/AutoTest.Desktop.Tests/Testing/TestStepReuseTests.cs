@@ -349,4 +349,19 @@ public sealed class TestStepReuseTests
     }
 
 
+    [Fact]
+    public void EngineeringWorkspaceKeepsVisibleClosableDocumentTabs()
+    {
+        var view = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "MainWindow.xaml"));
+        var tabs = Assert.Single(view.Descendants(),
+            x => (string?)x.Attribute(
+                XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ==
+                "DocumentTabs");
+        Assert.NotEqual("Collapsed", (string?)tabs.Attribute("Visibility"));
+        Assert.Equal("{Binding OpenEditors}", (string?)tabs.Attribute("ItemsSource"));
+        Assert.Contains(tabs.Descendants(),
+            x => (string?)x.Attribute("Click") == "CloseEditorTab_Click");
+    }
+
 }
