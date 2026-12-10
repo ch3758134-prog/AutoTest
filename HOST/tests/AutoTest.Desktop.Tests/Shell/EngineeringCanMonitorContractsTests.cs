@@ -32,8 +32,11 @@ public sealed class EngineeringCanMonitorContractsTests
         Assert.Equal(new[]
         {
             "{Binding MonitorTime}", "{Binding Id}",
-            "{Binding CompactData}", "{Binding CountDisplay}"
+            "{Binding SpacedData}", "{Binding CountDisplay}"
         }, bindings);
+        Assert.DoesNotContain(grid.Descendants().Where(x =>
+            x.Name.LocalName == "DataGridTextColumn"),
+            x => (string?)x.Attribute("Binding") == "{Binding CompactData}");
         Assert.Null(grid.Attribute("SizeChanged"));
         Assert.Equal("Auto", (string?)grid.Attribute(
             "ScrollViewer.HorizontalScrollBarVisibility"));
