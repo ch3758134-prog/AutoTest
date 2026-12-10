@@ -69,6 +69,49 @@ public sealed class WaveLabAnalysisTests
     }
 
     [Fact]
+    public void MultiChannelCropKeepsBothSeparatedPhysicalMotorActionsInOneUtcWindow()
+    {
+        var seconds = Enumerable.Range(0, 120).Select(i => i * .05).ToArray();
+        var left = Series(seconds, seconds.Select(t =>
+            t >= 1 && t < 2 ? 4d : 0d).ToArray(),
+            source: TimeSource.HostArrival);
+        var right = Series(seconds, seconds.Select(t =>
+            t >= 3 && t < 4 ? 5d : 0d).ToArray(),
+            source: TimeSource.HostArrival) with
+        {
+            Signal = left.Signal with { SignalName = "RightMotorCurrent" }
+        };
+        var selected = WaveCropAnalysis.Suggest([left, right], []);
+        Assert.True(selected.Reliable, selected.Reason);
+        Assert.True(selected.StartSeconds!.Value <= 1);
+        Assert.True(selected.EndSeconds!.Value >= 4);
+        Assert.True(selected.EndSeconds.Value < seconds[^1]);
+
+        var cropped = WaveCropAnalysis.ForStandard([left, right],
+            selected.StartSeconds.Value, selected.EndSeconds.Value);
+        Assert.Equal(2, cropped.Length);
+        Assert.Equal(cropped[0].Origin, cropped[1].Origin);
+        Assert.All(cropped, series =>
+            Assert.True(WaveTimeQuality.Describe(series).CanJudge));
+        Assert.True(cropped[0].Samples.Length < left.Samples.Length);
+        Assert.True(cropped[1].Samples.Length < right.Samples.Length);
+    }
+
+    [Fact]
+    public void MultiChannelCropNeverInventsReturnToZeroForUnfinishedMotor()
+    {
+        var seconds = Enumerable.Range(0, 120).Select(i => i * .05).ToArray();
+        var left = Series(seconds, seconds.Select(t =>
+            t >= 1 && t < 2 ? 4d : 0d).ToArray());
+        var right = Series(seconds, seconds.Select(t =>
+            t >= 3 ? 5d : 0d).ToArray()) with
+        {
+            Signal = left.Signal with { SignalName = "RightMotorCurrent" }
+        };
+        Assert.False(WaveCropAnalysis.Suggest([left, right], []).Reliable);
+    }
+
+    [Fact]
     public void TestAutoCropIgnoresLongIdleTimeAndAlignsIndependentResponses()
     {
         var seconds = Enumerable.Range(0, 120).Select(i => i * 0.1).ToArray();
