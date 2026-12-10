@@ -722,6 +722,7 @@ public partial class TestEditorView : UserControl
         // are selected through the native Extended selection model.
         if (keepBatch)
         {
+            Item("提取选中步骤为公共流程…", _viewModel.ExtractPublicFlowCommand);
             Item("复制选中步骤（Ctrl+C）", _viewModel.CopyStepCommand);
             Item("删除选中步骤", _viewModel.DeleteCommand);
             menu.Items.Add(new Separator());
@@ -760,7 +761,10 @@ public partial class TestEditorView : UserControl
         Item("编辑步骤属性", _viewModel.EditParametersCommand);
         Item("复制步骤及子分支", _viewModel.DuplicateCommand);
         if (target.Kind == StepTreeItemKind.Step)
+        {
+            Item("提取为公共流程并替换…", _viewModel.ExtractPublicFlowCommand);
             Item("复制为公共流程…", _viewModel.CopyAsPublicFlowCommand);
+        }
         Item("复制步骤（Ctrl+C）", _viewModel.CopyStepCommand);
         Item("粘贴步骤（Ctrl+V）", _viewModel.PasteStepCommand);
         Item("上移", _viewModel.MoveUpCommand);
