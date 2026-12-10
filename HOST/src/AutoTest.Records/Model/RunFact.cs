@@ -110,7 +110,7 @@ public sealed record RunStepFact(AutoTest.Core.RunId Run, Guid EventId, AutoTest
             // nonempty identities. Physical verification of every pair's
             // source, SHA, occurrence and PASS verdict happens in the finalizer.
             var pendingWave = JudgementEvidenceKind is
-                    "WaveComparisonPendingArchive" or "WaveCheckPendingArchive" &&
+                    ("WaveComparisonPendingArchive" or "WaveCheckPendingArchive") &&
                 StepOccurrenceId is not null && CaseAttemptId is not null &&
                 Phase == "Test" && Disposition == "Completed" &&
                 Expected == "Pass" && Actual == "Pass" &&
