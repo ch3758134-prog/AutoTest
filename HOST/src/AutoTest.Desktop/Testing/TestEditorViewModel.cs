@@ -189,7 +189,11 @@ public sealed class TestEditorViewModel : BindableBase
             async () => await PreflightOnlyAsync(), () => !IsBusy);
         CopyStepCommand = new DelegateCommand(CopyToClipboard, () => CanEditSelectedStep);
         CopyAsPublicFlowCommand = new DelegateCommand(
-            async () => await CopyAsPublicFlowAsync(), () => CanEditSelectedStep);
+            async () => await CopyAsPublicFlowAsync(replaceSource: false),
+            () => CanEditSelectedStep);
+        ExtractPublicFlowCommand = new DelegateCommand(
+            async () => await CopyAsPublicFlowAsync(replaceSource: true),
+            () => CanEditSelectedStep);
         InsertPublicFlowCommand = new DelegateCommand(InsertPublicFlowAtSelection,
             () => !IsBusy && SelectedItem is not null);
         // Available in any open TEST case; the clipboard is a detached
@@ -864,32 +868,50 @@ public sealed class TestEditorViewModel : BindableBase
     public DelegateCommand PreflightCommand { get; }
     public DelegateCommand CopyStepCommand { get; }
     public DelegateCommand CopyAsPublicFlowCommand { get; }
+    public DelegateCommand ExtractPublicFlowCommand { get; }
     public DelegateCommand InsertPublicFlowCommand { get; }
     public DelegateCommand PasteStepCommand { get; }
     /// <summary>
-    /// Reuse an existing real TEST action by copying its validated step tree
-    /// into a reusable public flow. Source TEST remains unchanged: creating a
-    /// flow is never allowed to silently change the production execution
-    /// order. Users may explicitly insert CallPublicFlow afterwards.
+    /// Turn an existing selection into one reusable public-flow resource.
+    /// An explicit extract command also replaces the contiguous source range
+    /// with a pinned invocation in a single authoring transaction. A copy
+    /// leaves the original TEST program untouched.
     /// </summary>
-    private async Task CopyAsPublicFlowAsync()
+    private async Task CopyAsPublicFlowAsync(bool replaceSource)
     {
-        if (!CanEditSelectedStep || !CanProceed() || IsBusy ||
-            _selectedItem?.Step is not { } selected) return;
-        var savedStepId = selected.Id;
+        if (!CanEditSelectedStep || !CanProceed() || IsBusy) return;
         if (!await SaveForCloseAsync()) return;
-        var source = _transaction.Current.Walk().FirstOrDefault(x => x.Id == savedStepId);
-        if (source is null)
+        StepNode[] roots;
+        try { roots = SelectedClipboardRoots(); }
+        catch (Exception error) when (IsEditorError(error))
         {
-            StatusMessage = "原步骤已变化，请重新选择后再复制为公共流程。";
+            StatusMessage = error.Message;
             return;
         }
-        if (TestDocument.WalkNodes([source]).Any(x => x.Type == "CallPublicFlow"))
+        var sourceIds = roots.Select(x => x.Id).ToArray();
+        if (replaceSource)
         {
-            StatusMessage = "当前步骤包含其他公共流程调用；请先拆分调用，避免复制后形成未知循环引用。";
+            var selected = sourceIds.ToHashSet();
+            var indices = StepRows.Where(row => row.IsStep &&
+                row.Item.Step is { } step && selected.Contains(step.Id))
+                .Select(row => row.Item.Index).OrderBy(x => x).ToArray();
+            if (indices.Length != roots.Length ||
+                indices[^1] - indices[0] + 1 != indices.Length)
+            {
+                StatusMessage = "请选择同一层级连续的步骤再提取。";
+                return;
+            }
+        }
+        if (roots.Any(root => TestDocument.WalkNodes([root])
+            .Any(step => step.Type == "CallPublicFlow")))
+        {
+            StatusMessage = "所选步骤包含公共流程调用，请先拆分以免产生循环引用。";
             return;
         }
-        var dialog = new ResourceNameDialog("复制为公共流程", source.Name + " · 公共流程");
+        var defaultName = roots.Length == 1 ? roots[0].Name + " · 公共流程" :
+            roots[0].Name + " 等 " + roots.Length + " 步";
+        var dialog = new ResourceNameDialog(
+            replaceSource ? "提取为公共流程" : "复制为公共流程", defaultName);
         if (global::System.Windows.Application.Current.MainWindow is { IsLoaded: true } owner)
             dialog.Owner = owner;
         if (dialog.ShowDialog() != true) return;
@@ -897,21 +919,39 @@ public sealed class TestEditorViewModel : BindableBase
         IsBusy = true;
         try
         {
+            var snapshot = TestStepClipboardSnapshot.Capture(
+                _session.ProjectId.Value, _transaction.Current, roots);
+            // Clone the whole range together: physical wave capture links may
+            // span siblings and must be remapped before writing the FLOW asset.
+            var staging = new StepEditTransaction(TestDocument.Create(flowName));
+            staging.PasteSnapshots(TestPhase.Test, null, null, 0,
+                snapshot.Trees, snapshot.RequiredMappings);
             var entry = await _workspace.CreatePublicFlowAsync(flowName);
             var opened = await _workspace.OpenPublicFlowEditorAsync(entry.Id);
-            var flow = opened.Document with
+            var saved = await _workspace.SavePublicFlowEditorAsync(opened,
+                opened.Document with
+                {
+                    Body = staging.Current.Get(TestPhase.Test),
+                    Mappings = snapshot.RequiredMappings
+                });
+            if (replaceSource)
             {
-                Body = System.Collections.Immutable.ImmutableArray.Create(source.CloneNewIds()),
-                // A shared flow carries only mappings actually used by its
-                // subtree; unrelated source-case resources must not leak into
-                // the reusable FLOW library or a different ECU project.
-                Mappings = TestStepClipboardSnapshot.Capture(
-                    _session.ProjectId.Value, _transaction.Current, source)
-                    .RequiredMappings
-            };
-            await _workspace.SavePublicFlowEditorAsync(opened, flow);
-            StatusMessage = "已创建公共流程“" + flowName + "”。" +
-                "原 TEST 步骤保留；需要复用时添加“调用公共流程”步骤。";
+                var call = StepDescriptorCatalog.Builtins()
+                    .CreateNodeForAction("call-public-flow")
+                    .WithProperty("flowAssetId", entry.Id.Value.ToString("D"))
+                    .WithProperty("flowRevision", saved.AssetRevision.ToString())
+                    .WithProperty("flowSha", saved.FileHash);
+                _transaction.ReplaceSelectionWithCall(sourceIds, call);
+                if (!ValidateLatestAuthoringMutation()) return;
+                RefreshTree(call.Id);
+                StatusMessage = "已提取公共流程“" + flowName +
+                    "”并替换选中步骤；Ctrl+Z 可恢复原步骤。";
+            }
+            else
+            {
+                StatusMessage = "已创建公共流程“" + flowName +
+                    "”；原 TEST 步骤保留，可在其他用例直接调用。";
+            }
         }
         catch (Exception error) when (error is IOException or InvalidDataException or
             UnauthorizedAccessException or ArgumentException or
@@ -2150,6 +2190,7 @@ public sealed class TestEditorViewModel : BindableBase
         PreflightCommand?.RaiseCanExecuteChanged();
         CopyStepCommand?.RaiseCanExecuteChanged();
         CopyAsPublicFlowCommand?.RaiseCanExecuteChanged();
+        ExtractPublicFlowCommand?.RaiseCanExecuteChanged();
         InsertPublicFlowCommand?.RaiseCanExecuteChanged();
         PasteStepCommand?.RaiseCanExecuteChanged();
         AddMappingCommand?.RaiseCanExecuteChanged();
