@@ -487,6 +487,17 @@ public partial class MainWindow : Window
         else
             SetColumnWidthIfDifferent(InspectorColumn, 0);
         SetColumnWidthIfDifferent(InspectorSplitterColumn, showInspector ? 4 : 0);
+        // Syncfusion tool host owns visual positions, not the CAN reader or
+        // editor state. Hide a dock by visibility only; never remove its
+        // single long-lived view from the manager when switching TEST tabs.
+        var inspectorVisibility = showInspector
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (InspectorDock.Visibility != inspectorVisibility)
+            InspectorDock.Visibility = inspectorVisibility;
+        var toolVisibility = showCan || showInspector
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (EngineeringToolDocks.Visibility != toolVisibility)
+            EngineeringToolDocks.Visibility = toolVisibility;
         var showObservation = _bottomVisible && !isProjectLanding;
         SetRowHeightIfDifferent(BottomRow, showObservation ? 180 : 0);
         SetRowHeightIfDifferent(BottomSplitterRow, showObservation ? 4 : 0);
