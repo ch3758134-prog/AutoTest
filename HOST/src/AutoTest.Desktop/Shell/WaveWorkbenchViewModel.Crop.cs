@@ -151,7 +151,8 @@ public sealed partial class WaveWorkbenchViewModel
         await Task.Run(() => TryPersistCrop(root, crop));
     }
 
-    private void LoadCrop(WaveSessionItem session, string root)
+    private static WaveCropRecord ReadOrBuildCrop(WaveSessionItem session,
+        string root, IReadOnlyList<WaveSeries> actual)
     {
         // Prefer the engineer's previously adjusted A/B if readable.
         // An absent/corrupt cut sidecar never hides measured samples.
@@ -167,12 +168,15 @@ public sealed partial class WaveWorkbenchViewModel
         // Preserve an explicit manual A/B. Otherwise always calculate the
         // current zero-to-zero recommendation from the real samples, instead
         // of accepting a stale suggestion from an older algorithm.
-        _currentCrop = saved is { HasSelection: true, ManuallyAdjusted: true }
+        return saved is { HasSelection: true, ManuallyAdjusted: true }
             ? saved
-            : BuildCrop(session.Id, session.EvidenceIds, _sessionSeries,
-                saved?.Actions ?? []);
-        CropStatus = _currentCrop is { HasSelection: true }
-            ? "" : "本次记录没有足够采样点。";
+            : BuildCrop(session.Id, session.EvidenceIds, actual, saved?.Actions ?? []);
+    }
+
+    private void ApplyLoadedCrop(WaveCropRecord crop)
+    {
+        _currentCrop = crop;
+        CropStatus = crop.HasSelection ? "" : "本次记录没有足够采样点。";
         NotifyCropChanged();
     }
 
