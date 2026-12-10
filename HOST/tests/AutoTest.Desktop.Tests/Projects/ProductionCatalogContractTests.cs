@@ -38,8 +38,9 @@ public sealed class ProductionCatalogContractTests
         Assert.True(EcuProjectBarcodeMatch.Matches(raw, model, customer));
         EcuProjectBarcodeMatch.RequireMatch(raw, model + "-" + customer,
             model, customer);
-        // Barcode is an input identity; the matcher does not rewrite it.
-        Assert.Equal(raw, raw.Trim());
+        // A new scanner observation with extra whitespace must not be
+        // silently trimmed into a different authorized ECU identity.
+        Assert.False(EcuProjectBarcodeMatch.Matches(raw + " ", model, customer));
     }
 
     [Theory]

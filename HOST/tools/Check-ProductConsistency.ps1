@@ -30,6 +30,9 @@ $cs = @(Get-ChildItem $sourceRoot -Filter '*.cs' -File -Recurse |
     Where-Object { $_.FullName -notmatch $excludeDirs })
 $xaml = @(Get-ChildItem $sourceRoot -Filter '*.xaml' -File -Recurse |
     Where-Object { $_.FullName -notmatch $excludeDirs })
+$tests = @(Get-ChildItem (Join-Path $hostRoot 'tests') -Filter '*.cs' -File -Recurse |
+    Where-Object { $_.FullName -notmatch $excludeDirs })
+Need ($tests.Count -ge 120) "Incomplete C# regression tests: $($tests.Count) files"
 Need ($cs.Count -ge 300) "Incomplete C# source tree: $($cs.Count) files"
 Need ($xaml.Count -ge 45) "Incomplete WPF XAML source tree: $($xaml.Count) files"
 
@@ -77,6 +80,14 @@ foreach ($file in $cs) {
         $failures.Add("Duplicate retired barcode rule in $($file.FullName)")
     }
 }
+# Removed business APIs must disappear from tests as well as production code.
+# A retired class name in a filename is harmless; executable references are not.
+foreach ($file in $tests) {
+    $testText = [IO.File]::ReadAllText($file.FullName)
+    if ([regex]::IsMatch($testText, '\bEcuProductionBarcode\b|\bStationBarcodeMatcher\s*\.')) {
+        $failures.Add("Regression test still references a removed API: $($file.FullName)")
+    }
+}
 foreach ($file in $xaml) {
     $src = [IO.File]::ReadAllText($file.FullName)
     try {
@@ -105,7 +116,7 @@ Need ($tables.Contains('Property="MinHeight" Value="34"')) '共享表头缺少�
 $monitor = Read-Source 'src/AutoTest.Desktop/Hardware/EngineeringCanMonitorView.xaml'
 Need ($monitor.Contains('ColumnHeaderHeight="36"')) 'CAN 监视表头高度应大于中文字体行高'
 Need ($monitor.Contains('DataGrid.ColumnHeaderStyle')) 'CAN 监视需独立中文表头字体'
-Write-Host ("Product consistency checked {0} C# + {1} XAML files." -f $cs.Count, $xaml.Count)
+Write-Host ("Product consistency checked {0} source C#, {1} test C#, {2} XAML." -f $cs.Count, $tests.Count, $xaml.Count)
 if ($failures.Count -gt 0) {
     foreach ($problem in $failures) { Write-Error $problem -ErrorAction Continue }
     exit 1
