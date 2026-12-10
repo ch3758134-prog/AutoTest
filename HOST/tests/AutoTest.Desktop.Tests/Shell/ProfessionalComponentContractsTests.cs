@@ -1,0 +1,83 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Xml.Linq;
+using Xunit;
+
+namespace AutoTest.Desktop.Tests.Shell;
+
+/// <summary>
+/// Real XAML/package acceptance boundaries for the personal-use professional
+/// workbench. Static checks complement, never replace, a Windows Release build.
+/// </summary>
+public sealed class ProfessionalComponentContractsTests
+{
+    private static XDocument View(string file) => XDocument.Load(
+        Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts", file));
+
+    private static XElement Named(XDocument document, string name) =>
+        Assert.Single(document.Descendants().Where(x =>
+            (string?)x.Attribute(XName.Get("Name",
+                "http://schemas.microsoft.com/winfx/2006/xaml")) == name));
+
+    [Fact]
+    public void RealTestHierarchyUsesProfessionalTreeGridAndNativeMultiSelection()
+    {
+        var editor = View("TestEditorView.xaml");
+        var tree = Named(editor, "ProfessionalStepsTree");
+        Assert.Equal("SfTreeGrid", tree.Name.LocalName);
+        Assert.Equal("{Binding StepRoots}", (string?)tree.Attribute("ItemsSource"));
+        Assert.Equal("Children", (string?)tree.Attribute("ChildPropertyName"));
+        Assert.Equal("Extended", (string?)tree.Attribute("SelectionMode"));
+        Assert.Equal("Row", (string?)tree.Attribute("SelectionUnit"));
+        Assert.Equal("ProfessionalStepsTree_SelectionChanged",
+            (string?)tree.Attribute("SelectionChanged"));
+        Assert.Contains(tree.Descendants(),
+            col => col.Name.LocalName == "TreeGridTextColumn" &&
+                (string?)col.Attribute("MappingName") == "Label");
+    }
+
+    [Fact]
+    public void EngineeringCanAndInspectorAreIndependentProfessionalDocks()
+    {
+        var shell = View("MainWindow.xaml");
+        var dock = Named(shell, "EngineeringToolDocks");
+        Assert.Equal("DockingManager", dock.Name.LocalName);
+        Assert.Equal("True", (string?)dock.Attribute("PersistState"));
+        var can = Named(shell, "EngineeringCanMonitor");
+        Assert.Equal("EngineeringCanMonitorView", can.Name.LocalName);
+        Assert.Contains(dock.Descendants(), child => child == can);
+        var inspector = Named(shell, "InspectorDock");
+        Assert.Contains(dock.Descendants(), child => child == inspector);
+        Assert.Contains(shell.Descendants(), x =>
+            x.Name.LocalName == "Grid" &&
+            (string?)x.Attribute("Name") != "CanTable");
+    }
+
+    [Fact]
+    public void CanAndResourceListsUseRealSyncfusionDataGridNotSkinOnly()
+    {
+        var can = View("EngineeringCanMonitorView.xaml");
+        var table = Named(can, "CanTable");
+        Assert.Equal("SfDataGrid", table.Name.LocalName);
+        Assert.Equal("False", (string?)table.Attribute("AllowEditing"));
+        Assert.Equal(new[] { "MonitorTime", "Id", "SpacedData", "CountDisplay" },
+            table.Descendants().Where(x => x.Name.LocalName == "GridTextColumn")
+                .Select(x => (string?)x.Attribute("MappingName")));
+    }
+
+    [Fact]
+    public void BothApplicationsHaveSeparateFluentResources()
+    {
+        foreach (var app in new[] { "Desktop", "Production" })
+        {
+            var file = Path.Combine(AppContext.BaseDirectory,
+                "AppResourceContracts", app, "App.xaml");
+            var resource = XDocument.Load(file);
+            Assert.Contains(resource.Descendants(),
+                x => x.Name.LocalName == "ThemesDictionary");
+            Assert.Contains(resource.Descendants(),
+                x => x.Name.LocalName == "ControlsDictionary");
+        }
+    }
+}
