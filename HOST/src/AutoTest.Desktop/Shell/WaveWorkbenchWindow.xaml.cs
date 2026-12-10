@@ -33,6 +33,12 @@ public partial class WaveWorkbenchWindow : Window
     private WaveWorkspaceMode _workspaceMode = WaveWorkspaceMode.Capture;
     private bool _isCaptureTask => _workspaceMode == WaveWorkspaceMode.Capture;
     private bool _lastPreparationVisible = true;
+    private Line? _cropStartLine;
+    private Line? _cropEndLine;
+    private TextBlock? _cropStartLabel;
+    private TextBlock? _cropEndLabel;
+    private Rectangle? _cropLeftShade;
+    private Rectangle? _cropRightShade;
     private const double LeftMargin = 110;
     private const double RightMargin = 22;
     // Prefer using available chart height; only scroll when many tracks exist.
@@ -606,7 +612,7 @@ public partial class WaveWorkbenchWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis
         };
     }
-    private void AtText(string content, double x, double y, double size,
+    private TextBlock AtText(string content, double x, double y, double size,
         string hex, bool bold = false, double? width = null)
     {
         var label = Text(content, size, hex, bold);
@@ -614,17 +620,20 @@ public partial class WaveWorkbenchWindow : Window
         Canvas.SetLeft(label, x);
         Canvas.SetTop(label, y);
         WavePlot.Children.Add(label);
+        return label;
     }
-    private void Line(double x1, double y1, double x2, double y2,
+    private Line Line(double x1, double y1, double x2, double y2,
         string hex, double stroke = 1, bool dashed = false)
     {
-        WavePlot.Children.Add(new Line
+        var element = new Line
         {
             X1 = x1, X2 = x2, Y1 = y1, Y2 = y2,
             Stroke = Brush(hex), StrokeThickness = stroke,
             StrokeDashArray = dashed ? new DoubleCollection { 4, 4 } : null,
             IsHitTestVisible = false
-        });
+        };
+        WavePlot.Children.Add(element);
+        return element;
     }
 
     private void RenderWave()
@@ -656,6 +665,12 @@ public partial class WaveWorkbenchWindow : Window
             if (Math.Abs(WavePlot.Height - desiredHeight) > 0.5)
                 WavePlot.Height = desiredHeight;
             WavePlot.Children.Clear();
+            _cropStartLine = null;
+            _cropEndLine = null;
+            _cropStartLabel = null;
+            _cropEndLabel = null;
+            _cropLeftShade = null;
+            _cropRightShade = null;
             var width = WavePlot.ActualWidth;
             if (width < LeftMargin + RightMargin + 80) return;
             var chartWidth = width - LeftMargin - RightMargin;
@@ -821,27 +836,27 @@ public partial class WaveWorkbenchWindow : Window
                 var bX = X(crop.EndSeconds!.Value);
                 var top = TopMargin;
                 var height = Math.Max(0, fullHeight - top);
-                void Dim(double x, double wide)
+                Rectangle Dim(double x, double wide)
                 {
-                    if (wide <= 0) return;
                     var shade = new Rectangle
                     {
-                        Width = wide, Height = height,
+                        Width = Math.Max(0, wide), Height = height,
                         Fill = new SolidColorBrush(Color.FromArgb(26, 65, 105, 145)),
                         IsHitTestVisible = false
                     };
                     Canvas.SetLeft(shade, x);
                     Canvas.SetTop(shade, top);
                     WavePlot.Children.Add(shade);
+                    return shade;
                 }
-                Dim(LeftMargin, Math.Max(0, aX - LeftMargin));
-                Dim(bX, Math.Max(0, width - RightMargin - bX));
-                Line(aX, top, aX, fullHeight, "#227CC0", 1.5, true);
-                Line(bX, top, bX, fullHeight, "#227CC0", 1.5, true);
-                AtText("A " + crop.StartSeconds.Value.ToString("F2") + " s",
+                _cropLeftShade = Dim(LeftMargin, Math.Max(0, aX - LeftMargin));
+                _cropRightShade = Dim(bX, Math.Max(0, width - RightMargin - bX));
+                _cropStartLine = Line(aX, top, aX, fullHeight, "#227CC0", 1.5, true);
+                _cropEndLine = Line(bX, top, bX, fullHeight, "#227CC0", 1.5, true);
+                _cropStartLabel = AtText("A " + crop.StartSeconds.Value.ToString("F2") + " s",
                     Math.Clamp(aX + 4, LeftMargin, width - 115),
                     fullHeight - 13, 11, "#227CC0", true, 100);
-                AtText("B " + crop.EndSeconds.Value.ToString("F2") + " s",
+                _cropEndLabel = AtText("B " + crop.EndSeconds.Value.ToString("F2") + " s",
                     Math.Clamp(bX - 100, LeftMargin, width - 115),
                     fullHeight - 13, 11, "#227CC0", true, 100);
             }
@@ -982,6 +997,7 @@ public partial class WaveWorkbenchWindow : Window
             (WavePlot.ActualWidth - LeftMargin - RightMargin), 0, 1);
         _model.PreviewCropCursor(_movingCropCursor == 1,
             range.Min + ratio * (range.Max - range.Min));
+        UpdateCropOverlay();
     }
 
     private void WavePlot_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -995,8 +1011,37 @@ public partial class WaveWorkbenchWindow : Window
                 (WavePlot.ActualWidth - LeftMargin - RightMargin), 0, 1);
             _model.PreviewCropCursor(_movingCropCursor == 1,
                 range.Min + ratio * (range.Max - range.Min));
+            UpdateCropOverlay();
         }
         EndCropDrag();
+    }
+
+    // During drag only mutate six existing lightweight overlay elements.
+    // The measured sample geometry stays untouched until mouse release.
+    private void UpdateCropOverlay()
+    {
+        if (_lastPlotRange is not { } range ||
+            _model.CurrentCrop is not { HasSelection: true } crop ||
+            _cropStartLine is null || _cropEndLine is null ||
+            _cropStartLabel is null || _cropEndLabel is null ||
+            _cropLeftShade is null || _cropRightShade is null) return;
+        var width = WavePlot.ActualWidth;
+        if (width <= LeftMargin + RightMargin + 50) return;
+        var scale = (width - LeftMargin - RightMargin) /
+            Math.Max(1e-9, range.Max - range.Min);
+        var a = Math.Clamp(LeftMargin + (crop.StartSeconds!.Value - range.Min) * scale,
+            LeftMargin, width - RightMargin);
+        var b = Math.Clamp(LeftMargin + (crop.EndSeconds!.Value - range.Min) * scale,
+            LeftMargin, width - RightMargin);
+        _cropStartLine.X1 = _cropStartLine.X2 = a;
+        _cropEndLine.X1 = _cropEndLine.X2 = b;
+        _cropLeftShade.Width = Math.Max(0, a - LeftMargin);
+        _cropRightShade.Width = Math.Max(0, width - RightMargin - b);
+        Canvas.SetLeft(_cropRightShade, b);
+        _cropStartLabel.Text = "A " + crop.StartSeconds.Value.ToString("F2") + " s";
+        _cropEndLabel.Text = "B " + crop.EndSeconds.Value.ToString("F2") + " s";
+        Canvas.SetLeft(_cropStartLabel, Math.Clamp(a + 4, LeftMargin, width - 115));
+        Canvas.SetLeft(_cropEndLabel, Math.Clamp(b - 100, LeftMargin, width - 115));
     }
 
     private void WavePlot_LostMouseCapture(object sender, MouseEventArgs e)
