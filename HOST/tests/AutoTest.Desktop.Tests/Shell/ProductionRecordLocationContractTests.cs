@@ -1,0 +1,43 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace AutoTest.Desktop.Tests.Shell;
+
+public sealed class ProductionRecordLocationContractTests
+{
+    private static string Source(string filename) => File.ReadAllText(Path.Combine(
+        AppContext.BaseDirectory, "RecordLocationContracts", filename));
+
+    [Fact]
+    public void RealCaseRecorderDoesNotUseTheSourceProjectForResults()
+    {
+        var source = Source("RealTestWorkbenchService.cs");
+        Assert.Contains("projectSession?.RecordRoot", source);
+        Assert.Contains("InspectionOutputStorage.EngineeringRoot", source);
+        Assert.DoesNotContain("new RecordDatabase(Path.Combine(project.RootDirectory", source);
+        Assert.DoesNotContain("new ArtifactRepository(Path.Combine(project.RootDirectory", source);
+        Assert.Contains("Path.Combine(recordRoot, \"test-records\", \"reports\")", source);
+    }
+
+    [Fact]
+    public void ParentSessionAndChildrenShareOnePinnedLocation()
+    {
+        var session = Source("RealTestWorkbenchService.Project.cs");
+        Assert.Contains("RecordRoot = recordRoot", session);
+        Assert.Contains("Path.Combine(RecordRoot,", session);
+        Assert.Contains("RecordRoot, ProjectRunId", session);
+        Assert.Contains("InspectionOutputStorage.EnsureWritable(", session);
+        var operatorRun = Source("AutomaticTestHomeViewModel.Run.cs");
+        Assert.Contains("outputDirectory: receiptDataRoot", operatorRun);
+    }
+
+    [Fact]
+    public void RecordHistoryLoadsCurrentAndLegacySources()
+    {
+        var window = Source("RecordHistoryWindow.xaml.cs");
+        Assert.Contains("InspectionOutputStorage.ProductionRoot", window);
+        Assert.Contains("InspectionOutputStorage.EngineeringRoot", window);
+        Assert.Contains("projectRoot, \"test-records\"", window);
+    }
+}

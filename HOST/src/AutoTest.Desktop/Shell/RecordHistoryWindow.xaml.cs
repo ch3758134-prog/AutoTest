@@ -112,12 +112,32 @@ public partial class RecordHistoryWindow : Window
         Loaded += (_, _) => AutoTest.Desktop.Shell.DesktopWindowSizing.FitToVisibleWorkspace(this);
         StepFactsGrid.ItemsSource = null;
         EventFactsGrid.ItemsSource = null;
-        if (!string.IsNullOrWhiteSpace(projectRoot))
+        // New TEST records live outside ECU project design files.
+        // Preserve earlier project-local DBs as read-only historical sources.
+        var candidates = new List<string>
         {
-            var candidate = Path.Combine(projectRoot, "test-records", "r1-records.sqlite");
-            if (File.Exists(candidate)) SetSource(candidate);
-            else StatusText.Text = "当前工程尚无持久化记录。可以选择已有的记录库，或在完成真实检测后重新查询。";
+            Path.Combine(InspectionOutputStorage.ProductionRoot,
+                "test-records", "r1-records.sqlite"),
+            Path.Combine(InspectionOutputStorage.EngineeringRoot,
+                "test-records", "r1-records.sqlite")
+        };
+        if (!string.IsNullOrWhiteSpace(projectRoot))
+            candidates.Add(Path.Combine(projectRoot, "test-records",
+                "r1-records.sqlite"));
+        var legacy = InspectionOutputStorage.DefaultRoot;
+        if (!string.Equals(InspectionOutputStorage.GetRoot(), legacy,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            candidates.Add(Path.Combine(legacy, "inspections",
+                "test-records", "r1-records.sqlite"));
+            candidates.Add(Path.Combine(legacy, "engineering",
+                "test-records", "r1-records.sqlite"));
         }
+        foreach (var candidate in candidates.Distinct(
+                     StringComparer.OrdinalIgnoreCase))
+            if (File.Exists(candidate)) SetSource(candidate);
+        if (_sources.Count == 0)
+            StatusText.Text = "当前没有检测记录；完成检测后即可在此查看。";
         Loaded += async (_, _) => await RefreshAsync();
         Closing += (_, e) =>
         {

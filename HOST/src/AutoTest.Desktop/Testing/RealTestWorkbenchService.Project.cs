@@ -6,6 +6,7 @@ using System.Text.Json;
 using AutoTest.Core;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
+using AutoTest.Records.Operator;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Preparation;
 using AutoTest.Testing.Runtime;
@@ -73,11 +74,18 @@ public sealed partial class RealTestWorkbenchService
         IReadOnlyList<TestDocument> orderedCases, Guid projectRunId,
         string dutIdentity, CancellationToken ct = default,
         bool allowOrderedSubset = false, bool productionRun = false,
-        string? scannerMarker = null, OpenProjectContext? runProject = null)
+        string? scannerMarker = null, OpenProjectContext? runProject = null,
+        string? outputDirectory = null)
     {
         if (projectRunId == Guid.Empty || orderedCases.Count == 0 ||
             !allowOrderedSubset && string.IsNullOrWhiteSpace(dutIdentity))
             throw new ArgumentException("整组运行需要项目运行号、DUT 编号和有序 TEST 用例。");
+        // Check output before granting station authority or sending hardware IO.
+        var recordRoot = Path.GetFullPath(outputDirectory ??
+            (productionRun ? InspectionOutputStorage.ProductionRoot :
+                InspectionOutputStorage.EngineeringRoot));
+        InspectionOutputStorage.EnsureWritable(
+            Path.Combine(recordRoot, "test-records"));
         if (!await _station.WaitAsync(0, ct))
             throw new InvalidOperationException("工位正在由另一测试任务占用。");
         ConfiguredStationActionPort? actions = null;
@@ -163,7 +171,8 @@ public sealed partial class RealTestWorkbenchService
             var session = new ProjectExecutionSession(this, actions, project,
                 projectRunId, dutIdentity, epoch, fingerprint, pinned,
                 allowOrderedSubset, productionRun, scannerMarker,
-                independentProject: runProject is not null);
+                independentProject: runProject is not null,
+                recordRoot: recordRoot);
             pending = session;
             // Durable parent receipt before the first physical TEST write.
             await session.PersistAsync("PREPARED", CancellationToken.None);
@@ -207,6 +216,7 @@ public sealed partial class RealTestWorkbenchService
         private readonly RealTestWorkbenchService _owner;
         private readonly OpenProjectContext _project;
         internal OpenProjectContext Project => _project;
+        internal string RecordRoot { get; }
         private readonly bool _independentProject;
         private readonly long _stationEpoch;
         private readonly string _dut;
@@ -259,11 +269,12 @@ public sealed partial class RealTestWorkbenchService
             Guid projectRunId, string dut, long epoch, string fingerprint,
             IReadOnlyList<(TestDocumentId Id, string Sha)> pinnedCases,
             bool allowOrderedSubset, bool productionRun, string? scannerMarker,
-            bool independentProject)
+            bool independentProject, string recordRoot)
         {
             if (productionRun && allowOrderedSubset)
                 throw new ArgumentException("正式生产必须运行完整有序 TEST 项目。");
             _owner = owner; Actions = actions; _project = project;
+            RecordRoot = recordRoot;
             _independentProject = independentProject;
             _allowOrderedSubset = allowOrderedSubset;
             IsProduction = productionRun;
@@ -418,7 +429,7 @@ public sealed partial class RealTestWorkbenchService
             await _persistGate.WaitAsync(ct);
             try
             {
-                var folder = Path.Combine(_project.RootDirectory,
+                var folder = Path.Combine(RecordRoot,
                     "test-records", "project-runs");
                 Directory.CreateDirectory(folder);
                 var path = Path.Combine(folder, ProjectRunId.ToString("N") + ".json");
@@ -495,7 +506,7 @@ public sealed partial class RealTestWorkbenchService
                 {
                     _timelineDropped = _projectTimeline.CaptureHealth().DroppedEvents;
                     _projectTimelinePath = await _projectTimeline.SaveProjectTimelineAsync(
-                        _project.RootDirectory, ProjectRunId, CancellationToken.None);
+                        RecordRoot, ProjectRunId, CancellationToken.None);
                     if (_timelineDropped != 0 && cleanupError is null)
                         cleanupError = new IOException(
                             "整组连续 CAN 时间线存在记录溢出或接收丢帧。");

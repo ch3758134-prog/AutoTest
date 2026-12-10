@@ -10,6 +10,7 @@ using AutoTest.Application.TestAuthoring;
 using AutoTest.Records.Exports;
 using AutoTest.Records.Model;
 using AutoTest.Records.Storage;
+using AutoTest.Records.Operator;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
@@ -129,6 +130,13 @@ public sealed partial class RealTestWorkbenchService
                  dutIdentity != dutIdentity.Trim() || dutIdentity.Length > 256 ||
                  dutIdentity.Any(char.IsControl)))
                 throw new InvalidDataException("ECU 编号如填写，必须是不含控制字符且无首尾空格的真实编号。");
+            // All TEST evidence in this run is pinned to one selected destination.
+            // Standalone engineering and continuous project runs must never write
+            // an independent hidden test-records directory into ECU project data.
+            var recordRoot = projectSession?.RecordRoot ??
+                InspectionOutputStorage.EngineeringRoot;
+            InspectionOutputStorage.EnsureWritable(
+                Path.Combine(recordRoot, "test-records"));
             // Verify the current project's actual DBC and signal existence
             // before physical activity. Do not compare per-step file generations.
             if (ownsStation)
@@ -190,11 +198,11 @@ public sealed partial class RealTestWorkbenchService
             _running = run;
             // The reviewed RECORD service starts a durable RunRecord before TEST
             // steps; only it can publish a final PASS after checking raw archives.
-            var db = new RecordDatabase(Path.Combine(project.RootDirectory,
+            var db = new RecordDatabase(Path.Combine(recordRoot,
                 "test-records", "r1-records.sqlite"));
             await db.MigrateAsync(ct);
             var writer = new RunRecordWriter(db);
-            var artifacts = new ArtifactRepository(Path.Combine(project.RootDirectory,
+            var artifacts = new ArtifactRepository(Path.Combine(recordRoot,
                 "test-records", "artifacts"));
             var reports = new RunReportExporter(db, artifacts);
             var record = FreezeActualRunIdentity(project, plan.Fingerprint, dutIdentity,
@@ -205,7 +213,7 @@ public sealed partial class RealTestWorkbenchService
             // StepFact reference that might be mis-associated during export.
             wave.BindActualRun(record.RunId);
             var capture = new RecordedRealRunEvidenceFinalizer(evidence, writer,
-                artifacts, project.RootDirectory);
+                artifacts, recordRoot);
             var session = new RealTestRecordSession(record, writer, reports, capture);
             if (!_hardware.IsConnected ||
                 _hardware.CurrentStationEpoch != openingEpoch)
@@ -214,7 +222,7 @@ public sealed partial class RealTestWorkbenchService
             try { DevelopmentRunStarted?.Invoke(document.Id, document.Name); }
             catch { /* UI observer cannot veto execution after authorization. */ }
             var finished = await session.ExecuteAsync(run, plan,
-                Path.Combine(project.RootDirectory, "test-records", "reports"), ct,
+                Path.Combine(recordRoot, "test-records", "reports"), ct,
                 retainProjectActuation: projectSession is not null,
                 projectVariables: projectSession?.SharedVariables);
             var summary = await reports.ExportSummaryAsync(finished.Result.Run, ct);
