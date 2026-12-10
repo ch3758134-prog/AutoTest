@@ -30,6 +30,8 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
     private string? _lastManifestPath;
     private string? _independentWaveRoot;
     private string? _displaySourceIdentity;
+    private string? _lastDbcResourceIdentity;
+    private bool _dbcReloadPending;
 
     // An independent wave archive is an explicit folder, never an implicit
     // fake ECU project. All evidence is read through the same SHA-verified
@@ -151,6 +153,13 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
         ChartChanged?.Invoke();
     }
 
+    private string CurrentDbcResourceIdentity() =>
+        string.Join("|", _project.Current?.Definition.Assets
+            .Where(x => x.Kind == ProjectWorkspaceService.DbcKind)
+            .OrderBy(x => x.Id.ToString())
+            .Select(x => x.Id + ":" + x.Revision + ":" + x.Fingerprint.Sha256)
+            ?? Enumerable.Empty<string>());
+
     private void ProjectChanged(object? sender, EventArgs e) =>
         System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -158,12 +167,23 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
             RaisePropertyChanged(nameof(SourceDescription));
             RaisePropertyChanged(nameof(CanEditProjectWaveSettings));
             RaisePropertyChanged(nameof(HasEcuProject));
-            // Project autosave emits CurrentChanged: do not clear the plot on
-            // a manifest update in the same opened project.
             var nextPath = _project.Current?.ManifestPath;
+            var currentDbc = CurrentDbcResourceIdentity();
+            // Same open project: do not erase waves for every autosave.
+            // But a genuine DBC replacement must refresh the signal picker.
             if (string.Equals(nextPath, _lastManifestPath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(currentDbc, _lastDbcResourceIdentity,
+                        StringComparison.Ordinal)) return;
+                _lastDbcResourceIdentity = currentDbc;
+                if (IsCapturing || IsObserving || _acquisitionRunning)
+                    _dbcReloadPending = true;
+                else ReloadAvailableSignals();
                 return;
+            }
             _lastManifestPath = nextPath;
+            _lastDbcResourceIdentity = currentDbc;
+            _dbcReloadPending = false;
             AbortCaptureForProjectChange();
             LoadAcquisitionRecipes();
             ReloadAvailableSignals();
