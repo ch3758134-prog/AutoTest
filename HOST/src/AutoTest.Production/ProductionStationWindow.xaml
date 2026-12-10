@@ -1,6 +1,7 @@
 <Window x:Class="AutoTest.Production.ProductionStationWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
  xmlns:shell="clr-namespace:AutoTest.Desktop.Shell;assembly=AutoTest.Desktop"
  Title="AutoTest · 生产检测" Width="1480" Height="890"
  MinWidth="920" MinHeight="580"
@@ -31,16 +32,16 @@
      
      <Border Background="#DDE6EF" Width="1" Height="19"
       Margin="0,0,7,0"/>
-     <Button Content="检测记录" Command="{Binding OpenHistoryCommand}"
-      Style="{StaticResource ProductionHeaderNav}"/>
-     <Button Content="数据存储" Click="OpenDataStorage_Click"
-      Style="{StaticResource ProductionHeaderNav}"/>
+     <ui:Button Content="检测记录" Appearance="Secondary" Command="{Binding OpenHistoryCommand}"
+     />
+     <ui:Button Content="数据存储" Appearance="Secondary" Click="OpenDataStorage_Click"
+     />
      <Border Background="#DDE6EF" Width="1" Height="19"/>
-     <Button Content="检测工程" Command="{Binding OpenBarcodeBindingsCommand}"
-      Style="{StaticResource ProductionHeaderNav}"/>
+     <ui:Button Content="检测工程" Appearance="Secondary" Command="{Binding OpenBarcodeBindingsCommand}"
+     />
      <Border Background="#DDE6EF" Width="1" Height="19"/>
-     <Button Content="扫码枪" Command="{Binding OpenScannerSettingsCommand}"
-      Style="{StaticResource ProductionHeaderNav}"/>
+     <ui:Button Content="扫码枪" Appearance="Secondary" Command="{Binding OpenScannerSettingsCommand}"
+     />
     </StackPanel>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
      <Border Width="37" Height="37" Background="#2B669F"
