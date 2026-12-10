@@ -868,7 +868,12 @@ public sealed class TestEditorViewModel : BindableBase
             var flow = opened.Document with
             {
                 Body = System.Collections.Immutable.ImmutableArray.Create(source.CloneNewIds()),
-                Mappings = _transaction.Current.Mappings
+                // A shared flow carries only mappings actually used by its
+                // subtree; unrelated source-case resources must not leak into
+                // the reusable FLOW library or a different ECU project.
+                Mappings = TestStepClipboardSnapshot.Capture(
+                    _session.ProjectId.Value, _transaction.Current, source)
+                    .RequiredMappings
             };
             await _workspace.SavePublicFlowEditorAsync(opened, flow);
             StatusMessage = "已创建公共流程“" + flowName + "”。" +
