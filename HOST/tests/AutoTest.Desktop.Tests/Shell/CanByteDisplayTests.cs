@@ -1,10 +1,64 @@
 using AutoTest.Desktop.Shell;
+using AutoTest.Contracts;
+using AutoTest.Devices.Can;
+using System.Buffers.Binary;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Shell;
 
 public sealed class CanByteDisplayTests
 {
+    [Fact]
+    public void HardwareRxPayloadShowsExactEightBytesInPhysicalOrder()
+    {
+        // TestCtr USB 0x41: physical port, IDE, LE ID, DLC, eight MCAL bytes.
+        var usbPayload = new byte[CanFrameCodec.PayloadLength];
+        usbPayload[0] = StationCanWiring.DutPort;
+        usbPayload[1] = 0;
+        BinaryPrimitives.WriteUInt32LittleEndian(usbPayload.AsSpan(2), 0x321);
+        usbPayload[6] = 8;
+        byte[] actual = [0x01, 0xA0, 0x00, 0xFE, 0x11, 0x80, 0x7F, 0xFF];
+        actual.CopyTo(usbPayload, 7);
+
+        Assert.True(CanFrameCodec.FromUsbPayload(
+            usbPayload, StationCanWiring.Current, out var decoded));
+        Assert.NotNull(decoded);
+        Assert.Equal(BusRole.DutCan, decoded.Role);
+        Assert.Equal(actual, decoded.Data.ToArray());
+        Assert.Equal(8, decoded.Dlc);
+        var observed = new MainWindowViewModel.CanMonitorRow(
+            "12:34:56.789", StationCanWiring.DutDisplayName,
+            "0x321", "标准", decoded.Dlc,
+            Convert.ToHexString(decoded.Data.AsSpan()), 0);
+        var row = new MainWindowViewModel.CanIdMonitorRow(observed, 1);
+        Assert.Equal("01 A0 00 FE 11 80 7F FF", row.SpacedData);
+        Assert.Equal("01A000FE11807FFF", row.CompactData);
+    }
+
+    [Fact]
+    public void ShortDlcNeverShowsUsbPaddingAndNewDlcReformatsWithoutStaleTail()
+    {
+        var usbPayload = new byte[CanFrameCodec.PayloadLength];
+        usbPayload[0] = StationCanWiring.DutPort;
+        BinaryPrimitives.WriteUInt32LittleEndian(usbPayload.AsSpan(2), 0x200);
+        usbPayload[6] = 3;
+        byte[] raw = [0x00, 0xBE, 0xEF, 0xDE, 0xAD, 0x99, 0x88, 0x77];
+        raw.CopyTo(usbPayload, 7);
+        Assert.True(CanFrameCodec.FromUsbPayload(
+            usbPayload, StationCanWiring.Current, out var decoded));
+        Assert.Equal(new byte[] { 0x00, 0xBE, 0xEF }, decoded!.Data.ToArray());
+        var three = new MainWindowViewModel.CanMonitorRow(
+            "12:34:56.789", "ECU CAN", "0x200", "标准", decoded.Dlc,
+            Convert.ToHexString(decoded.Data.AsSpan()), 0);
+        var row = new MainWindowViewModel.CanIdMonitorRow(three, 1);
+        Assert.Equal("00 BE EF", row.SpacedData);
+        Assert.Equal("00BEEF", row.CompactData);
+        Assert.DoesNotContain("DE AD", row.SpacedData);
+        Assert.Equal("—", CanByteDisplay.At(three.Data, 3, 3));
+        var snapshot = row.Snapshot();
+        Assert.Equal(row.SpacedData, snapshot.SpacedData);
+    }
+
     [Fact]
     public void EightByteFrameUsesExactlyEightHexSlots()
     {
