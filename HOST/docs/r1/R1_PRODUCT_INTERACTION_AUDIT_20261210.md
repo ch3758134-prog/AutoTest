@@ -1,17 +1,13 @@
 # AutoTest R1 产品交互与易用性系统审查
 
-> **2026-12-10 架构方向复核（覆盖本文原先“继续优化 WPF 工作区”的默认前提）**：用户明确指出问题可能来自底层交互框架及组件生态。经源码审查，`AutoTest.Desktop` 为 `UseWPF=true` + `Prism.DryIoc`；`AutoTest.Production` 直接引用 Desktop；`MainWindowViewModel.cs` 同时管理 WPF 窗口与实际设备/测试协调，`ProjectWorkspaceService` 还直接使用 `System.Windows.Application.Current.Dispatcher`。因此不应将本报告下方 P1～P3 解读为“继续对 WPF 页面做完整视觉改造”。**新的首选研究方向是 React + TypeScript 独立交互层，提取无 WPF 依赖的 .NET 工程/测试/硬件服务；Electron 优先验证，Tauri 2 为备选。原有 C# 协议与真实执行链路不得因换 UI 被重写。** 此为待原型验证的技术建议，不是已获性能、安全和现场验收的技术选型。
+> **2026-12-10 技术选型纠偏：上一版直接将 React + Electron 列为首选是未经充分比较的推断，现予撤回。** AutoTest 已使用现代 .NET 10，C# 本身不存在被证实的技术落后问题。官方文档确认 WPF 持续维护且可支持现代主题、虚拟化、多选；成熟组件生态包括 WPF UI（Fluent/导航）、AvalonDock（文档停靠）、DevExpress/Telerik（TreeList、可编辑数据表格、属性网格、停靠文档）。WinUI 3 虽提供较新设计语言，官方仍未提供首方稳定 DataGrid；Avalonia 和 Electron/Tauri 的迁移收益需要实证，不得先认定换框架能解决 UX。
 >
-> 必须用真实任务原型同时证明：多选跨用例复制与公共流程调用、独立 CAN 监视与无损记录、波形实时显示与标准选择、生产扫码→启动→烧录→TEST→报告；验证真实 USB 权限、进程退出/重启恢复、两 EXE 相互排斥、离线 Release 包、内存占用与显示性能。不得仅以 UI 截图作为完成证据。
+> **GitHub R1 静态证据：** `Directory.Packages.props` 中只有 Prism、SQLite、Ports 与测试包，尚未采用专业 UI 控件套件；`TestEditorView.xaml` 用原生 ListBox、单一 `SelectedItem`，虽已启用虚拟化与 Recycling，但 `TestEditorView.xaml.cs` 拖动仅传输单个 `StepRowProjection`；多步骤选择/复制/提取流程所需的是选区、命令、事务与资源依赖模型，不是更换语言。资源库 `LocalResourceLibrary.StoreAsync` 的冲突处理按文件名追加 `(2)` 也属于领域交互模型，不是 UI 框架限制。
 >
-> 外部技术参照：[Electron IPC](https://www.electronjs.org/docs/latest/tutorial/ipc)、[Tauri sidecar](https://v2.tauri.app/develop/sidecar/)、[Radix UI](https://www.radix-ui.com/primitives)、[TanStack Virtual](https://tanstack.com/virtual/latest/docs/introduction)、[dnd-kit](https://dndkit.com/react/quickstart/)、[uPlot](https://leeoniya.github.io/uPlot/)。
+> **新的决策：暂不推动全量技术迁移。** 保留候选路线并以同一真实 TEST 编辑任务对照验证：A. 现有 WPF + 成熟专业控件 + 交互/状态模型重构；B. 现代 Web 前端 + .NET 后端，前提是证实具备显著收益。必须比较多选操作、跨用例复用、公共流程调用、CAN 监控连续性、波形性能、WPF/插件维护成本、离线部署与真实硬件可靠性。只换皮肤或只换框架均不构成验收。生产终端与工程编辑器的逻辑分离仍值得独立评估，但不能以界面重写作为拆分的先决条件。
+>
+> 参照：[WPF .NET 10 更新](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/whats-new/net100)、[WPF 多选](https://learn.microsoft.com/en-us/dotnet/api/system.windows.controls.selectionmode)、[DevExpress TreeList](https://docs.devexpress.com/WPF/DevExpress.Xpf.Grid.TreeListControl)、[DevExpress Docking](https://docs.devexpress.com/WPF/7209/controls-and-libraries/layout-management/dock-windows/dock-items)、[NI 从步骤提取子序列](https://knowledge.ni.com/KnowledgeArticleDetails?id=kA0VU000000Bf6H0AS&l=en-US)、[WinUI 3 DataGrid 现状](https://learn.microsoft.com/en-us/windows/apps/get-started/line-of-business/display-tabular-data)。
 
-
-
-- 日期：2026-12-10
-- 审查基线：GitHub `R1`，先前 HEAD `92a828e95c8a6883b52eb787c665bb39971ef624`
-- 类型：产品设计／用户任务／现有源码静态审查；**非 Windows 编译、截图走查、现场 ECU 验收**
-- 边界：不改 MCU 协议与 USB/CAN 接收语义；不引入 mock、第二套 TEST 执行器或强制云服务；生产检测与工程调试分为两套 EXE。
 
 ## 结论
 
