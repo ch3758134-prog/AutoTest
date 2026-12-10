@@ -80,7 +80,7 @@ public sealed class StepEditTransaction
         var errors = TestTargetMappings.Validate(document.Mappings);
         if (errors.Length > 0)
             throw new InvalidDataException(string.Join("；", errors));
-        var clone = copied.CloneNewIds();
+        var clone = CloneForReuse(copied);
         var originalIds = Current.Walk().Select(x => x.Id).ToHashSet();
         if (TestDocument.WalkNodes([clone]).Any(x => originalIds.Contains(x.Id)))
             throw new InvalidOperationException("复制步骤的身份重复。");
@@ -185,7 +185,54 @@ public sealed class StepEditTransaction
     }
     public void Copy(StepId id, TestPhase targetPhase, StepId? parent, string? slot, int index) =>
         Insert(targetPhase, parent, slot, index,
-            Current.Walk().First(x => x.Id == id).CloneNewIds());
+            CloneForReuse(Current.Walk().First(x => x.Id == id)));
+
+    /// <summary>
+    /// Copy internal links as well as recursive step IDs. A copied WaveCheck
+    /// must refer to the copied capture anchor, not the original case's StepId.
+    /// Physical wave capture names created in the copy must not collide with
+    /// another instance of the same action tree.
+    /// </summary>
+    private static StepNode CloneForReuse(StepNode original)
+    {
+        var ids = new Dictionary<StepId, StepId>();
+        var captureKeys = new Dictionary<string, string>(StringComparer.Ordinal);
+        StepNode CloneIds(StepNode step)
+        {
+            var nextId = StepId.New();
+            ids.Add(step.Id, nextId);
+            if (step.Type == "WaveStart" &&
+                step.Properties.GetValueOrDefault("captureKey") is { Length: > 0 } key)
+                captureKeys.TryAdd(key, "capture_" + nextId.Value.ToString("N"));
+            return step with
+            {
+                Id = nextId,
+                Slots = step.Slots.ToImmutableDictionary(
+                    slot => slot.Key,
+                    slot => slot.Value.Select(CloneIds).ToImmutableArray())
+            };
+        }
+
+        StepNode RemapLinks(StepNode step)
+        {
+            var properties = step.Properties;
+            if (properties.TryGetValue("startStepId", out var start) &&
+                StepId.TryParse(start, out var oldId) &&
+                ids.TryGetValue(oldId, out var copiedStart))
+                properties = properties.SetItem("startStepId", copiedStart.ToString());
+            if (properties.TryGetValue("captureKey", out var key) &&
+                captureKeys.TryGetValue(key, out var copiedKey))
+                properties = properties.SetItem("captureKey", copiedKey);
+            return step with
+            {
+                Properties = properties,
+                Slots = step.Slots.ToImmutableDictionary(
+                    slot => slot.Key,
+                    slot => slot.Value.Select(RemapLinks).ToImmutableArray())
+            };
+        }
+        return RemapLinks(CloneIds(original));
+    }
     public void UpsertMapping(TestTargetMapping mapping)
     {
         mapping.Validate();
