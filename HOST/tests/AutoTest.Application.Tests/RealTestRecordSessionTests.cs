@@ -511,6 +511,48 @@ public sealed class RealTestRecordSessionTests
     }
 
     [Fact]
+    public async Task PassingDbcSignalCannotMaskWaveCheckWithNoWaveProof()
+    {
+        using var fixture = new Fixture();
+        var (mapping, sample) = Signal(6);
+        var direct = StepNode.Create("AssertSignal", "ECU state")
+            .WithProperty("target", mapping.Name)
+            .WithProperty("operator", "==")
+            .WithProperty("expected", "6")
+            .WithProperty("timeoutMs", "30");
+        var original = WaveCheckPlan().RestoreDocument();
+        var doc = original with
+        {
+            Mappings = ImmutableArray.Create(mapping),
+            Phases = original.Phases.SetItem(TestPhase.Test,
+                original.Get(TestPhase.Test).Insert(0, direct))
+        };
+        var plan = new PlanCompiler().Prepare(doc, allowRealOperations: true);
+        Assert.Empty(plan.Diagnostics);
+        var record = fixture.Record(plan);
+        var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
+            sample.Observation!.Evidence);
+        // Even if capture bookkeeping says it is healthy, a wave judgement
+        // without its OWN capture/comparison pair must not inherit the direct
+        // CAN assertion's proof.
+        var wave = new TestWaveResult(true, "Pass", "Pass", null,
+            "SYNTHETIC_MISSING_WAVE_PROOF");
+        var done = await new RealTestRecordSession(record, fixture.Writer,
+            fixture.Reports, finalizer).ExecuteAsync(
+                new RealRunCoordinator(new Signals(sample), new Actions(),
+                    new Waves(wave)), plan, fixture.ReportFolder);
+
+        Assert.Equal(RealTestVerdict.Passed, done.Result.Verdict);
+        var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
+        Assert.Equal(Verdict.Inconclusive, history!.Verdict);
+        Assert.Equal("EVIDENCE_GATE_NOT_MET", history.FailureReason);
+        var rows = await fixture.Database.ReadStepFactsAsync(record.RunId);
+        Assert.Single(rows.Where(x => x.JudgementEvidenceKind == "DirectDbcSignal"));
+        Assert.Single(rows.Where(x => x.Actual == "Pass" &&
+            x.JudgementEvidenceKind is null));
+    }
+
+    [Fact]
     public async Task WaveCheckMissingOneChannelArchiveCannotProveCasePass()
     {
         using var fixture = new Fixture();
