@@ -22,12 +22,16 @@
  <Style TargetType="{x:Type DataGridColumnHeader}">
   <Setter Property="Background" Value="#E8EFF6"/>
   <Setter Property="Foreground" Value="#354B62"/>
+  <!-- A 30-DIP compact header must fit the Chinese glyph, two paddings and border.
+       WPF headers do not inherit DataGrid row typography reliably. -->
+  <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
   <Setter Property="FontSize" Value="13"/>
   <Setter Property="FontWeight" Value="SemiBold"/>
-  <Setter Property="Padding" Value="10,7"/>
+  <Setter Property="Padding" Value="8,3"/>
   <Setter Property="BorderBrush" Value="#E4EBF3"/>
   <Setter Property="BorderThickness" Value="0,0,0,1"/>
   <Setter Property="HorizontalContentAlignment" Value="Left"/>
+  <Setter Property="VerticalContentAlignment" Value="Center"/>
  </Style>
  <Style TargetType="{x:Type DataGridRow}">
   <Setter Property="Background" Value="White"/>
