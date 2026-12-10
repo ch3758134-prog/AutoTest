@@ -502,25 +502,29 @@ public sealed partial class WaveWorkbenchViewModel
         Status = "正在读取同次采集的真实信号…";
         try
         {
-            var actual = await Task.Run(() =>
+            var loaded = await Task.Run(() =>
             {
                 var store = new WaveEvidenceStore(Path.Combine(root, "evidence"));
-                return session.EvidenceIds.Select(id => store.Read(new EvidenceRef(id)).Actual).ToArray();
+                var actual = session.EvidenceIds.Select(id =>
+                    store.Read(new EvidenceRef(id)).Actual).ToArray();
+                // Auto-crop can inspect and sort many real samples. Do this
+                // before returning to the WPF UI thread.
+                var crop = ReadOrBuildCrop(session, root, actual);
+                return (Actual: actual, Crop: crop);
             });
             if (_closed || version != _sessionLoadGeneration || SelectedSession != session ||
                 WaveSourceIdentity != sourceIdentity) return;
             _sessionSeries.Clear();
             ClearDisplayProjections();
-            _sessionSeries.AddRange(actual);
-            LoadCrop(session, root);
+            _sessionSeries.AddRange(loaded.Actual);
+            ApplyLoadedCrop(loaded.Crop);
             IsLiveView = false;
             TimeWindowSeconds = 0; // show the full A/B crop and action timeline
             _series = null;
             _points = Array.Empty<WaveChartPoint>();
             RaisePropertyChanged(nameof(DataQuality));
-            Info = session.Title + " · 共享真实时间轴 · " + actual.Length + " 条信号";
-            Status = "已打开 " + actual.Length +
-                " 路同次采集；可在“标准波形”中建立多信号标准。";
+            Info = session.Title + " · 同次采集 · " + loaded.Actual.Length + " 路信号";
+            Status = "波形已打开；可以调整 A/B 并保存为标准。";
             SaveStandardCommand?.RaiseCanExecuteChanged();
             NotifyChartChanged();
         }
