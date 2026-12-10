@@ -1,6 +1,7 @@
 <UserControl x:Class="AutoTest.Desktop.Testing.TestEditorView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
  FontFamily="{StaticResource UiFont}" FontSize="14" Background="White" Foreground="#252C34"
  PreviewKeyDown="Editor_KeyDown">
  <Grid x:Name="EditorSurface" SizeChanged="EditorSurface_SizeChanged">
@@ -13,7 +14,7 @@
   <Border Grid.Row="0" Background="White" BorderBrush="#E1E5E9" BorderThickness="0,0,0,1">
    <DockPanel Margin="15,0">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-     <TextBox x:Name="StepSearch" Width="146" Height="26" VerticalContentAlignment="Center"
+     <ui:TextBox x:Name="StepSearch" PlaceholderText="搜索测试步骤" Width="146" Height="26" VerticalContentAlignment="Center"
       Text="{Binding StepFind,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
       ToolTip="查找并高亮步骤；Enter 下一条，Shift+Enter 上一条"
       KeyDown="StepSearch_KeyDown" Margin="0,0,4,0"/>
@@ -29,10 +30,10 @@
       Style="{StaticResource AtPrimaryButton}" Foreground="#FFFFFF"
       Margin="0,0,6,0"
       ToolTip="选中阶段/分支：追加；选中步骤：插入其下方"/>
-     <Button Content="调用公共流程" Command="{Binding InsertPublicFlowCommand}"
+     <ui:Button Content="调用公共流程" Command="{Binding InsertPublicFlowCommand}"
       Margin="0,0,6,0" Padding="9,4"
       ToolTip="在选中步骤下方（或分支末尾）插入工程公共流程，执行时展开"/>
-     <Button Content="检查用例" Command="{Binding PreflightCommand}" Margin="0,0,6,0"/>
+     <ui:Button Content="检查用例" Command="{Binding PreflightCommand}" Margin="0,0,6,0"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock Text="{Binding DocumentName}" FontSize="14" FontWeight="SemiBold"
@@ -177,7 +178,7 @@
    </Grid>
   </Border>
 
-  <ListBox x:Name="StepsList" Grid.Row="3" ItemsSource="{Binding StepRows}"
+  <ui:ListView x:Name="StepsList" Grid.Row="3" ItemsSource="{Binding StepRows}"
    SelectionMode="Extended"
    SelectedItem="{Binding SelectedRow,Mode=TwoWay}"
    SelectionChanged="StepsList_SelectionChanged"
@@ -190,7 +191,7 @@
    PreviewMouseLeftButtonDown="StepsList_PreviewMouseLeftButtonDown"
    PreviewMouseMove="StepsList_PreviewMouseMove"
    AllowDrop="True" DragOver="StepsList_DragOver" Drop="StepsList_Drop">
-   <ListBox.ItemContainerStyle>
+   <ui:ListView.ItemContainerStyle>
     <Style TargetType="{x:Type ListBoxItem}">
      <Setter Property="Padding" Value="0"/>
      <Setter Property="MinHeight" Value="0"/>
@@ -212,8 +213,8 @@
       <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#DCEBFC"/></Trigger>
      </Style.Triggers>
     </Style>
-   </ListBox.ItemContainerStyle>
-   <ListBox.ItemTemplate>
+   </ui:ListView.ItemContainerStyle>
+   <ui:ListView.ItemTemplate>
     <DataTemplate>
      <Grid MinWidth="675">
       <!-- Separate inset phase headers; the canonical TEST phase/slot editing remains unchanged. -->
@@ -436,8 +437,8 @@
       </Border>
      </Grid>
     </DataTemplate>
-   </ListBox.ItemTemplate>
-  </ListBox>
+   </ui:ListView.ItemTemplate>
+  </ui:ListView>
   <Border Grid.Row="4" Background="#FBFCFF" BorderBrush="#E1E5E9" BorderThickness="0,1,0,0">
    <DockPanel Margin="10,0">
     <TextBlock Text="{Binding StatusMessage}" Foreground="#64758C" FontSize="12"
@@ -522,7 +523,7 @@
       <DockPanel Margin="12,0" LastChildFill="True">
        <TextBlock DockPanel.Dock="Left" Text="搜索" FontSize="12"
         Foreground="#678198" VerticalAlignment="Center" Margin="0,0,12,0"/>
-       <TextBox x:Name="PaletteSearch" FontSize="14"
+       <ui:TextBox x:Name="PaletteSearch" PlaceholderText="搜索操作" FontSize="14"
         Background="Transparent" BorderThickness="0"
         VerticalContentAlignment="Center"
         TextChanged="PaletteSearch_Changed" KeyDown="PaletteSearch_KeyDown"
