@@ -4,6 +4,8 @@ using System.Xml.Linq;
 using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Desktop.Testing;
+using AutoTest.Desktop.Projects;
+using AutoTest.Testing.Preparation;
 using AutoTest.Testing.Authoring;
 using Xunit;
 
@@ -99,6 +101,52 @@ public sealed class TestStepReuseTests
             .WithProperty("milliseconds", "100");
         Assert.True(TestStepClipboardSnapshot.Capture(ProjectId, doc, wait)
             .CanPasteInto(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task InsertedFlowExpandsIntoRealTestPlanAndKeepsIndependentCallIdentity()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-flow-insert-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("共享动作工程", root);
+            var asset = await workspace.CreatePublicFlowAsync("稳定等待");
+            var opened = await workspace.OpenPublicFlowEditorAsync(asset.Id);
+            var saved = await workspace.SavePublicFlowEditorAsync(opened,
+                opened.Document with
+                {
+                    Body = [StepNode.Create("Wait", "同步等待")
+                        .WithProperty("milliseconds", "150")]
+                });
+            var catalog = StepDescriptorCatalog.Builtins();
+            var document = new StepEditTransaction(TestDocument.Create("用例 A"));
+            for (var i = 0; i < 2; i++)
+            {
+                var call = catalog.CreateNodeForAction("call-public-flow")
+                    .WithProperty("flowAssetId", asset.Id.Value.ToString("D"))
+                    .WithProperty("flowRevision", saved.AssetRevision.ToString())
+                    .WithProperty("flowSha", saved.FileHash);
+                document.Insert(TestPhase.Test, null, null, i, call);
+            }
+            var materialized = PublicFlowRuntimeExpander.Expand(
+                workspace.Current!, document.Current);
+            Assert.Equal(2, materialized.Get(TestPhase.Test).Length);
+            Assert.All(materialized.Get(TestPhase.Test),
+                step => Assert.Equal("Sequence", step.Type));
+            var first = Assert.Single(materialized.Get(TestPhase.Test)[0].Slots["body"]);
+            var second = Assert.Single(materialized.Get(TestPhase.Test)[1].Slots["body"]);
+            Assert.Equal("150", first.Properties["milliseconds"]);
+            Assert.NotEqual(first.Id, second.Id);
+            var plan = new PlanCompiler().Prepare(materialized, allowRealOperations: true);
+            Assert.Empty(plan.Diagnostics);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
