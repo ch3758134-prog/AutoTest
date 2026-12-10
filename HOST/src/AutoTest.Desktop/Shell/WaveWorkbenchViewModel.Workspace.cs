@@ -37,6 +37,7 @@ public sealed class WaveSignalTrack : BindableBase
     public bool Visible { get => _visible; set => SetProperty(ref _visible, value); }
     public DateTimeOffset? LastSampleUtc { get; private set; }
     public IReadOnlyList<WaveChartPoint> Points => _recent.ToArray();
+    private double _lastSeconds = double.NegativeInfinity;
     public bool StepStyle
     {
         get => _stepStyle;
@@ -58,6 +59,7 @@ public sealed class WaveSignalTrack : BindableBase
     public void Reset()
     {
         _recent.Clear();
+        _lastSeconds = double.NegativeInfinity;
         _hasGap = false;
         _hasTimeError = false;
         ClockLabel = "未收到时间戳";
@@ -71,14 +73,14 @@ public sealed class WaveSignalTrack : BindableBase
         TimeQuality quality)
     {
         if (!double.IsFinite(seconds) || !double.IsFinite(value)) { State = "无效数据"; return; }
-        if (_recent.TryPeek(out _) && _recent.Count > 0 &&
-            _recent.Last().Seconds >= seconds)
+        if (seconds <= _lastSeconds)
         {
             _hasTimeError = true;
             State = "时间戳未递增";
             return;
         }
         _recent.Enqueue(new WaveChartPoint(seconds, value));
+        _lastSeconds = seconds;
         while (_recent.Count > 6000) _recent.Dequeue();
         Latest = value.ToString("G6", CultureInfo.InvariantCulture) +
             (string.IsNullOrWhiteSpace(Unit) ? "" : " " + Unit);
@@ -130,6 +132,22 @@ public sealed partial class WaveWorkbenchViewModel
     private WaveSignalTrack? _selectedTrack;
     private WaveSessionItem? _selectedSession;
     private readonly List<WaveSeries> _sessionSeries = new();
+    // Immutable real evidence is projected and quality-checked once per loaded series.
+    // Neither cursor drags nor navigation should rescan and sort its samples.
+    private readonly Dictionary<WaveSeries, (IReadOnlyList<WaveChartPoint> Points, string Quality)>
+        _displayProjections = new(ReferenceEqualityComparer.Instance);
+
+    private (IReadOnlyList<WaveChartPoint> Points, string Quality) ProjectForDisplay(
+        WaveSeries series)
+    {
+        if (_displayProjections.TryGetValue(series, out var cached)) return cached;
+        var created = ((IReadOnlyList<WaveChartPoint>)WaveChartAnalysis.FromSeries(series),
+            DescribeQuality(series));
+        _displayProjections.Add(series, created);
+        return created;
+    }
+
+    private void ClearDisplayProjections() => _displayProjections.Clear();
     private int _sessionLoadGeneration;
     private WaveReferenceEntry? _selectedReference;
     private WaveSeries? _referenceOverlay;
@@ -224,6 +242,7 @@ public sealed partial class WaveWorkbenchViewModel
             if (SetProperty(ref _selectedSession, value))
             {
                 _sessionSeries.Clear();
+                ClearDisplayProjections();
                 ClearCrop();
                 SaveStandardCommand?.RaiseCanExecuteChanged();
                 if (value is not null)
@@ -277,8 +296,10 @@ public sealed partial class WaveWorkbenchViewModel
         get => _historyStepStyle;
         set { if (SetProperty(ref _historyStepStyle, value)) NotifyChartChanged(); }
     }
-    public string DataQuality => _series is null ? "暂无已打开的历史记录" :
-        DescribeQuality(_series);
+    public string DataQuality => _sessionSeries.Count > 0
+        ? string.Join("；", _sessionSeries.Select(s =>
+            s.Signal.SignalName + "：" + ProjectForDisplay(s).Quality))
+        : _series is null ? "暂无已打开的历史记录" : ProjectForDisplay(_series).Quality;
     private static string DescribeQuality(WaveSeries series)
     {
         var q = WaveTimeQuality.Describe(series);
@@ -370,8 +391,12 @@ public sealed partial class WaveWorkbenchViewModel
             return _sessionSeries.Select((s, i) =>
             {
                 var offset = (s.Origin.Utc - start).TotalSeconds;
-                var points = WaveChartAnalysis.FromSeries(s).Select(p =>
-                    new WaveChartPoint(p.Seconds + offset, p.Value)).ToArray();
+                var projection = ProjectForDisplay(s);
+                // Actual sample coordinates are immutable; only the shared
+                // origin offset changes when a different session is selected.
+                var points = Math.Abs(offset) < 1e-9 ? projection.Points :
+                    projection.Points.Select(p =>
+                        new WaveChartPoint(p.Seconds + offset, p.Value)).ToArray();
                 // The recorded signal itself is the proposed standard.
                 // Preview the comparison envelope; this does NOT constitute
                 // a TEST verdict or change the saved measurement evidence.
@@ -379,13 +404,13 @@ public sealed partial class WaveWorkbenchViewModel
                     TraceColors[i % TraceColors.Length], points,
                     hasTolerance ? points : null,
                     hasTolerance ? absolute : null,
-                    HistoryStepStyle, DescribeQuality(s),
+                    HistoryStepStyle, projection.Quality,
                     hasTolerance ? relative : 0);
             }).ToArray();
         }
         if (_series is null) return Array.Empty<WavePlotLane>();
         var refPoints = _referenceOverlay is null ? null :
-            WaveChartAnalysis.FromSeries(_referenceOverlay).Select(p =>
+            ProjectForDisplay(_referenceOverlay).Points.Select(p =>
                 new WaveChartPoint(p.Seconds + (_comparison?.ShiftSeconds ?? 0), p.Value)).ToArray();
         return [new WavePlotLane(_series.Signal.SignalName, _series.Signal.Unit,
             TraceColors[0], _points, refPoints,
@@ -397,13 +422,26 @@ public sealed partial class WaveWorkbenchViewModel
 
     public (double Min, double Max)? VisibleTimeBounds(IReadOnlyList<WavePlotLane> lanes)
     {
-        var points = lanes.SelectMany(x => x.Actual.Concat(
-            x.Reference ?? Array.Empty<WaveChartPoint>())).ToArray();
-        if (points.Length == 0)
+        var earliest = double.PositiveInfinity;
+        var last = double.NegativeInfinity;
+        foreach (var lane in lanes)
+        {
+            foreach (var series in new[] { lane.Actual, lane.Reference })
+            {
+                if (series is null || series.Count == 0) continue;
+                // The archive and preview retain sample ordering. Compute bounds
+                // without collecting another complete copy of every lane.
+                foreach (var point in series)
+                {
+                    if (!double.IsFinite(point.Seconds)) continue;
+                    if (point.Seconds < earliest) earliest = point.Seconds;
+                    if (point.Seconds > last) last = point.Seconds;
+                }
+            }
+        }
+        if (!double.IsFinite(earliest))
             return lanes.Count == 0 ? null :
                 (0d, (double)(TimeWindowSeconds == 0 ? 10 : TimeWindowSeconds));
-        var last = points.Max(x => x.Seconds);
-        var earliest = points.Min(x => x.Seconds);
         var end = TimeWindowSeconds == 0 ? last :
             Math.Max(earliest, last - _viewOffsetSeconds);
         var start = TimeWindowSeconds == 0 ? earliest :
@@ -429,12 +467,14 @@ public sealed partial class WaveWorkbenchViewModel
             if (_closed || version != _sessionLoadGeneration || SelectedSession != session ||
                 WaveSourceIdentity != sourceIdentity) return;
             _sessionSeries.Clear();
+            ClearDisplayProjections();
             _sessionSeries.AddRange(actual);
             LoadCrop(session, root);
             IsLiveView = false;
             TimeWindowSeconds = 0; // show the full A/B crop and action timeline
             _series = null;
             _points = Array.Empty<WaveChartPoint>();
+            RaisePropertyChanged(nameof(DataQuality));
             Info = session.Title + " · 共享真实时间轴 · " + actual.Length + " 条信号";
             Status = "已打开 " + actual.Length +
                 " 路同次采集；可在“标准波形”中建立多信号标准。";
