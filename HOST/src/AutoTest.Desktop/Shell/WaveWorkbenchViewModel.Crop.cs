@@ -17,6 +17,35 @@ public sealed partial class WaveWorkbenchViewModel
     private bool _cropRunCompletedNormally;
     private WaveCropRecord? _currentCrop;
     private string _cropStatus = "";
+    private readonly SemaphoreSlim _cropWriter = new(1, 1);
+    private long _cropWriteVersion;
+
+    // Cursor edits are immediate in memory; only the most recent position
+    // is persisted outside the WPF input event handler.
+    private void QueuePersistCrop(string root, WaveCropRecord crop)
+    {
+        var version = Interlocked.Increment(ref _cropWriteVersion);
+        _ = WriteAsync();
+
+        async Task WriteAsync()
+        {
+            await _cropWriter.WaitAsync();
+            try
+            {
+                if (version != Interlocked.Read(ref _cropWriteVersion)) return;
+                await Task.Run(() => WaveCropStore.Save(root, crop));
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                    "Wave crop persistence", error);
+                if (!_closed && SelectedSession?.Id == crop.SessionId &&
+                    WaveSourceRoot == root)
+                    CropStatus = "A/B 已调整，但保存位置失败：" + error.Message;
+            }
+            finally { _cropWriter.Release(); }
+        }
+    }
 
     internal WaveCropRecord? CurrentCrop => _currentCrop;
     public bool HasCropSelection => _currentCrop?.HasSelection == true;
@@ -204,7 +233,7 @@ public sealed partial class WaveWorkbenchViewModel
         CropStatus = "";
         NotifyCropChanged();
         if (WaveSourceRoot is { } root)
-            TryPersistCrop(root, _currentCrop);
+            QueuePersistCrop(root, _currentCrop);
     }
 
     public void PreviewCropCursor(bool startCursor, double seconds)
@@ -224,7 +253,8 @@ public sealed partial class WaveWorkbenchViewModel
             : crop with { EndSeconds = Math.Clamp(seconds,
                 Math.Max(min + 0.01, crop.StartSeconds!.Value + 0.01), max) };
         _currentCrop = next;
-        NotifyCropChanged();
+        // Update the small A/B overlay, not the entire evidence drawing.
+        RaisePropertyChanged(nameof(CropRange));
     }
 
     public void CommitCropCursor()
@@ -240,7 +270,7 @@ public sealed partial class WaveWorkbenchViewModel
         CropStatus = "";
         NotifyCropChanged();
         if (WaveSourceRoot is { } root)
-            TryPersistCrop(root, _currentCrop);
+            QueuePersistCrop(root, _currentCrop);
     }
 
     public void RestoreSuggestedCrop()
@@ -253,7 +283,7 @@ public sealed partial class WaveWorkbenchViewModel
             ? "" : "本次记录没有足够采样点。";
         NotifyCropChanged();
         if (_currentCrop is not null && WaveSourceRoot is { } root)
-            TryPersistCrop(root, _currentCrop);
+            QueuePersistCrop(root, _currentCrop);
     }
 
 }
