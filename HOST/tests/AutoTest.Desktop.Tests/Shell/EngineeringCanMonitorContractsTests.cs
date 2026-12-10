@@ -18,28 +18,28 @@ public sealed class EngineeringCanMonitorContractsTests
     {
         var document = ReadMonitor();
         var grid = Assert.Single(document.Descendants(),
-            x => x.Name.LocalName == "DataGrid" &&
+            x => x.Name.LocalName == "SfDataGrid" &&
                  (string?)x.Attributes().FirstOrDefault(a =>
                      a.Name.LocalName == "Name")?.Value == "CanTable");
         var columns = grid.Descendants()
-            .Where(x => x.Name.LocalName == "DataGridTextColumn")
-            .Select(x => (string?)x.Attribute("Header"))
+            .Where(x => x.Name.LocalName == "GridTextColumn")
+            .Select(x => (string?)x.Attribute("HeaderText"))
             .ToArray();
         Assert.Equal(new[] { "时间", "ID", "DATA", "次数" }, columns);
         var bindings = grid.Descendants()
-            .Where(x => x.Name.LocalName == "DataGridTextColumn")
-            .Select(x => (string?)x.Attribute("Binding")).ToArray();
+            .Where(x => x.Name.LocalName == "GridTextColumn")
+            .Select(x => (string?)x.Attribute("MappingName")).ToArray();
         Assert.Equal(new[]
         {
-            "{Binding MonitorTime}", "{Binding Id}",
-            "{Binding SpacedData}", "{Binding CountDisplay}"
+            "MonitorTime", "Id",
+            "SpacedData", "CountDisplay"
         }, bindings);
         Assert.DoesNotContain(grid.Descendants().Where(x =>
-            x.Name.LocalName == "DataGridTextColumn"),
-            x => (string?)x.Attribute("Binding") == "{Binding CompactData}");
+            x.Name.LocalName == "GridTextColumn"),
+            x => (string?)x.Attribute("MappingName") == "CompactData");
         Assert.Null(grid.Attribute("SizeChanged"));
-        Assert.Equal("Auto", (string?)grid.Attribute(
-            "ScrollViewer.HorizontalScrollBarVisibility"));
+        Assert.Equal("Star", (string?)grid.Attribute("ColumnSizer"));
+        Assert.Equal("Row", (string?)grid.Attribute("SelectionUnit"));
     }
 
     [Fact]
