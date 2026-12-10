@@ -320,11 +320,22 @@ public partial class WaveWorkbenchWindow : Window
         var newResultVisibility = showResult ? Visibility.Visible : Visibility.Collapsed;
         if (WaveResultPanel.Visibility != newResultVisibility)
             WaveResultPanel.Visibility = newResultVisibility;
-        var heading = busy
-            ? _model.IsAcquisitionRunning ? "正在采集真实波形" : "正在接收 ECU 信号"
-            : _isCaptureTask
-                ? _model.HasLatestCapture ? "本次波形" : "波形采集"
-                : "波形查看";
+        var heading = _model.IsAcquisitionRunning
+            ? _model.AreStimulusActionsComplete
+                ? "采集中 · 等待完整响应" : "采集中 · 执行动作"
+            : _model.IsCapturing ? "正在记录真实波形"
+            : _workspaceMode switch
+            {
+                WaveWorkspaceMode.Capture when _model.SelectedSession is not null =>
+                    "截取波形 · 保存标准",
+                WaveWorkspaceMode.Capture => "采集波形",
+                WaveWorkspaceMode.History when _model.SelectedSession is not null =>
+                    "历史波形 · 调整 A/B",
+                WaveWorkspaceMode.History => "历史波形",
+                WaveWorkspaceMode.Standards => "标准波形管理",
+                WaveWorkspaceMode.Comparison => "实测与标准比较",
+                _ => "波形工作台"
+            };
         if (WaveChartHeading.Text != heading)
             WaveChartHeading.Text = heading;
     }
