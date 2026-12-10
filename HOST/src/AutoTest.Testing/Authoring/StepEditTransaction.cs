@@ -224,6 +224,41 @@ public sealed class StepEditTransaction
         });
     }
 
+    /// <summary>
+    /// Replace a contiguous run of sibling steps with one public-flow call.
+    /// The entire change is undoable and never alters the source until the
+    /// reusable flow has been persisted and its pinned identity is known.
+    /// </summary>
+    public void ReplaceSelectionWithCall(IReadOnlyCollection<StepId> selectedIds,
+        StepNode call)
+    {
+        ArgumentNullException.ThrowIfNull(selectedIds);
+        ArgumentNullException.ThrowIfNull(call);
+        if (call.Type != "CallPublicFlow")
+            throw new ArgumentException("只能替换为公共流程调用。", nameof(call));
+        var distinct = selectedIds.Distinct().ToArray();
+        if (distinct.Length == 0)
+            throw new ArgumentException("必须选择有效步骤。", nameof(selectedIds));
+        var locations = distinct.Select(Find).ToArray();
+        var first = locations[0];
+        if (locations.Any(x => x.phase != first.phase ||
+            x.parent != first.parent || x.slot != first.slot))
+            throw new InvalidOperationException("只能将同一层级的连续步骤提取为公共流程。");
+        var indices = locations.Select(x => x.index).OrderBy(x => x).ToArray();
+        if (indices[^1] - indices[0] + 1 != indices.Length)
+            throw new InvalidOperationException("请连续选择需要提取的步骤。");
+        if (Current.Walk().Any(x => x.Id == call.Id))
+            throw new InvalidOperationException("公共流程调用身份已存在。");
+        ChangeList(first.phase, first.parent, first.slot, nodes =>
+        {
+            if (indices[^1] >= nodes.Length || indices.Where((index, i) =>
+                index != indices[0] + i || !distinct.Contains(nodes[index].Id)).Any())
+                throw new InvalidOperationException("源步骤已变化，请重新选择。");
+            return nodes.RemoveRange(indices[0], indices.Length)
+                .Insert(indices[0], call);
+        });
+    }
+
     public void Copy(StepId id, TestPhase targetPhase, StepId? parent, string? slot, int index) =>
         Insert(targetPhase, parent, slot, index,
             CloneForReuse(Current.Walk().First(x => x.Id == id)));
