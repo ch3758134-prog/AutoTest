@@ -29,6 +29,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
     private bool _closed;
     private string? _lastManifestPath;
     private string? _independentWaveRoot;
+    private string? _displaySourceIdentity;
 
     // An independent wave archive is an explicit folder, never an implicit
     // fake ECU project. All evidence is read through the same SHA-verified
@@ -137,10 +138,10 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
     public bool HasVisibleWaveSamples => IsLiveView
         ? Tracks.Any(t => t.Visible && t.Received > 0)
         : _sessionSeries.Count > 0 || _points.Count > 0;
-    public string EmptyWaveMessage => GetPlotLanes().Count > 0
-        ? "" : IsLiveView
-            ? "请从左侧选择要观察的 DBC 信号。"
-            : "请选择一条采集记录或参考波形。";
+    public string EmptyWaveMessage => IsLiveView
+        ? Tracks.Any(t => t.Visible) ? "" : "请选择要观察的 DBC 信号。"
+        : _sessionSeries.Count > 0 || _points.Count > 0 ? "" :
+            "请选择一条采集记录或参考波形。";
     public string EmptyListMessage { get => _emptyListMessage; private set => SetProperty(ref _emptyListMessage, value); }
     private void NotifyChartChanged()
     {
@@ -171,39 +172,76 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
 
     public void Refresh() => _ = RefreshAsync();
 
-    private async Task RefreshAsync()
+    // Reconcile by identity rather than clearing an entire observable list.
+    // Existing objects retain WPF selection and scroll position.
+    private static void Synchronize<T, TKey>(ObservableCollection<T> target,
+        IReadOnlyList<T> incoming, Func<T, TKey> key, Func<T, T, bool> unchanged)
+        where TKey : notnull
     {
-        if (_closed) return;
-        _refreshStop?.Cancel();
-        var stop = new CancellationTokenSource();
-        _refreshStop = stop;
-        _selectionGeneration++; // invalidate any pending selection projection
+        var comparer = EqualityComparer<TKey>.Default;
+        for (var i = 0; i < incoming.Count; i++)
+        {
+            var desired = incoming[i];
+            var id = key(desired);
+            if (i < target.Count && comparer.Equals(key(target[i]), id))
+            {
+                if (!unchanged(target[i], desired)) target[i] = desired;
+                continue;
+            }
+            var existing = -1;
+            for (var j = i + 1; j < target.Count; j++)
+                if (comparer.Equals(key(target[j]), id)) { existing = j; break; }
+            if (existing < 0) target.Insert(i, desired);
+            else
+            {
+                target.Move(existing, i);
+                if (!unchanged(target[i], desired)) target[i] = desired;
+            }
+        }
+        while (target.Count > incoming.Count)
+            target.RemoveAt(target.Count - 1);
+    }
+
+    private void ApplyEmptyWaveSource()
+    {
+        _displaySourceIdentity = null;
+        _selectionGeneration++;
+        ++_sessionLoadGeneration;
+        _selected = null;
+        _selectedSession = null;
+        _selectedReference = null;
+        _series = null;
+        _points = Array.Empty<WaveChartPoint>();
+        _sessionSeries.Clear();
+        ClearDisplayProjections();
+        ClearCrop();
+        _referenceOverlay = null;
+        _comparison = null;
         Items.Clear();
         Captures.Clear();
         Comparisons.Clear();
         References.Clear();
         Standards.Clear();
         Sessions.Clear();
-        _sessionSeries.Clear();
-        _selectedSession = null;
-        ClearCrop();
-        _selectedReference = null;
-        _referenceOverlay = null;
-        _comparison = null;
+        RaisePropertyChanged(nameof(Selected));
         RaisePropertyChanged(nameof(SelectedSession));
         RaisePropertyChanged(nameof(SelectedReference));
-        _selected = null;
-        _series = null;
-        _points = Array.Empty<WaveChartPoint>();
-        RaisePropertyChanged(nameof(Selected));
+        RaisePropertyChanged(nameof(DataQuality));
         NotifyChartChanged();
-        Info = "";
+    }
 
+    private async Task RefreshAsync()
+    {
+        if (_closed) return;
+        _refreshStop?.Cancel();
+        var stop = new CancellationTokenSource();
+        _refreshStop = stop;
         var root = WaveSourceRoot;
         var manifest = WaveSourceIdentity;
         if (root is null || manifest is null)
         {
-            Status = "请选择已采集的真实波形目录；无工程也能查看和分析归档。";
+            ApplyEmptyWaveSource();
+            Status = "请选择已采集的波形目录或打开 ECU 工程。";
             return;
         }
         _lastManifestPath = _project.Current?.ManifestPath;
@@ -255,21 +293,58 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
             }, stop.Token);
             if (_closed || stop.IsCancellationRequested || !ReferenceEquals(_refreshStop, stop) ||
                 WaveSourceIdentity != manifest) return;
-            foreach (var item in collected.Items)
+            if (!string.Equals(_displaySourceIdentity, manifest,
+                    StringComparison.OrdinalIgnoreCase))
             {
-                Items.Add(item);
-                if (item.IsReference && item.Reference is not null) References.Add(item.Reference);
-                else if (item.Kind == "Capture") Captures.Add(item);
-                else if (item.Kind == "Comparison") Comparisons.Add(item);
+                ApplyEmptyWaveSource();
+                _displaySourceIdentity = manifest;
             }
-            foreach (var group in collected.Sessions) Sessions.Add(group);
-            foreach (var standard in collected.Standards) Standards.Add(standard);
+            // Keep matching, immutable view objects in place. A catalog
+            // change must not reset an unrelated waveform/crop selection.
+            var all = collected.Items.ToArray();
+            Synchronize(Items, all, x => x.Id,
+                (a, b) => a.Title == b.Title && a.Detail == b.Detail &&
+                    a.Kind == b.Kind && a.IsReference == b.IsReference);
+            Synchronize(Captures, all.Where(x => x.Kind == "Capture").ToArray(),
+                x => x.Id, (a, b) => a.Title == b.Title && a.Detail == b.Detail);
+            Synchronize(Comparisons, all.Where(x => x.Kind == "Comparison").ToArray(),
+                x => x.Id, (a, b) => a.Title == b.Title && a.Detail == b.Detail);
+            Synchronize(References, all.Where(x => x.IsReference && x.Reference is not null)
+                    .Select(x => x.Reference!).ToArray(),
+                x => x.Reference.Asset.Id.Value,
+                (a, b) => a.Name == b.Name);
+            Synchronize(Sessions, collected.Sessions,
+                x => x.Id, (a, b) => true);
+            Synchronize(Standards, collected.Standards,
+                WaveReferenceCatalog.Identity,
+                (a, b) => a.Name == b.Name && a.Description == b.Description &&
+                    a.Channels.Count == b.Channels.Count &&
+                    a.Channels.Select(x => x.Reference.Asset.Id.Value)
+                        .SequenceEqual(b.Channels.Select(x => x.Reference.Asset.Id.Value)));
+            // Restore the selected object only if its actual metadata changed
+            // or it was removed; unchanged sessions keep loaded traces and A/B.
+            if (_selected is { } selected)
+            {
+                var existing = Items.FirstOrDefault(x => x.Id == selected.Id);
+                if (!ReferenceEquals(existing, selected)) Selected = existing;
+            }
+            if (_selectedSession is { } selectedSession)
+            {
+                var existing = Sessions.FirstOrDefault(x => x.Id == selectedSession.Id);
+                if (existing is null) SelectedSession = null;
+                else if (!ReferenceEquals(existing, selectedSession)) SelectedSession = existing;
+            }
+            if (_selectedReference is { } selectedRef)
+            {
+                var existing = References.FirstOrDefault(x =>
+                    x.Reference.Asset.Id.Value == selectedRef.Reference.Asset.Id.Value);
+                if (!ReferenceEquals(existing, selectedRef)) SelectedReference = existing;
+            }
             EmptyListMessage = Items.Count == 0
                 ? "此目录没有有效波形证据或参考记录。" : "";
             Status = Items.Count == 0
                 ? "当前来源暂无已验证的波形证据。"
-                : "已载入 " + Items.Count + " 条已验证的波形记录；请选择一条查看。";
-            if (Items.Count > 0 && !IsLiveView) Selected = Captures.FirstOrDefault() ?? Items[0];
+                : "已载入 " + Items.Count + " 条波形记录。";
             if (_selectRecordedSession is { } captureId)
             {
                 var newlySaved = Sessions.FirstOrDefault(x => x.Id == captureId);
@@ -280,6 +355,9 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
                     CaptureResultReady?.Invoke();
                 }
             }
+            else if (!IsLiveView && Selected is null && SelectedSession is null &&
+                     Captures.Count > 0)
+                Selected = Captures[0];
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         catch (Exception error)
