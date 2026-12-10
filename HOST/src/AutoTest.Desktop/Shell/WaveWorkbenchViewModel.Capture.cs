@@ -260,6 +260,7 @@ public sealed partial class WaveWorkbenchViewModel
             async () => await SaveReferenceAsync(),
             () => !_closed && !IsCapturing && !_savingReference && _series is not null &&
                 Selected is { IsReference: false, Kind: "Capture" } &&
+                ReferenceEquals(_loadedItem, Selected) &&
                 !string.IsNullOrWhiteSpace(ReferenceName));
         SaveStandardCommand = new DelegateCommand(async () => await SaveStandardAsync(),
             () => !_closed && !IsCapturing && !_savingReference &&
