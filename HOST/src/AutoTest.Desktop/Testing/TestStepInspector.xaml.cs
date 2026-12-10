@@ -1899,8 +1899,11 @@ public partial class TestStepInspector : UserControl
                         out var maximumSampleGapMs) ||
                     maximumSampleGapMs is < 0 or > WaveCheckScope.MaximumSampleGapMs)
                     throw new ArgumentException("最大采样间隔须为 0～10000ms；0 为自动。");
-                var featureRules = WaveFeatureRules.Serialize(
-                    WaveRuleItems.Select(x => x.Rule).ToArray());
+                // Overall waveform comparison is a complete TEST judgement.
+                // Peak/time/feature rules are optional extensions, not a gate
+                // that prevents saving the base comparison step.
+                var featureRules = WaveRuleItems.Count == 0 ? "" :
+                    WaveFeatureRules.Serialize(WaveRuleItems.Select(x => x.Rule).ToArray());
                 var tolerances = new Dictionary<string, double>();
                 foreach (var field in WaveToleranceChoices)
                 {
