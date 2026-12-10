@@ -28,7 +28,10 @@ public partial class WaveWorkbenchWindow : Window
     private long _lastCropDragUpdate;
     private bool _lastLiveMode = true;
     private bool _isRendering;
-    private bool _isCaptureTask = true;
+    private bool _renderQueued;
+    private enum WaveWorkspaceMode { Capture, History, Standards, Comparison }
+    private WaveWorkspaceMode _workspaceMode = WaveWorkspaceMode.Capture;
+    private bool _isCaptureTask => _workspaceMode == WaveWorkspaceMode.Capture;
     private bool _lastPreparationVisible = true;
     private const double LeftMargin = 110;
     private const double RightMargin = 22;
@@ -290,8 +293,19 @@ public partial class WaveWorkbenchWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         // Do not show the previous ECU's crop/save panel when the engineer
         // has deliberately returned to the preparation page for a new take.
-        var showResult = !busy && _isCaptureTask &&
-            _model.SelectedSession is not null;
+        var comparing = _workspaceMode == WaveWorkspaceMode.Comparison;
+        var showingRecorded = _workspaceMode is WaveWorkspaceMode.Capture
+            or WaveWorkspaceMode.History;
+        var showResult = !busy && (comparing ||
+            (showingRecorded && _model.SelectedSession is not null));
+        WaveCropSaveHeader.Visibility = comparing
+            ? Visibility.Collapsed : Visibility.Visible;
+        WaveCropSaveFooter.Visibility = comparing
+            ? Visibility.Collapsed : Visibility.Visible;
+        WaveCompareSummary.Visibility = comparing
+            ? Visibility.Visible : Visibility.Collapsed;
+        CompareSettings.Visibility = comparing
+            ? Visibility.Visible : Visibility.Collapsed;
         var newResultVisibility = showResult ? Visibility.Visible : Visibility.Collapsed;
         if (WaveResultPanel.Visibility != newResultVisibility)
             WaveResultPanel.Visibility = newResultVisibility;
@@ -327,7 +341,7 @@ public partial class WaveWorkbenchWindow : Window
 
     private void ShowCaptureHome_Click(object sender, RoutedEventArgs e)
     {
-        _isCaptureTask = true;
+        _workspaceMode = WaveWorkspaceMode.Capture;
         HighlightMode(CaptureModeButton);
         if (!_model.IsCapturing && !_model.IsAcquisitionRunning &&
             !_model.IsObserving)
@@ -341,7 +355,7 @@ public partial class WaveWorkbenchWindow : Window
 
     private void ShowHistory_Click(object sender, RoutedEventArgs e)
     {
-        _isCaptureTask = false;
+        _workspaceMode = WaveWorkspaceMode.History;
         HighlightMode(HistoryModeButton);
         SetEvidencePanelOpen(true);
         SameCaptureTab.IsSelected = true;
@@ -350,7 +364,7 @@ public partial class WaveWorkbenchWindow : Window
 
     private void ShowStandards_Click(object sender, RoutedEventArgs e)
     {
-        _isCaptureTask = false;
+        _workspaceMode = WaveWorkspaceMode.Standards;
         HighlightMode(StandardsModeButton);
         SetEvidencePanelOpen(true);
         StandardWaveTab.IsSelected = true;
@@ -409,7 +423,7 @@ public partial class WaveWorkbenchWindow : Window
 
     private void ShowComparison_Click(object sender, RoutedEventArgs e)
     {
-        _isCaptureTask = false;
+        _workspaceMode = WaveWorkspaceMode.Comparison;
         HighlightMode(CompareModeButton);
         SetEvidencePanelOpen(true);
         RawCaptureTab.IsSelected = true;
@@ -419,7 +433,7 @@ public partial class WaveWorkbenchWindow : Window
 
     private void ShowLatestCapture_Click(object sender, RoutedEventArgs e)
     {
-        _isCaptureTask = false;
+        _workspaceMode = WaveWorkspaceMode.History;
         SetEvidencePanelOpen(true);
         SameCaptureTab.IsSelected = true;
         HighlightMode(HistoryModeButton);
@@ -452,7 +466,7 @@ public partial class WaveWorkbenchWindow : Window
         }
         // Present the recorded curves before asking whether to publish
         // them as a standard. Saving a standard is a separate user choice.
-        _isCaptureTask = true;
+        _workspaceMode = WaveWorkspaceMode.Capture;
         HighlightMode(CaptureModeButton);
         // Recorded signal stays in the center for immediate crop and save.
         SetEvidencePanelOpen(false);
@@ -614,6 +628,19 @@ public partial class WaveWorkbenchWindow : Window
     }
 
     private void RenderWave()
+    {
+        // One render per dispatcher turn: selection, layout, cursor and model
+        // changes may all arrive together. Prefer processing mouse input first.
+        if (_renderQueued || !IsLoaded || WavePlot is null) return;
+        _renderQueued = true;
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _renderQueued = false;
+            RenderWaveCore();
+        }), DispatcherPriority.Background);
+    }
+
+    private void RenderWaveCore()
     {
         if (_isRendering || WavePlot is null) return;
         _isRendering = true;
