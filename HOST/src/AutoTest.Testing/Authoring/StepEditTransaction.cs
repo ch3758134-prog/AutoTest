@@ -57,10 +57,25 @@ public sealed class StepEditTransaction
     /// action to a different ECU. The entire operation is one Undo entry.
     /// </summary>
     public StepId PasteSnapshot(TestPhase phase, StepId? parent, string? slot,
-        int index, StepNode copied, IReadOnlyList<TestTargetMapping> mappings)
+        int index, StepNode copied, IReadOnlyList<TestTargetMapping> mappings) =>
+        PasteSnapshots(phase, parent, slot, index, [copied], mappings)[0];
+
+    /// <summary>
+    /// Paste an ordered selection as ONE immutable authoring operation.
+    /// All selected roots share a single ID/capture-key remap, so internal
+    /// waveform references still point to the pasted selection. Failed
+    /// resource binding leaves the target document and undo stack untouched.
+    /// </summary>
+    public ImmutableArray<StepId> PasteSnapshots(TestPhase phase, StepId? parent,
+        string? slot, int index, IReadOnlyList<StepNode> copied,
+        IReadOnlyList<TestTargetMapping> mappings)
     {
         ArgumentNullException.ThrowIfNull(copied);
         ArgumentNullException.ThrowIfNull(mappings);
+        if (copied.Count == 0)
+            throw new ArgumentException("至少选择一个步骤。", nameof(copied));
+        if (copied.Any(x => x is null))
+            throw new ArgumentException("复制内容含有空步骤。", nameof(copied));
         var document = Current;
         foreach (var mapping in mappings)
         {
@@ -80,18 +95,19 @@ public sealed class StepEditTransaction
         var errors = TestTargetMappings.Validate(document.Mappings);
         if (errors.Length > 0)
             throw new InvalidDataException(string.Join("；", errors));
-        var clone = CloneForReuse(copied);
+        var clones = CloneBatchForReuse(copied);
         var originalIds = Current.Walk().Select(x => x.Id).ToHashSet();
-        if (TestDocument.WalkNodes([clone]).Any(x => originalIds.Contains(x.Id)))
+        if (clones.SelectMany(x => TestDocument.WalkNodes([x]))
+            .Any(x => originalIds.Contains(x.Id)))
             throw new InvalidOperationException("复制步骤的身份重复。");
         var next = EditList(document, phase, parent, slot, nodes =>
         {
             if (index < 0 || index > nodes.Length)
                 throw new ArgumentOutOfRangeException(nameof(index));
-            return nodes.Insert(index, clone);
+            return nodes.InsertRange(index, clones);
         });
         Apply(next);
-        return clone.Id;
+        return clones.Select(x => x.Id).ToImmutableArray();
     }
 
     /// <summary>Existing step edit and a newly selected object use the same atomic history entry.</summary>
@@ -193,7 +209,10 @@ public sealed class StepEditTransaction
     /// Physical wave capture names created in the copy must not collide with
     /// another instance of the same action tree.
     /// </summary>
-    private static StepNode CloneForReuse(StepNode original)
+    private static StepNode CloneForReuse(StepNode original) =>
+        CloneBatchForReuse([original])[0];
+
+    private static ImmutableArray<StepNode> CloneBatchForReuse(IReadOnlyList<StepNode> originals)
     {
         var ids = new Dictionary<StepId, StepId>();
         var captureKeys = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -231,7 +250,7 @@ public sealed class StepEditTransaction
                     slot => slot.Value.Select(RemapLinks).ToImmutableArray())
             };
         }
-        return RemapLinks(CloneIds(original));
+        return originals.Select(CloneIds).Select(RemapLinks).ToImmutableArray();
     }
     public void UpsertMapping(TestTargetMapping mapping)
     {
