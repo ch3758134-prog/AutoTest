@@ -350,6 +350,7 @@ public sealed class StepRowProjection : BindableBase
             } : descriptor is null ? "未知类型" :
             descriptor.Execution == StepExecutionCapability.Unsupported
                 ? "暂不能运行" : "未执行";
+        Item.UpdatePresentation(Summary, State);
     }
 
     /// <summary>
@@ -360,6 +361,7 @@ public sealed class StepRowProjection : BindableBase
     {
         if (!IsStep) return;
         State = "执行中";
+        Item.UpdatePresentation(Summary, State);
         StateDetail = "真实执行器已进入当前步骤";
         HasRealExecutionError = false;
     }
@@ -374,6 +376,7 @@ public sealed class StepRowProjection : BindableBase
             realFact: fact, draftActionKey: _draftActionKey);
         State = updated.State;
         StateDetail = updated.StateDetail;
+        Item.UpdatePresentation(updated.Summary, updated.State);
         HasRealExecutionError = updated.HasRealExecutionError;
         if (Summary != updated.Summary)
         {
