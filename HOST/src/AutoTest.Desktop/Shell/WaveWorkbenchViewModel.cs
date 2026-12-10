@@ -432,13 +432,25 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
                     ? new WaveReferenceCatalog(Path.Combine(root, "references"))
                         .Load(selected.Reference!.Reference).Series
                     : evidence!.Actual;
-                return (Series: series, Points: WaveChartAnalysis.FromSeries(series),
-                    Evidence: evidence);
+                var points = WaveChartAnalysis.FromSeries(series);
+                var quality = DescribeQuality(series);
+                var reference = evidence?.Reference;
+                var referenceDisplay = reference is null ? null :
+                    (Points: (IReadOnlyList<WaveChartPoint>)WaveChartAnalysis.FromSeries(reference),
+                     Quality: DescribeQuality(reference));
+                return (Series: series, Points: points, Quality: quality,
+                    ReferenceDisplay: referenceDisplay, Evidence: evidence);
             });
             if (_closed || generation != _selectionGeneration ||
                 Selected != selected || WaveSourceIdentity != manifest) return;
             _series = projected.Series;
             _points = projected.Points;
+            _displayProjections[projected.Series] =
+                (projected.Points, projected.Quality);
+            if (projected.Evidence?.Reference is { } actualReference &&
+                projected.ReferenceDisplay is { } referenceDisplay)
+                _displayProjections[actualReference] =
+                    (referenceDisplay.Points, referenceDisplay.Quality);
             _loadedItem = selected;
             if (projected.Evidence is { Kind: "Comparison", Reference: not null,
                     Result: not null } record)
