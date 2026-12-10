@@ -170,6 +170,7 @@ public sealed partial class WaveWorkbenchViewModel
     private bool _historyStepStyle;
     private WaveSignalTrack? _selectedTrack;
     private WaveSessionItem? _selectedSession;
+    private bool _isSessionLoading;
     private readonly List<WaveSeries> _sessionSeries = new();
     // Immutable real evidence is projected and quality-checked once per loaded series.
     // Neither cursor drags nor navigation should rescan and sort its samples.
@@ -300,15 +301,23 @@ public sealed partial class WaveWorkbenchViewModel
         {
             if (SetProperty(ref _selectedSession, value))
             {
-                _sessionSeries.Clear();
-                ClearDisplayProjections();
-                ClearCrop();
+                // Keep the previous waveform on screen while the new record
+                // is verified in the background. Disable publishing until its
+                // new session and crop have BOTH finished loading.
+                _isSessionLoading = value is not null;
                 SaveStandardCommand?.RaiseCanExecuteChanged();
                 if (value is not null)
                 {
                     Selected = null;
                     IsLiveView = false;
                     _ = LoadSessionAsync(value);
+                }
+                else
+                {
+                    ++_sessionLoadGeneration;
+                    _sessionSeries.Clear();
+                    ClearDisplayProjections();
+                    ClearCrop();
                 }
             }
         }
@@ -517,6 +526,7 @@ public sealed partial class WaveWorkbenchViewModel
             _sessionSeries.Clear();
             ClearDisplayProjections();
             _sessionSeries.AddRange(loaded.Actual);
+            _isSessionLoading = false;
             ApplyLoadedCrop(loaded.Crop);
             IsLiveView = false;
             TimeWindowSeconds = 0; // show the full A/B crop and action timeline
@@ -531,7 +541,11 @@ public sealed partial class WaveWorkbenchViewModel
         catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException)
         {
             if (!_closed && version == _sessionLoadGeneration)
-                Status = "读取成组波形失败：" + ex.Message;
+            {
+                _isSessionLoading = false;
+                SaveStandardCommand?.RaiseCanExecuteChanged();
+                Status = "无法打开采集记录：" + ex.Message;
+            }
         }
     }
 
