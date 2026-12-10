@@ -34,9 +34,8 @@
       ToolTip="周期发送状态"/>
     </Border>
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-     <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold"
-      Foreground="#2B455D" MaxWidth="280" TextTrimming="CharacterEllipsis"
-      VerticalAlignment="Center"/>
+     <TextBlock Text="TEST 顺序" FontSize="15" FontWeight="SemiBold"
+      Foreground="#2B455D" VerticalAlignment="Center"/>
      <TextBlock Text="{Binding TotalCount,StringFormat=' · {0} 个用例'}"
       Foreground="#71869A" VerticalAlignment="Center" Margin="9,0,0,0"/>
      <Button Content="＋ 新建用例" Command="{Binding CreateNewPackageCommand}"

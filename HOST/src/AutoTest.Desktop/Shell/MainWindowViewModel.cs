@@ -2327,7 +2327,7 @@ public sealed partial class MainWindowViewModel : BindableBase
                 session, _runSelections, _realTest, _hardware);
             BindProjectNavigation(project, editor);
             ActivateEditor(key, new TestProjectWorkbenchView(editor, ShowProjectConfiguration),
-                "测试项目 · " + project.Name, editor.ConfirmClose);
+                "TEST 顺序", editor.ConfirmClose);
         });
         var createdTab = OpenEditors.FirstOrDefault(t => t.Key == key);
         if (createdTab?.Editor is TestProjectWorkbenchViewModel created)
@@ -2482,8 +2482,8 @@ public sealed partial class MainWindowViewModel : BindableBase
             var editor = new TestProjectWorkbenchViewModel(_workspace, _testDialogs, session, _runSelections, _realTest, _hardware);
             BindProjectNavigation(asset, editor);
             ActivateEditor("project|" + asset.Id, new TestProjectWorkbenchView(editor, ShowProjectConfiguration),
-                asset.Name, editor.ConfirmClose);
-            StatusMessage = "已打开测试项目：" + asset.Name;
+                "TEST 顺序", editor.ConfirmClose);
+            StatusMessage = "已打开当前工程的 TEST 顺序。";
         });
     }
 

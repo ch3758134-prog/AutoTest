@@ -10,6 +10,7 @@ using AutoTest.Projects.Resources;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 using AutoTest.Records.Operator;
+using AutoTest.Application.Production;
 using Prism.Commands;
 
 namespace AutoTest.Desktop.Shell;
@@ -42,34 +43,8 @@ public sealed partial class AutomaticTestHomeViewModel
     private string _productionPostCommitWarning = "";
     private bool _productionAllCasesExecuted;
 
-    // UI diagnosis follows the existing real physical sequence. This stage
-    // never controls IO, grants authority or substitutes for execution facts.
-    private enum ProductionRunStage
-    {
-        Preflight,
-        Clamp,
-        Ign,
-        EcuResponse,
-        Flash,
-        Test,
-        Cleanup,
-        Archive
-    }
-
-    private ProductionRunStage _productionRunStage = ProductionRunStage.Preflight;
-
-    private string ProductionRunStageLabel => _productionRunStage switch
-    {
-        ProductionRunStage.Preflight => "启动前检查",
-        ProductionRunStage.Clamp => "夹具压紧",
-        ProductionRunStage.Ign => "打开 IGN",
-        ProductionRunStage.EcuResponse => "等待 ECU 通信响应",
-        ProductionRunStage.Flash => "烧录",
-        ProductionRunStage.Test => "测试执行",
-        ProductionRunStage.Cleanup => "工位收尾",
-        ProductionRunStage.Archive => "检测记录归档",
-        _ => "执行过程"
-    };
+    private InspectionStage _productionRunStage = InspectionStage.Preflight;
+    private string ProductionRunStageLabel => _productionRunStage.DisplayName();
 
     public string ProductionFunctionalFailure => _productionFunctionalFailure;
     public string ProductionPostCommitWarning => _productionPostCommitWarning;
@@ -135,7 +110,7 @@ public sealed partial class AutomaticTestHomeViewModel
         if (_productionStopPosition.Length != 0) return;
 
         _productionStopPosition = ProductionRunStageLabel;
-        if (_productionRunStage == ProductionRunStage.Test &&
+        if (_productionRunStage == InspectionStage.Test &&
             _operatorActiveCaseIndex >= 0 &&
             _operatorActiveCaseIndex < Cases.Count)
         {
@@ -1044,7 +1019,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _productionStopDisposition = "";
         _productionFunctionalFailure = "";
         _productionPostCommitWarning = "";
-        _productionRunStage = ProductionRunStage.Preflight;
+        _productionRunStage = InspectionStage.Preflight;
         _productionAllCasesExecuted = false;
         OperatorEvents.Clear();
         ProductionStepTimeline.Clear();
@@ -1231,7 +1206,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     frozen.PreparationFingerprint, fixturePlan.AllowedOutputMask,
                     allowIgn: true, ct: ct);
                 fixtureScopeGranted = true;
-                _productionRunStage = ProductionRunStage.Clamp;
+                _productionRunStage = InspectionStage.Clamp;
                 OperatorRunState = "正在压紧夹具";
                 ProductionFixtureState = "正在请求夹具 1 压紧";
                 foreach (var action in fixturePlan.Press)
@@ -1275,7 +1250,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 // counted as an official production Inspection.
                 ignOnAttempted = true;
                 ignOffConfirmed = false;
-                _productionRunStage = ProductionRunStage.Ign;
+                _productionRunStage = InspectionStage.Ign;
                 OperatorRunState = "夹具压紧完成 · 正在打开 IGN";
                 AddOperatorEvent("准备发送 IGN ON；实际电气状态由硬件观测。");
                 Snapshot();
@@ -1286,7 +1261,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 ProductionFixtureState =
                     "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应";
                 fixtureCanFeedback!.ArmAfterPress();
-                _productionRunStage = ProductionRunStage.EcuResponse;
+                _productionRunStage = InspectionStage.EcuResponse;
                 OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
                 AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
                 var verifiedFrame = await fixtureCanFeedback.WaitAsync(
@@ -1312,7 +1287,7 @@ public sealed partial class AutomaticTestHomeViewModel
             RequireFrozenCanRate();
             Snapshot();
 
-            _productionRunStage = ProductionRunStage.Flash;
+            _productionRunStage = InspectionStage.Flash;
             OperatorRunState = "正在烧录";
             _flashTelemetryOpen = true;
             _flashTotalBytes = frozen.Job.PlannedBytes;
@@ -1376,7 +1351,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 OperatorCurrentCase = (i + 1) + "/" + programs.Cases.Count +
                     " · " + item.Entry.DisplayName;
                 OperatorCurrentStep = "正在准备...";
-                _productionRunStage = ProductionRunStage.Test;
+                _productionRunStage = InspectionStage.Test;
                 OperatorRunState = "正在测试 · " + OperatorCurrentCase;
                 ChangeCaseState(i, "执行中");
                 AddProductionTimelineRow(new ProductionExecutionRow(
@@ -1553,9 +1528,10 @@ public sealed partial class AutomaticTestHomeViewModel
                 ? "TEST 用例已结束 · 主控 MCU 周期 CAN 保持 " +
                   boardAfter.Frames.Count + " 条"
                 : "主控 MCU 周期 CAN 未运行";
+            var functionResult = InspectionRunFacts.Interpret(
+                _productionAllCasesExecuted, anyFunctionalFail, hasFunctionalPass);
             productionOutcomeCandidate = formalProduction
-                ? anyFunctionalFail ? "生产检测 FAIL" : "生产检测 PASS"
-                : null;
+                ? InspectionRunFacts.ProductionCandidate(functionResult) : null;
             outcome = formalProduction
                 ? "测试已完成，正在收尾并归档正式检测"
                 : anyFunctionalFail
@@ -1594,7 +1570,7 @@ public sealed partial class AutomaticTestHomeViewModel
         }
         finally
         {
-            _productionRunStage = ProductionRunStage.Cleanup;
+            _productionRunStage = InspectionStage.Cleanup;
             // Keep monitoring physical STOP THROUGH the controlled IGN OFF
             // and fixture release. It is safe to finish an authorized cleanup
             // despite cancellation, but not to publish a normal PASS afterward.
@@ -1753,7 +1729,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 Cases[activeCaseIndex].State == "执行中")
                 ChangeCaseState(activeCaseIndex, operatorCancelled
                     ? "已停止" : "执行异常");
-            _productionRunStage = ProductionRunStage.Archive;
+            _productionRunStage = InspectionStage.Archive;
             // Close continuous CAN recording after the physical station cleanup.
             // Missing packets or an archive writer failure cannot certify PASS.
             if (formalProduction)
@@ -1836,8 +1812,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     terminalCommitted = true;
                     // Publish the exact committed result before any UI or
                     // report-link notification can fail.
-                    _productionVerdict = outcome == "生产检测 PASS" ? "PASS" :
-                        outcome == "生产检测 FAIL" ? "FAIL" : "检测未完成";
+                    _productionVerdict = InspectionRunFacts.ArchivedOperatorLabel(outcome);
                 }
                 OperatorHtmlReportPath = htmlReport;
                 OperatorRecordState = formalProduction
