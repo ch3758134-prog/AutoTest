@@ -67,18 +67,24 @@ public sealed class RealTestRecordSessionTests
     }
     private sealed class EvidenceFinalizer(
         RunRecordWriter writer, ArtifactRepository artifacts, EvidenceRef evidence,
-        bool reject = false, long dropped = 0) : IRealRunEvidenceFinalizer
+        bool reject = false, long dropped = 0,
+        IReadOnlyList<EvidenceRef>? additionalEvidence = null) : IRealRunEvidenceFinalizer
     {
         public int Calls;
         public async ValueTask<RunEvidenceCaptureResult> FinalizeEvidenceAsync(RunId run, CancellationToken ct)
         {
             Calls++;
             if (reject) throw new IOException("UNIT_TEST_ARTIFACT_FLUSH_FAILED");
-            // Synthetic test bytes; no real CAN frame or ECU measurement claim.
-            await using var bytes = new MemoryStream(new byte[] { 0x12, 0x34, 0x56 });
-            var artifact = await artifacts.PutAsync(bytes, "UnitTestCanBytes",
-                "application/octet-stream", "SYNTHETIC_UNIT_TEST", evidence, ct);
-            await writer.AttachArtifactAsync(run, artifact, ct);
+            // Synthetic contract bytes only. Real wave captures and comparison
+            // verdicts are independently verified by the Desktop finalizer.
+            foreach (var reference in new[] { evidence }.Concat(
+                         additionalEvidence ?? Array.Empty<EvidenceRef>()))
+            {
+                await using var bytes = new MemoryStream(new byte[] { 0x12, 0x34, 0x56 });
+                var artifact = await artifacts.PutAsync(bytes, "UnitTestEvidence",
+                    "application/octet-stream", "SYNTHETIC_UNIT_TEST", reference, ct);
+                await writer.AttachArtifactAsync(run, artifact, ct);
+            }
             return new RunEvidenceCaptureResult(dropped == 0, dropped,
                 dropped == 0 ? null : "UNIT_TEST_CAPTURE_LOSS");
         }
@@ -117,12 +123,21 @@ public sealed class RealTestRecordSessionTests
     }
     private sealed class Waves : ITestWavePort
     {
+        private readonly TestWaveResult? _waveCheck;
+        public Waves(TestWaveResult? waveCheck = null) => _waveCheck = waveCheck;
         public Task StartAsync(TestTargetMapping target, string key, int ms,
             CancellationToken ct) => throw new NotSupportedException();
         public Task<TestWaveResult> StopAsync(string key, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<TestWaveResult> AnalyzeAsync(string key, string reference, double tolerance,
             double coverage, CancellationToken ct) => throw new NotSupportedException();
+        public Task BeginStandardAsync(Guid standardId, Guid checkStepId,
+            int captureDurationMs, CancellationToken ct) => Task.CompletedTask;
+        public Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
+            IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
+            int durationToleranceMs, int maximumSampleGapMs, CancellationToken ct) =>
+            Task.FromResult(_waveCheck ??
+                throw new NotSupportedException("Synthetic wave result was not configured."));
         public Task CleanupAsync(CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -441,6 +456,81 @@ public sealed class RealTestRecordSessionTests
         Assert.Equal(Verdict.Inconclusive, history!.Verdict);
         var step = Assert.Single(await fixture.Database.ReadStepFactsAsync(record.RunId));
         Assert.Null(step.JudgementEvidenceKind);
+    }
+
+    private static PreparedTestPlan WaveCheckPlan()
+    {
+        // A normal action marks the wave sampling interval. The waveform
+        // judgement uses the same authored TEST model as production.
+        var start = StepNode.Create("Wait", "Motor action start")
+            .WithProperty("milliseconds", "1");
+        var check = StepNode.Create("WaveCheck", "Motor current comparison")
+            .WithProperty("standardId", Guid.NewGuid().ToString("D"))
+            .WithProperty("startStepId", start.Id.ToString())
+            .WithProperty("tolerances",
+                System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, double>
+                {
+                    [Guid.NewGuid().ToString("D")] = 0.5
+                }))
+            .WithProperty("shiftMs", "0");
+        var document = TestDocument.Create("WaveCheck contract") with
+        {
+            Phases = TestDocument.Create("empty").Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(start, check))
+        };
+        var plan = new PlanCompiler().Prepare(document, allowRealOperations: true);
+        Assert.Empty(plan.Diagnostics);
+        return plan;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task WaveCheckAllArchivedChannelPairsProveTheWholeCase(int channelCount)
+    {
+        using var fixture = new Fixture();
+        var plan = WaveCheckPlan();
+        var refs = Enumerable.Range(0, channelCount * 2)
+            .Select(_ => EvidenceRef.New()).ToArray();
+        var result = new TestWaveResult(true, "Pass", "Pass",
+            string.Join(",", refs.Select(x => x.Value.ToString("D"))), "UNIT_TEST_WAVE");
+        var record = fixture.Record(plan);
+        var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
+            refs[0], additionalEvidence: refs.Skip(1).ToArray());
+        var completed = await new RealTestRecordSession(
+            record, fixture.Writer, fixture.Reports, finalizer).ExecuteAsync(
+                new RealRunCoordinator(new Signals(Signal(0).Sample),
+                    new Actions(), new Waves(result)), plan, fixture.ReportFolder);
+
+        Assert.Equal(RealTestVerdict.Passed, completed.Result.Verdict);
+        var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
+        Assert.Equal(Verdict.Pass, history!.Verdict);
+        var judgement = Assert.Single((await fixture.Database.ReadStepFactsAsync(record.RunId))
+            .Where(row => row.JudgementEvidenceKind == "WaveCheckPendingArchive"));
+        Assert.Equal(channelCount * 2, judgement.Evidence.Length);
+    }
+
+    [Fact]
+    public async Task WaveCheckMissingOneChannelArchiveCannotProveCasePass()
+    {
+        using var fixture = new Fixture();
+        var plan = WaveCheckPlan();
+        var refs = Enumerable.Range(0, 4).Select(_ => EvidenceRef.New()).ToArray();
+        var result = new TestWaveResult(true, "Pass", "Pass",
+            string.Join(",", refs.Select(x => x.Value.ToString("D"))), "UNIT_TEST_WAVE");
+        var record = fixture.Record(plan);
+        // Three of four evidence objects archived: this cannot be called PASS.
+        var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
+            refs[0], additionalEvidence: refs.Skip(1).Take(2).ToArray());
+        var completed = await new RealTestRecordSession(
+            record, fixture.Writer, fixture.Reports, finalizer).ExecuteAsync(
+                new RealRunCoordinator(new Signals(Signal(0).Sample),
+                    new Actions(), new Waves(result)), plan, fixture.ReportFolder);
+
+        Assert.Equal(RealTestVerdict.Passed, completed.Result.Verdict);
+        var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
+        Assert.Equal(Verdict.Inconclusive, history!.Verdict);
+        Assert.Equal("EVIDENCE_GATE_NOT_MET", history.FailureReason);
     }
 
     [Fact]
