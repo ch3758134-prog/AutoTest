@@ -441,6 +441,7 @@ public sealed partial class WaveWorkbenchViewModel
             return;
         }
         var byName = Tracks.ToDictionary(t => t.Key, StringComparer.OrdinalIgnoreCase);
+        var changedTracks = new HashSet<WaveSignalTrack>();
         var consumed = 0;
         while (consumed++ < 3000 && _observations.TryDequeue(out var item))
         {
@@ -455,8 +456,10 @@ public sealed partial class WaveWorkbenchViewModel
             track.Add((observation.Time.Utc - _observedFromUtc).TotalSeconds,
                 value, observation.Time.Utc,
                 observation.HasGap || item.Result.Status != TestSignalStatus.Valid,
-                observation.Time.Quality);
+                observation.Time.Quality, deferUi: true);
+            changedTracks.Add(track);
         }
+        foreach (var track in changedTracks) track.PublishPreview();
         if (!IsPreviewPaused)
         {
             var now = DateTimeOffset.UtcNow;
