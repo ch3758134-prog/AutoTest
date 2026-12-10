@@ -261,7 +261,7 @@ public sealed class RealTestRecordSession : IRealRunEventSink
         // WaveEvidenceStore. They are archived by the Desktop finalizer; no
         // synthetic CAN observation or direct DBC claim is created here.
         var waveRefs = ImmutableArray.CreateBuilder<EvidenceRef>();
-        if (completed.Type is "WaveStop" or "WaveAnalyze" or "WaveCompare")
+        if (completed.Type is "WaveStop" or "WaveAnalyze" or "WaveCompare" or "WaveCheck")
             foreach (var token in (completed.Evidence ?? "").Split(',',
                          StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 if (Guid.TryParse(token, out var waveId) && waveId != Guid.Empty)
@@ -322,7 +322,12 @@ public sealed class RealTestRecordSession : IRealRunEventSink
             JudgementEvidenceKind = directJudgement ? "DirectDbcSignal" :
                 completed.Type == "WaveCompare" &&
                 completed.Status == RealStepStatus.Completed &&
-                waveRefs.Count == 2 ? "WaveComparisonPendingArchive" : null,
+                waveRefs.Count == 2 ? "WaveComparisonPendingArchive" :
+                completed.Type == "WaveCheck" &&
+                completed.Status == RealStepStatus.Completed &&
+                completed.Expected == "Pass" && completed.Actual == "Pass" &&
+                waveRefs.Count >= 2 && waveRefs.Count % 2 == 0
+                    ? "WaveCheckPendingArchive" : null,
             FailureCode = completed.Status switch
             {
                 RealStepStatus.NoData when
@@ -421,7 +426,8 @@ public sealed class RealTestRecordSession : IRealRunEventSink
         // so Expect is deliberately NOT eligible for formal ECU PASS.
         var successfulAssertions = completed.Facts.Where(f =>
             f.Phase == TestPhase.Test && f.Status == RealStepStatus.Completed &&
-            (f.Type is "AssertSignal" or "WaitUntil" or "Expect" or "WaveCompare")).ToArray();
+            (f.Type is "AssertSignal" or "WaitUntil" or "Expect" or
+                "WaveCompare" or "WaveCheck")).ToArray();
         var byOccurrence = evidenceSnapshot.StepFacts
             .Where(x => x.StepOccurrenceId.HasValue)
             .GroupBy(x => x.StepOccurrenceId!.Value)
@@ -471,36 +477,51 @@ public sealed class RealTestRecordSession : IRealRunEventSink
         }
         bool HasArchivedWaveJudgementProof(RealStepFact executed)
         {
-            if (executed.Type != "WaveCompare" ||
+            // WaveCompare records one capture/comparison pair. WaveCheck
+            // records one such pair for EACH selected motor-current channel.
+            // Both must pass the same archive and occurrence checks; a single
+            // valid channel cannot conceal an unverified second channel.
+            if (executed.Type is not ("WaveCompare" or "WaveCheck") ||
                 executed.StepOccurrenceId == Guid.Empty ||
                 executed.Status != RealStepStatus.Completed ||
                 executed.Actual != "Pass" || executed.Expected != "Pass" ||
                 !byOccurrence.TryGetValue(executed.StepOccurrenceId, out var rows) ||
                 rows.Length != 1)
                 return false;
+
             var tokens = (executed.Evidence ?? "").Split(',',
                 StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (tokens.Length != 2 ||
-                !Guid.TryParse(tokens[0], out var captureId) ||
-                !Guid.TryParse(tokens[1], out var comparisonId) ||
-                captureId == Guid.Empty || comparisonId == Guid.Empty ||
-                captureId == comparisonId ||
-                !verified.Contains(captureId) || !verified.Contains(comparisonId))
+            if (tokens.Length < 2 || tokens.Length % 2 != 0 ||
+                executed.Type == "WaveCompare" && tokens.Length != 2)
                 return false;
-            // The physical finalizer already verified each immutable source
-            // file and recomputed a PASS comparison against this exact capture.
+            var proofRefs = new List<EvidenceRef>(tokens.Length);
+            var uniqueRefs = new HashSet<Guid>();
+            for (var i = 0; i < tokens.Length; i += 2)
+            {
+                if (!Guid.TryParse(tokens[i], out var captureId) ||
+                    !Guid.TryParse(tokens[i + 1], out var comparisonId) ||
+                    captureId == Guid.Empty || comparisonId == Guid.Empty ||
+                    !uniqueRefs.Add(captureId) || !uniqueRefs.Add(comparisonId) ||
+                    !verified.Contains(captureId) || !verified.Contains(comparisonId))
+                    return false;
+                proofRefs.Add(new EvidenceRef(captureId));
+                proofRefs.Add(new EvidenceRef(comparisonId));
+            }
+            // The physical finalizer separately verified each source's SHA,
+            // run/step occurrence, capture origin and actual PASS comparison.
+            // This durable RECORD gate must preserve all pairs in the same order.
             var persisted = rows[0];
             return persisted.Step == executed.Step &&
                 persisted.CaseAttemptId == CaseAttemptId &&
                 persisted.Phase == "Test" &&
                 persisted.Disposition == nameof(RealStepStatus.Completed) &&
-                persisted.JudgementEvidenceKind == "WaveComparisonPendingArchive" &&
+                persisted.JudgementEvidenceKind ==
+                    (executed.Type == "WaveCheck"
+                        ? "WaveCheckPendingArchive" : "WaveComparisonPendingArchive") &&
                 persisted.Quality == EvidenceQuality.HostObserved &&
                 persisted.Expected == executed.Expected &&
                 persisted.Actual == executed.Actual &&
-                persisted.Evidence.Length == 2 &&
-                persisted.Evidence[0].Value == captureId &&
-                persisted.Evidence[1].Value == comparisonId;
+                persisted.Evidence.SequenceEqual(proofRefs);
         }
 
         var provenCount = successfulAssertions.Count(f =>
