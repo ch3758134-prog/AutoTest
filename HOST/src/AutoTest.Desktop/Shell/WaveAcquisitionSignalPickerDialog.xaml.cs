@@ -28,12 +28,12 @@ public sealed class WavePickerSignalItem : BindableBase
 }
 
 /// <summary>
-/// One signal per capture. Browse many CAN IDs, choose one exact signal.
+/// Browse many CAN IDs and select up to twelve real signals from the same capture.
 /// The selection changes only after the engineer confirms this dialog.
 /// </summary>
 public partial class WaveAcquisitionSignalPickerDialog : Window
 {
-    private const int MaxSignals = 1;
+    private const int MaxSignals = 12;
     private readonly WavePickerSignalItem[] _all;
     private readonly IReadOnlyList<DbcSignalGroup> _groups;
     private readonly Dictionary<MappingChoice, WavePickerSignalItem> _items;
@@ -45,9 +45,8 @@ public partial class WaveAcquisitionSignalPickerDialog : Window
     public WaveAcquisitionSignalPickerDialog(
         IReadOnlyList<MappingChoice> signals, IEnumerable<string> selectedNames)
     {
-        // Older saved acquisition recipes may contain multiple signals.
-        // In the simplified workflow, restore only the first requested one.
-        var selected = selectedNames.Take(1)
+        // Selecting a signal does not discard other channels in the draft.
+        var selected = selectedNames.Take(MaxSignals)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         _groups = DbcSignalHierarchy.GroupSignals(signals);
         _all = _groups.SelectMany(g => g.Signals)
@@ -87,12 +86,11 @@ public partial class WaveAcquisitionSignalPickerDialog : Window
     {
         if (!_ready || sender is not CheckBox { DataContext: WavePickerSignalItem item })
             return;
-        if (item.IsSelected)
+        if (item.IsSelected && _all.Count(x => x.IsSelected) > MaxSignals)
         {
-            // Selecting a new signal replaces the previous selection rather
-            // than requiring extra deselection or showing a warning dialog.
-            foreach (var other in _all.Where(x => !ReferenceEquals(x, item) && x.IsSelected))
-                other.IsSelected = false;
+            item.IsSelected = false;
+            CountLabel.Text = "同次最多选择 " + MaxSignals + " 路信号";
+            return;
         }
         if (SelectedOnlyBox.IsChecked == true)
             _ = Dispatcher.BeginInvoke(new Action(Filter));
@@ -145,9 +143,9 @@ public partial class WaveAcquisitionSignalPickerDialog : Window
     private void Confirm_Click(object sender, RoutedEventArgs e)
     {
         var result = _all.Where(x => x.IsSelected).Select(x => x.Choice).ToArray();
-        if (result.Length != MaxSignals)
+        if (result.Length is < 1 or > MaxSignals)
         {
-            MessageBox.Show(this, "请选择一条要采集的 DBC 信号。", "选择采集信号",
+            MessageBox.Show(this, "请选择 1～12 路要采集的 DBC 信号。", "选择采集信号",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
