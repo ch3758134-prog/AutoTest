@@ -34,7 +34,7 @@ public sealed class ProfessionalComponentContractsTests
             (string?)tree.Attribute("SelectionChanged"));
         Assert.Contains(tree.Descendants(),
             col => col.Name.LocalName == "TreeGridTextColumn" &&
-                (string?)col.Attribute("MappingName") == "Label");
+                (string?)col.Attribute("MappingName") == "DisplayLabel");
     }
 
     [Fact]
