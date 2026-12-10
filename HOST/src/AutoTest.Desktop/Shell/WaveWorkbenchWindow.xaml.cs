@@ -229,7 +229,12 @@ public partial class WaveWorkbenchWindow : Window
     {
         EvidencePanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         EvidenceSplitter.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        EvidenceColumn.Width = new GridLength(expanded ? 335 : 0);
+        // Standards require a real management workspace, not a 335px tray.
+        // Other modes keep the chart as the main canvas.
+        EvidenceColumn.Width = !expanded ? new GridLength(0) :
+            _workspaceMode == WaveWorkspaceMode.Standards
+                ? new GridLength(1.1, GridUnitType.Star)
+                : new GridLength(335);
         EvidenceSplitterColumn.Width = new GridLength(expanded ? 7 : 0);
         RenderWave();
     }
