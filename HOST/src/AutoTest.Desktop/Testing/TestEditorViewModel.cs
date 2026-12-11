@@ -66,6 +66,7 @@ public sealed class TestEditorViewModel : BindableBase
     private bool _runLaunchPending;
     private bool _runLaunchCancelled;
     private bool _engineeringDebugPaused;
+    private StepId? _runToTarget;
     private TaskCompletionSource<bool>? _saveCompletion;
     private long _runDisplayGeneration;
     private string _runVisualStatus = "待运行";
@@ -211,6 +212,10 @@ public sealed class TestEditorViewModel : BindableBase
         RunSelectedStepCommand = new DelegateCommand(
             async () => await RunSelectedStepInteractiveAsync(),
             () => !IsBusy && !HasNewStepDraft &&
+                SelectedItem?.Kind == StepTreeItemKind.Step);
+        RunToStepCommand = new DelegateCommand(
+            async () => await RunToSelectedStepInteractiveAsync(),
+            () => !_runLaunchPending && !IsBusy && !HasNewStepDraft &&
                 SelectedItem?.Kind == StepTreeItemKind.Step);
         ContinueDebugCommand = new DelegateCommand(() =>
         {
@@ -1097,6 +1102,7 @@ public sealed class TestEditorViewModel : BindableBase
     public DelegateCommand PrepareRunApprovalCommand { get; }
     public DelegateCommand RunCommand { get; }
     public DelegateCommand RunSelectedStepCommand { get; }
+    public DelegateCommand RunToStepCommand { get; }
     public DelegateCommand ContinueDebugCommand { get; }
     public DelegateCommand StepDebugCommand { get; }
     public DelegateCommand StopRunCommand { get; }
@@ -1620,6 +1626,13 @@ public sealed class TestEditorViewModel : BindableBase
                 RunCurrentStep = StatusMessage;
                 return;
             }
+            if (_runToTarget is { } runTo &&
+                !_transaction.Current.Walk().Any(node => node.Id == runTo))
+            {
+                RunVisualStatus = "准备失败";
+                RunCurrentStep = "运行到目标步骤已变化，请重新选择。";
+                return;
+            }
             await RunRealAsync();
             if (RunVisualStatus == "正在准备")
             {
@@ -1647,6 +1660,15 @@ public sealed class TestEditorViewModel : BindableBase
             _runLaunchPending = false;
             RefreshCommands();
         }
+    }
+
+    private async Task RunToSelectedStepInteractiveAsync()
+    {
+        if (_runLaunchPending || IsBusy ||
+            SelectedItem?.Step is not { } step) return;
+        _runToTarget = step.Id;
+        try { await RunCurrentCaseInteractiveAsync(); }
+        finally { _runToTarget = null; }
     }
 
     private async Task RunSelectedStepInteractiveAsync()
@@ -1832,7 +1854,8 @@ public sealed class TestEditorViewModel : BindableBase
             var result = await _realTest.ExecuteAsync(candidate, RunApproval,
                 DutIdentity, _singleRunCancellation!.Token,
                 isolatedStep: singleStep,
-                enableEngineeringBreakpoints: !singleStep);
+                enableEngineeringBreakpoints: !singleStep,
+                pauseAtStep: singleStep ? null : _runToTarget);
             RunFacts.Clear();
             RunFactRows.Clear();
             foreach (var fact in result.Facts)
@@ -2321,6 +2344,7 @@ public sealed class TestEditorViewModel : BindableBase
         PrepareRunApprovalCommand?.RaiseCanExecuteChanged();
         RunCommand?.RaiseCanExecuteChanged();
         RunSelectedStepCommand?.RaiseCanExecuteChanged();
+        RunToStepCommand?.RaiseCanExecuteChanged();
         ContinueDebugCommand?.RaiseCanExecuteChanged();
         StepDebugCommand?.RaiseCanExecuteChanged();
         StopRunCommand?.RaiseCanExecuteChanged();
