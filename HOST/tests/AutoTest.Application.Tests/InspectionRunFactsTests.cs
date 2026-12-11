@@ -87,6 +87,23 @@ public sealed class InspectionRunFactsTests
         Assert.Equal("执行异常", assessment.DisplayState);
     }
 
+    [Theory]
+    [InlineData(RealTestVerdict.Passed)]
+    [InlineData(RealTestVerdict.CompletedNoAssertion)]
+    [InlineData(RealTestVerdict.Failed)]
+    public void ContradictorySuccessSummaryCannotMaskPhysicalDeviceFailure(
+        RealTestVerdict recordedVerdict)
+    {
+        var fault = new RealStepFact(default, "CanWrite",
+            RealStepStatus.DeviceError, "", "", "设备连接异常",
+            DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        var assessed = InspectionRunFacts.AssessCase(
+            recordedVerdict, new[] { fault }, "TEST_ASSERTION_FAILED");
+        Assert.Equal(InspectionCaseContinuation.Stop, assessed.Continuation);
+        Assert.Equal("设备异常", assessed.DisplayState);
+        Assert.Same(fault, assessed.BlockingBoundaryFailure);
+    }
+
     [Fact]
     public void UnexplainedAssertionFailureWithoutAFailedStepCannotContinue()
     {

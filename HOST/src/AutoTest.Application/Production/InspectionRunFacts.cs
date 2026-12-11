@@ -66,14 +66,14 @@ public static class InspectionRunFacts
                     RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
         var displayState = verdict switch
         {
+            // Device and boundary evidence is authoritative even if an
+            // inconsistent terminal summary mistakenly claims PASS.
+            RealTestVerdict.Aborted => "已停止",
+            _ when boundaryFailure?.Status == RealStepStatus.Cancelled => "已停止",
+            _ when boundaryFailure?.Status == RealStepStatus.DeviceError => "设备异常",
+            _ when boundaryFailure is not null => "准备或收尾失败",
             RealTestVerdict.Passed => "实测通过",
             RealTestVerdict.CompletedNoAssertion => "动作完成 · 无功能判定",
-            RealTestVerdict.Failed when boundaryFailure?.Status ==
-                RealStepStatus.Cancelled => "已停止",
-            RealTestVerdict.Failed when boundaryFailure?.Status ==
-                RealStepStatus.DeviceError => "设备异常",
-            RealTestVerdict.Failed when boundaryFailure is not null =>
-                "准备或收尾失败",
             RealTestVerdict.Failed when functionalFailure => "功能判定失败",
             RealTestVerdict.Failed => "执行异常",
             RealTestVerdict.Inconclusive when
