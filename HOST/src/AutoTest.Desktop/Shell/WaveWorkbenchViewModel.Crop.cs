@@ -37,6 +37,10 @@ public sealed partial class WaveWorkbenchViewModel
                 if (version != Interlocked.Read(ref _cropWriteVersion)) return;
                 await Task.Run(() => WaveCropStore.Save(root, crop));
                 _cropPersistenceFailure = null;
+                if (!_closed && SelectedSession?.Id == crop.SessionId &&
+                    WaveSourceRoot == root &&
+                    CropStatus.StartsWith("A/B 已调整，但保存位置失败", StringComparison.Ordinal))
+                    CropStatus = "";
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
