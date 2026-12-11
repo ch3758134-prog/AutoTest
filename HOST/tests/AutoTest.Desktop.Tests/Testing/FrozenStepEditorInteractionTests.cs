@@ -101,6 +101,22 @@ public sealed class FrozenStepEditorInteractionTests
     }
 
     [Fact]
+    public void CanStepInspectorDoesNotUseHiddenStatefulTargetControls()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestStepInspector.xaml");
+        var document = System.Xml.Linq.XDocument.Load(path);
+        var named = document.Descendants()
+            .Select(x => x.Attributes().FirstOrDefault(a =>
+                a.Name.LocalName == "Name")?.Value)
+            .Where(x => x is not null).ToArray();
+        Assert.DoesNotContain("CanTargetPicker", named);
+        Assert.DoesNotContain("CanTargetSearch", named);
+        Assert.Single(named, name => name == "CanDbcPicker");
+        Assert.Single(named, name => name == "TargetPicker");
+    }
+
+    [Fact]
     public void PaletteOffersOneRawCanSendAndSeparateSignalWait()
     {
         var choices = TestStepInspector.PaletteActions(false);
