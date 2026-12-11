@@ -7,7 +7,6 @@ using AutoTest.Core;
 using AutoTest.Testing.Authoring;
 using AutoTest.Specialists.Flash;
 using AutoTest.Specialists.Wave;
-using AutoTest.FlashLab.Programming;
 using System.Security.Cryptography;
 using System.Text;
 

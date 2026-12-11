@@ -2,7 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 using AutoTest.Projects.Project;
 using AutoTest.Application.Production;
 using AutoTest.Testing.Authoring;

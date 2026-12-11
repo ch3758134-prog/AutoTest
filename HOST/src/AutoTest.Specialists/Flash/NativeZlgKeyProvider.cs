@@ -3,7 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
-namespace AutoTest.FlashLab.Programming;
+namespace AutoTest.Specialists.Flash;
 
 public sealed record KeyDllInspection(string Path,string Sha256,bool NativeX64,
     bool KnownDemonstration,string Detail);

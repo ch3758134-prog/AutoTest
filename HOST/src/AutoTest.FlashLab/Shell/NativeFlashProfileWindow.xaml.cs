@@ -7,7 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using AutoTest.FlashLab.Configuration;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 using Microsoft.Win32;
 
 namespace AutoTest.FlashLab.Shell;

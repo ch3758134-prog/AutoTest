@@ -1,4 +1,4 @@
-namespace AutoTest.FlashLab.Configuration;
+namespace AutoTest.Specialists.Flash;
 
 /// <summary>
 /// Values consumed by the verified CanTool F2 job builder. The source may be

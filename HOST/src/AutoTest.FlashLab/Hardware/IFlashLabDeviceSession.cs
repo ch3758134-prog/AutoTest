@@ -1,5 +1,5 @@
 using AutoTest.Devices.Usb;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 
 namespace AutoTest.FlashLab.Hardware;
 

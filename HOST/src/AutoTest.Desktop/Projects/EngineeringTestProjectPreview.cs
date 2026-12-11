@@ -1,5 +1,5 @@
 using System.IO;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
 

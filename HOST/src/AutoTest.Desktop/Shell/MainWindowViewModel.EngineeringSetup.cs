@@ -2,7 +2,7 @@ using System.IO;
 using System.Collections.ObjectModel;
 using AutoTest.Desktop.Testing;
 using AutoTest.Desktop.Projects;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 using AutoTest.Projects.Project;
 using Prism.Commands;
 

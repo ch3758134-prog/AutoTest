@@ -4,11 +4,9 @@ using System.Security.Cryptography;
 using System.Text;
 using AutoTest.Contracts;
 using AutoTest.Devices.Usb;
-using AutoTest.FlashLab.Configuration;
-using AutoTest.FlashLab.Firmware;
 using AutoTest.Specialists.Flash;
 
-namespace AutoTest.FlashLab.Programming;
+namespace AutoTest.Specialists.Flash;
 
 public sealed record FlashAlignedBlock(uint Address,ImmutableArray<byte> Bytes)
 {
@@ -42,8 +40,8 @@ public sealed record CanToolFlashJob(
             throw new FormatException("APP/Boot 物理 CAN ID 不能为0。");
         var app=Endpoint(appTx,appRx);
         var boot=Endpoint(bootTx,bootRx);
-        uint first=CanToolXmlProfileReader.ParseHexUInt(config.Get("FlashStartAddr"),"FLASH起始地址");
-        uint last=CanToolXmlProfileReader.ParseHexUInt(config.Get("FlashEndAddr"),"FLASH结束地址");
+        uint first=FlashValueParser.ParseHexUInt(config.Get("FlashStartAddr"),"FLASH起始地址");
+        uint last=FlashValueParser.ParseHexUInt(config.Get("FlashEndAddr"),"FLASH结束地址");
         if(first>=last)throw new FormatException("Flash 空间必须包含至少两个地址。");
         string baud=config.Get("BaudRate").Trim().ToUpperInvariant();
         if(baud is not ("250K" or "500K" or "250000" or "500000"))
@@ -54,7 +52,7 @@ public sealed record CanToolFlashJob(
 
         string rawBlock=config.Get("BlockLength");
         uint blockLength=string.IsNullOrWhiteSpace(rawBlock) ? 0x200u :
-            CanToolXmlProfileReader.ParseHexUInt(rawBlock,"BlockLength");
+            FlashValueParser.ParseHexUInt(rawBlock,"BlockLength");
         if(blockLength is < 64 or > 4096 || (blockLength & (blockLength-1))!=0)
             throw new FormatException("BlockLength 必须是64..4096范围内的2次幂（十六进制）。");
         string blockSource=string.IsNullOrWhiteSpace(rawBlock)?"CanTool 参考默认 0x200":"XML或操作员";
@@ -72,7 +70,7 @@ public sealed record CanToolFlashJob(
             ".s19" or ".s28" or ".s37" or ".sx" or ".mot" =>
                 FirmwareImageParser.ParseS19(Encoding.UTF8.GetString(source).TrimStart('\uFEFF')),
             ".bin" => FirmwareImageParser.ParseBin(source,
-                CanToolXmlProfileReader.ParseHexUInt(binBase??"","BIN基址")),
+                FlashValueParser.ParseHexUInt(binBase??"","BIN基址")),
             _ => throw new NotSupportedException("不支持的固件类型")
         };
 

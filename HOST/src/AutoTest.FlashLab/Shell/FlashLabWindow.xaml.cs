@@ -9,10 +9,9 @@ using AutoTest.Core;
 using AutoTest.Devices.Usb;
 using AutoTest.FlashLab.Configuration;
 using AutoTest.FlashLab.Evidence;
-using AutoTest.FlashLab.Firmware;
 using AutoTest.FlashLab.Hardware;
 using AutoTest.FlashLab.Presentation;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 using Microsoft.Win32;
 
 namespace AutoTest.FlashLab.Shell;

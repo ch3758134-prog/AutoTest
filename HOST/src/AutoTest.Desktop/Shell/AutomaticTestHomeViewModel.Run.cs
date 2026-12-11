@@ -11,7 +11,7 @@ using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 using AutoTest.Records.Operator;
 using AutoTest.Application.Production;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 using Prism.Commands;
 
 namespace AutoTest.Desktop.Shell;

@@ -1,9 +1,7 @@
 using System.IO;
 using System.Security.Cryptography;
-using AutoTest.Specialists.Flash;
-using AutoTest.FlashLab.Configuration;
 
-namespace AutoTest.FlashLab.Firmware;
+namespace AutoTest.Specialists.Flash;
 
 public sealed record FirmwareSelection(string FileName,string Format,long Bytes,
     int Segments,ulong Start,ulong EndExclusive,string Sha256,string AddressRanges)
@@ -16,7 +14,7 @@ public static class FirmwareSelectionService
 {
     /// <summary>Offline-only, strict image parsing. No flash commands or implicit EEPROM writes.</summary>
     public static FirmwareSelection Load(string filename,string? binBaseAddress,
-        IFlashParameterSource configuration)
+        IFlashParameterSource? configuration = null)
     {
         var path=Path.GetFullPath(filename);
         var info=new FileInfo(path);
@@ -32,19 +30,26 @@ public static class FirmwareSelectionService
             ".s19" or ".s28" or ".s37" or ".sx" or ".mot" => FirmwareImageParser.ParseS19(
                 System.Text.Encoding.UTF8.GetString(data).TrimStart('\uFEFF')),
             ".bin" => FirmwareImageParser.ParseBin(data,
-                CanToolXmlProfileReader.ParseHexUInt(binBaseAddress ?? "","BIN 起始地址")),
+                FlashValueParser.ParseHexUInt(binBaseAddress ?? "","BIN 起始地址")),
             _ => throw new NotSupportedException("仅支持 HEX/H86、S19/S28/S37/SX/MOT、BIN。")
         };
-        configuration.ValidateConfiguredRange();
         ulong minimum=image.Segments.Min(x=>(ulong)x.Address);
         ulong maximum=image.Segments.Max(x=>x.EndExclusive);
-        string startText=configuration.Get("FlashStartAddr"),endText=configuration.Get("FlashEndAddr");
-        if(startText.Length>0 && endText.Length>0)
+        if (configuration is not null)
         {
-            ulong allowedStart=CanToolXmlProfileReader.ParseHexUInt(startText,"FlashStartAddr");
-            ulong allowedEndExclusive=(ulong)CanToolXmlProfileReader.ParseHexUInt(endText,"FlashEndAddr")+1UL;
-            if(image.Segments.Any(x=>x.Address<allowedStart || x.EndExclusive>allowedEndExclusive))
-                throw new FormatException("镜像地址段超出当前配置的 Flash 起止边界，拒绝继续。");
+            configuration.ValidateConfiguredRange();
+            string startText = configuration.Get("FlashStartAddr");
+            string endText = configuration.Get("FlashEndAddr");
+            if (startText.Length > 0 && endText.Length > 0)
+            {
+                ulong allowedStart = FlashValueParser.ParseHexUInt(startText, "FlashStartAddr");
+                ulong allowedEndExclusive =
+                    (ulong)FlashValueParser.ParseHexUInt(endText, "FlashEndAddr") + 1UL;
+                if (image.Segments.Any(x =>
+                        x.Address < allowedStart || x.EndExclusive > allowedEndExclusive))
+                    throw new FormatException(
+                        "镜像地址段超出当前配置的 Flash 起止边界，拒绝继续。");
+            }
         }
         string ranges=string.Join("  |  ",image.Segments.Select(x=>
             $"0x{x.Address:X8}..0x{x.EndExclusive-1:X8} ({x.Data.Length:N0}B)"));

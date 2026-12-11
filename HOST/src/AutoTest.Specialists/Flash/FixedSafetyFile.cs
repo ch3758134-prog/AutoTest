@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 
-namespace AutoTest.FlashLab.Programming;
+namespace AutoTest.Specialists.Flash;
 
 /// <summary>
 /// The one user-approved SafetyFile, shipped with AutoTest rather than selected
@@ -14,7 +14,7 @@ namespace AutoTest.FlashLab.Programming;
 public static class FixedSafetyFile
 {
     public const string ExpectedSha256 = CanToolSecurityProvider.KnownReferenceSafetyFileSha256;
-    private const string EmbeddedName = "AutoTest.FlashLab.FixedSafetyFileGzip";
+    private const string EmbeddedName = "AutoTest.Specialists.Flash.FixedSafetyFileGzip";
     private static readonly object Sync = new();
 
     public static string EnsureAvailable()

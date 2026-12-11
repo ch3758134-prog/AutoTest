@@ -1,6 +1,5 @@
 using System.IO;
-using AutoTest.FlashLab.Configuration;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Projects;

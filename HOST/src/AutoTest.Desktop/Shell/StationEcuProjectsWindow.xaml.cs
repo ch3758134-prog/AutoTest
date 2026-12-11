@@ -5,7 +5,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using AutoTest.Desktop.Projects;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 using AutoTest.Projects.Project;
 using Microsoft.Win32;
 

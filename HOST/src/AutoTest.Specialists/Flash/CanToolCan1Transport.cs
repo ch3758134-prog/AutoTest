@@ -4,7 +4,7 @@ using AutoTest.Core;
 using AutoTest.Devices.Can;
 using AutoTest.Devices.Usb;
 
-namespace AutoTest.FlashLab.Hardware;
+namespace AutoTest.Specialists.Flash;
 
 /// <summary>
 /// The one actual CAN send adapter used by both CanTool APP/BOOT traffic

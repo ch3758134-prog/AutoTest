@@ -2,5 +2,11 @@
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" />
     <ProjectReference Include="../AutoTest.Contracts/AutoTest.Contracts.csproj" />
+    <ProjectReference Include="../AutoTest.Core/AutoTest.Core.csproj" />
+    <ProjectReference Include="../AutoTest.Devices/AutoTest.Devices.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/SafetyFile.dll.gz"
+                      LogicalName="AutoTest.Specialists.Flash.FixedSafetyFileGzip" />
   </ItemGroup>
 </Project>

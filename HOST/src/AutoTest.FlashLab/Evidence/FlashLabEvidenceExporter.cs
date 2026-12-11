@@ -2,7 +2,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 
 namespace AutoTest.FlashLab.Evidence;
 

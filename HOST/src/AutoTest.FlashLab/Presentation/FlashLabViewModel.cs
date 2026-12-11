@@ -3,7 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using AutoTest.Devices.Usb;
 using AutoTest.FlashLab.Configuration;
-using AutoTest.FlashLab.Firmware;
+using AutoTest.Specialists.Flash;
 
 namespace AutoTest.FlashLab.Presentation;
 

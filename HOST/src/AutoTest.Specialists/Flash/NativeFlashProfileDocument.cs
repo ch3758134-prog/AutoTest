@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.IO;
-using AutoTest.FlashLab.Configuration;
 
-namespace AutoTest.FlashLab.Programming;
+namespace AutoTest.Specialists.Flash;
 
 /// <summary>
 /// Native AutoTest engineering configuration: a revisioned project document,

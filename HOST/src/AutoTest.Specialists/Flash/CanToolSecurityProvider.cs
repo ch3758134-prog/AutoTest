@@ -5,7 +5,7 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 
-namespace AutoTest.FlashLab.Programming;
+namespace AutoTest.Specialists.Flash;
 
 /// <summary>CanTool-compatible provider selection. A managed SafetyFile and a native
 /// ZLGKey are TWO different ABIs; never silently substitute one for the other.</summary>

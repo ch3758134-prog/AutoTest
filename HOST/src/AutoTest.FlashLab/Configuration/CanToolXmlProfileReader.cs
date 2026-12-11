@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
+using AutoTest.Specialists.Flash;
 
 namespace AutoTest.FlashLab.Configuration;
 
@@ -161,15 +162,8 @@ public sealed class CanToolXmlProfileReader : IFlashParameterSource
         doc.Save(writer);
     }
 
-    public static uint ParseHexUInt(string text,string label)
-    {
-        if(string.IsNullOrWhiteSpace(text)) throw new FormatException(label+" 尚未配置。");
-        string s=text.Trim();
-        if(s.StartsWith("0x",StringComparison.OrdinalIgnoreCase)) s=s[2..];
-        if(!uint.TryParse(s,NumberStyles.AllowHexSpecifier,CultureInfo.InvariantCulture,out var n))
-            throw new FormatException(label+" 必须是 32 位十六进制数。");
-        return n;
-    }
+    public static uint ParseHexUInt(string text, string label) =>
+        FlashValueParser.ParseHexUInt(text, label);
     public static ushort ParseDid(string text)
     {
         uint v=ParseHexUInt(text,"DID");

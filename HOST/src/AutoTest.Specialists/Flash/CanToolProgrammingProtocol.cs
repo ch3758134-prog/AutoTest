@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.IO;
 
-namespace AutoTest.FlashLab.Programming;
+namespace AutoTest.Specialists.Flash;
 
 /// <summary>Exact PDU layout traced to CanTool FlashSequence, with the known original
 /// 0x74 and missing-checksum bugs corrected. Pure bytes; NO physical sending.</summary>

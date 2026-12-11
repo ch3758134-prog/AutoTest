@@ -1,5 +1,5 @@
 using System.IO;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 
 namespace AutoTest.Desktop.Hardware;
 

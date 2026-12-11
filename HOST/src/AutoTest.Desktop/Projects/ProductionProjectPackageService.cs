@@ -2,7 +2,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 using AutoTest.Projects.Project;
 using AutoTest.Specialists.Wave;
 

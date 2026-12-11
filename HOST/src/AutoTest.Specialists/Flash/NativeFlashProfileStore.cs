@@ -3,10 +3,8 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using AutoTest.FlashLab.Firmware;
-using AutoTest.FlashLab.Configuration;
 
-namespace AutoTest.FlashLab.Programming;
+namespace AutoTest.Specialists.Flash;
 
 /// <summary>
 /// One current native FLASH parameter set in the ECU engineering project.
@@ -189,8 +187,7 @@ public static class NativeFlashProfileStore
         if (!info.Exists || info.Length is < 1 or > 32L * 1024 * 1024)
             throw new InvalidDataException("固件文件不存在、为空或超过 32MiB。");
         // Actual HEX/S19/BIN parser, not a filename-only check.
-        var dummy = new CanToolXmlProfileReader();
-        var parsed = FirmwareSelectionService.Load(path, binBaseAddress, dummy);
+        var parsed = FirmwareSelectionService.Load(path, binBaseAddress);
         var ext = Path.GetExtension(path).ToLowerInvariant();
         return await ImportContentAddressedAsync(root, path,
             "FLASH/固件", parsed.Sha256, ext, ct).ConfigureAwait(false);

@@ -6,7 +6,7 @@ using AutoTest.Core;
 using AutoTest.Devices.Can;
 using AutoTest.Specialists.Uds;
 
-namespace AutoTest.FlashLab.Programming;
+namespace AutoTest.Specialists.Flash;
 
 public sealed record FlashExecutionResult(long TransferAcknowledged,long VerifiedBytes,
     bool ResetAcknowledged,bool AppSessionObserved,string Outcome);

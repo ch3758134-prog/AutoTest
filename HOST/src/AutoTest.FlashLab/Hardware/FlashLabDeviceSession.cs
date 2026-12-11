@@ -5,7 +5,7 @@ using AutoTest.Devices.Can;
 using AutoTest.Devices.Diagnostics;
 using AutoTest.Devices.Usb;
 using AutoTest.Specialists.Uds;
-using AutoTest.FlashLab.Programming;
+using AutoTest.Specialists.Flash;
 
 namespace AutoTest.FlashLab.Hardware;
 
