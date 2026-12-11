@@ -322,6 +322,7 @@ public sealed class CanToolFlashWorkflow(
             TimeSpan.FromMinutes(40),ct).ConfigureAwait(false);
         if(res.Outcome!=Outcome.Accepted)
             throw new InvalidOperationException("CAN1 被占用；无法获取编程独占租约。");
+        Exception? programmingFailure = null;
         try
         {
             var result = await ProgramCoreAsync(res.Value, ct).ConfigureAwait(false);
@@ -340,11 +341,28 @@ public sealed class CanToolFlashWorkflow(
                     : "REFERENCE_FLASH_ACKED_POST_RESET_APP_UNVERIFIED"
             };
         }
+        catch (Exception error)
+        {
+            programmingFailure = error;
+            throw;
+        }
         finally
         {
-            var released=await leases.ReleaseAsync(res.Value,CancellationToken.None).ConfigureAwait(false);
-            if(released.Outcome!=Outcome.Accepted)
-                log("CAN1 租约释放失败："+released.FailureCode);
+            try
+            {
+                var released = await leases.ReleaseAsync(res.Value,
+                    CancellationToken.None).ConfigureAwait(false);
+                if (released.Outcome != Outcome.Accepted)
+                    throw new IOException("CAN1 烧录独占租约释放失败：" +
+                        released.FailureCode);
+            }
+            catch (Exception releaseError) when (programmingFailure is not null &&
+                releaseError is not OutOfMemoryException and not AccessViolationException)
+            {
+                // A second cleanup failure must not replace the original
+                // irreversible ECU programming failure in the operator record.
+                log("烧录已经失败，附加 CAN1 租约释放异常：" + releaseError.Message);
+            }
         }
     }
 }
