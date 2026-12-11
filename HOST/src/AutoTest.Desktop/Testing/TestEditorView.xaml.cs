@@ -605,7 +605,7 @@ public partial class TestEditorView : UserControl
     /// Syncfusion selection is owned by the real hierarchical TEST view.
     /// Business operations still go through the shared authoring transaction.
     /// </summary>
-    private void ProfessionalDragStart(object sender, TreeGridRowDragStartEventArgs e)
+    private void ProfessionalDragStart(object? sender, TreeGridRowDragStartEventArgs e)
     {
         if (IsPropertyEditorOpen || !TryLeaveInspector() ||
             e.DraggingNodes.Count == 0)
@@ -623,7 +623,7 @@ public partial class TestEditorView : UserControl
             e.Handled = true;
     }
 
-    private void ProfessionalDrop(object sender, TreeGridRowDropEventArgs e)
+    private void ProfessionalDrop(object? sender, TreeGridRowDropEventArgs e)
     {
         // The default Syncfusion handler reorders the visual collection,
         // bypassing TEST history, public-flow references and saved document.
@@ -631,7 +631,8 @@ public partial class TestEditorView : UserControl
         // business transaction.
         e.Handled = true;
         if (e.IsFromOutSideSource ||
-            e.DropPosition is not (DropPosition.DropAbove or DropPosition.DropBelow) ||
+            e.DropPosition is not (Syncfusion.UI.Xaml.TreeGrid.DropPosition.DropAbove or
+                Syncfusion.UI.Xaml.TreeGrid.DropPosition.DropBelow) ||
             e.TargetNode?.Item is not StepTreeItem target ||
             e.DraggingNodes is null) return;
         var moving = e.DraggingNodes.Select(node => node.Item)
@@ -640,7 +641,7 @@ public partial class TestEditorView : UserControl
         // SfTreeGrid is still finalizing its native drag gesture here.
         // Defer the immutable document rebuild until that visual event exits.
         // The target and selected steps carry stable canonical StepIds.
-        var after = e.DropPosition == DropPosition.DropBelow;
+        var after = e.DropPosition == Syncfusion.UI.Xaml.TreeGrid.DropPosition.DropBelow;
         Dispatcher.BeginInvoke(new Action(() =>
             _viewModel.MoveSelectedItemsRelative(moving, target, after)),
             DispatcherPriority.Background);
