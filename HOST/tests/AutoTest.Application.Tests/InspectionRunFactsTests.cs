@@ -112,6 +112,8 @@ public sealed class InspectionRunFactsTests
         Assert.Same(app, typeof(AutoTest.Desktop.Projects.StationFixtureExecutionPlan).Assembly);
         Assert.Same(app, typeof(AutoTest.Desktop.Projects.StationActuationRecoveryStore).Assembly);
         Assert.Same(app, typeof(AutoTest.Desktop.Projects.ProductionFixtureConfiguration).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Hardware.EcuCanFixtureFeedback).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Hardware.StationCanConnectionService).Assembly);
     }
 
     [Fact]
