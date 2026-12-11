@@ -595,6 +595,7 @@ public partial class UdsWorkbenchWindow : Window
         TraceRows.Add("--- " + DateTimeOffset.Now.ToString("HH:mm:ss") +
             " 开始真实诊断 · " + running.Length + " 项 ---");
         UpdateActions();
+        var cancelled = false;
         try
         {
             var completed = await _hardware.ExecuteUdsSequenceAsync(profile, payloads,
@@ -616,6 +617,7 @@ public partial class UdsWorkbenchWindow : Window
         }
         catch (OperationCanceledException)
         {
+            cancelled = true;
             StatusText.Text = "诊断已停止，后续请求没有发送。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -624,6 +626,18 @@ public partial class UdsWorkbenchWindow : Window
         }
         finally
         {
+            // The sequence may have ended early, or cancellation may have
+            // interrupted a request without a final ECU response. Never
+            // leave rows marked "执行中" after the transport has returned,
+            // and never fabricate an ECU reply for unsent requests.
+            cancelled |= _runCancel?.IsCancellationRequested == true;
+            foreach (var row in running)
+            {
+                if (row.Status == "等待") row.Status = "未执行";
+                else if (row.Status == "执行中")
+                    row.Status = cancelled ? "已停止" : "通信失败";
+            }
+            ShowSelectedResponse();
             _runCancel?.Dispose();
             _runCancel = null;
             _busy = false;
