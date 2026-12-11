@@ -16,10 +16,6 @@ using Prism.Commands;
 
 namespace AutoTest.Desktop.Shell;
 
-/// <summary>Observed execution occurrence; never a TEST runner or a verdict.</summary>
-public sealed record ProductionExecutionRow(
-    int CaseIndex, StepId? Step, string Time, string Name, string State, bool IsCase);
-
 /// <summary>
 /// Real operator-initiated full-project engineering verification. It runs
 /// FLASH once, then every configured test case using the existing physical
