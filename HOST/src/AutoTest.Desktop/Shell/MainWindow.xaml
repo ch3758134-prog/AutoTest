@@ -365,18 +365,6 @@
           </DataGrid.Columns>
          </DataGrid>
         </TabItem>
-        <TabItem Header="CAN 事件">
-         <DataGrid ItemsSource="{Binding CanRecords}" AutoGenerateColumns="False"
-          IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column"
-          RowHeaderWidth="0" RowHeight="25" BorderThickness="0">
-          <DataGrid.Columns>
-           <DataGridTextColumn Header="时间" Binding="{Binding CompactTime}" Width="84"/>
-           <DataGridTextColumn Header="通道" Binding="{Binding Port}" Width="116"/>
-           <DataGridTextColumn Header="CAN ID" Binding="{Binding Id}" Width="85"/>
-           <DataGridTextColumn Header="帧字节" Binding="{Binding Data}" Width="*"/>
-          </DataGrid.Columns>
-         </DataGrid>
-        </TabItem>
         <!-- Variable inspection will return only with a real engine-backed
              variable observation model; no static pretend panel. -->
         <TabItem Header="问题列表">
