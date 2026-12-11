@@ -57,6 +57,31 @@ public sealed class HidBarcodeFrameTests
         Assert.Equal("b", decoder.Push(0x0D, false, now.AddSeconds(3.1)));
     }
     [Fact]
+    public void LostModifierKeyUpCannotChangeTheNextEcuBarcode()
+    {
+        var assembler = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        assembler.Push(0x10, false, now); // Shift down
+        assembler.Push(0x41, false, now.AddMilliseconds(5));
+        Assert.Equal("A", assembler.Push(0x0D, false, now.AddMilliseconds(15)));
+
+        // A new barcode must not inherit Shift if that key-up was dropped.
+        assembler.Push(0x41, false, now.AddMilliseconds(30));
+        Assert.Equal("a", assembler.Push(0x0D, false, now.AddMilliseconds(40)));
+    }
+
+    [Fact]
+    public void LostCtrlKeyUpDoesNotDiscardTheNextBarcode()
+    {
+        var assembler = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        assembler.Push(0x11, false, now);
+        Assert.Null(assembler.Push(0x0D, false, now.AddMilliseconds(10)));
+        assembler.Push(0x41, false, now.AddMilliseconds(30));
+        Assert.Equal("a", assembler.Push(0x0D, false, now.AddMilliseconds(40)));
+    }
+
+    [Fact]
     public void FirstShortBarcodeCompletesWithEnter()
     {
         var decoder = new HidBarcodeFrameAssembler();
