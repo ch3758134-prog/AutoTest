@@ -167,6 +167,7 @@
    ItemsSource="{Binding StepRoots}" ChildPropertyName="Children"
    AutoGenerateColumns="False" AllowEditing="False" AllowSorting="False"
    SelectionMode="Extended" SelectionUnit="Row"
+   AllowDraggingRows="True" AllowDrop="True" RowDropIndicatorMode="Line"
    HeaderRowHeight="42" RowHeight="35" ColumnSizer="AutoLastColumnFill"
    AutoExpandMode="RootNodesExpanded"
    SelectionChanged="ProfessionalStepsTree_SelectionChanged"
