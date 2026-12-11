@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private bool _bottomVisible; // On entry: no real event rows => dock closed, tab remains recoverable.
     private bool _inspectorVisible; // Full-width test table first; inspector is opt-in.
     private bool _restoringDocumentTab;
+    private bool _dockStateRestored;
     private bool _bottomManualLayout;
     private bool _treeAutoNarrow;
     private bool _treeUserSized;
@@ -58,6 +59,17 @@ public partial class MainWindow : Window
             EngineeringCanColumn.Width = new GridLength(_savedCanWidth);
         }
         EngineeringCanMonitor.BindSource(viewModel);
+        // Restore only once after all stable docking children exist. Syncfusion
+        // serializes by child Name; never recreate the live CAN or Inspector
+        // views merely to switch between TEST cases.
+        EngineeringToolDocks.Loaded += (_, _) =>
+        {
+            if (_dockStateRestored) return;
+            _dockStateRestored = true;
+            try { EngineeringToolDocks.LoadDockState(); }
+            catch (IOException error) { Trace.TraceWarning("Dock state: " + error); }
+            catch (InvalidOperationException error) { Trace.TraceWarning("Dock state: " + error); }
+        };
         _viewModel.OpenEditors.CollectionChanged += OnOpenEditorsChanged;
         // The editor viewport is permanent. Each open document has an
         // attached view, and inactive views stay collapsed rather than being
