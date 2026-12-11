@@ -1488,7 +1488,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 var assessment = InspectionRunFacts.AssessCase(
                     run.Verdict, run.Facts, run.RecordFailureReason);
                 var caseState = assessment.DisplayState;
-                var highlighted = run.Verdict == RealTestVerdict.Failed
+                var highlighted = assessment.Continuation == InspectionCaseContinuation.Stop ||
+                    run.Verdict == RealTestVerdict.Failed
                     ? run.Facts.FirstOrDefault(f =>
                         f.Status is not (RealStepStatus.Completed or
                             RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
