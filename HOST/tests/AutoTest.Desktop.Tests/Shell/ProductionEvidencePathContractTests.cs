@@ -19,7 +19,9 @@ public sealed class ProductionEvidencePathContractTests
         var code = Source("ProductionInspectionCapture.cs");
         Assert.Contains("Path.Combine(_recordRoot, \"test-records\"", code);
         Assert.DoesNotContain("Path.Combine(sourceRoot, \"test-records\"", code);
-        Assert.Contains("ProjectWavePaths.Evidence(sourceRoot)", code);
+        Assert.Contains("InspectionOutputStorage.WaveEvidenceDirectory(_recordRoot)", code);
+        Assert.Contains("ProjectWavePaths.References(sourceRoot)", code);
+        Assert.DoesNotContain("waveFolder.StartsWith(rootPrefix", code);
         Assert.Contains("\"WaveCheck\"", code);
         Assert.DoesNotContain("\"wave-records\"", code);
     }
@@ -28,9 +30,14 @@ public sealed class ProductionEvidencePathContractTests
     public void VerifiedWaveReaderDoesNotConfuseOutputWithAuthoredProject()
     {
         var capture = Source("RecordedRealRunEvidenceFinalizer.cs");
-        Assert.Contains("ProjectWavePaths.Evidence(_projectRoot)", capture);
+        Assert.Contains("InspectionOutputStorage.WaveEvidenceDirectory(_root)", capture);
+        Assert.DoesNotContain("ProjectWavePaths.Evidence(_projectRoot)", capture);
         Assert.Contains("_raw.SaveAsync(_root, result, ct)", capture);
         var runner = Source("RealTestWorkbenchService.cs");
-        Assert.Contains("artifacts, recordRoot, project.RootDirectory", runner);
+        Assert.Contains("artifacts, recordRoot);", runner);
+        Assert.Contains("projectSession?.Project, recordRoot", runner);
+        var operatorRun = Source("AutomaticTestHomeViewModel.Run.cs");
+        Assert.Contains("InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot)",
+            operatorRun);
     }
 }

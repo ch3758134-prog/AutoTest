@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using AutoTest.Devices.Can;
 using AutoTest.Projects.Project;
+using AutoTest.Desktop.Projects;
 using AutoTest.Records.Operator;
 using AutoTest.Specialists.Wave;
 
@@ -134,8 +135,9 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
 
     /// <summary>
     /// Create a single independently inspectable ZIP after its JSON and HTML
-    /// have been saved. Only copy exact files within the frozen project root.
-    /// Raw CAN remains on disk if packaging fails, to aid recovery.
+    /// have been saved. Project standards come from the frozen ECU project;
+    /// actual wave evidence and TEST records come from the pinned run output.
+    /// Raw CAN remains on disk if packaging fails.
     /// </summary>
     public async Task<string> PackageAsync(string parentJson, string parentHtml,
         ProjectDefinition projectDefinition, string projectRoot, string manifestPath,
@@ -152,9 +154,12 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         var fullFlashProfilePath = Path.GetFullPath(flashProfilePath);
         var waveFolder = Path.GetFullPath(waveEvidenceDirectory);
         if (!fullManifestPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) ||
-            !fullFlashProfilePath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) ||
-            !waveFolder.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-            throw new IOException("检测归档输入必须全部位于本次冻结的 ECU 工程目录内。");
+            !fullFlashProfilePath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("工程快照输入必须位于本次冻结的 ECU 工程目录内。");
+        if (!string.Equals(waveFolder,
+                InspectionOutputStorage.WaveEvidenceDirectory(_recordRoot),
+                StringComparison.OrdinalIgnoreCase))
+            throw new IOException("波形原始证据不属于本次检测的固定存储目录。");
         var files = new List<object>();
         try
         {
@@ -207,9 +212,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                     // Freeze the exact programming profile and reference
                     // waveform catalog, rather than relying on future edits.
                     await AddAsync(fullFlashProfilePath, "snapshot/flash-profile.json");
-                    var references = Path.Combine(
-                        Path.GetDirectoryName(waveFolder)!,
-                        "references");
+                    var references = ProjectWavePaths.References(sourceRoot);
                     if (Directory.Exists(references))
                     {
                         foreach (var reference in Directory.EnumerateFiles(

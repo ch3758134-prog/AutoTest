@@ -86,6 +86,8 @@ public sealed partial class RealTestWorkbenchService
                 InspectionOutputStorage.EngineeringRoot));
         InspectionOutputStorage.EnsureWritable(
             Path.Combine(recordRoot, "test-records"));
+        InspectionOutputStorage.EnsureWritable(
+            InspectionOutputStorage.WaveEvidenceDirectory(recordRoot));
         if (!await _station.WaitAsync(0, ct))
             throw new InvalidOperationException("工位正在由另一测试任务占用。");
         ConfiguredStationActionPort? actions = null;

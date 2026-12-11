@@ -1004,6 +1004,8 @@ public sealed partial class AutomaticTestHomeViewModel
             // surprise after clamp, IGN or irreversible FLASH have started.
             InspectionOutputStorage.EnsureWritable(
                 Path.Combine(receiptDataRoot, "test-records"));
+            InspectionOutputStorage.EnsureWritable(
+                InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             InvalidDataException or ArgumentException or NotSupportedException)
@@ -1902,7 +1904,7 @@ public sealed partial class AutomaticTestHomeViewModel
                         results.Select(x => (x.RunId, x.ReportFile)).ToArray(),
                         frozen.PreparationFingerprint, frozen.FirmwareSha256,
                         NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
-                        ProjectWavePaths.Evidence(opened.RootDirectory));
+                        InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot));
                     ProductionInspectionArchive.CommitTerminal(
                         started, _operatorRunId, outcome, productionDataRoot,
                         requireArchive: true);

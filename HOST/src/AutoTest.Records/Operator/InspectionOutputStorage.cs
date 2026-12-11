@@ -69,6 +69,9 @@ public static class InspectionOutputStorage
     public static string EngineeringDirectory(string root) =>
         Path.Combine(Normalize(root), "engineering");
 
+    public static string WaveEvidenceDirectory(string recordRoot) =>
+        Path.Combine(Normalize(recordRoot), "wave-evidence");
+
     public static string DiagnosticsDirectory(string root) =>
         Path.Combine(Normalize(root), "logs");
 

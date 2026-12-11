@@ -121,7 +121,10 @@ public sealed partial class RealTestWorkbenchService
             document = plan.RestoreDocument();
             // An unused or disabled mapping must not widen a physical CAN lease
             // or break the run because its unrelated historical asset is stale.
-            var wave = new ConfiguredWavePort(_projects, _signals, projectSession?.Project);
+            var recordRoot = projectSession?.RecordRoot ??
+                InspectionOutputStorage.EngineeringRoot;
+            var wave = new ConfiguredWavePort(_projects, _signals,
+                projectSession?.Project, recordRoot);
             var standardSignalMappings = await wave.FreezeStandardsAsync(
                 WaveCheckScope.Bindings(document).Select(x => x.StandardId), ct);
             var mappings = TestRunStepScope.RequiredMappings(document)
@@ -138,10 +141,10 @@ public sealed partial class RealTestWorkbenchService
             // All TEST evidence in this run is pinned to one selected destination.
             // Standalone engineering and continuous project runs must never write
             // an independent hidden test-records directory into ECU project data.
-            var recordRoot = projectSession?.RecordRoot ??
-                InspectionOutputStorage.EngineeringRoot;
             InspectionOutputStorage.EnsureWritable(
                 Path.Combine(recordRoot, "test-records"));
+            InspectionOutputStorage.EnsureWritable(
+                InspectionOutputStorage.WaveEvidenceDirectory(recordRoot));
             // Verify the current project's actual DBC and signal existence
             // before physical activity. Do not compare per-step file generations.
             if (ownsStation)
@@ -224,7 +227,7 @@ public sealed partial class RealTestWorkbenchService
             // StepFact reference that might be mis-associated during export.
             wave.BindActualRun(record.RunId);
             var capture = new RecordedRealRunEvidenceFinalizer(evidence, writer,
-                artifacts, recordRoot, project.RootDirectory);
+                artifacts, recordRoot);
             var session = new RealTestRecordSession(record, writer, reports, capture);
             if (!_hardware.IsConnected ||
                 _hardware.CurrentStationEpoch != openingEpoch)

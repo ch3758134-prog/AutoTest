@@ -5,6 +5,7 @@ using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using AutoTest.Projects.Dbc;
+using AutoTest.Records.Operator;
 using AutoTest.Specialists.Wave;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
@@ -354,7 +355,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
     }
 
     public ConfiguredWavePort(ProjectWorkspaceService projects,
-        LiveDbcSignalService signals, OpenProjectContext? runProject = null)
+        LiveDbcSignalService signals, OpenProjectContext? runProject = null,
+        string? outputRoot = null)
     {
         _projects = projects;
         _signals = signals;
@@ -362,8 +364,11 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
         var context = _runProject ?? _projects.Current ??
             throw new InvalidOperationException("An open project is required for wave evidence.");
         var root = ProjectWavePaths.Root(context.RootDirectory);
-        _catalog = new WaveReferenceCatalog(Path.Combine(root, "references"));
-        _capture = new WaveCaptureService(_signals, new WaveEvidenceStore(Path.Combine(root, "evidence")),
+        var evidenceDirectory = outputRoot is null
+            ? ProjectWavePaths.Evidence(context.RootDirectory)
+            : InspectionOutputStorage.WaveEvidenceDirectory(outputRoot);
+        _catalog = new WaveReferenceCatalog(ProjectWavePaths.References(context.RootDirectory));
+        _capture = new WaveCaptureService(_signals, new WaveEvidenceStore(evidenceDirectory),
             new WaveReferenceRepository(Path.Combine(root, "references", "assets")));
     }
 

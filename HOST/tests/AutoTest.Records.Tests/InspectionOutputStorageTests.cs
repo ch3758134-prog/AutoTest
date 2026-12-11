@@ -16,15 +16,19 @@ public sealed class InspectionOutputStorageTests
             var production = InspectionOutputStorage.ProductionDirectory(root);
             var engineering = InspectionOutputStorage.EngineeringDirectory(root);
             var diagnostics = InspectionOutputStorage.DiagnosticsDirectory(root);
+            var waves = InspectionOutputStorage.WaveEvidenceDirectory(production);
             Assert.Equal(Path.Combine(root, "inspections"), production);
             Assert.Equal(Path.Combine(root, "engineering"), engineering);
             Assert.Equal(Path.Combine(root, "logs"), diagnostics);
+            Assert.Equal(Path.Combine(production, "wave-evidence"), waves);
             InspectionOutputStorage.EnsureWritable(production);
             InspectionOutputStorage.EnsureWritable(engineering);
             InspectionOutputStorage.EnsureWritable(diagnostics);
+            InspectionOutputStorage.EnsureWritable(waves);
             Assert.True(Directory.Exists(production));
             Assert.True(Directory.Exists(engineering));
             Assert.True(Directory.Exists(diagnostics));
+            Assert.True(Directory.Exists(waves));
         }
         finally
         {
