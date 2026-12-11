@@ -685,4 +685,32 @@ public sealed class ProductionInspectionArchiveTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public void FormalArchiveMustContainTheFrozenFirmwareSourceFile()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-firmware-archive-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(6), "ECU-FIRMWARE-ZIP", false);
+            var stem = id.ToString("N");
+            var zipPath = Path.Combine(day, stem + ".zip");
+            WritePackage(zipPath, id, Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1");
+            using (var fs = new FileStream(zipPath, FileMode.Open,
+                       FileAccess.ReadWrite))
+            using (var zip = new ZipArchive(fs, ZipArchiveMode.Update))
+                zip.GetEntry("snapshot/firmware/firmware.hex")!.Delete();
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }
