@@ -1433,18 +1433,9 @@ public sealed partial class AutomaticTestHomeViewModel
                 {
                     Findings = findings
                 });
-                var caseState = run.Verdict switch
-                {
-                    RealTestVerdict.Passed => "实测通过",
-                    RealTestVerdict.CompletedNoAssertion => "动作完成 · 无功能判定",
-                    RealTestVerdict.Failed => "功能判定失败",
-                    RealTestVerdict.Inconclusive when
-                        run.RecordFailureReason == "EVIDENCE_GATE_NOT_MET" =>
-                        "判定证据未核实",
-                    RealTestVerdict.Inconclusive => "数据不足 · 未得结论",
-                    RealTestVerdict.Aborted => "已停止",
-                    _ => "执行异常"
-                };
+                var assessment = InspectionRunFacts.AssessCase(
+                    run.Verdict, run.Facts, run.RecordFailureReason);
+                var caseState = assessment.DisplayState;
                 var highlighted = run.Verdict == RealTestVerdict.Failed
                     ? run.Facts.FirstOrDefault(f =>
                         f.Status is not (RealStepStatus.Completed or
@@ -1464,20 +1455,18 @@ public sealed partial class AutomaticTestHomeViewModel
                     " · " + run.Verdict + " · Record " + run.Run.Value.ToString("N")[..8]);
                 if (run.Verdict == RealTestVerdict.Passed)
                     hasFunctionalPass = true;
-                if (run.Verdict == RealTestVerdict.Failed)
+                if (assessment.Continuation == InspectionCaseContinuation.Stop &&
+                    run.Verdict == RealTestVerdict.Failed)
                 {
-                    // A failed PREPARE gate or failed scripted CLEANUP is a
-                    // prerequisite/physical-state fault, not a normal ECU
-                    // functional FAIL that can safely be carried forward.
-                    var boundaryFault = run.Facts.FirstOrDefault(
-                        InspectionRunFacts.IsBlockingBoundaryFailure);
-                    if (boundaryFault is not null)
-                        throw new InvalidDataException("用例准备或收尾失败，不能继续：" +
-                            item.Entry.DisplayName + "；" +
-                            DescribeBlockingStep(item.Program, boundaryFault));
-                    // A functional FAIL remains in its own RECORD and in the
-                    // overall verdict, but does not automatically tear down a
-                    // healthy VCU environment needed by subsequent diagnostics.
+                    throw new InvalidDataException("用例准备或收尾失败，不能继续：" +
+                        item.Entry.DisplayName + "；" +
+                        DescribeBlockingStep(item.Program, assessment.BlockingBoundaryFailure));
+                }
+                if (assessment.Continuation ==
+                    InspectionCaseContinuation.ContinueAfterFunctionalFailure)
+                {
+                    // A normal functional FAIL remains in the shared TEST
+                    // session; it must not mask a boundary failure.
                     anyFunctionalFail = true;
                     if (_productionFunctionalFailure.Length == 0)
                     {
@@ -1494,8 +1483,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     AddOperatorEvent("功能 FAIL 已记录；继续执行后续已冻结用例，" +
                         "不会将本项目最终结果覆盖为 PASS。");
                 }
-                else if (run.Verdict is not (RealTestVerdict.Passed or
-                    RealTestVerdict.CompletedNoAssertion))
+                else if (assessment.Continuation == InspectionCaseContinuation.Stop)
                 {
                     var blockingFact = run.Facts.FirstOrDefault(f =>
                         f.Status is not (RealStepStatus.Completed or

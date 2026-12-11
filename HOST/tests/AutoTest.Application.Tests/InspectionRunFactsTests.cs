@@ -33,6 +33,57 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public void FunctionalFailureAfterSuccessfulPrepareKeepsRemainingCasesRunnable()
+    {
+        var ready = new RealStepFact(default, "PrepareGate",
+            RealStepStatus.Completed, "", "", "", DateTimeOffset.UtcNow)
+        {
+            Phase = TestPhase.Prepare
+        };
+        var failed = new RealStepFact(default, "AssertSignal",
+            RealStepStatus.InvalidData, "", "", "", DateTimeOffset.UtcNow)
+        {
+            Phase = TestPhase.Test
+        };
+        var assessment = InspectionRunFacts.AssessCase(
+            RealTestVerdict.Failed, new[] { ready, failed }, null);
+        Assert.Equal(InspectionCaseContinuation.ContinueAfterFunctionalFailure,
+            assessment.Continuation);
+        Assert.Null(assessment.BlockingBoundaryFailure);
+        Assert.Equal("功能判定失败", assessment.DisplayState);
+    }
+
+    [Theory]
+    [InlineData(TestPhase.Prepare, RealStepStatus.Timeout)]
+    [InlineData(TestPhase.Cleanup, RealStepStatus.DeviceError)]
+    public void BoundaryFailuresStopTheSharedProductionSequence(
+        TestPhase phase, RealStepStatus state)
+    {
+        var failed = new RealStepFact(default, "Ign", state,
+            "", "", "", DateTimeOffset.UtcNow) { Phase = phase };
+        var assessment = InspectionRunFacts.AssessCase(
+            RealTestVerdict.Failed, new[] { failed }, null);
+        Assert.Equal(InspectionCaseContinuation.Stop, assessment.Continuation);
+        Assert.Same(failed, assessment.BlockingBoundaryFailure);
+    }
+
+    [Theory]
+    [InlineData(RealTestVerdict.Passed, null, InspectionCaseContinuation.Continue, "实测通过")]
+    [InlineData(RealTestVerdict.CompletedNoAssertion, null, InspectionCaseContinuation.Continue, "动作完成 · 无功能判定")]
+    [InlineData(RealTestVerdict.Inconclusive, "EVIDENCE_GATE_NOT_MET", InspectionCaseContinuation.Stop, "判定证据未核实")]
+    [InlineData(RealTestVerdict.Inconclusive, "TEST_NO_CONCLUSIVE_ECU_VERDICT", InspectionCaseContinuation.Stop, "数据不足 · 未得结论")]
+    [InlineData(RealTestVerdict.Aborted, null, InspectionCaseContinuation.Stop, "已停止")]
+    public void NonfunctionalOutcomesRemainExplicit(
+        RealTestVerdict verdict, string? reason, InspectionCaseContinuation expected,
+        string expectedState)
+    {
+        var assessment = InspectionRunFacts.AssessCase(
+            verdict, Array.Empty<RealStepFact>(), reason);
+        Assert.Equal(expected, assessment.Continuation);
+        Assert.Equal(expectedState, assessment.DisplayState);
+    }
+
+    [Fact]
     public void ArchivePresentationRespectsDurableOutcome()
     {
         Assert.Equal("PASS", InspectionRunFacts.ArchivedOperatorLabel("生产检测 PASS"));
