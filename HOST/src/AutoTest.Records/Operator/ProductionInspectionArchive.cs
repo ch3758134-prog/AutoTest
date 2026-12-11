@@ -108,6 +108,7 @@ public static class ProductionInspectionArchive
             cases.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("正式检测记录缺少用例列表。");
         var caseRuns = new HashSet<Guid>();
+        var referencedWaves = new HashSet<Guid>();
         var completedPass = false;
         var functionalFail = false;
         var inconclusiveCase = false;
@@ -148,7 +149,65 @@ public static class ProductionInspectionArchive
                 !caseRoot.TryGetProperty("Facts", out var actualFacts) ||
                 actualFacts.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException("用例原始事实与父检测身份不一致：" + prefix);
+            // Every real wave reference in any executed TEST fact must be
+            // independently present inside this same certified archive.
+            // The runtime packager already validates full WaveEvidenceCodec
+            // semantics; the RECORD layer verifies packaged identity/closure.
+            foreach (var fact in actualFacts.EnumerateArray())
+            {
+                if (!fact.TryGetProperty("Type", out var type) ||
+                    type.GetString() is not
+                        ("WaveStop" or "WaveAnalyze" or "WaveCompare" or "WaveCheck") ||
+                    !fact.TryGetProperty("Evidence", out var value) ||
+                    value.ValueKind != JsonValueKind.String)
+                    continue;
+                foreach (var token in (value.GetString() ?? "").Split(',',
+                             StringSplitOptions.TrimEntries |
+                             StringSplitOptions.RemoveEmptyEntries))
+                    if (Guid.TryParse(token, out var waveId) &&
+                        waveId != Guid.Empty)
+                        referencedWaves.Add(waveId);
+            }
         }
+        foreach (var id in referencedWaves)
+        {
+            var name = "waves/" + id.ToString("N") + ".wave.json";
+            var sidecar = name + ".sha256";
+            if (!entries.TryGetValue(name, out var wave) ||
+                !entries.TryGetValue(sidecar, out var shaFile) ||
+                !checkedFiles.TryGetValue(name, out var verifiedSha) ||
+                !checkedFiles.ContainsKey(sidecar))
+                throw new InvalidDataException(
+                    "本次检测引用的波形证据缺失：" + name);
+            using var sidecarStream = new StreamReader(shaFile.Open());
+            if (!string.Equals(sidecarStream.ReadToEnd().Trim(), verifiedSha,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(
+                    "波形证据与原始 SHA256 文件不一致：" + name);
+            using var waveStream = wave.Open();
+            using var waveDoc = JsonDocument.Parse(waveStream,
+                new JsonDocumentOptions { MaxDepth = 48 });
+            var waveRoot = waveDoc.RootElement;
+            if (!waveRoot.TryGetProperty("id", out var waveIdentity) ||
+                !waveIdentity.TryGetGuid(out var verifiedWaveId) ||
+                verifiedWaveId != id ||
+                !waveRoot.TryGetProperty("run", out var owner) ||
+                !owner.TryGetGuid(out var waveRunId) ||
+                !caseRuns.Contains(waveRunId))
+                throw new InvalidDataException(
+                    "波形证据不属于本次真实 TEST 用例：" + name);
+        }
+        // Never include unrelated DUT wave files merely because they exist
+        // under the shared station output directory.
+        if (entries.Keys.Any(name =>
+                name.StartsWith("waves/", StringComparison.Ordinal) &&
+                name.EndsWith(".wave.json", StringComparison.Ordinal) &&
+                !referencedWaves.Contains(
+                    Guid.TryParse(Path.GetFileNameWithoutExtension(
+                        Path.GetFileNameWithoutExtension(name)), out var id)
+                        ? id : Guid.Empty)))
+            throw new InvalidDataException(
+                "检测档案混入未被本次用例引用的波形证据。");
         // A completed TEST invocation requires the complete shared project
         // session summary and continuous CAN timeline, not just individual
         // per-case snippets. Early preflight/FLASH stops have zero cases.

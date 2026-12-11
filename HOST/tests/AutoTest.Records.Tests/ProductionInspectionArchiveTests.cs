@@ -54,7 +54,8 @@ public sealed class ProductionInspectionArchiveTests
     // presented as evidence of physical ECU testing.
     private static void WritePackage(string path, Guid inspectionId,
         string receipt, string html, string canContents,
-        bool mismatchedRawPass = false, bool mismatchedSessionRun = false)
+        bool mismatchedRawPass = false, bool mismatchedSessionRun = false,
+        Guid? referencedWaveId = null)
     {
         var evidence = new Dictionary<string, byte[]>
         {
@@ -74,12 +75,16 @@ public sealed class ProductionInspectionArchiveTests
                 var verdict = child.GetProperty("Verdict").GetString();
                 evidence["cases/" + number + "-report.html"] =
                     Encoding.UTF8.GetBytes("<html>synthetic case report</html>");
+                object[] facts = referencedWaveId is { } referenced &&
+                    sequence == 1
+                    ? [new { Type = "WaveCheck", Evidence = referenced.ToString("D") }]
+                    : [];
                 evidence["cases/" + number + "-steps-and-can.json"] =
                     JsonSerializer.SerializeToUtf8Bytes(new
                     {
                         RunId = run,
                         Verdict = mismatchedRawPass && sequence == 1 ? "Failed" : verdict,
-                        Facts = Array.Empty<object>()
+                        Facts = facts
                     });
             }
         }
@@ -515,6 +520,31 @@ public sealed class ProductionInspectionArchiveTests
                     root, requireArchive: false));
             Assert.False(File.Exists(Path.Combine(day, id.ToString("N") +
                 ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void AWaveIdReferencedByActualTestFactsMustBeInCertifiedZip()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-closure-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(6), "ECU-WAVE-REF", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(day, stem + ".zip"), id,
+                Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1",
+                referencedWaveId: Guid.NewGuid());
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
