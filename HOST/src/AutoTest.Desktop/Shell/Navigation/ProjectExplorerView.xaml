@@ -1,6 +1,7 @@
 <UserControl x:Class="AutoTest.Desktop.Shell.Navigation.ProjectExplorerView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
  Background="#F8FAFD" Foreground="#24394D"
  FontFamily="{StaticResource UiFont}" FontSize="13">
 
@@ -15,12 +16,12 @@
       Text="{Binding OrderedCaseCount,StringFormat='{}{0} 项'}"
       VerticalAlignment="Center"/>
     </DockPanel>
-    <TextBox x:Name="CaseSearch" Height="32" Margin="0,11,0,9"
+    <ui:TextBox x:Name="CaseSearch" PlaceholderText="搜索测试用例" Height="32" Margin="0,11,0,9"
      Padding="8,5" VerticalContentAlignment="Center"
      TextChanged="CaseSearch_TextChanged"
      ToolTip="搜索用例"/>
-    <Button Content="＋ 新建测试用例" Command="{Binding NewTestProgramCommand}"
-     Style="{StaticResource AtPrimaryButton}" Padding="9,7"
+    <ui:Button Content="＋ 新建测试用例" Appearance="Primary" Command="{Binding NewTestProgramCommand}"
+     Padding="9,7"
      HorizontalAlignment="Stretch" Margin="0,0,0,4"
      ToolTip="新建用例"/>
     
