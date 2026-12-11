@@ -44,10 +44,10 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     // MCU bridge drop counts are cumulative over the USB session, not over
     // this inspection. Subtract the counter captured at physical START.
     public long Dropped => Interlocked.Read(ref _dropped) +
-        Interlocked.Read(ref _sourceLostFrames) +
-        Math.Max(0, _hardware.CanIngressDropped - _initialIngressDropped) +
-        Math.Max(0, _hardware.CanSubscriptionDropped -
-            _initialSubscriptionDropped);
+        Math.Max(Interlocked.Read(ref _sourceLostFrames),
+            Math.Max(0, _hardware.CanIngressDropped - _initialIngressDropped) +
+            Math.Max(0, _hardware.CanSubscriptionDropped -
+                _initialSubscriptionDropped));
     public long Received => Interlocked.Read(ref _received);
 
     public ProductionInspectionCapture(ICanObservationSource hardware,
@@ -85,8 +85,9 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     {
         Interlocked.Increment(ref _received);
         // MCU/bridge loss is carried as a delta on the next observed frame.
-        // The bridge counter and the subscription counter are distinct; a
-        // zero local queue overflow must never mask a lost USB indication.
+        // It can describe the SAME lost frames as the cumulative bridge and
+        // subscription counters. Use the larger source total in Dropped, not
+        // their sum: double counting inflates production fault diagnostics.
         if (observation.LostFrames > 0)
             Interlocked.Add(ref _sourceLostFrames, observation.LostFrames);
         var frame = observation.Frame;

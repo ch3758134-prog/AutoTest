@@ -62,11 +62,14 @@ public sealed class ApplicationBoundaryTests
             source.Acknowledge();
             Assert.Equal(2, capture.Received);
             Assert.Equal(3, capture.Dropped);
-            source.CanIngressDropped += 2;
+            // The bridge's cumulative counter includes the same three
+            // dropped indications carried by the next observed frame.
+            source.CanIngressDropped += 3;
+            Assert.Equal(3, capture.Dropped);
             source.CanSubscriptionDropped += 1;
-            Assert.Equal(6, capture.Dropped);
+            Assert.Equal(4, capture.Dropped);
             await capture.CloseAsync();
-            Assert.Equal(6, capture.Dropped);
+            Assert.Equal(4, capture.Dropped);
         }
         finally
         {
