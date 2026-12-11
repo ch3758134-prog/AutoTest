@@ -25,6 +25,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private readonly RealTestWorkbenchService _realTest;
     private readonly AutomaticTestPlanService _plans = new();
     private readonly StationEcuProjectRegistry _projects = new();
+    private readonly ProductionStationProjectActivationService _projectActivation;
     private readonly SerialScannerWorkbenchViewModel _scanner;
     private readonly ProductionHidScanner _hidScanner;
     private readonly SemaphoreSlim _usbGate = new(1, 1);
@@ -51,6 +52,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     {
         _hardware = hardware;
         _realTest = realTest;
+        _projectActivation = new(hardware, _plans, _projects);
         _scanner = new SerialScannerWorkbenchViewModel(SetStatusOnUi);
         _hidScanner = new ProductionHidScanner(_scanner);
         Operator = new AutomaticTestHomeViewModel(_plans, hardware, _scanner,
@@ -135,51 +137,17 @@ public sealed class ProductionStationHostViewModel : BindableBase
         if (PhysicalStationIsBusy || _importing)
             throw new InvalidOperationException("当前工位正在执行真实任务，不能切换 ECU 工程。");
 
-        var exact = await StationEcuProjectRegistry.OpenProjectAsync(selected.ManifestPath);
-        if (exact.ProjectId != selected.ProjectId)
-            throw new InvalidDataException("路径对应的 ECU 工程已经改变，请重新定位工程。");
-        var (definition, manifestHash) =
-            await ProjectRepository.OpenWithFingerprintAsync(exact.ManifestPath);
-        var context = new OpenProjectContext(definition, exact.ManifestPath, manifestHash);
-        // Both EXEs use the same real CAN-rate policy. Station gate prevents
-        // race with automatic USB connection while selecting a new model.
+        // The host owns USB mutual exclusion and the operator's status. All
+        // project identity, frozen TEST and selected-model restoration belong
+        // to the Application activation service, not the WPF host.
         await _usbGate.WaitAsync();
         try
         {
-            await StationCanConnectionService.ApplyProjectRateIfConnectedAsync(
-                _hardware, context.RootDirectory);
+            var exact = await _projectActivation.ActivateAsync(selected);
+            Status = "当前 ECU 工程：" + exact.ProjectName + " · 等待扫码";
+            return true;
         }
         finally { _usbGate.Release(); }
-
-        var prior = _plans.Current?.Project;
-        try
-        {
-            // Scanning another ECU of the SAME saved revision must not rebuild
-            // the TEST tree or invalidate an already displayed scan. Resource
-            // bytes are still verified by PrepareAsync and again before START.
-            var sameProject = _plans.Current is { ResourceReady: true } current &&
-                current.Project.Definition.Id.Value == exact.ProjectId &&
-                string.Equals(current.Project.ManifestPath, exact.ManifestPath,
-                    StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(current.Project.ManifestSha256, context.ManifestSha256,
-                    StringComparison.OrdinalIgnoreCase);
-            if (!sameProject)
-            {
-                await _plans.RestoreAsync(context);
-                if (_plans.Current?.Project.Definition.Id.Value != selected.ProjectId)
-                    throw new InvalidDataException("工程 TEST 无法读取：" + _plans.Issue);
-            }
-            await _projects.SelectAsync(exact);
-        }
-        catch
-        {
-            if (prior is not null) await _plans.RestoreAsync(prior);
-            else _plans.ClearForProductionScan();
-            throw;
-        }
-
-        Status = "当前 ECU 工程：" + exact.ProjectName + " · 等待扫码";
-        return true;
     }
 
     private async Task ImportProjectAsync()
