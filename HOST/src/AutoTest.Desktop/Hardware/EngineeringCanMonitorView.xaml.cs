@@ -68,7 +68,7 @@ public partial class EngineeringCanMonitorView : UserControl
         }
     }
 
-    private void Filter_Changed(object sender, SelectionChangedEventArgs e)
+    private void Filter_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (_rows is null || _source is null) return;
         ApplyFilters();
