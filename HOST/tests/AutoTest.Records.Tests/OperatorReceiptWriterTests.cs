@@ -124,7 +124,7 @@ public sealed class OperatorReceiptWriterTests
     }
 
     [Fact]
-    public void CertifiedProductionReceiptAndHtmlCannotBeOverwritten()
+    public void CommittedIncompleteProductionReceiptAndHtmlCannotBeOverwritten()
     {
         var root = Path.Combine(Path.GetTempPath(),
             "autotest-committed-receipt-" + Guid.NewGuid().ToString("N"));
@@ -134,7 +134,7 @@ public sealed class OperatorReceiptWriterTests
             id, "PRODUCTION", started, started.AddSeconds(5),
             "HYDEPB-IMMUTABLE", Guid.NewGuid(), "SCANNER", "project.autotest",
             "fingerprint", "firmware", "usb", 1, "烧录完成", [],
-            "生产检测 FAIL", "功能判定不符合", [], 0, 0,
+            "检测未完成", "预检没有完成", [], 0, 0,
             "HydEPB", "SOFTWARE_START");
         try
         {
@@ -158,7 +158,7 @@ public sealed class OperatorReceiptWriterTests
                     receipt with { Error = "后到的旧界面回调" }));
             Assert.Equal(originalJson, File.ReadAllBytes(json));
             Assert.Equal(originalHtml, File.ReadAllBytes(html));
-            Assert.Equal("FAIL", Assert.Single(
+            Assert.Equal("检测未完成", Assert.Single(
                 ProductionInspectionArchive.ReadHistory(
                     "HYDEPB-IMMUTABLE", 10, root)).Result);
         }
