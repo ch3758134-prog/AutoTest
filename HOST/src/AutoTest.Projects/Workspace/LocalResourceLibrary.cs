@@ -187,6 +187,9 @@ public sealed class LocalResourceLibrary
         }
         var dir = Path.Combine(_root, FolderFor(kind));
         Directory.CreateDirectory(dir);
+        if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException(
+                "资源库类型目录不能是链接目录，禁止保存到外部位置。");
         var nameBase = name;
         for (var suffix = 1; suffix <= 10000; suffix++)
         {
