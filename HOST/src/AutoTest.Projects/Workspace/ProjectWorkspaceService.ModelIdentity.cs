@@ -23,6 +23,10 @@ public sealed partial class ProjectWorkspaceService
                 throw new InvalidOperationException("工程扫码期望已被其他编辑器修改，请重新打开后编辑。");
             var model = expectation.Fields.FirstOrDefault(x =>
                 x.Name == ProjectBarcodeExpectation.Model)?.Expected;
+            // Fail at the owning edit boundary, not at global project OPEN.
+            // A saved rule may never authorize START with missing expected
+            // values or overlapping fixed-position fields.
+            expectation.Validate(model, current.Definition.CustomerCode);
             var candidate = (current.Definition with
             {
                 EcuModelCode = model,

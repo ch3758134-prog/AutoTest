@@ -93,4 +93,21 @@ public sealed class ProductionBarcodeContractTests
                 template, "HYDEPB", "LvTong"));
     }
 
+    [Fact]
+    public void IncompleteHistoricBarcodeDraftDoesNotMakeTheEcuProjectUnreadable()
+    {
+        var draft = AutoTest.Projects.Project.ProjectBarcodeExpectation.CreateDraft(
+            "HYDEPB");
+        var project = AutoTest.Projects.Project.ProjectDefinition.Create("Hyd") with
+        {
+            EcuModelCode = "HYDEPB", CustomerCode = "LvTong",
+            BarcodeExpectation = draft
+        };
+        // Engineering can still open and correct a previous draft.
+        project.Validate();
+        // The same draft is never accepted as a production barcode rule.
+        Assert.False(EcuProjectBarcodeMatch.Matches(
+            "HYDEPB-LvTong-20261130-00001", project));
+    }
+
 }
