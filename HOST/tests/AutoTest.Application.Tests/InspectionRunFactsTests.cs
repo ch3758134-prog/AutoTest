@@ -104,6 +104,24 @@ public sealed class InspectionRunFactsTests
         Assert.Same(fault, assessed.BlockingBoundaryFailure);
     }
 
+    [Theory]
+    [InlineData(RealTestVerdict.Passed, RealStepStatus.Timeout)]
+    [InlineData(RealTestVerdict.Passed, RealStepStatus.InvalidData)]
+    [InlineData(RealTestVerdict.CompletedNoAssertion, RealStepStatus.NoData)]
+    public void ContradictorySuccessCannotContinueWithFailedTestStep(
+        RealTestVerdict verdict, RealStepStatus stepStatus)
+    {
+        var failed = new RealStepFact(default, "AssertSignal",
+            stepStatus, "", "", "", DateTimeOffset.UtcNow)
+        {
+            Phase = TestPhase.Test
+        };
+        var assessment = InspectionRunFacts.AssessCase(
+            verdict, new[] { failed }, null);
+        Assert.Equal(InspectionCaseContinuation.Stop, assessment.Continuation);
+        Assert.Equal("执行异常", assessment.DisplayState);
+    }
+
     [Fact]
     public void UnexplainedAssertionFailureWithoutAFailedStepCannotContinue()
     {
