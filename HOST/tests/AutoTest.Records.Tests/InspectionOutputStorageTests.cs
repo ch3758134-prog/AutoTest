@@ -60,7 +60,7 @@ public sealed class InspectionOutputStorageTests
             using var document = JsonDocument.Parse(File.ReadAllBytes(json));
             Assert.Equal("ECU-2026",
                 document.RootElement.GetProperty("DutSerial").GetString());
-            Assert.Equal(0, Directory.GetFiles(root, "*.json").Length);
+            Assert.Empty(Directory.GetFiles(root, "*.json"));
         }
         finally
         {
