@@ -40,4 +40,19 @@ public sealed class ProductionEvidencePathContractTests
         Assert.Contains("InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot)",
             operatorRun);
     }
+    [Fact]
+    public void ArchiveHashingIsOffTheWpfDispatcherAndFollowsPhysicalCleanup()
+    {
+        var operatorRun = Source("AutomaticTestHomeViewModel.Run.cs");
+        var finish = operatorRun.IndexOf("StationActuationRecoveryStore.CompleteNormalRelease(",
+            StringComparison.Ordinal);
+        var backgroundZip = operatorRun.IndexOf(
+            "await Task.Run(() => inspectionCapture.PackageAsync(", StringComparison.Ordinal);
+        var backgroundCommit = operatorRun.IndexOf(
+            "await Task.Run(() => ProductionInspectionArchive.CommitTerminal(",
+            StringComparison.Ordinal);
+        Assert.True(finish >= 0 && finish < backgroundZip &&
+            backgroundZip < backgroundCommit);
+    }
+
 }

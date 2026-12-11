@@ -1900,18 +1900,25 @@ public sealed partial class AutomaticTestHomeViewModel
                 {
                     if (inspectionCapture is null)
                         throw new IOException("本台检测缺少完整归档采集器。");
-                    await inspectionCapture.PackageAsync(
+                    var completedCaseEvidence = results.Select(
+                        x => (x.RunId, x.ReportFile)).ToArray();
+                    // Physical execution and UI callbacks have ended. The
+                    // independent ZIP packager and hash verifier are file
+                    // operations only; don't stall the WPF dispatcher while
+                    // reading thousands of CAN rows and large wave payloads.
+                    // The durable marker is still strictly AFTER ZIP close.
+                    await Task.Run(() => inspectionCapture.PackageAsync(
                         Path.Combine(ProductionInspectionArchive.FolderFor(started, productionDataRoot),
                             _operatorRunId.ToString("N") + ".json"),
                         htmlReport, opened.Definition, opened.RootDirectory,
                         opened.ManifestPath, opened.ManifestSha256,
-                        results.Select(x => (x.RunId, x.ReportFile)).ToArray(),
+                        completedCaseEvidence,
                         frozen.PreparationFingerprint, frozen.FirmwareSha256,
                         NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
-                        InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot));
-                    ProductionInspectionArchive.CommitTerminal(
+                        InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot)));
+                    await Task.Run(() => ProductionInspectionArchive.CommitTerminal(
                         started, _operatorRunId, outcome, productionDataRoot,
-                        requireArchive: true);
+                        requireArchive: true));
                     terminalCommitted = true;
                     // Publish the exact committed result before any UI or
                     // report-link notification can fail.
