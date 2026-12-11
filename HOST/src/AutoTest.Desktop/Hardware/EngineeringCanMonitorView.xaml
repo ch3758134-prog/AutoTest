@@ -87,14 +87,14 @@
     PreviewMouseRightButtonDown="CanTable_PreviewMouseRightButtonDown"
     SelectionMode="Single" SelectionUnit="Row"
     AutoGenerateColumns="False" AllowEditing="False" AllowSorting="False"
-    HeaderRowHeight="36" RowHeight="28" ColumnSizer="Star"
+    HeaderRowHeight="36" RowHeight="28" ColumnSizer="None"
     FontFamily="Consolas" FontSize="11" Background="White"
     BorderBrush="#DCE5EF" BorderThickness="0,1,0,1">
     <syncfusion:SfDataGrid.Columns>
-     <syncfusion:GridTextColumn HeaderText="时间" MappingName="MonitorTime"/>
-     <syncfusion:GridTextColumn HeaderText="ID" MappingName="Id"/>
-     <syncfusion:GridTextColumn HeaderText="DATA" MappingName="SpacedData"/>
-     <syncfusion:GridTextColumn HeaderText="次数" MappingName="CountDisplay"/>
+     <syncfusion:GridTextColumn HeaderText="时间" MappingName="MonitorTime" Width="88"/>
+     <syncfusion:GridTextColumn HeaderText="ID" MappingName="Id" Width="92"/>
+     <syncfusion:GridTextColumn HeaderText="DATA" MappingName="SpacedData" Width="229"/>
+     <syncfusion:GridTextColumn HeaderText="次数" MappingName="CountDisplay" Width="70"/>
     </syncfusion:SfDataGrid.Columns>
     <syncfusion:SfDataGrid.ContextMenu>
       <ContextMenu>
