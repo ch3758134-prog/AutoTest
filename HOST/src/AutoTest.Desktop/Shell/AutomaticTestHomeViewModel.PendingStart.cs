@@ -81,12 +81,20 @@ public sealed partial class AutomaticTestHomeViewModel
             });
         }
         catch (OperationCanceledException) { }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            InvalidOperationException or UnauthorizedAccessException)
+        catch (Exception error) when (error is not OutOfMemoryException and not
+            AccessViolationException)
         {
+            // This task is started independently of the UI command. Preserve
+            // unexpected USB/hot-unplug faults rather than allowing its Task
+            // exception to be lost while the operator waits for a key press.
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                "Pending physical production START", error);
             OnUi(() =>
             {
-                if (!ReferenceEquals(_pendingPhysicalStart, gate)) return;
+                if (!ReferenceEquals(_pendingPhysicalStart, gate) ||
+                    _prepared?.AcceptedScannerObservation?.ObservationId !=
+                        accepted.ObservationId)
+                    return;
                 // A failed external key reader never blocks the independent
                 // visible software START. It is NOT reported as a pressed key.
                 CancelPendingPhysicalStart();
