@@ -116,6 +116,7 @@ public sealed class InspectionRunFactsTests
         Assert.Same(app, typeof(AutoTest.Desktop.Hardware.StationCanConnectionService).Assembly);
         Assert.Same(app, typeof(AutoTest.Desktop.Hardware.ProductionPhysicalKeyGate).Assembly);
         Assert.Same(app, typeof(AutoTest.Desktop.Hardware.StationProcessLease).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Hardware.EngineeringCanDecodeCatalog).Assembly);
     }
 
     [Fact]

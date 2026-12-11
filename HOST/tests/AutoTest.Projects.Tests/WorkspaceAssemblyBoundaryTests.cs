@@ -14,6 +14,7 @@ public sealed class WorkspaceAssemblyBoundaryTests
         Assert.Same(assembly, typeof(ProjectResourceRevisionArchive).Assembly);
         Assert.Same(assembly, typeof(ProjectDbcDefinition).Assembly);
         Assert.Same(assembly, typeof(ProjectDbcSignalCompatibility).Assembly);
+        Assert.Same(assembly, typeof(AutoTest.Desktop.Testing.DbcPresentation).Assembly);
         Assert.Same(assembly, typeof(LocalResourceLibrary).Assembly);
         Assert.Same(assembly, typeof(PortableWaveStandardLibrary).Assembly);
         Assert.Same(assembly, typeof(ProjectConfigurationCodec).Assembly);
