@@ -489,7 +489,20 @@ public sealed partial class RealTestWorkbenchService
                         new CancellationTokenSource(TimeSpan.FromSeconds(8));
                     await Actions.CleanupAsync(deadline.Token);
                 }
-                catch (Exception error) { cleanupError = error; }
+                catch (Exception error)
+                {
+                    cleanupError = error;
+                    // Revoking the local HOST/USB write fence does not send
+                    // CAN, change KEY_SIM outputs or operate IGN. If the
+                    // adapter's own cleanup failed, still try to close that
+                    // physical-write authority before releasing the station.
+                    try { await _owner._hardware.RevokeTestRunAsync(); }
+                    catch (Exception revokeError) when (revokeError is not
+                        OutOfMemoryException and not AccessViolationException)
+                    {
+                        cleanupError = new AggregateException(error, revokeError);
+                    }
+                }
                 finally
                 {
                     // Stop observing real bus traffic at the exact cleanup
