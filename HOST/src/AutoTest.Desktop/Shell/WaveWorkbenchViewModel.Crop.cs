@@ -75,11 +75,15 @@ public sealed partial class WaveWorkbenchViewModel
     private void RecordActualActionTimes(TestDocument program, RealRunResult result)
     {
         _recordedActions.Clear();
-        var names = program.Phases[TestPhase.Test]
-            .ToDictionary(node => node.Id, node => node.Name);
+        // Walk the expanded TEST tree so nested IF/LOOP/public-flow actions
+        // use their actual authored names rather than disappearing from A/B
+        // annotations. Only TEST-phase runtime occurrences are action markers.
+        var names = program.Walk().GroupBy(node => node.Id)
+            .ToDictionary(group => group.Key, group => group.First().Name);
         foreach (var fact in result.Facts)
         {
-            if (fact.StartedUtc is not { } started ||
+            if (fact.Phase != TestPhase.Test ||
+                fact.StartedUtc is not { } started ||
                 fact.CompletedUtc is not { } completed ||
                 completed < started || !names.TryGetValue(fact.Step, out var label) ||
                 fact.Status == RealStepStatus.Skipped)
