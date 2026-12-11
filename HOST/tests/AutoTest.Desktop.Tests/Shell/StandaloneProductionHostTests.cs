@@ -96,6 +96,16 @@ public sealed class StandaloneProductionHostTests
     }
 
     [Fact]
+    public void EngineeringDoesNotBuildAnInvisibleSecondProductionScreen()
+    {
+        Assert.Null(typeof(MainWindowViewModel).GetProperty("AutomaticTestView"));
+        Assert.Null(typeof(MainWindowViewModel).GetProperty("ShowProductionWorkspaceCommand"));
+        Assert.Null(typeof(MainWindowViewModel).GetProperty("IsProductionWorkspace"));
+        Assert.Equal(typeof(string),
+            typeof(MainWindowViewModel).GetProperty("WindowTitle")?.PropertyType);
+    }
+
+    [Fact]
     public void EngineeringWindowHasAOneClickEntryToSeparateProduction()
     {
         var xamlPath = Path.Combine(AppContext.BaseDirectory,

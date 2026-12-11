@@ -16,7 +16,6 @@ public sealed partial class MainWindowViewModel
     private AutomaticTestPlanService _automaticTestPlans = null!;
     private AutomaticTestHomeViewModel _automaticTestHome = null!;
     // Engineering is an independent executable; production has its own shell.
-    private AutoTestWorkspaceKind _activeWorkspace = AutoTestWorkspaceKind.Engineering;
     private bool _compactShell;
     /// <summary>
     /// Desktop chrome density only. Does not change the active ECU project,
@@ -32,14 +31,11 @@ public sealed partial class MainWindowViewModel
     private bool _developerRestored;
     private EngineeringVerificationWindow? _engineeringVerificationWindow;
 
-    public AutomaticTestHomeView AutomaticTestView { get; private set; } = null!;
-    public bool IsProductionWorkspace => _activeWorkspace == AutoTestWorkspaceKind.Production;
-    public bool IsEngineerWorkspace => _activeWorkspace == AutoTestWorkspaceKind.Engineering;
-    public bool IsEngineeringHomeSpace => IsEngineerWorkspace;
-    public bool IsWorkbenchWorkspace => !IsProductionWorkspace;
-    public string WindowTitle => IsProductionWorkspace
-        ? "AutoTest · 生产检测" : "AutoTest · 工程开发";
-    public DelegateCommand ShowProductionWorkspaceCommand { get; private set; } = null!;
+    // This EXE is engineering-only; production has its own real shell.
+    public bool IsEngineerWorkspace => true;
+    public bool IsEngineeringHomeSpace => true;
+    public bool IsWorkbenchWorkspace => true;
+    public string WindowTitle => "AutoTest · 工程开发";
     public DelegateCommand ShowEngineerWorkspaceCommand { get; private set; } = null!;
     public DelegateCommand ConfigureAutomaticTestCommand { get; private set; } = null!;
     public DelegateCommand ArmEngineeringFullRunCommand { get; private set; } = null!;
@@ -57,7 +53,6 @@ public sealed partial class MainWindowViewModel
     private ProductionPreparationWindow? _productionPreparationWindow;
     private StationEcuProjectsWindow? _barcodeBindingsWindow;
     private readonly StationEcuProjectRegistry _stationProjects = new();
-    private bool _operatorProjectImportBusy;
     public DelegateCommand OpenProductionProjectLibraryCommand { get; private set; } = null!;
 
     private void InitializeProductionWorkspace()
@@ -72,10 +67,9 @@ public sealed partial class MainWindowViewModel
         _automaticTestHome = new AutomaticTestHomeViewModel(_automaticTestPlans, _hardware,
             _scannerWorkbench, _workspace, _realTest,
             () => { _ = ShowDeveloperAsync(); },
-            OpenSerialScannerWindow, () => IsProductionWorkspace,
-            _stationProjects, ActivateStationEcuProjectAsync,
-            OpenProductionProjectLibrary, ImportProductionProjectFromOperatorAsync);
-        AutomaticTestView = new AutomaticTestHomeView { DataContext = _automaticTestHome };
+            OpenSerialScannerWindow, isProductionWorkspace: () => false,
+            stationProjects: _stationProjects,
+            openProductionLibrary: OpenProductionProjectLibrary);
         EnterEngineeringVerificationCommand = new DelegateCommand(
             async () => await EnterEngineeringVerificationAsync(),
             () => !_realTest.IsRunning && !_automaticTestHome.IsOperatorRunning &&
@@ -100,9 +94,6 @@ public sealed partial class MainWindowViewModel
         ShowEngineerWorkspaceCommand = new DelegateCommand(
             async () => await NavigateWithErrorReportingAsync(
                 ShowDeveloperAsync, "切换到工程开发"));
-        ShowProductionWorkspaceCommand = new DelegateCommand(
-            async () => await NavigateWithErrorReportingAsync(
-                ShowAutomaticTestAsync, "切换到生产检测"));
         NavigateProductionPreparationCommand = new DelegateCommand(
             OpenProductionPreparationWindow);
     }
@@ -145,60 +136,6 @@ public sealed partial class MainWindowViewModel
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             StatusMessage = "无法打开当前 ECU 工程：" + error.Message;
-        }
-    }
-
-    /// <summary>
-    /// Choose the actual saved ECU project here without opening an editor.
-    /// An external .atpkg is only file transfer between PCs, not a publishing
-    /// or production-enablement operation. No physical outputs change here.
-    /// </summary>
-    private async Task ImportProductionProjectFromOperatorAsync()
-    {
-        if (!IsProductionWorkspace || _operatorProjectImportBusy ||
-            _realTest.IsRunning || _automaticTestHome.IsOperatorRunning ||
-            _hardwareBusy || _ecuCanBaudApplying ||
-            _hardware.IsTestRunApproved || _hardware.HasManualCanRowLeases ||
-            _hardware.IsFlashSecuritySensitive ||
-            _hardware.IsManualCanBatchApproved ||
-            _hardware.IsManualKeyActionApproved)
-        {
-            _automaticTestHome.ReportProductionImportError(
-                "工位正在执行真实操作。请先完成本台检测后再切换工程。");
-            return;
-        }
-
-        _operatorProjectImportBusy = true;
-        _automaticTestHome.SetProductionImportInProgress(true);
-        try
-        {
-            var dialog = new OpenFileDialog
-            {
-                Title = "导入 ECU 检测工程",
-                Filter = "ECU 工程 (*.autotest)|*.autotest|" +
-                         "完整 ECU 工程包 (*.atpkg)|*.atpkg",
-                Multiselect = false,
-                CheckFileExists = true
-            };
-            if (dialog.ShowDialog(global::System.Windows.Application.Current?.MainWindow) != true)
-                return;
-
-            var selected = await _stationProjects.ImportFileAsync(dialog.FileName);
-            // 工程加入目录不等于启动运行，不强制提前加载 FLASH/TEST。
-            await _stationProjects.AddAsync(selected);
-            _automaticTestHome.SelectProductionProjectAfterImport(selected);
-            StatusMessage = "已添加 ECU 工程：" + selected.ProjectName +
-                "。直接扫码，匹配后等待 START。";
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            _automaticTestHome.ReportProductionImportError(error.Message);
-            StatusMessage = "导入检测工程失败：" + error.Message;
-        }
-        finally
-        {
-            _operatorProjectImportBusy = false;
-            _automaticTestHome.SetProductionImportInProgress(false);
         }
     }
 
@@ -269,78 +206,6 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// Use the actual saved ECU project, not an installed/published package.
-    /// Never change the engineering editor's Current. Production reads this
-    /// exact saved project on each scan, including later engineering edits.
-    /// This operation has no clamp, IGN or FLASH side effects.
-    /// </summary>
-    private async Task<bool> ActivateStationEcuProjectAsync(
-        StationEcuProject selected)
-    {
-        if (!IsProductionWorkspace ||
-            _hardwareBusy || _ecuCanBaudApplying ||
-            _realTest.IsRunning || _automaticTestHome.IsOperatorRunning ||
-            _hardware.IsTestRunApproved || _hardware.HasManualCanRowLeases ||
-            _hardware.IsFlashSecuritySensitive ||
-            _hardware.IsManualCanBatchApproved ||
-            _hardware.IsManualKeyActionApproved)
-            throw new InvalidOperationException(
-                "工位正在执行任务，请结束当前 ECU 后再切换工程。");
-        var projectRef = await StationEcuProjectRegistry.OpenProjectAsync(
-            selected.ManifestPath);
-        if (projectRef.ProjectId != selected.ProjectId)
-            throw new InvalidDataException("此路径对应的 ECU 工程已改变，请重新定位工程。");
-        var path = projectRef.ManifestPath;
-        var bytes = await File.ReadAllBytesAsync(path);
-        var definition = await ProjectRepository.OpenDefinitionAsync(path);
-        var context = new OpenProjectContext(definition, path,
-            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
-        var native = await NativeFlashProfileStore.LoadAsync(context.RootDirectory);
-        // An engineer may open a work-in-progress project. Absence of FLASH
-        // is reported as the specific missing resource on scanning, rather
-        // than creating a fake "production approval" workflow.
-        if (native is not null && _hardware.IsConnected)
-        {
-            _hardware.SelectRequestedEcuCanBitrate(native.Profile.EcuCanKbps);
-            if (!_hardware.IsEcuCanBitrateApplied ||
-                _hardware.ConfirmedEcuCanBitrateKbps != native.Profile.EcuCanKbps)
-            {
-                var applied = await _hardware.ApplyRequestedEcuCanBitrateAsync();
-                if (applied != native.Profile.EcuCanKbps)
-                    throw new IOException("ECU CAN 波特率设置失败，当前不能开始真实检测。");
-            }
-        }
-        var prior = _automaticTestPlans.Current?.Project;
-        try
-        {
-            var sameProject = _automaticTestPlans.Current is { ResourceReady: true } current &&
-                current.Project.Definition.Id.Value == selected.ProjectId &&
-                string.Equals(current.Project.ManifestPath, context.ManifestPath,
-                    StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(current.Project.ManifestSha256, context.ManifestSha256,
-                    StringComparison.OrdinalIgnoreCase);
-            if (!sameProject)
-            {
-                await _automaticTestPlans.RestoreAsync(context);
-                if (_automaticTestPlans.Current?.Project.Definition.Id.Value !=
-                    selected.ProjectId)
-                    throw new InvalidDataException(
-                        "工程 TEST 无法读取：" + _automaticTestPlans.Issue);
-            }
-            await _stationProjects.SelectAsync(projectRef);
-        }
-        catch
-        {
-            if (prior is not null) await _automaticTestPlans.RestoreAsync(prior);
-            else _automaticTestPlans.ClearForProductionScan();
-            throw;
-        }
-        StatusMessage = "当前 ECU 工程：" + projectRef.ProjectName +
-            "。扫码后匹配完整资源，等待 START。";
-        return true;
-    }
-
-    /// <summary>
     /// The optional engineering whole-group verification is a direct tool
     /// action, not a required "debug completion" phase. Normal step/case
     /// debugging remains in TEST editor without any scanner prerequisite.
@@ -362,12 +227,6 @@ public sealed partial class MainWindowViewModel
             // Do not open IDE documents or ask the user to prepare a second
             // test plan. The engineering runner still uses the published
             // project, barcode binding and real TEST/FLASH execution service.
-            if (IsProductionWorkspace)
-            {
-                SetWorkspaceMode(false);
-                if (_workspace.Current is null)
-                    await RestoreAutomaticTestAtStartupAsync();
-            }
             await _automaticTestHome.RestoreAsync();
             _automaticTestHome.ArmEngineeringVerification(
                 startWithExplicitConsentOnScan: true);
@@ -453,7 +312,6 @@ public sealed partial class MainWindowViewModel
             StatusMessage = "开发测试正在执行，请先结束当前测试再切换工作区。";
             return;
         }
-        SetWorkspaceMode(false);
         if (!_developerRestored)
         {
             _developerRestored = true;
@@ -468,51 +326,4 @@ public sealed partial class MainWindowViewModel
         await _automaticTestHome.RestoreAsync();
     }
 
-    private async Task ShowAutomaticTestAsync()
-    {
-        if (_realTest.IsRunning || _automaticTestHome.IsOperatorRunning)
-        {
-            StatusMessage = "开发测试正在运行；请先停止，避免自动测试与调试争用工位。";
-            return;
-        }
-        if (!await PrepareEditorsForCloseAsync()) return;
-        // Navigation does not install, publish or bind any marker.
-        // The operator explicitly scans the ECU identity or selects a project.
-        _automaticTestHome.DisarmEngineeringVerification();
-        CloseEngineeringVerificationMonitor();
-        SetWorkspaceMode(true);
-        // Production restores its chosen real project, independently of the
-        // engineering editor. Unknown barcode markers remain visible.
-        await _automaticTestHome.RestoreAsync();
-    }
-
-    private void SetWorkspaceMode(bool automaticTest) =>
-        SetWorkspaceArea(automaticTest
-            ? AutoTestWorkspaceKind.Production
-            : AutoTestWorkspaceKind.Engineering);
-
-    /// <summary>
-    /// An explicit task workspace is independent of the active editor tab.
-    /// Switching navigation never chooses, publishes or opens another ECU
-    /// project and never changes the hardware execution scope.
-    /// </summary>
-    private void SetWorkspaceArea(AutoTestWorkspaceKind area)
-    {
-        if (_activeWorkspace == area) return;
-        _activeWorkspace = area;
-        RaisePropertyChanged(nameof(IsProductionWorkspace));
-        RaisePropertyChanged(nameof(IsEngineerWorkspace));
-        RaisePropertyChanged(nameof(IsWorkbenchWorkspace));
-        RaisePropertyChanged(nameof(IsEngineeringHomeSpace));
-        RaisePropertyChanged(nameof(WindowTitle));
-        // Workspace transitions affect production, engineering, tool and
-        // device commands together. No module-specific refresh list.
-        RefreshCommands();
-        StatusMessage = area switch
-        {
-            AutoTestWorkspaceKind.Production => "生产检测",
-            AutoTestWorkspaceKind.Engineering => "工程开发与调试",
-            _ => "AutoTest"
-        };
-    }
 }
