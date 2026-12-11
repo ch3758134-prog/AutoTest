@@ -1,4 +1,6 @@
 using AutoTest.Application.Production;
+using AutoTest.Testing.Authoring;
+using AutoTest.Testing.Runtime;
 using Xunit;
 
 namespace AutoTest.Application.Tests;
@@ -14,6 +16,21 @@ public sealed class InspectionRunFactsTests
     public void CandidateDoesNotPromoteMissingEvidence(
         bool complete, bool failed, bool passed, InspectionFunctionalResult expected) =>
         Assert.Equal(expected, InspectionRunFacts.Interpret(complete, failed, passed));
+
+    [Theory]
+    [InlineData("PrepareGate", TestPhase.Prepare, RealStepStatus.Completed, false)]
+    [InlineData("PrepareGate", TestPhase.Prepare, RealStepStatus.Timeout, true)]
+    [InlineData("PrepareGate", TestPhase.Prepare, RealStepStatus.ConditionFalse, false)]
+    [InlineData("AssertSignal", TestPhase.Test, RealStepStatus.InvalidData, false)]
+    [InlineData("Ign", TestPhase.Cleanup, RealStepStatus.DeviceError, true)]
+    [InlineData("Ign", TestPhase.Cleanup, RealStepStatus.Completed, false)]
+    public void SuccessfulPreparationDoesNotBlockLaterFunctionalFailures(
+        string type, TestPhase phase, RealStepStatus status, bool shouldBlock)
+    {
+        var fact = new RealStepFact(default, type, status, "", "", "",
+            DateTimeOffset.UtcNow) { Phase = phase };
+        Assert.Equal(shouldBlock, InspectionRunFacts.IsBlockingBoundaryFailure(fact));
+    }
 
     [Fact]
     public void ArchivePresentationRespectsDurableOutcome()
