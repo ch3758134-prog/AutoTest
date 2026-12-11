@@ -65,6 +65,7 @@ public sealed class TestEditorViewModel : BindableBase
     // inside the existing RealTestWorkbenchService and USB physical fence.
     private bool _runLaunchPending;
     private bool _runLaunchCancelled;
+    private bool _engineeringDebugPaused;
     private TaskCompletionSource<bool>? _saveCompletion;
     private long _runDisplayGeneration;
     private string _runVisualStatus = "待运行";
@@ -211,6 +212,22 @@ public sealed class TestEditorViewModel : BindableBase
             async () => await RunSelectedStepInteractiveAsync(),
             () => !IsBusy && !HasNewStepDraft &&
                 SelectedItem?.Kind == StepTreeItemKind.Step);
+        ContinueDebugCommand = new DelegateCommand(() =>
+        {
+            if (!_engineeringDebugPaused || !IsBusy) return;
+            _realTest.ContinueEngineering();
+            _engineeringDebugPaused = false;
+            RunVisualStatus = "正在运行";
+            RefreshCommands();
+        }, () => IsBusy && _engineeringDebugPaused);
+        StepDebugCommand = new DelegateCommand(() =>
+        {
+            if (!_engineeringDebugPaused || !IsBusy) return;
+            _realTest.StepEngineering();
+            _engineeringDebugPaused = false;
+            RunVisualStatus = "单步执行中";
+            RefreshCommands();
+        }, () => IsBusy && _engineeringDebugPaused);
         StopRunCommand = new DelegateCommand(() =>
         {
             // Stop must also cancel USB/DBC/RECORD preparation, before the
@@ -1080,6 +1097,8 @@ public sealed class TestEditorViewModel : BindableBase
     public DelegateCommand PrepareRunApprovalCommand { get; }
     public DelegateCommand RunCommand { get; }
     public DelegateCommand RunSelectedStepCommand { get; }
+    public DelegateCommand ContinueDebugCommand { get; }
+    public DelegateCommand StepDebugCommand { get; }
     public DelegateCommand StopRunCommand { get; }
 
     /// <summary>
@@ -1724,6 +1743,7 @@ public sealed class TestEditorViewModel : BindableBase
             return;
         }
         _singleRunCancellation = new CancellationTokenSource();
+        _engineeringDebugPaused = false;
         IsBusy = true;
         RunFacts.Clear();
         RunFactRows.Clear();
@@ -1787,13 +1807,32 @@ public sealed class TestEditorViewModel : BindableBase
             if (dispatcher.CheckAccess()) ShowStep();
             else _ = dispatcher.BeginInvoke((Action)ShowStep);
         }
+        void OnEngineeringStepPaused(StepId step, string name, TestPhase phase)
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher is null) return;
+            void ShowPaused()
+            {
+                if (displayGeneration != _runDisplayGeneration || !IsBusy)
+                    return;
+                _engineeringDebugPaused = true;
+                RunVisualStatus = "已暂停";
+                RunCurrentStep = "暂停于：" + name + "（尚未执行）";
+                ActiveRunStepChanged?.Invoke(step);
+                RefreshCommands();
+            }
+            if (dispatcher.CheckAccess()) ShowPaused();
+            else _ = dispatcher.BeginInvoke((Action)ShowPaused);
+        }
         _realTest.StepBegan += OnPhysicalStepStarted;
         _realTest.StepReported += OnPhysicalStep;
+        _realTest.EngineeringStepPaused += OnEngineeringStepPaused;
         try
         {
             var result = await _realTest.ExecuteAsync(candidate, RunApproval,
                 DutIdentity, _singleRunCancellation!.Token,
-                isolatedStep: singleStep);
+                isolatedStep: singleStep,
+                enableEngineeringBreakpoints: !singleStep);
             RunFacts.Clear();
             RunFactRows.Clear();
             foreach (var fact in result.Facts)
@@ -1868,6 +1907,8 @@ public sealed class TestEditorViewModel : BindableBase
             StatusMessage = RunSummary;
             _realTest.StepReported -= OnPhysicalStep;
             _realTest.StepBegan -= OnPhysicalStepStarted;
+            _realTest.EngineeringStepPaused -= OnEngineeringStepPaused;
+            _engineeringDebugPaused = false;
             ++_runDisplayGeneration;
             _singleRunCancellation?.Dispose();
             _singleRunCancellation = null;
@@ -2018,7 +2059,7 @@ public sealed class TestEditorViewModel : BindableBase
         var next = step.Properties.GetValueOrDefault("editor.breakpoint", "false") == "true"
             ? "false" : "true";
         Mutate(() => _transaction.SetProperty(step.Id, "editor.breakpoint", next),
-            step.Id, next == "true" ? "已设置步骤断点（只影响编辑标记，运行器尚未接线）" : "已清除断点");
+            step.Id, next == "true" ? "已设置断点，工程运行将在该步骤前暂停。" : "已清除断点");
     }
 
     public void RenameSelected(string name)
@@ -2280,6 +2321,8 @@ public sealed class TestEditorViewModel : BindableBase
         PrepareRunApprovalCommand?.RaiseCanExecuteChanged();
         RunCommand?.RaiseCanExecuteChanged();
         RunSelectedStepCommand?.RaiseCanExecuteChanged();
+        ContinueDebugCommand?.RaiseCanExecuteChanged();
+        StepDebugCommand?.RaiseCanExecuteChanged();
         StopRunCommand?.RaiseCanExecuteChanged();
     }
 
