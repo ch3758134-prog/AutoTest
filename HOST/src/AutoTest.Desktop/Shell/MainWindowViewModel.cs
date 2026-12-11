@@ -237,8 +237,26 @@ public sealed partial class MainWindowViewModel : BindableBase
         _hardware.EvidenceRecorded += QueueHardwareStatusUi;
         // CAN UI uses one bounded, fixed-rate dispatcher batch; never queue one WPF job per frame.
         InitializeCanMonitorUi();
-        _workspace.CurrentChanged += (_, _) =>
+        _workspace.CurrentChanged += OnWorkspaceChanged;
+        RebuildResourceTree();
+        RaiseStartStateChanged();
+    }
+
+    private void OnWorkspaceChanged(object? sender, EventArgs e)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
         {
+            if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+                dispatcher.BeginInvoke(new Action(HandleWorkspaceChanged));
+            return;
+        }
+
+        HandleWorkspaceChanged();
+    }
+
+    private void HandleWorkspaceChanged()
+    {
             var previous = _resourceTreeSnapshot;
             var current = _workspace.Current;
             var isProjectSwitch = ProjectWorkspaceChangeClassifier.IsProjectSwitch(
@@ -302,9 +320,6 @@ public sealed partial class MainWindowViewModel : BindableBase
             }
             RefreshCommands();
             QueueEngineeringSetupRefresh();
-        };
-        RebuildResourceTree();
-        RaiseStartStateChanged();
     }
 
     public sealed record CanMonitorRow(string Time, string Port, string Id, string Format,

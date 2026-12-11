@@ -187,8 +187,14 @@ public sealed partial class AutomaticTestHomeViewModel
     private static void OnUi(Action action)
     {
         var dispatcher = global::System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess()) action();
-        else dispatcher.BeginInvoke(action);
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            dispatcher.BeginInvoke(action);
     }
 
     public void OnPublishedConfigurationChanged() => OnUi(() =>

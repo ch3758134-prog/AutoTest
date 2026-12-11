@@ -1,5 +1,4 @@
 using System.IO;
-using System.Windows;
 using AutoTest.Projects.Project;
 using AutoTest.Projects.Resources;
 using AutoTest.Projects.Dbc.Editing;
@@ -45,23 +44,12 @@ public sealed partial class ProjectWorkspaceService
     public event EventHandler? CurrentChanged;
 
     /// <summary>
-    /// Project file I/O can complete on a worker thread (scanner routing,
-    /// resource import and specialist tools all use the same workspace).
-    /// All workspace listeners update WPF-bound trees and ObservableCollections:
-    /// never deliver this event on an arbitrary I/O thread.
+    /// Workspace notifications follow the operation's continuation thread.
+    /// Presentation subscribers must marshal their own WPF-bound updates;
+    /// the project service itself has no UI-thread or dispatcher ownership.
     /// </summary>
-    private void NotifyCurrentChanged()
-    {
-        var dispatcher = global::System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess())
-        {
-            CurrentChanged?.Invoke(this, EventArgs.Empty);
-            return;
-        }
-        if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
-            dispatcher.BeginInvoke(new Action(() =>
-                CurrentChanged?.Invoke(this, EventArgs.Empty)));
-    }
+    private void NotifyCurrentChanged() =>
+        CurrentChanged?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Validate strings without touching disk; safe for each TextBox keystroke.</summary>
     public static string ValidateInput(string name, string parentDirectory)
