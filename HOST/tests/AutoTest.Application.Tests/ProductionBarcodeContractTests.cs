@@ -60,4 +60,37 @@ public sealed class ProductionBarcodeContractTests
             EcuProjectBarcodeMatch.RequireMatch(scan, "OTHER-LvTong", project));
     }
 
+    [Fact]
+    public void FixedPositionWithoutAnyDelimiterMatchesTheSameProductionProject()
+    {
+        var rule = AutoTest.Projects.Project.ProjectBarcodeExpectation.FromTemplate(
+            "fixed:{ModelCode:1:6}{CustomerCode:7:6}{ProductionDate:13:8}{DutSerial:21:5}",
+            "HYDEPB", "LvTong");
+        var project = AutoTest.Projects.Project.ProjectDefinition.Create("Hyd") with
+        {
+            EcuModelCode = "HYDEPB", CustomerCode = "LvTong",
+            BarcodeExpectation = rule
+        };
+        Assert.Equal("fixed:{ModelCode:1:6}{CustomerCode:7:6}{ProductionDate:13:8}{DutSerial:21:5}",
+            rule.ToTemplate());
+        const string raw = "HYDEPBLvTong2026113000001";
+        Assert.True(EcuProjectBarcodeMatch.Matches(raw, project));
+        EcuProjectBarcodeMatch.RequireMatch(raw, "HYDEPB-LvTong", project);
+        Assert.False(EcuProjectBarcodeMatch.Matches(raw + "X", project));
+        Assert.False(EcuProjectBarcodeMatch.Matches(
+            "HYDEPBWrongX2026113000001", project));
+    }
+
+    [Theory]
+    [InlineData("fixed:{ModelCode:1:6}{CustomerCode:6:6}{DutSerial:12:5}")]
+    [InlineData("fixed:{ModelCode:1:5}{CustomerCode:6:6}{DutSerial:12:5}")]
+    [InlineData("fixed:{ModelCode:1:6}{CustomerCode:8:6}{DutSerial:14:5}")]
+    public void FixedStructureRejectsOverlapGapsAndIncorrectExpectedLengths(
+        string template)
+    {
+        Assert.Throws<AutoTest.Projects.Project.ProjectDataException>(() =>
+            AutoTest.Projects.Project.ProjectBarcodeExpectation.FromTemplate(
+                template, "HYDEPB", "LvTong"));
+    }
+
 }

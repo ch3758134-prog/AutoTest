@@ -130,4 +130,32 @@ public sealed class StationBarcodeMatcherTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task RegisteredFixedPositionBarcodeRoutesToOneEcu()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-fixed-position-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Hyd", root);
+            await workspace.SaveProjectInfoAsync("Hyd", "HYDEPB", "LvTong");
+            var opened = workspace.Current!;
+            var rule = AutoTest.Projects.Project.ProjectBarcodeExpectation.FromTemplate(
+                "fixed:{ModelCode:1:6}{CustomerCode:7:6}{DutSerial:13:5}",
+                "HYDEPB", "LvTong");
+            await workspace.SaveBarcodeExpectationAsync(
+                opened.Definition.Id.Value, opened.ManifestPath, null, rule);
+            var registry = new StationEcuProjectRegistry(
+                Path.Combine(root, "station.json"));
+            await registry.AddAsync(await StationEcuProjectRegistry.OpenProjectAsync(
+                workspace.Current!.ManifestPath));
+            var matched = await registry.ResolveAsync("HYDEPBLvTong00001");
+            Assert.True(matched.Accepted, matched.Message);
+            Assert.False((await registry.ResolveAsync("HYDEPBLvTong00001EXTRA")).Accepted);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }

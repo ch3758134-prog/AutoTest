@@ -5,7 +5,8 @@ namespace AutoTest.Projects.Project;
 
 /// <summary>One complete barcode, ordered fields, explicit expected values.
 /// The project declares applicability; barcode data cannot select individual resources.</summary>
-public sealed record ProjectBarcodeField(string Name, string Purpose, string Expected = "");
+public sealed record ProjectBarcodeField(string Name, string Purpose,
+    string Expected = "", int Start = 0, int Length = 0);
 public sealed record ProjectBarcodeMatch(bool Accepted, string Explanation,
     IReadOnlyDictionary<string, string> Fields);
 
@@ -15,6 +16,10 @@ public sealed record ProjectBarcodeExpectation(string Separator,
     public const string Match = "Match", Identity = "Identity", Record = "Record";
     public const string Model = "ModelCode", Customer = "CustomerCode",
         Hardware = "HardwareCode", Serial = "DutSerial";
+
+    // Delimited and fixed-position labels share ONE project-owned rule.
+    // Fixed offsets are 1-based and cover the entire raw barcode exactly.
+    public string ParseMode { get; init; } = "Delimited";
 
     public const string ExampleTemplate =
         "{ModelCode}-{CustomerCode}-{ProductionDate}-{DutSerial}";
@@ -26,10 +31,16 @@ public sealed record ProjectBarcodeExpectation(string Separator,
 
     /// <summary>Human-editable field order; all physical matching still uses
     /// the validated immutable ProjectBarcodeExpectation saved in the project.</summary>
-    public string ToTemplate() => string.Join(Separator, Fields.Select(field =>
-        "{" + field.Name +
-        (field.Purpose == Match && field.Name is not (Model or Customer)
-            ? "=" + field.Expected : "") + "}"));
+    public string ToTemplate() =>
+        ParseMode == "Fixed"
+            ? "fixed:" + string.Concat(Fields.Select(field =>
+                "{" + field.Name + ":" + field.Start + ":" + field.Length +
+                (field.Purpose == Match && field.Name is not (Model or Customer)
+                    ? "=" + field.Expected : "") + "}"))
+            : string.Join(Separator, Fields.Select(field =>
+                "{" + field.Name +
+                (field.Purpose == Match && field.Name is not (Model or Customer)
+                    ? "=" + field.Expected : "") + "}"));
 
     public static ProjectBarcodeExpectation FromTemplate(string template,
         string model, string customer)
@@ -37,6 +48,37 @@ public sealed record ProjectBarcodeExpectation(string Separator,
         if (string.IsNullOrWhiteSpace(template) || template.Length > 2048)
             throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
                 "请输入扫码字段结构。");
+        if (template.StartsWith("fixed:", StringComparison.OrdinalIgnoreCase))
+        {
+            var body = template[6..];
+            var fields = new List<ProjectBarcodeField>();
+            var matches = Regex.Matches(body,
+                @"\{(?<name>[A-Za-z][A-Za-z0-9_]*):(?<start>[0-9]+):(?<length>[0-9]+)(?:=(?<expected>[^{}]*))?\}",
+                RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+            if (matches.Count == 0 ||
+                string.Concat(matches.Select(match => match.Value)) != body)
+                throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
+                    "固定位置使用 fixed:{ModelCode:1:6}{CustomerCode:7:6}{DutSerial:13:5}。");
+            foreach (Match match in matches)
+            {
+                var name = match.Groups["name"].Value;
+                if (!int.TryParse(match.Groups["start"].Value, out var start) ||
+                    !int.TryParse(match.Groups["length"].Value, out var length))
+                    throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
+                        "扫码字段位置必须为有效正整数。");
+                var fixedValue = match.Groups["expected"];
+                var purpose = fixedValue.Success || name is Model or Customer
+                    ? Match : name == Serial ? Identity : Record;
+                var expected = fixedValue.Success ? fixedValue.Value :
+                    name == Model ? model : name == Customer ? customer : "";
+                fields.Add(new ProjectBarcodeField(name, purpose, expected,
+                    start, length));
+            }
+            var positioned = new ProjectBarcodeExpectation("-", [.. fields])
+                { ParseMode = "Fixed" };
+            positioned.Validate(model, customer);
+            return positioned;
+        }
         var closing = template.IndexOf('}');
         if (closing < 0 || closing + 1 >= template.Length)
             throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
@@ -74,6 +116,8 @@ public sealed record ProjectBarcodeExpectation(string Separator,
     public void Validate(string? model, string? customer = null)
     {
         void Bad(string message) => throw new ProjectDataException("PROJECT_SCAN_EXPECTATION", message);
+        if (ParseMode is not ("Delimited" or "Fixed"))
+            Bad("扫码字段解析方式无效。");
         if (Separator is null || Separator.Length != 1 ||
             Separator[0] is < '!' or > '~' || char.IsLetterOrDigit(Separator[0])) 
             throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
@@ -81,6 +125,7 @@ public sealed record ProjectBarcodeExpectation(string Separator,
         if (Fields.IsDefault || Fields.Length is < 2 or > 32)
             Bad("请配置 2～32 个有序字段。");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var nextPosition = 1;
         foreach (var field in Fields)
         {
             if (field is null || string.IsNullOrWhiteSpace(field.Name) ||
@@ -91,10 +136,24 @@ public sealed record ProjectBarcodeExpectation(string Separator,
                 Bad("请选择字段用途：" + field.Name);
             if (field.Purpose == Match && (string.IsNullOrWhiteSpace(field.Expected) ||
                 field.Expected.Any(c => c is < ' ' or > '~') ||
-                field.Expected.Contains(Separator) || field.Expected != field.Expected.Trim()))
+                (ParseMode == "Delimited" && field.Expected.Contains(Separator)) ||
+                field.Expected != field.Expected.Trim()))
                 Bad("精确匹配字段必须填写有效的期望内容：" + field.Name);
             if (field.Purpose != Match && !string.IsNullOrEmpty(field.Expected))
                 Bad("仅匹配字段可以填写固定期望：" + field.Name);
+            if (ParseMode == "Fixed")
+            {
+                if (field.Start != nextPosition || field.Length is < 1 or > 256 ||
+                    field.Start + field.Length - 1 > 256)
+                    Bad("固定字段必须按顺序连续覆盖扫码数据，位置在 1～256 内。");
+                if (field.Purpose == Match && field.Expected.Length != field.Length)
+                    Bad("固定匹配字段的长度必须等于期望内容长度：" + field.Name);
+                if (field.Purpose == Identity && field.Length > 64)
+                    Bad("唯一编号的固定长度不能超过 64。");
+                nextPosition += field.Length;
+            }
+            else if (field.Start != 0 || field.Length != 0)
+                Bad("分隔符格式不能混用固定字段位置。");
         }
         if (Fields.Count(x => x.Purpose == Identity) != 1 ||
             !Fields.Any(x => x.Name == Serial && x.Purpose == Identity))
@@ -122,7 +181,13 @@ public sealed record ProjectBarcodeExpectation(string Separator,
         if (string.IsNullOrEmpty(raw) || raw.Length > 512 ||
             raw.Any(c => c is < ' ' or > '~') || raw != raw.Trim())
             return Reject("条码为空、过长或含非法字符。");
-        var segments = raw.Split(Separator, StringSplitOptions.None);
+        var segments = ParseMode == "Fixed"
+            ? Fields.Select(field => raw.Length >= field.Start + field.Length - 1
+                ? raw.Substring(field.Start - 1, field.Length) : "").ToArray()
+            : raw.Split(Separator, StringSplitOptions.None);
+        if (ParseMode == "Fixed" &&
+            raw.Length != Fields[^1].Start + Fields[^1].Length - 1)
+            return Reject("条码长度与固定位置结构不一致。");
         if (segments.Length != Fields.Length)
             return Reject("期望 " + Fields.Length + " 个字段，实际收到 " + segments.Length + " 个。");
         var failures = new List<string>();

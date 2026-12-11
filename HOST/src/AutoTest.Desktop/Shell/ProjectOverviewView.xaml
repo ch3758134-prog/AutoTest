@@ -66,7 +66,7 @@
      <StackPanel>
       <TextBox Text="{Binding EngineeringBarcodeStructureDraft,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
        MinHeight="36" FontFamily="Consolas" FontSize="14"
-       ToolTip="按扫码字段次序输入，例如 {ModelCode}-{CustomerCode}-{ProductionDate}-{DutSerial}。可修改分隔符及字段顺序；固定值可写 {HardwareCode=V1}。"/>
+       ToolTip="分隔符格式：{ModelCode}-{CustomerCode}-{ProductionDate}-{DutSerial}；固定位置格式：fixed:{ModelCode:1:6}{CustomerCode:7:6}{DutSerial:13:5}。字段长度按扫码原文计数。"/>
       <Button Content="保存扫码结构" Command="{Binding SaveEngineeringBarcodeCommand}"
        HorizontalAlignment="Left" Padding="15,9" MinHeight="36" Margin="0,10,0,0"/>
      </StackPanel>
