@@ -34,6 +34,28 @@ public sealed class WaveLabAnalysisTests
     }
 
     [Fact]
+    public void StandardCropRejectsAWindowThatOmitsOneRealCanLane()
+    {
+        var first = Series([0, .1, .2, .3], source: TimeSource.HostArrival);
+        var later = Series([3, 3.1, 3.2, 3.3], source: TimeSource.HostArrival)
+            with { Signal = first.Signal with { SignalName = "RightMotor" } };
+        Assert.False(WaveCropAnalysis.HasSamplesInInterval([first, later], 0, .3));
+        Assert.False(WaveCropAnalysis.HasSamplesInInterval([first, later], 3, 3.3));
+        Assert.True(WaveCropAnalysis.HasSamplesInInterval([first, later], 0, 3.3));
+        Assert.Throws<InvalidDataException>(() =>
+            WaveCropAnalysis.ForStandard([first, later], 0, .3));
+    }
+
+    [Fact]
+    public void StandardCropAcceptsNegativeRelativeTimeWhenRecordedSamplesExist()
+    {
+        var current = Series([-1, -.9, 0, .1], source: TimeSource.HostArrival);
+        Assert.True(WaveCropAnalysis.HasSamplesInInterval([current], -1, -.9));
+        Assert.False(WaveCropAnalysis.HasSamplesInInterval([current], -1, -1));
+        Assert.False(WaveCropAnalysis.HasSamplesInInterval([current], double.NaN, .1));
+    }
+
+    [Fact]
     public void AutoCropFindsWholeThreeActionResponseWithOneSharedWindow()
     {
         var time = Enumerable.Range(0, 80).Select(i => i * 0.1).ToArray();
