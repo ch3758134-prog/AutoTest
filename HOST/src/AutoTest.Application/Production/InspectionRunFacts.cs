@@ -1,3 +1,4 @@
+using AutoTest.Core;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 
