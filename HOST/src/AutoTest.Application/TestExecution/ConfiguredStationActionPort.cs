@@ -569,9 +569,12 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
             // A TEST case/project ending is NOT an explicit CAN STOP.
             // Only CanStopPeriodic, station STOP or USB disconnect ends
             // MCU autonomous broadcasting. KEY_SIM state also remains.
+            await _hardware.RevokeTestRunAsync().ConfigureAwait(false);
+            // If the hardware authorization fence cannot be revoked, keep
+            // the local scope so a later controlled cleanup can retry. Never
+            // report a revoked TEST lease before the owner confirms it.
             _fingerprint = null;
             _authorizedStationEpoch = 0;
-            await _hardware.RevokeTestRunAsync().ConfigureAwait(false);
         }
         finally { _serial.Release(); }
     }
