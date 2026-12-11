@@ -78,7 +78,7 @@
     <StackPanel x:Name="PublicFlowPanel" Visibility="Collapsed" Margin="0,0,0,13">
      <TextBlock Text="调用公共流程" Foreground="#43566B" FontWeight="SemiBold"
       FontSize="13" Margin="0,0,0,5"/>
-     <ui:ComboBox x:Name="PublicFlowPicker" ItemsSource="{Binding AvailableFlowChoices}"
+     <ComboBox x:Name="PublicFlowPicker" ItemsSource="{Binding AvailableFlowChoices}"
       DisplayMemberPath="Label" MinHeight="34"/>
      <TextBlock x:Name="PublicFlowReferenceStatus" TextWrapping="Wrap"
       Foreground="#A2752D" FontSize="13" Margin="0,5,0,0"/>
@@ -91,11 +91,11 @@
      <StackPanel>
       <TextBlock Text="信号与标准" Foreground="#42556B" FontWeight="SemiBold"
        Margin="0,0,0,5"/>
-      <ui:ComboBox x:Name="WaveStandardPicker"
+      <ComboBox x:Name="WaveStandardPicker"
        ItemsSource="{Binding WaveStandardChoices}"
        MinHeight="35" SelectionChanged="WaveStandardPicker_SelectionChanged"
        ToolTip="选择当前信号对应的标准波形">
-       <ui:ComboBox.ItemTemplate>
+       <ComboBox.ItemTemplate>
         <DataTemplate>
          <StackPanel>
           <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
@@ -103,11 +103,11 @@
            Foreground="#62758C"/>
          </StackPanel>
         </DataTemplate>
-       </ui:ComboBox.ItemTemplate>
-      </ui:ComboBox>
+       </ComboBox.ItemTemplate>
+      </ComboBox>
       <TextBlock Text="采集起点" Foreground="#42556B"
        FontWeight="SemiBold" Margin="0,15,0,5"/>
-      <ui:ComboBox x:Name="WaveStartPicker" ItemsSource="{Binding WaveStartChoices}"
+      <ComboBox x:Name="WaveStartPicker" ItemsSource="{Binding WaveStartChoices}"
        DisplayMemberPath="Label" MinHeight="35"/>
       
       <DockPanel Margin="0,10,0,0">
@@ -199,7 +199,7 @@
        <Button Content="添加判据" DockPanel.Dock="Right"
         Click="AddWaveRule_Click" Padding="13,7" Margin="8,0,0,0"
         ToolTip="参考历史波形生成参数"/>
-       <ui:ComboBox x:Name="WaveRuleKindPicker"
+       <ComboBox x:Name="WaveRuleKindPicker"
         ItemsSource="{Binding WaveRuleKinds}" DisplayMemberPath="DisplayName"
         MinHeight="34" ToolTip="幅值与统计 / 时间与事件 / 过程与阶段 / 参考波形"/>
       </DockPanel>
@@ -210,7 +210,7 @@
         Click="PreviewAllWaveRules_Click" Padding="11,7" Margin="8,0,0,0"/>
        <Button DockPanel.Dock="Right" Content="试算"
         Click="PreviewWaveRules_Click" Padding="13,7" Margin="8,0,0,0"/>
-       <ui:ComboBox x:Name="WavePreviewPicker"
+       <ComboBox x:Name="WavePreviewPicker"
         ItemsSource="{Binding WavePreviewChoices}" DisplayMemberPath="Name"
         MinHeight="34" ToolTip="查看相关历史波形"/>
       </DockPanel>
@@ -247,7 +247,7 @@
       <ui:TextBox x:Name="TargetSearch" TextChanged="TargetSearch_Changed"
        ToolTip="搜索 KEY、IGN 或波形资源"
        Margin="0,0,0,5"/>
-      <ui:ComboBox x:Name="TargetPicker" ItemsSource="{Binding AvailableTargets}"
+      <ComboBox x:Name="TargetPicker" ItemsSource="{Binding AvailableTargets}"
        DisplayMemberPath="Label" MinHeight="34"
        SelectionChanged="TargetPicker_Changed"/>
       <StackPanel x:Name="WaveProfileActions" Visibility="Collapsed" Margin="0,8,0,0">
@@ -295,10 +295,10 @@
            </Style>
           </ui:TextBox.Style>
          </ui:TextBox>
-         <ui:ComboBox ItemsSource="{Binding Choices}" DisplayMemberPath="Label"
+         <ComboBox ItemsSource="{Binding Choices}" DisplayMemberPath="Label"
           SelectedValuePath="Value" SelectedValue="{Binding Value,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
           MinHeight="34" Padding="6,3">
-          <ui:ComboBox.Style>
+          <ComboBox.Style>
            <Style TargetType="ComboBox">
             <Setter Property="Visibility" Value="Collapsed"/>
             <Style.Triggers>
@@ -307,8 +307,8 @@
              </DataTrigger>
             </Style.Triggers>
            </Style>
-          </ui:ComboBox.Style>
-         </ui:ComboBox>
+          </ComboBox.Style>
+         </ComboBox>
         </Grid>
        </StackPanel>
       </DataTemplate>
@@ -319,7 +319,7 @@
      VerticalAlignment="Top" Margin="0,0,0,10">
      <TextBlock x:Name="WaveCaptureHeading" Text="实测波形来源"
       Foreground="#43566B" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
-     <ui:ComboBox x:Name="WaveCapturePicker" ItemsSource="{Binding WaveCaptureSources}"
+     <ComboBox x:Name="WaveCapturePicker" ItemsSource="{Binding WaveCaptureSources}"
       DisplayMemberPath="Label" MinHeight="34"
       SelectionChanged="WaveCapturePicker_SelectionChanged"/>
      <TextBlock x:Name="WaveCaptureHint" FontSize="12" Foreground="#68798B"
@@ -433,7 +433,7 @@
            The operator sees only the unified DBC picker above. -->
       <StackPanel Visibility="Collapsed">
        <ui:TextBox x:Name="CanTargetSearch" TextChanged="TargetSearch_Changed"/>
-       <ui:ComboBox x:Name="CanTargetPicker" ItemsSource="{Binding AvailableTargets}"
+       <ComboBox x:Name="CanTargetPicker" ItemsSource="{Binding AvailableTargets}"
         DisplayMemberPath="Label" SelectionChanged="TargetPicker_Changed"/>
       </StackPanel>
       <TextBlock x:Name="CanTargetHint" Foreground="#43566B"
@@ -492,10 +492,10 @@
     <StackPanel x:Name="IgnitionPanel" Visibility="Collapsed" Margin="0,0,0,13">
      <TextBlock Text="IGN 目标状态" FontWeight="SemiBold" Foreground="#43566B"
       FontSize="13" Margin="0,0,0,6"/>
-     <ui:ComboBox x:Name="IgnitionState">
+     <ComboBox x:Name="IgnitionState">
       <ComboBoxItem Content="开启 IGN" Tag="ON"/>
       <ComboBoxItem Content="关闭 IGN" Tag="OFF"/>
-     </ui:ComboBox>
+     </ComboBox>
     </StackPanel>
 
     <Border BorderBrush="#E3E9E6" BorderThickness="0,1,0,0" Margin="0,12,0,8"/>
