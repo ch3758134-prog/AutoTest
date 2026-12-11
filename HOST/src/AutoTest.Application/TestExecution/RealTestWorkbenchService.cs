@@ -400,4 +400,11 @@ public sealed partial class RealTestWorkbenchService
             throw new InvalidOperationException("生产或整组 TEST 运行不可由编辑器单步执行。");
         _running?.Step();
     }
+
+    public void SkipPausedEngineeringStep()
+    {
+        if (_projectSession is not null)
+            throw new InvalidOperationException("生产或整组 TEST 运行不可由编辑器跳过步骤。");
+        _running?.SkipPausedStep();
+    }
 }
