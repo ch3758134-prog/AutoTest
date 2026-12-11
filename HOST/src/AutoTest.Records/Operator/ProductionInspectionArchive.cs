@@ -322,8 +322,8 @@ public static class ProductionInspectionArchive
             throw new ArgumentOutOfRangeException(nameof(maxResults));
         var roots = SearchRoots(archiveRoot).Where(Directory.Exists).ToArray();
         if (roots.Length == 0) return [];
-        var result = new List<InspectionHistoryEntry>();
-        var seen = new HashSet<Guid>();
+        var results = new Dictionary<Guid, InspectionHistoryEntry>();
+        var conflictingCertificates = new HashSet<Guid>();
         var filter = (dutSearch ?? "").Trim();
         foreach (var root in roots)
         foreach (var day in Directory.EnumerateDirectories(root)
@@ -406,8 +406,7 @@ public static class ProductionInspectionArchive
                             if (item.ValueKind == JsonValueKind.String)
                                 events.Add(item.GetString() ?? "");
                     }
-                    if (!seen.Add(id)) continue;
-                    result.Add(new(id, dut, started, ended, verdict,
+                    var entry = new InspectionHistoryEntry(id, dut, started, ended, verdict,
                         Field(row, "ProjectName"), Field(row, "ProjectPath"),
                         Field(row, "FlashState"), Field(row, "Error"),
                         cases, events, file, certified ? html : null,
@@ -419,7 +418,39 @@ public static class ProductionInspectionArchive
                         InterruptionStage = Field(row, "InterruptionStage"),
                         StationDisposition = Field(row, "StationDisposition"),
                         FunctionalFailure = Field(row, "FunctionalFailure")
-                    });
+                    };
+                    if (conflictingCertificates.Contains(id)) continue;
+                    if (!results.TryGetValue(id, out var previous))
+                    {
+                        results.Add(id, entry);
+                    }
+                    else if (entry.HasCertifiedReport && previous.HasCertifiedReport)
+                    {
+                        // Two immutable terminal markers for the same physical
+                        // run must identify the same original receipt. Conflicting
+                        // copies are corrupt, never whichever file was read first.
+                        if (entry.Result != previous.Result ||
+                            entry.DutSerial != previous.DutSerial ||
+                            FileSha(entry.ReceiptPath) != FileSha(previous.ReceiptPath))
+                        {
+                            conflictingCertificates.Add(id);
+                            results[id] = previous with
+                            {
+                                Result = "记录异常",
+                                ReportPath = null,
+                                EvidenceArchivePath = null,
+                                Error = "同一检测记录在不同保存位置存在冲突，不能确认正式结果。"
+                            };
+                        }
+                    }
+                    else if (entry.HasCertifiedReport ||
+                             !previous.HasCertifiedReport &&
+                             previous.EndedUtc is null && entry.EndedUtc.HasValue)
+                    {
+                        // Prefer an authenticated terminal result, otherwise a
+                        // later completed snapshot over a still-active copy.
+                        results[id] = entry;
+                    }
                 }
                 catch (Exception error) when (error is IOException or
                     UnauthorizedAccessException or JsonException or
@@ -433,7 +464,7 @@ public static class ProductionInspectionArchive
                 }
             }
         }
-        return result.OrderByDescending(x => x.StartedUtc)
+        return results.Values.OrderByDescending(x => x.StartedUtc)
             .Take(maxResults).ToArray();
     }
 }
