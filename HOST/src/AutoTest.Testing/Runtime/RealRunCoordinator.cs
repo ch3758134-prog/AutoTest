@@ -102,6 +102,7 @@ public sealed class RealRunCoordinator
     private readonly object _gate = new();
     private CancellationTokenSource? _stop;
     private TaskCompletionSource<bool>? _resume;
+    private TestPhase? _pausedPhase;
     private bool _pause, _singleStep;
     public bool IsRunning { get { lock (_gate) return _stop is not null; } }
     /// <summary>Emitted only after the corresponding reviewed RECORD sink has
@@ -152,8 +153,8 @@ public sealed class RealRunCoordinator
     {
         lock (_gate)
         {
-            if (!_pause || _resume is null)
-                throw new InvalidOperationException("当前没有可跳过的暂停步骤。");
+            if (!_pause || _resume is null || _pausedPhase != TestPhase.Test)
+                throw new InvalidOperationException("只有暂停的 TEST 步骤可以跳过。");
             _resume.TrySetResult(false);
             _resume = null;
             _singleStep = false;
@@ -168,6 +169,7 @@ public sealed class RealRunCoordinator
             if (_pause && !_singleStep)
             {
                 _resume ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+                _pausedPhase = phase;
                 awaited = _resume.Task;
             }
             else if (_singleStep) _singleStep = false;
@@ -176,7 +178,12 @@ public sealed class RealRunCoordinator
         {
             try { StepPaused?.Invoke(node.Id, node.Name, phase); }
             catch { /* UI notification must not control hardware authority. */ }
-            var execute = await awaited.WaitAsync(ct);
+            bool execute;
+            try { execute = await awaited.WaitAsync(ct); }
+            finally
+            {
+                lock (_gate) { _pausedPhase = null; }
+            }
             ct.ThrowIfCancellationRequested();
             return !execute;
         }
@@ -228,7 +235,8 @@ public sealed class RealRunCoordinator
         {
             if (_stop is not null) throw new InvalidOperationException("Station already executing.");
             cts = CancellationTokenSource.CreateLinkedTokenSource(external);
-            _stop = cts; _pause = false; _singleStep = false; _resume = null;
+            _stop = cts; _pause = false; _singleStep = false;
+            _resume = null; _pausedPhase = null;
         }
 
         var facts = ImmutableArray.CreateBuilder<RealStepFact>();
@@ -1074,7 +1082,11 @@ public sealed class RealRunCoordinator
         }
         finally
         {
-            lock (_gate) { _stop = null; _resume = null; _pause = false; _singleStep = false; }
+            lock (_gate)
+            {
+                _stop = null; _resume = null; _pausedPhase = null;
+                _pause = false; _singleStep = false;
+            }
             cts.Dispose();
         }
         var completedRun = new RealRunResult(run, prepared.Fingerprint, verdict,
