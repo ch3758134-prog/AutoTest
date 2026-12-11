@@ -234,6 +234,7 @@ public sealed class TestEditorViewModel : BindableBase
     public string StepCountLabel => _transaction.Current.Walk().Count() + " 步";
     private StepRowProjection? _selectedRow;
     private bool _syncingRowSelection;
+    public bool IsProjectingStepTree => _syncingRowSelection;
     public StepRowProjection? SelectedRow
     {
         get => _selectedRow;
@@ -1880,6 +1881,10 @@ public sealed class TestEditorViewModel : BindableBase
         _syncingRowSelection = true;
         try
         {
+            // A multi-selection belongs to the previous immutable projection;
+            // do not retain stale IDs after edit, undo, paste or case reload.
+            _selectedBatchStepIds = [];
+            RaisePropertyChanged(nameof(SelectedStepCount));
             StepRoots.Clear();
             foreach (var phase in Enum.GetValues<TestPhase>())
             {
