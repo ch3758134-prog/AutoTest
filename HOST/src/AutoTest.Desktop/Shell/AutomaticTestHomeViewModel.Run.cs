@@ -877,6 +877,19 @@ public sealed partial class AutomaticTestHomeViewModel
                 fact.StartedUtc ?? fact.At);
             displayed[key] = present + 1;
         }
+        // A Begin event without a corresponding final fact cannot remain
+        // "执行中" after the executor has closed this case. Keep the
+        // occurrence visible instead of inventing a successful completion.
+        foreach (var (_, pending) in _pendingTimelineRows)
+        {
+            while (pending.TryDequeue(out var index))
+            {
+                if (index >= ProductionStepTimeline.Count) continue;
+                var row = ProductionStepTimeline[index];
+                if (row.CaseIndex == caseIndex && !row.IsCase && row.State == "执行中")
+                    ProductionStepTimeline[index] = row with { State = "步骤结果未知" };
+            }
+        }
         _pendingTimelineRows.Clear();
     }
 
