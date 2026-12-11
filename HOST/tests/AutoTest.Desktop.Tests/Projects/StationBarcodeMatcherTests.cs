@@ -29,6 +29,40 @@ public sealed class StationBarcodeMatcherTests
     }
 
     [Fact]
+    public async Task SelectingAnEcuWritesOneConsistentRegistryDocument()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-station-registry-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU_A", root);
+            await workspace.SaveProjectInfoAsync("ECU_A", "MODEL_A", "CUSTOMER_A");
+            var registered = await StationEcuProjectRegistry.OpenProjectAsync(
+                workspace.Current!.ManifestPath);
+            var file = Path.Combine(root, "station-ecu-projects.json");
+            var registry = new StationEcuProjectRegistry(file);
+            await registry.SelectAsync(registered);
+
+            using var data = System.Text.Json.JsonDocument.Parse(
+                await File.ReadAllTextAsync(file));
+            var selected = data.RootElement.GetProperty("Selected");
+            var items = data.RootElement.GetProperty("Projects");
+            Assert.Equal(registered.ProjectId,
+                selected.GetProperty("ProjectId").GetGuid());
+            Assert.Equal(registered.ProjectId,
+                Assert.Single(items.EnumerateArray()).GetProperty("ProjectId").GetGuid());
+            Assert.Equal(registered.ProjectId,
+                (await registry.GetSelectedAsync())!.ProjectId);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RegisteredProjectMatchingIsIndependentOfUnreadableOtherProject()
     {
         var root = Path.Combine(Path.GetTempPath(),
