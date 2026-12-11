@@ -65,7 +65,8 @@ public partial class TestEditorView : UserControl
             if (_inspectorInitialized) return;
             _inspectorInitialized = true;
             _viewModel.ResetInspector();
-            ProfessionalStepsTree.ExpandAllNodes();
+            // Respect root-only expansion for large TEST documents. Targeted
+            // search/run navigation expands just the required branch.
             SyncProfessionalSelection();
         };
     }
