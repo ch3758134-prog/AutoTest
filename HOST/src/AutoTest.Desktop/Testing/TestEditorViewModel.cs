@@ -66,6 +66,7 @@ public sealed class TestEditorViewModel : BindableBase
     private bool _runLaunchPending;
     private bool _runLaunchCancelled;
     private bool _engineeringDebugPaused;
+    private TestPhase? _pausedDebugPhase;
     private StepId? _runToTarget;
     private TaskCompletionSource<bool>? _saveCompletion;
     private long _runDisplayGeneration;
@@ -222,6 +223,7 @@ public sealed class TestEditorViewModel : BindableBase
             if (!_engineeringDebugPaused || !IsBusy) return;
             _realTest.ContinueEngineering();
             _engineeringDebugPaused = false;
+            _pausedDebugPhase = null;
             RunVisualStatus = "正在运行";
             RefreshCommands();
         }, () => IsBusy && _engineeringDebugPaused);
@@ -230,9 +232,21 @@ public sealed class TestEditorViewModel : BindableBase
             if (!_engineeringDebugPaused || !IsBusy) return;
             _realTest.StepEngineering();
             _engineeringDebugPaused = false;
+            _pausedDebugPhase = null;
             RunVisualStatus = "单步执行中";
             RefreshCommands();
         }, () => IsBusy && _engineeringDebugPaused);
+        SkipDebugCommand = new DelegateCommand(() =>
+        {
+            if (!_engineeringDebugPaused || !IsBusy ||
+                _pausedDebugPhase != TestPhase.Test) return;
+            _realTest.SkipPausedEngineeringStep();
+            _engineeringDebugPaused = false;
+            _pausedDebugPhase = null;
+            RunVisualStatus = "当前步骤已跳过";
+            RefreshCommands();
+        }, () => IsBusy && _engineeringDebugPaused &&
+            _pausedDebugPhase == TestPhase.Test);
         StopRunCommand = new DelegateCommand(() =>
         {
             // Stop must also cancel USB/DBC/RECORD preparation, before the
@@ -1105,6 +1119,7 @@ public sealed class TestEditorViewModel : BindableBase
     public DelegateCommand RunToStepCommand { get; }
     public DelegateCommand ContinueDebugCommand { get; }
     public DelegateCommand StepDebugCommand { get; }
+    public DelegateCommand SkipDebugCommand { get; }
     public DelegateCommand StopRunCommand { get; }
 
     /// <summary>
@@ -1766,6 +1781,7 @@ public sealed class TestEditorViewModel : BindableBase
         }
         _singleRunCancellation = new CancellationTokenSource();
         _engineeringDebugPaused = false;
+        _pausedDebugPhase = null;
         IsBusy = true;
         RunFacts.Clear();
         RunFactRows.Clear();
@@ -1838,6 +1854,7 @@ public sealed class TestEditorViewModel : BindableBase
                 if (displayGeneration != _runDisplayGeneration || !IsBusy)
                     return;
                 _engineeringDebugPaused = true;
+                _pausedDebugPhase = phase;
                 RunVisualStatus = "已暂停";
                 RunCurrentStep = "暂停于：" + name + "（尚未执行）";
                 ActiveRunStepChanged?.Invoke(step);
@@ -1932,6 +1949,7 @@ public sealed class TestEditorViewModel : BindableBase
             _realTest.StepBegan -= OnPhysicalStepStarted;
             _realTest.EngineeringStepPaused -= OnEngineeringStepPaused;
             _engineeringDebugPaused = false;
+            _pausedDebugPhase = null;
             ++_runDisplayGeneration;
             _singleRunCancellation?.Dispose();
             _singleRunCancellation = null;
@@ -2347,6 +2365,7 @@ public sealed class TestEditorViewModel : BindableBase
         RunToStepCommand?.RaiseCanExecuteChanged();
         ContinueDebugCommand?.RaiseCanExecuteChanged();
         StepDebugCommand?.RaiseCanExecuteChanged();
+        SkipDebugCommand?.RaiseCanExecuteChanged();
         StopRunCommand?.RaiseCanExecuteChanged();
     }
 
