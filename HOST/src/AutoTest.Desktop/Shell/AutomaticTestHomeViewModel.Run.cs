@@ -1118,10 +1118,12 @@ public sealed partial class AutomaticTestHomeViewModel
             };
         RefreshCaseProgress();
         int activeCaseIndex = -1;
+        DateTimeOffset? finalizedAt = null;
 
         RealOperatorRunReceipt CurrentReceipt() => new(
                 _operatorRunId, formalProduction ? "PRODUCTION" : "ENGINEERING_VERIFICATION",
-                started, outcome == "执行中" ? null : DateTimeOffset.UtcNow,
+                started, outcome == "执行中" ? null :
+                    finalizedAt ?? DateTimeOffset.UtcNow,
                 scan.RawBarcode, scan.ObservationId,
                 scan.ScannerPort, opened.ManifestPath, frozen.PreparationFingerprint,
                 frozen.FirmwareSha256, _hardware.ConnectedDeviceIdentity ?? "UNKNOWN",
@@ -1877,6 +1879,10 @@ public sealed partial class AutomaticTestHomeViewModel
                 failure = "发生位置：" + _productionStopPosition + "；" + failure;
                 AddOperatorEvent("生产结果撤销 · " + failure);
             }
+            // All representations of this physical attempt share one
+            // completion instant, even if generating the report and hashing
+            // the full ZIP takes appreciable time.
+            finalizedAt = DateTimeOffset.UtcNow;
             var jsonSaved = false;
             var terminalCommitted = false;
             try

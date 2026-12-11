@@ -105,4 +105,21 @@ public sealed class ProductionInterruptionPresentationTests
             "Same installed barcode structure must be checked before physical actuation.");
     }
 
+    [Fact]
+    public void OperatorReportAndParentJsonShareOnePhysicalCompletionInstant()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        Assert.Contains("DateTimeOffset? finalizedAt = null;", run);
+        Assert.Contains("finalizedAt ?? DateTimeOffset.UtcNow", run);
+        var freeze = run.IndexOf("finalizedAt = DateTimeOffset.UtcNow;",
+            StringComparison.Ordinal);
+        var html = run.IndexOf("OperatorReceiptWriter.SaveHtml(",
+            StringComparison.Ordinal);
+        var save = run.IndexOf("ProductionInspectionArchive.CommitTerminal(",
+            StringComparison.Ordinal);
+        Assert.True(freeze >= 0 && freeze < html && html < save,
+            "HTML and JSON must not independently choose the physical end time.");
+    }
+
 }
