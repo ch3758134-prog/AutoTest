@@ -145,27 +145,43 @@ public static class ProductionInspectionArchive
             .Select(root => Path.Combine(root, date))
             .Where(Directory.Exists).ToArray();
         if (folders.Length == 0) return new(0, 0, 0, 0, 0);
-        var passed = 0;
-        var failed = 0;
-        var incomplete = 0;
-        var active = 0;
-        var corrupt = 0;
-        var seen = new HashSet<Guid>();
-        var uniqueDuts = new HashSet<string>(StringComparer.Ordinal);
+
+        // History may include copied attempts in the current and previous
+        // output locations. A partial copy cannot hide an intact, certified
+        // record for the same physical RunId. Conflicting certified receipts
+        // are never arbitrarily promoted to PASS.
+        var attempts = new Dictionary<Guid, (int Priority, string State, string? Dut)>();
+        var unidentifiableCorrupt = 0;
+        void Remember(Guid id, int priority, string state, string? dut)
+        {
+            if (attempts.TryGetValue(id, out var previous))
+            {
+                if (previous.Priority >= 4) return;
+                if (previous.Priority == 3 && priority == 3 &&
+                    (!string.Equals(previous.State, state, StringComparison.Ordinal) ||
+                     !string.Equals(previous.Dut, dut, StringComparison.Ordinal)))
+                {
+                    attempts[id] = (4, "Corrupt", null);
+                    return;
+                }
+                if (previous.Priority >= priority) return;
+            }
+            attempts[id] = (priority, state, dut);
+        }
+
         foreach (var folder in folders)
         foreach (var path in Directory.EnumerateFiles(folder, "*.json",
                      SearchOption.TopDirectoryOnly)
                  .Where(x => !x.EndsWith(".committed.json",
                      StringComparison.OrdinalIgnoreCase)))
         {
+            var id = Guid.TryParseExact(Path.GetFileNameWithoutExtension(path),
+                "N", out var parsed) ? parsed : Guid.Empty;
             try
             {
                 var file = new FileInfo(path);
                 if (file.Length is < 2 or > 8_000_000)
-                {
-                    corrupt++;
-                    continue;
-                }
+                    throw new InvalidDataException("检测记录大小不合法。");
                 var receipt = File.ReadAllBytes(path);
                 using var document = JsonDocument.Parse(receipt,
                     new JsonDocumentOptions { MaxDepth = 24 });
@@ -173,67 +189,59 @@ public static class ProductionInspectionArchive
                 if (data.GetProperty("Mode").GetString() != "PRODUCTION")
                     continue;
                 var run = data.GetProperty("VerificationId").GetGuid();
-                if (run == Guid.Empty ||
-                    !string.Equals(Path.GetFileNameWithoutExtension(path),
-                        run.ToString("N"), StringComparison.OrdinalIgnoreCase))
-                {
-                    corrupt++;
-                    continue;
-                }
-                // A previously copied attempt is still one inspection, not a
-                // second DUT result merely because both folders contain it.
-                if (!seen.Add(run)) continue;
-                if (data.GetProperty("StartedUtc").GetDateTimeOffset()
+                if (id == Guid.Empty || run != id ||
+                    data.GetProperty("StartedUtc").GetDateTimeOffset()
                         .ToLocalTime().Date != today)
-                {
-                    corrupt++;
-                    continue;
-                }
+                    throw new InvalidDataException("检测记录编号或日期与文件不一致。");
+
                 if (data.GetProperty("EndedUtc").ValueKind == JsonValueKind.Null)
                 {
-                    active++;
+                    Remember(id, 1, "Active", null);
                     continue;
                 }
                 var dut = data.GetProperty("DutSerial").GetString();
                 if (string.IsNullOrWhiteSpace(dut))
-                {
-                    corrupt++;
-                    continue;
-                }
+                    throw new InvalidDataException("检测记录未包含 ECU 编号。");
                 var outcome = data.GetProperty("Outcome").GetString() ?? "";
-                var htmlPath = Path.Combine(folder, run.ToString("N") + ".html");
-                // An interrupted two-file write is INCOMPLETE, even if a
-                // candidate PASS appeared in the JSON before the crash.
-                if (!File.Exists(MarkerPath(folder, run)))
+                var htmlPath = Path.Combine(folder, id.ToString("N") + ".html");
+                // Uncommitted snapshots can never be counted as PASS/FAIL.
+                if (!File.Exists(MarkerPath(folder, id)))
                 {
-                    incomplete++;
-                    uniqueDuts.Add(dut);
+                    Remember(id, 2, "Incomplete", dut);
                     continue;
                 }
-                if (!File.Exists(htmlPath) || !VerifyTerminal(folder, run, outcome,
+                if (!File.Exists(htmlPath) || !VerifyTerminal(folder, id, outcome,
                         Sha(receipt), Sha(File.ReadAllBytes(htmlPath))))
+                    throw new InvalidDataException("检测终态标记或内容校验失败。");
+                Remember(id, 3, outcome switch
                 {
-                    corrupt++;
-                    continue;
-                }
-                uniqueDuts.Add(dut);
-                switch (outcome)
-                {
-                    case "生产检测 PASS": passed++; break;
-                    case "生产检测 FAIL": failed++; break;
-                    default: incomplete++; break;
-                }
+                    "生产检测 PASS" => "Passed",
+                    "生产检测 FAIL" => "Failed",
+                    _ => "Incomplete"
+                }, dut);
             }
             catch (Exception e) when (e is IOException or JsonException or
                                        FormatException or KeyNotFoundException or
-                                       InvalidOperationException or UnauthorizedAccessException)
+                                       InvalidOperationException or UnauthorizedAccessException or
+                                       InvalidDataException)
             {
-                corrupt++;
+                if (id == Guid.Empty) unidentifiableCorrupt++;
+                else Remember(id, 0, "Corrupt", null);
             }
         }
-        return new(passed, failed, incomplete, active, corrupt)
+        var recorded = attempts.Values.ToArray();
+        return new(
+            recorded.Count(item => item.State == "Passed"),
+            recorded.Count(item => item.State == "Failed"),
+            recorded.Count(item => item.State == "Incomplete"),
+            recorded.Count(item => item.State == "Active"),
+            unidentifiableCorrupt + recorded.Count(item => item.State == "Corrupt"))
         {
-            DistinctDutCount = uniqueDuts.Count
+            DistinctDutCount = recorded
+                .Where(item => item.State is "Passed" or "Failed" or "Incomplete")
+                .Select(item => item.Dut)
+                .Where(dut => !string.IsNullOrWhiteSpace(dut))
+                .Distinct(StringComparer.Ordinal).Count()
         };
     }
 
