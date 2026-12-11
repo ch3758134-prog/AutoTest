@@ -115,36 +115,7 @@ public static class ProductionInspectionArchive
                 name.Length > "snapshot/firmware/".Length))
             throw new InvalidDataException("检测档案缺少完整记录、CAN 或工程快照。");
 
-        // An authenticated count is not sufficient if the JSONL stream has
-        // fewer actual CAN records. Count the exact rows that were archived,
-        // distinguishing MCU RX observations from USB-only TX ACKs.
-        if (!entries.TryGetValue("can/inspection.jsonl", out var rawCan))
-            throw new InvalidDataException("检测档案缺少真实 CAN 原始记录。");
-        long observedCan = 0, acknowledgedTx = 0;
-        using (var canStream = new StreamReader(rawCan.Open()))
-        {
-            string? line;
-            while ((line = canStream.ReadLine()) is not null)
-            {
-                if (line.Length is < 2 or > 8192)
-                    throw new InvalidDataException("CAN 记录行大小无效。");
-                using var record = JsonDocument.Parse(line,
-                    new JsonDocumentOptions { MaxDepth = 12 });
-                var entry = record.RootElement;
-                var kind = entry.GetProperty("Kind").GetString();
-                if (kind == "CAN_RX_OBSERVED") observedCan++;
-                else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF") acknowledgedTx++;
-                else
-                    throw new InvalidDataException("CAN 记录含未知事件类型。");
-            }
-        }
-        if (formalOutcome &&
-            (observedCan <= 0 ||
-             observedCan != root.GetProperty("CanReceived").GetInt64() ||
-             !root.TryGetProperty("CanTxUsbAcknowledged", out var expectedTx) ||
-             acknowledgedTx != expectedTx.GetInt64()))
-            throw new InvalidDataException(
-                "正式检测 CAN 原始帧数与清单接收/USB 确认计数不一致。");
+        ValidateCanTrace(entries, root, formalOutcome);
 
         // The parent may list several CASE RunIds. A ZIP that contains only
         // a CAN stream and a project snapshot is not complete case evidence.
@@ -223,6 +194,67 @@ public static class ProductionInspectionArchive
                 }
             }
         }
+        ValidateWaveFiles(entries, checkedFiles, referencedWaves);
+
+        ValidateProjectTimeline(entries, checkedFiles, parent, cases,
+            sequence, runId, formalOutcome);
+
+        var officialOutcome = parent.GetProperty("Outcome").GetString();
+        if (officialOutcome is "生产检测 PASS" or "生产检测 FAIL")
+        {
+            if (!parent.TryGetProperty("PlannedCases", out var planned) ||
+                planned.ValueKind != JsonValueKind.Array ||
+                planned.GetArrayLength() != sequence || sequence == 0 ||
+                inconclusiveCase ||
+                (officialOutcome == "生产检测 PASS" &&
+                    (!completedPass || functionalFail)) ||
+                (officialOutcome == "生产检测 FAIL" && !functionalFail))
+                throw new InvalidDataException(
+                    "正式检测 PASS/FAIL 与整组 TEST 用例及判定证据不一致。");
+        }
+    }
+
+    private static void ValidateCanTrace(Dictionary<string, ZipArchiveEntry> entries,
+        JsonElement root, bool formalOutcome)
+    {
+        // An authenticated count is not sufficient if the JSONL stream has
+        // fewer actual CAN records. Count the exact rows that were archived,
+        // distinguishing MCU RX observations from USB-only TX ACKs.
+        if (!entries.TryGetValue("can/inspection.jsonl", out var rawCan))
+            throw new InvalidDataException("检测档案缺少真实 CAN 原始记录。");
+        long observedCan = 0, acknowledgedTx = 0;
+        using (var canStream = new StreamReader(rawCan.Open()))
+        {
+            string? line;
+            while ((line = canStream.ReadLine()) is not null)
+            {
+                if (line.Length is < 2 or > 8192)
+                    throw new InvalidDataException("CAN 记录行大小无效。");
+                using var record = JsonDocument.Parse(line,
+                    new JsonDocumentOptions { MaxDepth = 12 });
+                var entry = record.RootElement;
+                var kind = entry.GetProperty("Kind").GetString();
+                if (kind == "CAN_RX_OBSERVED") observedCan++;
+                else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF") acknowledgedTx++;
+                else
+                    throw new InvalidDataException("CAN 记录含未知事件类型。");
+            }
+        }
+        if (formalOutcome &&
+            (observedCan <= 0 ||
+             observedCan != root.GetProperty("CanReceived").GetInt64() ||
+             !root.TryGetProperty("CanTxUsbAcknowledged", out var expectedTx) ||
+             acknowledgedTx != expectedTx.GetInt64()))
+            throw new InvalidDataException(
+                "正式检测 CAN 原始帧数与清单接收/USB 确认计数不一致。");
+
+    }
+
+    private static void ValidateWaveFiles(
+        Dictionary<string, ZipArchiveEntry> entries,
+        Dictionary<string, string> checkedFiles,
+        Dictionary<Guid, Guid> referencedWaves)
+    {
         foreach (var (id, owningCaseRunId) in referencedWaves)
         {
             var name = "waves/" + id.ToString("N") + ".wave.json";
@@ -262,6 +294,14 @@ public static class ProductionInspectionArchive
                         ? id : Guid.Empty)))
             throw new InvalidDataException(
                 "检测档案混入未被本次用例引用的波形证据。");
+    }
+
+    private static void ValidateProjectTimeline(
+        Dictionary<string, ZipArchiveEntry> entries,
+        Dictionary<string, string> checkedFiles,
+        JsonElement parent, JsonElement cases,
+        int sequence, Guid runId, bool formalOutcome)
+    {
         // A completed TEST invocation requires the complete shared project
         // session summary and continuous CAN timeline, not just individual
         // per-case snippets. Early preflight/FLASH stops have zero cases.
@@ -323,19 +363,6 @@ public static class ProductionInspectionArchive
                  timelineDrops.GetInt64() != 0))
                 throw new InvalidDataException(
                     "正式检测的整组 TEST CAN 时间线为空或不完整。");
-        }
-        var officialOutcome = parent.GetProperty("Outcome").GetString();
-        if (officialOutcome is "生产检测 PASS" or "生产检测 FAIL")
-        {
-            if (!parent.TryGetProperty("PlannedCases", out var planned) ||
-                planned.ValueKind != JsonValueKind.Array ||
-                planned.GetArrayLength() != sequence || sequence == 0 ||
-                inconclusiveCase ||
-                (officialOutcome == "生产检测 PASS" &&
-                    (!completedPass || functionalFail)) ||
-                (officialOutcome == "生产检测 FAIL" && !functionalFail))
-                throw new InvalidDataException(
-                    "正式检测 PASS/FAIL 与整组 TEST 用例及判定证据不一致。");
         }
     }
 
