@@ -356,10 +356,12 @@ public static class ProductionInspectionArchive
                             id.ToString("N"), StringComparison.OrdinalIgnoreCase))
                         continue;
                     var dut = Field(row, "DutSerial");
-                    if (string.IsNullOrWhiteSpace(dut) ||
-                        filter.Length > 0 &&
-                        !dut.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                    if (string.IsNullOrWhiteSpace(dut))
                         continue;
+                    // The caller's search filter is applied only AFTER all
+                    // copies sharing one immutable RunId have been compared.
+                    // A conflicting certified ECU identity cannot be hidden
+                    // simply by querying the first copy's barcode.
                     var started = row.GetProperty("StartedUtc").GetDateTimeOffset();
                     if (started.ToLocalTime().ToString("yyyyMMdd",
                         System.Globalization.CultureInfo.InvariantCulture) !=
@@ -468,7 +470,10 @@ public static class ProductionInspectionArchive
                 }
             }
         }
-        return results.Values.OrderByDescending(x => x.StartedUtc)
+        return results.Values
+            .Where(x => filter.Length == 0 ||
+                x.DutSerial.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.StartedUtc)
             .Take(maxResults).ToArray();
     }
 }
