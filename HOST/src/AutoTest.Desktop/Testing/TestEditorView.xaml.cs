@@ -456,6 +456,16 @@ public partial class TestEditorView : UserControl
     private void ScrollProfessionalStepIntoView(StepTreeItem item)
     {
         if (!IsLoaded || ProfessionalStepsTree is null) return;
+        // A search hit or running step may be hidden under several collapsed
+        // IF/LOOP branches. Open only its ancestors, not the whole document.
+        var parents = new Stack<StepTreeItem>();
+        for (var parent = item.Parent; parent is not null; parent = parent.Parent)
+            parents.Push(parent);
+        while (parents.Count > 0)
+        {
+            var index = ProfessionalStepsTree.ResolveToRowIndex(parents.Pop());
+            if (index >= 0) ProfessionalStepsTree.ExpandNode(index);
+        }
         var rowIndex = ProfessionalStepsTree.ResolveToRowIndex(item);
         if (rowIndex < 0) return;
         ProfessionalStepsTree.ScrollInView(new RowColumnIndex(rowIndex, 1));
