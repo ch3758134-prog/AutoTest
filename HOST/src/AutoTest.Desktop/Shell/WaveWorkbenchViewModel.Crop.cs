@@ -20,6 +20,7 @@ public sealed partial class WaveWorkbenchViewModel
     private readonly SemaphoreSlim _cropWriter = new(1, 1);
     private long _cropWriteVersion;
     private Task _lastCropWrite = Task.CompletedTask;
+    private Exception? _cropPersistenceFailure;
 
     // Cursor edits are immediate in memory; only the most recent position
     // is persisted outside the WPF input event handler.
@@ -35,11 +36,14 @@ public sealed partial class WaveWorkbenchViewModel
             {
                 if (version != Interlocked.Read(ref _cropWriteVersion)) return;
                 await Task.Run(() => WaveCropStore.Save(root, crop));
+                _cropPersistenceFailure = null;
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
                 AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
                     "Wave crop persistence", error);
+                if (version == Interlocked.Read(ref _cropWriteVersion))
+                    _cropPersistenceFailure = error;
                 if (!_closed && SelectedSession?.Id == crop.SessionId &&
                     WaveSourceRoot == root)
                     CropStatus = "A/B 已调整，但保存位置失败：" + error.Message;
@@ -50,7 +54,12 @@ public sealed partial class WaveWorkbenchViewModel
 
     // The latest write waits behind any earlier queued saves on _cropWriter.
     // Closing the workbench must not discard a just-adjusted A/B interval.
-    private Task FlushCropWritesAsync() => _lastCropWrite;
+    private async Task FlushCropWritesAsync()
+    {
+        await _lastCropWrite;
+        if (_cropPersistenceFailure is { } failure)
+            throw new IOException("A/B 光标调整未能保存；请检查波形目录后重试关闭。", failure);
+    }
 
     internal WaveCropRecord? CurrentCrop => _currentCrop;
     public bool HasCropSelection => _currentCrop?.HasSelection == true;
