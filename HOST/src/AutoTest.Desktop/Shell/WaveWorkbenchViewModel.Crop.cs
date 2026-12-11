@@ -53,23 +53,10 @@ public sealed partial class WaveWorkbenchViewModel
         { HasSelection: true } crop &&
         SelectedSession is not null && !_isSessionLoading &&
         _sessionSeries.Count is >= 1 and <= 12 &&
-        HasSamplesInInterval(_sessionSeries,
+        WaveCropAnalysis.HasSamplesInInterval(_sessionSeries,
             crop.StartSeconds!.Value, crop.EndSeconds!.Value);
 
-    // Every channel must contribute actual captured observations inside the
-    // same UTC interval. A/B validity is one rule for automatic and manual cuts.
-    private static bool HasSamplesInInterval(IReadOnlyList<WaveSeries> signals,
-        double begin, double end)
-    {
-        if (signals.Count == 0 || !double.IsFinite(begin) ||
-            !double.IsFinite(end) || end <= begin) return false;
-        var origin = signals.Min(s => s.Origin.Utc);
-        return signals.All(series => series.Samples.Count(sample =>
-        {
-            var seconds = (sample.Sample.Time.Utc - origin).TotalSeconds;
-            return seconds >= begin && seconds <= end;
-        }) >= 2);
-    }
+
     public string CropStatus
     {
         get => _cropStatus;
@@ -122,7 +109,7 @@ public sealed partial class WaveWorkbenchViewModel
         var validBounds = double.IsFinite(first) && double.IsFinite(last) &&
             last > first;
         var automatic = suggestion.Reliable && validBounds &&
-            HasSamplesInInterval(signals, suggestion.StartSeconds!.Value,
+            WaveCropAnalysis.HasSamplesInInterval(signals, suggestion.StartSeconds!.Value,
                 suggestion.EndSeconds!.Value);
         return new WaveCropRecord(1, sessionId, evidenceIds,
             !validBounds ? null : automatic ? suggestion.StartSeconds : first,
@@ -241,7 +228,7 @@ public sealed partial class WaveWorkbenchViewModel
             return;
 
         // Automatic and manual A/B use the same true-sample requirement.
-        if (!HasSamplesInInterval(_sessionSeries, begin, end))
+        if (!WaveCropAnalysis.HasSamplesInInterval(_sessionSeries, begin, end))
         {
             CropStatus = "请调整 A/B，让每一路信号都包含至少两个采样点。";
             return;
@@ -272,7 +259,7 @@ public sealed partial class WaveWorkbenchViewModel
                 Math.Min(max - 0.01, crop.EndSeconds!.Value - 0.01)) }
             : crop with { EndSeconds = Math.Clamp(seconds,
                 Math.Max(min + 0.01, crop.StartSeconds!.Value + 0.01), max) };
-        if (!HasSamplesInInterval(_sessionSeries,
+        if (!WaveCropAnalysis.HasSamplesInInterval(_sessionSeries,
                 next.StartSeconds!.Value, next.EndSeconds!.Value))
         {
             CropStatus = "请调整 A/B，让每一路信号都包含至少两个采样点。";
@@ -288,7 +275,7 @@ public sealed partial class WaveWorkbenchViewModel
     {
         if (_currentCrop is not { HasSelection: true } crop ||
             SelectedSession is null) return;
-        if (!HasSamplesInInterval(_sessionSeries,
+        if (!WaveCropAnalysis.HasSamplesInInterval(_sessionSeries,
                 crop.StartSeconds!.Value, crop.EndSeconds!.Value))
         {
             CropStatus = "请调整 A/B，让每一路信号都包含至少两个采样点。";
