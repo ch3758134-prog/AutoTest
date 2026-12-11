@@ -66,9 +66,26 @@ public partial class MainWindow : Window
         {
             if (_dockStateRestored) return;
             _dockStateRestored = true;
-            try { EngineeringToolDocks.LoadDockState(); }
-            catch (IOException error) { Trace.TraceWarning("Dock state: " + error); }
-            catch (InvalidOperationException error) { Trace.TraceWarning("Dock state: " + error); }
+            try
+            {
+                // A previous component version may have persisted a layout
+                // that no longer matches the current two named dock children.
+                if (!EngineeringToolDocks.LoadDockState())
+                    EngineeringToolDocks.ResetState();
+            }
+            catch (IOException error) { Trace.TraceWarning("Dock state: " + error); EngineeringToolDocks.ResetState(); }
+            catch (InvalidOperationException error) { Trace.TraceWarning("Dock state: " + error); EngineeringToolDocks.ResetState(); }
+            // Restore happens before final measure. Reject an unusable
+            // 90-pixel pane only after the dock has its actual workspace width.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (EngineeringToolDocks.ActualWidth < 600) return;
+                if (EngineeringCanMonitor.Visibility == Visibility.Visible &&
+                        EngineeringCanMonitor.ActualWidth < 230 ||
+                    InspectorDock.Visibility == Visibility.Visible &&
+                        InspectorDock.ActualWidth < 230)
+                    EngineeringToolDocks.ResetState();
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
         };
         _viewModel.OpenEditors.CollectionChanged += OnOpenEditorsChanged;
         // The editor viewport is permanent. Each open document has an
@@ -464,11 +481,13 @@ public partial class MainWindow : Window
 
         // Fit side docks to the actual window, retaining the same CAN monitor
         // instance and stream when TEST cases are switched.
-        var isProjectLanding = content is ProjectOverviewView or
+        var isProjectLanding = content is null or ProjectOverviewView or
             EngineeringResourcesView or ProjectConfigurationOverviewView;
         var showInspector = _inspectorVisible && !isProjectLanding &&
             (_viewModel.ActiveEditorTab?.Inspector is not null);
-        var showCan = _canRequestedVisible;
+        // Landing pages and resources are tasks, not measurement dashboards.
+        // Keep the single live monitor subscribed but reclaim its visual area.
+        var showCan = _canRequestedVisible && !isProjectLanding;
         var showTools = showCan || showInspector;
         // The professional manager owns its *internal* CAN/Inspector layout.
         // The outer shell reserves only one tool region, avoiding three
