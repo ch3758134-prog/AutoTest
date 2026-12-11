@@ -112,6 +112,37 @@ public static class ProductionInspectionArchive
             !checkedFiles.ContainsKey("snapshot/flash-profile.json"))
             throw new InvalidDataException("检测档案缺少完整记录、CAN 或工程快照。");
 
+        // An authenticated count is not sufficient if the JSONL stream has
+        // fewer actual CAN records. Count the exact rows that were archived,
+        // distinguishing MCU RX observations from USB-only TX ACKs.
+        if (!entries.TryGetValue("can/inspection.jsonl", out var rawCan))
+            throw new InvalidDataException("检测档案缺少真实 CAN 原始记录。");
+        long observedCan = 0, acknowledgedTx = 0;
+        using (var canStream = new StreamReader(rawCan.Open()))
+        {
+            string? line;
+            while ((line = canStream.ReadLine()) is not null)
+            {
+                if (line.Length is < 2 or > 8192)
+                    throw new InvalidDataException("CAN 记录行大小无效。");
+                using var record = JsonDocument.Parse(line,
+                    new JsonDocumentOptions { MaxDepth = 12 });
+                var entry = record.RootElement;
+                var kind = entry.GetProperty("Kind").GetString();
+                if (kind == "CAN_RX_OBSERVED") observedCan++;
+                else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF") acknowledgedTx++;
+                else
+                    throw new InvalidDataException("CAN 记录含未知事件类型。");
+            }
+        }
+        if (formalOutcome &&
+            (observedCan <= 0 ||
+             observedCan != root.GetProperty("CanReceived").GetInt64() ||
+             !root.TryGetProperty("CanTxUsbAcknowledged", out var expectedTx) ||
+             acknowledgedTx != expectedTx.GetInt64()))
+            throw new InvalidDataException(
+                "正式检测 CAN 原始帧数与清单接收/USB 确认计数不一致。");
+
         // The parent may list several CASE RunIds. A ZIP that contains only
         // a CAN stream and a project snapshot is not complete case evidence.
         // Verify every child document belongs to the exact parent invocation.

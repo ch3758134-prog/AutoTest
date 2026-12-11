@@ -57,13 +57,18 @@ public sealed class ProductionInspectionArchiveTests
         bool mismatchedRawPass = false, bool mismatchedSessionRun = false,
         Guid? referencedWaveId = null, long captureDropped = 0,
         long timelineDropped = 0, bool invalidWaveRef = false,
-        bool includeReferencedWave = false, bool waveOwnedByOtherCase = false)
+        bool includeReferencedWave = false, bool waveOwnedByOtherCase = false,
+        long? claimedCanReceived = null, bool emptyCanStream = false)
     {
         var evidence = new Dictionary<string, byte[]>
         {
             ["inspection.json"] = File.ReadAllBytes(receipt),
             ["report.html"] = File.ReadAllBytes(html),
-            ["can/inspection.jsonl"] = Encoding.UTF8.GetBytes(canContents),
+            ["can/inspection.jsonl"] = emptyCanStream ? Array.Empty<byte>() :
+                Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+                {
+                    Kind = "CAN_RX_OBSERVED", Data = canContents
+                }) + "\n"),
             ["snapshot/project.autotest"] = Encoding.UTF8.GetBytes("test-project"),
             ["snapshot/flash-profile.json"] = Encoding.UTF8.GetBytes("{}")
         };
@@ -149,7 +154,8 @@ public sealed class ProductionInspectionArchiveTests
         {
             Schema = "AutoTest.ProductionInspectionArchive/2",
             InspectionId = inspectionId,
-            CanReceived = 1L, DroppedEvents = captureDropped,
+            CanReceived = claimedCanReceived ?? 1L,
+            CanTxUsbAcknowledged = 0L, DroppedEvents = captureDropped,
             Files = evidence.Select(item => new
             {
                 Name = item.Key,
@@ -641,6 +647,34 @@ public sealed class ProductionInspectionArchiveTests
                 Path.Combine(day, stem + ".html"), "CAN1",
                 referencedWaveId: Guid.NewGuid(),
                 includeReferencedWave: true, waveOwnedByOtherCase: true);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FormalCanCountersMustMatchPhysicallyArchivedJsonLines(bool emptyLog)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-can-row-audit-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(3), "ECU-CAN-COUNT", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(day, stem + ".zip"), id,
+                Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1",
+                claimedCanReceived: emptyLog ? 1 : 2,
+                emptyCanStream: emptyLog);
             Assert.Throws<InvalidDataException>(() =>
                 ProductionInspectionArchive.CommitTerminal(started, id,
                     "生产检测 PASS", root, requireArchive: true));
