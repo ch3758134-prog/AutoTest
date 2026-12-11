@@ -88,7 +88,9 @@ public sealed class LocalResourceLibrary
             WaveStandardKind })
         {
             var folder = Path.Combine(_root, FolderFor(kind));
-            if (!Directory.Exists(folder)) continue;
+            if (!Directory.Exists(folder) ||
+                (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+                continue;
             var extension = ExtensionFor(kind);
             // A directory junction is not a library subfolder. Do not walk
             // outside the selected resource root through a reparse point.
@@ -134,8 +136,8 @@ public sealed class LocalResourceLibrary
     {
         if (resource.Kind != WaveStandardKind)
             throw new InvalidDataException("请选择标准波形。");
-        ValidateLibraryFile(resource);
-        var bytes = await File.ReadAllBytesAsync(resource.FullPath, ct);
+        var verified = ValidateLibraryFile(resource);
+        var bytes = await File.ReadAllBytesAsync(verified, ct);
         return await PortableWaveStandardLibrary.ImportAsync(project, bytes, ct);
     }
 
@@ -223,6 +225,9 @@ public sealed class LocalResourceLibrary
         // The file itself and every descendant directory must be a real
         // library entry. A symlinked parent would pass a simple prefix check
         // while reading bytes from an arbitrary external location.
+        if ((File.GetAttributes(folder.TrimEnd(Path.DirectorySeparatorChar)) &
+             FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("资源类型目录不能是外部链接。");
         var relative = Path.GetRelativePath(folder, full);
         var current = folder.TrimEnd(Path.DirectorySeparatorChar);
         foreach (var part in Path.GetDirectoryName(relative)?
