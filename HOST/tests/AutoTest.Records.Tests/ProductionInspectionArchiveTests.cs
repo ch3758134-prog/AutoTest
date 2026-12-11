@@ -199,4 +199,74 @@ public sealed class ProductionInspectionArchiveTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void TwoCertifiedCopiesWithDifferentCanArchivesAreAConflict()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-cross-root-archive-" + Guid.NewGuid().ToString("N"));
+        var firstRoot = Path.Combine(root, "first");
+        var secondRoot = Path.Combine(root, "second");
+        var started = DateTimeOffset.Now;
+        var firstDay = ProductionInspectionArchive.FolderFor(started, firstRoot);
+        var secondDay = ProductionInspectionArchive.FolderFor(started, secondRoot);
+        Directory.CreateDirectory(firstDay);
+        Directory.CreateDirectory(secondDay);
+        try
+        {
+            var id = Save(firstDay, started, "生产检测 PASS",
+                started.AddSeconds(8), "ECU-CROSSROOT", false);
+            var stem = id.ToString("N");
+            File.Copy(Path.Combine(firstDay, stem + ".json"),
+                Path.Combine(secondDay, stem + ".json"));
+            File.Copy(Path.Combine(firstDay, stem + ".html"),
+                Path.Combine(secondDay, stem + ".html"));
+
+            static void WriteArchive(string path, string canPayload)
+            {
+                using var output = File.Create(path);
+                using var zip = new System.IO.Compression.ZipArchive(
+                    output, System.IO.Compression.ZipArchiveMode.Create);
+                using var writer = new StreamWriter(zip.CreateEntry(
+                    "can/inspection.jsonl").Open());
+                writer.Write(canPayload);
+            }
+            WriteArchive(Path.Combine(firstDay, stem + ".zip"), "CAN1-ORIGINAL");
+            WriteArchive(Path.Combine(secondDay, stem + ".zip"), "CAN1-DIFFERENT");
+            ProductionInspectionArchive.CommitTerminal(
+                started, id, "生产检测 PASS", firstRoot, requireArchive: true);
+            ProductionInspectionArchive.CommitTerminal(
+                started, id, "生产检测 PASS", secondRoot, requireArchive: true);
+
+            var roots = new[] { firstRoot, secondRoot };
+            var inconsistent = ProductionInspectionArchive.ReadDayFromRoots(
+                started.LocalDateTime.Date, roots);
+            Assert.Equal(0, inconsistent.Passed);
+            Assert.Equal(1, inconsistent.Corrupt);
+            var conflicting = Assert.Single(
+                ProductionInspectionArchive.ReadHistoryFromRoots(
+                    roots, "ECU-CROSSROOT"));
+            Assert.Equal("记录异常", conflicting.Result);
+            Assert.Null(conflicting.ReportPath);
+            Assert.Null(conflicting.EvidenceArchivePath);
+
+            // Literal backups of the same signed bytes are one attempt.
+            File.Copy(Path.Combine(firstDay, stem + ".zip"),
+                Path.Combine(secondDay, stem + ".zip"), overwrite: true);
+            File.Copy(Path.Combine(firstDay, stem + ".committed.json"),
+                Path.Combine(secondDay, stem + ".committed.json"), overwrite: true);
+            var restored = ProductionInspectionArchive.ReadDayFromRoots(
+                started.LocalDateTime.Date, roots);
+            Assert.Equal(1, restored.Passed);
+            Assert.Equal(0, restored.Corrupt);
+            Assert.True(Assert.Single(
+                ProductionInspectionArchive.ReadHistoryFromRoots(
+                    roots, "ECU-CROSSROOT")).HasCertifiedReport);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
 }

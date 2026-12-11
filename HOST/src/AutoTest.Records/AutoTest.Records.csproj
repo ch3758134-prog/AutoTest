@@ -3,4 +3,7 @@
     <ProjectReference Include="../AutoTest.Contracts/AutoTest.Contracts.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AutoTest.Records.Tests" />
+  </ItemGroup>
 </Project>

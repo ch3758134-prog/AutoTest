@@ -136,12 +136,18 @@ public static class ProductionInspectionArchive
     }
 
     public static DaySummary ReadDay(DateTime? localDate = null,
-        string? archiveRoot = null)
+        string? archiveRoot = null) =>
+        ReadDayFromRoots(localDate, SearchRoots(archiveRoot));
+
+    // Isolate history lookup from the station's persisted directory setting.
+    // This lets reconciliation be tested on real files in temporary roots.
+    internal static DaySummary ReadDayFromRoots(DateTime? localDate,
+        IReadOnlyList<string> archiveRoots)
     {
         var today = (localDate ?? DateTime.Today).Date;
         var date = today.ToString("yyyyMMdd",
             System.Globalization.CultureInfo.InvariantCulture);
-        var folders = SearchRoots(archiveRoot)
+        var folders = archiveRoots
             .Select(root => Path.Combine(root, date))
             .Where(Directory.Exists).ToArray();
         if (folders.Length == 0) return new(0, 0, 0, 0, 0);
@@ -151,10 +157,12 @@ public static class ProductionInspectionArchive
         // record for the same physical RunId. Conflicting certified receipts
         // are never arbitrarily promoted to PASS.
         var attempts = new Dictionary<Guid,
-            (int Priority, string State, string? Dut, string? ReceiptSha, string? HtmlSha)>();
+            (int Priority, string State, string? Dut, string? ReceiptSha,
+                string? HtmlSha, string? ArchiveSha)>();
         var unidentifiableCorrupt = 0;
         void Remember(Guid id, int priority, string state, string? dut,
-            string? receiptSha = null, string? htmlSha = null)
+            string? receiptSha = null, string? htmlSha = null,
+            string? archiveSha = null)
         {
             if (attempts.TryGetValue(id, out var previous))
             {
@@ -165,14 +173,16 @@ public static class ProductionInspectionArchive
                      !string.Equals(previous.ReceiptSha, receiptSha,
                          StringComparison.OrdinalIgnoreCase) ||
                      !string.Equals(previous.HtmlSha, htmlSha,
+                         StringComparison.OrdinalIgnoreCase) ||
+                     !string.Equals(previous.ArchiveSha, archiveSha,
                          StringComparison.OrdinalIgnoreCase)))
                 {
-                    attempts[id] = (4, "Corrupt", null, null, null);
+                    attempts[id] = (4, "Corrupt", null, null, null, null);
                     return;
                 }
                 if (previous.Priority >= priority) return;
             }
-            attempts[id] = (priority, state, dut, receiptSha, htmlSha);
+            attempts[id] = (priority, state, dut, receiptSha, htmlSha, archiveSha);
         }
 
         foreach (var folder in folders)
@@ -224,7 +234,9 @@ public static class ProductionInspectionArchive
                     "生产检测 PASS" => "Passed",
                     "生产检测 FAIL" => "Failed",
                     _ => "Incomplete"
-                }, dut, Sha(receipt), FileSha(htmlPath));
+                }, dut, Sha(receipt), FileSha(htmlPath),
+                    File.Exists(ArchivePath(folder, id))
+                        ? FileSha(ArchivePath(folder, id)) : null);
             }
             catch (Exception e) when (e is IOException or JsonException or
                                        FormatException or KeyNotFoundException or
@@ -322,11 +334,16 @@ public static class ProductionInspectionArchive
     /// This query never repairs or promotes an incomplete attempt.
     /// </summary>
     public static IReadOnlyList<InspectionHistoryEntry> ReadHistory(
-        string? dutSearch = null, int maxResults = 500, string? archiveRoot = null)
+        string? dutSearch = null, int maxResults = 500, string? archiveRoot = null) =>
+        ReadHistoryFromRoots(SearchRoots(archiveRoot), dutSearch, maxResults);
+
+    internal static IReadOnlyList<InspectionHistoryEntry> ReadHistoryFromRoots(
+        IReadOnlyList<string> archiveRoots, string? dutSearch = null,
+        int maxResults = 500)
     {
         if (maxResults is < 1 or > 5000)
             throw new ArgumentOutOfRangeException(nameof(maxResults));
-        var roots = SearchRoots(archiveRoot).Where(Directory.Exists).ToArray();
+        var roots = archiveRoots.Where(Directory.Exists).ToArray();
         if (roots.Length == 0) return [];
         var results = new Dictionary<Guid, InspectionHistoryEntry>();
         var conflictingCertificates = new HashSet<Guid>();
@@ -440,7 +457,13 @@ public static class ProductionInspectionArchive
                         if (entry.Result != previous.Result ||
                             entry.DutSerial != previous.DutSerial ||
                             FileSha(entry.ReceiptPath) != FileSha(previous.ReceiptPath) ||
-                            FileSha(entry.ReportPath!) != FileSha(previous.ReportPath!))
+                            FileSha(entry.ReportPath!) != FileSha(previous.ReportPath!) ||
+                            !string.Equals(
+                                entry.EvidenceArchivePath is null ? null :
+                                    FileSha(entry.EvidenceArchivePath),
+                                previous.EvidenceArchivePath is null ? null :
+                                    FileSha(previous.EvidenceArchivePath),
+                                StringComparison.OrdinalIgnoreCase))
                         {
                             conflictingCertificates.Add(id);
                             results[id] = previous with
