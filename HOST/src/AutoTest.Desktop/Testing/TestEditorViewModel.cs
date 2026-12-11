@@ -217,7 +217,8 @@ public sealed class TestEditorViewModel : BindableBase
         RunToStepCommand = new DelegateCommand(
             async () => await RunToSelectedStepInteractiveAsync(),
             () => !_runLaunchPending && !IsBusy && !HasNewStepDraft &&
-                SelectedItem?.Kind == StepTreeItemKind.Step);
+                SelectedItem is { Kind: StepTreeItemKind.Step,
+                    Phase: TestPhase.Test });
         ToggleBreakpointCommand = new DelegateCommand(
             ToggleBreakpoint, () => !IsBusy && !HasNewStepDraft &&
                 SelectedItem?.Kind == StepTreeItemKind.Step);
@@ -1646,10 +1647,11 @@ public sealed class TestEditorViewModel : BindableBase
                 return;
             }
             if (_runToTarget is { } runTo &&
-                !_transaction.Current.Walk().Any(node => node.Id == runTo))
+                !TestRunStepScope.EnabledSteps(_transaction.Current)
+                    .Any(node => node.Id == runTo))
             {
                 RunVisualStatus = "准备失败";
-                RunCurrentStep = "运行到目标步骤已变化，请重新选择。";
+                RunCurrentStep = "运行到目标步骤已变更或禁用，请重新选择。";
                 return;
             }
             await RunRealAsync();
@@ -1684,7 +1686,14 @@ public sealed class TestEditorViewModel : BindableBase
     private async Task RunToSelectedStepInteractiveAsync()
     {
         if (_runLaunchPending || IsBusy ||
-            SelectedItem?.Step is not { } step) return;
+            SelectedItem is not { Kind: StepTreeItemKind.Step,
+                Phase: TestPhase.Test, Step: { } step }) return;
+        if (!TestRunStepScope.EnabledSteps(_transaction.Current)
+            .Any(node => node.Id == step.Id))
+        {
+            StatusMessage = "所选步骤或其上级已禁用，不能运行到该步骤。";
+            return;
+        }
         _runToTarget = step.Id;
         try { await RunCurrentCaseInteractiveAsync(); }
         finally { _runToTarget = null; }
@@ -1783,6 +1792,8 @@ public sealed class TestEditorViewModel : BindableBase
             StatusMessage = "ECU 编号格式不正确；开发调试可留空。";
             return;
         }
+        var actualRunToTarget = singleStep ? null : _runToTarget;
+        var reachedRunToTarget = false;
         _singleRunCancellation = new CancellationTokenSource();
         _engineeringDebugPaused = false;
         _pausedDebugPhase = null;
@@ -1857,6 +1868,7 @@ public sealed class TestEditorViewModel : BindableBase
             {
                 if (displayGeneration != _runDisplayGeneration || !IsBusy)
                     return;
+                if (actualRunToTarget == step) reachedRunToTarget = true;
                 _engineeringDebugPaused = true;
                 _pausedDebugPhase = phase;
                 RunVisualStatus = "已暂停";
@@ -1920,6 +1932,11 @@ public sealed class TestEditorViewModel : BindableBase
                     int.TryParse(node.Properties.GetValueOrDefault("periodMs", "0"),
                         out var periodMs) && periodMs > 0))
                 RunSummary += " · 周期 CAN 由 MCU 保持；要停止请使用『停止周期 CAN』或 TEST 停止步骤。";
+            if (actualRunToTarget is not null && !reachedRunToTarget)
+            {
+                RunVisualStatus = "未到达目标";
+                RunSummary += " · 所选步骤没有进入本次执行路径，未触发运行到暂停。";
+            }
             StatusMessage = RunSummary;
         }
         catch (OperationCanceledException)
