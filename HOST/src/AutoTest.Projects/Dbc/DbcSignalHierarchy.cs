@@ -68,14 +68,21 @@ public static class DbcSignalHierarchy
         SignalTitle(choice) + " " + choice.Mapping.SignalName + " " +
         choice.Mapping.Name + " " + choice.Label;
 
-    public static bool Matches(string candidate, string? query)
-    {
-        var terms = (query ?? "").Trim().Split([' ', '\t', ',', '，'],
+    public static string[] SearchTerms(string? query) =>
+        (query ?? "").Trim().Split([' ', '\t', ',', '，'],
             StringSplitOptions.RemoveEmptyEntries |
             StringSplitOptions.TrimEntries);
-        return terms.All(term => candidate.Contains(term,
-            StringComparison.OrdinalIgnoreCase));
+
+    public static bool MatchesTerms(string candidate, IReadOnlyList<string> terms)
+    {
+        foreach (var term in terms)
+            if (!candidate.Contains(term, StringComparison.OrdinalIgnoreCase))
+                return false;
+        return true;
     }
+
+    public static bool Matches(string candidate, string? query) =>
+        MatchesTerms(candidate, SearchTerms(query));
 
     public static IReadOnlyList<MappingChoice> VisibleSignals(
         DbcSignalGroup group, string? query)
