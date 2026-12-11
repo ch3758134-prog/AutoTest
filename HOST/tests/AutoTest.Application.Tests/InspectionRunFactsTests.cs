@@ -407,4 +407,25 @@ public sealed class InspectionRunFactsTests
             program, new[] { completed }));
     }
 
+    [Fact]
+    public void EvidenceLossAfterFunctionalFailIsThePrimaryStopReason()
+    {
+        var mismatch = new RealStepFact(default, "AssertSignal",
+            RealStepStatus.ConditionFalse, "1.0", "0.5", "电流偏低",
+            DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        var missing = new RealStepFact(default, "WaveCheck",
+            RealStepStatus.NoData, "Pass", "",
+            "没有收到有效波形采样", DateTimeOffset.UtcNow)
+        { Phase = TestPhase.Test };
+        var lostConnection = new RealStepFact(default, "CanRead",
+            RealStepStatus.DeviceError, "", "", "USB 断开",
+            DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        Assert.Same(missing, InspectionRunFacts.FirstProblematicStep(
+            [mismatch, missing]));
+        Assert.Same(lostConnection, InspectionRunFacts.FirstProblematicStep(
+            [mismatch, missing, lostConnection]));
+        Assert.Same(mismatch, InspectionRunFacts.FirstProblematicStep(
+            [mismatch]));
+    }
+
 }

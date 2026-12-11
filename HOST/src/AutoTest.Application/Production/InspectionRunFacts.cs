@@ -176,10 +176,21 @@ public static class InspectionRunFacts
     /// for operator presentation. Ordinary false branches are not failures.
     /// </summary>
     public static RealStepFact? FirstProblematicStep(
-        IReadOnlyList<RealStepFact> facts) =>
-        facts.FirstOrDefault(fact => IsAssertionMismatch(fact) ||
-            fact.Status is not (RealStepStatus.Completed or
-                RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
+        IReadOnlyList<RealStepFact> facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        // The reason a shared production run must STOP takes precedence over
+        // a previously observed ordinary functional FAIL. A readable result
+        // must not say "value mismatch" when later CAN evidence was lost.
+        return facts.FirstOrDefault(IsBlockingBoundaryFailure) ??
+            facts.FirstOrDefault(fact => fact.Phase == TestPhase.Test &&
+                fact.Status is (RealStepStatus.NoData or
+                    RealStepStatus.InvalidData or RealStepStatus.Timeout)) ??
+            facts.FirstOrDefault(IsAssertionMismatch) ??
+            facts.FirstOrDefault(fact =>
+                fact.Status is not (RealStepStatus.Completed or
+                    RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
+    }
 
     /// <summary>
     /// Physical device failure or cancellation blocks at ANY TEST phase;
