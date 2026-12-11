@@ -13,7 +13,7 @@ namespace AutoTest.Desktop.Hardware;
 /// from a stable station snapshot; the host assumes no fixed polarity.
 /// Red STOP is not an independent hardware emergency-stop circuit.
 /// </summary>
-internal sealed class ProductionPhysicalKeyGate : IDisposable
+public sealed class ProductionPhysicalKeyGate : IDisposable
 {
     private readonly HardwareConnectionService _hardware;
     private readonly Action<string, byte?> _requestStop;
@@ -50,7 +50,7 @@ internal sealed class ProductionPhysicalKeyGate : IDisposable
                 "本工位实体按键固定为 KEY1 绿色开始、KEY2 黄色暂停、KEY3 红色中止。");
     }
 
-    internal static byte ParseInput(string name) => name switch
+    public static byte ParseInput(string name) => name switch
     {
         "MCU:KEY1" => 1,
         "MCU:KEY2" => 2,
