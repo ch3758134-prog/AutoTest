@@ -38,6 +38,27 @@ public sealed class ProfessionalComponentContractsTests
     }
 
     [Fact]
+    public void NarrowTestEditorKeepsSearchAndPrimaryActionInCompactToolbar()
+    {
+        var editor = View("TestEditorView.xaml");
+        var search = Named(editor, "StepSearch");
+        Assert.Equal("TextBox", search.Name.LocalName);
+        Assert.Equal("0", (string?)search.Attribute("Grid.Column"));
+        var add = Named(editor, "AddStepButton");
+        Assert.Equal("2", (string?)add.Attribute("Grid.Column"));
+        var overflow = Assert.Single(editor.Descendants().Where(x =>
+            x.Name.LocalName == "Button" &&
+            (string?)x.Attribute("Click") == "StepActions_Click"));
+        Assert.Equal("3", (string?)overflow.Attribute("Grid.Column"));
+        Assert.Contains(overflow.Descendants(), x =>
+            x.Name.LocalName == "MenuItem" &&
+            (string?)x.Attribute("Header") == "TEST 顺序");
+        Assert.Contains(overflow.Descendants(), x =>
+            x.Name.LocalName == "MenuItem" &&
+            (string?)x.Attribute("Command") == "{Binding InsertPublicFlowCommand}");
+    }
+
+    [Fact]
     public void EngineeringCanAndInspectorAreIndependentProfessionalDocks()
     {
         var shell = View("MainWindow.xaml");
