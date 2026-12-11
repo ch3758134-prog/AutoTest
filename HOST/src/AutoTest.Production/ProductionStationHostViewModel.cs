@@ -45,6 +45,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private bool _activatingProject;
     private bool _started;
     private Task? _startupRestoreTask;
+    private TaskCompletionSource? _importCompletion;
     private DateTimeOffset _nextConnectAttempt = DateTimeOffset.MinValue;
     private string _status = "准备生产工位";
 
@@ -169,6 +170,8 @@ public sealed class ProductionStationHostViewModel : BindableBase
         }
 
         _importing = true;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _importCompletion = completion;
         Operator.SetProductionImportInProgress(true);
         try
         {
@@ -198,6 +201,8 @@ public sealed class ProductionStationHostViewModel : BindableBase
         {
             _importing = false;
             Operator.SetProductionImportInProgress(false);
+            completion.TrySetResult();
+            _importCompletion = null;
         }
     }
 
@@ -297,6 +302,10 @@ public sealed class ProductionStationHostViewModel : BindableBase
         // while startup is still restoring a project on the same owner.
         if (_startupRestoreTask is { } restoring)
             await restoring;
+        // The import dialog and registry write can still be in progress when
+        // the user closes the window. Do not dispose the operator underneath it.
+        if (_importCompletion is { } importing)
+            await importing.Task;
         // Activation shares this gate with USB retries. Drain any ongoing
         // activation before disposing its TEST plan and operator callbacks.
         await _usbGate.WaitAsync();
