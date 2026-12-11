@@ -26,6 +26,23 @@ public sealed class ProductionStepTimelineTests
     }
 
     [Fact]
+    public void LiveStepCompletionUsesIndexedOccurrencesRatherThanHistoryScan()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs");
+        var source = File.ReadAllText(path);
+        var from = source.IndexOf("private void CompleteProductionTimelineStep(",
+            StringComparison.Ordinal);
+        var until = source.IndexOf("private void FinishProductionTimelineCase(",
+            from, StringComparison.Ordinal);
+        Assert.True(from >= 0 && until > from);
+        var completion = source[from..until];
+        Assert.Contains("_pendingTimelineRows.TryGetValue", completion);
+        Assert.Contains("pending.TryDequeue", completion);
+        Assert.DoesNotContain("ProductionStepTimeline.Count - 1", completion);
+    }
+
+    [Fact]
     public void ProductionShowsScrollableLiveExecutionRows()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
