@@ -10,7 +10,7 @@
        The property editor floats above it, without resizing the list or CAN monitor. -->
   <Grid x:Name="TestListSurface">
   <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition Height="Auto"/>
-   <RowDefinition Height="45"/><RowDefinition Height="*"/>
+   <RowDefinition Height="0"/><RowDefinition Height="*"/>
    <RowDefinition Height="30"/></Grid.RowDefinitions>
   <Border Grid.Row="0" Background="White" BorderBrush="#E1E5E9" BorderThickness="0,0,0,1">
    <DockPanel Margin="15,0">
@@ -161,291 +161,8 @@
    </Grid>
   </Border>
 
-  <Border x:Name="FullStepHeader" Grid.Row="2" Background="#E8EFF6"
-   BorderBrush="#C9D5E2" BorderThickness="0,0,0,1">
-   <Grid Margin="0,0,8,0">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="42"/>
-     <ColumnDefinition Width="38*" MinWidth="180"/>
-     <ColumnDefinition Width="62*" MinWidth="215"/>
-     <ColumnDefinition Width="90"/><ColumnDefinition Width="80"/><ColumnDefinition Width="68"/></Grid.ColumnDefinitions>
-    <TextBlock Grid.Column="0" Text="序号" FontSize="14" Foreground="#263D54" FontWeight="SemiBold"
-     VerticalAlignment="Center" HorizontalAlignment="Center"/>
-    <TextBlock Grid.Column="1" Text="测试步骤" FontSize="14" Foreground="#263D54" FontWeight="SemiBold"
-     VerticalAlignment="Center" Margin="7,0"/>
-    <TextBlock Grid.Column="2" Text="参数与判定" FontSize="14" Foreground="#263D54" FontWeight="SemiBold"
-     VerticalAlignment="Center" Margin="6,0"/>
-    <TextBlock Grid.Column="3" Text="资源" FontSize="14" Foreground="#263D54" FontWeight="SemiBold"
-     VerticalAlignment="Center" Margin="6,0"/>
-    <TextBlock Grid.Column="5" Text="操作" FontSize="14" Foreground="#263D54" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-    <TextBlock Grid.Column="4" Text="状态" FontSize="14" Foreground="#263D54" FontWeight="SemiBold"
-     VerticalAlignment="Center" Margin="6,0"/>
-   </Grid>
-  </Border>
-
-  <ui:ListView x:Name="StepsList" Visibility="Collapsed" Grid.Row="3" ItemsSource="{Binding StepRows}"
-   SelectionMode="Extended"
-   SelectedItem="{Binding SelectedRow,Mode=TwoWay}"
-   SelectionChanged="StepsList_SelectionChanged"
-   BorderThickness="0" Background="White"
-   HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Auto"
-   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
-   VirtualizingStackPanel.IsVirtualizing="True"
-   VirtualizingStackPanel.VirtualizationMode="Recycling"
-   PreviewMouseRightButtonDown="StepsList_RightClick" MouseDoubleClick="StepsList_DoubleClick"
-   PreviewMouseLeftButtonDown="StepsList_PreviewMouseLeftButtonDown"
-   PreviewMouseMove="StepsList_PreviewMouseMove"
-   AllowDrop="True" DragOver="StepsList_DragOver" Drop="StepsList_Drop">
-   <ui:ListView.ItemContainerStyle>
-    <Style TargetType="{x:Type ListBoxItem}">
-     <Setter Property="Padding" Value="0"/>
-     <Setter Property="MinHeight" Value="0"/>
-     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-     <Setter Property="BorderThickness" Value="0"/>
-     <Setter Property="Background" Value="White"/>
-     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border Background="{TemplateBinding Background}"><ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter>
-     <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#F4F8FD"/></Trigger>
-      <DataTrigger Binding="{Binding IsSearchMatch}" Value="True">
-       <Setter Property="Background" Value="#FFF5DE"/>
-      </DataTrigger>
-      <DataTrigger Binding="{Binding StateTone}" Value="Running">
-       <Setter Property="Background" Value="#E8F3FF"/>
-      </DataTrigger>
-      <DataTrigger Binding="{Binding IsNewDraft}" Value="True">
-       <Setter Property="Background" Value="#FFF9EC"/>
-      </DataTrigger>
-      <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#DCEBFC"/></Trigger>
-     </Style.Triggers>
-    </Style>
-   </ui:ListView.ItemContainerStyle>
-   <ui:ListView.ItemTemplate>
-    <DataTemplate>
-     <Grid MinWidth="675">
-      <!-- Separate inset phase headers; the canonical TEST phase/slot editing remains unchanged. -->
-      <Border x:Name="PhaseRow" Style="{StaticResource AtTestPhaseHeader}"
-       Visibility="{Binding IsPhase,Converter={StaticResource BoolToVisibility}}">
-       <StackPanel>
-       <DockPanel Height="42" Margin="11,0,9,0">
-        <Button DockPanel.Dock="Right" Content="＋ 添加步骤" Tag="{Binding}" Click="AddAtRow_Click"
-         Focusable="False" Style="{StaticResource AtTestPhaseAddButton}"
-         ToolTip="在阶段末尾添加步骤"/>
-        <Border DockPanel.Dock="Right" Background="White" BorderBrush="#E4EAF3"
-         BorderThickness="1" CornerRadius="4" Padding="7,3"
-         VerticalAlignment="Center" Margin="0,0,10,0">
-         <TextBlock Text="{Binding RowCount}" FontSize="12" Foreground="#74869B"/>
-        </Border>
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-         <Button Content="{Binding ExpandMark}" Click="StepExpand_Click" Tag="{Binding}"
-          Width="22" Height="24" MinWidth="0" MinHeight="0" Padding="0"
-          Style="{StaticResource AtQuietButton}" Foreground="#64758C"
-          ToolTip="展开或收起此阶段"/>
-         <Border Width="3" Height="19" CornerRadius="2" Margin="5,0,10,0"
-          VerticalAlignment="Center">
-          <Border.Style>
-           <Style TargetType="Border">
-            <Setter Property="Background" Value="#397FBB"/>
-            <Style.Triggers>
-             <DataTrigger Binding="{Binding PhaseKind}" Value="Test">
-              <Setter Property="Background" Value="#13816B"/>
-             </DataTrigger>
-             <DataTrigger Binding="{Binding PhaseKind}" Value="Cleanup">
-              <Setter Property="Background" Value="#CA8B2E"/>
-             </DataTrigger>
-            </Style.Triggers>
-           </Style>
-          </Border.Style>
-         </Border>
-         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14"
-          VerticalAlignment="Center">
-          <TextBlock.Style>
-           <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#27649A"/>
-            <Style.Triggers>
-             <DataTrigger Binding="{Binding PhaseKind}" Value="Test">
-              <Setter Property="Foreground" Value="#176B59"/>
-             </DataTrigger>
-             <DataTrigger Binding="{Binding PhaseKind}" Value="Cleanup">
-              <Setter Property="Foreground" Value="#9A671F"/>
-             </DataTrigger>
-            </Style.Triggers>
-           </Style>
-          </TextBlock.Style>
-         </TextBlock>
-        </StackPanel>
-       </DockPanel>
-       <TextBlock Text="本阶段暂无步骤" FontSize="14" Foreground="#7A8DA4"
-        Margin="50,1,0,7"
-        Visibility="{Binding IsEmptyPhase,Converter={StaticResource BoolToVisibility}}"/>
-       </StackPanel>
-      </Border>
-
-      <Border x:Name="SlotRow" Background="#F3F7FC" BorderBrush="#DCE6F1"
-       BorderThickness="0,0,0,1" Height="36"
-       Visibility="{Binding IsSlot,Converter={StaticResource BoolToVisibility}}">
-       <DockPanel LastChildFill="True" Margin="8,0,7,0">
-        <Button DockPanel.Dock="Right" Content="{Binding AddBranchButtonText}" Tag="{Binding}"
-         Click="AddAtRow_Click" Focusable="False" Height="27" MinHeight="0"
-         Padding="10,2" FontSize="12" Foreground="#285B89"
-         Style="{StaticResource AtQuietButton}"
-         ToolTip="在此分支末尾添加步骤"/>
-        <StackPanel Orientation="Horizontal" Margin="{Binding Indent}"
-         VerticalAlignment="Center">
-         <Button Content="{Binding ExpandMark}" Click="StepExpand_Click"
-          Width="18" Height="22" MinWidth="0" MinHeight="0" Padding="0"
-          Style="{StaticResource AtQuietButton}" Foreground="#435975"/>
-         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"
-          Foreground="#344E67" VerticalAlignment="Center" Margin="5,0,0,0"/>
-        </StackPanel>
-       </DockPanel>
-      </Border>
-
-      <Border x:Name="StepRow" Background="Transparent" BorderBrush="#E7EDF5"
-       BorderThickness="0,0,0,1"
-       Visibility="{Binding IsStep,Converter={StaticResource BoolToVisibility}}">
-       <Border.Style><Style TargetType="Border"><Setter Property="Height" Value="42"/><Style.Triggers><DataTrigger Binding="{Binding IsCanSendRow}" Value="True"><Setter Property="Height" Value="Auto"/><Setter Property="MinHeight" Value="56"/></DataTrigger></Style.Triggers></Style></Border.Style>
-       <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="42"/>
-         <ColumnDefinition Width="38*" MinWidth="180"/>
-         <ColumnDefinition Width="62*" MinWidth="215"/>
-         <ColumnDefinition Width="90"/><ColumnDefinition Width="80"/><ColumnDefinition Width="68"/></Grid.ColumnDefinitions>
-        <Border Width="3" HorizontalAlignment="Left" Panel.ZIndex="2">
-         <Border.Style><Style TargetType="{x:Type Border}">
-          <Setter Property="Visibility" Value="Collapsed"/>
-          <Setter Property="Background" Value="#3478D6"/>
-          <Style.Triggers>
-           <DataTrigger Binding="{Binding IsSearchMatch}" Value="True">
-            <Setter Property="Visibility" Value="Visible"/>
-            <Setter Property="Background" Value="#D89826"/>
-           </DataTrigger>
-           <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem},Path=IsSelected}" Value="True">
-            <Setter Property="Visibility" Value="Visible"/>
-            <Setter Property="Background" Value="#3478D6"/>
-           </DataTrigger>
-          </Style.Triggers>
-         </Style></Border.Style>
-        </Border>
-
-        <TextBlock Grid.Column="0" Text="{Binding SequenceText}" FontSize="12"
-         Foreground="#526477" HorizontalAlignment="Center" VerticalAlignment="Center"
-         FontFamily="Consolas"/>
-        <TextBlock Grid.Column="0" Text="{Binding BreakpointMark}" Foreground="#C04A57"
-         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,2,0" FontSize="12"/>
-        <Grid Grid.Column="1" Margin="{Binding Indent}">
-         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="19"/><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/>
-         </Grid.ColumnDefinitions>
-         <Button Grid.Column="0" Content="{Binding ExpandMark}" Click="StepExpand_Click"
-          Height="23" Width="18" MinWidth="0" MinHeight="0" Padding="0"
-          Style="{StaticResource AtQuietButton}" Foreground="#64758C"
-          Focusable="False" ToolTip="展开／收起子步骤"/>
-         <Border Grid.Column="1" Width="25" Height="25" CornerRadius="4"
-          VerticalAlignment="Center" Margin="1,0">
-          <Border.Style>
-           <Style TargetType="{x:Type Border}">
-            <Setter Property="Background" Value="#E9EEF5"/>
-            <Style.Triggers>
-             <DataTrigger Binding="{Binding Category}" Value="Can"><Setter Property="Background" Value="#D9E9FC"/></DataTrigger>
-             <DataTrigger Binding="{Binding Category}" Value="Hardware"><Setter Property="Background" Value="#FCE4C4"/></DataTrigger>
-             <DataTrigger Binding="{Binding Category}" Value="Uds"><Setter Property="Background" Value="#DFE5F6"/></DataTrigger>
-             <DataTrigger Binding="{Binding Category}" Value="Flow"><Setter Property="Background" Value="#E0E7F1"/></DataTrigger>
-             <DataTrigger Binding="{Binding Category}" Value="Wave"><Setter Property="Background" Value="#D9F0E8"/></DataTrigger>
-            </Style.Triggers>
-           </Style>
-          </Border.Style>
-          <TextBlock Text="{Binding Icon}" FontSize="12"
-           VerticalAlignment="Center" HorizontalAlignment="Center">
-           <TextBlock.Style>
-            <Style TargetType="{x:Type TextBlock}">
-             <Setter Property="Foreground" Value="#66788E"/>
-             <Style.Triggers>
-              <DataTrigger Binding="{Binding Category}" Value="Can"><Setter Property="Foreground" Value="#3478D6"/></DataTrigger>
-              <DataTrigger Binding="{Binding Category}" Value="Hardware"><Setter Property="Foreground" Value="#A26319"/></DataTrigger>
-              <DataTrigger Binding="{Binding Category}" Value="Uds"><Setter Property="Foreground" Value="#384E91"/></DataTrigger>
-              <DataTrigger Binding="{Binding Category}" Value="Flow"><Setter Property="Foreground" Value="#435975"/></DataTrigger>
-              <DataTrigger Binding="{Binding Category}" Value="Wave"><Setter Property="Foreground" Value="#17694E"/></DataTrigger>
-             </Style.Triggers>
-            </Style>
-           </TextBlock.Style>
-          </TextBlock>
-         </Border>
-         <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,7,0">
-          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Foreground="#182B3C" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-          <TextBlock Text="{Binding TypeLabel}" FontSize="12" Foreground="#43566B"
-           TextTrimming="CharacterEllipsis">
-            <TextBlock.Style>
-             <Style TargetType="TextBlock">
-              <Style.Triggers>
-               <DataTrigger Binding="{Binding IsCanSendRow}" Value="True">
-                <Setter Property="Visibility" Value="Collapsed"/>
-               </DataTrigger>
-              </Style.Triggers>
-             </Style>
-            </TextBlock.Style>
-           </TextBlock>
-         </StackPanel>
-        </Grid>
-        <Grid Grid.Column="2" Margin="6,0">
-         <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis"
-          Foreground="#2C4055" VerticalAlignment="Center" FontSize="14"
-          Visibility="{Binding ShowNormalSummary,Converter={StaticResource BoolToVisibility}}"
-          MouseLeftButtonDown="QuickSummary_MouseLeftButtonDown"
-          ToolTip="步骤摘要；等待时间与循环次数可双击直接修改"/>
-         <StackPanel VerticalAlignment="Center" Margin="0,5" Visibility="{Binding IsCanSendRow,Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Summary}">
-          <TextBlock Text="{Binding CanDataLine}" FontFamily="Consolas" FontSize="14" Foreground="#263D55" FontWeight="Medium" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding CanFrameLine}" FontSize="14" Foreground="#526B84" Margin="0,3,0,0" TextWrapping="Wrap"/>
-         </StackPanel>
-         <TextBox Text="{Binding QuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-          Visibility="{Binding ShowQuickTextEditor,Converter={StaticResource BoolToVisibility}}"
-          Background="White" BorderBrush="#5A9BD2" BorderThickness="1"
-          Padding="4,1" Height="25" MinHeight="0" FontSize="12" Foreground="#264D74"
-          VerticalAlignment="Center" VerticalContentAlignment="Center"
-          ToolTip="Enter 确定；Esc 取消"
-          LostFocus="QuickField_LostFocus" KeyDown="QuickField_KeyDown"/>
-         <ComboBox Visibility="{Binding ShowIgnInlineEditor,Converter={StaticResource BoolToVisibility}}"
-          SelectedValuePath="Tag"
-          SelectedValue="{Binding QuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-          SelectionChanged="QuickIgn_SelectionChanged" KeyDown="QuickIgn_KeyDown"
-          MinHeight="26" VerticalAlignment="Center" Padding="2,0">
-          <ComboBoxItem Content="IGN ON" Tag="ON"/>
-          <ComboBoxItem Content="IGN OFF" Tag="OFF"/>
-         </ComboBox>
-        </Grid>
-        <TextBlock Grid.Column="3" Text="{Binding ResourceDisplay}" TextTrimming="CharacterEllipsis"
-         Foreground="#43566B" VerticalAlignment="Center" FontSize="13" Margin="7,0"
-         ToolTip="{Binding ResourceDisplay}"/>
-        <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-         <Button Content="＋" Click="InsertAfterRow_Click" Tag="{Binding}" Padding="5,3"
-          MinWidth="25" MinHeight="25" Margin="0,0,3,0" ToolTip="在当前步骤下方直接添加下一步"/>
-         <Button Content="编辑" Click="EditStepRow_Click" Tag="{Binding}" Padding="5,3"
-          MinWidth="38" MinHeight="25" ToolTip="双击整行也可编辑步骤"/>
-        </StackPanel>
-        <Border Grid.Column="4" Margin="5,0" Padding="6,4" CornerRadius="4" VerticalAlignment="Center" ToolTip="{Binding StateDetail}">
-         <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#EEF2F6"/>
-          <Style.Triggers>
-           <DataTrigger Binding="{Binding StateTone}" Value="Running"><Setter Property="Background" Value="#DCEBFF"/></DataTrigger>
-           <DataTrigger Binding="{Binding StateTone}" Value="Done"><Setter Property="Background" Value="#DEF1E5"/></DataTrigger>
-           <DataTrigger Binding="{Binding StateTone}" Value="Error"><Setter Property="Background" Value="#FCE1DF"/></DataTrigger>
-           <DataTrigger Binding="{Binding StateTone}" Value="Warning"><Setter Property="Background" Value="#FCE8C9"/></DataTrigger>
-          </Style.Triggers></Style></Border.Style>
-         <TextBlock Text="{Binding State}" FontSize="13" TextAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold">
-          <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="#43566B"/>
-           <Style.Triggers>
-            <DataTrigger Binding="{Binding StateTone}" Value="Running"><Setter Property="Foreground" Value="#1E66B8"/></DataTrigger>
-            <DataTrigger Binding="{Binding StateTone}" Value="Done"><Setter Property="Foreground" Value="#17633B"/></DataTrigger>
-            <DataTrigger Binding="{Binding StateTone}" Value="Error"><Setter Property="Foreground" Value="#A61E17"/></DataTrigger>
-            <DataTrigger Binding="{Binding StateTone}" Value="Warning"><Setter Property="Foreground" Value="#8A4B00"/></DataTrigger>
-           </Style.Triggers></Style></TextBlock.Style>
-         </TextBlock>
-        </Border>
-       </Grid>
-      </Border>
-     </Grid>
-    </DataTemplate>
-   </ui:ListView.ItemTemplate>
-  </ui:ListView>
-  <!-- The real TEST hierarchy is now a professional virtualized TreeGrid.
-       Legacy row renderer is retained out of view only for legacy actions
-       until inline CAN/IGN editors have equivalent TreeGrid cell templates. -->
+  <!-- One visible TEST editor: hierarchical selection, inline parameters,
+       contextual actions and execution status share the original transaction. -->
   <syncfusion:SfTreeGrid x:Name="ProfessionalStepsTree" Grid.Row="3"
    ItemsSource="{Binding StepRoots}" ChildPropertyName="Children"
    AutoGenerateColumns="False" AllowEditing="False" AllowSorting="False"
@@ -458,8 +175,46 @@
    <syncfusion:SfTreeGrid.Columns>
     <syncfusion:TreeGridTextColumn HeaderText="序号" MappingName="Sequence" Width="54"/>
     <syncfusion:TreeGridTextColumn HeaderText="测试步骤 / 分支" MappingName="DisplayLabel" Width="250"/>
-    <syncfusion:TreeGridTextColumn HeaderText="状态" MappingName="Status" Width="94"/>
-    <syncfusion:TreeGridTextColumn HeaderText="操作概要" MappingName="Details"/>
+    <syncfusion:TreeGridTemplateColumn HeaderText="参数与判定" Width="320">
+     <syncfusion:TreeGridTemplateColumn.CellTemplate>
+      <DataTemplate>
+       <Grid Margin="5,0">
+        <TextBlock Text="{Binding Details}" TextTrimming="CharacterEllipsis"
+         VerticalAlignment="Center" ToolTip="{Binding Details}"
+         Visibility="{Binding IsSummaryOnly,Converter={StaticResource BoolToVisibility}}"/>
+        <TextBox Text="{Binding InlineQuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+         Visibility="{Binding IsNumericQuickEditable,Converter={StaticResource BoolToVisibility}}"
+         VerticalAlignment="Center" Height="27" MinHeight="0" Padding="6,1"
+         LostFocus="ProfessionalQuick_LostFocus" KeyDown="ProfessionalQuick_KeyDown"
+         ToolTip="直接修改等待时间或循环次数，Enter 保存，Esc 取消"/>
+        <ComboBox SelectedValuePath="Tag"
+         SelectedValue="{Binding InlineQuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+         SelectionChanged="ProfessionalIgn_SelectionChanged"
+         Visibility="{Binding IsIgnQuickEditable,Converter={StaticResource BoolToVisibility}}"
+         Height="27" MinHeight="0" VerticalAlignment="Center">
+         <ComboBoxItem Content="IGN ON" Tag="ON"/>
+         <ComboBoxItem Content="IGN OFF" Tag="OFF"/>
+        </ComboBox>
+       </Grid>
+      </DataTemplate>
+     </syncfusion:TreeGridTemplateColumn.CellTemplate>
+    </syncfusion:TreeGridTemplateColumn>
+    <syncfusion:TreeGridTextColumn HeaderText="状态" MappingName="Status" Width="100"/>
+    <syncfusion:TreeGridTemplateColumn HeaderText="操作" Width="94">
+     <syncfusion:TreeGridTemplateColumn.CellTemplate>
+      <DataTemplate>
+       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+        Visibility="{Binding IsStep,Converter={StaticResource BoolToVisibility}}">
+        <Button Content="＋" Tag="{Binding}" Click="ProfessionalAddAfter_Click"
+         Style="{StaticResource AtQuietButton}" Focusable="False"
+         MinWidth="27" MinHeight="25" Padding="4,2" ToolTip="在当前步骤下方新增"/>
+        <Button Content="编辑" Tag="{Binding}" Click="ProfessionalEdit_Click"
+         Style="{StaticResource AtQuietButton}" Focusable="False"
+         MinWidth="41" MinHeight="25" Padding="3,2" ToolTip="打开此步骤参数"/>
+       </StackPanel>
+      </DataTemplate>
+     </syncfusion:TreeGridTemplateColumn.CellTemplate>
+    </syncfusion:TreeGridTemplateColumn>
    </syncfusion:SfTreeGrid.Columns>
    <syncfusion:SfTreeGrid.ContextMenu>
     <ContextMenu DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
