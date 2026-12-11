@@ -117,6 +117,60 @@ public static class InspectionRunFacts
              RealStepStatus.ConditionFalse));
 
     /// <summary>
+    /// Real execution status and failure interpretation belong to the
+    /// production application, never to a WPF view or its labels.
+    /// </summary>
+    public static string StepStatusName(RealStepStatus status) => status switch
+    {
+        RealStepStatus.Completed => "已完成",
+        RealStepStatus.Skipped => "已跳过",
+        RealStepStatus.ConditionFalse => "条件不成立",
+        RealStepStatus.NoData => "无数据",
+        RealStepStatus.Timeout => "超时",
+        RealStepStatus.InvalidData => "数据无效",
+        RealStepStatus.DeviceError => "设备异常",
+        RealStepStatus.Cancelled => "已取消",
+        _ => "状态未知"
+    };
+
+    public static string DescribeBlockingStep(TestDocument program, RealStepFact? fact)
+    {
+        if (fact is null)
+            return "执行器没有返回可以定位的异常步骤，请查看本次原始记录。";
+        var name = program.Walk().FirstOrDefault(node => node.Id == fact.Step)?.Name ??
+            fact.Type;
+        var detail = "步骤：" + name + "；状态：" + StepStatusName(fact.Status);
+        if (!string.IsNullOrWhiteSpace(fact.Detail))
+            detail += "；原因：" + fact.Detail;
+        if (!string.IsNullOrWhiteSpace(fact.Expected))
+            detail += "；期望：" + fact.Expected;
+        if (!string.IsNullOrWhiteSpace(fact.Actual))
+            detail += "；实测：" + fact.Actual;
+        return detail;
+    }
+
+    public static string ExplainFailureReason(string? reason) => reason switch
+    {
+        "EVIDENCE_GATE_NOT_MET" =>
+            "步骤执行记录已形成，但功能判定没有通过真实采样证据核对，" +
+            "本项不能判为合格；请检查判定条件与测量来源。",
+        "TEST_ACTION_EVIDENCE_INCOMPLETE" =>
+            "操作已经执行，但原始步骤证据不完整，结果无法确认。",
+        "TEST_EXECUTION_ERROR" =>
+            "用例执行期间发生内部错误，记录中没有对应的失败步骤。",
+        "TEST_OPERATOR_ABORTED" =>
+            "执行收到停止请求，当前用例未完成。",
+        "TEST_NO_CONCLUSIVE_ECU_VERDICT" =>
+            "用例没有产生可确认的 ECU 功能检测结果。",
+        _ => "用例未形成确定的检测结果，后续用例没有执行。"
+    };
+
+    public static string DescribeCaseResultProblem(
+        TestDocument program, RealRunResult result, RealStepFact? failedStep) =>
+        failedStep is null ? ExplainFailureReason(result.RecordFailureReason) :
+            DescribeBlockingStep(program, failedStep);
+
+    /// <summary>
     /// A functional TEST result is only a candidate. Formal completion also
     /// requires the real fixture/IGN commands to reach their verified safe
     /// end state and the station lease to be revoked. This does not infer
