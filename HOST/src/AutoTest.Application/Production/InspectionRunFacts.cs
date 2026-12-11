@@ -100,7 +100,15 @@ public static class InspectionRunFacts
     {
         ArgumentNullException.ThrowIfNull(facts);
         var boundaryFailure = facts.FirstOrDefault(IsBlockingBoundaryFailure);
-        var failedTestStep = facts.Any(fact => fact.Phase == TestPhase.Test &&
+        // ConditionFalse is the REAL coordinator's assertion mismatch, not
+        // InvalidData. A SWITCH branch with no match is NOT an assertion.
+        var assertionMismatch = facts.Any(IsAssertionMismatch);
+        var unreliableTestData = facts.Any(fact =>
+            fact.Phase == TestPhase.Test &&
+            fact.Status is (RealStepStatus.NoData or RealStepStatus.InvalidData or
+                RealStepStatus.Timeout));
+        var failedTestStep = assertionMismatch || facts.Any(fact =>
+            fact.Phase == TestPhase.Test &&
             fact.Status is not (RealStepStatus.Completed or
                 RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
         // A positive terminal summary is not sufficient when no step
@@ -115,7 +123,7 @@ public static class InspectionRunFacts
         // authorize more physical actions on the shared ECU station.
         var functionalFailure = verdict == RealTestVerdict.Failed &&
             recordFailureReason == "TEST_ASSERTION_FAILED" &&
-            boundaryFailure is null && failedTestStep;
+            boundaryFailure is null && assertionMismatch && !unreliableTestData;
         var displayState = verdict switch
         {
             // Device and boundary evidence is authoritative even if an
@@ -129,6 +137,9 @@ public static class InspectionRunFacts
             RealTestVerdict.Passed => "实测通过",
             RealTestVerdict.CompletedNoAssertion => "动作完成 · 无功能判定",
             RealTestVerdict.Failed when functionalFailure => "功能判定失败",
+            RealTestVerdict.Failed when
+                recordFailureReason == "TEST_ASSERTION_FAILED" &&
+                unreliableTestData => "数据不足 · 未得结论",
             RealTestVerdict.Failed => "执行异常",
             RealTestVerdict.Inconclusive when
                 recordFailureReason == "EVIDENCE_GATE_NOT_MET" => "判定证据未核实",
@@ -148,6 +159,27 @@ public static class InspectionRunFacts
         };
         return new InspectionCaseAssessment(continuation, displayState, boundaryFailure);
     }
+
+    /// <summary>
+    /// A conclusive predicate mismatch is an expected DUT functional FAIL.
+    /// ConditionFalse on a branch/SWITCH is only a control-flow outcome.
+    /// NoData, InvalidData or Timeout does not supply measured evidence.
+    /// </summary>
+    public static bool IsAssertionMismatch(RealStepFact fact) =>
+        fact.Phase == TestPhase.Test &&
+        fact.Status == RealStepStatus.ConditionFalse &&
+        fact.Type is ("AssertSignal" or "WaitUntil" or "Expect" or
+            "WaveCompare" or "WaveCheck");
+
+    /// <summary>
+    /// Select the first real failed assertion or actual execution problem
+    /// for operator presentation. Ordinary false branches are not failures.
+    /// </summary>
+    public static RealStepFact? FirstProblematicStep(
+        IReadOnlyList<RealStepFact> facts) =>
+        facts.FirstOrDefault(fact => IsAssertionMismatch(fact) ||
+            fact.Status is not (RealStepStatus.Completed or
+                RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
 
     /// <summary>
     /// Physical device failure or cancellation blocks at ANY TEST phase;

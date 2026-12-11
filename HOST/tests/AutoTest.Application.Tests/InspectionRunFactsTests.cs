@@ -67,7 +67,8 @@ public sealed class InspectionRunFactsTests
             Phase = TestPhase.Prepare
         };
         var failed = new RealStepFact(default, "AssertSignal",
-            RealStepStatus.InvalidData, "", "", "", DateTimeOffset.UtcNow)
+            RealStepStatus.ConditionFalse, "2.0 A", "1.2 A",
+            "CAN 电流不符合判定范围", DateTimeOffset.UtcNow)
         {
             Phase = TestPhase.Test
         };
@@ -77,6 +78,72 @@ public sealed class InspectionRunFactsTests
             assessment.Continuation);
         Assert.Null(assessment.BlockingBoundaryFailure);
         Assert.Equal("功能判定失败", assessment.DisplayState);
+    }
+
+
+    [Theory]
+    [InlineData("Expect")]
+    [InlineData("WaitUntil")]
+    [InlineData("AssertSignal")]
+    [InlineData("WaveCompare")]
+    [InlineData("WaveCheck")]
+    public void ConclusivePredicateMismatchContinuesToNextProductionCase(
+        string assertionType)
+    {
+        var mismatch = new RealStepFact(default, assertionType,
+            RealStepStatus.ConditionFalse, "Pass", "Fail",
+            "已观察到 ECU 不符合条件", DateTimeOffset.UtcNow)
+        { Phase = TestPhase.Test };
+        var assessed = InspectionRunFacts.AssessCase(
+            RealTestVerdict.Failed, [mismatch], "TEST_ASSERTION_FAILED");
+        Assert.Equal(InspectionCaseContinuation.ContinueAfterFunctionalFailure,
+            assessed.Continuation);
+        Assert.Equal("功能判定失败", assessed.DisplayState);
+        Assert.Same(mismatch, InspectionRunFacts.FirstProblematicStep([mismatch]));
+    }
+
+    [Fact]
+    public void FalseSwitchBranchIsNotAFunctionalAssertion()
+    {
+        var branch = new RealStepFact(default, "Switch",
+            RealStepStatus.ConditionFalse, "", "", "没有匹配分支",
+            DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        Assert.False(InspectionRunFacts.IsAssertionMismatch(branch));
+        var assessed = InspectionRunFacts.AssessCase(
+            RealTestVerdict.Failed, [branch], "TEST_ASSERTION_FAILED");
+        Assert.Equal(InspectionCaseContinuation.Stop, assessed.Continuation);
+        Assert.Null(InspectionRunFacts.FirstProblematicStep([branch]));
+    }
+
+    [Theory]
+    [InlineData(RealStepStatus.NoData)]
+    [InlineData(RealStepStatus.InvalidData)]
+    [InlineData(RealStepStatus.Timeout)]
+    public void UnreliableTestDataStopsEvenAfterARealFunctionalMismatch(
+        RealStepStatus unverified)
+    {
+        var mismatch = new RealStepFact(default, "AssertSignal",
+            RealStepStatus.ConditionFalse, "1", "0", "",
+            DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        var missing = new RealStepFact(default, "WaveCheck",
+            unverified, "Pass", "", "证据不足",
+            DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        var assessment = InspectionRunFacts.AssessCase(
+            RealTestVerdict.Failed, [mismatch, missing], "TEST_ASSERTION_FAILED");
+        Assert.Equal(InspectionCaseContinuation.Stop, assessment.Continuation);
+        Assert.Equal("数据不足 · 未得结论", assessment.DisplayState);
+    }
+
+    [Fact]
+    public void ClaimedPassCannotHideAFailedPhysicalAssertion()
+    {
+        var mismatch = new RealStepFact(default, "Expect",
+            RealStepStatus.ConditionFalse, "PASS", "FAIL", "",
+            DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        var assessed = InspectionRunFacts.AssessCase(
+            RealTestVerdict.Passed, [mismatch], null);
+        Assert.Equal(InspectionCaseContinuation.Stop, assessed.Continuation);
+        Assert.Equal("执行异常", assessed.DisplayState);
     }
 
     [Theory]

@@ -1460,9 +1460,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 var caseState = assessment.DisplayState;
                 var highlighted = assessment.Continuation == InspectionCaseContinuation.Stop ||
                     run.Verdict == RealTestVerdict.Failed
-                    ? run.Facts.FirstOrDefault(f =>
-                        f.Status is not (RealStepStatus.Completed or
-                            RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
+                    ? InspectionRunFacts.FirstProblematicStep(run.Facts)
                     : null;
                 highlighted ??= lastMeasured;
                 if (highlighted is not null)
@@ -1483,9 +1481,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 {
                     var reason = assessment.BlockingBoundaryFailure is { } blocked
                         ? InspectionRunFacts.DescribeBlockingStep(item.Program, blocked)
-                        : InspectionRunFacts.DescribeCaseResultProblem(item.Program, run, run.Facts.FirstOrDefault(
-                            fact => fact.Status is not (RealStepStatus.Completed or
-                                RealStepStatus.Skipped or RealStepStatus.ConditionFalse)));
+                        : InspectionRunFacts.DescribeCaseResultProblem(item.Program, run,
+                            InspectionRunFacts.FirstProblematicStep(run.Facts));
                     throw new InvalidDataException("用例设备或执行终态异常，不能继续：" +
                         item.Entry.DisplayName + "；" + reason);
                 }
@@ -1497,9 +1494,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     anyFunctionalFail = true;
                     if (_productionFunctionalFailure.Length == 0)
                     {
-                        var failedFact = run.Facts.FirstOrDefault(f =>
-                            f.Status is not (RealStepStatus.Completed or
-                                RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
+                        var failedFact = InspectionRunFacts.FirstProblematicStep(run.Facts);
                         _productionFunctionalFailure = "第 " + (i + 1) + " 项 · " +
                             item.Entry.DisplayName + "；" +
                             InspectionRunFacts.DescribeBlockingStep(item.Program, failedFact);
@@ -1512,9 +1507,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 }
                 else if (assessment.Continuation == InspectionCaseContinuation.Stop)
                 {
-                    var blockingFact = run.Facts.FirstOrDefault(f =>
-                        f.Status is not (RealStepStatus.Completed or
-                            RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
+                    var blockingFact = InspectionRunFacts.FirstProblematicStep(run.Facts);
                     var explanation = run.Facts.Length == 0 &&
                         run.Verdict is (RealTestVerdict.Passed or
                             RealTestVerdict.CompletedNoAssertion)
