@@ -226,6 +226,28 @@ public sealed class InspectionRunFactsTests
     }
 
     [Theory]
+    [InlineData("EVIDENCE_GATE_NOT_MET", "功能判定没有通过真实采样证据核对")]
+    [InlineData("TEST_ACTION_EVIDENCE_INCOMPLETE", "原始步骤证据不完整")]
+    [InlineData("TEST_EXECUTION_ERROR", "内部错误")]
+    [InlineData("TEST_OPERATOR_ABORTED", "停止请求")]
+    [InlineData("TEST_NO_CONCLUSIVE_ECU_VERDICT", "没有产生可确认的 ECU")]
+    [InlineData(null, "未形成确定的检测结果")]
+    public void ExecutionFailureDescriptionIsOwnedByApplication(
+        string? code, string expected)
+    {
+        Assert.Contains(expected, InspectionRunFacts.ExplainFailureReason(code));
+    }
+
+    [Theory]
+    [InlineData(RealStepStatus.Timeout, "超时")]
+    [InlineData(RealStepStatus.InvalidData, "数据无效")]
+    [InlineData(RealStepStatus.DeviceError, "设备异常")]
+    [InlineData(RealStepStatus.Cancelled, "已取消")]
+    public void ExecutionStepStateLabelIsStable(
+        RealStepStatus status, string expected) =>
+        Assert.Equal(expected, InspectionRunFacts.StepStatusName(status));
+
+    [Theory]
     [InlineData(false, false, false, false, true, true)]
     [InlineData(true, true, true, true, true, true)]
     [InlineData(true, false, true, true, true, false)]
