@@ -47,6 +47,34 @@ public sealed class StepTreeItem : BindableBase
     private string _details = "";
     public string Status => _status;
     public string Details => _details;
+    private string _inlineQuickValue = "";
+    private bool _quickEditEnabled;
+    private bool _ignEditEnabled;
+
+    public string InlineQuickValue
+    {
+        get => _inlineQuickValue;
+        set => SetProperty(ref _inlineQuickValue, value);
+    }
+
+    public bool IsNumericQuickEditable => _quickEditEnabled && !_ignEditEnabled;
+    public bool IsIgnQuickEditable => _quickEditEnabled && _ignEditEnabled;
+    public bool IsSummaryOnly => !_quickEditEnabled;
+
+    public void ConfigureQuickEditing(bool canEdit, bool isIgnition, string initialValue)
+    {
+        if (_quickEditEnabled != canEdit || _ignEditEnabled != isIgnition)
+        {
+            _quickEditEnabled = canEdit;
+            _ignEditEnabled = isIgnition;
+            RaisePropertyChanged(nameof(IsNumericQuickEditable));
+            RaisePropertyChanged(nameof(IsIgnQuickEditable));
+            RaisePropertyChanged(nameof(IsSummaryOnly));
+        }
+        if (InlineQuickValue != initialValue)
+            InlineQuickValue = initialValue;
+    }
+
     public string Sequence => Kind == StepTreeItemKind.Step
         ? (Index + 1).ToString("D2") : "";
     public void UpdatePresentation(string details, string status)
