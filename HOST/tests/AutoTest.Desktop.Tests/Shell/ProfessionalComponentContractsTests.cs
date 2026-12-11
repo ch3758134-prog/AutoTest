@@ -185,4 +185,22 @@ public sealed class ProfessionalComponentContractsTests
                 "{Binding ActiveEditorTab.Editor.RunFactRows}");
     }
 
+    [Fact]
+    public void EngineeringProjectExposesEditableScannerFieldStructure()
+    {
+        var overview = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
+            "UiAuditContracts", "Desktop", "Shell", "ProjectOverviewView.xaml"));
+        Assert.Contains(overview.Descendants(), element =>
+            (string?)element.Attribute("Text") ==
+                "{Binding EngineeringBarcodeStructureDraft,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}");
+        Assert.Contains(overview.Descendants(), element =>
+            (string?)element.Attribute("Command") ==
+                "{Binding SaveEngineeringBarcodeCommand}");
+        Assert.Equal(typeof(string),
+            typeof(AutoTest.Desktop.Shell.MainWindowViewModel)
+                .GetProperty("EngineeringBarcodeStructureDraft")?.PropertyType);
+        Assert.NotNull(typeof(AutoTest.Desktop.Shell.MainWindowViewModel)
+            .GetProperty("SaveEngineeringBarcodeCommand"));
+    }
+
 }

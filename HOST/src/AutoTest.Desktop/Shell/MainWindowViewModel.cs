@@ -104,6 +104,8 @@ public sealed partial class MainWindowViewModel : BindableBase
     private string _engineeringNameDraft = "";
     private string _engineeringModelDraft = "";
     private string _engineeringCustomerDraft = "";
+    private string _engineeringBarcodeStructureDraft =
+        ProjectBarcodeExpectation.ExampleTemplate;
     private bool _isBusy;
     private ResourceTreeNode? _selectedResource;
     private AssetId? _lastTestCaseAssetId;
@@ -165,6 +167,9 @@ public sealed partial class MainWindowViewModel : BindableBase
             () => HasProject && !IsBusy);
         SaveEngineeringProjectInfoCommand = new DelegateCommand(
             async () => await SaveEngineeringProjectInfoAsync(),
+            () => HasProject && !IsBusy);
+        SaveEngineeringBarcodeCommand = new DelegateCommand(
+            async () => await SaveEngineeringBarcodeAsync(),
             () => HasProject && !IsBusy);
         RenameCurrentDbcCommand = new DelegateCommand(async () => await RenameCurrentDbcAsync(),
             () => HasProject && !IsBusy);
@@ -268,7 +273,10 @@ public sealed partial class MainWindowViewModel : BindableBase
                 !string.Equals(previous?.Definition.EcuModelCode,
                     current?.Definition.EcuModelCode, StringComparison.Ordinal) ||
                 !string.Equals(previous?.Definition.CustomerCode,
-                    current?.Definition.CustomerCode, StringComparison.Ordinal);
+                    current?.Definition.CustomerCode, StringComparison.Ordinal) ||
+                !string.Equals(previous?.Definition.BarcodeExpectation?.ToTemplate(),
+                    current?.Definition.BarcodeExpectation?.ToTemplate(),
+                    StringComparison.Ordinal);
             RaisePropertyChanged(nameof(SelectedConfigurationSummary));
             if (_activeEditorProjectPath is not null &&
                 !string.Equals(_activeEditorProjectPath, _workspace.Current?.ManifestPath,
@@ -1645,12 +1653,19 @@ public sealed partial class MainWindowViewModel : BindableBase
         get => _engineeringCustomerDraft;
         set => SetProperty(ref _engineeringCustomerDraft, value);
     }
+    public string EngineeringBarcodeStructureDraft
+    {
+        get => _engineeringBarcodeStructureDraft;
+        set => SetProperty(ref _engineeringBarcodeStructureDraft, value);
+    }
     private void SyncEngineeringProjectInfoDraft()
     {
         var current = _workspace.Current?.Definition;
         EngineeringNameDraft = current?.Name ?? "";
         EngineeringModelDraft = current?.EcuModelCode ?? "";
         EngineeringCustomerDraft = current?.CustomerCode ?? "";
+        EngineeringBarcodeStructureDraft = current?.BarcodeExpectation?.ToTemplate() ??
+            ProjectBarcodeExpectation.ExampleTemplate;
     }
     public string CurrentProjectPath => _workspace.Current?.ManifestPath ?? "";
     public int AssetCount => _workspace.Current?.Definition.Assets.Length ?? 0;
@@ -1704,6 +1719,7 @@ public sealed partial class MainWindowViewModel : BindableBase
     public DelegateCommand OpenTestProgramCommand { get; }
     public DelegateCommand RenameProjectCommand { get; }
     public DelegateCommand SaveEngineeringProjectInfoCommand { get; }
+    public DelegateCommand SaveEngineeringBarcodeCommand { get; }
     public DelegateCommand RenameCurrentDbcCommand { get; }
     public DelegateCommand RenameResourceCommand { get; }
     public DelegateCommand RemoveReferenceCommand { get; }
@@ -2830,6 +2846,63 @@ public sealed partial class MainWindowViewModel : BindableBase
         });
         if (!saved) return;
         StatusMessage = "工程名称、型号和客户已保存；工程文件及全部资源原样保留。";
+        ShowOverview();
+    }
+
+
+    /// <summary>
+    /// Scanner structure belongs to the ECU project, never to a COM port,
+    /// a duplicated production registry, or an in-memory TEST recipe.
+    /// Close editors first so no stale manifest revision can be autosaved.
+    /// </summary>
+    private async Task SaveEngineeringBarcodeAsync()
+    {
+        if (_workspace.Current is not { } opened) return;
+        if (_realTest.IsRunning || _hardware.IsTestRunApproved ||
+            (_automaticTestHome?.IsOperatorRunning ?? false))
+        {
+            StatusMessage = "正在执行真实检测，完成本台 ECU 后再修改扫码结构。";
+            return;
+        }
+        var project = opened.Definition;
+        if (string.IsNullOrWhiteSpace(project.EcuModelCode) ||
+            string.IsNullOrWhiteSpace(project.CustomerCode) ||
+            !string.Equals(EngineeringModelDraft, project.EcuModelCode,
+                StringComparison.Ordinal) ||
+            !string.Equals(EngineeringCustomerDraft, project.CustomerCode,
+                StringComparison.Ordinal))
+        {
+            StatusMessage = "请先保存工程产品型号和客户代码，再保存扫码结构。";
+            return;
+        }
+        ProjectBarcodeExpectation rule;
+        try
+        {
+            rule = ProjectBarcodeExpectation.FromTemplate(
+                EngineeringBarcodeStructureDraft, project.EcuModelCode,
+                project.CustomerCode);
+        }
+        catch (Exception error) when (error is ArgumentException or
+            AutoTest.Projects.Project.ProjectDataException)
+        {
+            StatusMessage = "扫码字段结构无效：" + error.Message;
+            return;
+        }
+        var expected = project.BarcodeExpectation is { } old
+            ? JsonSerializer.Serialize(old) : null;
+        if (!await PrepareEditorsForCloseAsync() ||
+            !await PrepareToolWindowsForCloseAsync()) return;
+        foreach (var tab in OpenEditors.ToArray())
+            if (!CloseEditor(tab, alreadyConfirmed: true)) return;
+        var saved = false;
+        await RunOperationAsync(async () =>
+        {
+            await _workspace.SaveBarcodeExpectationAsync(project.Id.Value,
+                opened.ManifestPath, expected, rule);
+            saved = true;
+        });
+        if (!saved) return;
+        StatusMessage = "扫码字段结构已保存到当前 ECU 工程，生产扫描与 START 使用同一规则。";
         ShowOverview();
     }
 
