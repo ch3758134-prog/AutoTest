@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Resources;
 using AutoTest.Specialists.Wave;
@@ -21,6 +22,10 @@ public partial class ResourceLibraryView : UserControl
     private readonly ObservableCollection<LibraryResource> _items = new();
     private readonly ObservableCollection<ProjectOption> _projectItems = new();
     private bool _busy;
+    private readonly DispatcherTimer _searchTimer = new()
+    {
+        Interval = TimeSpan.FromMilliseconds(180)
+    };
 
     public ResourceLibraryView(ProjectWorkspaceService workspace,
         Func<string, Task> openIndependentDbc,
@@ -30,6 +35,11 @@ public partial class ResourceLibraryView : UserControl
         _openIndependentDbc = openIndependentDbc;
         _onProjectResourcesChanged = onProjectResourcesChanged;
         InitializeComponent();
+        _searchTimer.Tick += (_, _) =>
+        {
+            _searchTimer.Stop();
+            Refresh();
+        };
         LibraryGrid.ItemsSource = _items;
         // SfDataGrid raises its own GridSelectionChangedEventArgs rather
         // than WPF's SelectionChangedEventArgs used by the ComboBox.
@@ -46,8 +56,11 @@ public partial class ResourceLibraryView : UserControl
         Refresh();
     }
 
-    private void View_Unloaded(object sender, RoutedEventArgs e) =>
+    private void View_Unloaded(object sender, RoutedEventArgs e)
+    {
+        _searchTimer.Stop();
         _workspace.CurrentChanged -= WorkspaceChanged;
+    }
 
     private void WorkspaceChanged(object? sender, EventArgs e)
     {
@@ -131,7 +144,11 @@ public partial class ResourceLibraryView : UserControl
 
     private void Search_Changed(object sender, TextChangedEventArgs e)
     {
-        if (LibraryGrid is not null) Refresh();
+        if (LibraryGrid is null) return;
+        // Disk-backed resource catalogs should not be re-enumerated for each
+        // individual keystroke or stall the user's current editing gesture.
+        _searchTimer.Stop();
+        _searchTimer.Start();
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => Refresh();
