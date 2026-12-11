@@ -253,9 +253,11 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                     foreach (var asset in projectDefinition.Assets)
                     {
                         var relative = asset.RelativePath.Replace('\\', '/');
-                        var full = Path.GetFullPath(Path.Combine(sourceRoot, relative));
-                        if (!full.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-                            throw new IOException("工程资源路径超出项目目录。");
+                        // Apply the SAME project path policy used during
+                        // engineering import: it rejects junctions, symlinks
+                        // and traversal, not just a lexical path prefix.
+                        var full = ProjectPathPolicy.Normalize(
+                            sourceRoot, asset.RelativePath);
                         await AddAsync(full, "snapshot/assets/" + relative, asset.Sha256);
                     }
 
@@ -289,7 +291,10 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         {
                             var relative = Path.GetRelativePath(references, reference)
                                 .Replace('\\', '/');
-                            await AddAsync(reference, "snapshot/wave-standards/" + relative);
+                            var checkedReference = ProjectPathPolicy.Normalize(
+                                sourceRoot, Path.GetRelativePath(sourceRoot, reference));
+                            await AddAsync(checkedReference,
+                                "snapshot/wave-standards/" + relative);
                         }
                     }
 
@@ -298,7 +303,15 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                     {
                         var item = cases[index];
                         var name = "cases/" + (index + 1).ToString("D2");
-                        await AddAsync(item.ReportFile, name + "-report.html");
+                        var report = Path.GetFullPath(item.ReportFile);
+                        var outputPrefix = Path.TrimEndingDirectorySeparator(
+                            _recordRoot) + Path.DirectorySeparatorChar;
+                        if (!report.StartsWith(outputPrefix,
+                                StringComparison.OrdinalIgnoreCase) ||
+                            (File.GetAttributes(report) & FileAttributes.ReparsePoint) != 0)
+                            throw new IOException(
+                                "用例报告不属于本次固定运行目录：" + name);
+                        await AddAsync(report, name + "-report.html");
                         var raw = Path.Combine(_recordRoot, "test-records",
                             item.RunId.ToString("N") + ".json");
                         await AddAsync(raw, name + "-steps-and-can.json");

@@ -21,6 +21,8 @@ public sealed class ProductionEvidencePathContractTests
         Assert.DoesNotContain("Path.Combine(sourceRoot, \"test-records\"", code);
         Assert.Contains("InspectionOutputStorage.WaveEvidenceDirectory(_recordRoot)", code);
         Assert.Contains("ProjectWavePaths.References(sourceRoot)", code);
+        Assert.Contains("ProjectPathPolicy.Normalize(", code);
+        Assert.Contains("var outputPrefix = Path.TrimEndingDirectorySeparator(", code);
         Assert.Contains("flashProfileSha256", code);
         Assert.Contains("\"snapshot/firmware/\"", code);
         Assert.Contains("profile.Profile.FirmwareSha256", code);
