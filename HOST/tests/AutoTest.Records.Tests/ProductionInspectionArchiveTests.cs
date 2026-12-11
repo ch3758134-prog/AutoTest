@@ -56,7 +56,7 @@ public sealed class ProductionInspectionArchiveTests
         string receipt, string html, string canContents,
         bool mismatchedRawPass = false, bool mismatchedSessionRun = false,
         Guid? referencedWaveId = null, long captureDropped = 0,
-        long timelineDropped = 0)
+        long timelineDropped = 0, bool invalidWaveRef = false)
     {
         var evidence = new Dictionary<string, byte[]>
         {
@@ -76,10 +76,11 @@ public sealed class ProductionInspectionArchiveTests
                 var verdict = child.GetProperty("Verdict").GetString();
                 evidence["cases/" + number + "-report.html"] =
                     Encoding.UTF8.GetBytes("<html>synthetic case report</html>");
-                object[] facts = referencedWaveId is { } referenced &&
-                    sequence == 1
-                    ? [new { Type = "WaveCheck", Evidence = referenced.ToString("D") }]
-                    : [];
+                object[] facts = invalidWaveRef && sequence == 1
+                    ? [new { Type = "WaveCheck", Evidence = "not-an-evidence-id" }]
+                    : referencedWaveId is { } referenced && sequence == 1
+                        ? [new { Type = "WaveCheck", Evidence = referenced.ToString("D") }]
+                        : [];
                 evidence["cases/" + number + "-steps-and-can.json"] =
                     JsonSerializer.SerializeToUtf8Bytes(new
                     {
@@ -576,6 +577,31 @@ public sealed class ProductionInspectionArchiveTests
             Assert.Throws<InvalidDataException>(() =>
                 ProductionInspectionArchive.CommitTerminal(started, id,
                     "生产检测 FAIL", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void MalformedWaveReferenceCannotBeSilentlyOmittedFromCertifiedArchive()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-invalid-wave-id-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(2), "ECU-BAD-WAVE-ID", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(day, stem + ".zip"), id,
+                Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1",
+                invalidWaveRef: true);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
             Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
         }
         finally { Directory.Delete(root, recursive: true); }

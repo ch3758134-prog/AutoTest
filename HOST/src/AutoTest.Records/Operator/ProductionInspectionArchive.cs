@@ -177,9 +177,13 @@ public static class ProductionInspectionArchive
                 foreach (var token in (value.GetString() ?? "").Split(',',
                              StringSplitOptions.TrimEntries |
                              StringSplitOptions.RemoveEmptyEntries))
-                    if (Guid.TryParse(token, out var waveId) &&
-                        waveId != Guid.Empty)
-                        referencedWaves.Add(waveId);
+                {
+                    if (!Guid.TryParse(token, out var waveId) ||
+                        waveId == Guid.Empty)
+                        throw new InvalidDataException(
+                            "已归档的波形步骤包含无效证据编号：" + prefix);
+                    referencedWaves.Add(waveId);
+                }
             }
         }
         foreach (var id in referencedWaves)

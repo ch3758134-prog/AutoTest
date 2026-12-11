@@ -276,9 +276,13 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                             foreach (var token in (value.GetString() ?? "").Split(',',
                                          StringSplitOptions.TrimEntries |
                                          StringSplitOptions.RemoveEmptyEntries))
-                                if (Guid.TryParse(token, out var evidenceId) &&
-                                    evidenceId != Guid.Empty)
-                                    waveIds.Add(evidenceId);
+                            {
+                                if (!Guid.TryParse(token, out var evidenceId) ||
+                                    evidenceId == Guid.Empty)
+                                    throw new InvalidDataException(
+                                        "用例波形证据包含非法引用：" + name);
+                                waveIds.Add(evidenceId);
+                            }
                         }
                     }
 
