@@ -55,15 +55,19 @@ public static class InspectionRunFacts
     {
         ArgumentNullException.ThrowIfNull(facts);
         var boundaryFailure = facts.FirstOrDefault(IsBlockingBoundaryFailure);
+        var failedTestStep = facts.Any(fact => fact.Phase == TestPhase.Test &&
+            fact.Status is not (RealStepStatus.Completed or
+                RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
+        // A contradictory PASS summary must never authorize the next case
+        // when the recorded TEST steps contain missing or failed evidence.
+        var inconsistentSuccess = failedTestStep &&
+            verdict is (RealTestVerdict.Passed or RealTestVerdict.CompletedNoAssertion);
         // The real record writer emits TEST_ASSERTION_FAILED only for a
         // functional FAIL. An unknown or missing terminal reason must not
         // authorize more physical actions on the shared ECU station.
         var functionalFailure = verdict == RealTestVerdict.Failed &&
             recordFailureReason == "TEST_ASSERTION_FAILED" &&
-            boundaryFailure is null &&
-            facts.Any(fact => fact.Phase == TestPhase.Test &&
-                fact.Status is not (RealStepStatus.Completed or
-                    RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
+            boundaryFailure is null && failedTestStep;
         var displayState = verdict switch
         {
             // Device and boundary evidence is authoritative even if an
@@ -72,6 +76,7 @@ public static class InspectionRunFacts
             _ when boundaryFailure?.Status == RealStepStatus.Cancelled => "已停止",
             _ when boundaryFailure?.Status == RealStepStatus.DeviceError => "设备异常",
             _ when boundaryFailure is not null => "准备或收尾失败",
+            _ when inconsistentSuccess => "执行异常",
             RealTestVerdict.Passed => "实测通过",
             RealTestVerdict.CompletedNoAssertion => "动作完成 · 无功能判定",
             RealTestVerdict.Failed when functionalFailure => "功能判定失败",
@@ -85,7 +90,8 @@ public static class InspectionRunFacts
         var continuation = verdict switch
         {
             RealTestVerdict.Passed or RealTestVerdict.CompletedNoAssertion
-                when boundaryFailure is null => InspectionCaseContinuation.Continue,
+                when boundaryFailure is null && !inconsistentSuccess =>
+                    InspectionCaseContinuation.Continue,
             RealTestVerdict.Failed when functionalFailure =>
                 InspectionCaseContinuation.ContinueAfterFunctionalFailure,
             _ => InspectionCaseContinuation.Stop
