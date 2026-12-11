@@ -112,12 +112,10 @@ public static class OperatorReceiptWriter
         var passed = receipt.Outcome == "生产检测 PASS";
         var failed = receipt.Outcome == "生产检测 FAIL";
         var verdict = passed ? "PASS" : failed ? "FAIL" : "未完成";
-        // This is execution coverage, not the number of PASS results:
-        // a completed functional FAIL or an inconclusive verdict still has
-        // a finished case record and must not disappear from progress.
-        var executed = receipt.Cases.Count(x =>
-            x.Verdict is "Passed" or "Failed" or
-                "CompletedNoAssertion" or "Inconclusive");
+        // This is attempt coverage, not the number of PASS results.
+        // Device errors and operator aborts reached a real TEST case and
+        // remain visible here, even though neither was completed normally.
+        var executed = receipt.Cases.Count(x => x.Verdict != "NotRun");
         var html = new System.Text.StringBuilder(4096);
         html.Append("""
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">

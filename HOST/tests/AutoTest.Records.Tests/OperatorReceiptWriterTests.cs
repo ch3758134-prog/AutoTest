@@ -79,6 +79,40 @@ public sealed class OperatorReceiptWriterTests
     }
 
     [Fact]
+    public void ReportCountsAttemptedErrorAndAbortedCasesWithoutClaimingTheyPassed()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-incomplete-run-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var started = DateTimeOffset.UtcNow;
+            var receipt = new RealOperatorRunReceipt(
+                Guid.NewGuid(), "ENGINEERING_VERIFICATION", started, started.AddSeconds(2),
+                "HYDEPB-FAULT", Guid.NewGuid(), "SCANNER", "project.autotest",
+                "preparation", "firmware", "USB", 1,
+                "未完成", [
+                    new RealOperatorCaseEvidence("CAN 设备", Guid.NewGuid(), "Error", "error.html"),
+                    new RealOperatorCaseEvidence("按键中止", Guid.NewGuid(), "Aborted", "abort.html")
+                ], "执行异常，检测未完成", "USB 异常", [], 0, 0,
+                "HydEPB", "SOFTWARE_START")
+            { PlannedCases = ["CAN 设备", "按键中止", "未执行用例"] };
+            var html = File.ReadAllText(OperatorReceiptWriter.SaveHtml(root, receipt));
+            Assert.Contains("2 / 3 项已执行", html);
+            Assert.Contains("CAN 设备", html);
+            Assert.Contains("按键中止", html);
+            Assert.Contains("执行异常", html);
+            Assert.Contains("已停止", html);
+            Assert.Contains("未执行用例", html);
+            Assert.DoesNotContain("<div class=\"verdict ok\">PASS</div>", html);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void InspectionDayPathAndEngineeringRecordPathRemainSeparate()
     {
         var root = Path.Combine(Path.GetTempPath(), "autotest-archive");
