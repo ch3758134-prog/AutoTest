@@ -307,8 +307,6 @@
       <ColumnDefinition Width="*" MinWidth="340"/>
       <ColumnDefinition x:Name="EngineeringCanSplitterColumn" Width="5"/>
       <ColumnDefinition x:Name="EngineeringCanColumn" Width="650" MinWidth="0"/>
-      <ColumnDefinition x:Name="InspectorSplitterColumn" Width="0"/>
-      <ColumnDefinition x:Name="InspectorColumn" Width="0" MinWidth="0"/>
      </Grid.ColumnDefinitions>
      <Grid Grid.Column="0">
       <Grid.RowDefinitions>
@@ -409,7 +407,7 @@
      <!-- The real CAN service stays alive across tool-window docking.
           Only its view is hosted here; no new subscription or USB session. -->
      <syncfusion:DockingManager x:Name="EngineeringToolDocks"
-      Grid.Column="2" Grid.ColumnSpan="3" PersistState="True"
+      Grid.Column="2" PersistState="True"
       UseDocumentContainer="False">
       <hardware:EngineeringCanMonitorView x:Name="EngineeringCanMonitor"
        syncfusion:DockingManager.Header="CAN 监视"
