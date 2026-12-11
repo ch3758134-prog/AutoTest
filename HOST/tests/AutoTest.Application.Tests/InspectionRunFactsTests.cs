@@ -206,6 +206,20 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public void ExecutionTimelineFactsBelongToApplicationWithoutWpf()
+    {
+        var owner = typeof(ProductionExecutionRow).Assembly;
+        Assert.Equal("AutoTest.Application", owner.GetName().Name);
+        Assert.DoesNotContain("AutoTest.Desktop",
+            owner.GetReferencedAssemblies().Select(x => x.Name));
+        var row = new ProductionExecutionRow(2, null, "09:15:03",
+            "电机电流读取", "数据无效", false);
+        Assert.Equal(2, row.CaseIndex);
+        Assert.Equal("数据无效", row.State);
+        Assert.False(row.IsCase);
+    }
+
+    [Fact]
     public void StationConfigurationAndProductionResourceServicesAreApplicationOwned()
     {
         var app = typeof(AutoTest.Desktop.Projects.ProductionPreparationService).Assembly;
