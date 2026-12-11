@@ -1212,40 +1212,23 @@ public sealed partial class AutomaticTestHomeViewModel
             // never replace the current DUT or silently abort firmware work.
             // Production uses the same physical execution with the installed
             // project snapshot; engineering uses its current saved draft.
-            var validated = await ProductionPreparationService.PrepareAsync(
-                plan.Project, scan.RecognitionMarker, scan.RawBarcode, ct);
-            if (!validated.ConfigurationReady ||
-                validated.Preparation?.PreparationFingerprint != frozen.PreparationFingerprint)
+            AutomaticTestResourceSnapshot programs;
+            try
             {
-                // Do not offer this stale model snapshot to the next ECU.
-                // No fixture, IGN, or FLASH output has occurred at this point.
-                _cachedModelPreparation = null;
-                throw new InvalidDataException(
-                    "真实运行前工程或烧录资源已变化：" + validated.Explanation);
+                programs = await ProductionPreparationService.VerifyFrozenStartAsync(
+                    plan.Project, frozen, scan.RecognitionMarker,
+                    scan.RawBarcode, formalProduction, ct);
             }
-            // TEST rechecks the same matcher at its own station grant, but
-            // that would be too late: real clamp/IGN/FLASH precede TEST.
-            // Reject a mismatched configured field layout before ANY output.
-            if (formalProduction)
-                EcuProjectBarcodeMatch.RequireMatch(scan.RawBarcode,
-                    scan.RecognitionMarker, opened.Definition);
+            catch (InvalidDataException)
+            {
+                // An invalid resource closure cannot seed a later DUT.
+                _cachedModelPreparation = null;
+                throw;
+            }
             if (!_hardware.IsConnected || _hardware.CurrentStationEpoch != sessionEpoch ||
                 _hardware.ConfirmedEcuCanBitrateKbps != frozen.EcuCanKbps)
                 throw new InvalidOperationException(
                     "扫描设备、主控连接或 ECU CAN 波特率在预检后发生变化。");
-
-            var programs = await AutomaticTestResourceContract.ResolveAsync(plan.Project, ct);
-            programs.RequireExecutable();
-            if (programs.Cases.Count != frozen.OrderedCases.Count ||
-                programs.Cases.Where((x, i) =>
-                    x.Entry.ItemId != frozen.OrderedCases[i].EntryId ||
-                    x.Asset.Id.Value != frozen.OrderedCases[i].TestAssetId ||
-                    x.Asset.Revision != frozen.OrderedCases[i].Revision ||
-                    !string.Equals(x.ContentSha256,
-                        frozen.OrderedCases[i].Sha256,
-                        StringComparison.OrdinalIgnoreCase))
-                    .Any())
-                throw new InvalidDataException("本次正式工程用例顺序已改变。");
 
             // Wave profile approval, algorithm revision and reference closure
             // must fail BEFORE ANY clamp/IGN/FLASH physical write, not when

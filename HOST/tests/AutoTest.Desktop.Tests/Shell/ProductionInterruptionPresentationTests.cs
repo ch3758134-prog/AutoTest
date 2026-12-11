@@ -1,6 +1,7 @@
 using System.IO;
 using System.Xml.Linq;
 using AutoTest.Desktop.Shell;
+using AutoTest.Desktop.Projects;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Shell;
@@ -96,7 +97,7 @@ public sealed class ProductionInterruptionPresentationTests
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
-        var match = run.IndexOf("EcuProjectBarcodeMatch.RequireMatch(scan.RawBarcode,",
+        var match = run.IndexOf("ProductionPreparationService.VerifyFrozenStartAsync(",
             StringComparison.Ordinal);
         var actuation = run.IndexOf("StationActuationRecoveryStore.Begin(",
             StringComparison.Ordinal);
@@ -120,6 +121,22 @@ public sealed class ProductionInterruptionPresentationTests
             StringComparison.Ordinal);
         Assert.True(freeze >= 0 && freeze < html && html < save,
             "HTML and JSON must not independently choose the physical end time.");
+    }
+
+    [Fact]
+    public void FrozenExecutionPreflightBelongsToApplicationNotWpf()
+    {
+        var application = typeof(ProductionPreparationService).Assembly;
+        Assert.Equal("AutoTest.Application", application.GetName().Name);
+        var method = typeof(ProductionPreparationService)
+            .GetMethod(nameof(ProductionPreparationService.VerifyFrozenStartAsync));
+        Assert.NotNull(method);
+        Assert.Equal(typeof(Task<AutomaticTestResourceSnapshot>),
+            method!.ReturnType);
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        Assert.DoesNotContain("programs.Cases.Where((x, i)", run);
+        Assert.Contains("ProductionPreparationService.VerifyFrozenStartAsync(", run);
     }
 
 }

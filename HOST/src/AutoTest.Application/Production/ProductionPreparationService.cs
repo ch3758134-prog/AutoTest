@@ -76,6 +76,46 @@ public static class ProductionPreparationService
     }
 
     /// <summary>
+    /// Read-only authorization preflight before the first clamp, IGN or FLASH
+    /// output. Both production and engineering full-cycle runs verify one
+    /// saved ECU project and the exact ordered TEST invocation snapshot.
+    /// WPF must never invent a second scanner matcher or compare revisions.
+    /// </summary>
+    public static async Task<AutomaticTestResourceSnapshot> VerifyFrozenStartAsync(
+        OpenProjectContext opened, FrozenProductionPreparation frozen,
+        string recognitionMarker, string barcode, bool formalProduction,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(opened);
+        ArgumentNullException.ThrowIfNull(frozen);
+        if (formalProduction)
+            EcuProjectBarcodeMatch.RequireMatch(barcode, recognitionMarker,
+                opened.Definition);
+        var decision = await PrepareAsync(opened, recognitionMarker, barcode, ct)
+            .ConfigureAwait(false);
+        if (!decision.ConfigurationReady ||
+            !string.Equals(decision.Preparation?.PreparationFingerprint,
+                frozen.PreparationFingerprint, StringComparison.Ordinal))
+            throw new InvalidDataException(
+                "真实运行前工程或烧录资源已变化：" + decision.Explanation);
+
+        var programs = await AutomaticTestResourceContract.ResolveAsync(opened, ct)
+            .ConfigureAwait(false);
+        programs.RequireExecutable();
+        if (programs.Cases.Count != frozen.OrderedCases.Count ||
+            programs.Cases.Where((item, i) =>
+                item.Entry.ItemId != frozen.OrderedCases[i].EntryId ||
+                item.Asset.Id.Value != frozen.OrderedCases[i].TestAssetId ||
+                item.Asset.Revision != frozen.OrderedCases[i].Revision ||
+                !string.Equals(item.ContentSha256,
+                    frozen.OrderedCases[i].Sha256,
+                    StringComparison.OrdinalIgnoreCase)).Any())
+            throw new InvalidDataException(
+                "本次正式工程 TEST 顺序或资源内容已改变，请重新扫码。");
+        return programs;
+    }
+
+    /// <summary>
     /// Same already-frozen ECU resources, a different physical ECU barcode.
     /// No firmware/TEST file is reread here. Before any fixture/IGN/FLASH
     /// action, StartOperatorVerificationAsync calls PrepareAsync again and
