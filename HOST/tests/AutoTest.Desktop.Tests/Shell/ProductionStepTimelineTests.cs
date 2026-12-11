@@ -54,5 +54,9 @@ public sealed class ProductionStepTimelineTests
         var runSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         Assert.DoesNotContain("ProductionStepTimeline.RemoveAt(", runSource);
+        // Events can arrive on WPF's dispatcher after the next TEST case or
+        // DUT has begun. Both callbacks reject stale run/case identity.
+        Assert.Equal(2, runSource.Split(
+            "if (!IsOperatorRunning || runId != _operatorRunId ||").Length - 1);
     }
 }

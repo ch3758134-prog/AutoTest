@@ -638,10 +638,18 @@ public sealed partial class AutomaticTestHomeViewModel
         RaisePropertyChanged(nameof(EngineeringNextAction));
     }
 
-    private void OnOperatorStepBegan(StepId id, string name, TestPhase phase) =>
+    private void OnOperatorStepBegan(StepId id, string name, TestPhase phase)
+    {
+        var caseIndex = _operatorActiveCaseIndex;
+        var runId = _operatorRunId;
         OnUi(() =>
         {
-            if (!IsOperatorRunning) return;
+            // Delayed WPF notifications from a previous case or DUT must
+            // never appear in the next case's continuous execution history.
+            // The executor's immutable final facts reconcile any skipped
+            // delayed notifications when a case finishes.
+            if (!IsOperatorRunning || runId != _operatorRunId ||
+                caseIndex != _operatorActiveCaseIndex) return;
             _operatorActiveStepId = id;
             OperatorCurrentStep = name;
             OperatorStepStatus = "执行中";
@@ -656,6 +664,7 @@ public sealed partial class AutomaticTestHomeViewModel
             if (OperatorEvents.Count < 1000)
                 AddOperatorEvent("步骤开始 · " + phase + " · " + name);
         });
+    }
 
     private static string DescribeBlockingStep(TestDocument program, RealStepFact? fact)
     {
@@ -709,10 +718,14 @@ public sealed partial class AutomaticTestHomeViewModel
         _ => "状态未知"
     };
 
-    private void OnOperatorStepCompleted(RealStepFact fact) =>
+    private void OnOperatorStepCompleted(RealStepFact fact)
+    {
+        var caseIndex = _operatorActiveCaseIndex;
+        var runId = _operatorRunId;
         OnUi(() =>
         {
-            if (!IsOperatorRunning) return;
+            if (!IsOperatorRunning || runId != _operatorRunId ||
+                caseIndex != _operatorActiveCaseIndex) return;
             var state = ActualStepStateLabel(fact.Status);
             if (_operatorActiveCaseIndex >= 0)
                 _operatorLastStepByAuthoredId[(_operatorActiveCaseIndex, fact.Step)] = fact;
@@ -735,6 +748,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 AddOperatorEvent("步骤 · " + fact.Type + " · " + fact.Status +
                     " · " + fact.Detail);
         });
+    }
 
     private void AddProductionTimelineRow(ProductionExecutionRow row)
     {
