@@ -531,8 +531,16 @@ public partial class UdsWorkbenchWindow : Window
         // Editing endpoints mid-request or while TesterPresent is on the
         // wire would display settings that were never actually applied.
         SettingsExpander.IsEnabled = !_busy && !_keepaliveBusy && !_closing;
-        if (!connected && !_busy)
-            StatusText.Text = "连接主控并确认 ECU CAN 波特率后，可执行真实 UDS 请求。";
+        // Connection refresh is not allowed to erase a save failure, NRC
+        // explanation or the outcome of a just-finished real sequence.
+        const string disconnected = "连接主控并确认 ECU CAN 波特率后，可执行真实 UDS 请求。";
+        if (connected && StatusText.Text == disconnected)
+            StatusText.Text = "已连接主控，可执行诊断请求。";
+        else if (!connected && !_busy &&
+            (string.IsNullOrWhiteSpace(StatusText.Text) ||
+             StatusText.Text is "编辑请求并运行，查看 ECU 响应。" or
+                "已连接主控，可执行诊断请求。"))
+            StatusText.Text = disconnected;
     }
 
     private void RunAll_Click(object sender, RoutedEventArgs e) => _ = RunAsync(false);
