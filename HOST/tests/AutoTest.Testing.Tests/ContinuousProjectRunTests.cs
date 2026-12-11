@@ -69,6 +69,44 @@ public sealed class ContinuousProjectRunTests
     }
 
     [Fact]
+    public async Task RunToTargetExecutesPrerequisitesButStopsBeforeTargetWrite()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("Run to") with
+        { Mappings = ImmutableArray.Create(target) });
+        var before = CanWrite(target);
+        var selected = CanWrite(target);
+        var after = CanWrite(target);
+        tx.Insert(TestPhase.Test, null, null, 0, before);
+        tx.Insert(TestPhase.Test, null, null, 1, selected);
+        tx.Insert(TestPhase.Test, null, null, 2, after);
+        var actions = new Actuation();
+        var runner = new RealRunCoordinator(new Signals(), actions, new Waves());
+        var paused = new TaskCompletionSource<StepId>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var pauses = 0;
+        runner.StepPaused += (step, _, _) =>
+        {
+            Interlocked.Increment(ref pauses);
+            paused.TrySetResult(step);
+        };
+        var run = runner.StartAsync(
+            new PlanCompiler().Prepare(tx.Current, allowRealOperations: true),
+            RunId.New(), null, enableEngineeringBreakpoints: true,
+            pauseAtStep: selected.Id);
+        try
+        {
+            Assert.Equal(selected.Id, await paused.Task.WaitAsync(TimeSpan.FromSeconds(3)));
+            Assert.Equal(1, actions.Writes); // prerequisite executed
+            runner.Resume();
+            await run.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(3, actions.Writes); // target + remaining steps
+            Assert.Equal(1, pauses); // run-to is one-shot
+        }
+        finally { runner.RequestStop(); }
+    }
+
+    [Fact]
     public async Task EngineeringBreakpointPausesBeforePhysicalWriteAndStepRunsOneBoundary()
     {
         var target = CanTarget();
@@ -128,7 +166,9 @@ public sealed class ContinuousProjectRunTests
         var result = await runner.StartAsync(
             new PlanCompiler().Prepare(tx.Current, allowRealOperations: true),
             RunId.New(), null, retainProjectActuation: true,
-            enableEngineeringBreakpoints: true).WaitAsync(TimeSpan.FromSeconds(3));
+            enableEngineeringBreakpoints: true,
+            pauseAtStep: tx.Current.Get(TestPhase.Test)[0].Id)
+            .WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal(0, pauses);
         Assert.Equal(1, actions.Writes);
         Assert.Equal(RealTestVerdict.CompletedNoAssertion, result.Verdict);
