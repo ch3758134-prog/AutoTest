@@ -60,17 +60,22 @@ Need ($session.Contains('EcuProjectBarcodeMatch.RequireMatch(')) '真实执行�
 # Runtime RECORD and source WAVE evidence are different, single-owned roots.
 $runner = Read-Source 'src/AutoTest.Application/TestExecution/RealTestWorkbenchService.cs'
 $archive = Read-Source 'src/AutoTest.Application/Production/ProductionInspectionCapture.cs'
+$certification = Read-Source 'src/AutoTest.Records/Operator/ProductionInspectionArchive.cs'
 $wave = Read-Source 'src/AutoTest.Application/TestExecution/RecordedRealRunEvidenceFinalizer.cs'
 $operator = Read-Source 'src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs'
 $history = Read-Source 'src/AutoTest.Desktop/Shell/RecordHistoryWindow.xaml.cs'
 Need ($runner.Contains('projectSession?.RecordRoot')) '测试证据未沿用同一工位记录目录'
-Need ($runner.Contains('artifacts, recordRoot, project.RootDirectory')) '运行归档混淆结果与标准波形路径'
+Need ($runner.Contains('artifacts, recordRoot)')) '运行归档仍依赖工程数据路径而非固定的 RECORD 根目录'
 Need ($session.Contains('Path.Combine(RecordRoot,')) '整组记录未写入固定输出根目录'
+Need ($archive.Contains('"project-run/summary.json"') -and
+    $archive.Contains('"project-run/can-timeline.json"')) '生产归档未纳入整组 TEST 会话及连续 CAN 时间线'
 Need ($archive.Contains('Path.Combine(_recordRoot, "test-records"')) '完整归档仍从工程资源目录读取用例记录'
+Need ($certification.Contains('ProjectRunId') -and
+    $certification.Contains('cases/')) '正式记录提交未核对整组会话与每个 TEST 用例的真实证据'
 Need ($archive.Contains('var waveFolder = Path.GetFullPath(waveEvidenceDirectory)') -and
-    $archive.Contains('!waveFolder.StartsWith(rootPrefix')) '完整归档未核对传入的工程波形证据路径'
-Need ($operator.Contains('ProjectWavePaths.Evidence(opened.RootDirectory)')) '生产调度未绑定当前 ECU 工程的波形证据目录'
-Need ($wave.Contains('ProjectWavePaths.Evidence(_projectRoot)')) '证据校验器未读取真实波形来源'
+    $archive.Contains('InspectionOutputStorage.WaveEvidenceDirectory(_recordRoot)')) '生产归档未核实 TEST 波形证据来自当前固定数据目录'
+Need ($operator.Contains('InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot)')) '生产调度未绑定当前运行的数据存储波形证据目录'
+Need ($wave.Contains('InspectionOutputStorage.WaveEvidenceDirectory(_root)')) '证据校验器未读取当前运行的真实波形来源'
 Need ($operator.Contains('outputDirectory: receiptDataRoot')) '生产调度未传递冻结的记录目录'
 Need ($history.Contains('InspectionOutputStorage.ReadKnownRoots()')) '历史记录未查询所有已选择的存储根目录'
 Need ($operator.Contains('Path.Combine(receiptDataRoot, "test-records")')) '未在硬件动作前核查内部记录目录'
