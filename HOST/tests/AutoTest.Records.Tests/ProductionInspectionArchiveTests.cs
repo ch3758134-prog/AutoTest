@@ -1,4 +1,7 @@
 using System.Text.Json;
+using System.Text;
+using System.Security.Cryptography;
+using System.IO.Compression;
 using AutoTest.Records.Operator;
 using Xunit;
 
@@ -26,6 +29,40 @@ public sealed class ProductionInspectionArchiveTests
                 Path.GetDirectoryName(folder), requireArchive: false);
         }
         return id;
+    }
+
+    // File-level fixture follows the production ZIP schema; it is never
+    // presented as evidence of physical ECU testing.
+    private static void WritePackage(string path, Guid inspectionId,
+        string receipt, string html, string canContents)
+    {
+        var evidence = new Dictionary<string, byte[]>
+        {
+            ["inspection.json"] = File.ReadAllBytes(receipt),
+            ["report.html"] = File.ReadAllBytes(html),
+            ["can/inspection.jsonl"] = Encoding.UTF8.GetBytes(canContents),
+            ["snapshot/project.autotest"] = Encoding.UTF8.GetBytes("test-project"),
+            ["snapshot/flash-profile.json"] = Encoding.UTF8.GetBytes("{}")
+        };
+        using var output = File.Create(path);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Create);
+        foreach (var item in evidence)
+        {
+            using var stream = zip.CreateEntry(item.Key).Open();
+            stream.Write(item.Value);
+        }
+        using var manifest = zip.CreateEntry("archive-manifest.json").Open();
+        JsonSerializer.Serialize(manifest, new
+        {
+            Schema = "AutoTest.ProductionInspectionArchive/2",
+            InspectionId = inspectionId,
+            Files = evidence.Select(item => new
+            {
+                Name = item.Key,
+                Bytes = (long)item.Value.Length,
+                Sha256 = Convert.ToHexString(SHA256.HashData(item.Value))
+            }).ToArray()
+        });
     }
 
     [Fact]
@@ -70,13 +107,10 @@ public sealed class ProductionInspectionArchiveTests
                 started, id, "生产检测 PASS", root, requireArchive: true));
 
             var archive = Path.Combine(folder, id.ToString("N") + ".zip");
-            using (var output = File.Create(archive))
-            using (var zip = new System.IO.Compression.ZipArchive(
-                       output, System.IO.Compression.ZipArchiveMode.Create))
-            {
-                using var writer = new StreamWriter(zip.CreateEntry("can.jsonl").Open());
-                writer.WriteLine("{\"Kind\":\"CAN_RX_OBSERVED\"}");
-            }
+            WritePackage(archive, id,
+                Path.Combine(folder, id.ToString("N") + ".json"),
+                Path.Combine(folder, id.ToString("N") + ".html"),
+                "{\"Kind\":\"CAN_RX_OBSERVED\"}");
             ProductionInspectionArchive.CommitTerminal(
                 started, id, "生产检测 PASS", root, requireArchive: true);
             Assert.Equal(1, ProductionInspectionArchive
@@ -222,17 +256,12 @@ public sealed class ProductionInspectionArchiveTests
             File.Copy(Path.Combine(firstDay, stem + ".html"),
                 Path.Combine(secondDay, stem + ".html"));
 
-            static void WriteArchive(string path, string canPayload)
-            {
-                using var output = File.Create(path);
-                using var zip = new System.IO.Compression.ZipArchive(
-                    output, System.IO.Compression.ZipArchiveMode.Create);
-                using var writer = new StreamWriter(zip.CreateEntry(
-                    "can/inspection.jsonl").Open());
-                writer.Write(canPayload);
-            }
-            WriteArchive(Path.Combine(firstDay, stem + ".zip"), "CAN1-ORIGINAL");
-            WriteArchive(Path.Combine(secondDay, stem + ".zip"), "CAN1-DIFFERENT");
+            WritePackage(Path.Combine(firstDay, stem + ".zip"), id,
+                Path.Combine(firstDay, stem + ".json"),
+                Path.Combine(firstDay, stem + ".html"), "CAN1-ORIGINAL");
+            WritePackage(Path.Combine(secondDay, stem + ".zip"), id,
+                Path.Combine(secondDay, stem + ".json"),
+                Path.Combine(secondDay, stem + ".html"), "CAN1-DIFFERENT");
             ProductionInspectionArchive.CommitTerminal(
                 started, id, "生产检测 PASS", firstRoot, requireArchive: true);
             ProductionInspectionArchive.CommitTerminal(
@@ -267,6 +296,36 @@ public sealed class ProductionInspectionArchiveTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+
+    [Fact]
+    public void ReadableZipWithoutManifestMustNotPublishProductionPass()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-missing-archive-manifest-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(3), "ECU-NO-MANIFEST", false);
+            var archive = Path.Combine(folder, id.ToString("N") + ".zip");
+            using (var output = File.Create(archive))
+            using (var zip = new ZipArchive(output, ZipArchiveMode.Create))
+            using (var entry = new StreamWriter(
+                zip.CreateEntry("can/inspection.jsonl").Open()))
+                entry.Write("CAN_RX_OBSERVED");
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(
+                    started, id, "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(folder,
+                id.ToString("N") + ".committed.json")));
+            Assert.Equal(0, ProductionInspectionArchive.ReadDay(
+                started.LocalDateTime.Date, root).Passed);
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
 }

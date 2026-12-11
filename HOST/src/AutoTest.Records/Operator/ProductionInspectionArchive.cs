@@ -1,4 +1,5 @@
 using System.IO;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 namespace AutoTest.Records.Operator;
@@ -45,6 +46,60 @@ public static class ProductionInspectionArchive
     private static string Sha(byte[] bytes) =>
         Convert.ToHexString(SHA256.HashData(bytes));
 
+    // Inspect the actual ZIP manifest and content before certifying a DUT.
+    // A correctly named ZIP alone is not proof of complete CAN/test evidence.
+    private static void ValidateArchive(string path, Guid runId,
+        byte[] parentJson, byte[] parentHtml)
+    {
+        using var input = File.OpenRead(path);
+        using var zip = new ZipArchive(input, ZipArchiveMode.Read);
+        var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+        foreach (var entry in zip.Entries)
+            if (!entries.TryAdd(entry.FullName, entry))
+                throw new InvalidDataException("检测档案含重复文件：" + entry.FullName);
+
+        if (!entries.TryGetValue("archive-manifest.json", out var manifest))
+            throw new InvalidDataException("检测档案缺少证据清单。");
+        using var manifestStream = manifest.Open();
+        using var document = JsonDocument.Parse(manifestStream,
+            new JsonDocumentOptions { MaxDepth = 24 });
+        var root = document.RootElement;
+        if (root.GetProperty("Schema").GetString() !=
+                "AutoTest.ProductionInspectionArchive/2" ||
+            root.GetProperty("InspectionId").GetGuid() != runId)
+            throw new InvalidDataException("检测档案编号或格式与本次检测不一致。");
+        var listed = root.GetProperty("Files");
+        if (listed.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("检测档案证据清单无效。");
+        var checkedFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in listed.EnumerateArray())
+        {
+            var name = file.GetProperty("Name").GetString();
+            var bytes = file.GetProperty("Bytes").GetInt64();
+            var sha = file.GetProperty("Sha256").GetString();
+            if (string.IsNullOrWhiteSpace(name) ||
+                name == "archive-manifest.json" || bytes < 0 ||
+                string.IsNullOrWhiteSpace(sha) ||
+                !entries.TryGetValue(name, out var entry) ||
+                checkedFiles.ContainsKey(name) || entry.Length != bytes)
+                throw new InvalidDataException("检测档案证据项缺失或重复：" + name);
+            using var evidence = entry.Open();
+            var actualSha = Convert.ToHexString(SHA256.HashData(evidence));
+            if (!string.Equals(actualSha, sha, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("检测档案证据校验失败：" + name);
+            checkedFiles.Add(name, actualSha);
+        }
+        if (checkedFiles.Count != entries.Count - 1 ||
+            !checkedFiles.TryGetValue("inspection.json", out var receiptSha) ||
+            !string.Equals(receiptSha, Sha(parentJson), StringComparison.Ordinal) ||
+            !checkedFiles.TryGetValue("report.html", out var reportSha) ||
+            !string.Equals(reportSha, Sha(parentHtml), StringComparison.Ordinal) ||
+            !checkedFiles.ContainsKey("can/inspection.jsonl") ||
+            !checkedFiles.ContainsKey("snapshot/project.autotest") ||
+            !checkedFiles.ContainsKey("snapshot/flash-profile.json"))
+            throw new InvalidDataException("检测档案缺少完整记录、CAN 或工程快照。");
+    }
+
     /// <summary>
     /// Called only after the complete parent JSON and human-readable report
     /// have both been written and verified. The marker is the final durable
@@ -77,6 +132,7 @@ public static class ProductionInspectionArchive
         var archive = ArchivePath(folder, runId);
         if (requireArchive && !File.Exists(archive))
             throw new IOException("本次检测的完整 CAN/用例档案尚未生成，不能提交结果。");
+        if (requireArchive) ValidateArchive(archive, runId, json, html);
         var archiveSha = requireArchive ? FileSha(archive) : null;
         var commit = new TerminalCommit(requireArchive ? 2 : 1,
             runId, terminalOutcome, Sha(json), Sha(html), archiveSha);
