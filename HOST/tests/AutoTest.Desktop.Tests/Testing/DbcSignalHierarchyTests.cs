@@ -67,6 +67,27 @@ public sealed class DbcSignalHierarchyTests
             DbcSignalHierarchy.VisibleSignals(x, "Current").Count > 0);
     }
 
+    [Theory]
+    [InlineData("0x123 Speed")]
+    [InlineData("0x123,Speed")]
+    [InlineData("0x123，Speed")]
+    [InlineData("0X123\tSpeed")]
+    public void PreparedSearchTermsPreserveCombinedIdAndSignalMatching(string query)
+    {
+        var group = DbcSignalHierarchy.GroupSignals(Choices())[0];
+        var terms = DbcSignalHierarchy.SearchTerms(query);
+        var signal = group.Signals.Single(x => x.Mapping.SignalName == "Speed");
+        var candidate = group.SearchText + " " +
+            DbcSignalHierarchy.SignalSearchText(signal);
+        Assert.True(DbcSignalHierarchy.MatchesTerms(candidate, terms));
+        Assert.Equal(DbcSignalHierarchy.Matches(candidate, query),
+            DbcSignalHierarchy.MatchesTerms(candidate, terms));
+        var other = group.Signals.Single(x => x.Mapping.SignalName == "Temp");
+        Assert.False(DbcSignalHierarchy.MatchesTerms(
+            group.SearchText + " " + DbcSignalHierarchy.SignalSearchText(other),
+            terms));
+    }
+
     [Fact]
     public void BrowsingKeepsAssetSignalAndFrameIdentity()
     {
