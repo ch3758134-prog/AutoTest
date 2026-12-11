@@ -56,6 +56,22 @@ public sealed class StationProjectContextTests
     }
 
     [Fact]
+    public void FailedProductionSelectionRestoresThePreviousCanRateAndTestPlan()
+    {
+        // This is a source-boundary assertion, not a simulated ECU. Actual
+        // 0x42/0x43 CAN bitrate rollback still requires a connected controller.
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "ProductionStationProjectActivationService.cs"));
+        Assert.Contains("var originalRate = _hardware.RequestedEcuCanBitrateKbps",
+            source);
+        Assert.Contains("_hardware.SelectRequestedEcuCanBitrate(originalRate)", source);
+        Assert.Contains("await _hardware.ApplyRequestedEcuCanBitrateAsync()", source);
+        Assert.Contains("_plans.RestoreAsync(prior, CancellationToken.None)", source);
+        Assert.Contains("_plans.ClearForProductionScan()", source);
+        Assert.Contains("AggregateException(activationError, recoveryError)", source);
+    }
+
+    [Fact]
     public async Task ProductionTestPlanRetainsEcuAWhenEngineerOpensEcuB()
     {
         var root = Path.Combine(Path.GetTempPath(),
