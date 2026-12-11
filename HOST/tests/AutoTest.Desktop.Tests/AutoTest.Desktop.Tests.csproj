@@ -32,6 +32,9 @@
     <None Include="../../src/AutoTest.Production/ProductionStationHostViewModel.cs"
           Link="SourceContracts/ProductionStationHost.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Application/Production/ProductionStationProjectActivationService.cs"
+          Link="SourceContracts/ProductionStationProjectActivationService.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Projects/Workspace/ProjectWorkspaceService.cs"
           Link="SourceContracts/ProjectWorkspaceService.cs"
           CopyToOutputDirectory="PreserveNewest" />
