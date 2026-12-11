@@ -1867,7 +1867,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 failure = "发生位置：" + _productionStopPosition + "；" + failure;
             }
             SetProductionStopDisposition(ignOnAttempted, ignOffConfirmed,
-                fixtureActuationAttempted, fixtureReleaseComplete,
+                fixtureActuationAttempted,
+                fixtureReleaseComplete && !fixtureRecoveryArmed && fixtureScopeRevoked,
                 fixturePlan.Press.Count == 0);
             // TEST completion is not station completion. A skipped physical
             // release, missing GPIO acknowledgment or failed scope revocation
