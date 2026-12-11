@@ -37,6 +37,8 @@ public sealed class ProductionStationProjectActivationService
         // connected controller's bitrate. An invalid project must not
         // disturb the CAN configuration of the currently selected ECU.
         var prior = _plans.Current?.Project;
+        var originalRate = _hardware.RequestedEcuCanBitrateKbps;
+        var originalRateConfirmed = _hardware.IsEcuCanBitrateApplied;
         try
         {
             // A rescan of the same frozen revision keeps the rendered TEST
@@ -57,15 +59,47 @@ public sealed class ProductionStationProjectActivationService
             }
             await StationCanConnectionService.ApplyProjectRateIfConnectedAsync(
                 _hardware, context.RootDirectory);
-            await _projects.SelectAsync(exact);
+            await _projects.SelectAsync(exact, ct);
             return exact;
         }
-        catch
+        catch (Exception activationError) when (activationError is not
+            OutOfMemoryException and not AccessViolationException)
         {
-            // A rejected model switch cannot keep the other model's TEST
-            // program visually installed as this ECU's selected plan.
-            if (prior is not null) await _plans.RestoreAsync(prior, ct);
-            else _plans.ClearForProductionScan();
+            // A rejected model switch must restore the controller's requested
+            // CAN rate as well as its TEST plan. Restoring only the visual TEST
+            // tree could leave the old ECU selected at the new model's bitrate.
+            // Recovery is deliberately not cancelled by the failed scan.
+            try
+            {
+                if (_hardware.RequestedEcuCanBitrateKbps != originalRate)
+                    _hardware.SelectRequestedEcuCanBitrate(originalRate);
+                if (originalRateConfirmed && _hardware.IsConnected &&
+                    !_hardware.IsEcuCanBitrateApplied)
+                    await _hardware.ApplyRequestedEcuCanBitrateAsync();
+
+                if (prior is null)
+                    _plans.ClearForProductionScan();
+                else
+                {
+                    await _plans.RestoreAsync(prior, CancellationToken.None);
+                    if (_plans.Current is not { ResourceReady: true } recovered ||
+                        recovered.Project.Definition.Id != prior.Definition.Id ||
+                        !string.Equals(recovered.Project.ManifestSha256,
+                            prior.ManifestSha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException(
+                            "原工程 TEST 无法恢复：" + _plans.Issue);
+                }
+            }
+            catch (Exception recoveryError) when (recoveryError is not
+                OutOfMemoryException and not AccessViolationException)
+            {
+                // Never leave a runnable TEST plan paired with an uncertain
+                // controller rate. The next DUT must reselect and rescan.
+                _plans.ClearForProductionScan();
+                throw new InvalidOperationException(
+                    "工程切换失败且工位状态无法恢复，请重新选择工程并核对主控 ECU CAN 配置。",
+                    new AggregateException(activationError, recoveryError));
+            }
             throw;
         }
     }
