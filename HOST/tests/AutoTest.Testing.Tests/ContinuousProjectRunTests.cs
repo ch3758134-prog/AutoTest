@@ -69,6 +69,99 @@ public sealed class ContinuousProjectRunTests
     }
 
     [Fact]
+    public async Task EngineeringBreakpointPausesBeforePhysicalWriteAndStepRunsOneBoundary()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("Debug") with
+        { Mappings = ImmutableArray.Create(target) });
+        var first = CanWrite(target).WithProperty("editor.breakpoint", "true");
+        var second = CanWrite(target);
+        tx.Insert(TestPhase.Test, null, null, 0, first);
+        tx.Insert(TestPhase.Test, null, null, 1, second);
+        var actions = new Actuation();
+        var runner = new RealRunCoordinator(new Signals(), actions, new Waves());
+        var firstPause = new TaskCompletionSource<StepId>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondPause = new TaskCompletionSource<StepId>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var pauseCount = 0;
+        runner.StepPaused += (step, _, _) =>
+        {
+            if (Interlocked.Increment(ref pauseCount) == 1)
+                firstPause.TrySetResult(step);
+            else secondPause.TrySetResult(step);
+        };
+        var run = runner.StartAsync(
+            new PlanCompiler().Prepare(tx.Current, allowRealOperations: true),
+            RunId.New(), null, enableEngineeringBreakpoints: true);
+        try
+        {
+            Assert.Equal(first.Id, await firstPause.Task.WaitAsync(TimeSpan.FromSeconds(3)));
+            Assert.Equal(0, actions.Writes);
+            runner.Step();
+            Assert.Equal(second.Id,
+                await secondPause.Task.WaitAsync(TimeSpan.FromSeconds(3)));
+            Assert.Equal(1, actions.Writes);
+            runner.Resume();
+            await run.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(2, actions.Writes);
+            Assert.Equal(2, pauseCount);
+        }
+        finally
+        {
+            runner.RequestStop();
+        }
+    }
+
+    [Fact]
+    public async Task ProductionNeverPausesForEditorOnlyBreakpointFlags()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("Production") with
+        { Mappings = ImmutableArray.Create(target) });
+        tx.Insert(TestPhase.Test, null, null, 0,
+            CanWrite(target).WithProperty("editor.breakpoint", "true"));
+        var actions = new Actuation();
+        var runner = new RealRunCoordinator(new Signals(), actions, new Waves());
+        var pauses = 0;
+        runner.StepPaused += (_, _, _) => Interlocked.Increment(ref pauses);
+        var result = await runner.StartAsync(
+            new PlanCompiler().Prepare(tx.Current, allowRealOperations: true),
+            RunId.New(), null, retainProjectActuation: true,
+            enableEngineeringBreakpoints: true).WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(0, pauses);
+        Assert.Equal(1, actions.Writes);
+        Assert.Equal(RealTestVerdict.CompletedNoAssertion, result.Verdict);
+    }
+
+    [Fact]
+    public async Task StopUnblocksPausedEngineeringBreakpointWithoutWritingToEcu()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("Stopped debug") with
+        { Mappings = ImmutableArray.Create(target) });
+        tx.Insert(TestPhase.Test, null, null, 0,
+            CanWrite(target).WithProperty("editor.breakpoint", "true"));
+        var actions = new Actuation();
+        var runner = new RealRunCoordinator(new Signals(), actions, new Waves());
+        var paused = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        runner.StepPaused += (_, _, _) => paused.TrySetResult();
+        var run = runner.StartAsync(
+            new PlanCompiler().Prepare(tx.Current, allowRealOperations: true),
+            RunId.New(), null, enableEngineeringBreakpoints: true);
+        try
+        {
+            await paused.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            runner.RequestStop();
+            var result = await run.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(RealTestVerdict.Aborted, result.Verdict);
+            Assert.Equal(0, actions.Writes);
+        }
+        finally { runner.RequestStop(); }
+    }
+
+    [Fact]
     public async Task ProjectKeepsPhysicalPortBetweenActionOnlyAndJudgementCase()
     {
         var can = new TestTargetMapping("VCU_65MS", TestTargetKind.RawCan,
