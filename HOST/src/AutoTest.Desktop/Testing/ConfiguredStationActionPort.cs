@@ -15,6 +15,7 @@ using AutoTest.Projects.Resources;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Testing;
 
 /// <summary>

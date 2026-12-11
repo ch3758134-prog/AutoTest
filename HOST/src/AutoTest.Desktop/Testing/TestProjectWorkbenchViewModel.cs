@@ -13,6 +13,7 @@ using AutoTest.Testing.Authoring;
 using Prism.Commands;
 using Prism.Mvvm;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Testing;
 
 public sealed record TestProjectPackageChoice(AssetEntry Asset)

@@ -15,6 +15,7 @@ using AutoTest.Projects.Dbc;
 using Prism.Commands;
 using Prism.Mvvm;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>

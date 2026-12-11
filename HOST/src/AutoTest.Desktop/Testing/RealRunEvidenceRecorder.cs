@@ -5,6 +5,7 @@ using AutoTest.Core;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Testing.Runtime;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Testing;
 
 /// <summary>

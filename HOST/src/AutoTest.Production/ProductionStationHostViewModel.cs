@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using Prism.Commands;
 using Prism.Mvvm;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Production;
 
 /// <summary>

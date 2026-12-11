@@ -9,7 +9,7 @@ using AutoTest.Devices.Can;
 using AutoTest.Devices.Usb;
 using AutoTest.Devices.Station;
 
-namespace AutoTest.Desktop.Hardware;
+namespace AutoTest.Application.Production;
 
 /// <summary>
 /// One real WinUSB session and one CAN hub for the whole station.

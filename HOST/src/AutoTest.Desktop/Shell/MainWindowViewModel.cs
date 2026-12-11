@@ -24,6 +24,7 @@ using AutoTest.Testing.Authoring;
 using Prism.Commands;
 using Prism.Mvvm;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Shell;
 
 public sealed class EditorTabModel(string key, string title, UserControl view, Func<bool> confirmClose)

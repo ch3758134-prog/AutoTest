@@ -3,7 +3,7 @@ using System.IO;
 using AutoTest.Contracts;
 using AutoTest.Devices.Usb;
 
-namespace AutoTest.Desktop.Hardware;
+namespace AutoTest.Application.Production;
 
 /// <summary>
 /// Main controller owns CAN periodic timing. HOST sends only the original

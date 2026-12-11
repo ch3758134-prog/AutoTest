@@ -6,9 +6,11 @@ namespace AutoTest.Application.Tests;
 public sealed class ApplicationBoundaryTests
 {
     [Fact]
-    public void ProductionEvidenceCaptureLivesInWpfFreeApplicationAssembly()
+    public void ProductionEvidenceAndHardwareServicesLiveInWpfFreeApplicationAssembly()
     {
         var assembly = typeof(ProductionInspectionCapture).Assembly;
+        Assert.Same(assembly, typeof(HardwareConnectionService).Assembly);
+        Assert.Equal("AutoTest.Application", typeof(HardwareConnectionService).Assembly.GetName().Name);
         Assert.Equal("AutoTest.Application", assembly.GetName().Name);
 
         var references = assembly.GetReferencedAssemblies()

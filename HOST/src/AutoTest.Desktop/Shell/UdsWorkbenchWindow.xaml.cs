@@ -18,6 +18,7 @@ using AutoTest.Specialists.Uds.Workbench;
 using Microsoft.Win32;
 using Prism.Mvvm;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>一条可编辑的诊断请求。执行状态与响应不会回写进请求配置文件。</summary>

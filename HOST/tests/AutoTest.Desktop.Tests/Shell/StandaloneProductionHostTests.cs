@@ -9,6 +9,7 @@ using AutoTest.Desktop.Testing;
 using AutoTest.Desktop.Projects;
 using Xunit;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Tests.Shell;
 
 /// <summary>

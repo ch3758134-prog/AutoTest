@@ -1,7 +1,7 @@
 using System.IO;
 using AutoTest.Devices.Usb;
 
-namespace AutoTest.Desktop.Hardware;
+namespace AutoTest.Application.Production;
 
 public sealed partial class HardwareConnectionService
 {

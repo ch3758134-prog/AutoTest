@@ -6,6 +6,7 @@ using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Shell;
 using Prism.Ioc;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Bootstrap;
 
 public static class PrismRegistration

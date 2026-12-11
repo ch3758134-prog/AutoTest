@@ -8,6 +8,7 @@ using AutoTest.Desktop.Testing;
 using Prism.Commands;
 using Prism.Mvvm;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>

@@ -3,6 +3,7 @@ using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using Xunit;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Tests.Hardware;
 
 public sealed class LiveDbcSignalContextTests

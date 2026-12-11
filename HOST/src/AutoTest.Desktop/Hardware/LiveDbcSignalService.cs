@@ -12,6 +12,7 @@ using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 using AutoTest.Specialists.Wave;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Hardware;
 
 /// <summary>

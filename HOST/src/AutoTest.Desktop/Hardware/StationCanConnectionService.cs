@@ -1,6 +1,7 @@
 using System.IO;
 using AutoTest.Specialists.Flash;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Hardware;
 
 /// <summary>

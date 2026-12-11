@@ -3,6 +3,7 @@ using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Usb;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Hardware;
 
 /// <summary>

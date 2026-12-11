@@ -13,6 +13,7 @@ using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 using Prism.Commands;
 
+using AutoTest.Application.Production;
 namespace AutoTest.Desktop.Shell;
 
 /// <summary>Independent, real USB/CAN observation and grouped wave capture.

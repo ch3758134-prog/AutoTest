@@ -10,7 +10,7 @@ using AutoTest.Specialists.Uds;
 using AutoTest.Specialists.Uds.Workbench;
 using System.Diagnostics;
 
-namespace AutoTest.Desktop.Hardware;
+namespace AutoTest.Application.Production;
 
 /// <summary>
 /// A real, single 0x22 DID operation. Physical permission is an exact-frame
