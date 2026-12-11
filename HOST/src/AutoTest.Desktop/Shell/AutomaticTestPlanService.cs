@@ -87,17 +87,20 @@ public sealed class AutomaticTestPlanService
             else
             {
                 var full = Path.GetFullPath(path);
-                var before = await File.ReadAllBytesAsync(full, ct);
-                var definition = await ProjectRepository.OpenDefinitionAsync(full, ct);
-                // Operator readiness uses the MANIFEST's declared revision
-                // and SHA256, not an implicit metadata repair. A file changed
-                // outside its saved project must be treated as a blocking
-                // configuration error instead of an executable new revision.
-                var after = await File.ReadAllBytesAsync(full, ct);
-                if (!before.SequenceEqual(after))
-                    throw new IOException("读取期间工程文件发生改变，请重新打开。");
+                // Resolve the definition and SHA from ONE immutable byte
+                // image. Production has already frozen the manifest at scan
+                // routing; never silently substitute a newer file revision
+                // while restoring that selected ECU's TEST tree.
+                var (definition, manifestSha256) =
+                    await ProjectRepository.OpenWithFingerprintAsync(full, ct);
+                if (opened is not null &&
+                    (opened.Definition.Id != definition.Id ||
+                     !string.Equals(opened.ManifestSha256, manifestSha256,
+                         StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException(
+                        "工程在选择后发生变化，请重新扫码选择当前 ECU 工程。");
                 var project = new OpenProjectContext(definition, full,
-                    Convert.ToHexString(SHA256.HashData(after)));
+                    manifestSha256);
                 AutomaticTestResourceSnapshot test;
                 // The installed package is already complete; there is no
                 // additional station deployment choosing a TEST plan.

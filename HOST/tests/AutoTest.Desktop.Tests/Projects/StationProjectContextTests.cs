@@ -12,6 +12,27 @@ namespace AutoTest.Desktop.Tests.Projects;
 public sealed class StationProjectContextTests
 {
     [Fact]
+    public async Task PinnedProductionManifestCannotSilentlySwitchRevisionOnRestore()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-manifest-pinned-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var pinned = await workspace.CreateAsync("Pinned_Ecu", root);
+            // Even a valid JSON file with changed bytes is no longer the
+            // same scanned/selected project revision.
+            await File.AppendAllTextAsync(pinned.ManifestPath, Environment.NewLine);
+            var plan = new AutomaticTestPlanService();
+            await plan.RestoreAsync(pinned);
+            Assert.Null(plan.Current);
+            Assert.Contains("工程在选择后发生变化", plan.Issue);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ProductionTestPlanRetainsEcuAWhenEngineerOpensEcuB()
     {
         var root = Path.Combine(Path.GetTempPath(),
