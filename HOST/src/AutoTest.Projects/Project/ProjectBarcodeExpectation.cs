@@ -31,8 +31,16 @@ public sealed record ProjectBarcodeExpectation(string Separator,
 
     /// <summary>Human-editable field order; all physical matching still uses
     /// the validated immutable ProjectBarcodeExpectation saved in the project.</summary>
-    public string ToTemplate() =>
-        ParseMode == "Fixed"
+    public string ToTemplate()
+    {
+        // DISPLAY of a historic, incomplete authoring draft must never
+        // prevent opening its ECU project. Save still validates the full
+        // rule, and production never accepts an invalid scanned DUT.
+        if (Fields.IsDefaultOrEmpty || Fields.Any(field => field is null) ||
+            Separator is null || Separator.Length != 1 ||
+            ParseMode is not ("Fixed" or "Delimited"))
+            return ExampleTemplate;
+        return ParseMode == "Fixed"
             ? "fixed:" + string.Concat(Fields.Select(field =>
                 "{" + field.Name + ":" + field.Start + ":" + field.Length +
                 (field.Purpose == Match && field.Name is not (Model or Customer)
@@ -41,6 +49,7 @@ public sealed record ProjectBarcodeExpectation(string Separator,
                 "{" + field.Name +
                 (field.Purpose == Match && field.Name is not (Model or Customer)
                     ? "=" + field.Expected : "") + "}"));
+    }
 
     public static ProjectBarcodeExpectation FromTemplate(string template,
         string model, string customer)

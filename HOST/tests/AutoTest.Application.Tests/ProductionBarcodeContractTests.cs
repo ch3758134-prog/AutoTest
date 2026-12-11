@@ -110,4 +110,25 @@ public sealed class ProductionBarcodeContractTests
             "HYDEPB-LvTong-20261130-00001", project));
     }
 
+    [Fact]
+    public void InvalidOldBarcodeFieldsRemainEditableWithoutAUiCrash()
+    {
+        var draft = AutoTest.Projects.Project.ProjectBarcodeExpectation
+            .CreateDraft("HYDEPB", "LvTong") with
+        {
+            Fields = default
+        };
+        var project = AutoTest.Projects.Project.ProjectDefinition.Create("Hyd") with
+        {
+            EcuModelCode = "HYDEPB", CustomerCode = "LvTong",
+            BarcodeExpectation = draft
+        };
+        project.Validate();
+        Assert.Equal(
+            AutoTest.Projects.Project.ProjectBarcodeExpectation.ExampleTemplate,
+            draft.ToTemplate());
+        Assert.False(EcuProjectBarcodeMatch.Matches(
+            "HYDEPB-LvTong-20261130-00001", project));
+    }
+
 }
