@@ -32,6 +32,25 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void TerminalPassReportFollowsFinalPhysicalFixtureReleaseCheck()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var release = run.IndexOf(
+            "StationActuationRecoveryStore.CompleteNormalRelease(_operatorRunId)",
+            StringComparison.Ordinal);
+        var report = run.IndexOf("OperatorReceiptWriter.SaveHtml(",
+            StringComparison.Ordinal);
+        var terminal = run.IndexOf("ProductionInspectionArchive.CommitTerminal(",
+            StringComparison.Ordinal);
+        Assert.True(release >= 0 && release < report && report < terminal,
+            "A candidate PASS/FAIL must not be written before confirmed fixture release.");
+        var releaseFailure = run.IndexOf(
+            "夹具最终释放核对失败：", StringComparison.Ordinal);
+        Assert.InRange(releaseFailure, 0, report - 1);
+    }
+
+    [Fact]
     public void InterruptionPresentationUsesRealRunModelProperties()
     {
         var type = typeof(AutomaticTestHomeViewModel);
