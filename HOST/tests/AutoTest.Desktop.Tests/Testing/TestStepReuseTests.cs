@@ -283,17 +283,24 @@ public sealed class TestStepReuseTests
     }
 
     [Fact]
-    public void TestStepListExposesNativeMultiSelection()
+    public void ProfessionalTestTreeIsTheSingleVisibleStepEditor()
     {
         var view = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
             "WorkbenchContracts", "TestEditorView.xaml"));
-        var list = Assert.Single(view.Descendants(),
+        var tree = Assert.Single(view.Descendants(),
+            x => (string?)x.Attribute(
+                XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ==
+                "ProfessionalStepsTree");
+        Assert.Equal("SfTreeGrid", tree.Name.LocalName);
+        Assert.Equal("Extended", (string?)tree.Attribute("SelectionMode"));
+        Assert.Equal("Children", (string?)tree.Attribute("ChildPropertyName"));
+        Assert.DoesNotContain(view.Descendants(),
             x => (string?)x.Attribute(
                 XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ==
                 "StepsList");
-        Assert.Equal("Extended", (string?)list.Attribute("SelectionMode"));
+        Assert.Contains(tree.Descendants(),
+            x => x.Name.LocalName == "TreeGridTemplateColumn");
     }
-
 
     [Fact]
     public void ExtractingContiguousStepsReplacesRangeWithOneCallAndIsUndoable()
