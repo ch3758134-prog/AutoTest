@@ -1888,6 +1888,21 @@ public sealed class TestEditorViewModel : BindableBase
         QueueAutoSave();
     }
 
+    /// <summary>
+    /// Commit the actual visible TreeGrid's quick editor through the same
+    /// TEST transaction and validation as the previous row renderer.
+    /// The temporary field never edits a StepNode until validation succeeds.
+    /// </summary>
+    public bool TryCommitQuickValue(StepTreeItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var pending = item.InlineQuickValue;
+        var row = StepRows.FirstOrDefault(x => ReferenceEquals(x.Item, item)) ??
+            new StepRowProjection(item, 0, mappings: _transaction.Current.Mappings);
+        row.QuickValue = pending;
+        return TryCommitQuickValue(row);
+    }
+
     public void CommitQuickValue(StepRowProjection row) => TryCommitQuickValue(row);
 
     /// <summary>Both inline and Inspector edits update the one formal TEST transaction.</summary>
