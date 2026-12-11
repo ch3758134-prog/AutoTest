@@ -443,4 +443,27 @@ public sealed class InspectionRunFactsTests
             TestDocument.Create("测试"), failed));
     }
 
+
+    [Fact]
+    public void ConclusiveWaveFailureWithoutScalarValuesStillAppearsInReport()
+    {
+        var step = StepNode.Create("WaveCheck", "左电机波形");
+        var project = TestDocument.Create("波形判定") with
+        {
+            Phases = TestDocument.Create("template").Phases.SetItem(
+                TestPhase.Test,
+                System.Collections.Immutable.ImmutableArray.Create(step))
+        };
+        var mismatch = new RealStepFact(step.Id, "WaveCheck",
+            RealStepStatus.ConditionFalse, "", "",
+            "整体波形未满足标准", DateTimeOffset.UtcNow)
+        { Phase = TestPhase.Test };
+        var findings = InspectionRunFacts.ProjectCaseFindings(
+            project, [mismatch]);
+        var row = Assert.Single(findings);
+        Assert.Equal("左电机波形", row.Item);
+        Assert.Equal("功能不符合", row.Status);
+        Assert.Equal("整体波形未满足标准", row.Detail);
+    }
+
 }

@@ -270,6 +270,7 @@ public static class InspectionRunFacts
         return facts.Where(f =>
                 !string.IsNullOrWhiteSpace(f.Actual) ||
                 !string.IsNullOrWhiteSpace(f.Expected) ||
+                IsAssertionMismatch(f) ||
                 f.Status is not (RealStepStatus.Completed or
                     RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
             .Take(60)
