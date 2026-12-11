@@ -167,6 +167,25 @@ public static class ProductionInspectionArchive
                 !caseRoot.TryGetProperty("Facts", out var actualFacts) ||
                 actualFacts.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException("用例原始事实与父检测身份不一致：" + prefix);
+            // A signed list of filenames is not itself evidence that the
+            // executor actually ran any physical TEST step.
+            if (formalOutcome && actualFacts.GetArrayLength() == 0)
+                throw new InvalidDataException("正式检测用例缺少实际步骤记录：" + prefix);
+            // The coordinator records false predicates as ConditionFalse.
+            // JSON's RealStepStatus enum is numeric; a failed assertion can
+            // never coexist with a certified Passed verdict even if the
+            // parent or child summary was replaced consistently.
+            if (formalOutcome && verdict == "Passed" &&
+                actualFacts.EnumerateArray().Any(fact =>
+                    fact.TryGetProperty("Type", out var type) &&
+                    type.ValueKind == JsonValueKind.String &&
+                    type.GetString() is ("AssertSignal" or "WaitUntil" or
+                        "Expect" or "WaveCheck" or "WaveCompare") &&
+                    fact.TryGetProperty("Status", out var status) &&
+                    status.ValueKind == JsonValueKind.Number &&
+                    status.GetInt32() == 2))
+                throw new InvalidDataException(
+                    "原始断言失败与用例 PASS 结论矛盾：" + prefix);
             // Every real wave reference in any executed TEST fact must be
             // independently present inside this same certified archive.
             // The runtime packager already validates full WaveEvidenceCodec

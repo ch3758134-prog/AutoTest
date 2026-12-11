@@ -58,7 +58,8 @@ public sealed class ProductionInspectionArchiveTests
         Guid? referencedWaveId = null, long captureDropped = 0,
         long timelineDropped = 0, bool invalidWaveRef = false,
         bool includeReferencedWave = false, bool waveOwnedByOtherCase = false,
-        long? claimedCanReceived = null, bool emptyCanStream = false)
+        long? claimedCanReceived = null, bool emptyCanStream = false,
+        bool emptyCaseFacts = false, bool falseAssertionInPass = false)
     {
         var evidence = new Dictionary<string, byte[]>
         {
@@ -84,11 +85,14 @@ public sealed class ProductionInspectionArchiveTests
                 var verdict = child.GetProperty("Verdict").GetString();
                 evidence["cases/" + number + "-report.html"] =
                     Encoding.UTF8.GetBytes("<html>synthetic case report</html>");
-                object[] facts = invalidWaveRef && sequence == 1
-                    ? [new { Type = "WaveCheck", Evidence = "not-an-evidence-id" }]
+                object[] facts = emptyCaseFacts && sequence == 1 ? [] :
+                    invalidWaveRef && sequence == 1
+                    ? [new { Type = "WaveCheck", Evidence = "not-an-evidence-id", Status = 0 }]
                     : referencedWaveId is { } referenced && sequence == 1
-                        ? [new { Type = "WaveCheck", Evidence = referenced.ToString("D") }]
-                        : [];
+                        ? [new { Type = "WaveCheck", Evidence = referenced.ToString("D"), Status = 0 }]
+                        : falseAssertionInPass && sequence == 1
+                            ? [new { Type = "AssertSignal", Evidence = "", Status = 2 }]
+                            : [new { Type = "CanWrite", Evidence = "", Status = 0 }];
                 evidence["cases/" + number + "-steps-and-can.json"] =
                     JsonSerializer.SerializeToUtf8Bytes(new
                     {
@@ -705,6 +709,35 @@ public sealed class ProductionInspectionArchiveTests
                        FileAccess.ReadWrite))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Update))
                 zip.GetEntry("snapshot/firmware/firmware.hex")!.Delete();
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void CompleteFormalResultRequiresRealFactsConsistentWithPassedCase(
+        bool missingSteps, bool failedAssert)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-executed-facts-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(5), "ECU-CASE-FACTS", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(day, stem + ".zip"), id,
+                Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1",
+                emptyCaseFacts: missingSteps, falseAssertionInPass: failedAssert);
             Assert.Throws<InvalidDataException>(() =>
                 ProductionInspectionArchive.CommitTerminal(started, id,
                     "生产检测 PASS", root, requireArchive: true));
