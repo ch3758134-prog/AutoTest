@@ -135,7 +135,14 @@ public sealed class RealRunEvidenceRecorder : IDisposable
     {
         Line[] lines;
         long dropped;
-        lock (_gate) { lines = _records.ToArray(); dropped = _dropped; }
+        // A gap in the hardware CAN receive source is lost evidence just
+        // like an overflow in the recorder queue; report BOTH consistently
+        // with CaptureHealth and the continuous project timeline.
+        lock (_gate)
+        {
+            lines = _records.ToArray();
+            dropped = _dropped + Interlocked.Read(ref _sourceLost);
+        }
         var folder = Path.Combine(Path.GetFullPath(root), "test-records");
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, report.Run.Value.ToString("N") + ".json");

@@ -91,6 +91,7 @@ public sealed class InspectionRunFactsTests
         var app = typeof(AutoTest.Desktop.Testing.RealTestWorkbenchService).Assembly;
         Assert.Equal("AutoTest.Application", app.GetName().Name);
         Assert.Same(app, typeof(AutoTest.Desktop.Testing.ConfiguredStationActionPort).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Testing.RealRunEvidenceRecorder).Assembly);
         Assert.Same(app, typeof(AutoTest.Desktop.Testing.ConfiguredWavePort).Assembly);
         Assert.Same(app, typeof(AutoTest.Desktop.Hardware.LiveDbcSignalService).Assembly);
         Assert.NotNull(app.GetType(
