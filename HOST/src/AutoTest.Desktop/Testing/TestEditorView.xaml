@@ -178,19 +178,22 @@
    <syncfusion:SfTreeGrid.Columns>
     <syncfusion:TreeGridTextColumn HeaderText="序号" MappingName="Sequence" Width="54"/>
     <syncfusion:TreeGridTextColumn HeaderText="测试步骤 / 分支" MappingName="DisplayLabel" Width="250"/>
-    <syncfusion:TreeGridTemplateColumn HeaderText="参数与判定" Width="320">
+    <syncfusion:TreeGridTemplateColumn HeaderText="参数与判定" Width="320"
+     syncfusion:FocusManagerHelper.WantsKeyInput="True">
      <syncfusion:TreeGridTemplateColumn.CellTemplate>
       <DataTemplate>
        <Grid Margin="5,0">
         <TextBlock Text="{Binding Details}" TextTrimming="CharacterEllipsis"
          VerticalAlignment="Center" ToolTip="{Binding Details}"
          Visibility="{Binding IsSummaryOnly,Converter={StaticResource BoolToVisibility}}"/>
-        <TextBox Text="{Binding InlineQuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+        <TextBox syncfusion:VisualContainer.WantsMouseInput="True"
+         Text="{Binding InlineQuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
          Visibility="{Binding IsNumericQuickEditable,Converter={StaticResource BoolToVisibility}}"
          VerticalAlignment="Center" Height="27" MinHeight="0" Padding="6,1"
          LostFocus="ProfessionalQuick_LostFocus" KeyDown="ProfessionalQuick_KeyDown"
          ToolTip="直接修改等待时间或循环次数，Enter 保存，Esc 取消"/>
-        <ComboBox SelectedValuePath="Tag"
+        <ComboBox syncfusion:VisualContainer.WantsMouseInput="True"
+         SelectedValuePath="Tag"
          SelectedValue="{Binding InlineQuickValue,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
          SelectionChanged="ProfessionalIgn_SelectionChanged"
          Visibility="{Binding IsIgnQuickEditable,Converter={StaticResource BoolToVisibility}}"
@@ -208,10 +211,10 @@
       <DataTemplate>
        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
         Visibility="{Binding IsStep,Converter={StaticResource BoolToVisibility}}">
-        <Button Content="＋" Tag="{Binding}" Click="ProfessionalAddAfter_Click"
+        <Button syncfusion:VisualContainer.WantsMouseInput="True" Content="＋" Tag="{Binding}" Click="ProfessionalAddAfter_Click"
          Style="{StaticResource AtQuietButton}" Focusable="False"
          MinWidth="27" MinHeight="25" Padding="4,2" ToolTip="在当前步骤下方新增"/>
-        <Button Content="编辑" Tag="{Binding}" Click="ProfessionalEdit_Click"
+        <Button syncfusion:VisualContainer.WantsMouseInput="True" Content="编辑" Tag="{Binding}" Click="ProfessionalEdit_Click"
          Style="{StaticResource AtQuietButton}" Focusable="False"
          MinWidth="41" MinHeight="25" Padding="3,2" ToolTip="打开此步骤参数"/>
        </StackPanel>
