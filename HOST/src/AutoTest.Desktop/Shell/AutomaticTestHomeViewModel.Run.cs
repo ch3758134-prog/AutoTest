@@ -262,25 +262,8 @@ public sealed partial class AutomaticTestHomeViewModel
     /// </summary>
     private void OnHardwareExecutionEvidence(string line)
     {
-        const string prefix = "FLASH_PROGRESS ";
-        var at = line.IndexOf(prefix, StringComparison.Ordinal);
-        if (at < 0) return;
-        var fields = line[(at + prefix.Length)..].Split(' ',
-            StringSplitOptions.RemoveEmptyEntries);
-        static bool ReadField(string[] fields, string key, out long number)
-        {
-            number = 0;
-            var item = fields.FirstOrDefault(x => x.StartsWith(key,
-                StringComparison.Ordinal));
-            return item is not null && long.TryParse(item[key.Length..],
-                System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out number);
-        }
-        if (!ReadField(fields, "ACK=", out var ack) ||
-            !ReadField(fields, "CHECKSUM_OK=", out var verified) ||
-            !ReadField(fields, "TOTAL=", out var total) ||
-            total <= 0 || ack < 0 || verified < 0 ||
-            ack > total || verified > total) return;
+        if (!InspectionRunFacts.TryParseFlashProgress(line, out var progress))
+            return;
         var runId = _operatorRunId;
         OnUi(() =>
         {
@@ -289,12 +272,14 @@ public sealed partial class AutomaticTestHomeViewModel
             if (runId != _operatorRunId || !_flashTelemetryOpen || !IsOperatorRunning)
                 return;
             // Ignore backwards/replayed transport counts for this attempt.
-            if (_flashTotalBytes != 0 && _flashTotalBytes != total ||
-                ack < _flashAckedBytes || verified < _flashVerifiedBytes)
+            if (_flashTotalBytes != 0 &&
+                _flashTotalBytes != progress.TotalBytes ||
+                progress.AcknowledgedBytes < _flashAckedBytes ||
+                progress.VerifiedBytes < _flashVerifiedBytes)
                 return;
-            _flashAckedBytes = ack;
-            _flashVerifiedBytes = verified;
-            _flashTotalBytes = total;
+            _flashAckedBytes = progress.AcknowledgedBytes;
+            _flashVerifiedBytes = progress.VerifiedBytes;
+            _flashTotalBytes = progress.TotalBytes;
             RefreshFlashProgress();
         });
     }
