@@ -103,6 +103,8 @@ public sealed partial class RealTestWorkbenchService
         ConfiguredStationActionPort? actions = null;
         RealRunEvidenceRecorder? evidence = null;
         var startedReporting = false;
+        RealRunResult? completedResult = null;
+        Exception? originalFailure = null;
         try
         {
             var openingEpoch = _hardware.CurrentStationEpoch;
@@ -247,12 +249,11 @@ public sealed partial class RealTestWorkbenchService
                 RecordFailureReason = summary.Header.FailureReason,
                 CaseAttemptId = session.CaseAttemptId
             };
-            try { DevelopmentRunCompleted?.Invoke(document.Id, reported); }
-            catch { /* Production workbench is an observer, not a RECORD sink. */ }
-            return reported;
+            completedResult = reported;
         }
         catch (Exception error)
         {
+            originalFailure = error;
             if (startedReporting)
             {
                 try { DevelopmentRunFailed?.Invoke(document.Id, error.Message); }
@@ -264,18 +265,59 @@ public sealed partial class RealTestWorkbenchService
         {
             _running = null;
             evidence?.Dispose();
-            // Guard against exceptions before the interpreter began its own finally.
+            // Only standalone engineering runs revoke their own authorization.
+            // A continuous project session retains its KEY/CAN/IGN state
+            // across TEST cases and is cleaned by its project owner.
             if (ownsStation)
             {
-                if (actions is not null)
+                Exception? cleanupFailure = null;
+                try
                 {
-                    using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-                    try { await actions.CleanupAsync(cleanup.Token); }
-                    catch { /* Preserve original run exception; device state may be unknown. */ }
+                    if (actions is not null)
+                    {
+                        using var cleanup = new CancellationTokenSource(
+                            TimeSpan.FromSeconds(6));
+                        try { await actions.CleanupAsync(cleanup.Token); }
+                        catch (Exception error) when (error is not
+                            OutOfMemoryException and not AccessViolationException)
+                        {
+                            cleanupFailure = error;
+                        }
+                    }
                 }
-                _station.Release();
+                finally { _station.Release(); }
+
+                if (cleanupFailure is not null)
+                {
+                    if (originalFailure is not null)
+                    {
+                        // Keep the original physical/recording failure as the
+                        // primary exception while still logging cleanup loss.
+                        System.Diagnostics.Trace.TraceWarning(
+                            "TEST authorization cleanup also failed: " +
+                            cleanupFailure.Message);
+                    }
+                    else
+                    {
+                        const string reason =
+                            "TEST 执行结束，但工位授权撤销未确认，不能按正常完成处理。";
+                        if (startedReporting)
+                        {
+                            try { DevelopmentRunFailed?.Invoke(document.Id, reason); }
+                            catch { /* Observer errors cannot conceal cleanup failure. */ }
+                        }
+                        throw new IOException(reason, cleanupFailure);
+                    }
+                }
             }
         }
+        // Do not tell engineering that the case finished successfully before
+        // the station fence is actually revoked (or the project retains it).
+        var completed = completedResult ??
+            throw new InvalidOperationException("TEST 执行未产生完整结果。");
+        try { DevelopmentRunCompleted?.Invoke(document.Id, completed); }
+        catch { /* UI observers do not decide RECORD or physical cleanup. */ }
+        return completed;
     }
 
     private RunRecord FreezeActualRunIdentity(OpenProjectContext project,
