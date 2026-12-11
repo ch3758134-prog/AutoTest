@@ -48,13 +48,15 @@ public sealed class TableHeaderLayoutContractTests
             System.Globalization.CultureInfo.InvariantCulture) >= 34);
         Assert.True(double.Parse((string?)grid.Attribute("RowHeight") ?? "0",
             System.Globalization.CultureInfo.InvariantCulture) >= 26);
-        Assert.Equal("Star", (string?)grid.Attribute("ColumnSizer"));
+        Assert.Equal("None", (string?)grid.Attribute("ColumnSizer"));
         var columns = grid.Descendants()
             .Where(x => x.Name.LocalName == "GridTextColumn").ToArray();
         Assert.Equal(new[] { "时间", "ID", "DATA", "次数" },
             columns.Select(x => (string?)x.Attribute("HeaderText")));
         Assert.Equal(new[] { "MonitorTime", "Id", "SpacedData", "CountDisplay" },
             columns.Select(x => (string?)x.Attribute("MappingName")));
+        Assert.True(double.Parse((string?)columns[2].Attribute("Width") ?? "0",
+            System.Globalization.CultureInfo.InvariantCulture) >= 220);
     }
 
     [Fact]
