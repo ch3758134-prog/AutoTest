@@ -53,12 +53,24 @@ public static class InspectionRecordPaths
 /// </summary>
 public static class OperatorReceiptWriter
 {
+    // The terminal marker certifies the exact JSON and HTML bytes. Once
+    // published, an asynchronous UI notification or a second writer must not
+    // silently overwrite either file and invalidate the inspection verdict.
+    private static void RequireUncommitted(RealOperatorRunReceipt receipt, string folder)
+    {
+        if (receipt.Mode == "PRODUCTION" &&
+            File.Exists(Path.Combine(folder,
+                receipt.VerificationId.ToString("N") + ".committed.json")))
+            throw new IOException("本次检测已正式归档，不能修改检测记录或报告。");
+    }
+
     public static void SaveJson(string root, RealOperatorRunReceipt receipt)
     {
         var folder = receipt.Mode == "PRODUCTION"
             ? InspectionRecordPaths.FolderFor(receipt.StartedUtc, root)
             : Path.Combine(root, "test-records", "operator-verifications");
         Directory.CreateDirectory(folder);
+        RequireUncommitted(receipt, folder);
         var file = Path.Combine(folder, receipt.VerificationId.ToString("N") + ".json");
         var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -72,8 +84,10 @@ public static class OperatorReceiptWriter
                 stream.Write(bytes);
                 stream.Flush(flushToDisk: true);
             }
-            // Each revision replaces this attempt's last coherent snapshot;
-            // a power loss leaves an incomplete/Running state, never PASS.
+            // A marker could have been committed while the temporary snapshot
+            // was being written; reject a late replacement of certified bytes.
+            RequireUncommitted(receipt, folder);
+            // Each pre-terminal revision replaces the last coherent snapshot.
             File.Move(temp, file, overwrite: true);
             if (!System.Security.Cryptography.SHA256.HashData(
                     File.ReadAllBytes(file)).AsSpan().SequenceEqual(
@@ -94,6 +108,7 @@ public static class OperatorReceiptWriter
             ? InspectionRecordPaths.FolderFor(receipt.StartedUtc, root)
             : Path.Combine(root, "test-records", "operator-verifications");
         Directory.CreateDirectory(folder);
+        RequireUncommitted(receipt, folder);
         var path = Path.Combine(folder, receipt.VerificationId.ToString("N") + ".html");
         static string H(string? value) =>
             System.Net.WebUtility.HtmlEncode(value ?? "");
@@ -242,6 +257,7 @@ details{display:none}}
                 writer.Flush();
                 stream.Flush(flushToDisk: true);
             }
+            RequireUncommitted(receipt, folder);
             File.Move(temp, path, overwrite: true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }

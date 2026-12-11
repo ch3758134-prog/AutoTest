@@ -112,9 +112,9 @@ public static class InspectionOutputStorage
         EnsureWritable(EngineeringDirectory(root));
         EnsureWritable(DiagnosticsDirectory(root));
 
-        // Previous destinations remain read-only history sources. Keep a
-        // small, bounded list so a changed drive cannot grow the record view
-        // without limit or silently erase all prior locations.
+        // Every previously selected destination remains a history source.
+        // Discarding older roots after an arbitrary number of folder changes
+        // would make genuine inspection records disappear from the UI.
         // A user explicitly selecting a new folder must be able to repair a
         // damaged old settings file. Runtime GetRoot() still fails loudly;
         // only SaveRoot() may recover from the invalid preference document.
@@ -130,7 +130,7 @@ public static class InspectionOutputStorage
                 StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(path, DefaultRoot,
                     StringComparison.OrdinalIgnoreCase))
-            .Take(5).ToArray();
+            .ToArray();
         var location = SettingsPath;
         Directory.CreateDirectory(Path.GetDirectoryName(location)!);
         var temp = location + "." + Guid.NewGuid().ToString("N") + ".tmp";

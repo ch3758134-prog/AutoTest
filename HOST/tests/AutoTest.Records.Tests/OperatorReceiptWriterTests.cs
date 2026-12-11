@@ -122,4 +122,50 @@ public sealed class OperatorReceiptWriterTests
                 System.Globalization.CultureInfo.InvariantCulture)),
             InspectionRecordPaths.FolderFor(started, root));
     }
+
+    [Fact]
+    public void CertifiedProductionReceiptAndHtmlCannotBeOverwritten()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-committed-receipt-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var id = Guid.NewGuid();
+        var receipt = new RealOperatorRunReceipt(
+            id, "PRODUCTION", started, started.AddSeconds(5),
+            "HYDEPB-IMMUTABLE", Guid.NewGuid(), "SCANNER", "project.autotest",
+            "fingerprint", "firmware", "usb", 1, "烧录完成", [],
+            "生产检测 FAIL", "功能判定不符合", [], 0, 0,
+            "HydEPB", "SOFTWARE_START");
+        try
+        {
+            OperatorReceiptWriter.SaveJson(root, receipt);
+            OperatorReceiptWriter.SaveHtml(root, receipt);
+            ProductionInspectionArchive.CommitTerminal(
+                started, id, receipt.Outcome, root, requireArchive: false);
+
+            var folder = ProductionInspectionArchive.FolderFor(started, root);
+            var stem = id.ToString("N");
+            var json = Path.Combine(folder, stem + ".json");
+            var html = Path.Combine(folder, stem + ".html");
+            var originalJson = File.ReadAllBytes(json);
+            var originalHtml = File.ReadAllBytes(html);
+
+            Assert.Throws<IOException>(() =>
+                OperatorReceiptWriter.SaveJson(root,
+                    receipt with { Error = "后到的旧界面回调" }));
+            Assert.Throws<IOException>(() =>
+                OperatorReceiptWriter.SaveHtml(root,
+                    receipt with { Error = "后到的旧界面回调" }));
+            Assert.Equal(originalJson, File.ReadAllBytes(json));
+            Assert.Equal(originalHtml, File.ReadAllBytes(html));
+            Assert.Equal("FAIL", Assert.Single(
+                ProductionInspectionArchive.ReadHistory(
+                    "HYDEPB-IMMUTABLE", 10, root)).Result);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
 }
