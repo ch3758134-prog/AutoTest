@@ -91,6 +91,48 @@ public sealed class ResourceLibraryWorkflowTests
     }
 
     [Fact]
+    public async Task LibraryRejectsAResourceOutsideItsOwnDirectory()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            var library = new LocalResourceLibrary(Path.Combine(root, "Shared"));
+            var outside = Path.Combine(root, "outside.test.json");
+            await File.WriteAllTextAsync(outside,
+                TestDocumentCodec.Serialize(TestDocument.Create("Outside")));
+            var forged = new LibraryResource(ProjectWorkspaceService.TestProgramKind,
+                "Outside", outside, "", File.GetLastWriteTimeUtc(outside));
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => library.AddToProjectAsync(workspace, forged));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task NestedPhysicalLibraryFolderIsAvailableForImport()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            var library = new LocalResourceLibrary(Path.Combine(root, "Shared"));
+            var nested = Path.Combine(library.RootDirectory, "TEST", "Motor");
+            Directory.CreateDirectory(nested);
+            var filename = Path.Combine(nested, "Lock.test.json");
+            await File.WriteAllTextAsync(filename,
+                TestDocumentCodec.Serialize(TestDocument.Create("Lock")));
+            var row = Assert.Single(library.List("Lock"));
+            Assert.Equal("Motor", row.Folder);
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            var asset = await library.AddToProjectAsync(workspace, row);
+            Assert.Equal(ProjectWorkspaceService.TestProgramKind, asset.Kind);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task LibraryDbcBecomesIndependentProjectFileAfterBinding()
     {
         var root = CreateTempRoot();
