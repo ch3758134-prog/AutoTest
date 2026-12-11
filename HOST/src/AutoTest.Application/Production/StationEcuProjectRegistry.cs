@@ -161,11 +161,20 @@ public sealed class StationEcuProjectRegistry
     public async Task SelectAsync(StationEcuProject project, CancellationToken ct = default)
     {
         project = await OpenSameProjectAsync(project, ct);
-        await AddAsync(project, ct);
+        var details = await GetDetailsAsync(project, ct);
+        if (details.ModelCode.Length != 0 && details.CustomerCode.Length != 0)
+            await EnsureUniquePairAsync(project.ProjectId,
+                details.ModelCode, details.CustomerCode, ct);
+        // A selected ECU and its registry entry form one station transaction.
+        // Two independent writes could leave a half-updated model on disk.
         await MutateAsync(d =>
         {
-            if (d.Selected == project) return d;
-            return d with { Selected = project };
+            var projects = d.Projects.Where(p => p.ProjectId != project.ProjectId)
+                .Append(project).OrderBy(p => p.ProjectName, StringComparer.Ordinal)
+                .ToArray();
+            if (d.Selected == project && d.Projects.SequenceEqual(projects))
+                return d;
+            return d with { Projects = projects, Selected = project };
         }, ct);
     }
 
