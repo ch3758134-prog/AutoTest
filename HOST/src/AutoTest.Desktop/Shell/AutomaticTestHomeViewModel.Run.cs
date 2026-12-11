@@ -95,6 +95,7 @@ public sealed partial class AutomaticTestHomeViewModel
         SelectOperatorNode(null);
         OperatorEvents.Clear();
         ProductionStepTimeline.Clear();
+        _pendingTimelineRows.Clear();
         RaisePropertyChanged(nameof(HasProductionStepTimeline));
         for (var i = 0; i < Cases.Count; i++)
             Cases[i] = Cases[i] with
@@ -336,6 +337,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _operatorLastStepByAuthoredId.Clear();
         _operatorCaseSummaryFacts.Clear();
         ProductionStepTimeline.Clear();
+        _pendingTimelineRows.Clear();
         RaisePropertyChanged(nameof(HasProductionStepTimeline));
         _operatorActiveCaseIndex = -1;
         _operatorActiveStepId = null;
@@ -381,6 +383,10 @@ public sealed partial class AutomaticTestHomeViewModel
     public DelegateCommand StopOperatorVerificationCommand { get; private set; } = null!;
     public ObservableCollection<string> OperatorEvents { get; } = new();
     public ObservableCollection<ProductionExecutionRow> ProductionStepTimeline { get; } = new();
+    // A loop may execute the same authored step many times. Pending rows are
+    // matched FIFO so live completion never scans the whole DUT history.
+    private readonly Dictionary<(int CaseIndex, StepId Step), Queue<int>>
+        _pendingTimelineRows = new();
     public bool HasProductionStepTimeline => ProductionStepTimeline.Count > 0;
     public bool IsOperatorRunning
     {
@@ -765,7 +771,15 @@ public sealed partial class AutomaticTestHomeViewModel
         // The operator needs the complete sequence for this ECU, not just
         // its most recent 500 rows. The ListBox uses recycled virtualization
         // and this collection is cleared at the beginning of the next DUT.
+        var rowIndex = ProductionStepTimeline.Count;
         ProductionStepTimeline.Add(row);
+        if (!row.IsCase && row.Step is { } id && row.State == "执行中")
+        {
+            var key = (row.CaseIndex, id);
+            if (!_pendingTimelineRows.TryGetValue(key, out var pending))
+                _pendingTimelineRows.Add(key, pending = new Queue<int>());
+            pending.Enqueue(rowIndex);
+        }
         RaisePropertyChanged(nameof(HasProductionStepTimeline));
     }
 
@@ -782,20 +796,26 @@ public sealed partial class AutomaticTestHomeViewModel
     }
 
     private void CompleteProductionTimelineStep(int caseIndex, StepId id,
-        string state, string fallbackName)
+        string state, string fallbackName, DateTimeOffset? occurredAt = null)
     {
         if (caseIndex < 0 || caseIndex >= Cases.Count) return;
-        for (var i = ProductionStepTimeline.Count - 1; i >= 0; i--)
+        if (_pendingTimelineRows.TryGetValue((caseIndex, id), out var pending))
         {
-            var row = ProductionStepTimeline[i];
-            if (row.IsCase || row.CaseIndex != caseIndex ||
-                row.Step != id || row.State != "执行中") continue;
-            ProductionStepTimeline[i] = row with { State = state };
-            return;
+            while (pending.TryDequeue(out var index))
+            {
+                if (index >= ProductionStepTimeline.Count) continue;
+                var row = ProductionStepTimeline[index];
+                if (row.IsCase || row.CaseIndex != caseIndex ||
+                    row.Step != id || row.State != "执行中") continue;
+                ProductionStepTimeline[index] = row with { State = state };
+                return;
+            }
         }
         var name = FindProductionStepName(Cases[caseIndex].Children, id);
+        var timestamp = occurredAt?.ToLocalTime().ToString("HH:mm:ss") ??
+            DateTime.Now.ToString("HH:mm:ss");
         AddProductionTimelineRow(new ProductionExecutionRow(
-            caseIndex, id, DateTime.Now.ToString("HH:mm:ss"),
+            caseIndex, id, timestamp,
             name.Length != 0 ? name : fallbackName, state, false));
     }
 
@@ -853,9 +873,11 @@ public sealed partial class AutomaticTestHomeViewModel
             required[key] = ++count;
             displayed.TryGetValue(key, out var present);
             if (present >= count) continue;
-            CompleteProductionTimelineStep(caseIndex, fact.Step, state, fact.Type);
+            CompleteProductionTimelineStep(caseIndex, fact.Step, state, fact.Type,
+                fact.StartedUtc ?? fact.At);
             displayed[key] = present + 1;
         }
+        _pendingTimelineRows.Clear();
     }
 
     private void AddOperatorEvent(string line)
@@ -1111,6 +1133,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _productionAllCasesExecuted = false;
         OperatorEvents.Clear();
         ProductionStepTimeline.Clear();
+        _pendingTimelineRows.Clear();
         RaisePropertyChanged(nameof(HasProductionStepTimeline));
         _operatorEventTotal = 0;
         _operatorLastStepByAuthoredId.Clear();
