@@ -71,12 +71,15 @@
       Margin="0,0,6,0" Padding="10,5"
       ToolTip="执行用例前面的步骤，在所选步骤动作之前暂停"/>
      <Button Content="继续" Command="{Binding ContinueDebugCommand}"
+      Visibility="{Binding IsDebugPaused,Converter={StaticResource BoolToVisibility}}"
       Margin="0,0,6,0" Padding="10,5"
       ToolTip="遇到 F9 断点后，从当前步骤继续执行"/>
      <Button Content="单步" Command="{Binding StepDebugCommand}"
+      Visibility="{Binding IsDebugPaused,Converter={StaticResource BoolToVisibility}}"
       Margin="0,0,6,0" Padding="10,5"
       ToolTip="暂停时只执行一个步骤，再停在下一步骤前"/>
      <Button Content="跳过" Command="{Binding SkipDebugCommand}"
+      Visibility="{Binding IsDebugPaused,Converter={StaticResource BoolToVisibility}}"
       Margin="0,0,6,0" Padding="10,5"
       ToolTip="仅在暂停的 TEST 步骤上可用；不执行物理动作并留下已跳过记录"/>
      <Button Content="停止" Command="{Binding StopRunCommand}"
