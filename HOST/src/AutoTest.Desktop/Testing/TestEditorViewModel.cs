@@ -218,6 +218,9 @@ public sealed class TestEditorViewModel : BindableBase
             async () => await RunToSelectedStepInteractiveAsync(),
             () => !_runLaunchPending && !IsBusy && !HasNewStepDraft &&
                 SelectedItem?.Kind == StepTreeItemKind.Step);
+        ToggleBreakpointCommand = new DelegateCommand(
+            ToggleBreakpoint, () => !IsBusy && !HasNewStepDraft &&
+                SelectedItem?.Kind == StepTreeItemKind.Step);
         ContinueDebugCommand = new DelegateCommand(() =>
         {
             if (!_engineeringDebugPaused || !IsBusy) return;
@@ -1117,6 +1120,7 @@ public sealed class TestEditorViewModel : BindableBase
     public DelegateCommand RunCommand { get; }
     public DelegateCommand RunSelectedStepCommand { get; }
     public DelegateCommand RunToStepCommand { get; }
+    public DelegateCommand ToggleBreakpointCommand { get; }
     public DelegateCommand ContinueDebugCommand { get; }
     public DelegateCommand StepDebugCommand { get; }
     public DelegateCommand SkipDebugCommand { get; }
@@ -2363,6 +2367,7 @@ public sealed class TestEditorViewModel : BindableBase
         RunCommand?.RaiseCanExecuteChanged();
         RunSelectedStepCommand?.RaiseCanExecuteChanged();
         RunToStepCommand?.RaiseCanExecuteChanged();
+        ToggleBreakpointCommand?.RaiseCanExecuteChanged();
         ContinueDebugCommand?.RaiseCanExecuteChanged();
         StepDebugCommand?.RaiseCanExecuteChanged();
         SkipDebugCommand?.RaiseCanExecuteChanged();
