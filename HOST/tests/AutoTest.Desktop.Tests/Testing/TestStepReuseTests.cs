@@ -417,4 +417,53 @@ public sealed class TestStepReuseTests
     }
 
 
+    [Fact]
+    public void NativeMultiDragReordersSelectedSiblingsAsOneUndoableTransaction()
+    {
+        var a = StepNode.Create("Wait", "A");
+        var b = StepNode.Create("Wait", "B");
+        var c = StepNode.Create("Wait", "C");
+        var d = StepNode.Create("Wait", "D");
+        var e = StepNode.Create("Wait", "E");
+        var source = TestDocument.Create("拖动") with
+        {
+            Phases = TestDocument.Create("临时").Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(a, b, c, d, e))
+        };
+        var editor = new StepEditTransaction(source);
+        editor.MoveSelectionRelative([b.Id, d.Id], e.Id, after: true);
+        Assert.Equal(new[] { a.Id, c.Id, e.Id, b.Id, d.Id },
+            editor.Current.Get(TestPhase.Test).Select(step => step.Id));
+        editor.Undo();
+        Assert.Equal(new[] { a.Id, b.Id, c.Id, d.Id, e.Id },
+            editor.Current.Get(TestPhase.Test).Select(step => step.Id));
+        Assert.False(editor.CanUndo);
+        editor.Redo();
+        Assert.Equal(new[] { a.Id, c.Id, e.Id, b.Id, d.Id },
+            editor.Current.Get(TestPhase.Test).Select(step => step.Id));
+    }
+
+    [Fact]
+    public void NativeMultiDragRejectsUnsafeTargetsWithoutPartialReordering()
+    {
+        var a = StepNode.Create("Wait", "A");
+        var b = StepNode.Create("Wait", "B");
+        var child = StepNode.Create("Wait", "child");
+        var group = StepNode.Create("Sequence", "Group").WithSlot("body", child);
+        var source = TestDocument.Create("拖动") with
+        {
+            Phases = TestDocument.Create("临时").Phases.SetItem(TestPhase.Test,
+                ImmutableArray.Create(a, b, group))
+        };
+        var editor = new StepEditTransaction(source);
+        Assert.Throws<InvalidOperationException>(() =>
+            editor.MoveSelectionRelative([a.Id, child.Id], b.Id, after: true));
+        Assert.Throws<InvalidOperationException>(() =>
+            editor.MoveSelectionRelative([a.Id], a.Id, after: false));
+        Assert.Throws<InvalidOperationException>(() =>
+            editor.MoveSelectionRelative([b.Id], child.Id, after: false));
+        Assert.Same(source, editor.Current);
+        Assert.False(editor.CanUndo);
+    }
+
 }
