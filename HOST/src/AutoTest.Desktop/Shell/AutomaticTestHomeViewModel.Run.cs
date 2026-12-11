@@ -570,21 +570,7 @@ public sealed partial class AutomaticTestHomeViewModel
             () => ArmEngineeringVerification(),
             () => !_isProductionWorkspace() && !IsOperatorRunning);
         StartOperatorVerificationCommand = new DelegateCommand(
-            async () =>
-            {
-                if (Interlocked.CompareExchange(ref _startRequestInFlight, 1, 0) != 0)
-                    return;
-                try
-                {
-                    _operatorExecutionTask = StartOperatorVerificationAsync();
-                    await _operatorExecutionTask;
-                }
-                finally
-                {
-                    Interlocked.Exchange(ref _startRequestInFlight, 0);
-                    RefreshOperatorCommands();
-                }
-            },
+            async () => await RunOperatorCommandAsync(),
             () => CanStartOperatorVerification);
         StopOperatorVerificationCommand = new DelegateCommand(
             () => RequestEmergencyStop("界面红色停止"),
@@ -593,6 +579,53 @@ public sealed partial class AutomaticTestHomeViewModel
         _operatorEngine.StepBegan += OnOperatorStepBegan;
         _operatorEngine.StepReported += OnOperatorStepCompleted;
         _hardware.EvidenceRecorded += OnHardwareExecutionEvidence;
+    }
+
+    /// <summary>
+    /// Prism's DelegateCommand accepts Action: an async lambda is async void.
+    /// Do not let an unexpected exception escape through the WPF dispatcher.
+    /// The actual execution task still owns hardware cleanup and terminal
+    /// records; this boundary only locks an uncertain station or reports a
+    /// post-commit UI failure, never fabricates a production verdict.
+    /// </summary>
+    private async Task RunOperatorCommandAsync()
+    {
+        if (Interlocked.CompareExchange(ref _startRequestInFlight, 1, 0) != 0)
+            return;
+        try
+        {
+            _operatorExecutionTask = StartOperatorVerificationAsync();
+            await _operatorExecutionTask;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException and not
+            AccessViolationException)
+        {
+            AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
+                "Run operator production/engineering command", error);
+            if (_isProductionWorkspace() && _productionVerdict is "PASS" or "FAIL")
+            {
+                // The archived result is immutable after the durable marker.
+                SetProductionPostCommitWarning(
+                    "本台结果已归档，界面后处理异常：" + error.Message);
+            }
+            else
+            {
+                // If an exception escaped before the normal execution finally,
+                // an active station must not admit a new ECU without a physical
+                // check. Request the same controlled stop as the red button.
+                if (IsOperatorRunning)
+                    RequestEmergencyStop("运行入口异常");
+                OperatorFailure = error.Message;
+                OperatorRunState = "执行异常 · 工位状态待核查";
+                StartRequestStatus = "运行异常：" + error.Message;
+                RefreshProductionVisualState();
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _startRequestInFlight, 0);
+            RefreshOperatorCommands();
+        }
     }
 
     private void RefreshOperatorCommands()
