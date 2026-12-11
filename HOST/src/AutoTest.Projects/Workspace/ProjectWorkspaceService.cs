@@ -737,7 +737,20 @@ public sealed partial class ProjectWorkspaceService
             {
                 Name = name,
                 EcuModelCode = modelCode,
-                CustomerCode = customerCode
+                CustomerCode = customerCode,
+                BarcodeExpectation = current.Definition.BarcodeExpectation is { } rule
+                    ? rule with
+                    {
+                        Fields = [.. rule.Fields.Select(field =>
+                            field.Name == ProjectBarcodeExpectation.Model &&
+                                field.Purpose == ProjectBarcodeExpectation.Match
+                                ? field with { Expected = modelCode ?? "" }
+                                : field.Name == ProjectBarcodeExpectation.Customer &&
+                                    field.Purpose == ProjectBarcodeExpectation.Match
+                                    ? field with { Expected = customerCode ?? "" }
+                                    : field)]
+                    }
+                    : null
             }).Validate();
             if (next.Name == current.Definition.Name &&
                 next.EcuModelCode == current.Definition.EcuModelCode &&

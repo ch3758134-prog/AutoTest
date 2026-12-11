@@ -327,8 +327,7 @@ public sealed class StationEcuProjectRegistry
                 unreadable.Add(registered.ProjectName);
                 continue;
             }
-            if (EcuProjectBarcodeMatch.Matches(raw, current.ModelCode,
-                    current.CustomerCode))
+            if (EcuProjectBarcodeMatch.Matches(raw, current.Definition))
                 matches.Add((current.Project,
                     current.ModelCode + "-" + current.CustomerCode));
         }

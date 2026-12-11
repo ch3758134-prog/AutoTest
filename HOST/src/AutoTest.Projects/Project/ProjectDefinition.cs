@@ -29,6 +29,9 @@ public sealed record ProjectDefinition(ProjectId Id, int SchemaVersion, int Revi
                 TimeSpan.FromMilliseconds(100)))
             throw new ProjectDataException("PROJECT_CUSTOMER_CODE",
                 "客户代码必须为 1～32 位英文字母、数字或下划线。");
+        // If a field template is configured, the same saved project must
+        // validate it before both scanner routing and physical TEST START.
+        BarcodeExpectation?.Validate(EcuModelCode, CustomerCode);
         if (Assets.IsDefault || Dependencies.IsDefault || Assets.Any(a => a is null))
             throw new ProjectDataException("PROJECT_SCHEMA", "Project collections are absent or malformed.");
         foreach (var asset in Assets) asset.Validate();

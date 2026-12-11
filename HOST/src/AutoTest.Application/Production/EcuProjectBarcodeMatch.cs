@@ -1,3 +1,5 @@
+using AutoTest.Projects.Project;
+
 namespace AutoTest.Application.Production;
 
 /// <summary>
@@ -37,6 +39,24 @@ public static class EcuProjectBarcodeMatch
         var combined = model + customer;
         return raw.Length > combined.Length &&
             raw.StartsWith(combined, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Production can use an authored field order instead of a
+    /// hard-coded prefix. The whole original barcode remains the DUT ID.</summary>
+    public static bool Matches(string raw, ProjectDefinition project) =>
+        project.BarcodeExpectation is { } rule
+            ? rule.Evaluate(raw, project.EcuModelCode, project.CustomerCode).Accepted
+            : Matches(raw, project.EcuModelCode ?? "", project.CustomerCode ?? "");
+
+    public static void RequireMatch(string fullBarcode, string marker,
+        ProjectDefinition project)
+    {
+        if (!Matches(fullBarcode, project) ||
+            !string.Equals(marker,
+                (project.EcuModelCode ?? "") + "-" + (project.CustomerCode ?? ""),
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(
+                "当前扫码不符合此 ECU 工程保存的字段结构、型号或客户，禁止启动 TEST。");
     }
 
     /// <summary>

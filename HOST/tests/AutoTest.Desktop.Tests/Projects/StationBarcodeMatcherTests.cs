@@ -100,4 +100,34 @@ public sealed class StationBarcodeMatcherTests
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
     }
+    [Fact]
+    public async Task ProductionRegistryUsesSavedProjectFieldOrderNotPrefixGuessing()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-configured-scan-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Hyd", root);
+            await workspace.SaveProjectInfoAsync("Hyd", "HYDEPB", "LvTong");
+            var active = workspace.Current!;
+            var rule = AutoTest.Projects.Project.ProjectBarcodeExpectation.FromTemplate(
+                "{DutSerial}|{ModelCode}|{CustomerCode}|{ProductionDate}",
+                "HYDEPB", "LvTong");
+            await workspace.SaveBarcodeExpectationAsync(
+                active.Definition.Id.Value, active.ManifestPath, null, rule);
+            var registry = new StationEcuProjectRegistry(
+                Path.Combine(root, "station.json"));
+            await registry.AddAsync(await StationEcuProjectRegistry.OpenProjectAsync(
+                workspace.Current!.ManifestPath));
+            var match = await registry.ResolveAsync("00001|HYDEPB|LvTong|20261130");
+            Assert.True(match.Accepted, match.Message);
+            Assert.Equal(workspace.Current.Definition.Id.Value, match.Project?.ProjectId);
+            Assert.False((await registry.ResolveAsync(
+                "00001|HYDEPB|Other|20261130")).Accepted);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }

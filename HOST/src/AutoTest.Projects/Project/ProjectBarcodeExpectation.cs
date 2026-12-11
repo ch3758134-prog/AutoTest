@@ -13,22 +13,73 @@ public sealed record ProjectBarcodeExpectation(string Separator,
     ImmutableArray<ProjectBarcodeField> Fields)
 {
     public const string Match = "Match", Identity = "Identity", Record = "Record";
-    public const string Model = "ModelCode", Hardware = "HardwareCode", Serial = "DutSerial";
+    public const string Model = "ModelCode", Customer = "CustomerCode",
+        Hardware = "HardwareCode", Serial = "DutSerial";
 
-    public static ProjectBarcodeExpectation CreateDraft(string? model) => new("|",
-        [new(Model, Match, model ?? ""), new(Hardware, Match), new(Serial, Identity),
-         new("BatchCode", Record), new("ProductionDate", Record)]);
+    public const string ExampleTemplate =
+        "{ModelCode}-{CustomerCode}-{ProductionDate}-{DutSerial}";
+
+    public static ProjectBarcodeExpectation CreateDraft(string? model,
+        string? customer = null) => new("-",
+        [new(Model, Match, model ?? ""), new(Customer, Match, customer ?? ""),
+         new("ProductionDate", Record), new(Serial, Identity)]);
+
+    /// <summary>Human-editable field order; all physical matching still uses
+    /// the validated immutable ProjectBarcodeExpectation saved in the project.</summary>
+    public string ToTemplate() => string.Join(Separator, Fields.Select(field =>
+        "{" + field.Name +
+        (field.Purpose == Match && field.Name is not (Model or Customer)
+            ? "=" + field.Expected : "") + "}"));
+
+    public static ProjectBarcodeExpectation FromTemplate(string template,
+        string model, string customer)
+    {
+        if (string.IsNullOrWhiteSpace(template) || template.Length > 2048)
+            throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
+                "请输入扫码字段结构。");
+        var closing = template.IndexOf('}');
+        if (closing < 0 || closing + 1 >= template.Length)
+            throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
+                "请按 {字段名}-{字段名} 输入扫码字段。");
+        var separator = template[closing + 1].ToString();
+        if (separator[0] is < '!' or > '~' ||
+            char.IsLetterOrDigit(separator[0]) || separator[0] is '{' or '}')
+            throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
+                "扫码字段分隔符必须是一个可打印符号。");
+        var fields = new List<ProjectBarcodeField>();
+        foreach (var token in template.Split(separator, StringSplitOptions.None))
+        {
+            if (!token.StartsWith('{') || !token.EndsWith('}') || token.Length < 3)
+                throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
+                    "每个扫码字段需使用 {字段名}，固定期望值使用 {字段名=值}。");
+            var body = token[1..^1];
+            var split = body.IndexOf('=');
+            var name = split < 0 ? body : body[..split];
+            if (!Regex.IsMatch(name, @"^[A-Za-z][A-Za-z0-9_]*$",
+                    RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)))
+                throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
+                    "扫码字段名称只能使用英文字母、数字和下划线。");
+            var purpose = split >= 0 || name is Model or Customer
+                ? Match : name == Serial ? Identity : Record;
+            var expected = split >= 0 ? body[(split + 1)..]
+                : name == Model ? model : name == Customer ? customer : "";
+            fields.Add(new ProjectBarcodeField(name, purpose, expected));
+        }
+        var rule = new ProjectBarcodeExpectation(separator, [.. fields]);
+        rule.Validate(model, customer);
+        return rule;
+    }
 
     public string ExpectedModel => Fields.First(x => x.Name == Model).Expected;
-    public void Validate(string? model)
+    public void Validate(string? model, string? customer = null)
     {
         void Bad(string message) => throw new ProjectDataException("PROJECT_SCAN_EXPECTATION", message);
         if (Separator is null || Separator.Length != 1 ||
             Separator[0] is < '!' or > '~' || char.IsLetterOrDigit(Separator[0])) 
             throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
                 "分隔符必须为一个可打印的非字母数字字符。");
-        if (Fields.IsDefault || Fields.Length is < 3 or > 32)
-            Bad("请配置 3～32 个有序字段。");
+        if (Fields.IsDefault || Fields.Length is < 2 or > 32)
+            Bad("请配置 2～32 个有序字段。");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var field in Fields)
         {
@@ -48,9 +99,12 @@ public sealed record ProjectBarcodeExpectation(string Separator,
         if (Fields.Count(x => x.Purpose == Identity) != 1 ||
             !Fields.Any(x => x.Name == Serial && x.Purpose == Identity))
             Bad("必须且只能有一个 DutSerial 唯一身份字段。");
-        if (!Fields.Any(x => x.Name == Model && x.Purpose == Match) ||
-            !Fields.Any(x => x.Name == Hardware && x.Purpose == Match))
-            Bad("产品型号 ModelCode、硬件版本 HardwareCode 必须是精确匹配字段。");
+        if (!Fields.Any(x => x.Name == Model && x.Purpose == Match))
+            Bad("产品型号 ModelCode 必须是精确匹配字段。");
+        if (!string.IsNullOrWhiteSpace(customer) &&
+            !Fields.Any(x => x.Name == Customer && x.Purpose == Match &&
+                string.Equals(x.Expected, customer, StringComparison.Ordinal)))
+            Bad("本工程的客户代码必须在扫码字段中精确匹配。");
         if (!Regex.IsMatch(ExpectedModel, @"^[A-Z0-9]{2,16}$",
                 RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)))
             Bad("产品型号必须为 2～16 位大写字母或数字。");
@@ -58,11 +112,12 @@ public sealed record ProjectBarcodeExpectation(string Separator,
             Bad("扫码期望型号必须与 ECU 工程型号一致。");
     }
 
-    public ProjectBarcodeMatch Evaluate(string? raw, string? model)
+    public ProjectBarcodeMatch Evaluate(string? raw, string? model,
+        string? customer = null)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         ProjectBarcodeMatch Reject(string reason) => new(false, reason, values);
-        try { Validate(model); }
+        try { Validate(model, customer); }
         catch (ProjectDataException error) { return Reject(error.Message); }
         if (string.IsNullOrEmpty(raw) || raw.Length > 512 ||
             raw.Any(c => c is < ' ' or > '~') || raw != raw.Trim())

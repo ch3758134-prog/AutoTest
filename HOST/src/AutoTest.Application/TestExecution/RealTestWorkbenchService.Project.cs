@@ -100,8 +100,7 @@ public sealed partial class RealTestWorkbenchService
             // 不能使用包含任意关键词的旧判断，否则可能烧录错误产品。
             if (productionRun)
                 EcuProjectBarcodeMatch.RequireMatch(dutIdentity,
-                    scannerMarker ?? "", project.Definition.EcuModelCode ?? "",
-                    project.Definition.CustomerCode ?? "");
+                    scannerMarker ?? "", project.Definition);
             var epoch = _hardware.CurrentStationEpoch;
             if (!_hardware.IsConnected || epoch <= 0)
                 throw new IOException("整组 TEST 必须绑定已连接的真实主控 USB 会话。");

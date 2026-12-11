@@ -37,4 +37,27 @@ public sealed class ProductionBarcodeContractTests
             EcuProjectBarcodeMatch.RequireMatch("HYDEPB-LvTong-00001",
                 "OTHER-LvTong", "HYDEPB", "LvTong"));
     }
+    [Fact]
+    public void ConfiguredBarcodeOrderIsUsedByBothScanAndPhysicalStart()
+    {
+        var rule = AutoTest.Projects.Project.ProjectBarcodeExpectation.FromTemplate(
+            "{DutSerial}|{CustomerCode}|{ModelCode}|{ProductionDate}",
+            "HYDEPB", "LvTong");
+        var project = AutoTest.Projects.Project.ProjectDefinition.Create("HYD") with
+        {
+            EcuModelCode = "HYDEPB", CustomerCode = "LvTong",
+            BarcodeExpectation = rule
+        };
+        project.Validate();
+        Assert.Equal("{DutSerial}|{CustomerCode}|{ModelCode}|{ProductionDate}",
+            rule.ToTemplate());
+        const string scan = "00001|LvTong|HYDEPB|20261130";
+        Assert.True(EcuProjectBarcodeMatch.Matches(scan, project));
+        EcuProjectBarcodeMatch.RequireMatch(scan, "HYDEPB-LvTong", project);
+        Assert.False(EcuProjectBarcodeMatch.Matches(
+            "00001|Wrong|HYDEPB|20261130", project));
+        Assert.Throws<InvalidDataException>(() =>
+            EcuProjectBarcodeMatch.RequireMatch(scan, "OTHER-LvTong", project));
+    }
+
 }
