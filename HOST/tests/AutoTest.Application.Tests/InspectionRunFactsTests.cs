@@ -163,10 +163,27 @@ public sealed class InspectionRunFactsTests
         RealTestVerdict verdict, string? reason, InspectionCaseContinuation expected,
         string expectedState)
     {
-        var assessment = InspectionRunFacts.AssessCase(
-            verdict, Array.Empty<RealStepFact>(), reason);
+        var facts = verdict is RealTestVerdict.Passed or
+            RealTestVerdict.CompletedNoAssertion
+            ? new[] { new RealStepFact(default, "Write",
+                RealStepStatus.Completed, "", "", "", DateTimeOffset.UtcNow)
+                { Phase = TestPhase.Test } }
+            : Array.Empty<RealStepFact>();
+        var assessment = InspectionRunFacts.AssessCase(verdict, facts, reason);
         Assert.Equal(expected, assessment.Continuation);
         Assert.Equal(expectedState, assessment.DisplayState);
+    }
+
+    [Theory]
+    [InlineData(RealTestVerdict.Passed)]
+    [InlineData(RealTestVerdict.CompletedNoAssertion)]
+    public void PositiveSummaryWithoutAnyStepEvidenceCannotAdvance(
+        RealTestVerdict claimed)
+    {
+        var assessment = InspectionRunFacts.AssessCase(
+            claimed, Array.Empty<RealStepFact>(), null);
+        Assert.Equal(InspectionCaseContinuation.Stop, assessment.Continuation);
+        Assert.Equal("步骤证据缺失", assessment.DisplayState);
     }
 
     [Fact]
