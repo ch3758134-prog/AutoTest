@@ -46,6 +46,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private bool _started;
     private Task? _startupRestoreTask;
     private TaskCompletionSource? _importCompletion;
+    private TaskCompletionSource? _activationCompletion;
     private DateTimeOffset _nextConnectAttempt = DateTimeOffset.MinValue;
     private string _status = "准备生产工位";
 
@@ -142,6 +143,9 @@ public sealed class ProductionStationHostViewModel : BindableBase
         // Reserve the whole activation, including time spent waiting for USB.
         // A second scan, import or reconnect must not overlap model loading.
         _activatingProject = true;
+        var completion = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _activationCompletion = completion;
         try
         {
             await _usbGate.WaitAsync();
@@ -158,7 +162,12 @@ public sealed class ProductionStationHostViewModel : BindableBase
             }
             finally { _usbGate.Release(); }
         }
-        finally { _activatingProject = false; }
+        finally
+        {
+            _activatingProject = false;
+            completion.TrySetResult();
+            _activationCompletion = null;
+        }
     }
 
     private async Task ImportProjectAsync()
@@ -315,6 +324,11 @@ public sealed class ProductionStationHostViewModel : BindableBase
         // the user closes the window. Do not dispose the operator underneath it.
         if (_importCompletion is { } importing)
             await importing.Task;
+        // Waiting only for the USB semaphore is insufficient: an activation
+        // may itself be waiting on the semaphore and resume after shutdown.
+        // Join the whole activation task before disposing the operator.
+        if (_activationCompletion is { } activating)
+            await activating.Task;
         // Activation shares this gate with USB retries. Drain any ongoing
         // activation before disposing its TEST plan and operator callbacks.
         await _usbGate.WaitAsync();
