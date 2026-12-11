@@ -197,6 +197,29 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                     await AddAsync(parentJson, "inspection.json");
                     await AddAsync(parentHtml, "report.html");
                     await AddAsync(_rawPath, "can/inspection.jsonl");
+                    // The full session owns cross-case CAN and periodic
+                    // sender transitions. Preserve it beside the child TEST
+                    // facts whenever any real case was executed. A run stopped
+                    // before TEST legitimately has no session to archive.
+                    if (cases.Count > 0)
+                    {
+                        var projectRun = Path.Combine(_recordRoot, "test-records",
+                            "project-runs", _inspectionId.ToString("N"));
+                        var summaryPath = projectRun + ".json";
+                        using (var sessionFile = JsonDocument.Parse(
+                            await File.ReadAllBytesAsync(summaryPath, ct)))
+                        {
+                            var session = sessionFile.RootElement;
+                            if (session.GetProperty("ProjectRunId").GetGuid() != _inspectionId ||
+                                session.GetProperty("CompletedCases").GetInt32() != cases.Count ||
+                                session.GetProperty("DutSerial").GetString() is not { Length: > 0 })
+                                throw new InvalidDataException(
+                                    "连续 TEST 会话汇总与本台检测记录不一致。");
+                        }
+                        await AddAsync(summaryPath, "project-run/summary.json");
+                        await AddAsync(projectRun + ".timeline.json",
+                            "project-run/can-timeline.json");
+                    }
                     await AddAsync(fullManifestPath, "snapshot/project.autotest",
                         manifestSha256);
 

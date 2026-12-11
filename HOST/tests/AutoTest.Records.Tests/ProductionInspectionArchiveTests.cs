@@ -68,6 +68,27 @@ public sealed class ProductionInspectionArchiveTests
                     });
             }
         }
+        using (var parent = JsonDocument.Parse(evidence["inspection.json"]))
+        {
+            var receipt = parent.RootElement;
+            var count = receipt.GetProperty("Cases").GetArrayLength();
+            if (count > 0)
+            {
+                evidence["project-run/summary.json"] =
+                    JsonSerializer.SerializeToUtf8Bytes(new
+                    {
+                        ProjectRunId = inspectionId, CompletedCases = count,
+                        DutSerial = receipt.GetProperty("DutSerial").GetString()
+                    });
+                evidence["project-run/can-timeline.json"] =
+                    JsonSerializer.SerializeToUtf8Bytes(new
+                    {
+                        ProjectRunId = inspectionId,
+                        ContinuousAcrossCaseBoundaries = true,
+                        Events = Array.Empty<object>()
+                    });
+            }
+        }
         using var output = File.Create(path);
         using var zip = new ZipArchive(output, ZipArchiveMode.Create);
         foreach (var item in evidence)
@@ -376,6 +397,36 @@ public sealed class ProductionInspectionArchiveTests
             {
                 zip.GetEntry("cases/02-steps-and-can.json")!.Delete();
             }
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(
+                    started, id, "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+
+    [Fact]
+    public void MissingContinuousProjectRunEvidencePreventsFormalCommit()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-project-run-evidence-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(7), "ECU-NO-PROJECT-RUN", false);
+            var stem = id.ToString("N");
+            var zipPath = Path.Combine(day, stem + ".zip");
+            WritePackage(zipPath, id, Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1");
+            using (var stream = new FileStream(zipPath, FileMode.Open,
+                       FileAccess.ReadWrite))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Update))
+                zip.GetEntry("project-run/can-timeline.json")!.Delete();
+
             Assert.Throws<InvalidDataException>(() =>
                 ProductionInspectionArchive.CommitTerminal(
                     started, id, "生产检测 PASS", root, requireArchive: true));

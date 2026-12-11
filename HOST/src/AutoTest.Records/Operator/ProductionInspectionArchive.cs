@@ -143,6 +143,39 @@ public static class ProductionInspectionArchive
                 actualFacts.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException("用例原始事实与父检测身份不一致：" + prefix);
         }
+        // A completed TEST invocation requires the complete shared project
+        // session summary and continuous CAN timeline, not just individual
+        // per-case snippets. Early preflight/FLASH stops have zero cases.
+        if (sequence > 0)
+        {
+            if (!entries.TryGetValue("project-run/summary.json", out var summary) ||
+                !entries.TryGetValue("project-run/can-timeline.json", out var timeline) ||
+                !checkedFiles.ContainsKey("project-run/summary.json") ||
+                !checkedFiles.ContainsKey("project-run/can-timeline.json"))
+                throw new InvalidDataException("整组 TEST 连续运行记录不完整。");
+            using var sessionStream = summary.Open();
+            using var sessionDocument = JsonDocument.Parse(sessionStream,
+                new JsonDocumentOptions { MaxDepth = 48 });
+            var session = sessionDocument.RootElement;
+            if (!session.TryGetProperty("ProjectRunId", out var projectRun) ||
+                !projectRun.TryGetGuid(out var projectRunId) ||
+                projectRunId != runId ||
+                !session.TryGetProperty("CompletedCases", out var count) ||
+                count.GetInt32() != sequence ||
+                !session.TryGetProperty("DutSerial", out var dut) ||
+                dut.GetString() != parent.GetProperty("DutSerial").GetString())
+                throw new InvalidDataException("整组 TEST 会话身份或用例数量与本台不一致。");
+            using var timelineStream = timeline.Open();
+            using var timelineDocument = JsonDocument.Parse(timelineStream,
+                new JsonDocumentOptions { MaxDepth = 48 });
+            var timelineRoot = timelineDocument.RootElement;
+            if (!timelineRoot.TryGetProperty("ProjectRunId", out var timelineRun) ||
+                !timelineRun.TryGetGuid(out var timelineId) ||
+                timelineId != runId ||
+                !timelineRoot.TryGetProperty("ContinuousAcrossCaseBoundaries", out var continuous) ||
+                continuous.ValueKind != JsonValueKind.True)
+                throw new InvalidDataException("整组连续 CAN 时间线身份不一致。");
+        }
         var officialOutcome = parent.GetProperty("Outcome").GetString();
         if (officialOutcome is "生产检测 PASS" or "生产检测 FAIL")
         {
