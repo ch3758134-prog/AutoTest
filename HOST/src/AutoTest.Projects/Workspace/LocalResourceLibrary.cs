@@ -215,9 +215,15 @@ public sealed class LocalResourceLibrary
                 // validated above, not just a successfully moved filename.
                 await using (var source = File.OpenRead(path))
                 {
-                    if (source.Length != bytes.LongLength ||
-                        !SHA256.HashData(bytes).AsSpan().SequenceEqual(
-                            await SHA256.HashDataAsync(source, CancellationToken.None)))
+                    if (source.Length != bytes.LongLength)
+                        throw new IOException(
+                            "资源库写盘后大小校验失败：" + candidate);
+                    // Await disk I/O before comparing spans; no stack-only
+                    // Span may live across an async suspension point.
+                    var actualSha = await SHA256.HashDataAsync(
+                        source, CancellationToken.None);
+                    var expectedSha = SHA256.HashData(bytes);
+                    if (!expectedSha.AsSpan().SequenceEqual(actualSha))
                         throw new IOException(
                             "资源库写盘后内容校验失败，请核查存储介质：" + candidate);
                 }
