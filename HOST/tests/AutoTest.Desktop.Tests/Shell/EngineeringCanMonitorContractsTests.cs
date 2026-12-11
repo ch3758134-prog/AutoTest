@@ -43,6 +43,22 @@ public sealed class EngineeringCanMonitorContractsTests
     }
 
     [Fact]
+    public void EngineeringShellHasOneIndependentCanMonitorInsteadOfDuplicateEventGrid()
+    {
+        var document = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "MainWindow.xaml"));
+        Assert.Single(document.Descendants(),
+            x => x.Name.LocalName == "EngineeringCanMonitorView");
+        Assert.DoesNotContain(document.Descendants(),
+            x => x.Name.LocalName == "TabItem" &&
+                (string?)x.Attribute("Header") == "CAN 事件");
+        // TEST execution facts are still visible separately.
+        Assert.Contains(document.Descendants(),
+            x => x.Name.LocalName == "TabItem" &&
+                (string?)x.Attribute("Header") == "运行时间线");
+    }
+
+    [Fact]
     public void MonitorToolbarSupportsFilteringPauseClearAndCopy()
     {
         var document = ReadMonitor();
