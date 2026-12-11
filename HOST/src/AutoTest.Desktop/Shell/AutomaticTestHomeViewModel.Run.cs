@@ -681,58 +681,6 @@ public sealed partial class AutomaticTestHomeViewModel
         });
     }
 
-    private static string DescribeBlockingStep(TestDocument program, RealStepFact? fact)
-    {
-        if (fact is null)
-            return "执行器没有返回可以定位的异常步骤，请查看本次原始记录。";
-        var name = program.Walk().FirstOrDefault(node => node.Id == fact.Step)?.Name ??
-            fact.Type;
-        var text = "步骤：" + name + "；状态：" + ActualStepStateLabel(fact.Status);
-        if (!string.IsNullOrWhiteSpace(fact.Detail))
-            text += "；原因：" + fact.Detail;
-        if (!string.IsNullOrWhiteSpace(fact.Expected))
-            text += "；期望：" + fact.Expected;
-        if (!string.IsNullOrWhiteSpace(fact.Actual))
-            text += "；实测：" + fact.Actual;
-        return text;
-    }
-
-    private static string DescribeCaseResultProblem(
-        TestDocument program, RealRunResult result, RealStepFact? failedStep)
-    {
-        // An evidence-review failure is not a missing executor step.
-        if (failedStep is not null) return DescribeBlockingStep(program, failedStep);
-        return result.RecordFailureReason switch
-        {
-            "EVIDENCE_GATE_NOT_MET" =>
-                "所有步骤可能已执行完成，但记录中的功能判定未全部通过" +
-                "本次工程和真实采样证据核对。本项不能判为合格，" +
-                "需要核对本次用例的判定来源。",
-            "TEST_ACTION_EVIDENCE_INCOMPLETE" =>
-                "操作已执行，但原始执行记录不完整，本项结果无法确认。",
-            "TEST_EXECUTION_ERROR" =>
-                "用例执行期间发生内部错误，记录中没有对应的失败步骤。",
-            "TEST_OPERATOR_ABORTED" =>
-                "执行收到停止请求，当前用例未完成。",
-            "TEST_NO_CONCLUSIVE_ECU_VERDICT" =>
-                "用例未产生可确认的 ECU 功能检测结果。",
-            _ => "用例没有形成确定的检测结果，未继续执行后续用例。"
-        };
-    }
-
-    private static string ActualStepStateLabel(RealStepStatus status) => status switch
-    {
-        RealStepStatus.Completed => "已完成",
-        RealStepStatus.Skipped => "已跳过",
-        RealStepStatus.ConditionFalse => "条件不成立",
-        RealStepStatus.NoData => "无数据",
-        RealStepStatus.Timeout => "超时",
-        RealStepStatus.InvalidData => "数据无效",
-        RealStepStatus.DeviceError => "设备异常",
-        RealStepStatus.Cancelled => "已取消",
-        _ => "状态未知"
-    };
-
     private void OnOperatorStepCompleted(RealStepFact fact)
     {
         var caseIndex = _operatorActiveCaseIndex;
@@ -742,7 +690,7 @@ public sealed partial class AutomaticTestHomeViewModel
             if (!IsOperatorRunning || runId != _operatorRunId ||
                 caseIndex != _operatorActiveCaseIndex ||
                 !_operatorCaseAcceptsEvents) return;
-            var state = ActualStepStateLabel(fact.Status);
+            var state = InspectionRunFacts.StepStatusName(fact.Status);
             if (_operatorActiveCaseIndex >= 0)
                 _operatorLastStepByAuthoredId[(_operatorActiveCaseIndex, fact.Step)] = fact;
             ChangeStepState(fact.Step, state);
@@ -867,7 +815,7 @@ public sealed partial class AutomaticTestHomeViewModel
         var required = new Dictionary<(StepId Step, string State), int>();
         foreach (var fact in facts)
         {
-            var state = ActualStepStateLabel(fact.Status);
+            var state = InspectionRunFacts.StepStatusName(fact.Status);
             var key = (fact.Step, state);
             required.TryGetValue(key, out var count);
             required[key] = ++count;
@@ -1499,14 +1447,14 @@ public sealed partial class AutomaticTestHomeViewModel
                 // engine finishes on a non-UI thread; never lose the last
                 // real step solely because the run has already transitioned.
                 foreach (var fact in run.Facts)
-                    ChangeStepState(fact.Step, ActualStepStateLabel(fact.Status));
+                    ChangeStepState(fact.Step, InspectionRunFacts.StepStatusName(fact.Status));
                 ReconcileProductionTimeline(i, run.Facts);
                 var lastMeasured = run.Facts.LastOrDefault(fact =>
                     !string.IsNullOrWhiteSpace(fact.Actual) ||
                     !string.IsNullOrWhiteSpace(fact.Expected));
                 if (lastMeasured is not null)
                 {
-                    OperatorStepStatus = ActualStepStateLabel(lastMeasured.Status);
+                    OperatorStepStatus = InspectionRunFacts.StepStatusName(lastMeasured.Status);
                     OperatorActual = string.IsNullOrWhiteSpace(lastMeasured.Actual)
                         ? "—" : lastMeasured.Actual;
                     OperatorExpected = string.IsNullOrWhiteSpace(lastMeasured.Expected)
@@ -1525,7 +1473,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     .Select(f => new RealOperatorJudgementEvidence(
                         item.Program.Walk().FirstOrDefault(n => n.Id == f.Step)?.Name ??
                             f.Type,
-                        ActualStepStateLabel(f.Status),
+                        InspectionRunFacts.StepStatusName(f.Status),
                         f.Expected, f.Actual, f.Detail))
                     .Take(60).ToArray();
                 results.Add(new RealOperatorCaseEvidence(item.Entry.DisplayName,
@@ -1560,8 +1508,8 @@ public sealed partial class AutomaticTestHomeViewModel
                     run.Verdict == RealTestVerdict.Failed)
                 {
                     var reason = assessment.BlockingBoundaryFailure is { } blocked
-                        ? DescribeBlockingStep(item.Program, blocked)
-                        : DescribeCaseResultProblem(item.Program, run, run.Facts.FirstOrDefault(
+                        ? InspectionRunFacts.DescribeBlockingStep(item.Program, blocked)
+                        : InspectionRunFacts.DescribeCaseResultProblem(item.Program, run, run.Facts.FirstOrDefault(
                             fact => fact.Status is not (RealStepStatus.Completed or
                                 RealStepStatus.Skipped or RealStepStatus.ConditionFalse)));
                     throw new InvalidDataException("用例设备或执行终态异常，不能继续：" +
@@ -1580,7 +1528,7 @@ public sealed partial class AutomaticTestHomeViewModel
                                 RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
                         _productionFunctionalFailure = "第 " + (i + 1) + " 项 · " +
                             item.Entry.DisplayName + "；" +
-                            DescribeBlockingStep(item.Program, failedFact);
+                            InspectionRunFacts.DescribeBlockingStep(item.Program, failedFact);
                         RaisePropertyChanged(nameof(ProductionFunctionalFailure));
                         RaisePropertyChanged(nameof(ProductionTaskFailure));
                         RaisePropertyChanged(nameof(ShowProductionTaskFailure));
@@ -1597,7 +1545,7 @@ public sealed partial class AutomaticTestHomeViewModel
                         run.Verdict is (RealTestVerdict.Passed or
                             RealTestVerdict.CompletedNoAssertion)
                         ? "没有任何实际步骤记录，不能接受本次成功汇总。"
-                        : DescribeCaseResultProblem(item.Program, run, blockingFact);
+                        : InspectionRunFacts.DescribeCaseResultProblem(item.Program, run, blockingFact);
                     throw new InvalidDataException("用例未能继续：" + item.Entry.DisplayName +
                         "；" + explanation);
                 }
