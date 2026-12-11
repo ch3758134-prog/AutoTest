@@ -124,7 +124,9 @@ public partial class EngineeringCanMonitorView : UserControl
         // DataContext instead of assuming a WPF DataGridRow exists.
         if (e.OriginalSource is not DependencyObject origin) return;
         for (DependencyObject? current = origin; current is not null;
-             current = VisualTreeHelper.GetParent(current))
+             current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                 ? VisualTreeHelper.GetParent(current)
+                 : LogicalTreeHelper.GetParent(current))
         {
             if (current is FrameworkElement { DataContext:
                 MainWindowViewModel.CanIdMonitorRow row })
