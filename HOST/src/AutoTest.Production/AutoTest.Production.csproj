@@ -8,7 +8,6 @@
   <ItemGroup>
     <PackageReference Include="Prism.DryIoc" />
     <PackageReference Include="WPF-UI" />
-    <PackageReference Include="Syncfusion.Licensing" />
     <ProjectReference Include="../AutoTest.Desktop/AutoTest.Desktop.csproj" />
   </ItemGroup>
 </Project>

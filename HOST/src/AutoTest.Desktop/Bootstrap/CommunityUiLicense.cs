@@ -5,8 +5,8 @@ using Syncfusion.Licensing;
 namespace AutoTest.Desktop.Bootstrap;
 
 /// <summary>
-/// Registers the user's personal Syncfusion Community License before either
-/// WPF shell constructs a licensed control. The credential is never stored
+/// Registers the engineer's personal Syncfusion Community License before the
+/// engineering shell constructs licensed controls. The credential is never stored
 /// in Git, a TEST project or a production record.
 /// </summary>
 public static class CommunityUiLicense

@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
 using AutoTest.Desktop.Diagnostics;
-using AutoTest.Desktop.Bootstrap;
 using AutoTest.Application.TestAuthoring;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
@@ -62,12 +61,8 @@ public partial class App : PrismApplication
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        if (!CommunityUiLicense.Register())
-        {
-            CommunityUiLicense.ShowSetupRequirement();
-            Shutdown(-1);
-            return;
-        }
+        // The production shell uses WPF-UI and native WPF controls only.
+        // Syncfusion is an engineering-tool dependency, not a station prerequisite.
         _stationLease = StationProcessLease.TryAcquire();
         if (_stationLease is null)
         {

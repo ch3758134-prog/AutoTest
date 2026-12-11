@@ -7,7 +7,6 @@
     <PackageVersion Include="WPF-UI" Version="4.3.0" />
     <!-- Syncfusion Community License: personal-use eligibility is verified by Syncfusion. -->
     <PackageVersion Include="Syncfusion.SfGrid.WPF" Version="35.2.17" />
-    <PackageVersion Include="Syncfusion.Tools.WPF" Version="35.2.17" />
     <PackageVersion Include="Syncfusion.Licensing" Version="35.2.17" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <PackageVersion Include="System.IO.Ports" Version="10.0.12" />
