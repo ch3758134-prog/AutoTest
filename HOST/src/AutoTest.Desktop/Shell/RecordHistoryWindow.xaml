@@ -1,6 +1,7 @@
 <Window x:Class="AutoTest.Desktop.Shell.RecordHistoryWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
  Title="检测记录与报告" Width="1110" Height="690" MinWidth="820" MinHeight="510"
  WindowStartupLocation="CenterOwner" Background="#F6F8FA" Foreground="#263849"
  FontFamily="{StaticResource UiFont}" FontSize="13">
@@ -50,7 +51,7 @@
      <RowDefinition Height="1*" MinHeight="130"/>
      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <DataGrid x:Name="HistoryGrid" Grid.Row="0" AutoGenerateColumns="False"
+    <ui:DataGrid x:Name="HistoryGrid" Grid.Row="0" AutoGenerateColumns="False"
      CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column"
      SelectionMode="Extended" SelectionChanged="HistoryGrid_SelectionChanged"
      MouseDoubleClick="HistoryGrid_DoubleClick" ToolTip="双击记录查看完整报告；Ctrl 多选用于批量打包"
@@ -60,7 +61,7 @@
      <!-- Group actual SQLite-backed attempts by the ONE DUT identity.
           Expanding a group reveals every independent Inspection/Run record.
           No new verdict source or editable history is created. -->
-     <DataGrid.GroupStyle>
+     <ui:DataGrid.GroupStyle>
       <GroupStyle>
        <GroupStyle.ContainerStyle>
         <Style TargetType="{x:Type GroupItem}">
@@ -85,8 +86,8 @@
         </Style>
        </GroupStyle.ContainerStyle>
       </GroupStyle>
-     </DataGrid.GroupStyle>
-     <DataGrid.Columns>
+     </ui:DataGrid.GroupStyle>
+     <ui:DataGrid.Columns>
       <DataGridTextColumn Header="检测时间" Width="157" Binding="{Binding StartedLocal}"/>
       <DataGridTextColumn Header="ECU 编号" Width="*" MinWidth="150" Binding="{Binding DutId}"/>
       <DataGridTextColumn Header="工程来源" Width="130" Binding="{Binding ProjectName}"/>
@@ -95,8 +96,8 @@
       <DataGridTextColumn Header="保存状态" Width="105" Binding="{Binding PersistenceLabel}"/>
       <DataGridTextColumn Header="步骤数" Width="93" Binding="{Binding StepFactCount}"/>
       <DataGridTextColumn Header="失败原因" Width="185" Binding="{Binding FailureReason}"/>
-     </DataGrid.Columns>
-    </DataGrid>
+     </ui:DataGrid.Columns>
+    </ui:DataGrid>
     <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch"
      ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
      Background="#E3EAF1" ToolTip="拖动调整列表高度"/>
@@ -108,14 +109,14 @@
       <TabItem Header="测试步骤">
        <Grid>
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <DataGrid x:Name="StepFactsGrid" Grid.Row="0" AutoGenerateColumns="False"
+        <ui:DataGrid x:Name="StepFactsGrid" Grid.Row="0" AutoGenerateColumns="False"
          IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
          SelectionMode="Single" SelectionChanged="StepFactsGrid_SelectionChanged"
          RowHeight="33" ColumnHeaderHeight="34"
          HorizontalScrollBarVisibility="Auto"
          BorderThickness="0" GridLinesVisibility="Horizontal"
          EnableRowVirtualization="True">
-         <DataGrid.Columns>
+         <ui:DataGrid.Columns>
           <DataGridTextColumn Header="#" Width="45" Binding="{Binding Number}"/>
           <DataGridTextColumn Header="步骤路径" Width="*" MinWidth="130"
            Binding="{Binding StepLabel}"/>
@@ -125,29 +126,29 @@
           <DataGridTextColumn Header="质量" Width="105" Binding="{Binding Quality}"/>
           <DataGridTextColumn Header="发生时间" Width="145" Binding="{Binding When}"/>
           <DataGridTextColumn Header="说明" Width="175" Binding="{Binding FailureHint}"/>
-         </DataGrid.Columns>
-        </DataGrid>
+         </ui:DataGrid.Columns>
+        </ui:DataGrid>
         <TextBlock x:Name="StepDetailText" Grid.Row="1" Margin="10,7"
          FontSize="12" TextWrapping="Wrap" Foreground="#485D73"
          Text="选择一个步骤查看相关记录和证据"/>
        </Grid>
       </TabItem>
       <TabItem Header="事件日志">
-       <DataGrid x:Name="EventFactsGrid" AutoGenerateColumns="False"
+       <ui:DataGrid x:Name="EventFactsGrid" AutoGenerateColumns="False"
         IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
         RowHeight="33" ColumnHeaderHeight="34"
         HorizontalScrollBarVisibility="Auto"
         BorderThickness="0" GridLinesVisibility="Horizontal"
         EnableRowVirtualization="True">
-        <DataGrid.Columns>
+        <ui:DataGrid.Columns>
          <DataGridTextColumn Header="#" Width="45" Binding="{Binding Number}"/>
          <DataGridTextColumn Header="时间" Width="170" Binding="{Binding When}"/>
          <DataGridTextColumn Header="类别" Width="145" Binding="{Binding Kind}"/>
          <DataGridTextColumn Header="原始记录事实" Width="*" MinWidth="250"
           Binding="{Binding Description}"/>
          <DataGridTextColumn Header="证据质量" Width="125" Binding="{Binding Quality}"/>
-        </DataGrid.Columns>
-       </DataGrid>
+        </ui:DataGrid.Columns>
+       </ui:DataGrid>
       </TabItem>
       <TabItem Header="证据完整性">
        <ScrollViewer VerticalScrollBarVisibility="Auto">
