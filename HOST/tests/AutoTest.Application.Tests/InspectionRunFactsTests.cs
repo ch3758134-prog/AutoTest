@@ -102,6 +102,19 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public void StationConfigurationAndProductionResourceServicesAreApplicationOwned()
+    {
+        var app = typeof(AutoTest.Desktop.Projects.ProductionPreparationService).Assembly;
+        Assert.Equal("AutoTest.Application", app.GetName().Name);
+        Assert.Same(app, typeof(AutoTest.Desktop.Projects.ProductionProjectPackageService).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Projects.StationDeviceConfigurationStore).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Projects.StationEcuProjectRegistry).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Projects.StationFixtureExecutionPlan).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Projects.StationActuationRecoveryStore).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Projects.ProductionFixtureConfiguration).Assembly);
+    }
+
+    [Fact]
     public void ArchivePresentationRespectsDurableOutcome()
     {
         Assert.Equal("PASS", InspectionRunFacts.ArchivedOperatorLabel("生产检测 PASS"));
