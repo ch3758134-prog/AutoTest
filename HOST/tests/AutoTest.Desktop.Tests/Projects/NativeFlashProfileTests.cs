@@ -43,7 +43,9 @@ public sealed class NativeFlashProfileTests
             Assert.Equal(250, (await NativeFlashProfileStore.LoadAsync(root))!.Profile.EcuCanKbps);
             await Assert.ThrowsAsync<IOException>(() =>
                 NativeFlashProfileStore.SaveDraftAsync(root, first.Profile, first.ProfileSha256));
-            Assert.True(File.Exists(NativeFlashProfileStore.FullProfilePath(root) + ".bak"));
+            Assert.DoesNotContain(Directory.EnumerateFiles(
+                Path.GetDirectoryName(NativeFlashProfileStore.FullProfilePath(root))!,
+                "*.bak", SearchOption.TopDirectoryOnly), _ => true);
             Assert.Equal(first.Profile.ProfileId, second.Profile.ProfileId);
         }
         finally { Directory.Delete(root, true); }

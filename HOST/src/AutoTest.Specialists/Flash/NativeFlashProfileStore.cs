@@ -152,6 +152,10 @@ public static class NativeFlashProfileStore
             var bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var backup = path + "." + Guid.NewGuid().ToString("N") + ".bak";
+            var replaced = false;
+            var committed = false;
+            var expectedHash = Convert.ToHexString(SHA256.HashData(bytes));
             try
             {
                 await File.WriteAllBytesAsync(temporary, bytes, ct).ConfigureAwait(false);
@@ -164,7 +168,11 @@ public static class NativeFlashProfileStore
                     if (!currentHash.Equals(old.ProfileSha256,
                             StringComparison.OrdinalIgnoreCase))
                         throw new IOException("原生 Profile 在保存过程中被外部修改，拒绝覆盖。");
-                    File.Replace(temporary, path, path + ".bak");
+                    // Only an in-flight save needs a transaction backup.
+                    // Normal successful edits must not leave .bak clutter
+                    // beside the one current profile owned by this ECU.
+                    File.Replace(temporary, path, backup);
+                    replaced = true;
                 }
                 else
                 {
@@ -172,9 +180,36 @@ public static class NativeFlashProfileStore
                         throw new IOException("新原生 Profile 创建前已有其他写入者，拒绝覆盖。");
                     File.Move(temporary, path);
                 }
-                return new(next, Convert.ToHexString(SHA256.HashData(bytes)), path);
+                var verified = await File.ReadAllBytesAsync(path, CancellationToken.None)
+                    .ConfigureAwait(false);
+                if (!string.Equals(Convert.ToHexString(SHA256.HashData(verified)),
+                        expectedHash, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("烧录配置保存后的内容回读不一致。");
+                committed = true;
+                return new(next, expectedHash, path);
             }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            catch
+            {
+                // If this exact replacement is still on disk, restore the
+                // previous verified profile. Never clobber a concurrent
+                // external edit; leave the backup for manual recovery instead.
+                if (replaced && File.Exists(backup) && File.Exists(path) &&
+                    string.Equals(Convert.ToHexString(SHA256.HashData(
+                        File.ReadAllBytes(path))), expectedHash,
+                        StringComparison.OrdinalIgnoreCase))
+                    File.Replace(backup, path, null);
+                throw;
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+                if (committed && File.Exists(backup))
+                {
+                    try { File.Delete(backup); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
         }
         finally { gate.Release(); }
     }
