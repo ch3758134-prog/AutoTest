@@ -33,8 +33,19 @@ public sealed class ProductionInspectionArchiveTests
         {
             File.WriteAllText(Path.Combine(folder, id.ToString("N") + ".html"),
                 "<html lang=\"zh-CN\"><body>Inspection " + outcome + "</body></html>");
-            if (commit) ProductionInspectionArchive.CommitTerminal(startedAt, id, outcome,
-                Path.GetDirectoryName(folder), requireArchive: false);
+            if (commit)
+            {
+                var complete = outcome is "生产检测 PASS" or "生产检测 FAIL";
+                if (complete)
+                {
+                    var stem = id.ToString("N");
+                    WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                        Path.Combine(folder, stem + ".json"),
+                        Path.Combine(folder, stem + ".html"), "CAN_RX");
+                }
+                ProductionInspectionArchive.CommitTerminal(startedAt, id, outcome,
+                    Path.GetDirectoryName(folder), requireArchive: complete);
+            }
         }
         return id;
     }
@@ -242,8 +253,17 @@ public sealed class ProductionInspectionArchiveTests
             var before = ProductionInspectionArchive.ReadDay(started.LocalDateTime.Date, root);
             Assert.Equal(0, before.Passed);
             Assert.Equal(1, before.Incomplete);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: false));
+            Assert.Equal(0, ProductionInspectionArchive
+                .ReadDay(started.LocalDateTime.Date, root).Passed);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN_RX");
             ProductionInspectionArchive.CommitTerminal(started, id, "生产检测 PASS", root,
-                requireArchive: false);
+                requireArchive: true);
             Assert.Equal(1, ProductionInspectionArchive
                 .ReadDay(started.LocalDateTime.Date, root).Passed);
             File.AppendAllText(Path.Combine(folder, id.ToString("N") + ".html"), "tamper");
@@ -472,6 +492,29 @@ public sealed class ProductionInspectionArchiveTests
                 ProductionInspectionArchive.CommitTerminal(
                     started, id, "生产检测 PASS", root, requireArchive: true));
             Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("生产检测 PASS")]
+    [InlineData("生产检测 FAIL")]
+    public void FinishedProductionResultCannotBypassArchiveCertification(string verdict)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-no-bypass-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, verdict, started.AddSeconds(1),
+                "ECU-NO-ARCHIVE-BYPASS", false);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id, verdict,
+                    root, requireArchive: false));
+            Assert.False(File.Exists(Path.Combine(day, id.ToString("N") +
+                ".committed.json")));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

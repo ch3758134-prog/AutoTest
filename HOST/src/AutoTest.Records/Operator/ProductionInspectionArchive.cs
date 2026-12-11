@@ -226,6 +226,13 @@ public static class ProductionInspectionArchive
         if (runId == Guid.Empty || string.IsNullOrWhiteSpace(terminalOutcome) ||
             terminalOutcome == "执行中")
             throw new InvalidDataException("本次正式检测尚未形成终态，禁止归档提交。");
+        // A completed production judgement must never opt out of the
+        // independently verified CAN/TEST/FLASH evidence archive. Only an
+        // interrupted attempt may retain a parent receipt without a ZIP.
+        if (!requireArchive &&
+            terminalOutcome is ("生产检测 PASS" or "生产检测 FAIL"))
+            throw new InvalidDataException(
+                "正式生产 PASS/FAIL 必须提交完整 CAN、TEST 与工程快照归档。");
         var folder = FolderFor(startedUtc, root);
         var receiptPath = Path.Combine(folder, runId.ToString("N") + ".json");
         var htmlPath = Path.Combine(folder, runId.ToString("N") + ".html");
