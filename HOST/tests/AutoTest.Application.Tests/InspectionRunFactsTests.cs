@@ -171,6 +171,21 @@ public sealed class InspectionRunFactsTests
         Assert.Same(app, typeof(AutoTest.Desktop.Hardware.EngineeringCanDecodeCatalog).Assembly);
     }
 
+    [Theory]
+    [InlineData(false, false, false, false, true, true)]
+    [InlineData(true, true, true, true, true, true)]
+    [InlineData(true, false, true, true, true, false)]
+    [InlineData(true, true, false, true, true, false)]
+    [InlineData(true, true, true, true, false, false)]
+    [InlineData(false, false, false, true, false, false)]
+    public void ProductionTerminalRequiresRealStationReleaseAndIgnOff(
+        bool actuated, bool released, bool revoked, bool ignAttempted,
+        bool ignOff, bool ready)
+    {
+        Assert.Equal(ready, InspectionRunFacts.StationReadyForTerminal(
+            actuated, released, revoked, ignAttempted, ignOff));
+    }
+
     [Fact]
     public void ArchivePresentationRespectsDurableOutcome()
     {

@@ -105,6 +105,19 @@ public static class InspectionRunFacts
          fact.Status is not (RealStepStatus.Completed or RealStepStatus.Skipped or
              RealStepStatus.ConditionFalse));
 
+    /// <summary>
+    /// A functional TEST result is only a candidate. Formal completion also
+    /// requires the real fixture/IGN commands to reach their verified safe
+    /// end state and the station lease to be revoked. This does not infer
+    /// pneumatic motion from an MCU GPIO acknowledgment.
+    /// </summary>
+    public static bool StationReadyForTerminal(
+        bool fixtureActuationAttempted, bool fixtureReleaseComplete,
+        bool fixtureScopeRevoked, bool ignOnAttempted, bool ignOffConfirmed) =>
+        (!fixtureActuationAttempted ||
+         fixtureReleaseComplete && fixtureScopeRevoked) &&
+        (!ignOnAttempted || ignOffConfirmed);
+
     public static InspectionFunctionalResult Interpret(
         bool fullyExecuted, bool anyFunctionalFailure, bool hasVerifiedPass)
     {

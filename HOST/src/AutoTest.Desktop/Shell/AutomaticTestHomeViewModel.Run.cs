@@ -1820,6 +1820,23 @@ public sealed partial class AutomaticTestHomeViewModel
             SetProductionStopDisposition(ignOnAttempted, ignOffConfirmed,
                 fixtureActuationAttempted, fixtureReleaseComplete,
                 fixturePlan.Press.Count == 0);
+            // TEST completion is not station completion. A skipped physical
+            // release, missing GPIO acknowledgment or failed scope revocation
+            // must never publish a candidate PASS/FAIL as a normal DUT cycle.
+            if (formalProduction && productionOutcomeCandidate is not null &&
+                !InspectionRunFacts.StationReadyForTerminal(
+                    fixtureActuationAttempted, fixtureReleaseComplete,
+                    fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed))
+            {
+                productionOutcomeCandidate = null;
+                outcome = "工位受控收尾未完成 · 检测未完成";
+                failure = (failure is null ? "" : failure + "；") +
+                    "夹具释放、权限撤销或 IGN OFF 缺少完成确认；" +
+                    "本次不发布正常生产 PASS/FAIL，请核查工位实际状态。";
+                CaptureProductionStopPosition();
+                SetProductionStopReason(failure);
+                AddOperatorEvent("生产结果撤销 · " + failure);
+            }
             var jsonSaved = false;
             var terminalCommitted = false;
             try
