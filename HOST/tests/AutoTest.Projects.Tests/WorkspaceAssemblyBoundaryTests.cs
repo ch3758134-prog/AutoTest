@@ -12,6 +12,8 @@ public sealed class WorkspaceAssemblyBoundaryTests
         Assert.Equal("AutoTest.Projects", assembly.GetName().Name);
         Assert.Same(assembly, typeof(AutomaticTestResourceContract).Assembly);
         Assert.Same(assembly, typeof(ProjectResourceRevisionArchive).Assembly);
+        Assert.Same(assembly, typeof(ProjectDbcDefinition).Assembly);
+        Assert.Same(assembly, typeof(ProjectDbcSignalCompatibility).Assembly);
 
         var references = assembly.GetReferencedAssemblies()
             .Select(reference => reference.Name ?? "")
