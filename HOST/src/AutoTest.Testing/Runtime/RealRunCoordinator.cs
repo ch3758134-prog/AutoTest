@@ -143,9 +143,26 @@ public sealed class RealRunCoordinator
             _resume = null;
         }
     }
-    private async Task Boundary(StepNode node, TestPhase phase, CancellationToken ct)
+    /// <summary>
+    /// Skip exactly the current paused engineering step, not its predecessors
+    /// and not a persistent TEST edit. The false wake result is a durable
+    /// "Skipped" occurrence, not a physical send permission.
+    /// </summary>
+    public void SkipPausedStep()
     {
-        Task? awaited = null;
+        lock (_gate)
+        {
+            if (!_pause || _resume is null)
+                throw new InvalidOperationException("当前没有可跳过的暂停步骤。");
+            _resume.TrySetResult(false);
+            _resume = null;
+            _singleStep = false;
+        }
+    }
+
+    private async Task<bool> Boundary(StepNode node, TestPhase phase, CancellationToken ct)
+    {
+        Task<bool>? awaited = null;
         lock (_gate)
         {
             if (_pause && !_singleStep)
@@ -159,9 +176,12 @@ public sealed class RealRunCoordinator
         {
             try { StepPaused?.Invoke(node.Id, node.Name, phase); }
             catch { /* UI notification must not control hardware authority. */ }
-            await awaited.WaitAsync(ct);
+            var execute = await awaited.WaitAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            return !execute;
         }
         ct.ThrowIfCancellationRequested();
+        return false;
     }
 
     private static string Property(StepNode n, string key) =>
@@ -293,7 +313,7 @@ public sealed class RealRunCoordinator
                         lock (_gate) { _pause = true; _singleStep = false; }
                     }
                 }
-                await Boundary(node, phase, ct);
+                var debugSkipped = await Boundary(node, phase, ct);
                 await _actions.CheckHealthAsync(ct);
                 var startedUtc = DateTimeOffset.UtcNow;
                 var startedTick = Stopwatch.GetTimestamp();
@@ -305,10 +325,11 @@ public sealed class RealRunCoordinator
                 if (events is not null) await events.StepStartedAsync(start, ct);
                 try { StepStarted?.Invoke(node.Id, node.Name, phase); }
                 catch { /* Read-only presentation cannot interrupt DUT execution. */ }
-                if (!StepExecutionPolicy.IsEnabled(node))
+                if (debugSkipped || !StepExecutionPolicy.IsEnabled(node))
                 {
                     var skipped = new RealStepFact(node.Id, node.Type, RealStepStatus.Skipped,
-                        "", "", "步骤已关闭，本次未执行。", DateTimeOffset.UtcNow)
+                        "", "", debugSkipped ? "工程调试跳过，未执行物理动作。" :
+                            "步骤已关闭，本次未执行。", DateTimeOffset.UtcNow)
                     {
                         StepOccurrenceId = occurrence,
                         ParentOccurrenceId = parentOccurrenceId,
