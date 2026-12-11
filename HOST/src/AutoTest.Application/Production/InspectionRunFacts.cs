@@ -3,6 +3,13 @@ using AutoTest.Testing.Runtime;
 
 namespace AutoTest.Application.Production;
 
+/// <summary>
+/// A real execution timeline projection shared by engineering and production.
+/// It is display data only, never an independent TEST program or verdict.
+/// </summary>
+public sealed record ProductionExecutionRow(
+    int CaseIndex, StepId? Step, string Time, string Name, string State, bool IsCase);
+
 /// <summary>Observer-only station phase. Does not authorize any physical IO.</summary>
 public enum InspectionStage
 {
