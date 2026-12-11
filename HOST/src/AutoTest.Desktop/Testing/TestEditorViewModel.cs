@@ -2034,9 +2034,11 @@ public sealed class TestEditorViewModel : BindableBase
                     item.Step?.Id == _newDraftId ? _newDraftActionKey : null,
                     captureLabel);
                 StepRows.Add(row);
-                if (!collapsed)
-                    foreach (var child in item.Children)
-                        Append(child, depth + (item.Kind == StepTreeItemKind.Phase ? 0 : 1));
+                // The TreeGrid owns expand/collapse visibility. Every real
+                // descendant still needs its search hit, quick editor and
+                // execution status projection even while its parent is closed.
+                foreach (var child in item.Children)
+                    Append(child, depth + (item.Kind == StepTreeItemKind.Phase ? 0 : 1));
             }
             // One ordered TEST is the normal editing surface. Explicitly
             // authored preparation and later steps remain visible as normal
