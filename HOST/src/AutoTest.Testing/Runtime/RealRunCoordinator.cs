@@ -109,6 +109,8 @@ public sealed class RealRunCoordinator
     public event Action<RealStepFact>? StepCompleted;
     /// <summary>Real step opening, emitted only after the durable RECORD sink accepts it.</summary>
     public event Action<StepId, string, TestPhase>? StepStarted;
+    /// <summary>Engineering-only pause before this step can perform DUT IO.</summary>
+    public event Action<StepId, string, TestPhase>? StepPaused;
 
     public RealRunCoordinator(ITestSignalPort signals, ITestActuationPort actions, ITestWavePort waves)
     {
@@ -131,9 +133,17 @@ public sealed class RealRunCoordinator
     }
     public void Step()
     {
-        lock (_gate) { _pause = true; _singleStep = true; _resume?.TrySetResult(true); _resume = null; }
+        lock (_gate)
+        {
+            // A pending boundary is itself the next step. Do not also skip
+            // the following boundary, which would execute TWO steps.
+            _singleStep = _resume is null;
+            _pause = true;
+            _resume?.TrySetResult(true);
+            _resume = null;
+        }
     }
-    private async Task Boundary(CancellationToken ct)
+    private async Task Boundary(StepNode node, TestPhase phase, CancellationToken ct)
     {
         Task? awaited = null;
         lock (_gate)
@@ -145,7 +155,12 @@ public sealed class RealRunCoordinator
             }
             else if (_singleStep) _singleStep = false;
         }
-        if (awaited is not null) await awaited.WaitAsync(ct);
+        if (awaited is not null)
+        {
+            try { StepPaused?.Invoke(node.Id, node.Name, phase); }
+            catch { /* UI notification must not control hardware authority. */ }
+            await awaited.WaitAsync(ct);
+        }
         ct.ThrowIfCancellationRequested();
     }
 
@@ -166,7 +181,8 @@ public sealed class RealRunCoordinator
     public async Task<RealRunResult> StartAsync(PreparedTestPlan prepared, RunId run,
         IRealRunEventSink? events, CancellationToken external = default,
         bool retainProjectActuation = false,
-        IDictionary<string, TestDatum>? projectVariables = null)
+        IDictionary<string, TestDatum>? projectVariables = null,
+        bool enableEngineeringBreakpoints = false)
     {
         if (run.Value == Guid.Empty) throw new ArgumentException("Invalid RunId.", nameof(run));
         if (!prepared.ValidateFingerprint() || !prepared.Diagnostics.IsEmpty)
@@ -260,7 +276,16 @@ public sealed class RealRunCoordinator
                 // TEST scope end never resets persistent physical outputs.
                 if (stopAfterUnknownBranch || preparing && (failed || incomplete))
                     return;
-                await Boundary(ct);
+                // Debug stops are explicit engineering-only execution policy.
+                // Production executes the same TEST data but must never block
+                // on an editor F9 flag while the clamp and IGN are active.
+                if (enableEngineeringBreakpoints && !retainProjectActuation &&
+                    phase == TestPhase.Test && StepExecutionPolicy.IsEnabled(node) &&
+                    node.Properties.GetValueOrDefault("editor.breakpoint", "false") == "true")
+                {
+                    lock (_gate) { _pause = true; _singleStep = false; }
+                }
+                await Boundary(node, phase, ct);
                 await _actions.CheckHealthAsync(ct);
                 var startedUtc = DateTimeOffset.UtcNow;
                 var startedTick = Stopwatch.GetTimestamp();
