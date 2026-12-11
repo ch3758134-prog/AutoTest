@@ -39,6 +39,9 @@ public sealed partial class AutomaticTestHomeViewModel
     private string _productionFunctionalFailure = "";
     private string _productionPostCommitWarning = "";
     private bool _productionAllCasesExecuted;
+    // Only evidence-assessed case completions advance progress. Localized
+    // case display labels are not authoritative execution state.
+    private int _productionCompletedCases;
 
     private InspectionStage _productionRunStage = InspectionStage.Preflight;
     private string ProductionRunStageLabel => _productionRunStage.DisplayName();
@@ -69,6 +72,7 @@ public sealed partial class AutomaticTestHomeViewModel
         RaisePropertyChanged(nameof(HasProductionPostCommitWarning));
         _activeRunBarcode = "";
         _productionAllCasesExecuted = false;
+        _productionCompletedCases = 0;
         _productionStopPosition = "";
         _productionStopReason = "";
         _productionStopDisposition = "";
@@ -211,12 +215,9 @@ public sealed partial class AutomaticTestHomeViewModel
         get => _operatorFixtureState;
         private set => SetProperty(ref _operatorFixtureState, value);
     }
-    // "Completed" counts only cases with a complete terminal execution.
-    // Inconclusive, missing-data and device-aborted cases were attempted,
-    // not completed: do not mislead the operator after an early STOP.
-    public int ProductionCompletedCaseCount => Cases.Count(item =>
-        item.State is "实测通过" or "功能判定失败" or
-            "动作完成 · 无功能判定");
+    // Incomplete/aborted cases never contribute to terminal progress.
+    // Case status strings remain presentation only.
+    public int ProductionCompletedCaseCount => _productionCompletedCases;
     public string ProductionCaseProgressLabel =>
         Cases.Count == 0 ? "0 项" :
         IsOperatorRunning ? "已完成 " + ProductionCompletedCaseCount + " / " + Cases.Count :
@@ -246,6 +247,7 @@ public sealed partial class AutomaticTestHomeViewModel
         RaisePropertyChanged(nameof(ProductionCompletedCaseCount));
         RaisePropertyChanged(nameof(ProductionCaseProgressLabel));
         RaisePropertyChanged(nameof(ProductionCaseProgressValue));
+        RaisePropertyChanged(nameof(ProductionStopProgress));
         RaisePropertyChanged(nameof(HasCurrentProductionCase));
     }
 
@@ -1078,6 +1080,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _productionPostCommitWarning = "";
         _productionRunStage = InspectionStage.Preflight;
         _productionAllCasesExecuted = false;
+        _productionCompletedCases = 0;
         OperatorEvents.Clear();
         ProductionStepTimeline.Clear();
         _pendingTimelineRows.Clear();
@@ -1467,6 +1470,9 @@ public sealed partial class AutomaticTestHomeViewModel
                 var assessment = InspectionRunFacts.AssessCase(
                     run.Verdict, run.Facts, run.RecordFailureReason);
                 var caseState = assessment.DisplayState;
+                if (assessment.Continuation is InspectionCaseContinuation.Continue
+                    or InspectionCaseContinuation.ContinueAfterFunctionalFailure)
+                    _productionCompletedCases++;
                 var highlighted = assessment.Continuation == InspectionCaseContinuation.Stop ||
                     run.Verdict == RealTestVerdict.Failed
                     ? InspectionRunFacts.FirstProblematicStep(run.Facts)

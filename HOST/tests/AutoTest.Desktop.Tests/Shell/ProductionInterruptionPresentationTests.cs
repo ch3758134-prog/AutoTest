@@ -84,9 +84,11 @@ public sealed class ProductionInterruptionPresentationTests
             StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
         var completed = run[start..end];
-        Assert.Contains("实测通过", completed);
-        Assert.Contains("功能判定失败", completed);
+        Assert.Contains("_productionCompletedCases", completed);
+        Assert.DoesNotContain("Cases.Count(", completed);
         Assert.DoesNotContain("数据不足 · 未得结论", completed);
+        Assert.Contains("assessment.Continuation is InspectionCaseContinuation.Continue", run);
+        Assert.Contains("_productionCompletedCases++;", run);
     }
 
     [Fact]
