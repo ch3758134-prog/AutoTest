@@ -12,55 +12,45 @@
   <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition Height="Auto"/>
    <RowDefinition Height="0"/><RowDefinition Height="*"/>
    <RowDefinition Height="30"/></Grid.RowDefinitions>
-  <Border Grid.Row="0" Background="White" BorderBrush="#E1E5E9" BorderThickness="0,0,0,1">
-   <DockPanel Margin="15,0">
-    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-     <ui:TextBox x:Name="StepSearch" PlaceholderText="搜索测试步骤" Width="146" Height="26" VerticalContentAlignment="Center"
-      Text="{Binding StepFind,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
-      ToolTip="查找并高亮步骤；Enter 下一条，Shift+Enter 上一条"
-      KeyDown="StepSearch_KeyDown" Margin="0,0,4,0"/>
-     <TextBlock Text="{Binding SearchMatchCount,StringFormat='{}{0} 命中'}"
-      Foreground="#9B6A22" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0">
-      <TextBlock.Style><Style TargetType="{x:Type TextBlock}">
-       <Style.Triggers><DataTrigger Binding="{Binding StepFind}" Value="">
-        <Setter Property="Visibility" Value="Collapsed"/>
-       </DataTrigger></Style.Triggers>
-      </Style></TextBlock.Style>
-     </TextBlock>
-     <Button x:Name="AddStepButton" Content="＋ 添加步骤" Command="{Binding AddStepCommand}"
-      Style="{StaticResource AtPrimaryButton}" Foreground="#FFFFFF"
-      Margin="0,0,6,0"
-      ToolTip="选中阶段/分支：追加；选中步骤：插入其下方"/>
-     <ui:Button Content="提取公共流程" Command="{Binding ExtractPublicFlowCommand}"
-      Margin="0,0,6,0" Padding="9,4"
-      ToolTip="选择连续步骤，生成可跨用例复用的公共流程，并在原位置留下调用"/>
-     <ui:Button Content="调用公共流程" Command="{Binding InsertPublicFlowCommand}"
-      Margin="0,0,6,0" Padding="9,4"
-      ToolTip="在选中步骤下方（或分支末尾）插入工程公共流程，执行时展开"/>
-     <ui:Button Content="检查用例" Command="{Binding PreflightCommand}" Margin="0,0,6,0"/>
-    </StackPanel>
-    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-     <TextBlock Text="{Binding DocumentName}" FontSize="14" FontWeight="SemiBold"
-      VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis" ToolTip="{Binding DocumentName}"/>
-     <Border Background="#F7F9FC" BorderBrush="#E1E5E9" BorderThickness="1"
-      CornerRadius="4" Padding="6,2" Margin="10,0,0,0">
-      <TextBlock Text="{Binding StepCountLabel}" FontSize="12" Foreground="#64758C"/>
-     </Border>
-     <TextBlock Text="● 尚有未保存修改" FontSize="12" Foreground="#9B6A22"
-      VerticalAlignment="Center" Margin="10,0,0,0">
-      <TextBlock.Style>
-       <Style TargetType="TextBlock">
-        <Setter Property="Visibility" Value="Collapsed"/>
-        <Style.Triggers>
-         <DataTrigger Binding="{Binding IsDirty}" Value="True">
-          <Setter Property="Visibility" Value="Visible"/>
-         </DataTrigger>
-        </Style.Triggers>
-       </Style>
-      </TextBlock.Style>
-     </TextBlock>
-    </StackPanel>
-   </DockPanel>
+  <!-- Compact toolbar: the open document title is already shown in the
+       persistent document tabs. Avoid pushing useful actions off narrow docks. -->
+  <Border Grid.Row="0" Background="White" BorderBrush="#E1E5E9"
+   BorderThickness="0,0,0,1">
+   <Grid Margin="10,5">
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition Width="*" MinWidth="90"/>
+     <ColumnDefinition Width="Auto"/>
+     <ColumnDefinition Width="Auto"/>
+     <ColumnDefinition Width="Auto"/>
+    </Grid.ColumnDefinitions>
+    <ui:TextBox x:Name="StepSearch" Grid.Column="0"
+     PlaceholderText="搜索步骤" Height="32" MaxWidth="350"
+     VerticalContentAlignment="Center" HorizontalAlignment="Stretch"
+     Text="{Binding StepFind,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+     ToolTip="搜索当前用例；Enter 下一条，Shift+Enter 上一条"
+     KeyDown="StepSearch_KeyDown" Margin="0,0,7,0"/>
+    <TextBlock Grid.Column="1" Text="●" Foreground="#C18B29"
+     FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"
+     ToolTip="修改将在自动保存后生效"
+     Visibility="{Binding IsDirty,Converter={StaticResource BoolToVisibility}}"/>
+    <Button Grid.Column="2" x:Name="AddStepButton" Content="＋ 步骤"
+     Command="{Binding AddStepCommand}" MinHeight="31" Padding="8,4"
+     Style="{StaticResource AtPrimaryButton}" Foreground="White"
+     Margin="0,0,6,0" ToolTip="添加测试步骤"/>
+    <ui:Button Grid.Column="3" Content="更多" Click="StepActions_Click"
+     Padding="9,4" MinHeight="31" Appearance="Secondary"
+     ToolTip="公共流程、TEST 顺序与用例检查">
+     <ui:Button.ContextMenu>
+      <ContextMenu DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
+       <MenuItem Header="调用公共流程" Command="{Binding InsertPublicFlowCommand}"/>
+       <MenuItem Header="提取为公共流程" Command="{Binding ExtractPublicFlowCommand}"/>
+       <Separator/>
+       <MenuItem Header="TEST 顺序" Click="OpenProjectScope_Click"/>
+       <MenuItem Header="检查用例" Command="{Binding PreflightCommand}"/>
+      </ContextMenu>
+     </ui:Button.ContextMenu>
+    </ui:Button>
+   </Grid>
   </Border>
 
   <!-- Real test execution of the currently open TEST case. -->
@@ -71,10 +61,6 @@
    <DockPanel Grid.Row="0" LastChildFill="True">
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
      
-     <Button Content="TEST 顺序" Click="OpenProjectScope_Click"
-      Style="{StaticResource AtPrimaryButton}" Foreground="White" MinHeight="34"
-      Margin="0,0,6,0" Padding="11,5"
-      ToolTip="打开全部用例的执行顺序"/>
      <Button Content="运行用例" Command="{Binding RunCommand}"
       MinHeight="34" Margin="0,0,6,0" Padding="10,5"
       ToolTip="只运行当前用例"/>
@@ -85,7 +71,8 @@
       Margin="0,0,10,0" Padding="8,5" Style="{StaticResource AtDangerButton}" MinHeight="34"/>
     </StackPanel>
     <Border DockPanel.Dock="Right" Background="#E6F0FC" CornerRadius="5"
-     Padding="12,5" VerticalAlignment="Center" Margin="8,0,0,0">
+     Padding="8,5" VerticalAlignment="Center" Margin="7,0,0,0"
+     ToolTip="{Binding RunSummary}">
      <TextBlock Text="{Binding RunVisualStatus}" FontSize="13"
       FontWeight="Bold">
       <TextBlock.Style>
@@ -115,9 +102,6 @@
       </TextBlock.Style>
      </TextBlock>
     </Border>
-    <TextBlock Text="{Binding RunSummary}" FontSize="12" Foreground="#687D91"
-     VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-     ToolTip="{Binding RunSummary}"/>
    </DockPanel>
    <!-- Pinned execution feedback: never force the engineer to read the footer. -->
    <Border Grid.Row="1" Background="White" BorderBrush="#CFDDEB"
@@ -240,6 +224,24 @@
   </syncfusion:SfTreeGrid>
   <Border Grid.Row="4" Background="#FBFCFF" BorderBrush="#E1E5E9" BorderThickness="0,1,0,0">
    <DockPanel Margin="10,0">
+    <TextBlock DockPanel.Dock="Right" Margin="7,0,0,0"
+     Text="{Binding SearchMatchCount,StringFormat='{}{0} 命中'}"
+     Foreground="#9B6A22" FontSize="12" VerticalAlignment="Center">
+     <TextBlock.Style><Style TargetType="TextBlock">
+      <Setter Property="Visibility" Value="Collapsed"/>
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding StepFind}" Value="">
+        <Setter Property="Visibility" Value="Collapsed"/>
+       </DataTrigger>
+       <DataTrigger Binding="{Binding StepFind}" Value="{x:Null}">
+        <Setter Property="Visibility" Value="Collapsed"/>
+       </DataTrigger>
+       <DataTrigger Binding="{Binding StepFind}" Value="__never__">
+        <Setter Property="Visibility" Value="Visible"/>
+       </DataTrigger>
+      </Style.Triggers>
+     </Style></TextBlock.Style>
+    </TextBlock>
     <TextBlock Text="{Binding StatusMessage}" Foreground="#64758C" FontSize="12"
      TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding StatusMessage}"/>
    </DockPanel>
