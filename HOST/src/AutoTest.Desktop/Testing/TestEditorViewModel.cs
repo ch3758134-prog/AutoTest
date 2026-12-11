@@ -66,6 +66,16 @@ public sealed class TestEditorViewModel : BindableBase
     private bool _runLaunchPending;
     private bool _runLaunchCancelled;
     private bool _engineeringDebugPaused;
+    public bool IsDebugPaused
+    {
+        get => _engineeringDebugPaused;
+        private set
+        {
+            if (_engineeringDebugPaused == value) return;
+            _engineeringDebugPaused = value;
+            RaisePropertyChanged(nameof(IsDebugPaused));
+        }
+    }
     private TestPhase? _pausedDebugPhase;
     private StepId? _runToTarget;
     private TaskCompletionSource<bool>? _saveCompletion;
@@ -226,7 +236,7 @@ public sealed class TestEditorViewModel : BindableBase
         {
             if (!_engineeringDebugPaused || !IsBusy) return;
             _realTest.ContinueEngineering();
-            _engineeringDebugPaused = false;
+            IsDebugPaused = false;
             _pausedDebugPhase = null;
             RunVisualStatus = "正在运行";
             RefreshCommands();
@@ -235,7 +245,7 @@ public sealed class TestEditorViewModel : BindableBase
         {
             if (!_engineeringDebugPaused || !IsBusy) return;
             _realTest.StepEngineering();
-            _engineeringDebugPaused = false;
+            IsDebugPaused = false;
             _pausedDebugPhase = null;
             RunVisualStatus = "单步执行中";
             RefreshCommands();
@@ -245,7 +255,7 @@ public sealed class TestEditorViewModel : BindableBase
             if (!_engineeringDebugPaused || !IsBusy ||
                 _pausedDebugPhase != TestPhase.Test) return;
             _realTest.SkipPausedEngineeringStep();
-            _engineeringDebugPaused = false;
+            IsDebugPaused = false;
             _pausedDebugPhase = null;
             RunVisualStatus = "当前步骤已跳过";
             RefreshCommands();
@@ -1795,7 +1805,7 @@ public sealed class TestEditorViewModel : BindableBase
         var actualRunToTarget = singleStep ? null : _runToTarget;
         var reachedRunToTarget = false;
         _singleRunCancellation = new CancellationTokenSource();
-        _engineeringDebugPaused = false;
+        IsDebugPaused = false;
         _pausedDebugPhase = null;
         IsBusy = true;
         RunFacts.Clear();
@@ -1869,7 +1879,7 @@ public sealed class TestEditorViewModel : BindableBase
                 if (displayGeneration != _runDisplayGeneration || !IsBusy)
                     return;
                 if (actualRunToTarget == step) reachedRunToTarget = true;
-                _engineeringDebugPaused = true;
+                IsDebugPaused = true;
                 _pausedDebugPhase = phase;
                 RunVisualStatus = "已暂停";
                 RunCurrentStep = "暂停于：" + name + "（尚未执行）";
@@ -1969,7 +1979,7 @@ public sealed class TestEditorViewModel : BindableBase
             _realTest.StepReported -= OnPhysicalStep;
             _realTest.StepBegan -= OnPhysicalStepStarted;
             _realTest.EngineeringStepPaused -= OnEngineeringStepPaused;
-            _engineeringDebugPaused = false;
+            IsDebugPaused = false;
             _pausedDebugPhase = null;
             ++_runDisplayGeneration;
             _singleRunCancellation?.Dispose();
