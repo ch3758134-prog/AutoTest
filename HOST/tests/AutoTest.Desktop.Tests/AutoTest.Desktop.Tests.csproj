@@ -3,6 +3,7 @@
   <ItemGroup>
     <Using Include="System.IO" />
     <ProjectReference Include="../../src/AutoTest.Desktop/AutoTest.Desktop.csproj" />
+    <ProjectReference Include="../../src/AutoTest.Projects/AutoTest.Projects.csproj" />
     <ProjectReference Include="../../src/AutoTest.Production/AutoTest.Production.csproj" />
     <ProjectReference Include="../../tools/AutoTest.LabLinkGui/AutoTest.LabLinkGui.csproj" />
   </ItemGroup>
@@ -31,7 +32,7 @@
     <None Include="../../src/AutoTest.Production/ProductionStationHostViewModel.cs"
           Link="SourceContracts/ProductionStationHost.cs"
           CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/AutoTest.Desktop/Projects/ProjectWorkspaceService.cs"
+    <None Include="../../src/AutoTest.Projects/Workspace/ProjectWorkspaceService.cs"
           Link="SourceContracts/ProjectWorkspaceService.cs"
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Shell/MainWindow.xaml"

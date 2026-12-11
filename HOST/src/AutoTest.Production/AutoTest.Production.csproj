@@ -9,6 +9,7 @@
     <PackageReference Include="Prism.DryIoc" />
     <PackageReference Include="WPF-UI" />
     <ProjectReference Include="../AutoTest.Application/AutoTest.Application.csproj" />
+    <ProjectReference Include="../AutoTest.Projects/AutoTest.Projects.csproj" />
     <ProjectReference Include="../AutoTest.Desktop/AutoTest.Desktop.csproj" />
   </ItemGroup>
 </Project>
