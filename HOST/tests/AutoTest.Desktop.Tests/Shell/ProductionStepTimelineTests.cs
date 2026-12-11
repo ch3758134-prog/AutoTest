@@ -43,6 +43,23 @@ public sealed class ProductionStepTimelineTests
     }
 
     [Fact]
+    public void CompletedCaseCannotLeaveStartedRowsRunningWithoutFinalFacts()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs");
+        var source = File.ReadAllText(path);
+        var start = source.IndexOf("private void ReconcileProductionTimeline(",
+            StringComparison.Ordinal);
+        var end = source.IndexOf("private void AddOperatorEvent(", start,
+            StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var reconciliation = source[start..end];
+        Assert.Contains("pending.TryDequeue", reconciliation);
+        Assert.Contains("State = \"步骤结果未知\"", reconciliation);
+        Assert.Contains("_pendingTimelineRows.Clear();", reconciliation);
+    }
+
+    [Fact]
     public void ProductionShowsScrollableLiveExecutionRows()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
