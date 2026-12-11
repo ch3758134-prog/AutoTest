@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Syncfusion.UI.Xaml.Grid;
+using Syncfusion.UI.Xaml.TreeGrid;
 using Syncfusion.UI.Xaml.TreeGrid.Helpers;
 using Syncfusion.UI.Xaml.ScrollAxis;
 using AutoTest.Desktop.Shell;
@@ -34,6 +35,13 @@ public partial class TestEditorView : UserControl
         MainWindowViewModel? liveCanSource = null)
     {
         InitializeComponent();
+        // Never let the grid directly move mutable view nodes: a real drag
+        // reorders immutable TEST steps through the shared single-undo editor.
+        ProfessionalStepsTree.RowDragDropController.DragStart +=
+            ProfessionalDragStart;
+        ProfessionalStepsTree.RowDragDropController.Drop +=
+            ProfessionalDrop;
+
         _shell = liveCanSource;
         _viewModel = viewModel;
         DataContext = viewModel;
@@ -493,6 +501,42 @@ public partial class TestEditorView : UserControl
     /// Syncfusion selection is owned by the real hierarchical TEST view.
     /// Business operations still go through the shared authoring transaction.
     /// </summary>
+    private void ProfessionalDragStart(object sender, TreeGridRowDragStartEventArgs e)
+    {
+        if (IsPropertyEditorOpen || !TryLeaveInspector() ||
+            e.DraggingNodes.Count == 0)
+        {
+            e.Handled = true;
+            return;
+        }
+        var selected = e.DraggingNodes.Select(node => node.Item as StepTreeItem)
+            .ToArray();
+        var first = selected[0];
+        if (first is not { Kind: StepTreeItemKind.Step } ||
+            selected.Any(item => item?.Kind != StepTreeItemKind.Step ||
+                item.Phase != first.Phase ||
+                !ReferenceEquals(item.Parent, first.Parent)))
+            e.Handled = true;
+    }
+
+    private void ProfessionalDrop(object sender, TreeGridRowDropEventArgs e)
+    {
+        // The default Syncfusion handler reorders the visual collection,
+        // bypassing TEST history, public-flow references and saved document.
+        // Always suppress it and route only valid sibling moves to one
+        // business transaction.
+        e.Handled = true;
+        if (e.IsFromOutSideSource ||
+            e.DropPosition is not (DropPosition.DropAbove or DropPosition.DropBelow) ||
+            e.TargetNode?.Item is not StepTreeItem target ||
+            e.DraggingNodes is null) return;
+        var moving = e.DraggingNodes.Select(node => node.Item)
+            .OfType<StepTreeItem>().ToArray();
+        if (moving.Length == 0 || target.Kind != StepTreeItemKind.Step) return;
+        _viewModel.MoveSelectedItemsRelative(moving, target,
+            after: e.DropPosition == DropPosition.DropBelow);
+    }
+
     private void ProfessionalStepsTree_SelectionChanged(
         object sender, GridSelectionChangedEventArgs e)
     {
