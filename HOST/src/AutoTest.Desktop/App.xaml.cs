@@ -31,7 +31,12 @@ public partial class App : PrismApplication
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        CommunityUiLicense.Register();
+        if (!CommunityUiLicense.Register())
+        {
+            CommunityUiLicense.ShowSetupRequirement();
+            Shutdown(-1);
+            return;
+        }
         _stationLease = StationProcessLease.TryAcquire();
         if (_stationLease is null)
         {
