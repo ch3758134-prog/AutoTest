@@ -1915,6 +1915,7 @@ public sealed partial class AutomaticTestHomeViewModel
                         completedCaseEvidence,
                         frozen.PreparationFingerprint, frozen.FirmwareSha256,
                         NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
+                        frozen.NativeProfileSha256,
                         InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot)));
                     await Task.Run(() => ProductionInspectionArchive.CommitTerminal(
                         started, _operatorRunId, outcome, productionDataRoot,

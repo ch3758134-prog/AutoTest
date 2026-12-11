@@ -9,6 +9,7 @@ using AutoTest.Projects.Project;
 using AutoTest.Desktop.Projects;
 using AutoTest.Records.Operator;
 using AutoTest.Specialists.Wave;
+using AutoTest.Specialists.Flash;
 
 namespace AutoTest.Application.Production;
 
@@ -168,7 +169,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         ProjectDefinition projectDefinition, string projectRoot, string manifestPath,
         string manifestSha256, IReadOnlyList<(Guid RunId, string ReportFile)> cases,
         string testFingerprint, string firmwareSha, string flashProfilePath,
-        string waveEvidenceDirectory, CancellationToken ct = default)
+        string flashProfileSha256, string waveEvidenceDirectory,
+        CancellationToken ct = default)
     {
         await CloseAsync();
         var temp = _archivePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -259,7 +261,26 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
 
                     // Freeze the exact programming profile and reference
                     // waveform catalog, rather than relying on future edits.
-                    await AddAsync(fullFlashProfilePath, "snapshot/flash-profile.json");
+                    var profile = await NativeFlashProfileStore.LoadAsync(
+                        sourceRoot, ct) ?? throw new InvalidDataException(
+                            "检测归档缺少本次已冻结的烧录配置。");
+                    if (!string.Equals(profile.FullPath, fullFlashProfilePath,
+                            StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(profile.ProfileSha256, flashProfileSha256,
+                            StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException(
+                            "烧录 Profile 在检测期间发生变化，不能归档为本次冻结的配置。");
+                    await AddAsync(fullFlashProfilePath, "snapshot/flash-profile.json",
+                        flashProfileSha256);
+                    // Archive the exact firmware file loaded by the real
+                    // flash profile, not just its name or a claimed job hash.
+                    // The independent Seed/Key safety file is deliberately
+                    // NOT included in this inspection archive.
+                    var firmwarePath = NativeFlashProfileStore.InsideRoot(
+                        sourceRoot, profile.Profile.FirmwareRelativePath!);
+                    await AddAsync(firmwarePath,
+                        "snapshot/firmware/" + Path.GetFileName(firmwarePath),
+                        profile.Profile.FirmwareSha256);
                     var references = ProjectWavePaths.References(sourceRoot);
                     if (Directory.Exists(references))
                     {

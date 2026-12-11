@@ -109,7 +109,10 @@ public static class ProductionInspectionArchive
             !string.Equals(reportSha, Sha(parentHtml), StringComparison.Ordinal) ||
             !checkedFiles.ContainsKey("can/inspection.jsonl") ||
             !checkedFiles.ContainsKey("snapshot/project.autotest") ||
-            !checkedFiles.ContainsKey("snapshot/flash-profile.json"))
+            !checkedFiles.ContainsKey("snapshot/flash-profile.json") ||
+            !checkedFiles.Keys.Any(name =>
+                name.StartsWith("snapshot/firmware/", StringComparison.Ordinal) &&
+                name.Length > "snapshot/firmware/".Length))
             throw new InvalidDataException("检测档案缺少完整记录、CAN 或工程快照。");
 
         // An authenticated count is not sufficient if the JSONL stream has

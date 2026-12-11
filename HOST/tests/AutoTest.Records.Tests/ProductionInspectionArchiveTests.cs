@@ -70,7 +70,9 @@ public sealed class ProductionInspectionArchiveTests
                     Kind = "CAN_RX_OBSERVED", Data = canContents
                 }) + "\n"),
             ["snapshot/project.autotest"] = Encoding.UTF8.GetBytes("test-project"),
-            ["snapshot/flash-profile.json"] = Encoding.UTF8.GetBytes("{}")
+            ["snapshot/flash-profile.json"] = Encoding.UTF8.GetBytes("{}"),
+            ["snapshot/firmware/firmware.hex"] =
+                Encoding.UTF8.GetBytes(":00000001FF\n")
         };
         using (var parent = JsonDocument.Parse(evidence["inspection.json"]))
         {
