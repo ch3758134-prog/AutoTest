@@ -70,6 +70,13 @@ public sealed class ProfessionalComponentContractsTests
         Assert.Contains(dock.Descendants(), child => child == can);
         var inspector = Named(shell, "InspectorDock");
         Assert.Contains(dock.Descendants(), child => child == inspector);
+        // Syncfusion defaults dock children to a tiny width unless explicitly
+        // sized. A successful XAML parse alone did not catch unusable panels.
+        var dockWidth = XName.Get("DesiredWidthInDockedMode", dock.Name.NamespaceName);
+        Assert.True(double.TryParse((string?)can.Attribute(dockWidth), out var canWidth) &&
+            canWidth >= 300, "CAN monitor must have a usable default width.");
+        Assert.True(double.TryParse((string?)inspector.Attribute(dockWidth), out var inspectorWidth) &&
+            inspectorWidth >= 300, "Step inspector must have a usable default width.");
         Assert.Contains(shell.Descendants(), x =>
             x.Name.LocalName == "Grid" &&
             (string?)x.Attribute("Name") != "CanTable");
