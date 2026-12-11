@@ -117,6 +117,35 @@ public sealed class FrozenStepEditorInteractionTests
     }
 
     [Fact]
+    public void StepContextMenuUsesTheSameRealDebuggerCommandsAsToolbar()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorView.xaml");
+        var document = System.Xml.Linq.XDocument.Load(path);
+        var tree = Assert.Single(document.Descendants(),
+            x => x.Name.LocalName == "SfTreeGrid" &&
+                (string?)x.Attributes().FirstOrDefault(a =>
+                    a.Name.LocalName == "Name")?.Value == "ProfessionalStepsTree");
+        var contextMenu = Assert.Single(tree.Descendants(),
+            x => x.Name.LocalName == "ContextMenu");
+        var commands = contextMenu.Descendants()
+            .Where(x => x.Name.LocalName == "MenuItem")
+            .Select(x => (string?)x.Attribute("Command")).ToArray();
+        Assert.Contains("{Binding RunToStepCommand}", commands);
+        Assert.Contains("{Binding RunSelectedStepCommand}", commands);
+        Assert.Contains("{Binding ToggleBreakpointCommand}", commands);
+        Assert.Contains("{Binding SkipDebugCommand}", commands);
+
+        var toolbarCommands = document.Descendants()
+            .Where(x => x.Name.LocalName == "Button")
+            .Select(x => (string?)x.Attribute("Command")).ToArray();
+        Assert.Contains("{Binding RunToStepCommand}", toolbarCommands);
+        Assert.Contains("{Binding ContinueDebugCommand}", toolbarCommands);
+        Assert.Contains("{Binding StepDebugCommand}", toolbarCommands);
+        Assert.Contains("{Binding SkipDebugCommand}", toolbarCommands);
+    }
+
+    [Fact]
     public void PaletteOffersOneRawCanSendAndSeparateSignalWait()
     {
         var choices = TestStepInspector.PaletteActions(false);
