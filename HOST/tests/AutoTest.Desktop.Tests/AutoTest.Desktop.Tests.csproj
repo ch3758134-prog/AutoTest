@@ -88,16 +88,16 @@
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="../../src/AutoTest.Desktop/Testing/RealTestWorkbenchService.cs"
+    <None Include="../../src/AutoTest.Application/TestExecution/RealTestWorkbenchService.cs"
           Link="RecordLocationContracts/RealTestWorkbenchService.cs"
           CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/AutoTest.Desktop/Testing/RealTestWorkbenchService.Project.cs"
+    <None Include="../../src/AutoTest.Application/TestExecution/RealTestWorkbenchService.Project.cs"
           Link="RecordLocationContracts/RealTestWorkbenchService.Project.cs"
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Application/Production/ProductionInspectionCapture.cs"
           Link="RecordLocationContracts/ProductionInspectionCapture.cs"
           CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/AutoTest.Desktop/Testing/RecordedRealRunEvidenceFinalizer.cs"
+    <None Include="../../src/AutoTest.Application/TestExecution/RecordedRealRunEvidenceFinalizer.cs"
           Link="RecordLocationContracts/RecordedRealRunEvidenceFinalizer.cs"
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"

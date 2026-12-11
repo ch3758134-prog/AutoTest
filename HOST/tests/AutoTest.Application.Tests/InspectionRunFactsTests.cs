@@ -84,6 +84,24 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public void PhysicalTestExecutionServicesBelongToApplicationNotDesktop()
+    {
+        // Production and engineering use one execution and evidence owner.
+        // These services must never depend on the engineering WPF assembly.
+        var app = typeof(AutoTest.Desktop.Testing.RealTestWorkbenchService).Assembly;
+        Assert.Equal("AutoTest.Application", app.GetName().Name);
+        Assert.Same(app, typeof(AutoTest.Desktop.Testing.ConfiguredStationActionPort).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Testing.ConfiguredWavePort).Assembly);
+        Assert.Same(app, typeof(AutoTest.Desktop.Hardware.LiveDbcSignalService).Assembly);
+        Assert.NotNull(app.GetType(
+            "AutoTest.Desktop.Testing.RecordedRealRunEvidenceFinalizer", throwOnError: true));
+        var references = app.GetReferencedAssemblies()
+            .Select(x => x.Name ?? "").ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain("AutoTest.Desktop", references);
+        Assert.DoesNotContain("PresentationFramework", references);
+    }
+
+    [Fact]
     public void ArchivePresentationRespectsDurableOutcome()
     {
         Assert.Equal("PASS", InspectionRunFacts.ArchivedOperatorLabel("生产检测 PASS"));
