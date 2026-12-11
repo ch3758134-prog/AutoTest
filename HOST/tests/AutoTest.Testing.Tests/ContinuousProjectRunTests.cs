@@ -69,6 +69,51 @@ public sealed class ContinuousProjectRunTests
     }
 
     [Fact]
+    public async Task EngineeringSkipRecordsSkippedFactWithoutSendingThatStep()
+    {
+        var target = CanTarget();
+        var tx = new StepEditTransaction(TestDocument.Create("Skip once") with
+        { Mappings = ImmutableArray.Create(target) });
+        var skipped = CanWrite(target).WithProperty("editor.breakpoint", "true");
+        var remaining = CanWrite(target);
+        tx.Insert(TestPhase.Test, null, null, 0, skipped);
+        tx.Insert(TestPhase.Test, null, null, 1, remaining);
+        var actions = new Actuation();
+        var runner = new RealRunCoordinator(new Signals(), actions, new Waves());
+        var firstPause = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondPause = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var pauseCount = 0;
+        runner.StepPaused += (_, _, _) =>
+        {
+            if (Interlocked.Increment(ref pauseCount) == 1)
+                firstPause.TrySetResult();
+            else secondPause.TrySetResult();
+        };
+        var work = runner.StartAsync(
+            new PlanCompiler().Prepare(tx.Current, allowRealOperations: true),
+            RunId.New(), null, enableEngineeringBreakpoints: true);
+        try
+        {
+            await firstPause.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(0, actions.Writes);
+            runner.SkipPausedStep();
+            await secondPause.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(0, actions.Writes);
+            runner.Resume();
+            var result = await work.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(1, actions.Writes);
+            Assert.Contains(result.Facts, fact =>
+                fact.Step == skipped.Id && fact.Status == RealStepStatus.Skipped &&
+                fact.Detail.Contains("工程调试跳过", StringComparison.Ordinal));
+            Assert.Contains(result.Facts, fact =>
+                fact.Step == remaining.Id && fact.Status == RealStepStatus.Completed);
+        }
+        finally { runner.RequestStop(); }
+    }
+
+    [Fact]
     public async Task RunToTargetExecutesPrerequisitesButStopsBeforeTargetWrite()
     {
         var target = CanTarget();
