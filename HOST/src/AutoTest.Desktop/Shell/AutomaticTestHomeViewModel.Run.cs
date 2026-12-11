@@ -676,7 +676,7 @@ public sealed partial class AutomaticTestHomeViewModel
             if (!IsOperatorRunning || runId != _operatorRunId ||
                 caseIndex != _operatorActiveCaseIndex ||
                 !_operatorCaseAcceptsEvents) return;
-            var state = InspectionRunFacts.StepStatusName(fact.Status);
+            var state = InspectionRunFacts.StepStatusName(fact);
             if (_operatorActiveCaseIndex >= 0)
                 _operatorLastStepByAuthoredId[(_operatorActiveCaseIndex, fact.Step)] = fact;
             ChangeStepState(fact.Step, state);
@@ -691,7 +691,9 @@ public sealed partial class AutomaticTestHomeViewModel
                 OperatorActual = string.IsNullOrWhiteSpace(fact.Actual) ? "—" : fact.Actual;
                 OperatorExpected = string.IsNullOrWhiteSpace(fact.Expected) ? "—" : fact.Expected;
                 OperatorFailure = fact.Status is RealStepStatus.Completed or
-                    RealStepStatus.Skipped or RealStepStatus.ConditionFalse
+                    RealStepStatus.Skipped ||
+                    (fact.Status == RealStepStatus.ConditionFalse &&
+                        !InspectionRunFacts.IsAssertionMismatch(fact))
                     ? "" : fact.Detail;
             }
             if (fact.Status is not RealStepStatus.Completed && OperatorEvents.Count < 1000)
@@ -801,7 +803,7 @@ public sealed partial class AutomaticTestHomeViewModel
         var required = new Dictionary<(StepId Step, string State), int>();
         foreach (var fact in facts)
         {
-            var state = InspectionRunFacts.StepStatusName(fact.Status);
+            var state = InspectionRunFacts.StepStatusName(fact);
             var key = (fact.Step, state);
             required.TryGetValue(key, out var count);
             required[key] = ++count;
@@ -1442,20 +1444,21 @@ public sealed partial class AutomaticTestHomeViewModel
                 // engine finishes on a non-UI thread; never lose the last
                 // real step solely because the run has already transitioned.
                 foreach (var fact in run.Facts)
-                    ChangeStepState(fact.Step, InspectionRunFacts.StepStatusName(fact.Status));
+                    ChangeStepState(fact.Step, InspectionRunFacts.StepStatusName(fact));
                 ReconcileProductionTimeline(i, run.Facts);
                 var lastMeasured = run.Facts.LastOrDefault(fact =>
                     !string.IsNullOrWhiteSpace(fact.Actual) ||
                     !string.IsNullOrWhiteSpace(fact.Expected));
                 if (lastMeasured is not null)
                 {
-                    OperatorStepStatus = InspectionRunFacts.StepStatusName(lastMeasured.Status);
+                    OperatorStepStatus = InspectionRunFacts.StepStatusName(lastMeasured);
                     OperatorActual = string.IsNullOrWhiteSpace(lastMeasured.Actual)
                         ? "—" : lastMeasured.Actual;
                     OperatorExpected = string.IsNullOrWhiteSpace(lastMeasured.Expected)
                         ? "—" : lastMeasured.Expected;
                     if (lastMeasured.Status is not (RealStepStatus.Completed or
-                        RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
+                        RealStepStatus.Skipped or RealStepStatus.ConditionFalse) ||
+                        InspectionRunFacts.IsAssertionMismatch(lastMeasured))
                         OperatorFailure = lastMeasured.Detail;
                 }
                 // Application owns the one projection from immutable TEST

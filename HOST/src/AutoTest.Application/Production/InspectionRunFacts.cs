@@ -208,6 +208,9 @@ public static class InspectionRunFacts
     /// Real execution status and failure interpretation belong to the
     /// production application, never to a WPF view or its labels.
     /// </summary>
+    public static string StepStatusName(RealStepFact fact) =>
+        IsAssertionMismatch(fact) ? "功能不符合" : StepStatusName(fact.Status);
+
     public static string StepStatusName(RealStepStatus status) => status switch
     {
         RealStepStatus.Completed => "已完成",
@@ -227,7 +230,7 @@ public static class InspectionRunFacts
             return "执行器没有返回可以定位的异常步骤，请查看本次原始记录。";
         var name = program.Walk().FirstOrDefault(node => node.Id == fact.Step)?.Name ??
             fact.Type;
-        var detail = "步骤：" + name + "；状态：" + StepStatusName(fact.Status);
+        var detail = "步骤：" + name + "；状态：" + StepStatusName(fact);
         if (!string.IsNullOrWhiteSpace(fact.Detail))
             detail += "；原因：" + fact.Detail;
         if (!string.IsNullOrWhiteSpace(fact.Expected))
@@ -272,7 +275,7 @@ public static class InspectionRunFacts
             .Take(60)
             .Select(f => new RealOperatorJudgementEvidence(
                 program.Walk().FirstOrDefault(n => n.Id == f.Step)?.Name ?? f.Type,
-                StepStatusName(f.Status), f.Expected, f.Actual, f.Detail))
+                StepStatusName(f), f.Expected, f.Actual, f.Detail))
             .ToArray();
     }
 

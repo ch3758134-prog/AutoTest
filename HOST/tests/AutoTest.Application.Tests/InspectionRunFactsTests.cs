@@ -428,4 +428,19 @@ public sealed class InspectionRunFactsTests
             [mismatch]));
     }
 
+    [Fact]
+    public void ConditionFalseShowsFunctionalFailureOnlyForActualTestAssertions()
+    {
+        var failed = new RealStepFact(default, "AssertSignal",
+            RealStepStatus.ConditionFalse, "1.0", "0.7",
+            "电流低于标准", DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        var switched = new RealStepFact(default, "Switch",
+            RealStepStatus.ConditionFalse, "", "",
+            "分支未匹配", DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        Assert.Equal("功能不符合", InspectionRunFacts.StepStatusName(failed));
+        Assert.Equal("条件不成立", InspectionRunFacts.StepStatusName(switched));
+        Assert.Contains("功能不符合", InspectionRunFacts.DescribeBlockingStep(
+            TestDocument.Create("测试"), failed));
+    }
+
 }
