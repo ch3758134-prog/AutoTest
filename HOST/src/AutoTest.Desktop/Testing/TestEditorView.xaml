@@ -228,16 +228,13 @@
      Text="{Binding SearchMatchCount,StringFormat='{}{0} 命中'}"
      Foreground="#9B6A22" FontSize="12" VerticalAlignment="Center">
      <TextBlock.Style><Style TargetType="TextBlock">
-      <Setter Property="Visibility" Value="Collapsed"/>
+      <Setter Property="Visibility" Value="Visible"/>
       <Style.Triggers>
        <DataTrigger Binding="{Binding StepFind}" Value="">
         <Setter Property="Visibility" Value="Collapsed"/>
        </DataTrigger>
        <DataTrigger Binding="{Binding StepFind}" Value="{x:Null}">
         <Setter Property="Visibility" Value="Collapsed"/>
-       </DataTrigger>
-       <DataTrigger Binding="{Binding StepFind}" Value="__never__">
-        <Setter Property="Visibility" Value="Visible"/>
        </DataTrigger>
       </Style.Triggers>
      </Style></TextBlock.Style>
