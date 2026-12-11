@@ -43,6 +43,32 @@ public sealed class EngineeringCanMonitorContractsTests
     }
 
     [Fact]
+    public void SyncfusionCanHeadersUseChineseUiFontNotMonospacedByteFont()
+    {
+        var document = ReadMonitor();
+        var headers = Assert.Single(document.Descendants(),
+            x => x.Name.LocalName == "Style" &&
+                (string?)x.Attributes().FirstOrDefault(a =>
+                    a.Name.LocalName == "Key")?.Value == "CanMonitorHeaderCell");
+        Assert.Equal("{x:Type syncfusion:GridHeaderCellControl}",
+            (string?)headers.Attribute("TargetType"));
+        Assert.Contains(headers.Elements(), x =>
+            (string?)x.Attribute("Property") == "FontFamily" &&
+            (string?)x.Attribute("Value") == "{StaticResource UiFont}");
+
+        var grids = document.Descendants()
+            .Where(x => x.Name.LocalName == "SfDataGrid").ToArray();
+        Assert.Equal(2, grids.Length);
+        Assert.All(grids, grid =>
+        {
+            Assert.Equal("36", (string?)grid.Attribute("HeaderRowHeight"));
+            Assert.Equal("{StaticResource CanMonitorHeaderCell}",
+                (string?)grid.Attribute("HeaderStyle"));
+        });
+        Assert.Equal("Consolas", (string?)grids[0].Attribute("FontFamily"));
+    }
+
+    [Fact]
     public void EngineeringShellHasOneIndependentCanMonitorInsteadOfDuplicateEventGrid()
     {
         var document = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
