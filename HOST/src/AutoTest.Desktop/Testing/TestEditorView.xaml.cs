@@ -20,6 +20,10 @@ public partial class TestEditorView : UserControl
     private TestStepInspector? _inspector;
     private bool _inspectorInitialized;
     private bool _restoringProfessionalTree;
+    private bool _restoringTreeExpansion;
+    private bool _treeExpansionRestoreQueued;
+    private readonly HashSet<string> _expandedNodeKeys = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _collapsedNodeKeys = new(StringComparer.Ordinal);
     private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
     private TestActionOption[] _visiblePaletteActions = [];
     private StepPaletteSection[] _paletteSections = [];
@@ -41,10 +45,16 @@ public partial class TestEditorView : UserControl
             ProfessionalDragStart;
         ProfessionalStepsTree.RowDragDropController.Drop +=
             ProfessionalDrop;
+        ProfessionalStepsTree.NodeExpanded += (_, e) =>
+            RecordExpansion(e.Node.Item as StepTreeItem, expanded: true);
+        ProfessionalStepsTree.NodeCollapsed += (_, e) =>
+            RecordExpansion(e.Node.Item as StepTreeItem, expanded: false);
 
         _shell = liveCanSource;
         _viewModel = viewModel;
         DataContext = viewModel;
+        _viewModel.StepRoots.CollectionChanged += (_, _) =>
+            QueueTreeExpansionRestore();
         _viewModel.ActiveRunStepChanged += FollowCurrentRunStep;
         _viewModel.InspectorRequested += ShowInspector;
         _viewModel.InspectorLoading += ShowInspectorLoading;
@@ -69,6 +79,80 @@ public partial class TestEditorView : UserControl
             // search/run navigation expands just the required branch.
             SyncProfessionalSelection();
         };
+    }
+
+    private static string NodeIdentity(StepTreeItem item) => item.Kind switch
+    {
+        StepTreeItemKind.Step when item.Step is { } step =>
+            "step:" + step.Id,
+        StepTreeItemKind.Slot when item.Parent?.Step is { } owner =>
+            "slot:" + owner.Id + ":" + item.SlotName,
+        _ => "phase:" + item.Phase
+    };
+
+    private static int TreeDepth(StepTreeItem item)
+    {
+        var depth = 0;
+        for (var parent = item.Parent; parent is not null; parent = parent.Parent)
+            depth++;
+        return depth;
+    }
+
+    private void RecordExpansion(StepTreeItem? item, bool expanded)
+    {
+        if (item is null || _restoringTreeExpansion ||
+            _viewModel.IsProjectingStepTree) return;
+        var key = NodeIdentity(item);
+        if (expanded)
+        {
+            _expandedNodeKeys.Add(key);
+            _collapsedNodeKeys.Remove(key);
+        }
+        else
+        {
+            _expandedNodeKeys.Remove(key);
+            _collapsedNodeKeys.Add(key);
+        }
+    }
+
+    private void QueueTreeExpansionRestore()
+    {
+        if (!IsLoaded || _treeExpansionRestoreQueued) return;
+        _treeExpansionRestoreQueued = true;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _treeExpansionRestoreQueued = false;
+            RestoreTreeExpansion();
+        }), DispatcherPriority.Loaded);
+    }
+
+    private void RestoreTreeExpansion()
+    {
+        if (ProfessionalStepsTree.View is null) return;
+        var items = StepTreeItem.Walk(_viewModel.StepRoots).ToArray();
+        _restoringTreeExpansion = true;
+        try
+        {
+            // Recreated immutable TEST nodes preserve logical identity, not
+            // reference equality. Restore parent branches first so children
+            // become discoverable by the TreeGrid's row index resolver.
+            foreach (var item in items.Where(x =>
+                _expandedNodeKeys.Contains(NodeIdentity(x)))
+                .OrderBy(TreeDepth))
+            {
+                var rowIndex = ProfessionalStepsTree.ResolveToRowIndex(item);
+                if (rowIndex >= 0) ProfessionalStepsTree.ExpandNode(rowIndex);
+            }
+            foreach (var item in items.Where(x =>
+                _collapsedNodeKeys.Contains(NodeIdentity(x)))
+                .OrderByDescending(TreeDepth))
+            {
+                var rowIndex = ProfessionalStepsTree.ResolveToRowIndex(item);
+                if (rowIndex >= 0) ProfessionalStepsTree.CollapseNode(rowIndex);
+            }
+        }
+        finally { _restoringTreeExpansion = false; }
+        SyncProfessionalSelection();
     }
 
     public bool HasPendingInspectorDraft =>
