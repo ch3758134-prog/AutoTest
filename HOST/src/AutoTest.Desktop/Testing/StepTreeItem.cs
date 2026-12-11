@@ -34,7 +34,14 @@ public sealed class StepTreeItem : BindableBase
 
     public string Label { get; }
     private bool _searchMatch;
-    public string DisplayLabel => _searchMatch ? "● " + Label : Label;
+    // The running tree is the only visible TEST step list. Distinguish an
+    // engineering breakpoint from a search hit without a second UI model.
+    public bool HasEngineeringBreakpoint =>
+        Kind == StepTreeItemKind.Step && Phase == TestPhase.Test &&
+        Step?.Properties.GetValueOrDefault("editor.breakpoint", "false") == "true";
+    public string DisplayLabel =>
+        (HasEngineeringBreakpoint ? "◆ " : "") +
+        (_searchMatch ? "● " : "") + Label;
     public void UpdateSearchMatch(bool matching)
     {
         if (_searchMatch == matching) return;
