@@ -272,6 +272,8 @@ public sealed class TestEditorViewModel : BindableBase
         if (_selectedBatchStepIds.SequenceEqual(ids)) return;
         _selectedBatchStepIds = ids;
         RaisePropertyChanged(nameof(SelectedStepCount));
+        MoveUpCommand.RaiseCanExecuteChanged();
+        MoveDownCommand.RaiseCanExecuteChanged();
     }
 
     private StepNode[] SelectedClipboardRoots()
@@ -480,9 +482,36 @@ public sealed class TestEditorViewModel : BindableBase
     public bool CanAddChild => !IsBusy && StepInsertionTarget.CanAppend(SelectedItem);
     public bool CanEditSelectedStep => !IsBusy &&
         SelectedItem?.Kind == StepTreeItemKind.Step;
-    public bool CanMoveUp => CanEditSelectedStep && SelectedItem!.Index > 0;
+    private bool CanMoveBatch(int direction)
+    {
+        if (_selectedBatchStepIds.Length <= 1) return false;
+        var chosen = _selectedBatchStepIds.ToHashSet();
+        var items = StepTreeItem.Walk(StepRoots).Where(item =>
+            item.Step is { } step && chosen.Contains(step.Id)).ToArray();
+        if (items.Length != chosen.Count || items.Length == 0) return false;
+        var first = items[0];
+        if (items.Any(item => item.Phase != first.Phase ||
+            !ReferenceEquals(item.Parent, first.Parent))) return false;
+        var siblings = first.Parent?.Children;
+        if (siblings is null) return false;
+        if (direction < 0)
+            return siblings.Skip(1).Any(item => item.Step is { } step &&
+                chosen.Contains(step.Id) && item.Index > 0 &&
+                siblings[item.Index - 1].Step is { } previous &&
+                !chosen.Contains(previous.Id));
+        return siblings.Take(siblings.Count - 1).Any(item =>
+            item.Step is { } step && chosen.Contains(step.Id) &&
+            siblings[item.Index + 1].Step is { } next &&
+            !chosen.Contains(next.Id));
+    }
+
+    public bool CanMoveUp => CanEditSelectedStep &&
+        (_selectedBatchStepIds.Length > 1
+            ? CanMoveBatch(-1) : SelectedItem!.Index > 0);
     public bool CanMoveDown => CanEditSelectedStep &&
-        SelectedItem?.Parent is { } p && SelectedItem.Index + 1 < p.Children.Count;
+        (_selectedBatchStepIds.Length > 1
+            ? CanMoveBatch(1) : SelectedItem?.Parent is { } p &&
+              SelectedItem.Index + 1 < p.Children.Count);
     public string SelectedTitle => _selectedItem?.Label ?? "选择一个阶段或步骤";
     public string SelectedTypeLabel => _selectedItem?.Step is { } n
         ? StepUiCatalog.Label(n, _transaction.Current.Mappings) + " · " + n.Type
