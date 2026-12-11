@@ -320,6 +320,7 @@ public sealed partial class AutomaticTestHomeViewModel
     private bool _quickEngineeringStartOnScan;
     private int _operatorActiveCaseIndex = -1;
     private StepId? _operatorActiveStepId;
+    private bool _operatorCaseAcceptsEvents;
     private Guid _operatorRunId;
     private long _operatorEventTotal;
     // UI-only lookup of the latest real occurrence for each authored step.
@@ -656,7 +657,8 @@ public sealed partial class AutomaticTestHomeViewModel
             // The executor's immutable final facts reconcile any skipped
             // delayed notifications when a case finishes.
             if (!IsOperatorRunning || runId != _operatorRunId ||
-                caseIndex != _operatorActiveCaseIndex) return;
+                caseIndex != _operatorActiveCaseIndex ||
+                !_operatorCaseAcceptsEvents) return;
             _operatorActiveStepId = id;
             OperatorCurrentStep = name;
             OperatorStepStatus = "执行中";
@@ -732,7 +734,8 @@ public sealed partial class AutomaticTestHomeViewModel
         OnUi(() =>
         {
             if (!IsOperatorRunning || runId != _operatorRunId ||
-                caseIndex != _operatorActiveCaseIndex) return;
+                caseIndex != _operatorActiveCaseIndex ||
+                !_operatorCaseAcceptsEvents) return;
             var state = ActualStepStateLabel(fact.Status);
             if (_operatorActiveCaseIndex >= 0)
                 _operatorLastStepByAuthoredId[(_operatorActiveCaseIndex, fact.Step)] = fact;
@@ -829,17 +832,29 @@ public sealed partial class AutomaticTestHomeViewModel
     private void ReconcileProductionTimeline(int caseIndex,
         IReadOnlyList<RealStepFact> facts)
     {
-        var seen = new Dictionary<(StepId Step, string State), int>();
+        // The final real facts are authoritative. Count existing occurrences
+        // once, not once for every loop iteration against the entire DUT list.
+        var displayed = new Dictionary<(StepId Step, string State), int>();
+        foreach (var row in ProductionStepTimeline)
+        {
+            if (row.IsCase || row.CaseIndex != caseIndex || row.Step is not { } id)
+                continue;
+            var key = (id, row.State);
+            displayed.TryGetValue(key, out var count);
+            displayed[key] = count + 1;
+        }
+
+        var required = new Dictionary<(StepId Step, string State), int>();
         foreach (var fact in facts)
         {
             var state = ActualStepStateLabel(fact.Status);
             var key = (fact.Step, state);
-            seen.TryGetValue(key, out var count);
-            seen[key] = ++count;
-            if (ProductionStepTimeline.Count(row => !row.IsCase &&
-                row.CaseIndex == caseIndex && row.Step == fact.Step &&
-                row.State == state) < count)
-                CompleteProductionTimelineStep(caseIndex, fact.Step, state, fact.Type);
+            required.TryGetValue(key, out var count);
+            required[key] = ++count;
+            displayed.TryGetValue(key, out var present);
+            if (present >= count) continue;
+            CompleteProductionTimelineStep(caseIndex, fact.Step, state, fact.Type);
+            displayed[key] = present + 1;
         }
     }
 
@@ -1438,7 +1453,11 @@ public sealed partial class AutomaticTestHomeViewModel
                         string.Join("；", prepared.Diagnostics));
                 // Scope was authorized once, with every permitted CAN ID and
                 // action frozen BEFORE the first case began.
+                _operatorCaseAcceptsEvents = true;
                 var run = await projectScope.ExecuteCaseAsync(item.Program, ct);
+                // Delayed dispatcher callbacks can never reopen a finished
+                // case. The immutable facts below reconcile any missed rows.
+                _operatorCaseAcceptsEvents = false;
                 // Close the event/UI dispatch race using the executor's
                 // immutable final facts. UI callbacks can be queued when the
                 // engine finishes on a non-UI thread; never lose the last
@@ -1639,6 +1658,7 @@ public sealed partial class AutomaticTestHomeViewModel
         }
         finally
         {
+            _operatorCaseAcceptsEvents = false;
             _productionRunStage = InspectionStage.Cleanup;
             // Keep monitoring physical STOP THROUGH the controlled IGN OFF
             // and fixture release. It is safe to finish an authorized cleanup
