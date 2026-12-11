@@ -351,6 +351,44 @@ public sealed class StepEditTransaction
     /// order and enclosing all document changes in one undo transaction.
     /// Does not cross TEST phases or container slots.
     /// </summary>
+    /// <summary>
+    /// Drag an ordered selection above or below an existing sibling. This
+    /// replaces exactly one immutable TEST document and one undo record.
+    /// The grid must never mutate StepRoots itself.
+    /// </summary>
+    public void MoveSelectionRelative(IReadOnlyCollection<StepId> selectedIds,
+        StepId targetId, bool after)
+    {
+        ArgumentNullException.ThrowIfNull(selectedIds);
+        var ids = selectedIds.Distinct().ToArray();
+        if (ids.Length == 0)
+            throw new ArgumentException("至少需要选择一个测试步骤。", nameof(selectedIds));
+        var target = Find(targetId);
+        var selection = ids.Select(Find).ToArray();
+        if (selection.Any(x => x.phase != target.phase ||
+            x.parent != target.parent || x.slot != target.slot))
+            throw new InvalidOperationException("拖动仅可调整同一层级的步骤顺序。");
+        var lookup = ids.ToHashSet();
+        if (lookup.Contains(targetId))
+            throw new InvalidOperationException("不能将步骤放到自身选择范围内。");
+        ChangeList(target.phase, target.parent, target.slot, nodes =>
+        {
+            var moved = nodes.Where(x => lookup.Contains(x.Id)).ToImmutableArray();
+            if (moved.Length != lookup.Count)
+                throw new InvalidOperationException("所选步骤已变化，请重新操作。");
+            var remainder = nodes.Where(x => !lookup.Contains(x.Id)).ToImmutableArray();
+            var index = -1;
+            for (var i = 0; i < remainder.Length; i++)
+                if (remainder[i].Id == targetId) { index = i; break; }
+            if (index < 0)
+                throw new InvalidOperationException("目标位置不属于当前步骤层级。");
+            var next = remainder.InsertRange(index + (after ? 1 : 0), moved);
+            if (next.Select(x => x.Id).SequenceEqual(nodes.Select(x => x.Id)))
+                throw new InvalidOperationException("所选步骤已经位于该位置。");
+            return next;
+        });
+    }
+
     public void MoveSelection(IReadOnlyCollection<StepId> stepIds, int direction)
     {
         ArgumentNullException.ThrowIfNull(stepIds);
