@@ -45,8 +45,13 @@ public sealed class StationEcuProjectRegistry
             "AutoTest", "station-ecu-projects.json");
     }
 
-    public static async Task<StationEcuProject> OpenProjectAsync(string manifest,
-        CancellationToken ct = default)
+    /// <summary>
+    /// One immutable manifest read supplies the model identity, display name
+    /// and pinned fingerprint. No separate name read can disagree with the
+    /// TEST plan activated for the same barcode.
+    /// </summary>
+    public static async Task<(StationEcuProject Project, OpenProjectContext Context)>
+        OpenProjectContextAsync(string manifest, CancellationToken ct = default)
     {
         var full = Path.GetFullPath(manifest);
         if (!string.Equals(Path.GetExtension(full), ProjectStorageLayout.ProjectExtension,
@@ -56,8 +61,10 @@ public sealed class StationEcuProjectRegistry
             throw new FileNotFoundException("ECU 工程文件不存在，请重新定位。", full);
         try
         {
-            var definition = await ProjectRepository.OpenDefinitionAsync(full, ct);
-            return new StationEcuProject(definition.Id.Value, definition.Name, full);
+            var (definition, manifestSha256) =
+                await ProjectRepository.OpenWithFingerprintAsync(full, ct);
+            var selected = new StationEcuProject(definition.Id.Value, definition.Name, full);
+            return (selected, new OpenProjectContext(definition, full, manifestSha256));
         }
         catch (ProjectDataException error)
         {
@@ -65,6 +72,10 @@ public sealed class StationEcuProjectRegistry
                 Path.GetFileName(full) + "”：" + error.Message, error);
         }
     }
+
+    public static async Task<StationEcuProject> OpenProjectAsync(string manifest,
+        CancellationToken ct = default) =>
+        (await OpenProjectContextAsync(manifest, ct)).Project;
 
     public async Task<StationEcuProject> ImportFileAsync(string selectedPath,
         CancellationToken ct = default)
@@ -91,8 +102,10 @@ public sealed class StationEcuProjectRegistry
     public async Task<StationEcuProjectDetails> GetDetailsAsync(
         StationEcuProject project, CancellationToken ct = default)
     {
-        var exact = await OpenSameProjectAsync(project, ct);
-        var definition = await ProjectRepository.OpenDefinitionAsync(exact.ManifestPath, ct);
+        var (exact, context) = await OpenProjectContextAsync(project.ManifestPath, ct);
+        if (exact.ProjectId != project.ProjectId)
+            throw new InvalidDataException("工程路径已指向其他 ECU 工程，不能替换原工程身份。");
+        var definition = context.Definition;
         return new StationEcuProjectDetails(exact, definition.EcuModelCode ?? "",
             definition.CustomerCode ?? "", definition);
     }

@@ -33,6 +33,29 @@ public sealed class StationProjectContextTests
     }
 
     [Fact]
+    public async Task StationNameIdentityAndFingerprintShareOneManifestRead()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-station-manifest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("Verified_Ecu", root);
+            var (model, context) = await StationEcuProjectRegistry
+                .OpenProjectContextAsync(created.ManifestPath);
+            Assert.Equal(context.Definition.Id.Value, model.ProjectId);
+            Assert.Equal(context.Definition.Name, model.ProjectName);
+            Assert.Equal(context.ManifestPath, model.ManifestPath);
+            Assert.Equal(created.ManifestSha256, context.ManifestSha256);
+            var details = await new StationEcuProjectRegistry().GetDetailsAsync(model);
+            Assert.Equal(model.ProjectName, details.Definition.Name);
+            Assert.Equal(model.ProjectId, details.Definition.Id.Value);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ProductionTestPlanRetainsEcuAWhenEngineerOpensEcuB()
     {
         var root = Path.Combine(Path.GetTempPath(),

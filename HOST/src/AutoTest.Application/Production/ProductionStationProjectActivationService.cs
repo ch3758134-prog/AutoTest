@@ -29,12 +29,10 @@ public sealed class ProductionStationProjectActivationService
         StationEcuProject selected, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(selected);
-        var exact = await StationEcuProjectRegistry.OpenProjectAsync(selected.ManifestPath);
+        var (exact, context) = await
+            StationEcuProjectRegistry.OpenProjectContextAsync(selected.ManifestPath, ct);
         if (exact.ProjectId != selected.ProjectId)
             throw new InvalidDataException("路径对应的 ECU 工程已经改变，请重新定位工程。");
-        var (definition, manifestHash) =
-            await ProjectRepository.OpenWithFingerprintAsync(exact.ManifestPath, ct);
-        var context = new OpenProjectContext(definition, exact.ManifestPath, manifestHash);
         // Resolve and validate the new TEST plan before changing the
         // connected controller's bitrate. An invalid project must not
         // disturb the CAN configuration of the currently selected ECU.
