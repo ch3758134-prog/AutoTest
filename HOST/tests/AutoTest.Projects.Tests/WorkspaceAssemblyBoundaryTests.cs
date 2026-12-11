@@ -14,6 +14,11 @@ public sealed class WorkspaceAssemblyBoundaryTests
         Assert.Same(assembly, typeof(ProjectResourceRevisionArchive).Assembly);
         Assert.Same(assembly, typeof(ProjectDbcDefinition).Assembly);
         Assert.Same(assembly, typeof(ProjectDbcSignalCompatibility).Assembly);
+        Assert.Same(assembly, typeof(LocalResourceLibrary).Assembly);
+        Assert.Same(assembly, typeof(PortableWaveStandardLibrary).Assembly);
+        Assert.Same(assembly, typeof(ProjectConfigurationCodec).Assembly);
+        Assert.Same(assembly, typeof(ProjectResourceOverviewReader).Assembly);
+        Assert.Same(assembly, typeof(EngineeringTestProjectPreviewReader).Assembly);
 
         var references = assembly.GetReferencedAssemblies()
             .Select(reference => reference.Name ?? "")
