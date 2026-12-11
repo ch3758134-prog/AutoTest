@@ -128,8 +128,9 @@ $tables = Read-Source 'src/AutoTest.Desktop/Themes/Controls/Tables.xaml'
 Need ($tables.Contains('Property="FontFamily" Value="{StaticResource UiFont}"')) '共享表头未指定中文字形'
 Need ($tables.Contains('Property="MinHeight" Value="34"')) '共享表头缺少防裁切高度'
 $monitor = Read-Source 'src/AutoTest.Desktop/Hardware/EngineeringCanMonitorView.xaml'
-Need ($monitor.Contains('ColumnHeaderHeight="36"')) 'CAN 监视表头高度应大于中文字体行高'
-Need ($monitor.Contains('DataGrid.ColumnHeaderStyle')) 'CAN 监视需独立中文表头字体'
+Need ($monitor.Contains('HeaderRowHeight="36"')) 'Syncfusion CAN 监视表头高度应大于中文字体行高'
+Need ($monitor.Contains('TargetType="{x:Type syncfusion:GridHeaderCellControl}"') -and
+    $monitor.Contains('HeaderStyle="{StaticResource CanMonitorHeaderCell}"')) 'Syncfusion CAN 监视须单独使用中文表头字体'
 Write-Host ("Product consistency checked {0} source C#, {1} test C#, {2} XAML." -f $cs.Count, $tests.Count, $xaml.Count)
 if ($failures.Count -gt 0) {
     foreach ($problem in $failures) { Write-Error $problem -ErrorAction Continue }
