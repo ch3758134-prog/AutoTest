@@ -112,17 +112,19 @@ public static class WaveCropAnalysis
             // their earliest departure and latest return on a shared UTC axis.
             // The channels may respond at different moments; cropping them
             // independently would destroy the physical timing relationship.
-            var origin = signals.Min(s => s.Origin.Utc);
+            var sharedOriginUtc = signals.Min(s => s.Origin.Utc);
             var bounds = signals.Select(s => (Series: s,
                 Suggest([s], markers))).ToArray();
             if (bounds.All(x => x.Item2.Reliable))
             {
-                var first = bounds.Min(x => x.Item2.StartSeconds!.Value +
-                    (x.Series.Origin.Utc - origin).TotalSeconds);
-                var last = bounds.Max(x => x.Item2.EndSeconds!.Value +
-                    (x.Series.Origin.Utc - origin).TotalSeconds);
-                if (double.IsFinite(first) && double.IsFinite(last) && last > first)
-                    return new(first, last,
+                var earliestStartSeconds = bounds.Min(x => x.Item2.StartSeconds!.Value +
+                    (x.Series.Origin.Utc - sharedOriginUtc).TotalSeconds);
+                var latestEndSeconds = bounds.Max(x => x.Item2.EndSeconds!.Value +
+                    (x.Series.Origin.Utc - sharedOriginUtc).TotalSeconds);
+                if (double.IsFinite(earliestStartSeconds) &&
+                    double.IsFinite(latestEndSeconds) &&
+                    latestEndSeconds > earliestStartSeconds)
+                    return new(earliestStartSeconds, latestEndSeconds,
                         "已截取全部信号从首次电流变化到最后回零的共同区间。");
             }
             // If even one channel lacks physical boundaries, do not invent
