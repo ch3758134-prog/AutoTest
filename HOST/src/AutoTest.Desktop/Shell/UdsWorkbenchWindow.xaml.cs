@@ -858,6 +858,12 @@ public partial class UdsWorkbenchWindow : Window
                 "UDS workbench close", error);
             StatusText.Text = "UDS 窗口收尾失败：" + error.Message;
         }
-        finally { _closing = false; }
+        finally
+        {
+            _closing = false;
+            // A blocked close must restore editing once the physical
+            // request finishes; it is not a permanent disabled state.
+            UpdateActions();
+        }
     }
 }
