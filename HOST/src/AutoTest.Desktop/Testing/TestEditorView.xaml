@@ -165,6 +165,7 @@
        contextual actions and execution status share the original transaction. -->
   <syncfusion:SfTreeGrid x:Name="ProfessionalStepsTree" Grid.Row="3"
    ItemsSource="{Binding StepRoots}" ChildPropertyName="Children"
+   ExpanderColumn="DisplayLabel"
    AutoGenerateColumns="False" AllowEditing="False" AllowSorting="False"
    SelectionMode="Extended" SelectionUnit="Row"
    AllowDraggingRows="True" AllowDrop="True" RowDropIndicatorMode="Line"
