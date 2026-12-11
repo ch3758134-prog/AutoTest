@@ -1782,6 +1782,33 @@ public sealed partial class AutomaticTestHomeViewModel
                     AddOperatorEvent(failure);
                 }
             }
+            // A terminal receipt must never be written before the controller
+            // has confirmed that the requested clamp outputs are deenergized.
+            // The recovery marker stays UNKNOWN if this final check fails.
+            if (fixtureRecoveryArmed && fixtureReleaseComplete &&
+                fixtureScopeRevoked)
+            {
+                try
+                {
+                    if (!_hardware.IsConnected ||
+                        _hardware.CurrentStationEpoch != sessionEpoch ||
+                        (await _hardware.ReadClampLevelsAsync() &
+                         fixturePlan.AllowedOutputMask) != 0)
+                        throw new IOException("夹具释放后 MCU GPIO 未回到 LOW；工位保持待核查。");
+                    StationActuationRecoveryStore.CompleteNormalRelease(_operatorRunId);
+                    fixtureRecoveryArmed = false;
+                }
+                catch (Exception releaseError) when (releaseError is not
+                    OutOfMemoryException and not AccessViolationException)
+                {
+                    productionOutcomeCandidate = null;
+                    outcome = "夹具最终释放状态未确认 · 检测未完成";
+                    failure = (failure is null ? "" : failure + "；") +
+                        "夹具最终释放核对失败：" + releaseError.Message;
+                    CaptureProductionStopPosition(InspectionStage.Cleanup);
+                    AddOperatorEvent(failure);
+                }
+            }
             // No key interrupt may change this run after the physical
             // disposition is finished. Dispose BEFORE publishing the
             // terminal receipt so a late STOP cannot race the PASS marker.
@@ -1877,19 +1904,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 // the candidate AFTER report creation and fixture cleanup.
                 outcome = reportOutcome;
                 Snapshot();
-                // All fixture outputs have returned to the checked release
-                // level and the USB scope has been revoked; only then may the
-                // next DUT be admitted. Faults leave persistent UNKNOWN.
-                if (fixtureRecoveryArmed && fixtureReleaseComplete &&
-                    fixtureScopeRevoked)
-                {
-                    if (!_hardware.IsConnected ||
-                        _hardware.CurrentStationEpoch != sessionEpoch ||
-                        (await _hardware.ReadClampLevelsAsync() & fixturePlan.AllowedOutputMask) != 0)
-                        throw new IOException("夹具 1 释放后 MCU GPIO 未回到 LOW；工位保持待核查。");
-                    StationActuationRecoveryStore.CompleteNormalRelease(_operatorRunId);
-                    fixtureRecoveryArmed = false;
-                }
+                // Final physical release was already verified before any
+                // candidate PASS/FAIL report or JSON was written.
                 // Publish the production verdict only when the final parent
                 // JSON and HTML are both verified by one durable terminal
                 // marker. A crash between writes can never count as PASS.
