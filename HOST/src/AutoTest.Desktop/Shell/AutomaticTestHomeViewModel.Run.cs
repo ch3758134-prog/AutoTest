@@ -281,9 +281,13 @@ public sealed partial class AutomaticTestHomeViewModel
             !ReadField(fields, "TOTAL=", out var total) ||
             total <= 0 || ack < 0 || verified < 0 ||
             ack > total || verified > total) return;
+        var runId = _operatorRunId;
         OnUi(() =>
         {
-            if (!_flashTelemetryOpen || !IsOperatorRunning) return;
+            // Progress callbacks can be queued behind the dispatcher.
+            // A late ACK from the prior ECU must never update a new DUT's bar.
+            if (runId != _operatorRunId || !_flashTelemetryOpen || !IsOperatorRunning)
+                return;
             // Ignore backwards/replayed transport counts for this attempt.
             if (_flashTotalBytes != 0 && _flashTotalBytes != total ||
                 ack < _flashAckedBytes || verified < _flashVerifiedBytes)

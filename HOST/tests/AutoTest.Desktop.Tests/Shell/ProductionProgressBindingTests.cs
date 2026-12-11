@@ -31,6 +31,23 @@ public sealed class ProductionProgressBindingTests
     }
 
     [Fact]
+    public void FlashProgressRejectsDelayedEventsFromAnotherDut()
+    {
+        var runSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var start = runSource.IndexOf("private void OnHardwareExecutionEvidence",
+            StringComparison.Ordinal);
+        var end = runSource.IndexOf("private string _operatorRecordState", start,
+            StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var handler = runSource[start..end];
+        Assert.Contains("var runId = _operatorRunId;", handler);
+        Assert.Contains("runId != _operatorRunId", handler);
+        Assert.Contains("ack < _flashAckedBytes", handler);
+        Assert.Contains("verified < _flashVerifiedBytes", handler);
+    }
+
+    [Fact]
     public void AllProductionProgressBarsUseExplicitReadOnlyBindings()
     {
         var xamlFile = Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
