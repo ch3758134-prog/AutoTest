@@ -22,6 +22,8 @@ public sealed class InspectionRunFactsTests
     [InlineData("PrepareGate", TestPhase.Prepare, RealStepStatus.Timeout, true)]
     [InlineData("PrepareGate", TestPhase.Prepare, RealStepStatus.ConditionFalse, false)]
     [InlineData("AssertSignal", TestPhase.Test, RealStepStatus.InvalidData, false)]
+    [InlineData("AssertSignal", TestPhase.Test, RealStepStatus.DeviceError, true)]
+    [InlineData("AssertSignal", TestPhase.Test, RealStepStatus.Cancelled, true)]
     [InlineData("Ign", TestPhase.Cleanup, RealStepStatus.DeviceError, true)]
     [InlineData("Ign", TestPhase.Cleanup, RealStepStatus.Completed, false)]
     public void SuccessfulPreparationDoesNotBlockLaterFunctionalFailures(
@@ -46,7 +48,7 @@ public sealed class InspectionRunFactsTests
             Phase = TestPhase.Test
         };
         var assessment = InspectionRunFacts.AssessCase(
-            RealTestVerdict.Failed, new[] { ready, failed }, null);
+            RealTestVerdict.Failed, new[] { ready, failed }, "TEST_ASSERTION_FAILED");
         Assert.Equal(InspectionCaseContinuation.ContinueAfterFunctionalFailure,
             assessment.Continuation);
         Assert.Null(assessment.BlockingBoundaryFailure);
@@ -64,6 +66,55 @@ public sealed class InspectionRunFactsTests
         var assessment = InspectionRunFacts.AssessCase(
             RealTestVerdict.Failed, new[] { failed }, null);
         Assert.Equal(InspectionCaseContinuation.Stop, assessment.Continuation);
+        Assert.Same(failed, assessment.BlockingBoundaryFailure);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("TEST_EXECUTION_ERROR")]
+    [InlineData("TEST_ACTION_EVIDENCE_INCOMPLETE")]
+    [InlineData("TEST_NO_CONCLUSIVE_ECU_VERDICT")]
+    public void FailedVerdictWithNonAssertionReasonCannotContinue(string? reason)
+    {
+        var signal = new RealStepFact(default, "AssertSignal",
+            RealStepStatus.InvalidData, "", "", "", DateTimeOffset.UtcNow)
+        {
+            Phase = TestPhase.Test
+        };
+        var assessment = InspectionRunFacts.AssessCase(
+            RealTestVerdict.Failed, new[] { signal }, reason);
+        Assert.Equal(InspectionCaseContinuation.Stop, assessment.Continuation);
+        Assert.Equal("执行异常", assessment.DisplayState);
+    }
+
+    [Fact]
+    public void UnexplainedAssertionFailureWithoutAFailedStepCannotContinue()
+    {
+        var completed = new RealStepFact(default, "Read",
+            RealStepStatus.Completed, "", "", "", DateTimeOffset.UtcNow)
+        {
+            Phase = TestPhase.Test
+        };
+        var assessment = InspectionRunFacts.AssessCase(
+            RealTestVerdict.Failed, new[] { completed }, "TEST_ASSERTION_FAILED");
+        Assert.Equal(InspectionCaseContinuation.Stop, assessment.Continuation);
+    }
+
+    [Theory]
+    [InlineData(RealStepStatus.DeviceError, "设备异常")]
+    [InlineData(RealStepStatus.Cancelled, "已停止")]
+    public void PhysicalFailureWithinFunctionalCaseStopsFurtherActions(
+        RealStepStatus status, string visibleState)
+    {
+        var failed = new RealStepFact(default, "Write",
+            status, "", "", "", DateTimeOffset.UtcNow)
+        {
+            Phase = TestPhase.Test
+        };
+        var assessment = InspectionRunFacts.AssessCase(
+            RealTestVerdict.Failed, new[] { failed }, "TEST_ASSERTION_FAILED");
+        Assert.Equal(InspectionCaseContinuation.Stop, assessment.Continuation);
+        Assert.Equal(visibleState, assessment.DisplayState);
         Assert.Same(failed, assessment.BlockingBoundaryFailure);
     }
 

@@ -54,37 +54,56 @@ public static class InspectionRunFacts
         string? recordFailureReason)
     {
         ArgumentNullException.ThrowIfNull(facts);
+        var boundaryFailure = facts.FirstOrDefault(IsBlockingBoundaryFailure);
+        // The real record writer emits TEST_ASSERTION_FAILED only for a
+        // functional FAIL. An unknown or missing terminal reason must not
+        // authorize more physical actions on the shared ECU station.
+        var functionalFailure = verdict == RealTestVerdict.Failed &&
+            recordFailureReason == "TEST_ASSERTION_FAILED" &&
+            boundaryFailure is null &&
+            facts.Any(fact => fact.Phase == TestPhase.Test &&
+                fact.Status is not (RealStepStatus.Completed or
+                    RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
         var displayState = verdict switch
         {
             RealTestVerdict.Passed => "实测通过",
             RealTestVerdict.CompletedNoAssertion => "动作完成 · 无功能判定",
-            RealTestVerdict.Failed => "功能判定失败",
+            RealTestVerdict.Failed when boundaryFailure?.Status ==
+                RealStepStatus.Cancelled => "已停止",
+            RealTestVerdict.Failed when boundaryFailure?.Status ==
+                RealStepStatus.DeviceError => "设备异常",
+            RealTestVerdict.Failed when boundaryFailure is not null =>
+                "准备或收尾失败",
+            RealTestVerdict.Failed when functionalFailure => "功能判定失败",
+            RealTestVerdict.Failed => "执行异常",
             RealTestVerdict.Inconclusive when
                 recordFailureReason == "EVIDENCE_GATE_NOT_MET" => "判定证据未核实",
             RealTestVerdict.Inconclusive => "数据不足 · 未得结论",
             RealTestVerdict.Aborted => "已停止",
             _ => "执行异常"
         };
-        var boundaryFailure = verdict == RealTestVerdict.Failed
-            ? facts.FirstOrDefault(IsBlockingBoundaryFailure) : null;
         var continuation = verdict switch
         {
-            RealTestVerdict.Passed or RealTestVerdict.CompletedNoAssertion =>
-                InspectionCaseContinuation.Continue,
-            RealTestVerdict.Failed when boundaryFailure is null =>
+            RealTestVerdict.Passed or RealTestVerdict.CompletedNoAssertion
+                when boundaryFailure is null => InspectionCaseContinuation.Continue,
+            RealTestVerdict.Failed when functionalFailure =>
                 InspectionCaseContinuation.ContinueAfterFunctionalFailure,
             _ => InspectionCaseContinuation.Stop
         };
         return new InspectionCaseAssessment(continuation, displayState, boundaryFailure);
     }
 
-    /// <summary>Only a failed physical prerequisite or cleanup blocks subsequent cases.
-    /// A successful PrepareGate must not turn a later functional FAIL into an abort.</summary>
+    /// <summary>
+    /// Physical device failure or cancellation blocks at ANY TEST phase;
+    /// other non-success states block only at preparation/cleanup boundaries.
+    /// A completed PrepareGate never turns a later functional FAIL into an abort.
+    /// </summary>
     public static bool IsBlockingBoundaryFailure(RealStepFact fact) =>
-        (fact.Type == "PrepareGate" ||
-         fact.Phase is TestPhase.Prepare or TestPhase.Cleanup) &&
-        fact.Status is not (RealStepStatus.Completed or RealStepStatus.Skipped or
-            RealStepStatus.ConditionFalse);
+        fact.Status is RealStepStatus.DeviceError or RealStepStatus.Cancelled ||
+        ((fact.Type == "PrepareGate" ||
+          fact.Phase is TestPhase.Prepare or TestPhase.Cleanup) &&
+         fact.Status is not (RealStepStatus.Completed or RealStepStatus.Skipped or
+             RealStepStatus.ConditionFalse));
 
     public static InspectionFunctionalResult Interpret(
         bool fullyExecuted, bool anyFunctionalFailure, bool hasVerifiedPass)

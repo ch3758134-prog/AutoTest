@@ -1492,9 +1492,13 @@ public sealed partial class AutomaticTestHomeViewModel
                 if (assessment.Continuation == InspectionCaseContinuation.Stop &&
                     run.Verdict == RealTestVerdict.Failed)
                 {
-                    throw new InvalidDataException("用例准备或收尾失败，不能继续：" +
-                        item.Entry.DisplayName + "；" +
-                        DescribeBlockingStep(item.Program, assessment.BlockingBoundaryFailure));
+                    var reason = assessment.BlockingBoundaryFailure is { } blocked
+                        ? DescribeBlockingStep(item.Program, blocked)
+                        : DescribeCaseResultProblem(item.Program, run, run.Facts.FirstOrDefault(
+                            fact => fact.Status is not (RealStepStatus.Completed or
+                                RealStepStatus.Skipped or RealStepStatus.ConditionFalse)));
+                    throw new InvalidDataException("用例设备或执行终态异常，不能继续：" +
+                        item.Entry.DisplayName + "；" + reason);
                 }
                 if (assessment.Continuation ==
                     InspectionCaseContinuation.ContinueAfterFunctionalFailure)
