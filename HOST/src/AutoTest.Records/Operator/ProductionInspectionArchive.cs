@@ -121,7 +121,7 @@ public static class ProductionInspectionArchive
             cases.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("正式检测记录缺少用例列表。");
         var caseRuns = new HashSet<Guid>();
-        var referencedWaves = new HashSet<Guid>();
+        var referencedWaves = new Dictionary<Guid, Guid>();
         var completedPass = false;
         var functionalFail = false;
         var inconclusiveCase = false;
@@ -182,11 +182,14 @@ public static class ProductionInspectionArchive
                         waveId == Guid.Empty)
                         throw new InvalidDataException(
                             "已归档的波形步骤包含无效证据编号：" + prefix);
-                    referencedWaves.Add(waveId);
+                    if (!referencedWaves.TryAdd(waveId, caseRunId) &&
+                        referencedWaves[waveId] != caseRunId)
+                        throw new InvalidDataException(
+                            "同一波形证据被不同 TEST 用例重复引用：" + prefix);
                 }
             }
         }
-        foreach (var id in referencedWaves)
+        foreach (var (id, owningCaseRunId) in referencedWaves)
         {
             var name = "waves/" + id.ToString("N") + ".wave.json";
             var sidecar = name + ".sha256";
@@ -210,7 +213,7 @@ public static class ProductionInspectionArchive
                 verifiedWaveId != id ||
                 !waveRoot.TryGetProperty("run", out var owner) ||
                 !owner.TryGetGuid(out var waveRunId) ||
-                !caseRuns.Contains(waveRunId))
+                waveRunId != owningCaseRunId)
                 throw new InvalidDataException(
                     "波形证据不属于本次真实 TEST 用例：" + name);
         }
@@ -219,7 +222,7 @@ public static class ProductionInspectionArchive
         if (entries.Keys.Any(name =>
                 name.StartsWith("waves/", StringComparison.Ordinal) &&
                 name.EndsWith(".wave.json", StringComparison.Ordinal) &&
-                !referencedWaves.Contains(
+                !referencedWaves.ContainsKey(
                     Guid.TryParse(Path.GetFileNameWithoutExtension(
                         Path.GetFileNameWithoutExtension(name)), out var id)
                         ? id : Guid.Empty)))

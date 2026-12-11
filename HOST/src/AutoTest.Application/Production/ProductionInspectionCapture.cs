@@ -247,7 +247,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         }
                     }
 
-                    var waveIds = new HashSet<Guid>();
+                    var waveIds = new Dictionary<Guid, Guid>();
                     for (var index = 0; index < cases.Count; index++)
                     {
                         var item = cases[index];
@@ -281,14 +281,16 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                                     evidenceId == Guid.Empty)
                                     throw new InvalidDataException(
                                         "用例波形证据包含非法引用：" + name);
-                                waveIds.Add(evidenceId);
+                                if (!waveIds.TryAdd(evidenceId, item.RunId) &&
+                                    waveIds[evidenceId] != item.RunId)
+                                    throw new InvalidDataException(
+                                        "多个用例不能共同声明同一波形证据：" + name);
                             }
                         }
                     }
 
                     // Verified capture/comparison pairs from this run only.
-                    var caseRuns = cases.Select(x => x.RunId).ToHashSet();
-                    foreach (var waveId in waveIds)
+                    foreach (var (waveId, owningCaseRunId) in waveIds)
                     {
                         var name = waveId.ToString("N") + ".wave.json";
                         var wavePath = Path.Combine(waveFolder, name);
@@ -297,7 +299,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         if (!WaveEvidenceCodec.Verify(verified) ||
                             verified.Id.Value != waveId ||
                             verified.Run is not { } waveRun ||
-                            !caseRuns.Contains(waveRun.Value))
+                            waveRun.Value != owningCaseRunId)
                             throw new IOException("本次波形证据无效：" + name);
                         var sidecar = wavePath + ".sha256";
                         var expectedSha = (await File.ReadAllTextAsync(

@@ -56,7 +56,8 @@ public sealed class ProductionInspectionArchiveTests
         string receipt, string html, string canContents,
         bool mismatchedRawPass = false, bool mismatchedSessionRun = false,
         Guid? referencedWaveId = null, long captureDropped = 0,
-        long timelineDropped = 0, bool invalidWaveRef = false)
+        long timelineDropped = 0, bool invalidWaveRef = false,
+        bool includeReferencedWave = false, bool waveOwnedByOtherCase = false)
     {
         var evidence = new Dictionary<string, byte[]>
         {
@@ -89,6 +90,21 @@ public sealed class ProductionInspectionArchiveTests
                         Facts = facts
                     });
             }
+        }
+        if (includeReferencedWave && referencedWaveId is { } waveId)
+        {
+            using var parent = JsonDocument.Parse(evidence["inspection.json"]);
+            var cases = parent.RootElement.GetProperty("Cases");
+            var source = cases[waveOwnedByOtherCase ? 1 : 0]
+                .GetProperty("RunId").GetGuid();
+            var name = "waves/" + waveId.ToString("N") + ".wave.json";
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                id = waveId, run = source
+            });
+            evidence[name] = payload;
+            evidence[name + ".sha256"] = Encoding.UTF8.GetBytes(
+                Convert.ToHexString(SHA256.HashData(payload)));
         }
         using (var parent = JsonDocument.Parse(evidence["inspection.json"]))
         {
@@ -599,6 +615,32 @@ public sealed class ProductionInspectionArchiveTests
                 Path.Combine(day, stem + ".json"),
                 Path.Combine(day, stem + ".html"), "CAN1",
                 invalidWaveRef: true);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void AValidWaveHashFromAnotherCaseCannotCertifyTheClaimingCase()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-cross-case-wave-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(5), "ECU-CROSS-CASE-WAVE", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(day, stem + ".zip"), id,
+                Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1",
+                referencedWaveId: Guid.NewGuid(),
+                includeReferencedWave: true, waveOwnedByOtherCase: true);
             Assert.Throws<InvalidDataException>(() =>
                 ProductionInspectionArchive.CommitTerminal(started, id,
                     "生产检测 PASS", root, requireArchive: true));
