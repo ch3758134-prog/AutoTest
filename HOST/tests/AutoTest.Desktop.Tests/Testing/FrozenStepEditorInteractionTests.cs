@@ -35,6 +35,26 @@ public sealed class FrozenStepEditorInteractionTests
     }
 
     [Fact]
+    public void VisibleTestTreeDistinguishesAnExecutableBreakpointFromSearch()
+    {
+        var step = StepNode.Create("Wait", "电机动作")
+            .WithProperty("milliseconds", "50")
+            .WithProperty("editor.breakpoint", "true");
+        var test = new StepTreeItem(StepTreeItemKind.Step,
+            TestPhase.Test, step.Name, step: step);
+        Assert.True(test.HasEngineeringBreakpoint);
+        Assert.StartsWith("◆ ", test.DisplayLabel);
+        test.UpdateSearchMatch(true);
+        Assert.StartsWith("◆ ● ", test.DisplayLabel);
+
+        // Other phases have no engineering breakpoint execution path.
+        var prepare = new StepTreeItem(StepTreeItemKind.Step,
+            TestPhase.Prepare, step.Name, step: step);
+        Assert.False(prepare.HasEngineeringBreakpoint);
+        Assert.Equal("电机动作", prepare.DisplayLabel);
+    }
+
+    [Fact]
     public void SearchMarksMatchWithoutRemovingOtherSteps()
     {
         var phase = new StepTreeItem(StepTreeItemKind.Phase, TestPhase.Test, "测试");
