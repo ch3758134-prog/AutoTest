@@ -323,4 +323,33 @@ public sealed class ResourceLibraryWorkflowTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+    [Fact]
+    public async Task LibrarySelectionDoesNotSilentlyImportAChangedResource()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            var library = new LocalResourceLibrary(Path.Combine(root, "Shared"));
+            var saved = await library.StoreAsync(
+                ProjectWorkspaceService.TestProgramKind, "Brake",
+                Encoding.UTF8.GetBytes(TestDocumentCodec.Serialize(
+                    TestDocument.Create("Brake"))));
+            var beforeCount = workspace.Current!.Definition.Assets.Length;
+            await File.WriteAllTextAsync(saved.FullPath,
+                TestDocumentCodec.Serialize(TestDocument.Create("Modified")));
+            File.SetLastWriteTimeUtc(saved.FullPath,
+                saved.LastEditedUtc.AddSeconds(3));
+
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                library.AddToProjectAsync(workspace, saved));
+            Assert.Equal(beforeCount, workspace.Current!.Definition.Assets.Length);
+            Assert.Contains(library.List(), item =>
+                item.FullPath == saved.FullPath &&
+                item.LastEditedUtc != saved.LastEditedUtc);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }

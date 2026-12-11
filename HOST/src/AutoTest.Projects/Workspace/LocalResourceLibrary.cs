@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using AutoTest.Projects.Dbc;
 using AutoTest.Projects.Dbc.Editing;
@@ -210,6 +211,16 @@ public sealed class LocalResourceLibrary
                 await File.WriteAllBytesAsync(temp, bytes, ct);
                 try { File.Move(temp, path, overwrite: false); }
                 catch (IOException) when (File.Exists(path)) { continue; }
+                // A "saved" reusable resource must be the exact bytes
+                // validated above, not just a successfully moved filename.
+                await using (var source = File.OpenRead(path))
+                {
+                    if (source.Length != bytes.LongLength ||
+                        !SHA256.HashData(bytes).AsSpan().SequenceEqual(
+                            await SHA256.HashDataAsync(source, CancellationToken.None)))
+                        throw new IOException(
+                            "资源库写盘后内容校验失败，请核查存储介质：" + candidate);
+                }
                 return new(kind, candidate, path, "", File.GetLastWriteTimeUtc(path));
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -244,6 +255,11 @@ public sealed class LocalResourceLibrary
         }
         if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("不能从链接文件绑定工程资源。");
+        // The UI displays a physical library snapshot. If the file changed
+        // after selection, don't silently bind a different TEST/DBC revision.
+        if (File.GetLastWriteTimeUtc(full) != resource.LastEditedUtc)
+            throw new InvalidDataException(
+                "资源库文件在选择后被修改，请刷新资源列表后重新选择。");
         return full;
     }
 
