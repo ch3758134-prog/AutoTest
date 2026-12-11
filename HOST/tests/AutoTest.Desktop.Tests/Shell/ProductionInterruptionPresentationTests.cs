@@ -23,6 +23,15 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void UnverifiedFixtureReleaseIsReportedAsCleanupFailureNotArchive()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        Assert.Contains("CaptureProductionStopPosition(InspectionStage.Cleanup)", run);
+        Assert.Contains("StationReadyForTerminal(", run);
+    }
+
+    [Fact]
     public void InterruptionPresentationUsesRealRunModelProperties()
     {
         var type = typeof(AutomaticTestHomeViewModel);

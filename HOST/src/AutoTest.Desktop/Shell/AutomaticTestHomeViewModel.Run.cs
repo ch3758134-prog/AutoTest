@@ -106,12 +106,15 @@ public sealed partial class AutomaticTestHomeViewModel
         ShowProductionLamp(0, "等待本台编号匹配");
     }
 
-    private void CaptureProductionStopPosition()
+    private void CaptureProductionStopPosition(InspectionStage? stageOverride = null)
     {
         if (_productionStopPosition.Length != 0) return;
 
-        _productionStopPosition = ProductionRunStageLabel;
-        if (_productionRunStage == InspectionStage.Test &&
+        // A physical cleanup failure must not be described as an archive
+        // error only because the report writer is already running.
+        var failureStage = stageOverride ?? _productionRunStage;
+        _productionStopPosition = failureStage.DisplayName();
+        if (failureStage == InspectionStage.Test &&
             _operatorActiveCaseIndex >= 0 &&
             _operatorActiveCaseIndex < Cases.Count)
         {
@@ -1852,8 +1855,9 @@ public sealed partial class AutomaticTestHomeViewModel
                 failure = (failure is null ? "" : failure + "；") +
                     "夹具释放、权限撤销或 IGN OFF 缺少完成确认；" +
                     "本次不发布正常生产 PASS/FAIL，请核查工位实际状态。";
-                CaptureProductionStopPosition();
+                CaptureProductionStopPosition(InspectionStage.Cleanup);
                 SetProductionStopReason(failure);
+                failure = "发生位置：" + _productionStopPosition + "；" + failure;
                 AddOperatorEvent("生产结果撤销 · " + failure);
             }
             var jsonSaved = false;
