@@ -1,4 +1,5 @@
 using AutoTest.Core;
+using AutoTest.Records.Operator;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 
@@ -208,6 +209,29 @@ public static class InspectionRunFacts
             "用例没有产生可确认的 ECU 功能检测结果。",
         _ => "用例未形成确定的检测结果，后续用例没有执行。"
     };
+
+    /// <summary>
+    /// Build operator-visible measurements strictly from immutable physical
+    /// TEST facts. UI code must not reimplement status filtering, truncate
+    /// raw evidence itself, or infer a successful verdict from this summary.
+    /// Full occurrences remain in RECORD independently of the 60-row display.
+    /// </summary>
+    public static IReadOnlyList<RealOperatorJudgementEvidence> ProjectCaseFindings(
+        TestDocument program, IReadOnlyList<RealStepFact> facts)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        ArgumentNullException.ThrowIfNull(facts);
+        return facts.Where(f =>
+                !string.IsNullOrWhiteSpace(f.Actual) ||
+                !string.IsNullOrWhiteSpace(f.Expected) ||
+                f.Status is not (RealStepStatus.Completed or
+                    RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
+            .Take(60)
+            .Select(f => new RealOperatorJudgementEvidence(
+                program.Walk().FirstOrDefault(n => n.Id == f.Step)?.Name ?? f.Type,
+                StepStatusName(f.Status), f.Expected, f.Actual, f.Detail))
+            .ToArray();
+    }
 
     public static string DescribeCaseResultProblem(
         TestDocument program, RealRunResult result, RealStepFact? failedStep) =>

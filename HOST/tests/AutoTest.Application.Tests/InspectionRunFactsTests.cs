@@ -311,4 +311,33 @@ public sealed class InspectionRunFactsTests
             InspectionFunctionalResult.NotJudged));
         Assert.Equal("工位收尾", InspectionStage.Cleanup.DisplayName());
     }
+
+    [Fact]
+    public void FormalCaseMeasurementsAreProjectedFromActualStepFacts()
+    {
+        var step = StepNode.Create("AssertSignal", "左电机电流");
+        var program = TestDocument.Create("电流判定") with
+        {
+            Phases = TestDocument.Create("unused").Phases.SetItem(
+                TestPhase.Test, System.Collections.Immutable.ImmutableArray.Create(step))
+        };
+        var completed = new RealStepFact(step.Id, "CanWrite",
+            RealStepStatus.Completed, "", "", "",
+            DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        var failure = new RealStepFact(step.Id, "AssertSignal",
+            RealStepStatus.InvalidData, "0.8 - 1.2 A", "1.6 A",
+            "电流超出范围", DateTimeOffset.UtcNow) { Phase = TestPhase.Test };
+        var rows = InspectionRunFacts.ProjectCaseFindings(
+            program, new[] { completed, failure });
+        var row = Assert.Single(rows);
+        Assert.Equal("左电机电流", row.Item);
+        Assert.Equal("数据无效", row.Status);
+        Assert.Equal("0.8 - 1.2 A", row.Expected);
+        Assert.Equal("1.6 A", row.Actual);
+        Assert.Equal("电流超出范围", row.Detail);
+        // Projection cannot invent a PASS from an empty or action-only run.
+        Assert.Empty(InspectionRunFacts.ProjectCaseFindings(
+            program, new[] { completed }));
+    }
+
 }

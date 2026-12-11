@@ -1446,19 +1446,10 @@ public sealed partial class AutomaticTestHomeViewModel
                         RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
                         OperatorFailure = lastMeasured.Detail;
                 }
-                // A compact human-readable projection of actual measured facts;
-                // full step occurrences remain in the independently stored RECORD.
-                var findings = run.Facts.Where(f =>
-                        !string.IsNullOrWhiteSpace(f.Actual) ||
-                        !string.IsNullOrWhiteSpace(f.Expected) ||
-                        f.Status is not (RealStepStatus.Completed or
-                            RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
-                    .Select(f => new RealOperatorJudgementEvidence(
-                        item.Program.Walk().FirstOrDefault(n => n.Id == f.Step)?.Name ??
-                            f.Type,
-                        InspectionRunFacts.StepStatusName(f.Status),
-                        f.Expected, f.Actual, f.Detail))
-                    .Take(60).ToArray();
+                // Application owns the one projection from immutable TEST
+                // facts; WPF only displays it and keeps full RECORD links.
+                var findings = InspectionRunFacts.ProjectCaseFindings(
+                    item.Program, run.Facts);
                 results.Add(new RealOperatorCaseEvidence(item.Entry.DisplayName,
                     run.Run.Value, run.Verdict.ToString(), run.EvidencePath ?? "")
                 {
