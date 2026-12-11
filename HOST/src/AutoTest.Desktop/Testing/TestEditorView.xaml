@@ -76,6 +76,9 @@
      <Button Content="单步" Command="{Binding StepDebugCommand}"
       Margin="0,0,6,0" Padding="10,5"
       ToolTip="暂停时只执行一个步骤，再停在下一步骤前"/>
+     <Button Content="跳过" Command="{Binding SkipDebugCommand}"
+      Margin="0,0,6,0" Padding="10,5"
+      ToolTip="仅在暂停的 TEST 步骤上可用；不执行物理动作并留下已跳过记录"/>
      <Button Content="停止" Command="{Binding StopRunCommand}"
       Margin="0,0,10,0" Padding="8,5" Style="{StaticResource AtDangerButton}" MinHeight="34"/>
     </StackPanel>
