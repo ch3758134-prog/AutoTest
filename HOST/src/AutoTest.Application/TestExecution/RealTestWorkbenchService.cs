@@ -51,6 +51,7 @@ public sealed partial class RealTestWorkbenchService
     public long ConnectedStationEpoch => _hardware.CurrentStationEpoch;
     public event Action<RealStepFact>? StepReported;
     public event Action<StepId, string, TestPhase>? StepBegan;
+    public event Action<StepId, string, TestPhase>? EngineeringStepPaused;
     /// <summary>Developer TEST observations, never formal production release results.</summary>
     public event Action<TestDocumentId, string>? DevelopmentRunStarted;
     public event Action<TestDocumentId, RealRunResult>? DevelopmentRunCompleted;
@@ -95,7 +96,8 @@ public sealed partial class RealTestWorkbenchService
 
     public async Task<RealRunResult> ExecuteAsync(TestDocument document, string confirmation,
         string dutIdentity = "", CancellationToken ct = default,
-        bool isolatedStep = false, ProjectExecutionSession? projectSession = null)
+        bool isolatedStep = false, ProjectExecutionSession? projectSession = null,
+        bool enableEngineeringBreakpoints = false)
     {
         bool ownsStation = projectSession is null;
         if (ownsStation && !await _station.WaitAsync(0, ct))
@@ -198,6 +200,12 @@ public sealed partial class RealTestWorkbenchService
                 try { StepReported?.Invoke(fact); }
                 catch { /* Operator visualization must never break evidence or hardware cleanup. */ }
             };
+            if (enableEngineeringBreakpoints && ownsStation && !isolatedStep)
+                run.StepPaused += (step, name, phase) =>
+                {
+                    try { EngineeringStepPaused?.Invoke(step, name, phase); }
+                    catch { /* Only explicit engineering controls may resume. */ }
+                };
             _running = run;
             // The reviewed RECORD service starts a durable RunRecord before TEST
             // steps; only it can publish a final PASS after checking raw archives.
@@ -227,7 +235,9 @@ public sealed partial class RealTestWorkbenchService
             var finished = await session.ExecuteAsync(run, plan,
                 Path.Combine(recordRoot, "test-records", "reports"), ct,
                 retainProjectActuation: projectSession is not null,
-                projectVariables: projectSession?.SharedVariables);
+                projectVariables: projectSession?.SharedVariables,
+                enableEngineeringBreakpoints: enableEngineeringBreakpoints &&
+                    ownsStation && !isolatedStep);
             var summary = await reports.ExportSummaryAsync(finished.Result.Run, ct);
             var formalVerdict = summary.Header.Verdict switch
             {
@@ -375,4 +385,18 @@ public sealed partial class RealTestWorkbenchService
     }
 
     public void RequestStop() => _running?.RequestStop();
+
+    public void ContinueEngineering() 
+    {
+        if (_projectSession is not null)
+            throw new InvalidOperationException("生产或整组 TEST 运行不可由编辑器解除暂停。");
+        _running?.Resume();
+    }
+
+    public void StepEngineering()
+    {
+        if (_projectSession is not null)
+            throw new InvalidOperationException("生产或整组 TEST 运行不可由编辑器单步执行。");
+        _running?.Step();
+    }
 }
