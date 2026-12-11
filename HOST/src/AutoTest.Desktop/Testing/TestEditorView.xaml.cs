@@ -249,16 +249,6 @@ public partial class TestEditorView : UserControl
         _viewModel.CancelInspectorEdit();
     }
 
-    private void EditStepRow_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: StepRowProjection row }) return;
-        _viewModel.SelectItem(row.Item);
-        if (_viewModel.SelectedItem?.Step?.Id != row.Item.Step?.Id) return;
-        if (_viewModel.EditParametersCommand.CanExecute())
-            _viewModel.EditParametersCommand.Execute();
-        e.Handled = true;
-    }
-
     private void OpenActionPalette(bool caseOnly)
     {
         _paletteActions = TestStepInspector.PaletteActions(caseOnly);
@@ -469,17 +459,6 @@ public partial class TestEditorView : UserControl
         await SaveForCloseAsync();
     }
 
-    private void InsertAfterRow_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (sender is not Button { Tag: StepRowProjection { IsStep: true } row }) return;
-        var expected = StepSelectionKey.Of(row.Item);
-        _viewModel.SelectItem(row.Item);
-        if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
-        if (_viewModel.AddAfterCommand.CanExecute())
-            _viewModel.AddAfterCommand.Execute();
-    }
-
     // A single separately executed case owns its CAN senders and cleans
     // them when finished. Cross-case persistence belongs to the already
     // implemented ordered TEST project scope, never two isolated runs.
@@ -508,18 +487,6 @@ public partial class TestEditorView : UserControl
         // Scroll only. Do not change the engineer's multi-selection, open
         // an inspector or interfere with CAN receiving while the test runs.
         if (item is not null) ScrollProfessionalStepIntoView(item);
-    }
-
-    private void AddAtRow_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (sender is not Button { Tag: StepRowProjection row } ||
-            !(row.IsPhase || row.IsSlot)) return;
-        var expected = StepSelectionKey.Of(row.Item);
-        _viewModel.SelectItem(row.Item);
-        if (StepSelectionKey.Of(_viewModel.SelectedItem) != expected) return;
-        if (_viewModel.AddChildCommand.CanExecute())
-            _viewModel.AddChildCommand.Execute();
     }
 
     /// <summary>
@@ -568,296 +535,94 @@ public partial class TestEditorView : UserControl
         }
     }
 
-    private void StepsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private bool CommitProfessionalQuickValue(StepTreeItem item)
     {
-        if (_restoringStepRow || !ReferenceEquals(e.OriginalSource, StepsList)) return;
-        _viewModel.UpdateBatchSelection(
-            StepsList.SelectedItems.OfType<StepRowProjection>().ToArray());
-        // Do not force a multi-selection back to one SelectedRow. Single-row
-        // restore remains necessary when an uncommitted Inspector rejects
-        // moving the current editor focus.
-        if (StepsList.SelectedItems.Count > 1) return;
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (StepsList.SelectedItems.Count > 1 ||
-                ReferenceEquals(StepsList.SelectedItem, _viewModel.SelectedRow)) return;
-            _restoringStepRow = true;
-            try { StepsList.SelectedItem = _viewModel.SelectedRow; }
-            finally { _restoringStepRow = false; }
-        }), DispatcherPriority.Background);
-    }
-
-    private void StepExpand_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: StepRowProjection row } &&
-            row.ExpandMark.Length > 0)
-        {
-            _viewModel.ToggleExpansion(row);
-            e.Handled = true;
-        }
-    }
-
-    private void QuickSummary_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ClickCount != 2 || sender is not TextBlock text ||
-            text.DataContext is not StepRowProjection row || !row.IsQuickEditable) return;
-        _viewModel.SelectItem(row.Item);
-        if (_viewModel.SelectedItem?.Step?.Id != row.Item.Step?.Id) return;
-        row.IsInlineEditing = true;
-        _activeQuickRow = row;
-        e.Handled = true;
-        if (VisualTreeHelper.GetParent(text) is Grid grid)
-        {
-            if (row.IsIgnQuickEditable)
-            {
-                var picker = grid.Children.OfType<ComboBox>().FirstOrDefault();
-                if (picker is not null)
-                    Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        picker.Focus();
-                        picker.IsDropDownOpen = true;
-                    }), DispatcherPriority.Input);
-            }
-            else
-            {
-                var box = grid.Children.OfType<TextBox>().FirstOrDefault();
-                if (box is not null)
-                    Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        box.Focus();
-                        box.SelectAll();
-                    }), DispatcherPriority.Input);
-            }
-        }
-    }
-
-    private bool CommitInlineQuickValue(StepRowProjection row)
-    {
-        if (_committingQuickValue || !row.IsInlineEditing) return false;
+        if (_committingQuickValue) return true;
         _committingQuickValue = true;
         try
         {
-            if (!_viewModel.TryCommitQuickValue(row)) return false;
-            row.IsInlineEditing = false;
-            if (ReferenceEquals(_activeQuickRow, row)) _activeQuickRow = null;
+            if (!_viewModel.TryCommitQuickValue(item)) return false;
+            _activeQuickItem = null;
             return true;
         }
         finally { _committingQuickValue = false; }
     }
 
-    private void QuickField_LostFocus(object sender, RoutedEventArgs e)
+    private static void ResetProfessionalQuick(StepTreeItem item)
     {
-        if (sender is TextBox { DataContext: StepRowProjection row } &&
-            row.IsInlineEditing && !_committingQuickValue)
-            CommitInlineQuickValue(row);
+        if (item.Step is not { } step) return;
+        item.InlineQuickValue = step.Type switch
+        {
+            "Wait" => step.Properties.GetValueOrDefault("milliseconds", ""),
+            "Loop" => step.Properties.GetValueOrDefault("count", ""),
+            _ => step.Properties.GetValueOrDefault("value", "")
+        };
     }
 
-    private void QuickField_KeyDown(object sender, KeyEventArgs e)
+    private void ProfessionalQuick_LostFocus(object sender, RoutedEventArgs e)
     {
-        if (sender is not TextBox box || box.DataContext is not StepRowProjection row) return;
+        if (sender is not TextBox { DataContext: StepTreeItem item } input ||
+            _committingQuickValue) return;
+        _activeQuickItem = item;
+        if (!CommitProfessionalQuickValue(item))
+            Dispatcher.BeginInvoke(new Action(() => input.Focus()), DispatcherPriority.Input);
+    }
+
+    private void ProfessionalQuick_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox { DataContext: StepTreeItem item }) return;
         if (e.Key is Key.Enter or Key.Return)
         {
-            if (CommitInlineQuickValue(row)) Keyboard.ClearFocus();
+            _activeQuickItem = item;
+            if (CommitProfessionalQuickValue(item)) Keyboard.ClearFocus();
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
         {
-            row.CancelQuickEdit();
-            if (ReferenceEquals(_activeQuickRow, row)) _activeQuickRow = null;
+            ResetProfessionalQuick(item);
+            _activeQuickItem = null;
             Keyboard.ClearFocus();
             e.Handled = true;
         }
+        else _activeQuickItem = item;
     }
 
-    private void QuickIgn_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ProfessionalIgn_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is not ComboBox { DataContext: StepRowProjection row } ||
-            !row.IsIgnQuickEditable || !row.IsInlineEditing || _committingQuickValue)
-            return;
-        // SelectedValue binding completes before we commit the canonical edit.
+        if (!IsLoaded || _committingQuickValue ||
+            sender is not ComboBox { DataContext: StepTreeItem item } ||
+            !item.IsIgnQuickEditable) return;
+        _activeQuickItem = item;
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (row.IsInlineEditing && (row.QuickValue is "ON" or "OFF"))
-                CommitInlineQuickValue(row);
+            if (ReferenceEquals(_activeQuickItem, item) &&
+                item.InlineQuickValue is "ON" or "OFF")
+                CommitProfessionalQuickValue(item);
         }), DispatcherPriority.Background);
     }
 
-    private void QuickIgn_KeyDown(object sender, KeyEventArgs e)
+    private void ProfessionalAddAfter_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not ComboBox { DataContext: StepRowProjection row }) return;
-        if (e.Key == Key.Escape)
-        {
-            row.CancelQuickEdit();
-            if (ReferenceEquals(_activeQuickRow, row)) _activeQuickRow = null;
-            Keyboard.ClearFocus();
-            e.Handled = true;
-        }
-        else if (e.Key is Key.Enter or Key.Return)
-        {
-            if (CommitInlineQuickValue(row)) Keyboard.ClearFocus();
-            e.Handled = true;
-        }
-    }
-
-    private static bool IsTextEditorHit(DependencyObject? start)
-    {
-        var parent = start;
-        while (parent is not null && parent is not ListBoxItem)
-        {
-            if (parent is TextBoxBase or ComboBox) return true;
-            parent = VisualTreeHelper.GetParent(parent);
-        }
-        return false;
-    }
-
-    private void StepsList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        _dragStart = e.GetPosition(StepsList);
-        var origin = e.OriginalSource as DependencyObject;
-        if (IsTextEditorHit(origin)) { _dragSource = null; return; }
-        var container = origin is null ? null :
-            ItemsControl.ContainerFromElement(StepsList, origin) as ListBoxItem;
-        if (container?.DataContext is StepRowProjection clicked &&
-            !ReferenceEquals(_viewModel.SelectedItem, clicked.Item) &&
-            !TryLeaveInspector())
-        {
-            _dragSource = null;
-            e.Handled = true; // stop WPF visually selecting a row that failed validation
-            return;
-        }
-        _dragSource = (container?.DataContext as StepRowProjection) is { IsStep: true } row
-            ? row : null;
-    }
-
-    private void StepsList_PreviewMouseMove(object sender, MouseEventArgs e)
-    {
-        if (_dragSource is null || e.LeftButton != MouseButtonState.Pressed) return;
-        var now = e.GetPosition(StepsList);
-        if (Math.Abs(now.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(now.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        var source = _dragSource;
-        _dragSource = null;
-        DragDrop.DoDragDrop(StepsList, new DataObject("AutoTest.StepRow", source),
-            DragDropEffects.Move);
-    }
-
-    private void StepsList_DragOver(object sender, DragEventArgs e)
-    {
-        e.Effects = e.Data.GetDataPresent("AutoTest.StepRow") ?
-            DragDropEffects.Move : DragDropEffects.None;
         e.Handled = true;
+        if (sender is not Button { Tag: StepTreeItem item } ||
+            item.Kind != StepTreeItemKind.Step || !TryLeaveInspector()) return;
+        _viewModel.SelectItem(item);
+        if (!ReferenceEquals(_viewModel.SelectedItem, item)) return;
+        if (_viewModel.AddAfterCommand.CanExecute())
+            _viewModel.AddAfterCommand.Execute();
     }
 
-    private void StepsList_Drop(object sender, DragEventArgs e)
+    private void ProfessionalEdit_Click(object sender, RoutedEventArgs e)
     {
-        if (e.Data.GetData("AutoTest.StepRow") is not StepRowProjection moving) return;
-        var origin = e.OriginalSource as DependencyObject;
-        var container = origin is null ? null :
-            ItemsControl.ContainerFromElement(StepsList, origin) as ListBoxItem;
-        if (container?.DataContext is StepRowProjection target)
-        {
-            _viewModel.MoveStepAfter(moving, target);
-            e.Handled = true;
-        }
-    }
-
-    private void StepsList_RightClick(object sender, MouseButtonEventArgs e)
-    {
-        var source = e.OriginalSource as DependencyObject;
-        var container = source is null ? null :
-            ItemsControl.ContainerFromElement(StepsList, source) as ListBoxItem;
-        if (container is null) return;
-        var keepBatch = StepsList.SelectedItems.Count > 1 &&
-            StepsList.SelectedItems.Contains(container.DataContext);
-        if (!keepBatch) StepsList.SelectedItem = container.DataContext;
-        if (container.DataContext is not StepRowProjection clicked) return;
-        // If the previous Inspector contains invalid inputs, the selection is
-        // deliberately rejected. The context menu must never edit a stale row.
-        if (!keepBatch && StepSelectionKey.Of(_viewModel.SelectedItem) !=
-            StepSelectionKey.Of(clicked.Item)) return;
-        var menu = new ContextMenu();
-        void Item(string title, ICommand command)
-        {
-            menu.Items.Add(new MenuItem { Header = title, Command = command });
-        }
-        var target = clicked.Item;
-        // Multi-row context actions are limited to the whole selected range.
-        // Never accidentally execute a single ECU step when multiple rows
-        // are selected through the native Extended selection model.
-        if (keepBatch)
-        {
-            Item("提取选中步骤为公共流程…", _viewModel.ExtractPublicFlowCommand);
-            Item("复制选中步骤（Ctrl+C）", _viewModel.CopyStepCommand);
-            Item("删除选中步骤", _viewModel.DeleteCommand);
-            menu.Items.Add(new Separator());
-            Item("撤销", _viewModel.UndoCommand);
-            Item("重做", _viewModel.RedoCommand);
-            container.ContextMenu = menu;
-            return;
-        }
-        if (target.Kind is StepTreeItemKind.Phase or StepTreeItemKind.Slot)
-            Item("＋ 在此阶段／分支末尾添加", _viewModel.AddChildCommand);
-        if (target.Kind == StepTreeItemKind.Step)
-        {
-            Item("▶ 运行此步骤（真实 ECU 诊断）", _viewModel.RunSelectedStepCommand);
-            Item("在当前步骤下方插入", _viewModel.AddAfterCommand);
-            Item("调用公共流程…", _viewModel.InsertPublicFlowCommand);
-            if (target.Children.Count > 0)
-            {
-                menu.Items.Add(new Separator());
-                foreach (var branch in target.Children.Where(x => x.Kind == StepTreeItemKind.Slot))
-                {
-                    var slot = branch;
-                    var item = new MenuItem
-                    {
-                        Header = "＋ 在 " + StepUiCatalog.SlotLabel(slot.SlotName ?? "") + " 中添加"
-                    };
-                    item.Click += (_, _) => _viewModel.BeginInsertInto(slot);
-                    menu.Items.Add(item);
-                }
-            }
-        }
-        if (target.Kind != StepTreeItemKind.Step)
-            Item("调用公共流程…", _viewModel.InsertPublicFlowCommand);
-        menu.Items.Add(new Separator());
-        Item("▶ 单独运行当前用例", _viewModel.RunCommand);
-        menu.Items.Add(new Separator());
-        Item("编辑步骤属性", _viewModel.EditParametersCommand);
-        Item("复制步骤及子分支", _viewModel.DuplicateCommand);
-        if (target.Kind == StepTreeItemKind.Step)
-        {
-            Item("提取为公共流程并替换…", _viewModel.ExtractPublicFlowCommand);
-            Item("复制为公共流程…", _viewModel.CopyAsPublicFlowCommand);
-        }
-        Item("复制步骤（Ctrl+C）", _viewModel.CopyStepCommand);
-        Item("粘贴步骤（Ctrl+V）", _viewModel.PasteStepCommand);
-        Item("上移", _viewModel.MoveUpCommand);
-        Item("下移", _viewModel.MoveDownCommand);
-        Item("删除", _viewModel.DeleteCommand);
-        menu.Items.Add(new Separator());
-        Item("撤销", _viewModel.UndoCommand);
-        Item("重做", _viewModel.RedoCommand);
-        Item("保存", _viewModel.SaveCommand);
-        container.ContextMenu = menu;
-    }
-
-    private void StepsList_DoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left || IsPropertyEditorOpen) return;
-        var origin = e.OriginalSource as DependencyObject;
-        // Inline inputs and dedicated action buttons own their gestures.
-        if (origin is null) return;
-        for (var ancestor = origin; ancestor is not null; ancestor = VisualTreeHelper.GetParent(ancestor))
-            if (ancestor is Button or TextBox) return;
-        var container = ItemsControl.ContainerFromElement(StepsList, origin) as ListBoxItem;
-        if (container?.DataContext is not StepRowProjection { IsStep: true } row) return;
-        _viewModel.SelectItem(row.Item);
-        if (StepSelectionKey.Of(_viewModel.SelectedItem) != StepSelectionKey.Of(row.Item)) return;
+        e.Handled = true;
+        if (sender is not Button { Tag: StepTreeItem item } ||
+            item.Kind != StepTreeItemKind.Step || !TryLeaveInspector()) return;
+        _viewModel.SelectItem(item);
+        if (!ReferenceEquals(_viewModel.SelectedItem, item)) return;
         if (_viewModel.EditParametersCommand.CanExecute())
         {
             _focusPrimaryOnNextInspector = true;
             _viewModel.EditParametersCommand.Execute();
-            e.Handled = true;
         }
     }
 
