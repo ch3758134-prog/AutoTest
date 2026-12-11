@@ -198,7 +198,17 @@ public partial class TestStepInspector : UserControl
         _selected?.StepType == "WaveStop" ? 310 :
         _selected?.TargetCategory == "wave" ? 560 :
         IsDbcSignal ? 620 : 440;
-    private ComboBox ActiveTargetPicker => IsCanSend ? CanTargetPicker : TargetPicker;
+    // CAN sending uses the DBC picker, not a second hidden ComboBox.
+    // Keep its draft selection in the editor model rather than in WPF state.
+    private MappingChoice? _canTargetCandidate;
+    private MappingChoice? ActiveTargetChoice => IsCanSend
+        ? _canTargetCandidate : TargetPicker.SelectedItem as MappingChoice;
+
+    private void SelectActiveTarget(MappingChoice? selected)
+    {
+        if (IsCanSend) _canTargetCandidate = selected;
+        else TargetPicker.SelectedItem = selected;
+    }
     private uint _selectedMask;
     private readonly CheckBox[] _rawKeys = new CheckBox[20];
     private bool _updatingRawKeys;
@@ -759,9 +769,9 @@ public partial class TestStepInspector : UserControl
         _allTargets.Clear();
         AvailableTargets.Clear();
         _selectedTarget = null;
+        _canTargetCandidate = null;
         _targetRevisionWarning = "";
         TargetSearch.Text = "";
-        CanTargetSearch.Text = "";
         CanSendPanel.Visibility = IsCanSend ? Visibility.Visible : Visibility.Collapsed;
         // Wave comparison is a single resource choice, not a half-empty
         // two-column form next to unrelated raw operation fields.
@@ -893,7 +903,7 @@ public partial class TestStepInspector : UserControl
         }
         if (_selectedTarget?.Mapping == match.Mapping) return;
         _filteringTargets = true;
-        try { ActiveTargetPicker.SelectedItem = match; }
+        try { SelectActiveTarget(match); }
         finally { _filteringTargets = false; }
         UpdateTarget();
         MarkDraftChanged();
@@ -943,8 +953,8 @@ public partial class TestStepInspector : UserControl
         _filteringTargets = true;
         try
         {
-            ActiveTargetPicker.SelectedItem = preferred ??
-                (AvailableTargets.Count == 1 ? AvailableTargets[0] : null);
+            SelectActiveTarget(preferred ??
+                (AvailableTargets.Count == 1 ? AvailableTargets[0] : null));
         }
         finally { _filteringTargets = false; }
         UpdateTarget();
@@ -1049,7 +1059,7 @@ public partial class TestStepInspector : UserControl
 
     private void UpdateTarget()
     {
-        var selected = ActiveTargetPicker.SelectedItem as MappingChoice;
+        var selected = ActiveTargetChoice;
         if (IsCanSend && selected is not null && _selectedTarget is { } prior &&
             selected.Mapping == prior.Mapping &&
             (selected.Message is null) == (prior.Message is null))
@@ -1480,7 +1490,7 @@ public partial class TestStepInspector : UserControl
             x.Mapping.Kind == TestTargetKind.RawCan && x.Mapping.Name == "原始 ECU CAN");
         if (raw is null) return;
         _filteringTargets = true;
-        try { ActiveTargetPicker.SelectedItem = raw; }
+        try { SelectActiveTarget(raw); }
         finally { _filteringTargets = false; }
         UpdateTarget();
         // Keep even incomplete draft bytes; applying still validates them.
