@@ -51,6 +51,18 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void ProductionRawScanRoutingWaitsForStartupRestoreAndStopsAtShutdown()
+    {
+        var host = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "ProductionStationHost.cs"));
+        Assert.Contains("canRouteBarcode:", host);
+        Assert.Contains("_startupRestoreTask is { IsCompletedSuccessfully: true }",
+            host);
+        Assert.Contains("_started && !_closing", host);
+        Assert.Contains("await activating.Task", host);
+    }
+
+    [Fact]
     public void InterruptionPresentationUsesRealRunModelProperties()
     {
         var type = typeof(AutomaticTestHomeViewModel);
