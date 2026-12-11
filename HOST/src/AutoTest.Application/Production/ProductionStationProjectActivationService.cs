@@ -35,9 +35,9 @@ public sealed class ProductionStationProjectActivationService
         var (definition, manifestHash) =
             await ProjectRepository.OpenWithFingerprintAsync(exact.ManifestPath, ct);
         var context = new OpenProjectContext(definition, exact.ManifestPath, manifestHash);
-        await StationCanConnectionService.ApplyProjectRateIfConnectedAsync(
-            _hardware, context.RootDirectory);
-
+        // Resolve and validate the new TEST plan before changing the
+        // connected controller's bitrate. An invalid project must not
+        // disturb the CAN configuration of the currently selected ECU.
         var prior = _plans.Current?.Project;
         try
         {
@@ -56,6 +56,8 @@ public sealed class ProductionStationProjectActivationService
                 if (_plans.Current?.Project.Definition.Id.Value != selected.ProjectId)
                     throw new InvalidDataException("工程 TEST 无法读取：" + _plans.Issue);
             }
+            await StationCanConnectionService.ApplyProjectRateIfConnectedAsync(
+                _hardware, context.RootDirectory);
             await _projects.SelectAsync(exact);
             return exact;
         }
