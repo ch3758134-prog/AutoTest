@@ -231,7 +231,8 @@ public sealed class TestEditorViewModel : BindableBase
                     Phase: TestPhase.Test });
         ToggleBreakpointCommand = new DelegateCommand(
             ToggleBreakpoint, () => !IsBusy && !HasNewStepDraft &&
-                SelectedItem?.Kind == StepTreeItemKind.Step);
+                SelectedItem is { Kind: StepTreeItemKind.Step,
+                    Phase: TestPhase.Test });
         ContinueDebugCommand = new DelegateCommand(() =>
         {
             if (!_engineeringDebugPaused || !IsBusy) return;
@@ -2127,7 +2128,8 @@ public sealed class TestEditorViewModel : BindableBase
 
     public void ToggleBreakpoint()
     {
-        if (_selectedItem?.Step is not { } step || IsBusy || !CanProceed()) return;
+        if (_selectedItem is not { Phase: TestPhase.Test, Step: { } step } ||
+            IsBusy || !CanProceed()) return;
         var next = step.Properties.GetValueOrDefault("editor.breakpoint", "false") == "true"
             ? "false" : "true";
         Mutate(() => _transaction.SetProperty(step.Id, "editor.breakpoint", next),
