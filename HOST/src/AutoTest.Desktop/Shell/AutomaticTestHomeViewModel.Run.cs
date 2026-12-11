@@ -1469,9 +1469,10 @@ public sealed partial class AutomaticTestHomeViewModel
                     // prerequisite/physical-state fault, not a normal ECU
                     // functional FAIL that can safely be carried forward.
                     var boundaryFault = run.Facts.FirstOrDefault(f =>
-                        f.Type == "PrepareGate" ||
-                        f.Phase is TestPhase.Prepare or TestPhase.Cleanup &&
-                        f.Status is not (RealStepStatus.Completed or RealStepStatus.Skipped));
+                        (f.Type == "PrepareGate" ||
+                         f.Phase is TestPhase.Prepare or TestPhase.Cleanup) &&
+                        f.Status is not (RealStepStatus.Completed or
+                            RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
                     if (boundaryFault is not null)
                         throw new InvalidDataException("用例准备或收尾失败，不能继续：" +
                             item.Entry.DisplayName + "；" +
