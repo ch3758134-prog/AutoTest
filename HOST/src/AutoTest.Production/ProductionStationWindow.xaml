@@ -5,7 +5,7 @@
  xmlns:shell="clr-namespace:AutoTest.Desktop.Shell;assembly=AutoTest.Desktop"
  Title="AutoTest · 生产检测" Width="1480" Height="890"
  MinWidth="920" MinHeight="580"
- WindowStartupLocation="CenterScreen"
+ WindowStartupLocation="CenterScreen" WindowState="Maximized"
  FontFamily="{StaticResource UiFont}" FontSize="13"
  Background="#F4F6F8" Foreground="#263D51" UseLayoutRounding="True">
  <Window.Resources>

@@ -164,4 +164,25 @@ public sealed class ProfessionalComponentContractsTests
                     StringComparison.Ordinal) == true);
     }
 
+
+    [Fact]
+    public void ActualEngineeringExecutionTimelineUsesProfessionalReadOnlyGrid()
+    {
+        var shell = View("MainWindow.xaml");
+        var grid = Named(shell, "RunFactsGrid");
+        Assert.Equal("SfDataGrid", grid.Name.LocalName);
+        Assert.Equal("{Binding ActiveEditorTab.Editor.RunFactRows}",
+            (string?)grid.Attribute("ItemsSource"));
+        Assert.Equal("False", (string?)grid.Attribute("AllowEditing"));
+        Assert.Equal("AutoLastColumnFill", (string?)grid.Attribute("ColumnSizer"));
+        Assert.Equal(new[] { "Type", "Status", "Actual", "Detail" },
+            grid.Descendants().Where(element =>
+                    element.Name.LocalName == "GridTextColumn")
+                .Select(element => (string?)element.Attribute("MappingName")));
+        Assert.DoesNotContain(shell.Descendants(),
+            element => element.Name.LocalName == "DataGrid" &&
+                (string?)element.Attribute("ItemsSource") ==
+                "{Binding ActiveEditorTab.Editor.RunFactRows}");
+    }
+
 }
