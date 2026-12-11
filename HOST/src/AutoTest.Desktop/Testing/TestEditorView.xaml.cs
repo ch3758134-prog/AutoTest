@@ -438,7 +438,7 @@ public partial class TestEditorView : UserControl
     }
 
     private void PaletteCategory_SelectionChanged(object sender,
-        SelectionChangedEventArgs e)
+        System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (_changingPaletteCategory ||
             PaletteCategories.SelectedItem is not StepPaletteSection selected)
@@ -769,7 +769,7 @@ public partial class TestEditorView : UserControl
         else _activeQuickItem = item;
     }
 
-    private void ProfessionalIgn_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ProfessionalIgn_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _committingQuickValue ||
             sender is not ComboBox { DataContext: StepTreeItem item } ||
