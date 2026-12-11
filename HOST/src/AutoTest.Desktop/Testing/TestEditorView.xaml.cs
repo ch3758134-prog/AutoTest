@@ -533,8 +533,13 @@ public partial class TestEditorView : UserControl
         var moving = e.DraggingNodes.Select(node => node.Item)
             .OfType<StepTreeItem>().ToArray();
         if (moving.Length == 0 || target.Kind != StepTreeItemKind.Step) return;
-        _viewModel.MoveSelectedItemsRelative(moving, target,
-            after: e.DropPosition == DropPosition.DropBelow);
+        // SfTreeGrid is still finalizing its native drag gesture here.
+        // Defer the immutable document rebuild until that visual event exits.
+        // The target and selected steps carry stable canonical StepIds.
+        var after = e.DropPosition == DropPosition.DropBelow;
+        Dispatcher.BeginInvoke(new Action(() =>
+            _viewModel.MoveSelectedItemsRelative(moving, target, after)),
+            DispatcherPriority.Background);
     }
 
     private void ProfessionalStepsTree_SelectionChanged(
