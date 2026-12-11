@@ -15,6 +15,20 @@ public static class CommunityUiLicense
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "AutoTest", "syncfusion-license.txt");
 
+    /// <summary>Explain the one-time free-license setup before any vendor UI is built.</summary>
+    public static void ShowSetupRequirement()
+    {
+        System.Windows.MessageBox.Show(
+            "专业界面组件需要完成一次免费的社区许可证注册。\n" +
+            "符合 Syncfusion Community License 条件的个人开发者可免费申请。\n\n" +
+            "申请：https://www.syncfusion.com/products/communitylicense\n" +
+            "取得许可证后，将密钥保存在本机：\n" + LocalLicensePath +
+            "\n\n密钥只留在本机，不写入 GitHub 或 ECU 工程。",
+            "AutoTest · 首次配置",
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Information);
+    }
+
     public static bool Register()
     {
         var key = Environment.GetEnvironmentVariable("SYNCFUSION_LICENSE_KEY");
