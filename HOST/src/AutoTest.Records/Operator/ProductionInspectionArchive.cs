@@ -139,6 +139,12 @@ public static class ProductionInspectionArchive
             if (!caseRoot.TryGetProperty("RunId", out var storedRun) ||
                 !storedRun.TryGetGuid(out var storedRunId) ||
                 storedRunId != caseRunId ||
+                !caseRoot.TryGetProperty("Verdict", out var executionVerdict) ||
+                executionVerdict.ValueKind != JsonValueKind.String ||
+                // The raw coordinator verdict can precede RECORD's evidence
+                // downgrade to Inconclusive. A certified Passed case, however,
+                // must have actually passed the physical executor too.
+                (verdict == "Passed" && executionVerdict.GetString() != "Passed") ||
                 !caseRoot.TryGetProperty("Facts", out var actualFacts) ||
                 actualFacts.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException("用例原始事实与父检测身份不一致：" + prefix);
@@ -165,6 +171,23 @@ public static class ProductionInspectionArchive
                 !session.TryGetProperty("DutSerial", out var dut) ||
                 dut.GetString() != parent.GetProperty("DutSerial").GetString())
                 throw new InvalidDataException("整组 TEST 会话身份或用例数量与本台不一致。");
+            if (!session.TryGetProperty("Cases", out var executedCases) ||
+                executedCases.ValueKind != JsonValueKind.Array ||
+                executedCases.GetArrayLength() != sequence)
+                throw new InvalidDataException("整组 TEST 会话缺少完整的用例执行列表。");
+            var sequenceIndex = 0;
+            foreach (var executed in executedCases.EnumerateArray())
+            {
+                var reported = cases[sequenceIndex++];
+                if (!executed.TryGetProperty("CaseRunId", out var childRun) ||
+                    !childRun.TryGetGuid(out var childRunId) ||
+                    childRunId != reported.GetProperty("RunId").GetGuid() ||
+                    !executed.TryGetProperty("Verdict", out var childVerdict) ||
+                    childVerdict.ValueKind != JsonValueKind.String ||
+                    childVerdict.GetString() != reported.GetProperty("Verdict").GetString())
+                    throw new InvalidDataException(
+                        "整组 TEST 会话用例顺序或判定与正式检测记录不一致。");
+            }
             using var timelineStream = timeline.Open();
             using var timelineDocument = JsonDocument.Parse(timelineStream,
                 new JsonDocumentOptions { MaxDepth = 48 });

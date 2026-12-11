@@ -42,7 +42,8 @@ public sealed class ProductionInspectionArchiveTests
     // File-level fixture follows the production ZIP schema; it is never
     // presented as evidence of physical ECU testing.
     private static void WritePackage(string path, Guid inspectionId,
-        string receipt, string html, string canContents)
+        string receipt, string html, string canContents,
+        bool mismatchedRawPass = false, bool mismatchedSessionRun = false)
     {
         var evidence = new Dictionary<string, byte[]>
         {
@@ -59,12 +60,15 @@ public sealed class ProductionInspectionArchiveTests
             {
                 var number = (++sequence).ToString("D2");
                 var run = child.GetProperty("RunId").GetGuid();
+                var verdict = child.GetProperty("Verdict").GetString();
                 evidence["cases/" + number + "-report.html"] =
                     Encoding.UTF8.GetBytes("<html>synthetic case report</html>");
                 evidence["cases/" + number + "-steps-and-can.json"] =
                     JsonSerializer.SerializeToUtf8Bytes(new
                     {
-                        RunId = run, Facts = Array.Empty<object>()
+                        RunId = run,
+                        Verdict = mismatchedRawPass && sequence == 1 ? "Failed" : verdict,
+                        Facts = Array.Empty<object>()
                     });
             }
         }
@@ -78,7 +82,15 @@ public sealed class ProductionInspectionArchiveTests
                     JsonSerializer.SerializeToUtf8Bytes(new
                     {
                         ProjectRunId = inspectionId, CompletedCases = count,
-                        DutSerial = receipt.GetProperty("DutSerial").GetString()
+                        DutSerial = receipt.GetProperty("DutSerial").GetString(),
+                        Cases = receipt.GetProperty("Cases").EnumerateArray()
+                            .Select((child, index) => new
+                            {
+                                CaseRunId = mismatchedSessionRun && index == 0
+                                    ? Guid.NewGuid()
+                                    : child.GetProperty("RunId").GetGuid(),
+                                Verdict = child.GetProperty("Verdict").GetString()
+                            }).ToArray()
                     });
                 evidence["project-run/can-timeline.json"] =
                     JsonSerializer.SerializeToUtf8Bytes(new
@@ -427,6 +439,35 @@ public sealed class ProductionInspectionArchiveTests
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Update))
                 zip.GetEntry("project-run/can-timeline.json")!.Delete();
 
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(
+                    started, id, "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void ValidHashesCannotCertifyContradictoryTestRunEvidence(
+        bool mismatchedRawPass, bool mismatchedSessionRun)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-case-identity-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(4), "ECU-CASE-IDENTITY", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(day, stem + ".zip"), id,
+                Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1",
+                mismatchedRawPass, mismatchedSessionRun);
             Assert.Throws<InvalidDataException>(() =>
                 ProductionInspectionArchive.CommitTerminal(
                     started, id, "生产检测 PASS", root, requireArchive: true));
