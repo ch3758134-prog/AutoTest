@@ -48,9 +48,45 @@ public sealed record InspectionCaseAssessment(
     RealStepFact? BlockingBoundaryFailure);
 
 
+/// <summary>
+/// Controller transport acknowledgment counts, not an estimated ECU progress.
+/// A verified count may never exceed the transport-acknowledged count.
+/// </summary>
+public readonly record struct FlashProgressSample(
+    long AcknowledgedBytes, long VerifiedBytes, long TotalBytes);
+
 /// <summary>Pure projection of actual TEST evidence; not another TEST executor.</summary>
 public static class InspectionRunFacts
 {
+    /// <summary>Parse only hardware-originated FLASH progress evidence.</summary>
+    public static bool TryParseFlashProgress(string line, out FlashProgressSample sample)
+    {
+        sample = default;
+        if (string.IsNullOrEmpty(line)) return false;
+        const string prefix = "FLASH_PROGRESS ";
+        var at = line.IndexOf(prefix, StringComparison.Ordinal);
+        if (at < 0) return false;
+        var fields = line[(at + prefix.Length)..].Split(' ',
+            StringSplitOptions.RemoveEmptyEntries);
+        static bool Field(string[] fields, string key, out long value)
+        {
+            value = 0;
+            var match = fields.FirstOrDefault(x =>
+                x.StartsWith(key, StringComparison.Ordinal));
+            return match is not null && long.TryParse(match[key.Length..],
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+        if (!Field(fields, "ACK=", out var acknowledged) ||
+            !Field(fields, "CHECKSUM_OK=", out var verified) ||
+            !Field(fields, "TOTAL=", out var total) ||
+            total <= 0 || acknowledged < 0 || acknowledged > total ||
+            verified < 0 || verified > acknowledged)
+            return false;
+        sample = new FlashProgressSample(acknowledged, verified, total);
+        return true;
+    }
+
     /// <summary>
     /// Ordinary ECU function failures do not revoke the shared TEST session.
     /// A failed preparation/cleanup boundary, inconclusive record or aborted
