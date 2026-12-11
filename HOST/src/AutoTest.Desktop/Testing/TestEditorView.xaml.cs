@@ -563,10 +563,39 @@ public partial class TestEditorView : UserControl
         finally { _restoringProfessionalTree = false; }
     }
 
+    private static IEnumerable<DependencyObject> Ancestors(DependencyObject start)
+    {
+        for (DependencyObject? current = start; current is not null;)
+        {
+            yield return current;
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+    }
+
+    private void ProfessionalTree_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject origin) return;
+        var item = Ancestors(origin).OfType<FrameworkElement>()
+            .Select(element => element.DataContext).OfType<StepTreeItem>()
+            .FirstOrDefault();
+        if (item is null || ProfessionalStepsTree.SelectedItems.Contains(item))
+            return; // A multi-selection's context menu applies to the whole selection.
+        if (!TryLeaveInspector()) { e.Handled = true; return; }
+        ProfessionalStepsTree.SelectedItems.Clear();
+        ProfessionalStepsTree.SelectedItem = item;
+        _viewModel.UpdateSelectedItems([item]);
+        _viewModel.SelectItem(item);
+    }
+
     private void ProfessionalStepsTree_DoubleClick(object sender,
         MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left || IsPropertyEditorOpen ||
+            e.OriginalSource is not DependencyObject origin ||
+            Ancestors(origin).Any(element =>
+                element is TextBoxBase or ComboBox or Button or ScrollBar) ||
             ProfessionalStepsTree.SelectedItem is not StepTreeItem
                 { Kind: StepTreeItemKind.Step } item) return;
         _viewModel.SelectItem(item);
