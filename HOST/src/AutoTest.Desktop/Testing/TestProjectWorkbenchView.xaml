@@ -21,6 +21,8 @@
    <DockPanel Margin="14,0">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
      VerticalAlignment="Center">
+     <Button Content="检查所选" Command="{Binding PreflightSelectedCommand}"
+      Margin="0,0,7,0" Padding="11,7" ToolTip="执行前检查所选用例与工程资源"/>
      <Button Content="▶ 运行所选" Command="{Binding RunSelectedCommand}"
       Style="{StaticResource AtPrimaryButton}" Margin="0,0,7,0" Padding="11,7"
       ToolTip="按顺序运行已选用例"/>

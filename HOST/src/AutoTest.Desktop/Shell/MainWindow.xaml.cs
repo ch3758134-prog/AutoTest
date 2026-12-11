@@ -30,15 +30,13 @@ public partial class MainWindow : Window
     private Task? _shutdownTask;
     private bool _closeAttemptPending;
     private bool _bottomVisible; // On entry: no real event rows => dock closed, tab remains recoverable.
-    private bool _inspectorVisible; // Full-width test table first; inspector is opt-in.
     private bool _restoringDocumentTab;
-    private bool _dockStateRestored;
     private bool _bottomManualLayout;
     private bool _treeAutoNarrow;
     private bool _treeUserSized;
     private double _savedTreeWidth = 238;
     private double _savedCanWidth = 400;
-    private bool _canRequestedVisible = true;
+    private bool _canRequestedVisible;
     private TestEditorViewModel? _activeRunFacts;
     private bool _lastNavigationWasTestCase;
 
@@ -59,34 +57,6 @@ public partial class MainWindow : Window
             EngineeringCanColumn.Width = new GridLength(_savedCanWidth);
         }
         EngineeringCanMonitor.BindSource(viewModel);
-        // Restore only once after all stable docking children exist. Syncfusion
-        // serializes by child Name; never recreate the live CAN or Inspector
-        // views merely to switch between TEST cases.
-        EngineeringToolDocks.Loaded += (_, _) =>
-        {
-            if (_dockStateRestored) return;
-            _dockStateRestored = true;
-            try
-            {
-                // A previous component version may have persisted a layout
-                // that no longer matches the current two named dock children.
-                if (!EngineeringToolDocks.LoadDockState())
-                    EngineeringToolDocks.ResetState();
-            }
-            catch (IOException error) { Trace.TraceWarning("Dock state: " + error); EngineeringToolDocks.ResetState(); }
-            catch (InvalidOperationException error) { Trace.TraceWarning("Dock state: " + error); EngineeringToolDocks.ResetState(); }
-            // Restore happens before final measure. Reject an unusable
-            // 90-pixel pane only after the dock has its actual workspace width.
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (EngineeringToolDocks.ActualWidth < 600) return;
-                if (EngineeringCanMonitor.Visibility == Visibility.Visible &&
-                        EngineeringCanMonitor.ActualWidth < 230 ||
-                    InspectorDock.Visibility == Visibility.Visible &&
-                        InspectorDock.ActualWidth < 230)
-                    EngineeringToolDocks.ResetState();
-            }), System.Windows.Threading.DispatcherPriority.Loaded);
-        };
         _viewModel.OpenEditors.CollectionChanged += OnOpenEditorsChanged;
         // The editor viewport is permanent. Each open document has an
         // attached view, and inactive views stay collapsed rather than being
@@ -462,15 +432,6 @@ public partial class MainWindow : Window
 
     private void ApplyPanelLayout()
     {
-        // Inspection preparation already contains its own full-width editors
-        // (scanner, FLASH entry and fixture procedure). A redundant shell-side
-        // Inspector would unnecessarily compress those configuration tabs.
-        var content = _viewModel.ActiveEditorTab?.View;
-        // Project home/resources are full-width task surfaces, not step editors.
-        // They must not inherit an empty 410px inspector or an irrelevant CAN
-        // observation tray from the last TEST editor.
-        // The engineering explorer is stable while external tool windows are open.
-        // No tool landing page can collapse the engineer's active document.
         if (EngineeringExplorer.Visibility != Visibility.Visible)
             EngineeringExplorer.Visibility = Visibility.Visible;
         if (EngineeringExplorerSplitter.Visibility != Visibility.Visible)
@@ -479,42 +440,26 @@ public partial class MainWindow : Window
         if (TreeColumn.Width.Value <= 0)
             TreeColumn.Width = new GridLength(_savedTreeWidth);
 
-        // Fit side docks to the actual window, retaining the same CAN monitor
-        // instance and stream when TEST cases are switched.
-        var isProjectLanding = content is null or ProjectOverviewView or
-            EngineeringResourcesView or ProjectConfigurationOverviewView;
-        var showInspector = _inspectorVisible && !isProjectLanding &&
-            (_viewModel.ActiveEditorTab?.Inspector is not null);
-        // Landing pages and resources are tasks, not measurement dashboards.
-        // Keep the single live monitor subscribed but reclaim its visual area.
-        var showCan = _canRequestedVisible && !isProjectLanding;
-        var showTools = showCan || showInspector;
-        // The professional manager owns its *internal* CAN/Inspector layout.
-        // The outer shell reserves only one tool region, avoiding three
-        // competing widths when docking or restoring its panels.
-        var desiredTools = showCan && showInspector
-            ? Math.Max(650, _savedCanWidth)
-            : showCan ? Math.Max(340, _savedCanWidth)
-            : 350;
-        var minimumEditor = ActualWidth < 1300 ? 390 : 490;
-        var availableTools = Math.Max(275, ActualWidth -
-            TreeColumn.Width.Value - 4 - minimumEditor - 5);
+        // One allocation authority: the shell keeps the editor usable and
+        // hides only the optional CAN surface when available width is scarce.
+        // The monitor source, current frame and requested visibility survive.
+        var content = _viewModel.ActiveEditorTab?.View;
+        var minimumEditor = ActualWidth < 1300 ? 390 : 520;
+        var availableCan = Math.Max(0, ActualWidth - TreeColumn.Width.Value -
+            EngineeringExplorerSplitterColumn.Width.Value - minimumEditor - 5);
+        var showCan = _canRequestedVisible && availableCan >= 320;
+        var desiredCan = Math.Max(340, _savedCanWidth);
         SetColumnWidthIfDifferent(EngineeringCanColumn,
-            showTools ? Math.Min(desiredTools, availableTools) : 0);
-        SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, showTools ? 5 : 0);
-        var splitterVisibility = showTools ? Visibility.Visible : Visibility.Collapsed;
-        if (EngineeringCanSplitter.Visibility != splitterVisibility)
-            EngineeringCanSplitter.Visibility = splitterVisibility;
-        var canVisibility = showCan ? Visibility.Visible : Visibility.Collapsed;
-        if (EngineeringCanMonitor.Visibility != canVisibility)
-            EngineeringCanMonitor.Visibility = canVisibility;
-        var inspectorVisibility = showInspector
-            ? Visibility.Visible : Visibility.Collapsed;
-        if (InspectorDock.Visibility != inspectorVisibility)
-            InspectorDock.Visibility = inspectorVisibility;
-        var toolsVisibility = showTools ? Visibility.Visible : Visibility.Collapsed;
-        if (EngineeringToolDocks.Visibility != toolsVisibility)
-            EngineeringToolDocks.Visibility = toolsVisibility;
+            showCan ? Math.Min(desiredCan, availableCan) : 0);
+        SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, showCan ? 5 : 0);
+        var visibility = showCan ? Visibility.Visible : Visibility.Collapsed;
+        if (EngineeringCanSplitter.Visibility != visibility)
+            EngineeringCanSplitter.Visibility = visibility;
+        if (EngineeringCanMonitor.Visibility != visibility)
+            EngineeringCanMonitor.Visibility = visibility;
+
+        var isProjectLanding = content is ProjectOverviewView or
+            EngineeringResourcesView or ProjectConfigurationOverviewView;
         var showObservation = _bottomVisible && !isProjectLanding;
         SetRowHeightIfDifferent(BottomRow, showObservation ? 180 : 0);
         SetRowHeightIfDifferent(BottomSplitterRow, showObservation ? 4 : 0);
@@ -596,9 +541,5 @@ public partial class MainWindow : Window
         _bottomVisible = !_bottomVisible;
         ApplyPanelLayout();
     }
-    private void ToggleInspector_Click(object sender, RoutedEventArgs e)
-    {
-        _inspectorVisible = !_inspectorVisible;
-        ApplyPanelLayout();
-    }
+
 }

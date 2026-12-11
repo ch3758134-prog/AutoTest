@@ -11,12 +11,6 @@ namespace AutoTest.Desktop.Shell;
 public partial class ProjectConfigurationOverviewView : UserControl
 {
     private readonly MainWindowViewModel _shell;
-    public ContentControl InspectorHost { get; } = new()
-    {
-        HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        VerticalContentAlignment = VerticalAlignment.Stretch
-    };
-
     public ProjectConfigurationOverviewView(MainWindowViewModel shell,
         ProjectWorkspaceService workspace)
     {

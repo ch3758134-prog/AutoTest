@@ -36,6 +36,30 @@
    <TextBlock Text="{Binding CurrentProjectName}" FontSize="27"
     FontWeight="SemiBold" Foreground="#183A58" Margin="0,4,0,5"
     TextWrapping="Wrap"/>
+   <!-- Metadata editing belongs to the project task, not a hidden inspector. -->
+   <Expander Header="工程信息" IsExpanded="False" Margin="0,0,0,14"
+    FontWeight="SemiBold" FontSize="14">
+    <Border Style="{StaticResource WorkCard}" Margin="0,6,0,0">
+     <StackPanel>
+      <WrapPanel>
+       <StackPanel Width="245" Margin="0,0,15,10">
+        <TextBlock Text="工程名称" Foreground="#64758C" Margin="0,0,0,4"/>
+        <TextBox Text="{Binding EngineeringNameDraft,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" MinHeight="34"/>
+       </StackPanel>
+       <StackPanel Width="200" Margin="0,0,15,10">
+        <TextBlock Text="产品型号" Foreground="#64758C" Margin="0,0,0,4"/>
+        <TextBox Text="{Binding EngineeringModelDraft,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" MinHeight="34"/>
+       </StackPanel>
+       <StackPanel Width="200" Margin="0,0,0,10">
+        <TextBlock Text="客户代码" Foreground="#64758C" Margin="0,0,0,4"/>
+        <TextBox Text="{Binding EngineeringCustomerDraft,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" MinHeight="34"/>
+       </StackPanel>
+      </WrapPanel>
+      <Button Content="保存工程信息" Command="{Binding SaveEngineeringProjectInfoCommand}"
+       HorizontalAlignment="Left" Padding="15,9" MinHeight="36"/>
+     </StackPanel>
+    </Border>
+   </Expander>
    
    <Border Style="{StaticResource WorkCard}">
     <StackPanel>

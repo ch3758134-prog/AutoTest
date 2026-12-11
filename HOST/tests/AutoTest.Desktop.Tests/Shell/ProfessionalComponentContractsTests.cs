@@ -59,27 +59,47 @@ public sealed class ProfessionalComponentContractsTests
     }
 
     [Fact]
-    public void EngineeringCanAndInspectorAreIndependentProfessionalDocks()
+    public void LiveCanMonitorHasOneResizableHostAndTestPropertiesStayInPopup()
     {
         var shell = View("MainWindow.xaml");
-        var dock = Named(shell, "EngineeringToolDocks");
-        Assert.Equal("DockingManager", dock.Name.LocalName);
-        Assert.Equal("True", (string?)dock.Attribute("PersistState"));
         var can = Named(shell, "EngineeringCanMonitor");
         Assert.Equal("EngineeringCanMonitorView", can.Name.LocalName);
-        Assert.Contains(dock.Descendants(), child => child == can);
-        var inspector = Named(shell, "InspectorDock");
-        Assert.Contains(dock.Descendants(), child => child == inspector);
-        // Syncfusion defaults dock children to a tiny width unless explicitly
-        // sized. A successful XAML parse alone did not catch unusable panels.
-        var dockWidth = XName.Get("DesiredWidthInDockedMode", dock.Name.NamespaceName);
-        Assert.True(double.TryParse((string?)can.Attribute(dockWidth), out var canWidth) &&
-            canWidth >= 300, "CAN monitor must have a usable default width.");
-        Assert.True(double.TryParse((string?)inspector.Attribute(dockWidth), out var inspectorWidth) &&
-            inspectorWidth >= 300, "Step inspector must have a usable default width.");
-        Assert.Contains(shell.Descendants(), x =>
-            x.Name.LocalName == "Grid" &&
-            (string?)x.Attribute("Name") != "CanTable");
+        Assert.Equal("2", (string?)can.Attribute("Grid.Column"));
+        Assert.DoesNotContain(shell.Descendants(),
+            element => element.Name.LocalName == "DockingManager");
+        Assert.DoesNotContain(shell.Descendants(),
+            element => (string?)element.Attribute(XName.Get("Name",
+                "http://schemas.microsoft.com/winfx/2006/xaml")) == "InspectorDock");
+
+        var editor = View("TestEditorView.xaml");
+        var overlay = Named(editor, "StepPropertyOverlay");
+        Assert.Equal("Grid", overlay.Name.LocalName);
+        var propertyCard = Named(editor, "StepPropertyCard");
+        Assert.Contains(overlay.Descendants(), element => element == propertyCard);
+        Assert.Contains(overlay.Descendants(),
+            element => (string?)element.Attribute(XName.Get("Name",
+                "http://schemas.microsoft.com/winfx/2006/xaml")) == "StepPropertyHost");
+    }
+
+    [Fact]
+    public void RemovedSideInspectorsKeepTheirRealActionsInOwningPages()
+    {
+        var testProject = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
+            "UiAuditContracts", "Desktop", "Testing", "TestProjectWorkbenchView.xaml"));
+        Assert.Contains(testProject.Descendants(),
+            element => (string?)element.Attribute("Command") ==
+                "{Binding PreflightSelectedCommand}");
+
+        var projectHome = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
+            "UiAuditContracts", "Desktop", "Shell", "ProjectOverviewView.xaml"));
+        Assert.Contains(projectHome.Descendants(),
+            element => (string?)element.Attribute("Command") ==
+                "{Binding SaveEngineeringProjectInfoCommand}");
+        foreach (var field in new[] { "EngineeringNameDraft", "EngineeringModelDraft",
+                    "EngineeringCustomerDraft" })
+            Assert.Contains(projectHome.Descendants(), element =>
+                ((string?)element.Attribute("Text"))?.Contains(field,
+                    StringComparison.Ordinal) == true);
     }
 
     [Fact]

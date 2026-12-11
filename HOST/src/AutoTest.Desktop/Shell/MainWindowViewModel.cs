@@ -32,16 +32,6 @@ public sealed class EditorTabModel(string key, string title, UserControl view, F
     public string Title { get; set; } = title;
     public UserControl View { get; } = view;
     public Func<bool> ConfirmClose { get; } = confirmClose;
-    /// <summary>Right rail is the editor's only inspector, never a second copy.</summary>
-    public ContentControl? Inspector => View switch
-    {
-        TestEditorView => null,
-        PublicFlowEditorView => null,
-        TestProjectWorkbenchView project => project.InspectorHost,
-        ProjectOverviewView home => home.InspectorHost,
-        ProjectConfigurationOverviewView config => config.InspectorHost,
-        _ => null
-    };
     public object? Editor => View.DataContext;
 
     public CloseDraftDocument CloseDraft => View switch
@@ -1474,8 +1464,6 @@ public sealed partial class MainWindowViewModel : BindableBase
             _ = flowEditor.SynchronizeSavedRevisionAsync();
         RaisePropertyChanged(nameof(ActiveEditorView));
         RaisePropertyChanged(nameof(ActiveEditorTitle));
-        RaisePropertyChanged(nameof(ActiveEditorInspector));
-        RaisePropertyChanged(nameof(InspectorHeading));
         RaisePropertyChanged(nameof(IsOverviewActive));
         RaisePropertyChanged(nameof(IsEngineeringOverviewSelected));
         RaisePropertyChanged(nameof(IsEngineeringTestSelected));
@@ -1488,7 +1476,6 @@ public sealed partial class MainWindowViewModel : BindableBase
         RaiseStartStateChanged();
     }
     public UserControl? ActiveEditorView => ActiveEditorTab?.View;
-    public ContentControl? ActiveEditorInspector => ActiveEditorTab?.Inspector;
     // The engineering navigation is a stable task selector, separate from
     // transient TEST/resource document tabs. All three buttons derive their
     // selection from the SAME current document identity.
@@ -1507,15 +1494,6 @@ public sealed partial class MainWindowViewModel : BindableBase
     public bool IsConfigurationActive => ActiveEditorTab?.Key == "config-overview" ||
         ActiveEditorTab?.Key.StartsWith("config|", StringComparison.Ordinal) == true;
 
-    public string InspectorHeading => ActiveEditorTab?.View switch
-    {
-        TestEditorView => "步骤属性",
-        TestProjectWorkbenchView => "运行选择",
-        ProjectOverviewView => "对象信息",
-        ConfigurationWorkbenchView => "配置关联",
-        ProjectConfigurationOverviewView => "配置关联",
-        _ => "对象信息"
-    };
     public bool HasActiveEditor => OpenEditors.Count > 0;
     public bool NoOpenEditors => OpenEditors.Count == 0;
     public string ActiveEditorTitle => ActiveEditorTab?.Title ?? "";
@@ -1558,7 +1536,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         var lines = string.Join("\n", names.Take(8).Select(x => "  • " + x));
         if (names.Count > 8) lines += "\n  …及另外 " + (names.Count - 8) + " 个文档";
         var answer = MessageBox.Show(global::System.Windows.Application.Current.MainWindow,
-            "以下内容尚未保存（包括右侧尚未应用的步骤属性）：\n\n" + lines +
+            "以下内容尚未保存（包括浮窗中尚未应用的步骤属性）：\n\n" + lines +
             "\n\n【是】应用并保存全部修改，再继续关闭" +
             "\n【否】放弃这些草稿，直接继续关闭" +
             "\n【取消】留在当前窗口继续编辑" +
