@@ -182,7 +182,7 @@ public sealed class RealRunCoordinator
         IRealRunEventSink? events, CancellationToken external = default,
         bool retainProjectActuation = false,
         IDictionary<string, TestDatum>? projectVariables = null,
-        bool enableEngineeringBreakpoints = false)
+        bool enableEngineeringBreakpoints = false, StepId? pauseAtStep = null)
     {
         if (run.Value == Guid.Empty) throw new ArgumentException("Invalid RunId.", nameof(run));
         if (!prepared.ValidateFingerprint() || !prepared.Diagnostics.IsEmpty)
@@ -222,6 +222,9 @@ public sealed class RealRunCoordinator
         // UNKNOWN IF must not trigger further writes. User-authored tail
         // operations are ordinary TEST steps, never exception compensation.
         bool stopAfterUnknownBranch = false;
+        // Run-to is a one-shot debugger boundary, not a new TEST subset.
+        // Earlier steps execute normally to preserve their physical state.
+        var pendingRunTo = pauseAtStep;
         // Missing or invalid data must never become an empty string that could
         // accidentally satisfy an equality or be encoded as a hardware command.
         bool TryEvaluate(string input, out string value)
@@ -280,10 +283,15 @@ public sealed class RealRunCoordinator
                 // Production executes the same TEST data but must never block
                 // on an editor F9 flag while the clamp and IGN are active.
                 if (enableEngineeringBreakpoints && !retainProjectActuation &&
-                    phase == TestPhase.Test && StepExecutionPolicy.IsEnabled(node) &&
-                    node.Properties.GetValueOrDefault("editor.breakpoint", "false") == "true")
+                    phase == TestPhase.Test && StepExecutionPolicy.IsEnabled(node))
                 {
-                    lock (_gate) { _pause = true; _singleStep = false; }
+                    var runToReached = pendingRunTo == node.Id;
+                    if (runToReached) pendingRunTo = null;
+                    if (runToReached ||
+                        node.Properties.GetValueOrDefault("editor.breakpoint", "false") == "true")
+                    {
+                        lock (_gate) { _pause = true; _singleStep = false; }
+                    }
                 }
                 await Boundary(node, phase, ct);
                 await _actions.CheckHealthAsync(ct);
