@@ -90,8 +90,14 @@ public sealed class LocalResourceLibrary
             var folder = Path.Combine(_root, FolderFor(kind));
             if (!Directory.Exists(folder)) continue;
             var extension = ExtensionFor(kind);
+            // A directory junction is not a library subfolder. Do not walk
+            // outside the selected resource root through a reparse point.
             foreach (var file in Directory.EnumerateFiles(folder, "*",
-                SearchOption.AllDirectories))
+                new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint
+                }))
             {
                 if (!file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
                     continue;
@@ -214,6 +220,20 @@ public sealed class LocalResourceLibrary
         if (!full.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(KindForFile(full), resource.Kind, StringComparison.Ordinal))
             throw new InvalidDataException("资源不属于当前资源库。");
+        // The file itself and every descendant directory must be a real
+        // library entry. A symlinked parent would pass a simple prefix check
+        // while reading bytes from an arbitrary external location.
+        var relative = Path.GetRelativePath(folder, full);
+        var current = folder.TrimEnd(Path.DirectorySeparatorChar);
+        foreach (var part in Path.GetDirectoryName(relative)?
+            .Split(Path.DirectorySeparatorChar,
+                StringSplitOptions.RemoveEmptyEntries) ?? [])
+        {
+            current = Path.Combine(current, part);
+            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException(
+                    "资源所在目录是链接目录，请使用资源库内的真实文件。");
+        }
         if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("不能从链接文件绑定工程资源。");
         return full;
