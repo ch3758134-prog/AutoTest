@@ -132,4 +132,23 @@ public sealed class StandaloneProductionHostTests
         Assert.NotNull(typeof(AutomaticTestHomeViewModel)
             .GetMethod(nameof(AutomaticTestHomeViewModel.StopOperatorForShutdownAsync)));
     }
+
+    [Fact]
+    public void ProductionTerminalStartsMaximizedWithoutOversizedDpiMinimum()
+    {
+        // At 150% DPI a 1366x768 monitor offers about 910x512 WPF units.
+        // The old 920x580 minimum exceeded that work area and clipped the
+        // operator result and station controls despite WindowState=Maximized.
+        var path = Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts",
+            "ProductionStationWindow.xaml");
+        var root = System.Xml.Linq.XDocument.Load(path).Root!;
+        Assert.Equal("Maximized", (string?)root.Attribute("WindowState"));
+        Assert.True(double.Parse((string?)root.Attribute("MinWidth") ?? "0",
+            System.Globalization.CultureInfo.InvariantCulture) <= 760);
+        Assert.True(double.Parse((string?)root.Attribute("MinHeight") ?? "0",
+            System.Globalization.CultureInfo.InvariantCulture) <= 460);
+        Assert.Contains(root.Descendants(), element =>
+            element.Name.LocalName == "AutomaticTestHomeView");
+    }
+
 }
