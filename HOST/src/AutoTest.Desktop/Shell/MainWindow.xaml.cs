@@ -37,7 +37,6 @@ public partial class MainWindow : Window
     private bool _treeUserSized;
     private double _savedTreeWidth = 238;
     private double _savedCanWidth = 400;
-    private double _savedInspectorWidth = 350;
     private bool _canRequestedVisible = true;
     private TestEditorViewModel? _activeRunFacts;
     private bool _lastNavigationWasTestCase;
@@ -465,16 +464,13 @@ public partial class MainWindow : Window
         var desiredTools = showCan && showInspector
             ? Math.Max(650, _savedCanWidth)
             : showCan ? Math.Max(340, _savedCanWidth)
-            : Math.Max(330, Math.Min(_savedInspectorWidth, 450));
+            : 350;
         var minimumEditor = ActualWidth < 1300 ? 390 : 490;
         var availableTools = Math.Max(275, ActualWidth -
             TreeColumn.Width.Value - 4 - minimumEditor - 5);
         SetColumnWidthIfDifferent(EngineeringCanColumn,
             showTools ? Math.Min(desiredTools, availableTools) : 0);
         SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, showTools ? 5 : 0);
-        // Old columns remain for stable XAML identity but consume no space.
-        SetColumnWidthIfDifferent(InspectorColumn, 0);
-        SetColumnWidthIfDifferent(InspectorSplitterColumn, 0);
         var splitterVisibility = showTools ? Visibility.Visible : Visibility.Collapsed;
         if (EngineeringCanSplitter.Visibility != splitterVisibility)
             EngineeringCanSplitter.Visibility = splitterVisibility;
