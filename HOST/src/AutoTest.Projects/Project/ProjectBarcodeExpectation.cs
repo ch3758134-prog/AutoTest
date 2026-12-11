@@ -59,7 +59,7 @@ public sealed record ProjectBarcodeExpectation(string Separator,
                 string.Concat(matches.Select(match => match.Value)) != body)
                 throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
                     "固定位置使用 fixed:{ModelCode:1:6}{CustomerCode:7:6}{DutSerial:13:5}。");
-            foreach (Match match in matches)
+            foreach (System.Text.RegularExpressions.Match match in matches)
             {
                 var name = match.Groups["name"].Value;
                 if (!int.TryParse(match.Groups["start"].Value, out var start) ||
