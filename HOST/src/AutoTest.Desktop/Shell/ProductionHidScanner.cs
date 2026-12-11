@@ -68,6 +68,11 @@ public sealed class HidBarcodeFrameAssembler
         _text.Clear();
         _last = null;
         StartedAt = null;
+        // Incomplete HID frames may lose a modifier key-up notification.
+        // No modifier from a prior barcode can change the next ECU identity.
+        _shift = false;
+        _ctrl = false;
+        _alt = false;
     }
 }
 
