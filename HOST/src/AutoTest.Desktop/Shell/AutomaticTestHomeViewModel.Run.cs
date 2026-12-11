@@ -911,16 +911,6 @@ public sealed partial class AutomaticTestHomeViewModel
         Cases[_operatorActiveCaseIndex] = item with { Children = children };
     }
 
-    private static async Task SetAndCheckIgnRequestAsync(
-        HardwareConnectionService hardware, bool on, CancellationToken ct)
-    {
-        await hardware.SendManualIgnAsync(on,
-            on ? "AUTHORIZE IGN ON" : "AUTHORIZE IGN OFF", ct);
-        if (await hardware.ReadIgnLevelAsync(ct) != on)
-            throw new IOException("IGN USB 写入已应答，但主控 GET_IGN GPIO 回读" +
-                "与请求不一致；不能继续 FLASH/TEST。该回读仍不是 ECU 端子电压。");
-    }
-
     private async Task StartOperatorVerificationAsync()
     {
         if (!CanStartOperatorVerification ||
@@ -1291,10 +1281,11 @@ public sealed partial class AutomaticTestHomeViewModel
                 fixtureScopeGranted = true;
                 _productionRunStage = InspectionStage.Clamp;
                 OperatorRunState = "正在压紧夹具";
-                ProductionFixtureState = "正在请求夹具 1 压紧";
+                ProductionFixtureState = "正在压紧夹具";
                 foreach (var action in fixturePlan.Press)
                 {
                     ct.ThrowIfCancellationRequested();
+                    ProductionFixtureState = "正在压紧夹具 " + action.Clamp;
                     if (!fixtureRecoveryArmed)
                     {
                         // Scope authorization is non-actuating. Persist UNKNOWN
@@ -1364,7 +1355,6 @@ public sealed partial class AutomaticTestHomeViewModel
             }
             OperatorRunState = "正在准备测试环境";
             await WaitAtPauseBoundaryAsync("FLASH 前", ct);
-            RequireFrozenCanRate();
             // START was accepted before the FIRST fixture command.
             // Never wait for a second START after clamp and CAN feedback.
             RequireFrozenCanRate();
