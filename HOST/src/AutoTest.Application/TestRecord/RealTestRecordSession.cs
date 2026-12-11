@@ -109,7 +109,7 @@ public sealed class RealTestRecordSession : IRealRunEventSink
         PreparedTestPlan prepared, string reportDirectory, CancellationToken ct = default,
         bool retainProjectActuation = false,
         IDictionary<string, TestDatum>? projectVariables = null,
-        bool enableEngineeringBreakpoints = false)
+        bool enableEngineeringBreakpoints = false, StepId? pauseAtStep = null)
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(prepared);
@@ -163,7 +163,7 @@ public sealed class RealTestRecordSession : IRealRunEventSink
                 ct).ConfigureAwait(false);
             result = await runner.StartAsync(prepared, RunId, this, ct,
                 retainProjectActuation, projectVariables,
-                enableEngineeringBreakpoints).ConfigureAwait(false);
+                enableEngineeringBreakpoints, pauseAtStep).ConfigureAwait(false);
         }
         catch (Exception runtimeException)
         {
