@@ -150,23 +150,27 @@ public static class ProductionInspectionArchive
         // output locations. A partial copy cannot hide an intact, certified
         // record for the same physical RunId. Conflicting certified receipts
         // are never arbitrarily promoted to PASS.
-        var attempts = new Dictionary<Guid, (int Priority, string State, string? Dut)>();
+        var attempts = new Dictionary<Guid,
+            (int Priority, string State, string? Dut, string? ReceiptSha)>();
         var unidentifiableCorrupt = 0;
-        void Remember(Guid id, int priority, string state, string? dut)
+        void Remember(Guid id, int priority, string state, string? dut,
+            string? receiptSha = null)
         {
             if (attempts.TryGetValue(id, out var previous))
             {
                 if (previous.Priority >= 4) return;
                 if (previous.Priority == 3 && priority == 3 &&
                     (!string.Equals(previous.State, state, StringComparison.Ordinal) ||
-                     !string.Equals(previous.Dut, dut, StringComparison.Ordinal)))
+                     !string.Equals(previous.Dut, dut, StringComparison.Ordinal) ||
+                     !string.Equals(previous.ReceiptSha, receiptSha,
+                         StringComparison.OrdinalIgnoreCase)))
                 {
-                    attempts[id] = (4, "Corrupt", null);
+                    attempts[id] = (4, "Corrupt", null, null);
                     return;
                 }
                 if (previous.Priority >= priority) return;
             }
-            attempts[id] = (priority, state, dut);
+            attempts[id] = (priority, state, dut, receiptSha);
         }
 
         foreach (var folder in folders)
@@ -218,7 +222,7 @@ public static class ProductionInspectionArchive
                     "生产检测 PASS" => "Passed",
                     "生产检测 FAIL" => "Failed",
                     _ => "Incomplete"
-                }, dut);
+                }, dut, Sha(receipt));
             }
             catch (Exception e) when (e is IOException or JsonException or
                                        FormatException or KeyNotFoundException or
