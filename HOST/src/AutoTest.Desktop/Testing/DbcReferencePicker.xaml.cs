@@ -18,7 +18,11 @@ public partial class DbcReferencePicker : UserControl
 {
     public sealed record Option(MappingChoice? Choice, string Title, string Detail,
         string KindLabel, string SearchText, string FullDetail,
-        ManualBenchViewModel.DbcChoice? BenchChoice = null);
+        ManualBenchViewModel.DbcChoice? BenchChoice = null)
+    {
+        // Prepared once per DBC load, not concatenated for every keystroke.
+        public string GroupSearchText { get; init; } = "";
+    }
 
     public sealed record MessageOption(string Key, string Title, string Detail,
         string SearchText, IReadOnlyList<Option> Entries);
@@ -26,6 +30,7 @@ public partial class DbcReferencePicker : UserControl
     private readonly List<Option> _all = [];
     private readonly List<MessageOption> _messages = [];
     private MappingChoice? _current;
+    private MappingChoice? _resolvedCurrent;
     private ManualBenchViewModel.DbcChoice? _benchCurrent;
     private bool _benchMode;
     private bool _signalMode;
@@ -58,6 +63,9 @@ public partial class DbcReferencePicker : UserControl
             _signalMode = _all.Any(x => x.Choice?.Mapping.Kind == TestTargetKind.Signal);
             _benchCurrent = null;
             _current = selected;
+            _resolvedCurrent = selected is null ? null :
+                DbcCurrentSelection.Find(_all.Where(x => x.Choice is not null)
+                    .Select(x => x.Choice!).ToArray(), selected.Mapping);
             RebuildGroups();
             RenderSelection();
             ApplyFilter();
@@ -77,6 +85,7 @@ public partial class DbcReferencePicker : UserControl
             _benchMode = true;
             _signalMode = false;
             _current = null;
+            _resolvedCurrent = null;
             _benchCurrent = selected;
             RebuildGroups();
             RenderSelection();
@@ -101,7 +110,11 @@ public partial class DbcReferencePicker : UserControl
                 options.Select(x => x.Choice!)))
             {
                 var entries = group.Signals.Select(signal =>
-                    byChoice[signal]).ToArray();
+                    byChoice[signal] with
+                    {
+                        GroupSearchText = group.SearchText + " " +
+                            byChoice[signal].SearchText
+                    }).ToArray();
                 _messages.Add(new MessageOption(group.Key, group.Title,
                     group.Detail, group.SearchText, entries));
             }
@@ -215,9 +228,7 @@ public partial class DbcReferencePicker : UserControl
         var option = _benchMode
             ? _benchCurrent is null ? null : ToBenchOption(_benchCurrent)
             : _current is null ? null : ToOption(_current);
-        var resolved = _benchMode || _current is null ? null :
-            DbcCurrentSelection.Find(_all.Where(x => x.Choice is not null)
-                .Select(x => x.Choice!).ToArray(), _current.Mapping);
+        var resolved = _resolvedCurrent;
         if (resolved is not null) option = ToOption(resolved);
         var missingDefinition = !_benchMode && _current is not null && resolved is null;
         CurrentTitle.Text = option?.Title ?? (_benchMode
@@ -236,18 +247,17 @@ public partial class DbcReferencePicker : UserControl
     {
         if (SearchBox is null || MessagesList is null) return;
         var query = SearchBox.Text.Trim();
+        var terms = DbcSignalHierarchy.SearchTerms(query);
         var currentKey = (MessagesList.SelectedItem as MessageOption)?.Key;
         var options = _messages.Where(message =>
-            DbcSignalHierarchy.Matches(message.SearchText, query) ||
+            DbcSignalHierarchy.MatchesTerms(message.SearchText, terms) ||
             message.Entries.Any(entry =>
-                DbcSignalHierarchy.Matches(message.SearchText + " " +
-                    entry.SearchText, query))).ToArray();
+                DbcSignalHierarchy.MatchesTerms(entry.GroupSearchText, terms)))
+            .ToArray();
         MessagesList.ItemsSource = options;
         MessageOption? preferred = options.FirstOrDefault(group =>
             group.Key == currentKey);
-        var current = _current is null ? null :
-            DbcCurrentSelection.Find(_all.Where(x => x.Choice is not null)
-                .Select(x => x.Choice!).ToArray(), _current.Mapping);
+        var current = _resolvedCurrent;
         preferred ??= options.FirstOrDefault(group =>
             group.Entries.Any(entry => _benchMode
                 ? Equals(entry.BenchChoice, _benchCurrent)
@@ -270,15 +280,14 @@ public partial class DbcReferencePicker : UserControl
             ResultsList.ItemsSource = Array.Empty<Option>();
             return;
         }
-        var query = SearchBox.Text.Trim();
-        var entries = DbcSignalHierarchy.Matches(group.SearchText, query)
+        var terms = DbcSignalHierarchy.SearchTerms(SearchBox.Text);
+        var entries = DbcSignalHierarchy.MatchesTerms(group.SearchText, terms)
             ? group.Entries
-            : group.Entries.Where(option => DbcSignalHierarchy.Matches(
-                group.SearchText + " " + option.SearchText, query)).ToArray();
+            : group.Entries.Where(option =>
+                DbcSignalHierarchy.MatchesTerms(option.GroupSearchText, terms))
+                .ToArray();
         ResultsList.ItemsSource = entries;
-        var current = _current is null ? null :
-            DbcCurrentSelection.Find(_all.Where(x => x.Choice is not null)
-                .Select(x => x.Choice!).ToArray(), _current.Mapping);
+        var current = _resolvedCurrent;
         ResultsList.SelectedItem = entries.FirstOrDefault(x =>
             x.Choice?.Mapping == (current?.Mapping ?? _current?.Mapping));
     }
@@ -418,6 +427,7 @@ public partial class DbcReferencePicker : UserControl
         if (option.Choice is not { } choice ||
             _current?.Mapping == choice.Mapping) return;
         _current = choice;
+        _resolvedCurrent = choice;
         RenderSelection();
         ChoiceCommitted?.Invoke(this, new DbcReferenceChosenEventArgs(choice));
     }
