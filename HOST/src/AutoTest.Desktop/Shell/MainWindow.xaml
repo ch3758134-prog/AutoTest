@@ -306,9 +306,9 @@
      <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*" MinWidth="340"/>
       <ColumnDefinition x:Name="EngineeringCanSplitterColumn" Width="5"/>
-      <ColumnDefinition x:Name="EngineeringCanColumn" Width="400" MinWidth="0" MaxWidth="600"/>
-      <ColumnDefinition x:Name="InspectorSplitterColumn" Width="4"/>
-      <ColumnDefinition x:Name="InspectorColumn" Width="350" MinWidth="0" MaxWidth="480"/>
+      <ColumnDefinition x:Name="EngineeringCanColumn" Width="650" MinWidth="0"/>
+      <ColumnDefinition x:Name="InspectorSplitterColumn" Width="0"/>
+      <ColumnDefinition x:Name="InspectorColumn" Width="0" MinWidth="0"/>
      </Grid.ColumnDefinitions>
      <Grid Grid.Column="0">
       <Grid.RowDefinitions>
@@ -414,10 +414,12 @@
       <hardware:EngineeringCanMonitorView x:Name="EngineeringCanMonitor"
        syncfusion:DockingManager.Header="CAN 监视"
        syncfusion:DockingManager.State="Dock"
+       syncfusion:DockingManager.CanClose="False"
        syncfusion:DockingManager.SideInDockedMode="Left"/>
       <Grid x:Name="InspectorDock" Background="#FAFBFB"
        syncfusion:DockingManager.Header="步骤属性"
        syncfusion:DockingManager.State="Dock"
+       syncfusion:DockingManager.CanClose="False"
        syncfusion:DockingManager.SideInDockedMode="Right">
        <Grid.RowDefinitions>
         <RowDefinition Height="35"/>
