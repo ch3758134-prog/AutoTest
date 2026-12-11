@@ -451,25 +451,37 @@ public static class ProductionInspectionArchive
     }
 
     private static bool VerifyTerminal(string folder, Guid id, string outcome,
-        string receiptSha, string htmlSha)
+        string receiptSha, string htmlSha) =>
+        VerifyTerminal(folder, id, outcome, receiptSha, htmlSha, out _);
+
+    private static bool VerifyTerminal(string folder, Guid id, string outcome,
+        string receiptSha, string htmlSha, out string? verifiedArchiveSha)
     {
+        verifiedArchiveSha = null;
         var path = MarkerPath(folder, id);
         if (!File.Exists(path)) return false;
         var data = File.ReadAllBytes(path);
         if (data.Length is < 1 or > 8192) return false;
         var saved = JsonSerializer.Deserialize<TerminalCommit>(data);
-        return saved is { SchemaVersion: 1 or 2 } &&
-               saved.VerificationId == id && saved.Outcome == outcome &&
-               string.Equals(saved.ReceiptSha256, receiptSha,
-                   StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(saved.HtmlSha256, htmlSha,
-                   StringComparison.OrdinalIgnoreCase) &&
-               (saved.SchemaVersion == 1 ||
-                File.Exists(ArchivePath(folder, id)) &&
-                !string.IsNullOrWhiteSpace(saved.ArchiveSha256) &&
-                string.Equals(saved.ArchiveSha256,
-                    FileSha(ArchivePath(folder, id)),
-                    StringComparison.OrdinalIgnoreCase));
+        if (saved is not { SchemaVersion: 1 or 2 } ||
+            saved.VerificationId != id || saved.Outcome != outcome ||
+            !string.Equals(saved.ReceiptSha256, receiptSha,
+                StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(saved.HtmlSha256, htmlSha,
+                StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (saved.SchemaVersion == 1) return true;
+        var archive = ArchivePath(folder, id);
+        if (!File.Exists(archive) || string.IsNullOrWhiteSpace(saved.ArchiveSha256))
+            return false;
+        var actual = FileSha(archive);
+        if (!string.Equals(saved.ArchiveSha256, actual,
+                StringComparison.OrdinalIgnoreCase))
+            return false;
+        // No second gigabyte-scale ZIP hash is needed within this inspection
+        // history read; this exact SHA just passed the immutable marker check.
+        verifiedArchiveSha = actual;
+        return true;
     }
 
     // Switching output location must not make past inspections disappear from
@@ -574,17 +586,19 @@ public static class ProductionInspectionArchive
                     Remember(id, 2, "Incomplete", dut);
                     continue;
                 }
-                if (!File.Exists(htmlPath) || !VerifyTerminal(folder, id, outcome,
-                        Sha(receipt), Sha(File.ReadAllBytes(htmlPath))))
+                if (!File.Exists(htmlPath))
+                    throw new InvalidDataException("检测报告不存在。");
+                var receiptSha = Sha(receipt);
+                var htmlSha = Sha(File.ReadAllBytes(htmlPath));
+                if (!VerifyTerminal(folder, id, outcome, receiptSha, htmlSha,
+                        out var certifiedArchiveSha))
                     throw new InvalidDataException("检测终态标记或内容校验失败。");
                 Remember(id, 3, outcome switch
                 {
                     "生产检测 PASS" => "Passed",
                     "生产检测 FAIL" => "Failed",
                     _ => "Incomplete"
-                }, dut, Sha(receipt), FileSha(htmlPath),
-                    File.Exists(ArchivePath(folder, id))
-                        ? FileSha(ArchivePath(folder, id)) : null);
+                }, dut, receiptSha, htmlSha, certifiedArchiveSha);
             }
             catch (Exception e) when (e is IOException or JsonException or
                                        FormatException or KeyNotFoundException or
