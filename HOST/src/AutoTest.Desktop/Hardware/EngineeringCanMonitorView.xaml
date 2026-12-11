@@ -52,20 +52,6 @@
     Padding="6,0" FontFamily="Consolas" FontSize="12"
     TextChanged="IdSearch_TextChanged"
     ToolTip="按 ID 筛选，例如 123 或 0x123"/>
-   <TextBlock Grid.Column="1" Text="查 ID" IsHitTestVisible="False"
-    FontSize="11" Foreground="#98A7B5"
-    VerticalAlignment="Center" Margin="14,0,0,0">
-    <TextBlock.Style>
-     <Style TargetType="TextBlock">
-      <Setter Property="Visibility" Value="Collapsed"/>
-      <Style.Triggers>
-       <DataTrigger Binding="{Binding Text,ElementName=IdSearch}" Value="">
-        <Setter Property="Visibility" Value="Visible"/>
-       </DataTrigger>
-      </Style.Triggers>
-     </Style>
-    </TextBlock.Style>
-   </TextBlock>
    <ToggleButton x:Name="PauseDisplay" Grid.Column="3"
     Content="暂停" Checked="Pause_Changed" Unchecked="Pause_Changed"
     Width="49" Height="28" Margin="8,0,0,0"
@@ -93,7 +79,7 @@
     <syncfusion:SfDataGrid.Columns>
      <syncfusion:GridTextColumn HeaderText="时间" MappingName="MonitorTime" Width="88"/>
      <syncfusion:GridTextColumn HeaderText="ID" MappingName="Id" Width="92"/>
-     <syncfusion:GridTextColumn HeaderText="DATA" MappingName="SpacedData" Width="229"/>
+     <syncfusion:GridTextColumn HeaderText="Data" MappingName="SpacedData" Width="229"/>
      <syncfusion:GridTextColumn HeaderText="次数" MappingName="CountDisplay" Width="70"/>
     </syncfusion:SfDataGrid.Columns>
     <syncfusion:SfDataGrid.ContextMenu>
