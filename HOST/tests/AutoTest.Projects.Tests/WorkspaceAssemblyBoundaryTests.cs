@@ -27,6 +27,7 @@ public sealed class WorkspaceAssemblyBoundaryTests
         Assert.Same(assembly, typeof(TestEditorSession).Assembly);
         Assert.Same(assembly, typeof(TestProjectEditorSession).Assembly);
         Assert.Same(assembly, typeof(ResourceDependencyGroup).Assembly);
+        Assert.Same(assembly, typeof(RecentProjectStore).Assembly);
 
         var references = assembly.GetReferencedAssemblies()
             .Select(reference => reference.Name ?? "")
