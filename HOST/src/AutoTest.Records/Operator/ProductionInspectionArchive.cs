@@ -98,6 +98,64 @@ public static class ProductionInspectionArchive
             !checkedFiles.ContainsKey("snapshot/project.autotest") ||
             !checkedFiles.ContainsKey("snapshot/flash-profile.json"))
             throw new InvalidDataException("检测档案缺少完整记录、CAN 或工程快照。");
+
+        // The parent may list several CASE RunIds. A ZIP that contains only
+        // a CAN stream and a project snapshot is not complete case evidence.
+        // Verify every child document belongs to the exact parent invocation.
+        using var receipt = JsonDocument.Parse(parentJson);
+        var parent = receipt.RootElement;
+        if (!parent.TryGetProperty("Cases", out var cases) ||
+            cases.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("正式检测记录缺少用例列表。");
+        var caseRuns = new HashSet<Guid>();
+        var completedPass = false;
+        var functionalFail = false;
+        var inconclusiveCase = false;
+        var sequence = 0;
+        foreach (var child in cases.EnumerateArray())
+        {
+            sequence++;
+            if (child.ValueKind != JsonValueKind.Object ||
+                !child.TryGetProperty("RunId", out var run) ||
+                !run.TryGetGuid(out var caseRunId) || caseRunId == Guid.Empty ||
+                !caseRuns.Add(caseRunId) ||
+                !child.TryGetProperty("Verdict", out var verdictNode) ||
+                verdictNode.ValueKind != JsonValueKind.String)
+                throw new InvalidDataException("检测用例身份或判定信息无效。");
+            var verdict = verdictNode.GetString();
+            completedPass |= verdict == "Passed";
+            functionalFail |= verdict == "Failed";
+            inconclusiveCase |= verdict is not
+                ("Passed" or "Failed" or "CompletedNoAssertion");
+            var prefix = "cases/" + sequence.ToString("D2");
+            if (!checkedFiles.ContainsKey(prefix + "-report.html") ||
+                !entries.TryGetValue(prefix + "-steps-and-can.json", out var rawCase) ||
+                !checkedFiles.ContainsKey(prefix + "-steps-and-can.json"))
+                throw new InvalidDataException("本次检测缺少用例原始记录：" + prefix);
+            using var caseStream = rawCase.Open();
+            using var caseDocument = JsonDocument.Parse(caseStream,
+                new JsonDocumentOptions { MaxDepth = 48 });
+            var caseRoot = caseDocument.RootElement;
+            if (!caseRoot.TryGetProperty("RunId", out var storedRun) ||
+                !storedRun.TryGetGuid(out var storedRunId) ||
+                storedRunId != caseRunId ||
+                !caseRoot.TryGetProperty("Facts", out var actualFacts) ||
+                actualFacts.ValueKind != JsonValueKind.Array)
+                throw new InvalidDataException("用例原始事实与父检测身份不一致：" + prefix);
+        }
+        var officialOutcome = parent.GetProperty("Outcome").GetString();
+        if (officialOutcome is "生产检测 PASS" or "生产检测 FAIL")
+        {
+            if (!parent.TryGetProperty("PlannedCases", out var planned) ||
+                planned.ValueKind != JsonValueKind.Array ||
+                planned.GetArrayLength() != sequence || sequence == 0 ||
+                inconclusiveCase ||
+                (officialOutcome == "生产检测 PASS" &&
+                    (!completedPass || functionalFail)) ||
+                (officialOutcome == "生产检测 FAIL" && !functionalFail))
+                throw new InvalidDataException(
+                    "正式检测 PASS/FAIL 与整组 TEST 用例及判定证据不一致。");
+        }
     }
 
     /// <summary>

@@ -19,7 +19,15 @@ public sealed class ProductionInspectionArchiveTests
                 Mode = "PRODUCTION", VerificationId = id,
                 StartedUtc = startedAt, EndedUtc = endedAt,
                 DutSerial = dut, Outcome = outcome,
-                Cases = new[] { "case1", "case2", "case3" }
+                Cases = Enumerable.Range(1, 3).Select(index => new
+                {
+                    Name = "case" + index,
+                    RunId = Guid.NewGuid(),
+                    Verdict = index == 1 && outcome == "生产检测 FAIL"
+                        ? "Failed" : "Passed",
+                    ReportFile = "case" + index + ".html"
+                }).ToArray(),
+                PlannedCases = new[] { "case1", "case2", "case3" }
             }));
         if (endedAt.HasValue)
         {
@@ -44,6 +52,22 @@ public sealed class ProductionInspectionArchiveTests
             ["snapshot/project.autotest"] = Encoding.UTF8.GetBytes("test-project"),
             ["snapshot/flash-profile.json"] = Encoding.UTF8.GetBytes("{}")
         };
+        using (var parent = JsonDocument.Parse(evidence["inspection.json"]))
+        {
+            var sequence = 0;
+            foreach (var child in parent.RootElement.GetProperty("Cases").EnumerateArray())
+            {
+                var number = (++sequence).ToString("D2");
+                var run = child.GetProperty("RunId").GetGuid();
+                evidence["cases/" + number + "-report.html"] =
+                    Encoding.UTF8.GetBytes("<html>synthetic case report</html>");
+                evidence["cases/" + number + "-steps-and-can.json"] =
+                    JsonSerializer.SerializeToUtf8Bytes(new
+                    {
+                        RunId = run, Facts = Array.Empty<object>()
+                    });
+            }
+        }
         using var output = File.Create(path);
         using var zip = new ZipArchive(output, ZipArchiveMode.Create);
         foreach (var item in evidence)
@@ -324,6 +348,38 @@ public sealed class ProductionInspectionArchiveTests
                 id.ToString("N") + ".committed.json")));
             Assert.Equal(0, ProductionInspectionArchive.ReadDay(
                 started.LocalDateTime.Date, root).Passed);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+
+    [Fact]
+    public void OfficialPassRequiresCompleteCaseEvidenceInArchive()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-case-archive-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(7), "ECU-MISSING-CASE", false);
+            var stem = id.ToString("N");
+            var zipPath = Path.Combine(day, stem + ".zip");
+            WritePackage(zipPath, id,
+                Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1");
+            using (var output = new FileStream(zipPath, FileMode.Open,
+                       FileAccess.ReadWrite))
+            using (var zip = new ZipArchive(output, ZipArchiveMode.Update))
+            {
+                zip.GetEntry("cases/02-steps-and-can.json")!.Delete();
+            }
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(
+                    started, id, "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

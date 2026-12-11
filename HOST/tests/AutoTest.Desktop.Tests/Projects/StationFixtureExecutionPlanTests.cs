@@ -45,34 +45,37 @@ public sealed class StationFixtureExecutionPlanTests
     }
 
     [Fact]
-    public void StartStopInputsRequireDistinctRealControllerKeys()
+    public void StationUsesOnlyConfirmedPhysicalKeyRoles()
     {
-        var configured = ProductionFixtureConfiguration.Draft with
-        {
-            StartInput = "MCU:KEY1", PauseInput = "MCU:KEY3", StopInput = "MCU:KEY2"
-        };
-        configured.Validate();
+        var station = ProductionFixtureConfiguration.Draft;
+        station.Validate();
+        Assert.Equal("MCU:KEY1", station.StartInput);
+        Assert.Equal("MCU:KEY2", station.PauseInput);
+        Assert.Equal("MCU:KEY3", station.StopInput);
         Assert.Throws<System.IO.InvalidDataException>(() =>
-            (configured with { StopInput = "MCU:KEY1" }).Validate());
+            (station with { StartInput = "SCANNER_KEY" }).Validate());
         Assert.Throws<System.IO.InvalidDataException>(() =>
-            (configured with { StartInput = "SCANNER_KEY" }).Validate());
+            (station with { StopInput = "MCU:KEY1" }).Validate());
     }
 
     [Theory]
-    [InlineData("MCU:KEY1", "MCU:KEY2", "MCU:KEY3")]
     [InlineData("MCU:KEY2", "MCU:KEY3", "MCU:KEY1")]
     [InlineData("MCU:KEY3", "MCU:KEY1", "MCU:KEY2")]
-    public void StationAcceptsEveryDistinctPhysicalKeyMapping(
+    [InlineData("MCU:KEY1", "MCU:KEY3", "MCU:KEY2")]
+    public void SwappedPhysicalKeyRolesCannotPassStationPreflight(
         string start, string pause, string stop)
     {
         var station = ProductionFixtureConfiguration.Draft with
         {
             StartInput = start, PauseInput = pause, StopInput = stop
         };
-        station.Validate();
-        Assert.Equal(start, station.WithConfirmedKeys().StartInput);
-        Assert.Equal(pause, station.WithConfirmedKeys().PauseInput);
-        Assert.Equal(stop, station.WithConfirmedKeys().StopInput);
+        Assert.Throws<System.IO.InvalidDataException>(() => station.Validate());
+        Assert.Equal(ProductionFixtureConfiguration.GreenStartInput,
+            station.WithConfirmedKeys().StartInput);
+        Assert.Equal(ProductionFixtureConfiguration.YellowPauseInput,
+            station.WithConfirmedKeys().PauseInput);
+        Assert.Equal(ProductionFixtureConfiguration.RedStopInput,
+            station.WithConfirmedKeys().StopInput);
     }
 
     [Theory]
