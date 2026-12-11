@@ -58,10 +58,13 @@ public static class InspectionRunFacts
         var failedTestStep = facts.Any(fact => fact.Phase == TestPhase.Test &&
             fact.Status is not (RealStepStatus.Completed or
                 RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
-        // A contradictory PASS summary must never authorize the next case
-        // when the recorded TEST steps contain missing or failed evidence.
-        var inconsistentSuccess = failedTestStep &&
-            verdict is (RealTestVerdict.Passed or RealTestVerdict.CompletedNoAssertion);
+        // A positive terminal summary is not sufficient when no step
+        // occurrence was recorded, or when any TEST step failed. Neither
+        // situation can authorize continuing the shared physical session.
+        var positiveSummary = verdict is
+            (RealTestVerdict.Passed or RealTestVerdict.CompletedNoAssertion);
+        var emptySuccess = positiveSummary && facts.Count == 0;
+        var inconsistentSuccess = positiveSummary && failedTestStep;
         // The real record writer emits TEST_ASSERTION_FAILED only for a
         // functional FAIL. An unknown or missing terminal reason must not
         // authorize more physical actions on the shared ECU station.
@@ -76,6 +79,7 @@ public static class InspectionRunFacts
             _ when boundaryFailure?.Status == RealStepStatus.Cancelled => "已停止",
             _ when boundaryFailure?.Status == RealStepStatus.DeviceError => "设备异常",
             _ when boundaryFailure is not null => "准备或收尾失败",
+            _ when emptySuccess => "步骤证据缺失",
             _ when inconsistentSuccess => "执行异常",
             RealTestVerdict.Passed => "实测通过",
             RealTestVerdict.CompletedNoAssertion => "动作完成 · 无功能判定",
@@ -90,7 +94,8 @@ public static class InspectionRunFacts
         var continuation = verdict switch
         {
             RealTestVerdict.Passed or RealTestVerdict.CompletedNoAssertion
-                when boundaryFailure is null && !inconsistentSuccess =>
+                when boundaryFailure is null && !emptySuccess &&
+                     !inconsistentSuccess =>
                     InspectionCaseContinuation.Continue,
             RealTestVerdict.Failed when functionalFailure =>
                 InspectionCaseContinuation.ContinueAfterFunctionalFailure,
