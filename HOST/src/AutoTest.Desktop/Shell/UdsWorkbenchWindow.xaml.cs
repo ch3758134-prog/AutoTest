@@ -137,7 +137,7 @@ public partial class UdsWorkbenchWindow : Window
 
     private void MarkDirty()
     {
-        if (_loading || _busy) return;
+        if (_loading) return;
         _dirty = true;
         _lastEditUtc = DateTime.UtcNow;
         SourceText.Text = (_documentPath ?? "未保存的 UDS 诊断序列") + " · 已修改";
@@ -527,6 +527,10 @@ public partial class UdsWorkbenchWindow : Window
         StopBtn.IsEnabled = _runCancel is not null;
         ExportBtn.IsEnabled = _runEvidence.Count > 0 && !_busy;
         ServiceGrid.IsReadOnly = _busy;
+        // One hardware configuration is captured per real request sequence.
+        // Editing endpoints mid-request or while TesterPresent is on the
+        // wire would display settings that were never actually applied.
+        SettingsExpander.IsEnabled = !_busy && !_keepaliveBusy && !_closing;
         if (!connected && !_busy)
             StatusText.Text = "连接主控并确认 ECU CAN 波特率后，可执行真实 UDS 请求。";
     }
@@ -702,6 +706,7 @@ public partial class UdsWorkbenchWindow : Window
             DateTimeOffset.UtcNow - _lastRequestUtc <
             TimeSpan.FromMilliseconds(settings.S3ClientMs)) return;
         _keepaliveBusy = true;
+        UpdateActions();
         try
         {
             byte[] request = settings.SuppressTesterPresentResponse
@@ -721,7 +726,11 @@ public partial class UdsWorkbenchWindow : Window
             _sessionActive = false;
             StatusText.Text = "会话保持已停止：" + error.Message;
         }
-        finally { _keepaliveBusy = false; }
+        finally
+        {
+            _keepaliveBusy = false;
+            UpdateActions();
+        }
     }
 
     private async void Export_Click(object sender, RoutedEventArgs e)
@@ -804,10 +813,12 @@ public partial class UdsWorkbenchWindow : Window
     {
         _sessionActive = false;
         _runCancel?.Cancel();
-        // Cancelling an unfinished exchange is not proof it has stopped.
-        if (_busy)
+        // Cancelling a request does not prove USB ownership was released.
+        // A concurrent TesterPresent exchange uses the SAME real CAN/UDS
+        // transport; keep the tool alive until that exchange actually ends.
+        if (_busy || _keepaliveBusy)
         {
-            StatusText.Text = "诊断请求或保存仍在完成收尾，请结束后再关闭。";
+            StatusText.Text = "诊断请求、会话维持或保存仍在收尾，请完成后再关闭。";
             return false;
         }
 
