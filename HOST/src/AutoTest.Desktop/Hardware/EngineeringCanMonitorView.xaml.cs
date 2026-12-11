@@ -188,7 +188,12 @@ public partial class EngineeringCanMonitorView : UserControl
     private void FollowCurrentObservation()
     {
         if (_source is null || !IsVisible) return;
-        if (DateTimeOffset.UtcNow - _lastPeriodicPoll >=
+        // USB 0x53 is an active controller request, not a passive CAN
+        // observation. Only poll it when the operator is actually viewing
+        // the MCU periodic-task tab. Ordinary RX monitoring must not issue
+        // gratuitous transactions during UDS, TEST or FLASH activity.
+        if (SelectedDirection == "MCU" && _frozenRows is null &&
+            DateTimeOffset.UtcNow - _lastPeriodicPoll >=
                 TimeSpan.FromMilliseconds(2000))
         {
             _lastPeriodicPoll = DateTimeOffset.UtcNow;
