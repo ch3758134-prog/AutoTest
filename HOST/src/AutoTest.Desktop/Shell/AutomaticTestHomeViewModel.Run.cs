@@ -1557,8 +1557,13 @@ public sealed partial class AutomaticTestHomeViewModel
                     var blockingFact = run.Facts.FirstOrDefault(f =>
                         f.Status is not (RealStepStatus.Completed or
                             RealStepStatus.Skipped or RealStepStatus.ConditionFalse));
+                    var explanation = run.Facts.Length == 0 &&
+                        run.Verdict is (RealTestVerdict.Passed or
+                            RealTestVerdict.CompletedNoAssertion)
+                        ? "没有任何实际步骤记录，不能接受本次成功汇总。"
+                        : DescribeCaseResultProblem(item.Program, run, blockingFact);
                     throw new InvalidDataException("用例未能继续：" + item.Entry.DisplayName +
-                        "；" + DescribeCaseResultProblem(item.Program, run, blockingFact));
+                        "；" + explanation);
                 }
                 // Periodic senders are still owned by projectScope here.
                 await projectScope.Actions.CheckHealthAsync(ct);
