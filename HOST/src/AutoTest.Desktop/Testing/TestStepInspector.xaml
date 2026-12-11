@@ -429,13 +429,6 @@
         <TextBlock Text="所选报文的 DBC 信号 · 可选辅助" FontWeight="SemiBold" Foreground="#475668"
          VerticalAlignment="Center"/>
        </DockPanel>
-      <!-- Hidden compatibility selection state for existing StepNode transactions.
-           The operator sees only the unified DBC picker above. -->
-      <StackPanel Visibility="Collapsed">
-       <ui:TextBox x:Name="CanTargetSearch" TextChanged="TargetSearch_Changed"/>
-       <ComboBox x:Name="CanTargetPicker" ItemsSource="{Binding AvailableTargets}"
-        DisplayMemberPath="Label" SelectionChanged="TargetPicker_Changed"/>
-      </StackPanel>
       <TextBlock x:Name="CanTargetHint" Foreground="#43566B"
        TextWrapping="Wrap" FontSize="13" Margin="0,1,0,5"/>
       <Button x:Name="CanRebindButton" Content="重新绑定 DBC"
