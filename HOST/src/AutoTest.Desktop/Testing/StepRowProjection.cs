@@ -178,6 +178,7 @@ public sealed class StepRowProjection : BindableBase
              _draftActionKey == "can");
         QuickValue = OriginalQuickValue;
         IsNewDraft = newDraft;
+        Item.ConfigureQuickEditing(IsQuickEditable, IsIgnQuickEditable, OriginalQuickValue);
         HasRealExecutionError = realFact?.Status is
             RealStepStatus.Timeout or RealStepStatus.InvalidData or RealStepStatus.DeviceError;
         StateDetail = realFact?.Detail ?? "";
