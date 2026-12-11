@@ -856,6 +856,10 @@ public sealed partial class WaveWorkbenchViewModel
         if (IsCapturing)
             throw new TimeoutException("真实采集证据仍在保存，不能释放工具 USB。");
         StopObservation();
+        // Crop cursor edits are queued separately from immutable sample
+        // evidence. Flush their latest persisted position before the window
+        // closes, or a last-second A/B adjustment may disappear on reopen.
+        await FlushCropWritesAsync();
     }
 
     private void AbortCaptureForProjectChange()
