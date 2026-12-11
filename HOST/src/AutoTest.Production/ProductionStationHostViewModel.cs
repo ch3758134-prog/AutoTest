@@ -172,9 +172,9 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _importing = true;
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _importCompletion = completion;
-        Operator.SetProductionImportInProgress(true);
         try
         {
+            Operator.SetProductionImportInProgress(true);
             var dialog = new OpenFileDialog
             {
                 Title = "选择 ECU 工程",
@@ -189,8 +189,9 @@ public sealed class ProductionStationHostViewModel : BindableBase
             // 初次添加时即使资源尚未完整，也允许先编辑工程型号与客户。
             await _projects.AddAsync(project);
             Operator.SelectProductionProjectAfterImport(project);
-            Status = "工程已加入：" + project.ProjectName +
-                " · 核对型号和客户后即可扫码。";
+            if (!_closing)
+                Status = "工程已加入：" + project.ProjectName +
+                    " · 核对型号和客户后即可扫码。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -200,9 +201,17 @@ public sealed class ProductionStationHostViewModel : BindableBase
         finally
         {
             _importing = false;
-            Operator.SetProductionImportInProgress(false);
-            completion.TrySetResult();
-            _importCompletion = null;
+            try
+            {
+                Operator.SetProductionImportInProgress(false);
+            }
+            finally
+            {
+                // Window shutdown may already be awaiting this import. Always
+                // complete the signal, even if UI command refresh throws.
+                completion.TrySetResult();
+                _importCompletion = null;
+            }
         }
     }
 
