@@ -58,5 +58,9 @@ public sealed class ProductionStepTimelineTests
         // DUT has begun. Both callbacks reject stale run/case identity.
         Assert.Equal(2, runSource.Split(
             "if (!IsOperatorRunning || runId != _operatorRunId ||").Length - 1);
+        Assert.Contains("!_operatorCaseAcceptsEvents", runSource);
+        Assert.Contains("_operatorCaseAcceptsEvents = false;", runSource);
+        Assert.Contains("var displayed = new Dictionary", runSource);
+        Assert.DoesNotContain("ProductionStepTimeline.Count(row =>", runSource);
     }
 }
