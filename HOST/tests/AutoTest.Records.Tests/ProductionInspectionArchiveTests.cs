@@ -55,7 +55,8 @@ public sealed class ProductionInspectionArchiveTests
     private static void WritePackage(string path, Guid inspectionId,
         string receipt, string html, string canContents,
         bool mismatchedRawPass = false, bool mismatchedSessionRun = false,
-        Guid? referencedWaveId = null)
+        Guid? referencedWaveId = null, long captureDropped = 0,
+        long timelineDropped = 0)
     {
         var evidence = new Dictionary<string, byte[]>
         {
@@ -99,6 +100,7 @@ public sealed class ProductionInspectionArchiveTests
                     {
                         ProjectRunId = inspectionId, CompletedCases = count,
                         DutSerial = receipt.GetProperty("DutSerial").GetString(),
+                        ProjectCanTimelineDropped = timelineDropped,
                         Cases = receipt.GetProperty("Cases").EnumerateArray()
                             .Select((child, index) => new
                             {
@@ -113,6 +115,7 @@ public sealed class ProductionInspectionArchiveTests
                     {
                         ProjectRunId = inspectionId,
                         ContinuousAcrossCaseBoundaries = true,
+                        ObservedFrames = 1L, DroppedEvents = timelineDropped,
                         Events = Array.Empty<object>()
                     });
             }
@@ -129,6 +132,7 @@ public sealed class ProductionInspectionArchiveTests
         {
             Schema = "AutoTest.ProductionInspectionArchive/2",
             InspectionId = inspectionId,
+            CanReceived = 1L, DroppedEvents = captureDropped,
             Files = evidence.Select(item => new
             {
                 Name = item.Key,
@@ -544,6 +548,34 @@ public sealed class ProductionInspectionArchiveTests
             Assert.Throws<InvalidDataException>(() =>
                 ProductionInspectionArchive.CommitTerminal(started, id,
                     "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    public void FormallyCertifiedRunCannotHideLostCanEvidence(
+        long captureDropped, long timelineDropped)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-can-health-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 FAIL",
+                started.AddSeconds(3), "ECU-LOST-CAN", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(day, stem + ".zip"), id,
+                Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1",
+                captureDropped: captureDropped, timelineDropped: timelineDropped);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 FAIL", root, requireArchive: true));
             Assert.False(File.Exists(Path.Combine(day, stem + ".committed.json")));
         }
         finally { Directory.Delete(root, recursive: true); }

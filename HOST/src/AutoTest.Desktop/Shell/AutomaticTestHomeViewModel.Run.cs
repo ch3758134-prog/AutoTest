@@ -1823,6 +1823,11 @@ public sealed partial class AutomaticTestHomeViewModel
                     if (inspectionCapture.Dropped > 0)
                         throw new IOException("本台 CAN 记录不完整：丢失 " +
                             inspectionCapture.Dropped + " 条事件；保留已采集数据。");
+                    if (productionOutcomeCandidate is not null &&
+                        inspectionCapture.Received == 0)
+                        throw new IOException(
+                            "本台连续 CAN 记录没有实际收到任何 ECU/KEY 总线帧，" +
+                            "不能确认正常生产结果。");
                 }
                 catch (Exception captureError)
                 {

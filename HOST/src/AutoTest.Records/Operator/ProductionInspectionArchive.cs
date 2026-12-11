@@ -68,6 +68,19 @@ public static class ProductionInspectionArchive
                 "AutoTest.ProductionInspectionArchive/2" ||
             root.GetProperty("InspectionId").GetGuid() != runId)
             throw new InvalidDataException("检测档案编号或格式与本次检测不一致。");
+        // The live capture is bounded. A fully hashed archive can still be
+        // incomplete when its subscriber dropped frames or saw no ECU traffic.
+        // Formal PASS and functional FAIL require real continuous bus evidence.
+        using var parentReceipt = JsonDocument.Parse(parentJson);
+        var formalOutcome = parentReceipt.RootElement.GetProperty("Outcome").GetString()
+            is "生产检测 PASS" or "生产检测 FAIL";
+        if (formalOutcome &&
+            (!root.TryGetProperty("CanReceived", out var received) ||
+             received.GetInt64() <= 0 ||
+             !root.TryGetProperty("DroppedEvents", out var dropped) ||
+             dropped.GetInt64() != 0))
+            throw new InvalidDataException(
+                "正式检测的连续 CAN 采集为空或存在丢帧，禁止提交。");
         var listed = root.GetProperty("Files");
         if (listed.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("检测档案证据清单无效。");
@@ -230,6 +243,11 @@ public static class ProductionInspectionArchive
                 !session.TryGetProperty("DutSerial", out var dut) ||
                 dut.GetString() != parent.GetProperty("DutSerial").GetString())
                 throw new InvalidDataException("整组 TEST 会话身份或用例数量与本台不一致。");
+            if (formalOutcome &&
+                (!session.TryGetProperty("ProjectCanTimelineDropped", out var sessionDrops) ||
+                 sessionDrops.GetInt64() != 0))
+                throw new InvalidDataException(
+                    "正式检测存在跨用例 CAN 时间线丢帧，不能提交终态。");
             if (!session.TryGetProperty("Cases", out var executedCases) ||
                 executedCases.ValueKind != JsonValueKind.Array ||
                 executedCases.GetArrayLength() != sequence)
@@ -257,6 +275,13 @@ public static class ProductionInspectionArchive
                 !timelineRoot.TryGetProperty("ContinuousAcrossCaseBoundaries", out var continuous) ||
                 continuous.ValueKind != JsonValueKind.True)
                 throw new InvalidDataException("整组连续 CAN 时间线身份不一致。");
+            if (formalOutcome &&
+                (!timelineRoot.TryGetProperty("ObservedFrames", out var observed) ||
+                 observed.GetInt64() <= 0 ||
+                 !timelineRoot.TryGetProperty("DroppedEvents", out var timelineDrops) ||
+                 timelineDrops.GetInt64() != 0))
+                throw new InvalidDataException(
+                    "正式检测的整组 TEST CAN 时间线为空或不完整。");
         }
         var officialOutcome = parent.GetProperty("Outcome").GetString();
         if (officialOutcome is "生产检测 PASS" or "生产检测 FAIL")
