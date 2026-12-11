@@ -108,7 +108,8 @@ public sealed class RealTestRecordSession : IRealRunEventSink
     public async Task<RealTestRecordOutcome> ExecuteAsync(RealRunCoordinator runner,
         PreparedTestPlan prepared, string reportDirectory, CancellationToken ct = default,
         bool retainProjectActuation = false,
-        IDictionary<string, TestDatum>? projectVariables = null)
+        IDictionary<string, TestDatum>? projectVariables = null,
+        bool enableEngineeringBreakpoints = false)
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(prepared);
@@ -161,7 +162,8 @@ public sealed class RealTestRecordSession : IRealRunEventSink
                 }), EvidenceQuality.HostObserved, ImmutableArray<EvidenceRef>.Empty,
                 ct).ConfigureAwait(false);
             result = await runner.StartAsync(prepared, RunId, this, ct,
-                retainProjectActuation, projectVariables).ConfigureAwait(false);
+                retainProjectActuation, projectVariables,
+                enableEngineeringBreakpoints).ConfigureAwait(false);
         }
         catch (Exception runtimeException)
         {
