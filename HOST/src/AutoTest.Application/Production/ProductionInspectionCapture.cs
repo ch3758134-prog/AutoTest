@@ -304,14 +304,12 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         var item = cases[index];
                         var name = "cases/" + (index + 1).ToString("D2");
                         var report = Path.GetFullPath(item.ReportFile);
-                        var outputPrefix = Path.TrimEndingDirectorySeparator(
-                            _recordRoot) + Path.DirectorySeparatorChar;
-                        if (!report.StartsWith(outputPrefix,
-                                StringComparison.OrdinalIgnoreCase) ||
-                            (File.GetAttributes(report) & FileAttributes.ReparsePoint) != 0)
-                            throw new IOException(
-                                "用例报告不属于本次固定运行目录：" + name);
-                        await AddAsync(report, name + "-report.html");
+                        // The selected REPORT must not escape via a nested
+                        // junction/symlink inside the record root. The same
+                        // path policy already protects authored project files.
+                        var safeReport = ProjectPathPolicy.Normalize(_recordRoot,
+                            Path.GetRelativePath(_recordRoot, report));
+                        await AddAsync(safeReport, name + "-report.html");
                         var raw = Path.Combine(_recordRoot, "test-records",
                             item.RunId.ToString("N") + ".json");
                         await AddAsync(raw, name + "-steps-and-can.json");
