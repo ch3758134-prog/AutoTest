@@ -45,11 +45,11 @@
      </StackPanel>
      <syncfusion:SfDataGrid x:Name="LibraryGrid" AutoGenerateColumns="False"
       AllowEditing="False" AllowSorting="True" SelectionMode="Extended" SelectionUnit="Row"
-      ColumnSizer="Star" HeaderRowHeight="38" RowHeight="38"
+      ColumnSizer="AutoLastColumnFill" HeaderRowHeight="38" RowHeight="38"
       BorderBrush="#DDE6EF" FontFamily="{StaticResource UiFont}" FontSize="13">
       <syncfusion:SfDataGrid.Columns>
-       <syncfusion:GridTextColumn HeaderText="资源名称" MappingName="Name"/>
-       <syncfusion:GridTextColumn HeaderText="类别" MappingName="KindLabel"/>
+       <syncfusion:GridTextColumn HeaderText="资源名称" MappingName="Name" Width="260"/>
+       <syncfusion:GridTextColumn HeaderText="类别" MappingName="KindLabel" Width="90"/>
        <syncfusion:GridTextColumn HeaderText="分组" MappingName="Folder"/>
       </syncfusion:SfDataGrid.Columns>
      </syncfusion:SfDataGrid>
