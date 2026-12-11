@@ -38,7 +38,7 @@ public sealed class EngineeringCanMonitorContractsTests
             x.Name.LocalName == "GridTextColumn"),
             x => (string?)x.Attribute("MappingName") == "CompactData");
         Assert.Null(grid.Attribute("SizeChanged"));
-        Assert.Equal("Star", (string?)grid.Attribute("ColumnSizer"));
+        Assert.Equal("None", (string?)grid.Attribute("ColumnSizer"));
         Assert.Equal("Row", (string?)grid.Attribute("SelectionUnit"));
     }
 
