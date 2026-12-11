@@ -18,6 +18,7 @@ namespace AutoTest.Desktop.Shell;
 public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDisposable
 {
     private readonly Action<string> _reportToShell;
+    private readonly Func<bool> _canRouteBarcode;
     // Input handling is direct: decoded frame -> visible raw -> one event.
     // No parallel event queue or second consumer is involved.
     private readonly bool _keyboardCaptureEnabled;
@@ -55,9 +56,10 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         "AutoTest", "scanner-serial-v2.json");
 
     public SerialScannerWorkbenchViewModel(Action<string> reportToShell,
-        bool keyboardCaptureEnabled = false)
+        bool keyboardCaptureEnabled = false, Func<bool>? canRouteBarcode = null)
     {
         _reportToShell = reportToShell;
+        _canRouteBarcode = canRouteBarcode ?? (() => true);
         _keyboardCaptureEnabled = keyboardCaptureEnabled;
         RefreshPortsCommand = new DelegateCommand(RefreshPorts);
         ConnectCommand = new DelegateCommand(async () => await ConnectAsync());
@@ -388,7 +390,14 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         }
         _lastBarcodePort = source;
         RaisePropertyChanged(nameof(LastBarcodePort));
-        // Receiving a scan must never depend on hardware or station readiness.
+        // Raw scan data remains visible, even while the owning production
+        // window is restoring its selected project or shutting down.
+        // Only semantic routing is gated; no raw input is silently discarded.
+        if (!_canRouteBarcode())
+        {
+            Status = "已收到编号，工位尚未就绪；请在启动完成后重新扫码。";
+            return;
+        }
         Status = "收到编号：" + raw;
         try { BarcodeReceived?.Invoke(raw); }
         catch (Exception error) when (error is not OutOfMemoryException)
