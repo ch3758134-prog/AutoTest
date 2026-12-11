@@ -410,11 +410,13 @@
       Grid.Column="2" PersistState="True"
       UseDocumentContainer="False">
       <hardware:EngineeringCanMonitorView x:Name="EngineeringCanMonitor"
+       syncfusion:DockingManager.DesiredWidthInDockedMode="330"
        syncfusion:DockingManager.Header="CAN 监视"
        syncfusion:DockingManager.State="Dock"
        syncfusion:DockingManager.CanClose="False"
        syncfusion:DockingManager.SideInDockedMode="Left"/>
       <Grid x:Name="InspectorDock" Background="#FAFBFB"
+       syncfusion:DockingManager.DesiredWidthInDockedMode="320"
        syncfusion:DockingManager.Header="步骤属性"
        syncfusion:DockingManager.State="Dock"
        syncfusion:DockingManager.CanClose="False"
