@@ -53,8 +53,9 @@ public sealed class ProductionStationProjectActivationService
             if (!sameProject)
             {
                 await _plans.RestoreAsync(context, ct);
-                if (_plans.Current?.Project.Definition.Id.Value != selected.ProjectId)
-                    throw new InvalidDataException("工程 TEST 无法读取：" + _plans.Issue);
+                if (_plans.Current is not { ResourceReady: true } restored ||
+                    restored.Project.Definition.Id.Value != selected.ProjectId)
+                    throw new InvalidDataException("工程 TEST 资源未就绪：" + _plans.Issue);
             }
             await StationCanConnectionService.ApplyProjectRateIfConnectedAsync(
                 _hardware, context.RootDirectory);
