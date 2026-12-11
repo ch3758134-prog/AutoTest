@@ -457,47 +457,37 @@ public partial class MainWindow : Window
             EngineeringResourcesView or ProjectConfigurationOverviewView;
         var showInspector = _inspectorVisible && !isProjectLanding &&
             (_viewModel.ActiveEditorTab?.Inspector is not null);
-        var inspectorWidth = Math.Min(_savedInspectorWidth,
-            ActualWidth < 1600 ? 330 : 350);
-        var canBudget = ActualWidth - TreeColumn.Width.Value - 4 -
-            (showInspector ? inspectorWidth + 4 : 0) - 490;
-        var canWidth = Math.Max(300, Math.Min(_savedCanWidth, canBudget));
         var showCan = _canRequestedVisible;
-        if (showCan)
-        {
-            SetColumnWidthIfDifferent(EngineeringCanColumn, canWidth);
-            SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, 5);
-            if (EngineeringCanSplitter.Visibility != Visibility.Visible)
-                EngineeringCanSplitter.Visibility = Visibility.Visible;
-            if (EngineeringCanMonitor.Visibility != Visibility.Visible)
-                EngineeringCanMonitor.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            // An automatic shrink is not a saved user width.
-            SetColumnWidthIfDifferent(EngineeringCanColumn, 0);
-            SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, 0);
-            if (EngineeringCanSplitter.Visibility != Visibility.Collapsed)
-                EngineeringCanSplitter.Visibility = Visibility.Collapsed;
-            if (EngineeringCanMonitor.Visibility != Visibility.Collapsed)
-                EngineeringCanMonitor.Visibility = Visibility.Collapsed;
-        }
-        if (showInspector)
-            SetColumnWidthIfDifferent(InspectorColumn, inspectorWidth);
-        else
-            SetColumnWidthIfDifferent(InspectorColumn, 0);
-        SetColumnWidthIfDifferent(InspectorSplitterColumn, showInspector ? 4 : 0);
-        // Syncfusion tool host owns visual positions, not the CAN reader or
-        // editor state. Hide a dock by visibility only; never remove its
-        // single long-lived view from the manager when switching TEST tabs.
+        var showTools = showCan || showInspector;
+        // The professional manager owns its *internal* CAN/Inspector layout.
+        // The outer shell reserves only one tool region, avoiding three
+        // competing widths when docking or restoring its panels.
+        var desiredTools = showCan && showInspector
+            ? Math.Max(650, _savedCanWidth)
+            : showCan ? Math.Max(340, _savedCanWidth)
+            : Math.Max(330, Math.Min(_savedInspectorWidth, 450));
+        var minimumEditor = ActualWidth < 1300 ? 390 : 490;
+        var availableTools = Math.Max(275, ActualWidth -
+            TreeColumn.Width.Value - 4 - minimumEditor - 5);
+        SetColumnWidthIfDifferent(EngineeringCanColumn,
+            showTools ? Math.Min(desiredTools, availableTools) : 0);
+        SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, showTools ? 5 : 0);
+        // Old columns remain for stable XAML identity but consume no space.
+        SetColumnWidthIfDifferent(InspectorColumn, 0);
+        SetColumnWidthIfDifferent(InspectorSplitterColumn, 0);
+        var splitterVisibility = showTools ? Visibility.Visible : Visibility.Collapsed;
+        if (EngineeringCanSplitter.Visibility != splitterVisibility)
+            EngineeringCanSplitter.Visibility = splitterVisibility;
+        var canVisibility = showCan ? Visibility.Visible : Visibility.Collapsed;
+        if (EngineeringCanMonitor.Visibility != canVisibility)
+            EngineeringCanMonitor.Visibility = canVisibility;
         var inspectorVisibility = showInspector
             ? Visibility.Visible : Visibility.Collapsed;
         if (InspectorDock.Visibility != inspectorVisibility)
             InspectorDock.Visibility = inspectorVisibility;
-        var toolVisibility = showCan || showInspector
-            ? Visibility.Visible : Visibility.Collapsed;
-        if (EngineeringToolDocks.Visibility != toolVisibility)
-            EngineeringToolDocks.Visibility = toolVisibility;
+        var toolsVisibility = showTools ? Visibility.Visible : Visibility.Collapsed;
+        if (EngineeringToolDocks.Visibility != toolsVisibility)
+            EngineeringToolDocks.Visibility = toolsVisibility;
         var showObservation = _bottomVisible && !isProjectLanding;
         SetRowHeightIfDifferent(BottomRow, showObservation ? 180 : 0);
         SetRowHeightIfDifferent(BottomSplitterRow, showObservation ? 4 : 0);
