@@ -116,8 +116,8 @@ public sealed class ContinuousProjectRunTests
         second.Insert(TestPhase.Test, null, null, 0,
             StepNode.Create("Expect").WithProperty("left", "$projectState")
                 .WithProperty("operator", "==").WithProperty("right", "READY"));
-        var names = TestVariableFlowValidator.GuaranteedAfter(first.Current);
-        Assert.Contains("projectState", names);
+        var authoredNames = TestVariableFlowValidator.GuaranteedAfter(first.Current);
+        Assert.Contains("projectState", authoredNames);
         var shared = new Dictionary<string, TestDatum>(StringComparer.OrdinalIgnoreCase);
         var signals = new Signals();
         var actions = new Actuation();
@@ -130,6 +130,10 @@ public sealed class ContinuousProjectRunTests
                 retainProjectActuation: true, projectVariables: shared);
         Assert.Equal(RealTestVerdict.CompletedNoAssertion, environment.Verdict);
         Assert.Equal("READY", shared["projectState"].Value);
+        // A following case inherits the actual shared environment. It must
+        // never assume an authored assignment executed when runtime stopped.
+        var names = shared.Keys.ToArray();
+        Assert.Contains("projectState", names);
 
         var confirmed = await new RealRunCoordinator(signals, actions, waves)
             .StartAsync(new PlanCompiler().Prepare(second.Current,

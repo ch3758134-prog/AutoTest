@@ -401,8 +401,13 @@ public sealed partial class RealTestWorkbenchService
                 result.PlanFingerprint, result.Verdict.ToString(),
                 result.EvidencePath, DateTimeOffset.UtcNow));
             _next++;
-            _guaranteedVariables.UnionWith(
-                TestVariableFlowValidator.GuaranteedAfter(doc, _guaranteedVariables));
+            // Static GuaranteedAfter describes a SUCCESSFULLY finished
+            // authored case, not necessarily what physically ran after a
+            // failed assertion or conditional branch. Cross-case reads may
+            // inherit only variables that actually exist in this project
+            // session's single interpreter-owned dictionary.
+            _guaranteedVariables.Clear();
+            _guaranteedVariables.UnionWith(_projectVariables.Keys);
             await PersistAsync("RUNNING", CancellationToken.None);
             return result;
         }
