@@ -294,6 +294,15 @@ public sealed partial class MainWindowViewModel
                 McuBroadcastMonitorStatus = "主控未连接";
                 return;
             }
+            // Active TEST and FLASH security operations own the physical USB
+            // request stream. Do not insert optional 0x53 monitor probes into
+            // their control boundary, and never show a stale MCU table as live.
+            if (_hardware.IsTestRunApproved || _hardware.IsFlashSecuritySensitive)
+            {
+                ClearMcuIdMonitor();
+                McuBroadcastMonitorStatus = "真实执行期间不轮询主控周期状态";
+                return;
+            }
             var board = await _hardware.ReadMcuBroadcastAsync();
             var present = new HashSet<(string Port, string Direction, string Format, string Id)>();
             for (var i = 0; i < board.Frames.Count; i++)
