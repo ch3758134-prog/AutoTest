@@ -8,6 +8,30 @@ namespace AutoTest.Application.Tests;
 public sealed class InspectionRunFactsTests
 {
     [Theory]
+    [InlineData("FLASH_PROGRESS ACK=0 CHECKSUM_OK=0 TOTAL=100", 0, 0, 100)]
+    [InlineData("FLASH_PROGRESS ACK=50 CHECKSUM_OK=0 TOTAL=100", 50, 0, 100)]
+    [InlineData("FLASH_PROGRESS ACK=100 CHECKSUM_OK=100 TOTAL=100", 100, 100, 100)]
+    public void FlashProgressUsesRealAcknowledgedAndVerifiedBytes(
+        string line, long acknowledged, long verified, long total)
+    {
+        Assert.True(InspectionRunFacts.TryParseFlashProgress(line, out var progress));
+        Assert.Equal(new FlashProgressSample(acknowledged, verified, total), progress);
+    }
+
+    [Theory]
+    [InlineData("FLASH_PROGRESS ACK=10 CHECKSUM_OK=11 TOTAL=100")]
+    [InlineData("FLASH_PROGRESS ACK=-1 CHECKSUM_OK=0 TOTAL=100")]
+    [InlineData("FLASH_PROGRESS ACK=110 CHECKSUM_OK=50 TOTAL=100")]
+    [InlineData("FLASH_PROGRESS ACK=10 CHECKSUM_OK=10 TOTAL=0")]
+    [InlineData("FLASH_PROGRESS ACK=10 TOTAL=100")]
+    [InlineData("FLASH_PROGRESS ACK=nope CHECKSUM_OK=0 TOTAL=100")]
+    [InlineData("normal log entry")]
+    public void FlashProgressCannotFabricateInvalidTransportEvidence(string line)
+    {
+        Assert.False(InspectionRunFacts.TryParseFlashProgress(line, out _));
+    }
+
+    [Theory]
     [InlineData(true, false, true, InspectionFunctionalResult.Passed)]
     [InlineData(true, true, true, InspectionFunctionalResult.Failed)]
     [InlineData(true, true, false, InspectionFunctionalResult.Failed)]
