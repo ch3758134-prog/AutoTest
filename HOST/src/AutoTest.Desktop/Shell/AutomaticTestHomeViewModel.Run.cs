@@ -602,7 +602,7 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             AutoTest.Desktop.Diagnostics.UiExceptionReporter.Record(
                 "Run operator production/engineering command", error);
-            if (_isProductionWorkspace() && _productionVerdict is "PASS" or "FAIL")
+            if (_isProductionWorkspace() && (_productionVerdict is "PASS" or "FAIL"))
             {
                 // The archived result is immutable after the durable marker.
                 SetProductionPostCommitWarning(
@@ -738,9 +738,10 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void AddProductionTimelineRow(ProductionExecutionRow row)
     {
+        // The operator needs the complete sequence for this ECU, not just
+        // its most recent 500 rows. The ListBox uses recycled virtualization
+        // and this collection is cleared at the beginning of the next DUT.
         ProductionStepTimeline.Add(row);
-        while (ProductionStepTimeline.Count > 500)
-            ProductionStepTimeline.RemoveAt(0);
         RaisePropertyChanged(nameof(HasProductionStepTimeline));
     }
 

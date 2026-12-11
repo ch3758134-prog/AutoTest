@@ -17,6 +17,8 @@ namespace AutoTest.Desktop.Shell;
 public partial class AutomaticTestHomeView : UserControl
 {
     private AutomaticTestHomeViewModel? _observedModel;
+    private DispatcherOperation? _caseFollowOperation;
+    private DispatcherOperation? _timelineFollowOperation;
 
     public AutomaticTestHomeView()
     {
@@ -50,6 +52,14 @@ public partial class AutomaticTestHomeView : UserControl
 
     private void DetachCaseChanges()
     {
+        // Cancel queued callbacks for an old window/model: they must not
+        // scroll a newly selected project or survive the view's Unloaded.
+        if (_caseFollowOperation?.Status == DispatcherOperationStatus.Pending)
+            _caseFollowOperation.Abort();
+        if (_timelineFollowOperation?.Status == DispatcherOperationStatus.Pending)
+            _timelineFollowOperation.Abort();
+        _caseFollowOperation = null;
+        _timelineFollowOperation = null;
         if (_observedModel is not null)
         {
             _observedModel.Cases.CollectionChanged -= OnCasePresentationChanged;
@@ -62,8 +72,15 @@ public partial class AutomaticTestHomeView : UserControl
     {
         if (!IsLoaded || OperatorFollowExecution.IsChecked != true) return;
         if (e.Action != NotifyCollectionChangedAction.Replace) return;
-        _ = Dispatcher.BeginInvoke(new Action(FollowActualExecution),
-            DispatcherPriority.Loaded);
+        // One pending scroll is enough even if hundreds of step statuses
+        // arrive before the dispatcher finishes its current UI frame.
+        if (_caseFollowOperation?.Status == DispatcherOperationStatus.Pending)
+            return;
+        _caseFollowOperation = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _caseFollowOperation = null;
+            FollowActualExecution();
+        }), DispatcherPriority.Loaded);
     }
 
     private void OnTimelineChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -71,8 +88,13 @@ public partial class AutomaticTestHomeView : UserControl
         if (!IsLoaded || OperatorFollowExecution.IsChecked != true ||
             e.Action is not (NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Replace))
             return;
-        _ = Dispatcher.BeginInvoke(new Action(ScrollTimelineToLatest),
-            DispatcherPriority.Loaded);
+        if (_timelineFollowOperation?.Status == DispatcherOperationStatus.Pending)
+            return;
+        _timelineFollowOperation = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _timelineFollowOperation = null;
+            ScrollTimelineToLatest();
+        }), DispatcherPriority.Loaded);
     }
 
     private void ScrollTimelineToLatest()

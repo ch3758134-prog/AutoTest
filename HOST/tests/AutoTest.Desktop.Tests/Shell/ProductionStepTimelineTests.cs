@@ -41,9 +41,18 @@ public sealed class ProductionStepTimelineTests
         Assert.Contains(timeline.Attributes(), attribute =>
             attribute.Name.LocalName == "ScrollViewer.VerticalScrollBarVisibility" &&
             attribute.Value == "Auto");
+        Assert.Contains(timeline.Attributes(), attribute =>
+            attribute.Name.LocalName == "VirtualizingStackPanel.IsVirtualizing" &&
+            attribute.Value == "True");
+        Assert.Contains(timeline.Attributes(), attribute =>
+            attribute.Name.LocalName == "VirtualizingStackPanel.VirtualizationMode" &&
+            attribute.Value == "Recycling");
         Assert.Contains("跟随执行步骤", document.ToString());
         Assert.Contains("IsExpanded,Mode=OneWay", document.ToString());
         Assert.NotNull(typeof(AutomaticTestHomeViewModel)
             .GetProperty("ProductionStepTimeline"));
+        var runSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        Assert.DoesNotContain("ProductionStepTimeline.RemoveAt(", runSource);
     }
 }
