@@ -11,14 +11,13 @@ using AutoTest.Desktop.Shell;
 
 namespace AutoTest.Desktop.Testing;
 
-/// <summary>Native high-density TEST rows with explicit transactional property overlay.</summary>
+/// <summary>Professional TEST TreeGrid backed by one validated TEST editor transaction.</summary>
 public partial class TestEditorView : UserControl
 {
     private readonly TestEditorViewModel _viewModel;
     private readonly MainWindowViewModel? _shell;
     private TestStepInspector? _inspector;
     private bool _inspectorInitialized;
-    private bool _restoringStepRow;
     private bool _restoringProfessionalTree;
     private IReadOnlyList<TestActionOption> _paletteActions = Array.Empty<TestActionOption>();
     private TestActionOption[] _visiblePaletteActions = [];
@@ -27,9 +26,7 @@ public partial class TestEditorView : UserControl
     private bool _changingPaletteCategory;
     private bool _focusPrimaryOnNextInspector;
     private bool _committingQuickValue;
-    private StepRowProjection? _activeQuickRow;
-    private Point _dragStart;
-    private StepRowProjection? _dragSource;
+    private StepTreeItem? _activeQuickItem;
     private bool _openingContinuousTestRun;
     public bool IsPropertyEditorOpen => StepPropertyOverlay.Visibility == Visibility.Visible;
 
@@ -52,7 +49,7 @@ public partial class TestEditorView : UserControl
                     DispatcherPriority.Background);
         };
         _viewModel.CanAutoPersist = () =>
-            !IsPropertyEditorOpen && _activeQuickRow?.IsInlineEditing != true;
+            !IsPropertyEditorOpen && _activeQuickItem is null;
         Loaded += (_, _) =>
         {
             // A document tab can be unloaded/reloaded whenever the user switches
@@ -78,8 +75,8 @@ public partial class TestEditorView : UserControl
         if (_viewModel.IsApplyingInspector) return true;
         // An invalid inline value must block changing rows, tabs or searching;
         // the edit remains visibly in place instead of silently disappearing.
-        if (!_committingQuickValue && _activeQuickRow is { IsInlineEditing: true } row &&
-            !CommitInlineQuickValue(row))
+        if (!_committingQuickValue && _activeQuickItem is { } item &&
+            !CommitProfessionalQuickValue(item))
             return false;
         if (IsPropertyEditorOpen)
             return TryDismissPropertyEditor();
@@ -95,8 +92,8 @@ public partial class TestEditorView : UserControl
     {
         try
         {
-            if (_activeQuickRow is { IsInlineEditing: true } row &&
-                !CommitInlineQuickValue(row))
+            if (_activeQuickItem is { } item &&
+                !CommitProfessionalQuickValue(item))
                 return false;
             // Explicit save/close may finish a valid property draft. The
             // shell's idle autosave still skips documents with open overlays.
@@ -187,7 +184,7 @@ public partial class TestEditorView : UserControl
         _inspector = null;
         _focusPrimaryOnNextInspector = false;
         _viewModel.QueueAutoSave();
-        StepsList.Focus();
+        ProfessionalStepsTree.Focus();
     }
 
     /// <summary>
