@@ -97,7 +97,7 @@ public sealed partial class RealTestWorkbenchService
     public async Task<RealRunResult> ExecuteAsync(TestDocument document, string confirmation,
         string dutIdentity = "", CancellationToken ct = default,
         bool isolatedStep = false, ProjectExecutionSession? projectSession = null,
-        bool enableEngineeringBreakpoints = false)
+        bool enableEngineeringBreakpoints = false, StepId? pauseAtStep = null)
     {
         bool ownsStation = projectSession is null;
         if (ownsStation && !await _station.WaitAsync(0, ct))
@@ -237,7 +237,8 @@ public sealed partial class RealTestWorkbenchService
                 retainProjectActuation: projectSession is not null,
                 projectVariables: projectSession?.SharedVariables,
                 enableEngineeringBreakpoints: enableEngineeringBreakpoints &&
-                    ownsStation && !isolatedStep);
+                    ownsStation && !isolatedStep,
+                pauseAtStep: ownsStation && !isolatedStep ? pauseAtStep : null);
             var summary = await reports.ExportSummaryAsync(finished.Result.Run, ct);
             var formalVerdict = summary.Header.Verdict switch
             {
