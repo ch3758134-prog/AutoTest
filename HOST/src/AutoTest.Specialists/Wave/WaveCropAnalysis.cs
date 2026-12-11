@@ -186,6 +186,25 @@ public static class WaveCropAnalysis
     }
 
     /// <summary>
+    /// Checks that every real channel supplies at least two observations in
+    /// the same UTC interval. This is a selection rule, not a quality verdict.
+    /// Source time origins may differ; the earliest origin defines A/B.
+    /// </summary>
+    public static bool HasSamplesInInterval(IReadOnlyList<WaveSeries> signals,
+        double beginSeconds, double endSeconds)
+    {
+        if (signals is not { Count: > 0 } || !double.IsFinite(beginSeconds) ||
+            !double.IsFinite(endSeconds) || endSeconds <= beginSeconds)
+            return false;
+        var origin = signals.Min(s => s.Origin.Utc);
+        return signals.All(series => series.Samples.Count(sample =>
+        {
+            var seconds = (sample.Sample.Time.Utc - origin).TotalSeconds;
+            return seconds >= beginSeconds && seconds <= endSeconds;
+        }) >= 2);
+    }
+
+    /// <summary>
     /// 用同一绝对 UTC 区间截取全部信号。保留原始来源、故障质量标记与样本证据；
     /// 新的共同 Origin 只用于标准波形的同步时间轴，不写回原始记录。
     /// </summary>
