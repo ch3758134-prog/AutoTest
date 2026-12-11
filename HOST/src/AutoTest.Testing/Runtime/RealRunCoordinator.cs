@@ -335,6 +335,9 @@ public sealed class RealRunCoordinator
                 catch { /* Read-only presentation cannot interrupt DUT execution. */ }
                 if (debugSkipped || !StepExecutionPolicy.IsEnabled(node))
                 {
+                    // A debugger skip is not a functional PASS: neither this
+                    // action nor its nested effects were actually observed.
+                    if (debugSkipped) incomplete = true;
                     var skipped = new RealStepFact(node.Id, node.Type, RealStepStatus.Skipped,
                         "", "", debugSkipped ? "工程调试跳过，未执行物理动作。" :
                             "步骤已关闭，本次未执行。", DateTimeOffset.UtcNow)
