@@ -42,6 +42,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private bool _scannerDisposed;
     private bool _hardwareDisposed;
     private bool _importing;
+    private bool _activatingProject;
     private bool _started;
     private Task? _startupRestoreTask;
     private DateTimeOffset _nextConnectAttempt = DateTimeOffset.MinValue;
@@ -124,7 +125,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _hardware.IsFlashSecuritySensitive || _hardware.IsManualCanBatchApproved ||
         _hardware.IsManualKeyActionApproved;
 
-    private bool StationIsBusy => PhysicalStationIsBusy || _importing;
+    private bool StationIsBusy => PhysicalStationIsBusy || _importing || _activatingProject;
     public bool IsStationBusyForStorage => StationIsBusy;
 
     /// <summary>
@@ -134,20 +135,29 @@ public sealed class ProductionStationHostViewModel : BindableBase
     /// </summary>
     private async Task<bool> ActivateProjectAsync(StationEcuProject selected)
     {
-        if (PhysicalStationIsBusy || _importing)
+        if (StationIsBusy)
             throw new InvalidOperationException("当前工位正在执行真实任务，不能切换 ECU 工程。");
 
-        // The host owns USB mutual exclusion and the operator's status. All
-        // project identity, frozen TEST and selected-model restoration belong
-        // to the Application activation service, not the WPF host.
-        await _usbGate.WaitAsync();
+        // Reserve the whole activation, including time spent waiting for USB.
+        // A second scan, import or reconnect must not overlap model loading.
+        _activatingProject = true;
         try
         {
-            var exact = await _projectActivation.ActivateAsync(selected);
-            Status = "当前 ECU 工程：" + exact.ProjectName + " · 等待扫码";
-            return true;
+            await _usbGate.WaitAsync();
+            try
+            {
+                // The operator could have started or shutdown could have
+                // begun while this activation was waiting for the USB gate.
+                if (PhysicalStationIsBusy || _importing)
+                    throw new InvalidOperationException("工位状态已改变，不能切换 ECU 工程。");
+                var exact = await _projectActivation.ActivateAsync(selected);
+                if (!_closing)
+                    Status = "当前 ECU 工程：" + exact.ProjectName + " · 等待扫码";
+                return true;
+            }
+            finally { _usbGate.Release(); }
         }
-        finally { _usbGate.Release(); }
+        finally { _activatingProject = false; }
     }
 
     private async Task ImportProjectAsync()
@@ -287,6 +297,10 @@ public sealed class ProductionStationHostViewModel : BindableBase
         // while startup is still restoring a project on the same owner.
         if (_startupRestoreTask is { } restoring)
             await restoring;
+        // Activation shares this gate with USB retries. Drain any ongoing
+        // activation before disposing its TEST plan and operator callbacks.
+        await _usbGate.WaitAsync();
+        _usbGate.Release();
         // Stop and await the real station's controlled fixture/IGN cleanup.
         // Never terminate its USB owner on a timeout or feign a PASS receipt.
         await Operator.StopOperatorForShutdownAsync();
