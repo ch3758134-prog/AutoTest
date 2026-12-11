@@ -1,3 +1,6 @@
+using AutoTest.Testing.Authoring;
+using AutoTest.Testing.Runtime;
+
 namespace AutoTest.Application.Production;
 
 /// <summary>Observer-only station phase. Does not authorize any physical IO.</summary>
@@ -27,6 +30,14 @@ public enum InspectionFunctionalResult { NotJudged, Passed, Failed }
 /// <summary>Pure projection of actual TEST evidence; not another TEST executor.</summary>
 public static class InspectionRunFacts
 {
+    /// <summary>Only a failed physical prerequisite or cleanup blocks subsequent cases.
+    /// A successful PrepareGate must not turn a later functional FAIL into an abort.</summary>
+    public static bool IsBlockingBoundaryFailure(RealStepFact fact) =>
+        (fact.Type == "PrepareGate" ||
+         fact.Phase is TestPhase.Prepare or TestPhase.Cleanup) &&
+        fact.Status is not (RealStepStatus.Completed or RealStepStatus.Skipped or
+            RealStepStatus.ConditionFalse);
+
     public static InspectionFunctionalResult Interpret(
         bool fullyExecuted, bool anyFunctionalFailure, bool hasVerifiedPass)
     {
