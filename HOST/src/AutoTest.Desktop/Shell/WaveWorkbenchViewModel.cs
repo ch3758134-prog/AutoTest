@@ -163,7 +163,7 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
         string.Join("|", _project.Current?.Definition.Assets
             .Where(x => x.Kind == ProjectWorkspaceService.DbcKind)
             .OrderBy(x => x.Id.ToString())
-            .Select(x => x.Id + ":" + x.Revision + ":" + x.Fingerprint.Sha256)
+            .Select(x => x.Id + ":" + x.Revision + ":" + x.Sha256)
             ?? Enumerable.Empty<string>());
 
     private void ProjectChanged(object? sender, EventArgs e) =>
@@ -435,9 +435,10 @@ public sealed partial class WaveWorkbenchViewModel : BindableBase
                 var points = WaveChartAnalysis.FromSeries(series);
                 var quality = DescribeQuality(series);
                 var reference = evidence?.Reference;
-                var referenceDisplay = reference is null ? null :
-                    (Points: (IReadOnlyList<WaveChartPoint>)WaveChartAnalysis.FromSeries(reference),
-                     Quality: DescribeQuality(reference));
+                (IReadOnlyList<WaveChartPoint> Points, string Quality)? referenceDisplay =
+                    reference is null ? null :
+                    ((IReadOnlyList<WaveChartPoint>)WaveChartAnalysis.FromSeries(reference),
+                     DescribeQuality(reference));
                 return (Series: series, Points: points, Quality: quality,
                     ReferenceDisplay: referenceDisplay, Evidence: evidence);
             });
