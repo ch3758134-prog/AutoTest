@@ -56,7 +56,9 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _hardware = hardware;
         _realTest = realTest;
         _projectActivation = new(hardware, _plans, _projects);
-        _scanner = new SerialScannerWorkbenchViewModel(SetStatusOnUi);
+        _scanner = new SerialScannerWorkbenchViewModel(SetStatusOnUi,
+            canRouteBarcode: () => _started && !_closing &&
+                _startupRestoreTask is { IsCompletedSuccessfully: true });
         _hidScanner = new ProductionHidScanner(_scanner);
         Operator = new AutomaticTestHomeViewModel(_plans, hardware, _scanner,
             projectWorkspace, realTest,
