@@ -14,29 +14,32 @@ public partial class ProductionStationWindow : Window
     private readonly ProductionStationHostViewModel _host;
     private bool _closeInProgress;
     private bool _allowClose;
+    private bool _scannerAttached;
 
     public ProductionStationWindow(ProductionStationHostViewModel host)
     {
         InitializeComponent();
         _host = host;
         DataContext = host;
-        SourceInitialized += (_, _) =>
-        {
-            try { _host.AttachScanner(this); }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                MessageBox.Show(this, "扫码枪 HID 启动失败：" + error.Message,
-                    "设备连接", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        };
         Loaded += async (_, _) =>
         {
             DesktopWindowSizing.FitToVisibleWorkspace(this);
-            try { await _host.StartAsync(); }
+            try
+            {
+                // The operator first restores its selected TEST plan. A HID
+                // scan delivered before that restore completes could race
+                // with the saved model and replace the selected ECU context.
+                await _host.StartAsync();
+                if (!_scannerAttached && !_closeInProgress)
+                {
+                    _host.AttachScanner(this);
+                    _scannerAttached = true;
+                }
+            }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                MessageBox.Show(this, "生产工位启动失败：" + error.Message,
-                    "启动异常", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "生产工位启动或扫码枪接入失败：" + error.Message,
+                    "设备连接", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         };
         Closing += OnClosing;
