@@ -19,13 +19,14 @@ public sealed partial class WaveWorkbenchViewModel
     private string _cropStatus = "";
     private readonly SemaphoreSlim _cropWriter = new(1, 1);
     private long _cropWriteVersion;
+    private Task _lastCropWrite = Task.CompletedTask;
 
     // Cursor edits are immediate in memory; only the most recent position
     // is persisted outside the WPF input event handler.
     private void QueuePersistCrop(string root, WaveCropRecord crop)
     {
         var version = Interlocked.Increment(ref _cropWriteVersion);
-        _ = WriteAsync();
+        _lastCropWrite = WriteAsync();
 
         async Task WriteAsync()
         {
@@ -46,6 +47,10 @@ public sealed partial class WaveWorkbenchViewModel
             finally { _cropWriter.Release(); }
         }
     }
+
+    // The latest write waits behind any earlier queued saves on _cropWriter.
+    // Closing the workbench must not discard a just-adjusted A/B interval.
+    private Task FlushCropWritesAsync() => _lastCropWrite;
 
     internal WaveCropRecord? CurrentCrop => _currentCrop;
     public bool HasCropSelection => _currentCrop?.HasSelection == true;
