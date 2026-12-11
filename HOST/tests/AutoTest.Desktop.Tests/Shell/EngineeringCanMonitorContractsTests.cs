@@ -25,7 +25,7 @@ public sealed class EngineeringCanMonitorContractsTests
             .Where(x => x.Name.LocalName == "GridTextColumn")
             .Select(x => (string?)x.Attribute("HeaderText"))
             .ToArray();
-        Assert.Equal(new[] { "时间", "ID", "DATA", "次数" }, columns);
+        Assert.Equal(new[] { "时间", "ID", "Data", "次数" }, columns);
         var bindings = grid.Descendants()
             .Where(x => x.Name.LocalName == "GridTextColumn")
             .Select(x => (string?)x.Attribute("MappingName")).ToArray();
@@ -71,5 +71,13 @@ public sealed class EngineeringCanMonitorContractsTests
         Assert.Contains("CopyData_Click", text);
         Assert.Contains("AutoFollow", text);
         Assert.Contains("MonitorSelectedSignals", text);
+        var search = Assert.Single(document.Descendants(),
+            x => x.Name.LocalName == "TextBox" &&
+                (string?)x.Attributes().FirstOrDefault(a =>
+                    a.Name.LocalName == "Name")?.Value == "IdSearch");
+        Assert.Equal("查 ID", (string?)search.Attribute("PlaceholderText"));
+        Assert.DoesNotContain(document.Descendants(),
+            x => x.Name.LocalName == "TextBlock" &&
+                (string?)x.Attribute("Text") == "查 ID");
     }
 }
