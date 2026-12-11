@@ -67,6 +67,12 @@
      <Button Content="运行步骤" Command="{Binding RunSelectedStepCommand}"
       Margin="0,0,6,0" Padding="10,5"
       ToolTip="只运行选中步骤"/>
+     <Button Content="继续" Command="{Binding ContinueDebugCommand}"
+      Margin="0,0,6,0" Padding="10,5"
+      ToolTip="遇到 F9 断点后，从当前步骤继续执行"/>
+     <Button Content="单步" Command="{Binding StepDebugCommand}"
+      Margin="0,0,6,0" Padding="10,5"
+      ToolTip="暂停时只执行一个步骤，再停在下一步骤前"/>
      <Button Content="停止" Command="{Binding StopRunCommand}"
       Margin="0,0,10,0" Padding="8,5" Style="{StaticResource AtDangerButton}" MinHeight="34"/>
     </StackPanel>
