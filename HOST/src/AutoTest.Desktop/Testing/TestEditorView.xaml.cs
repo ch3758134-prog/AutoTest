@@ -540,7 +540,7 @@ public partial class TestEditorView : UserControl
     private void ProfessionalStepsTree_SelectionChanged(
         object sender, GridSelectionChangedEventArgs e)
     {
-        if (_restoringProfessionalTree) return;
+        if (_restoringProfessionalTree || _viewModel.IsProjectingStepTree) return;
         var selected = ProfessionalStepsTree.SelectedItems
             .OfType<StepTreeItem>().ToArray();
         _viewModel.UpdateSelectedItems(selected);
