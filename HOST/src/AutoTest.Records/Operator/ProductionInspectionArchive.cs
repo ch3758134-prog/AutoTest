@@ -151,10 +151,10 @@ public static class ProductionInspectionArchive
         // record for the same physical RunId. Conflicting certified receipts
         // are never arbitrarily promoted to PASS.
         var attempts = new Dictionary<Guid,
-            (int Priority, string State, string? Dut, string? ReceiptSha)>();
+            (int Priority, string State, string? Dut, string? ReceiptSha, string? HtmlSha)>();
         var unidentifiableCorrupt = 0;
         void Remember(Guid id, int priority, string state, string? dut,
-            string? receiptSha = null)
+            string? receiptSha = null, string? htmlSha = null)
         {
             if (attempts.TryGetValue(id, out var previous))
             {
@@ -163,14 +163,16 @@ public static class ProductionInspectionArchive
                     (!string.Equals(previous.State, state, StringComparison.Ordinal) ||
                      !string.Equals(previous.Dut, dut, StringComparison.Ordinal) ||
                      !string.Equals(previous.ReceiptSha, receiptSha,
+                         StringComparison.OrdinalIgnoreCase) ||
+                     !string.Equals(previous.HtmlSha, htmlSha,
                          StringComparison.OrdinalIgnoreCase)))
                 {
-                    attempts[id] = (4, "Corrupt", null, null);
+                    attempts[id] = (4, "Corrupt", null, null, null);
                     return;
                 }
                 if (previous.Priority >= priority) return;
             }
-            attempts[id] = (priority, state, dut, receiptSha);
+            attempts[id] = (priority, state, dut, receiptSha, htmlSha);
         }
 
         foreach (var folder in folders)
@@ -222,7 +224,7 @@ public static class ProductionInspectionArchive
                     "生产检测 PASS" => "Passed",
                     "生产检测 FAIL" => "Failed",
                     _ => "Incomplete"
-                }, dut, Sha(receipt));
+                }, dut, Sha(receipt), FileSha(htmlPath));
             }
             catch (Exception e) when (e is IOException or JsonException or
                                        FormatException or KeyNotFoundException or
@@ -437,7 +439,8 @@ public static class ProductionInspectionArchive
                         // copies are corrupt, never whichever file was read first.
                         if (entry.Result != previous.Result ||
                             entry.DutSerial != previous.DutSerial ||
-                            FileSha(entry.ReceiptPath) != FileSha(previous.ReceiptPath))
+                            FileSha(entry.ReceiptPath) != FileSha(previous.ReceiptPath) ||
+                            FileSha(entry.ReportPath!) != FileSha(previous.ReportPath!))
                         {
                             conflictingCertificates.Add(id);
                             results[id] = previous with
