@@ -93,7 +93,7 @@
     <None Include="../../src/AutoTest.Desktop/Testing/RealTestWorkbenchService.Project.cs"
           Link="RecordLocationContracts/RealTestWorkbenchService.Project.cs"
           CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/AutoTest.Desktop/Testing/ProductionInspectionCapture.cs"
+    <None Include="../../src/AutoTest.Application/Production/ProductionInspectionCapture.cs"
           Link="RecordLocationContracts/ProductionInspectionCapture.cs"
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Testing/RecordedRealRunEvidenceFinalizer.cs"

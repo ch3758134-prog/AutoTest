@@ -11,6 +11,7 @@ using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 using AutoTest.Records.Operator;
 using AutoTest.Application.Production;
+using AutoTest.FlashLab.Programming;
 using Prism.Commands;
 
 namespace AutoTest.Desktop.Shell;
@@ -1833,9 +1834,12 @@ public sealed partial class AutomaticTestHomeViewModel
                     await inspectionCapture.PackageAsync(
                         Path.Combine(ProductionInspectionArchive.FolderFor(started, productionDataRoot),
                             _operatorRunId.ToString("N") + ".json"),
-                        htmlReport, opened,
+                        htmlReport, opened.Definition, opened.RootDirectory,
+                        opened.ManifestPath, opened.ManifestSha256,
                         results.Select(x => (x.RunId, x.ReportFile)).ToArray(),
-                        frozen.PreparationFingerprint, frozen.FirmwareSha256);
+                        frozen.PreparationFingerprint, frozen.FirmwareSha256,
+                        NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
+                        ProjectWavePaths.Evidence(opened.RootDirectory));
                     ProductionInspectionArchive.CommitTerminal(
                         started, _operatorRunId, outcome, productionDataRoot,
                         requireArchive: true);

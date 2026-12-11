@@ -4,26 +4,21 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using AutoTest.Contracts;
-using AutoTest.Core;
-using AutoTest.Desktop.Hardware;
-using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Can;
-using AutoTest.FlashLab.Programming;
 using AutoTest.Projects.Project;
 using AutoTest.Records.Operator;
 using AutoTest.Specialists.Wave;
 
-namespace AutoTest.Desktop.Testing;
+namespace AutoTest.Application.Production;
 
 /// <summary>
 /// One inspection, one continuous disk-backed CAN capture. It starts before the
 /// first station operation and ends after cleanup, not at TEST-case boundaries.
 /// TX rows mean MCU USB acknowledgement, NOT observed wire transmission.
 /// </summary>
-internal sealed class ProductionInspectionCapture : IAsyncDisposable
+public sealed class ProductionInspectionCapture : IAsyncDisposable
 {
-    private readonly HardwareConnectionService _hardware;
+    private readonly ICanObservationSource _hardware;
     private readonly Channel<string> _queue = Channel.CreateBounded<string>(
         new BoundedChannelOptions(32768)
         {
@@ -52,7 +47,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
             _initialSubscriptionDropped);
     public long Received => Interlocked.Read(ref _received);
 
-    public ProductionInspectionCapture(HardwareConnectionService hardware,
+    public ProductionInspectionCapture(ICanObservationSource hardware,
         DateTimeOffset startedUtc, Guid inspectionId, string archiveRoot)
     {
         _hardware = hardware;
@@ -143,16 +138,23 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
     /// Raw CAN remains on disk if packaging fails, to aid recovery.
     /// </summary>
     public async Task<string> PackageAsync(string parentJson, string parentHtml,
-        OpenProjectContext project,
-        IReadOnlyList<(Guid RunId, string ReportFile)> cases,
-        string testFingerprint, string firmwareSha,
-        CancellationToken ct = default)
+        ProjectDefinition projectDefinition, string projectRoot, string manifestPath,
+        string manifestSha256, IReadOnlyList<(Guid RunId, string ReportFile)> cases,
+        string testFingerprint, string firmwareSha, string flashProfilePath,
+        string waveEvidenceDirectory, CancellationToken ct = default)
     {
         await CloseAsync();
         var temp = _archivePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        var sourceRoot = Path.GetFullPath(project.RootDirectory);
+        var sourceRoot = Path.GetFullPath(projectRoot);
         var rootPrefix = Path.TrimEndingDirectorySeparator(sourceRoot) +
             Path.DirectorySeparatorChar;
+        var fullManifestPath = Path.GetFullPath(manifestPath);
+        var fullFlashProfilePath = Path.GetFullPath(flashProfilePath);
+        var waveFolder = Path.GetFullPath(waveEvidenceDirectory);
+        if (!fullManifestPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) ||
+            !fullFlashProfilePath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) ||
+            !waveFolder.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("检测归档输入必须全部位于本次冻结的 ECU 工程目录内。");
         var files = new List<object>();
         try
         {
@@ -190,10 +192,10 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
                     await AddAsync(parentJson, "inspection.json");
                     await AddAsync(parentHtml, "report.html");
                     await AddAsync(_rawPath, "can/inspection.jsonl");
-                    await AddAsync(project.ManifestPath, "snapshot/project.autotest",
-                        project.ManifestSha256);
+                    await AddAsync(fullManifestPath, "snapshot/project.autotest",
+                        manifestSha256);
 
-                    foreach (var asset in project.Definition.Assets)
+                    foreach (var asset in projectDefinition.Assets)
                     {
                         var relative = asset.RelativePath.Replace('\\', '/');
                         var full = Path.GetFullPath(Path.Combine(sourceRoot, relative));
@@ -204,11 +206,10 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
 
                     // Freeze the exact programming profile and reference
                     // waveform catalog, rather than relying on future edits.
-                    var flashProfile = Path.Combine(sourceRoot,
-                        NativeFlashProfileStore.RelativeProfilePath);
-                    await AddAsync(flashProfile, "snapshot/flash-profile.json");
-                    var references = Path.Combine(sourceRoot,
-                        "WAVE", "标准波形", "references");
+                    await AddAsync(fullFlashProfilePath, "snapshot/flash-profile.json");
+                    var references = Path.Combine(
+                        Path.GetDirectoryName(waveFolder)!,
+                        "references");
                     if (Directory.Exists(references))
                     {
                         foreach (var reference in Directory.EnumerateFiles(
@@ -257,7 +258,6 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
 
                     // Verified capture/comparison pairs from this run only.
                     var caseRuns = cases.Select(x => x.RunId).ToHashSet();
-                    var waveFolder = ProjectWavePaths.Evidence(sourceRoot);
                     foreach (var waveId in waveIds)
                     {
                         var name = waveId.ToString("N") + ".wave.json";
@@ -283,7 +283,7 @@ internal sealed class ProductionInspectionCapture : IAsyncDisposable
                     {
                         Schema = "AutoTest.ProductionInspectionArchive/2",
                         InspectionId = _inspectionId,
-                        DutProject = project.Definition.Name,
+                        DutProject = projectDefinition.Name,
                         TestFingerprint = testFingerprint,
                         FirmwareSha256 = firmwareSha,
                         CanReceived = Received,
