@@ -1216,6 +1216,12 @@ public sealed partial class AutomaticTestHomeViewModel
                 throw new InvalidDataException(
                     "真实运行前工程或烧录资源已变化：" + validated.Explanation);
             }
+            // TEST rechecks the same matcher at its own station grant, but
+            // that would be too late: real clamp/IGN/FLASH precede TEST.
+            // Reject a mismatched configured field layout before ANY output.
+            if (formalProduction)
+                EcuProjectBarcodeMatch.RequireMatch(scan.RawBarcode,
+                    scan.RecognitionMarker, opened.Definition);
             if (!_hardware.IsConnected || _hardware.CurrentStationEpoch != sessionEpoch ||
                 _hardware.ConfirmedEcuCanBitrateKbps != frozen.EcuCanKbps)
                 throw new InvalidOperationException(

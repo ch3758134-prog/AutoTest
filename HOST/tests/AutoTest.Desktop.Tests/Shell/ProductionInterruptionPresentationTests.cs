@@ -89,4 +89,18 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.DoesNotContain("数据不足 · 未得结论", completed);
     }
 
+    [Fact]
+    public void FormalBarcodeRuleIsCheckedBeforeClampIgnAndFlash()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var match = run.IndexOf("EcuProjectBarcodeMatch.RequireMatch(scan.RawBarcode,",
+            StringComparison.Ordinal);
+        var actuation = run.IndexOf("StationActuationRecoveryStore.Begin(",
+            StringComparison.Ordinal);
+        var test = run.IndexOf("OpenProjectSessionAsync(", StringComparison.Ordinal);
+        Assert.True(match >= 0 && actuation > match && test > actuation,
+            "Same installed barcode structure must be checked before physical actuation.");
+    }
+
 }
