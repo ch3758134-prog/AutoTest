@@ -74,4 +74,19 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.Equal(typeof(string), type.GetProperty("ProductionStopDisposition")?.PropertyType);
         Assert.Equal(typeof(string), type.GetProperty("ProductionTaskFailure")?.PropertyType);
     }
+    [Fact]
+    public void InconclusiveCaseNeverInflatesCompletedProductionProgress()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var start = run.IndexOf("public int ProductionCompletedCaseCount =>", StringComparison.Ordinal);
+        var end = run.IndexOf("public string ProductionCaseProgressLabel", start,
+            StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var completed = run[start..end];
+        Assert.Contains("实测通过", completed);
+        Assert.Contains("功能判定失败", completed);
+        Assert.DoesNotContain("数据不足 · 未得结论", completed);
+    }
+
 }

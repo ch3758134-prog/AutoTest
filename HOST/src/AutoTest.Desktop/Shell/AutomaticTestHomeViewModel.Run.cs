@@ -211,9 +211,12 @@ public sealed partial class AutomaticTestHomeViewModel
         get => _operatorFixtureState;
         private set => SetProperty(ref _operatorFixtureState, value);
     }
+    // "Completed" counts only cases with a complete terminal execution.
+    // Inconclusive, missing-data and device-aborted cases were attempted,
+    // not completed: do not mislead the operator after an early STOP.
     public int ProductionCompletedCaseCount => Cases.Count(item =>
         item.State is "实测通过" or "功能判定失败" or
-            "动作完成 · 无功能判定" or "数据不足 · 未得结论");
+            "动作完成 · 无功能判定");
     public string ProductionCaseProgressLabel =>
         Cases.Count == 0 ? "0 项" :
         IsOperatorRunning ? "已完成 " + ProductionCompletedCaseCount + " / " + Cases.Count :
