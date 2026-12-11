@@ -1198,6 +1198,22 @@ public sealed class TestEditorViewModel : BindableBase
                 "已删除 " + roots.Length + " 个步骤（可一次撤销）");
     }
 
+    public void MoveSelectedItemsRelative(IReadOnlyCollection<StepTreeItem> items,
+        StepTreeItem target, bool after)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(target);
+        if (IsBusy || !CanProceed()) return;
+        if (target.Step is not { } destination) return;
+        var ids = items.Where(x => x.Kind == StepTreeItemKind.Step &&
+            x.Step is not null).Select(x => x.Step!.Id).Distinct().ToArray();
+        if (ids.Length == 0) return;
+        Mutate(() => _transaction.MoveSelectionRelative(ids, destination.Id, after),
+            ids[0], ids.Length == 1
+                ? "步骤已移动（可撤销）"
+                : "已移动 " + ids.Length + " 个步骤（可一次撤销）");
+    }
+
     private void Move(int direction)
     {
         if (!CanEditSelectedStep || !CanProceed()) return;
