@@ -34,6 +34,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     private readonly Guid _inspectionId;
     private readonly long _initialIngressDropped;
     private readonly long _initialSubscriptionDropped;
+    private readonly object _captureGate = new();
     private long _dropped;
     private long _sourceLostFrames;
     private long _received;
@@ -74,22 +75,35 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         _hardware.FrameTransmitAcknowledged += OnTransmitAcknowledged;
     }
 
-    private void Append(object row)
+    private void Append(object row, bool isReceived = false, long lostFrames = 0,
+        bool isTransmitAcknowledgement = false)
     {
-        if (Volatile.Read(ref _closed) != 0) return;
-        if (!_queue.Writer.TryWrite(JsonSerializer.Serialize(row)))
-            Interlocked.Increment(ref _dropped);
+        var serialized = JsonSerializer.Serialize(row);
+        // Exactly one capture-close boundary. A frame either enters the
+        // continuous disk queue AND its counters, or belongs after Close.
+        // A race between TryWrite and _received++ must not fabricate a
+        // different manifest count from the actual archived JSONL rows.
+        lock (_captureGate)
+        {
+            if (_closed != 0) return;
+            if (!_queue.Writer.TryWrite(serialized))
+            {
+                _dropped++;
+                return;
+            }
+            if (isReceived)
+            {
+                _received++;
+                if (lostFrames > 0) _sourceLostFrames += lostFrames;
+            }
+            if (isTransmitAcknowledgement) _transmitAcknowledged++;
+        }
     }
 
     private void OnFrame(CanObservation observation)
     {
-        Interlocked.Increment(ref _received);
-        // MCU/bridge loss is carried as a delta on the next observed frame.
-        // It can describe the SAME lost frames as the cumulative bridge and
-        // subscription counters. Use the larger source total in Dropped, not
-        // their sum: double counting inflates production fault diagnostics.
-        if (observation.LostFrames > 0)
-            Interlocked.Add(ref _sourceLostFrames, observation.LostFrames);
+        // MCU/bridge LostFrames can repeat the ingress/subscription counters.
+        // Dropped reconciles the observed delta with those source counters.
         var frame = observation.Frame;
         Append(new
         {
@@ -101,12 +115,11 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
             frame.Dlc,
             Data = Convert.ToHexString(frame.Data.ToArray()),
             observation.LostFrames
-        });
+        }, isReceived: true, lostFrames: observation.LostFrames);
     }
 
     private void OnTransmitAcknowledged(CanFrame frame)
     {
-        Interlocked.Increment(ref _transmitAcknowledged);
         Append(new
         {
             TimeUtc = DateTimeOffset.UtcNow,
@@ -116,7 +129,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
             frame.ExtendedId,
             frame.Dlc,
             Data = Convert.ToHexString(frame.Data.ToArray())
-        });
+        }, isTransmitAcknowledgement: true);
     }
 
     private async Task WriteAsync()
@@ -132,11 +145,15 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
 
     public async Task CloseAsync()
     {
-        if (Interlocked.Exchange(ref _closed, 1) == 0)
+        lock (_captureGate)
         {
-            _hardware.FrameObserved -= OnFrame;
-            _hardware.FrameTransmitAcknowledged -= OnTransmitAcknowledged;
-            _queue.Writer.TryComplete();
+            if (_closed == 0)
+            {
+                _closed = 1;
+                _hardware.FrameObserved -= OnFrame;
+                _hardware.FrameTransmitAcknowledged -= OnTransmitAcknowledged;
+                _queue.Writer.TryComplete();
+            }
         }
         await _writer;
     }

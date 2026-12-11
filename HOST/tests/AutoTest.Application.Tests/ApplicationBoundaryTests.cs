@@ -78,4 +78,44 @@ public sealed class ApplicationBoundaryTests
         }
     }
 
+    [Fact]
+    public async Task ConcurrentCloseDoesNotCountCanFramesMissingFromJsonl()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-capture-close-" + Guid.NewGuid().ToString("N"));
+        var source = new ObservedStationCan();
+        var started = DateTimeOffset.UtcNow;
+        var id = Guid.NewGuid();
+        try
+        {
+            await using var capture = new ProductionInspectionCapture(
+                source, started, id, root);
+            var producer = Task.Run(() =>
+            {
+                for (var i = 0; i < 2400; i++)
+                {
+                    source.Receive(0);
+                    source.Acknowledge();
+                }
+            });
+            await capture.CloseAsync();
+            await producer;
+            var jsonl = Path.Combine(ProductionInspectionArchive.FolderFor(
+                started, root), id.ToString("N") + ".can.jsonl");
+            var lines = File.ReadLines(jsonl).ToArray();
+            var observed = lines.Count(line =>
+                line.Contains("\"CAN_RX_OBSERVED\"", StringComparison.Ordinal));
+            var acked = lines.Count(line =>
+                line.Contains("\"CAN_TX_USB_ACK_NOT_BUS_PROOF\"", StringComparison.Ordinal));
+            Assert.Equal(observed, capture.Received);
+            Assert.Equal(0, capture.Dropped);
+            Assert.Equal(lines.Length, observed + acked);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
 }
