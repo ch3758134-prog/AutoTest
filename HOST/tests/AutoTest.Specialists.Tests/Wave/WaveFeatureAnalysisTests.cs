@@ -33,6 +33,27 @@ public sealed class WaveFeatureAnalysisTests
     private static WaveSeries Action() => Series(t =>
         t < 1 || t >= 4.5 ? 0 : 2 + 2 * (t - 1));
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8_388_609)]
+    public void WaveStandardIndexRejectsInvalidDiskSizeWithoutDeletingEvidence(
+        long size)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-index-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "index.json");
+            using (var file = File.Create(path))
+                file.SetLength(size);
+            var catalog = new WaveReferenceCatalog(root);
+            Assert.Throws<InvalidDataException>(() => catalog.List());
+            Assert.Equal(size, new FileInfo(path).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void OneIsolatedCanSpikeCannotHideTheRealMotorCurrentAction()
     {
