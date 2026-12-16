@@ -9,6 +9,32 @@ namespace AutoTest.Desktop.Tests.Shell;
 public sealed class ProductionInterruptionPresentationTests
 {
     [Fact]
+    public void ProductionHidAndComUseTheSameVerifiedSourceAtStartAndScan()
+    {
+        var home = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var scanner = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Scanner.cs"));
+        var catalog = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Catalog.cs"));
+        var gate = home.IndexOf("public bool CanStartOperatorVerification =>",
+            StringComparison.Ordinal);
+        // Start is shared by the software button and pending physical KEY1.
+        // Its provenance policy must not silently reject the USB HID reader
+        // already accepted by both scan and project activation.
+        Assert.True(gate >= 0);
+        var end = home.IndexOf("private void InitializeOperatorExecution(",
+            gate, StringComparison.Ordinal);
+        Assert.True(end > gate);
+        var condition = home[gate..end];
+        Assert.Contains("ProductionScanSourcePolicy.IsSelectedPhysicalSource(", condition);
+        Assert.Contains("_scanner.ConnectedHidPath, _scanner.IsHidConnected", condition);
+        Assert.DoesNotContain("ProductionScanSourcePolicy.IsSelectedCom(", condition);
+        Assert.Contains("ProductionScanSourcePolicy.IsSelectedPhysicalSource(", scanner);
+        Assert.Contains("ProductionScanSourcePolicy.IsSelectedPhysicalSource(", catalog);
+    }
+
+    [Fact]
     public void OperatorDisplaysFailureCauseAndSafeDispositionAtTheStation()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
