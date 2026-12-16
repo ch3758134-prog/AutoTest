@@ -25,9 +25,17 @@ public static class StationActuationRecoveryStore
     {
         var path = PendingPath(overrideRoot);
         if (!File.Exists(path)) return null;
-        var bytes = File.ReadAllBytes(path);
-        if (bytes.Length is < 1 or > 8192)
+        // The durable UNKNOWN journal is small. A corrupt externally
+        // extended file must not allocate arbitrary memory during STOP
+        // recovery or while admitting a new physical ECU.
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.Read, 8192, FileOptions.SequentialScan);
+        if (input.Length is < 1 or > 8192)
             throw new InvalidDataException("工位夹具物理状态日志损坏；禁止下一台 ECU 自动装夹。");
+        var bytes = new byte[(int)input.Length];
+        input.ReadExactly(bytes);
+        if (input.ReadByte() != -1)
+            throw new InvalidDataException("工位夹具状态日志读取期间发生变化，禁止自动恢复。");
         var pending = JsonSerializer.Deserialize<PendingActuation>(bytes);
         if (pending is null || pending.AttemptId == Guid.Empty ||
             string.IsNullOrWhiteSpace(pending.Dut))
