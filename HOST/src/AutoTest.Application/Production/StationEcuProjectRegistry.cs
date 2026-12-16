@@ -184,7 +184,19 @@ public sealed class StationEcuProjectRegistry
         var registered = await ListAsync(ct);
         foreach (var other in registered.Where(p => p.ProjectId != excludeId))
         {
-            var detail = await GetDetailsAsync(other, ct);
+            StationEcuProjectDetails detail;
+            try { detail = await GetDetailsAsync(other, ct); }
+            catch (Exception error) when (error is IOException or
+                UnauthorizedAccessException or InvalidDataException or
+                ArgumentException or ProjectDataException)
+            {
+                // Same rule as ResolveAsync: another missing/broken project
+                // remains visible for relinking, but must not prevent the
+                // uniquely matching, fully readable ECU project from being
+                // activated. If it becomes readable with the SAME model,
+                // ResolveAsync detects the ambiguity and refuses START.
+                continue;
+            }
             if (SameKey(model, customer, detail.ModelCode, detail.CustomerCode))
                 throw new InvalidDataException("型号 " + model + "、客户 " +
                     customer + " 已经关联工程“" + other.ProjectName + "”。");

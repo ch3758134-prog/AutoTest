@@ -249,4 +249,40 @@ public sealed class ProductionCatalogRoutingTests
         Directory.CreateDirectory(root);
         return root;
     }
+    [Fact]
+    public async Task UnrelatedMissingProjectCannotBlockActivationOfMatchedLiveEcu()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var valid = await workspace.CreateAsync("HydEPB-Live", root);
+            var unused = await workspace.CreateAsync("Unused-Draft", root);
+            var registry = new StationEcuProjectRegistry(
+                Path.Combine(root, "station.json"));
+            var live = await StationEcuProjectRegistry.OpenProjectAsync(
+                valid.ManifestPath);
+            var draft = await StationEcuProjectRegistry.OpenProjectAsync(
+                unused.ManifestPath);
+            await registry.AddAsync(live);
+            await registry.AddAsync(draft);
+            await registry.UpdateProjectAsync(live.ProjectId,
+                "HydEPB-Live", "HYDEPB", "LvTong");
+            await registry.UpdateProjectAsync(draft.ProjectId,
+                "Unused-Draft", "OTHER", "Customer");
+
+            // A discontinued or accidentally moved unrelated project is
+            // still listed, not silently deleted from the station database.
+            File.Move(unused.ManifestPath, unused.ManifestPath + ".offline");
+            var matched = await registry.ResolveAsync(
+                "HYDEPB-LvTong-20261130-00001");
+            Assert.True(matched.Accepted, matched.Message);
+            await registry.SelectAsync(matched.Project!);
+            Assert.Equal(live.ProjectId,
+                (await registry.GetSelectedAsync())?.ProjectId);
+            Assert.Equal(2, (await registry.ListAsync()).Count);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }
