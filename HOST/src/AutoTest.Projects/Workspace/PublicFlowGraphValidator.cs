@@ -58,8 +58,9 @@ public static class PublicFlowGraphValidator
                             reference.AssetId);
                     var path = ProjectPathPolicy.Normalize(
                         project.RootDirectory, asset.RelativePath);
-                    var bytes = await File.ReadAllBytesAsync(path, cancellationToken)
-                        .ConfigureAwait(false);
+                    var bytes = await BoundedProjectFileReader.ReadAsync(
+                        path, BoundedProjectFileReader.MaximumForKind(asset.Kind),
+                        cancellationToken).ConfigureAwait(false);
                     var hash = Convert.ToHexString(SHA256.HashData(bytes));
                     if (!string.Equals(hash, reference.Sha256,
                         StringComparison.OrdinalIgnoreCase))
