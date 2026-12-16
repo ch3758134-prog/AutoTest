@@ -115,6 +115,24 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void InspectionReceiptRetainsOriginalUsbDeviceIdentityAfterReconnect()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var start = run.IndexOf(
+            "var runDeviceIdentity = _hardware.ConnectedDeviceIdentity",
+            StringComparison.Ordinal);
+        var receipt = run.IndexOf(
+            "RealOperatorRunReceipt CurrentReceipt() =>",
+            StringComparison.Ordinal);
+        var recorded = run.IndexOf(
+            "frozen.FirmwareSha256, runDeviceIdentity,",
+            receipt, StringComparison.Ordinal);
+        Assert.True(start >= 0 && receipt > start && recorded > receipt,
+            "USB reconnect must not rewrite the parent receipt's original controller.");
+    }
+
+    [Fact]
     public void DestructiveFlashUsesOriginalControllerAndStreamedFirmwareHash()
     {
         var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
