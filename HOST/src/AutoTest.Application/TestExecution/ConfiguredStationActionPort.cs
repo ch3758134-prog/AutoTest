@@ -534,7 +534,10 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
         {
             if (_fingerprint is null)
                 throw new InvalidOperationException("真实 TEST 尚未授权。");
-            await _hardware.StopMcuBroadcastAllAsync(_fingerprint, ct)
+            if (_authorizedStationEpoch <= 0)
+                throw new IOException("真实 TEST 缺少当前 USB 工位会话，不能停止其他控制器的周期 CAN。");
+            await _hardware.StopMcuBroadcastAllAsync(_fingerprint, ct,
+                expectedStationEpoch: _authorizedStationEpoch)
                 .ConfigureAwait(false);
             foreach (var task in _mcuPeriodic.Values)
                 task.StopWith("EXPLICIT_STOP_ALL");
