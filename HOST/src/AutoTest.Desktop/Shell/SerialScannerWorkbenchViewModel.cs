@@ -104,6 +104,9 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     // Captured frames, including rejected frames, are observations only.
     public event Action<string>? IncompleteBarcodeObserved;
     public event Action<string>? UnboundBarcodeObserved;
+    // A completed but invalid physical frame is distinct from an unbound source
+    // or a partial preview. It must not leave an old DUT armed for START.
+    public event Action<string>? RejectedBarcodeObserved;
     // One event per complete scan, independent of barcode interpretation.
     // A scan never grants physical START or authorizes a fixture operation.
     public event Action<PhysicalBarcodeObservation>? BarcodeReceived;
@@ -468,9 +471,14 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                 {
                     if (!IsCurrentComSession(source, generation)) return;
                     LastHex = invalidHex;
-                    if (invalidRaw.Length > 0) LastRaw = invalidRaw;
+                    LastRaw = invalidRaw;
                     Status = "收到串口数据，但数据帧不完整或无效：" +
                         error.Message;
+                    try { RejectedBarcodeObserved?.Invoke(error.Message); }
+                    catch (Exception subscriberError) when (subscriberError is not OutOfMemoryException)
+                    {
+                        ReportSubscriberFailure("rejected serial barcode", subscriberError);
+                    }
                 });
                 continue;
             }

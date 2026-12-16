@@ -92,6 +92,42 @@ public sealed class SerialBarcodeFrameDecoderTests
         Assert.Equal("46495253540D", frames[0].RawHex);
     }
 
+    [Theory]
+    [InlineData('\r')]
+    [InlineData('\n')]
+    public void DelayedDelimiterCannotCompleteAnAbandonedPartialFrame(char delimiter)
+    {
+        var decoder = new SerialBarcodeFrameDecoder();
+        var now = DateTimeOffset.UtcNow;
+        Assert.Empty(Feed(decoder, "OLD", now));
+        var result = decoder.Push((byte)delimiter, now.AddSeconds(3));
+        if (delimiter == '\r') result = decoder.FlushIdle();
+        Assert.NotNull(result);
+        Assert.False(result.Accepted);
+        Assert.Equal("SERIAL_FRAME_GAP", result.Code);
+        Assert.Equal("NEW", Assert.Single(Feed(decoder, "NEW\n", now.AddSeconds(4))).Text);
+    }
+
+    [Theory]
+    [InlineData(false, "SERIAL_FRAME_TOO_LONG")]
+    [InlineData(true, "SERIAL_FRAME_NON_ASCII")]
+    public void RejectedSuffixlessFrameEventuallyReleasesDecoderWithoutPublishingItsTail(
+        bool nonAscii, string expectedCode)
+    {
+        var decoder = new SerialBarcodeFrameDecoder(8);
+        var now = DateTimeOffset.UtcNow;
+        if (nonAscii) decoder.Push(0xff, now);
+        else Assert.Empty(Feed(decoder, "123456789", now));
+        Assert.Empty(Feed(decoder, "TAIL", now.AddMilliseconds(100)));
+        Assert.Null(decoder.FlushIdle(now.AddMilliseconds(700)));
+        var rejected = decoder.FlushIdle(now.AddSeconds(3));
+        Assert.NotNull(rejected);
+        Assert.False(rejected.Accepted);
+        Assert.Equal(expectedCode, rejected.Code);
+        Assert.Null(decoder.FlushIdle(now.AddSeconds(4)));
+        Assert.Equal("NEW", Assert.Single(Feed(decoder, "NEW\n", now.AddSeconds(5))).Text);
+    }
+
     [Fact]
     public void InterByteGapNeverReinterpretsTrailingSuffixAsBarcode()
     {

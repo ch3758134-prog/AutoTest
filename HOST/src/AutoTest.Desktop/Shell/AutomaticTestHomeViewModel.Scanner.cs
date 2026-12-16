@@ -81,6 +81,21 @@ public sealed partial class AutomaticTestHomeViewModel
 
     public bool IsEngineeringVerificationArmed => _engineeringVerificationArmed;
 
+    private void OnRejectedBarcodeObserved(string reason) => OnUi(() =>
+    {
+        if (IsOperatorRunning)
+        {
+            AddOperatorEvent("运行期间收到无效扫码（未替换本次 ECU）：" + reason);
+            Notify();
+            return;
+        }
+        // Keep existing completed inspection evidence, but invalidate any
+        // pending preparation and asynchronous lookup of a prior ECU.
+        _lastObservedBarcode = "";
+        _lastObservedAt = "";
+        InvalidateScan("扫码数据无效，请重新扫码当前 ECU。");
+    });
+
     private void OnUnboundBarcodeObserved(string raw) => OnUi(() =>
     {
         if (string.IsNullOrWhiteSpace(raw)) return;

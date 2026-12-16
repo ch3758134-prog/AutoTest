@@ -76,9 +76,17 @@ public sealed class SerialBarcodeFrameDecoder
     public SerialBarcodeFrame? FlushIdle(DateTimeOffset? now = null)
     {
         if (_pendingCr) return Complete();
-        if (!now.HasValue || _reject is not null ||
-            _buffer.Length == 0 || !_lastByte.HasValue ||
-            now.Value - _lastByte.Value < TimeSpan.FromMilliseconds(450))
+        if (!now.HasValue || !_lastByte.HasValue) return null;
+        var idle = now.Value - _lastByte.Value;
+        if (_reject is not null)
+        {
+            // A suffix-less rejected frame must end as a rejection, not poison
+            // every later scan. Preserve the whole-frame discard through the
+            // normal idle interval and the configured inter-byte boundary.
+            return idle >= _maximumGap && idle >= TimeSpan.FromMilliseconds(450)
+                ? Complete() : null;
+        }
+        if (_buffer.Length == 0 || idle < TimeSpan.FromMilliseconds(450))
             return null;
         return Complete();
     }
@@ -86,6 +94,14 @@ public sealed class SerialBarcodeFrameDecoder
     private SerialBarcodeFrame? Consume(byte value, DateTimeOffset time)
     {
         AddRaw(value);
+        // A delayed delimiter is also an inter-byte gap. Never turn an
+        // abandoned partial frame into a valid DUT just because CR/LF arrived.
+        if (_lastByte is { } previous &&
+            time - previous > _maximumGap && _buffer.Length > 0)
+        {
+            _buffer.Clear();
+            _reject = "SERIAL_FRAME_GAP";
+        }
         if (value == (byte)'\r')
         {
             _pendingCr = true;
@@ -93,14 +109,6 @@ public sealed class SerialBarcodeFrameDecoder
         }
         if (value == (byte)'\n') return Complete();
 
-        if (_lastByte is { } previous &&
-            time - previous > _maximumGap && _buffer.Length > 0)
-        {
-            // Keep rejecting through the next delimiter, otherwise a suffix
-            // from a truncated scan could be mistaken for another serial.
-            _buffer.Clear();
-            _reject = "SERIAL_FRAME_GAP";
-        }
         _lastByte = time;
         if (_reject is not null) return null;
         if (value is < 0x20 or > 0x7e)

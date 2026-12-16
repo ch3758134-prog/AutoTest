@@ -157,6 +157,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _scanner.BarcodeReceived += OnCompleteBarcodeReceived;
         _scanner.IncompleteBarcodeObserved += OnIncompleteBarcodeObserved;
         _scanner.UnboundBarcodeObserved += OnUnboundBarcodeObserved;
+        _scanner.RejectedBarcodeObserved += OnRejectedBarcodeObserved;
         _engineering.CurrentChanged += OnEngineeringProjectChanged;
         _ = RefreshProductionBatchAsync();
     }
@@ -1021,6 +1022,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
         _scanner.BarcodeReceived -= OnCompleteBarcodeReceived;
         _scanner.IncompleteBarcodeObserved -= OnIncompleteBarcodeObserved;
         _scanner.UnboundBarcodeObserved -= OnUnboundBarcodeObserved;
+        _scanner.RejectedBarcodeObserved -= OnRejectedBarcodeObserved;
         _engineering.CurrentChanged -= OnEngineeringProjectChanged;
     }
 }
