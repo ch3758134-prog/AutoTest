@@ -36,6 +36,15 @@ public static class InspectionStageNames
 
 public enum InspectionFunctionalResult { NotJudged, Passed, Failed }
 
+/// <summary>
+/// Immutable progress and functional verdict from one physical project session.
+/// WPF may display this snapshot but cannot record or complete its cases.
+/// </summary>
+public readonly record struct ProductionCaseProgress(
+    int PlannedCases, int AttemptedCases, int CompletedCases,
+    bool HasVerifiedPass, bool HasFunctionalFailure, bool AllExecuted,
+    bool Stopped, InspectionFunctionalResult FunctionalResult);
+
 /// <summary>Decides whether the next TEST case is safe to execute.</summary>
 public enum InspectionCaseContinuation
 {
@@ -115,6 +124,10 @@ public sealed class ProductionTestCaseLedger
 
     public InspectionFunctionalResult FunctionalResult =>
         InspectionRunFacts.Interpret(AllExecuted, HasFunctionalFailure, HasVerifiedPass);
+
+    public ProductionCaseProgress Snapshot() => new(
+        PlannedCases, AttemptedCases, CompletedCases, HasVerifiedPass,
+        HasFunctionalFailure, AllExecuted, Stopped, FunctionalResult);
 }
 
 /// <summary>
