@@ -377,7 +377,14 @@ public sealed partial class HardwareConnectionService
         {
             if (!IsConnected || CurrentStationEpoch != generation ||
                 _usb is null || _link is null) return false;
+            void RequireOriginalSession()
+            {
+                if (!IsConnected || CurrentStationEpoch != generation)
+                    throw new IOException(
+                        "周期 CAN 定时停止期间 USB 主控已重连，未确认原设备状态。");
+            }
             var before = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            RequireOriginalSession();
             if (!before.Running) return false;
             var exists = before.Frames.Any(x =>
                 x.Id == expected.Id && x.Extended == expected.Extended &&
@@ -388,6 +395,7 @@ public sealed partial class HardwareConnectionService
                 x.Id != expected.Id || x.Extended != expected.Extended).ToArray();
             if (remaining.Length == 0)
             {
+                RequireOriginalSession();
                 _link.AuthorizeOneBroadcastStop();
                 await _usb.RequestAsync(StationBroadcastProtocol.Stop,
                     ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
@@ -396,12 +404,14 @@ public sealed partial class HardwareConnectionService
             }
             else
             {
+                RequireOriginalSession();
                 var payload = StationBroadcastProtocol.Encode(remaining);
                 _link.AuthorizeOneBroadcastReduction(payload);
                 await _usb.RequestAsync(StationBroadcastProtocol.SetTable, payload,
                     TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
                 _configuredBroadcast.Clear();
                 _configuredBroadcast.AddRange(remaining);
+                RequireOriginalSession();
                 // The old 0x50 firmware stops its scheduler on SET. Restore
                 // surviving IDs explicitly, while a new firmware treats
                 // START as idempotent.
@@ -411,6 +421,7 @@ public sealed partial class HardwareConnectionService
                     .ConfigureAwait(false);
             }
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            RequireOriginalSession();
             if (actual.Running != (remaining.Length > 0) ||
                 !StationBroadcastProtocol.SameTable(remaining, actual.Frames))
                 throw new IOException("定时停止后主控帧表回读不符；不能宣称已停止。");
