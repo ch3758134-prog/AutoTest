@@ -696,7 +696,8 @@ public sealed partial class WaveWorkbenchViewModel
                 result.Add(new WaveSessionItem(item.Id, item.StartedUtc,
                     item.EvidenceIds, item.Names));
             }
-            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or
+                JsonException or UnauthorizedAccessException) { }
         }
         return result.ToArray();
     }
