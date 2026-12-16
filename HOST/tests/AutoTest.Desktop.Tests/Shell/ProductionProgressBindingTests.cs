@@ -48,6 +48,19 @@ public sealed class ProductionProgressBindingTests
     }
 
     [Fact]
+    public void PhysicalFlashResultUsesApplicationVerdictNotWpfProgressStrings()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        Assert.Contains("ProductionPreparationService.ExecuteVerifiedFlashAsync(", source);
+        Assert.DoesNotContain("_hardware.ProgramTestFlashAsync(frozen.Job", source);
+        Assert.DoesNotContain("flash.TransferAcknowledged != frozen.Job.PlannedBytes",
+            source);
+        Assert.Contains("_flashAckedBytes = flash.TransferAcknowledged;", source);
+        Assert.Contains("_flashVerifiedBytes = flash.VerifiedBytes;", source);
+    }
+
+    [Fact]
     public void AllProductionProgressBarsUseExplicitReadOnlyBindings()
     {
         var xamlFile = Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
