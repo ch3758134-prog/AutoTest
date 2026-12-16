@@ -157,11 +157,10 @@ public static class ProductionInspectionArchive
 
     // Inspect the actual ZIP manifest and content before certifying a DUT.
     // A correctly named ZIP alone is not proof of complete CAN/test evidence.
-    private static void ValidateArchive(string path, Guid runId,
+    private static void ValidateArchive(Stream input, Guid runId,
         byte[] parentJson, string parentHtmlSha256)
     {
-        using var input = File.OpenRead(path);
-        using var zip = new ZipArchive(input, ZipArchiveMode.Read);
+        using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
         foreach (var entry in zip.Entries)
             if (!entries.TryAdd(entry.FullName, entry))
@@ -800,8 +799,19 @@ public static class ProductionInspectionArchive
         var archive = ArchivePath(folder, runId);
         if (requireArchive && !File.Exists(archive))
             throw new IOException("本次检测的完整 CAN/用例档案尚未生成，不能提交结果。");
-        if (requireArchive) ValidateArchive(archive, runId, json, htmlSha);
-        var archiveSha = requireArchive ? FileSha(archive) : null;
+        // Keep the exact ZIP open for validation, digest and marker
+        // publication. On Windows FileShare.Read denies concurrent writes
+        // and replacement, so validated bytes cannot be swapped before hash.
+        using var archiveInput = requireArchive
+            ? new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read)
+            : null;
+        string? archiveSha = null;
+        if (archiveInput is not null)
+        {
+            ValidateArchive(archiveInput, runId, json, htmlSha);
+            archiveInput.Position = 0;
+            archiveSha = Convert.ToHexString(SHA256.HashData(archiveInput));
+        }
         var commit = new TerminalCommit(requireArchive ? 2 : 1,
             runId, terminalOutcome, Sha(json), htmlSha, archiveSha);
         Directory.CreateDirectory(folder);

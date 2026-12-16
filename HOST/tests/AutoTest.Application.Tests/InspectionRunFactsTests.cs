@@ -56,6 +56,27 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public async Task CaptureCannotOverwriteAnExistingInspectionRawFile()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-capture-reservation-" + Guid.NewGuid().ToString("N"));
+        var id = Guid.NewGuid();
+        var started = DateTimeOffset.UtcNow;
+        var folder = AutoTest.Records.Operator.ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        var raw = Path.Combine(folder, id.ToString("N") + ".can.jsonl");
+        await File.WriteAllTextAsync(raw, "previous evidence");
+        try
+        {
+            await using var hardware = new HardwareConnectionService();
+            Assert.Throws<IOException>(() => new ProductionInspectionCapture(
+                hardware, started, id, root));
+            Assert.Equal("previous evidence", await File.ReadAllTextAsync(raw));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task DisconnectedHardwareCannotSatisfyAFrozenStationEpoch()
     {
         await using var hardware = new HardwareConnectionService();

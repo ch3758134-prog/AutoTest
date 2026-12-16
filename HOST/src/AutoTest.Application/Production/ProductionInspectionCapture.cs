@@ -43,12 +43,22 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     private long _received;
     private long _transmitAcknowledged;
     private int _closed;
+    private long _closedDropped;
 
     public string ArchivePath => _archivePath;
     // MCU bridge drop counts are cumulative over the USB session, not over
     // this inspection. Subtract the counter captured at physical START.
-    public long Dropped => Interlocked.Read(ref _dropped) +
-        Math.Max(Interlocked.Read(ref _sourceLostFrames),
+    public long Dropped
+    {
+        get
+        {
+            lock (_captureGate)
+                return _closed != 0 ? _closedDropped : ReadLiveDropped();
+        }
+    }
+
+    private long ReadLiveDropped() => _dropped +
+        Math.Max(_sourceLostFrames,
             Math.Max(0, _hardware.CanIngressDropped - _initialIngressDropped) +
             Math.Max(0, _hardware.CanSubscriptionDropped -
                 _initialSubscriptionDropped));
@@ -73,7 +83,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         if (File.Exists(_rawPath) || File.Exists(_archivePath))
             throw new IOException("本次检测档案 ID 已存在，不允许覆盖。");
         // Reserve the target before subscribing to live hardware events.
-        using (File.Create(_rawPath)) { }
+        using (new FileStream(_rawPath, FileMode.CreateNew,
+            FileAccess.Write, FileShare.None)) { }
         _writer = WriteAsync();
         _hardware.FrameObserved += OnFrame;
         _hardware.FrameTransmitAcknowledged += OnTransmitAcknowledged;
@@ -153,6 +164,9 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         {
             if (_closed == 0)
             {
+                // Freeze source deltas at the same boundary as the queued
+                // CAN rows. Later station traffic is not this inspection.
+                _closedDropped = ReadLiveDropped();
                 _closed = 1;
                 _hardware.FrameObserved -= OnFrame;
                 _hardware.FrameTransmitAcknowledged -= OnTransmitAcknowledged;
