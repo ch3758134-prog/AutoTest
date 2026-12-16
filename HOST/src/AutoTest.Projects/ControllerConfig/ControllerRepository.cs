@@ -18,6 +18,21 @@ public static class ControllerRepository
     private const int Schema = 1;
     private const int MaxBytes = 2 * 1024 * 1024;
 
+    private static async Task<byte[]> ReadControllerBytesAsync(
+        string path, CancellationToken ct)
+    {
+        try
+        {
+            return await BoundedProjectFileReader.ReadAsync(path, MaxBytes, ct)
+                .ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            throw new ProjectDataException("CTRL_FILE_SIZE",
+                "Controller configuration is empty or exceeds the readable limit.");
+        }
+    }
+
     /// <summary>Canonical schema envelope for embedding a controller profile in an AutoTest project asset.</summary>
     public static byte[] Encode(EcuControlProfile profile)
     {
@@ -48,7 +63,7 @@ public static class ControllerRepository
         var info = new FileInfo(full);
         if (!info.Exists || info.Length > MaxBytes)
             throw new ProjectDataException("CTRL_FILE_SIZE", "Configuration does not exist or exceeds the limit.");
-        var bytes = await File.ReadAllBytesAsync(full, cancellationToken);
+        var bytes = await ReadControllerBytesAsync(full, cancellationToken);
         try
         {
             var data = JsonSerializer.Deserialize<FileEnvelope>(bytes, Json);
@@ -71,7 +86,7 @@ public static class ControllerRepository
         if (File.Exists(full))
         {
             if (string.IsNullOrWhiteSpace(expectedSha256) ||
-                !string.Equals(Hash(await File.ReadAllBytesAsync(full, cancellationToken)), expectedSha256, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(Hash(await ReadControllerBytesAsync(full, cancellationToken)), expectedSha256, StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("CTRL_CONFLICT", "File changed or was not opened for editing.");
         }
         else if (!string.IsNullOrEmpty(expectedSha256))
