@@ -47,7 +47,8 @@ public sealed class ProjectRepository : IProjectService
         }
     }
 
-    public static async Task SaveDefinitionAsync(ProjectDefinition project, string path, CancellationToken ct = default)
+    public static async Task SaveDefinitionAsync(ProjectDefinition project, string path,
+        CancellationToken ct = default, string? expectedManifestSha256 = null)
     {
         project.Validate();
         var full = Path.GetFullPath(path);
@@ -66,6 +67,9 @@ public sealed class ProjectRepository : IProjectService
         // overwrite another project's file, or treat an unchanged Save as a
         // new revision/backup. Keep this fingerprint until atomic replacement.
         string? observedSha = null;
+        if (!File.Exists(full) && expectedManifestSha256 is not null)
+            throw new ProjectDataException("PROJECT_CONFLICT",
+                "编辑期间原 ECU 工程入口已消失，禁止重新创建为另一份工程。");
         if (File.Exists(full))
         {
             var (existing, fingerprint) =
@@ -74,6 +78,11 @@ public sealed class ProjectRepository : IProjectService
                 throw new ProjectDataException("PROJECT_ID_CHANGED",
                     "目标路径已有另一个 ECU 工程，禁止覆盖。");
             observedSha = fingerprint;
+            if (expectedManifestSha256 is not null &&
+                !string.Equals(expectedManifestSha256, observedSha,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new ProjectDataException("PROJECT_CONFLICT",
+                    "工程自打开后已发生外部修改，禁止覆盖其他编辑。");
             if (string.Equals(observedSha,
                     Convert.ToHexString(SHA256.HashData(bytes)),
                     StringComparison.OrdinalIgnoreCase))
