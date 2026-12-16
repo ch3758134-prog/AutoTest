@@ -9,6 +9,52 @@ namespace AutoTest.Application.Tests;
 
 public sealed class InspectionRunFactsTests
 {
+    [Theory]
+    [InlineData(0, 64)]
+    [InlineData(65, 64)]
+    public async Task InspectionPackagerRejectsEmptyOrOversizedEvidenceBeforeAllocation(
+        int length, int limit)
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-archive-bound-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await using (var stream = new FileStream(path, FileMode.CreateNew))
+                stream.SetLength(length);
+            var method = typeof(ProductionInspectionCapture).GetMethod(
+                "ReadBoundedEvidenceAsync",
+                System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Static);
+            Assert.NotNull(method);
+            var task = (Task<byte[]>)method!.Invoke(null,
+                [path, limit, CancellationToken.None])!;
+            await Assert.ThrowsAsync<InvalidDataException>(() => task);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task InspectionPackagerReadsExactlyBoundedRawEvidence()
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-archive-raw-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(
+                "{\"Facts\":[{\"Type\":\"WaveStop\",\"Evidence\":\"\"}]}");
+            await File.WriteAllBytesAsync(path, bytes);
+            var method = typeof(ProductionInspectionCapture).GetMethod(
+                "ReadBoundedEvidenceAsync",
+                System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Static);
+            Assert.NotNull(method);
+            var task = (Task<byte[]>)method!.Invoke(null,
+                [path, bytes.Length, CancellationToken.None])!;
+            Assert.Equal(bytes, await task);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public async Task DisconnectedHardwareCannotSatisfyAFrozenStationEpoch()
     {
