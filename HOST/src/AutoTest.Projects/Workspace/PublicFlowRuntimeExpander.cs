@@ -91,8 +91,9 @@ public static class PublicFlowRuntimeExpander
                 throw new InvalidDataException("公共流程引用超出单次 TEST 资源上限。");
             var fullPath = ProjectPathPolicy.Normalize(
                 project.RootDirectory, asset.RelativePath);
-            var bytes = File.ReadAllBytes(fullPath);
-            if (bytes.Length is < 1 or > 8_388_608 ||
+            var bytes = BoundedProjectFileReader.Read(
+                fullPath, BoundedProjectFileReader.MaximumForKind(asset.Kind));
+            if (
                 !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), sha,
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
