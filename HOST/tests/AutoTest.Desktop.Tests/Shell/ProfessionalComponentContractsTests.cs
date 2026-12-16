@@ -2,6 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using System.Reflection;
+using AutoTest.Records.Operator;
+using AutoTest.Desktop.Shell;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Shell;
@@ -19,6 +22,45 @@ public sealed class ProfessionalComponentContractsTests
         Assert.Single(document.Descendants().Where(x =>
             (string?)x.Attribute(XName.Get("Name",
                 "http://schemas.microsoft.com/winfx/2006/xaml")) == name));
+
+    [Fact]
+    public void InspectionCaseEvidenceOpensFromPinnedStorageBeforeLegacyProject()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-inspection-evidence-locator-" + Guid.NewGuid().ToString("N"));
+        var inspectionRoot = Path.Combine(root, "inspections");
+        var authoredProject = Path.Combine(root, "ecu-project");
+        var dateFolder = Path.Combine(inspectionRoot, "20261216");
+        Directory.CreateDirectory(dateFolder);
+        Directory.CreateDirectory(Path.Combine(inspectionRoot, "test-records"));
+        Directory.CreateDirectory(Path.Combine(authoredProject, "test-records"));
+        var inspectionDb = Path.Combine(inspectionRoot, "test-records",
+            "r1-records.sqlite");
+        var legacyDb = Path.Combine(authoredProject, "test-records",
+            "r1-records.sqlite");
+        try
+        {
+            // Locator tests only path ownership, not SQLite contents.
+            File.WriteAllBytes(inspectionDb, [1]);
+            File.WriteAllBytes(legacyDb, [1]);
+            var run = Guid.NewGuid();
+            var row = new ProductionInspectionArchive.InspectionHistoryEntry(
+                run, "ECU-LOCATION", DateTimeOffset.UtcNow, null, "未结案",
+                "HydEPB", Path.Combine(authoredProject, "HydEPB.autotest"),
+                "", "", [], [], Path.Combine(dateFolder, run.ToString("N") + ".json"),
+                null, "");
+            var method = typeof(ProductionInspectionHistoryWindow).GetMethod(
+                "LocateCaseEvidenceRoot",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.NotNull(method);
+            Assert.Equal(inspectionRoot, (string?)method!.Invoke(null, [row]));
+            File.Delete(inspectionDb);
+            Assert.Equal(authoredProject, (string?)method.Invoke(null, [row]));
+            File.Delete(legacyDb);
+            Assert.Null(method.Invoke(null, [row]));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 
     [Fact]
     public void RealTestHierarchyUsesProfessionalTreeGridAndNativeMultiSelection()
