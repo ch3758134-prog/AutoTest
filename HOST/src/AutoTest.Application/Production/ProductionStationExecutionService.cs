@@ -229,6 +229,7 @@ public static class ProductionStationExecutionService
         CloseStationPhysicalOutputsAsync(
             HardwareConnectionService hardware, StationFixtureExecutionPlan plan,
             FrozenProductionPreparation frozen, long expectedEpoch, Guid attemptId,
+            StationPeriodicCloseout periodicCloseout,
             bool physicalAttempted, bool fixtureScopeGranted,
             bool fixturePressComplete, bool fixtureActuationAttempted,
             bool ignOnAttempted, bool ignOffPreviouslyConfirmed,
@@ -241,6 +242,7 @@ public static class ProductionStationExecutionService
         ArgumentNullException.ThrowIfNull(hardware);
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(periodicCloseout);
         ArgumentNullException.ThrowIfNull(beforeIgnOff);
         ArgumentNullException.ThrowIfNull(onIgnOffAcknowledged);
         ArgumentNullException.ThrowIfNull(beforeFixtureRelease);
@@ -271,7 +273,10 @@ public static class ProductionStationExecutionService
                     faults.Add(new(StationOutputCloseoutStage.IgnOff, error.Message));
                 }
             }
-            if (InspectionRunFacts.CanRequestFixtureRelease(
+            // IGN OFF is still attempted after a 0x52/0x53 failure, but an
+            // unknown autonomous sender must not accompany a fixture release.
+            if (InspectionRunFacts.PeriodicAllowsFixtureRelease(periodicCloseout) &&
+                InspectionRunFacts.CanRequestFixtureRelease(
                     fixtureScopeGranted, fixturePressComplete, ignOff,
                     hardware.IsConnected &&
                     hardware.CurrentStationEpoch == expectedEpoch,
