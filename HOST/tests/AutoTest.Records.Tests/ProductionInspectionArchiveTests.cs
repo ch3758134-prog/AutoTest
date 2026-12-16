@@ -64,7 +64,8 @@ public sealed class ProductionInspectionArchiveTests
         bool wrongFirmwareManifestHash = false, bool wrongProfileFirmwareHash = false,
         bool missingFrozenStandard = false,
         bool includeProjectClosure = false, bool omitProjectAsset = false,
-        bool mismatchSessionAsset = false)
+        bool mismatchSessionAsset = false,
+        bool modernAssessment = false, bool contradictAssessment = false)
     {
         var caseAssetId = Guid.NewGuid();
         const string caseRelativePath = "assets/current.test.json";
@@ -163,8 +164,7 @@ public sealed class ProductionInspectionArchiveTests
             var count = receipt.GetProperty("Cases").GetArrayLength();
             if (count > 0)
             {
-                evidence["project-run/summary.json"] =
-                    JsonSerializer.SerializeToUtf8Bytes(new
+                var sessionBytes = JsonSerializer.SerializeToUtf8Bytes(new
                     {
                         ProjectRunId = inspectionId, CompletedCases = count,
                         DutSerial = receipt.GetProperty("DutSerial").GetString(),
@@ -193,9 +193,27 @@ public sealed class ProductionInspectionArchiveTests
                                 CaseRunId = mismatchedSessionRun && index == 0
                                     ? Guid.NewGuid()
                                     : child.GetProperty("RunId").GetGuid(),
-                                Verdict = child.GetProperty("Verdict").GetString()
+                                Verdict = child.GetProperty("Verdict").GetString(),
+                                AssessedState = child.GetProperty("Verdict").GetString() ==
+                                    "Failed" ? "功能判定失败" : "实测通过",
+                                Continuation = child.GetProperty("Verdict").GetString() ==
+                                    "Failed" ? "ContinueAfterFunctionalFailure" : "Continue"
                             }).ToArray()
                     });
+                if (modernAssessment)
+                {
+                    var summary = JsonSerializer.Deserialize<
+                        Dictionary<string, object>>(sessionBytes)!;
+                    summary["AssessedCases"] =
+                        contradictAssessment ? count - 1 : count;
+                    summary["VerifiedCompletedCases"] = count;
+                    summary["AssessedSequenceStopped"] = false;
+                    summary["FunctionalResult"] =
+                        receipt.GetProperty("Outcome").GetString() ==
+                            "生产检测 FAIL" ? "Failed" : "Passed";
+                    sessionBytes = JsonSerializer.SerializeToUtf8Bytes(summary);
+                }
+                evidence["project-run/summary.json"] = sessionBytes;
                 evidence["project-run/can-timeline.json"] =
                     JsonSerializer.SerializeToUtf8Bytes(new
                     {
