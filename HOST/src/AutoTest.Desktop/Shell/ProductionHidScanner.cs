@@ -95,6 +95,10 @@ public sealed class ProductionHidScanner : IDisposable
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private HwndSource? _windowSource;
     private string? _activeDevice;
+    // The Windows Raw Input handle, not just the PnP path, pins the
+    // currently observed scanner connection. Replugging the same physical
+    // scanner invalidates the prior DUT until it is scanned again.
+    private IntPtr _activeHandle;
     private bool _disposed;
     private DateTimeOffset _lastScannerKeyAt = DateTimeOffset.MinValue;
 
@@ -233,11 +237,13 @@ public sealed class ProductionHidScanner : IDisposable
         foreach (var stale in _frames.Keys.Where(x => !_devices.ContainsKey(x)).ToArray())
             _frames.Remove(stale);
 
-        if (_activeDevice is not null &&
-            _devices.Values.Contains(_activeDevice, StringComparer.Ordinal))
+        if (_activeDevice is not null && _activeHandle != IntPtr.Zero &&
+            _devices.TryGetValue(_activeHandle, out var stillConnected) &&
+            string.Equals(stillConnected, _activeDevice, StringComparison.Ordinal))
             return;
 
         _activeDevice = null;
+        _activeHandle = IntPtr.Zero;
         _scanner.SetHidAvailability(null, _devices.Values.Any(IsPhysicalUsb)
             ? "USB 输入设备已就绪，请直接扫码。"
             : "等待 USB 扫码枪连接。");
@@ -290,7 +296,7 @@ public sealed class ProductionHidScanner : IDisposable
                  frame.StartedAt is { } started &&
                  now - started <= TimeSpan.FromSeconds(2)))
                 _lastScannerKeyAt = now;
-            if (barcode is not null) AcceptFrame(device, barcode);
+            if (barcode is not null) AcceptFrame(header.Device, device, barcode);
         }
         finally { Marshal.FreeHGlobal(memory); }
     }
@@ -307,11 +313,11 @@ public sealed class ProductionHidScanner : IDisposable
         {
             var barcode = frame.Flush(now);
             if (barcode is not null && _devices.TryGetValue(handle, out var device))
-                AcceptFrame(device, barcode);
+                AcceptFrame(handle, device, barcode);
         }
     }
 
-    private void AcceptFrame(string device, string barcode)
+    private void AcceptFrame(IntPtr handle, string device, string barcode)
     {
         if (barcode.Length == 0 || barcode.Length > 512 ||
             barcode.Any(char.IsControl))
@@ -324,9 +330,11 @@ public sealed class ProductionHidScanner : IDisposable
             _scanner.ObserveUnboundHidFrame(barcode, device);
             return;
         }
-        if (!string.Equals(_activeDevice, device, StringComparison.Ordinal))
+        if (!string.Equals(_activeDevice, device, StringComparison.Ordinal) ||
+            _activeHandle != handle)
         {
             _activeDevice = device;
+            _activeHandle = handle;
             _scanner.SetHidAvailability(device, "USB 扫码已接收");
         }
         _lastScannerKeyAt = DateTimeOffset.UtcNow;
@@ -342,6 +350,8 @@ public sealed class ProductionHidScanner : IDisposable
         _windowSource?.RemoveHook(WindowHook);
         _windowSource = null;
         _frames.Clear();
+        _activeDevice = null;
+        _activeHandle = IntPtr.Zero;
         _scanner.SetHidAvailability(null, "HID 扫码接收已关闭");
     }
 }
