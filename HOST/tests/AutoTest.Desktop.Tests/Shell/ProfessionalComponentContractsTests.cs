@@ -172,6 +172,11 @@ public sealed class ProfessionalComponentContractsTests
         Assert.Contains("SelectedItem?.Step?.Id != selected", one);
         Assert.Contains("await SaveForCloseAsync()", one);
         Assert.Contains("RunRealAsync(singleStep: true)", one);
+        Assert.Contains("_runLaunchPending = true;", one);
+        Assert.Contains("_runLaunchPending = false;", one);
+        Assert.Contains("if (_runLaunchCancelled) return;", one);
+        Assert.Contains("RefreshCommands();", one);
+        Assert.Contains("(!IsBusy || _saveCompletion is not null)", source);
     }
 
     [Fact]
