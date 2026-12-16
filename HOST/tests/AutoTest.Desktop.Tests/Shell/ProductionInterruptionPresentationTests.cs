@@ -106,6 +106,30 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void FrozenMcuStatusMustBeVerifiedBeforeAndAfterAwaitingUsb()
+    {
+        var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+        var method = application.IndexOf("ReadVerifiedPeriodicCloseoutAsync(",
+            StringComparison.Ordinal);
+        var end = application.IndexOf("CloseStationPhysicalOutputsAsync(",
+            method, StringComparison.Ordinal);
+        Assert.True(method >= 0 && end > method);
+        var contract = application[method..end];
+        var before = contract.IndexOf("hardware.RequireFrozenEcuCanSession(",
+            StringComparison.Ordinal);
+        var read = contract.IndexOf("await hardware.ReadMcuBroadcastAsync(ct);",
+            StringComparison.Ordinal);
+        var after = contract.IndexOf("hardware.RequireFrozenEcuCanSession(",
+            read, StringComparison.Ordinal);
+        var requireStopped = contract.IndexOf("RequireProductionPeriodicStopped(",
+            after, StringComparison.Ordinal);
+        Assert.True(before >= 0 && read > before && after > read &&
+            requireStopped > after,
+            "An MCU STOPPED result from a replaced USB controller cannot qualify this DUT.");
+    }
+
+    [Fact]
     public void PhysicalStationServiceDoesNotDependOnWpfOrProductionExe()
     {
         var station = typeof(AutoTest.Application.Production.ProductionStationExecutionService);
