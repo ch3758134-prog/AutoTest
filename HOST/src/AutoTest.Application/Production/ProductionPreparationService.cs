@@ -116,6 +116,75 @@ public static class ProductionPreparationService
     }
 
     /// <summary>
+    /// Controlled clamp release is permitted only after physical TEST/FLASH
+    /// authority is gone and IGN OFF has been acknowledged. This operation
+    /// is deliberately NOT cancelled by an operator STOP: its individual
+    /// GPIO commands use bounded transport timeouts during safe cleanup.
+    /// </summary>
+    public static async Task ReleaseFixtureWithEvidenceAsync(
+        HardwareConnectionService hardware, StationFixtureExecutionPlan plan,
+        FrozenProductionPreparation frozen, long expectedEpoch,
+        bool fixtureScopeGranted, bool pressComplete, bool ignOffConfirmed,
+        Action<StationClampAction> beforePhysicalWrite,
+        Action<StationClampAction, byte> afterAcknowledgement)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(beforePhysicalWrite);
+        ArgumentNullException.ThrowIfNull(afterAcknowledgement);
+        if (!InspectionRunFacts.CanRequestFixtureRelease(
+                fixtureScopeGranted, pressComplete, ignOffConfirmed,
+                hardware.IsConnected &&
+                hardware.CurrentStationEpoch == expectedEpoch,
+                hardware.IsTestRunApproved, hardware.IsFlashSecuritySensitive))
+            throw new IOException(
+                "未满足释放夹具的当前 USB 会话、IGN OFF 或独占工位条件。");
+        foreach (var action in plan.Release)
+        {
+            // An IGN/USB epoch failure during a previous clamp release must
+            // never authorize further writes on a replacement controller.
+            if (!hardware.IsConnected ||
+                hardware.CurrentStationEpoch != expectedEpoch)
+                throw new IOException("夹具释放期间主控 USB 会话改变，工位待核查。");
+            beforePhysicalWrite(action);
+            using var movement = new CancellationTokenSource(
+                TimeSpan.FromMilliseconds(plan.MovementTimeoutMs));
+            var bits = await hardware.SendStationFixtureAsync(
+                action.Clamp, plan.OutputLevelHigh(action),
+                frozen.PreparationFingerprint, movement.Token,
+                logicalPress: false);
+            if (!hardware.IsConnected ||
+                hardware.CurrentStationEpoch != expectedEpoch)
+                throw new IOException("夹具释放回读期间 USB 会话改变，工位待核查。");
+            afterAcknowledgement(action, bits);
+            if (plan.SettleDelayMs > 0)
+                await Task.Delay(plan.SettleDelayMs);
+        }
+    }
+
+    /// <summary>
+    /// Only the real MCU GPIO low-level readback can clear a successfully
+    /// released fixture's durable UNKNOWN record. It cannot certify actual
+    /// pneumatic or mechanical position; an abnormal path requires a separate
+    /// explicit operator verification in the recovery screen.
+    /// </summary>
+    public static async Task ConfirmNormalFixtureReleaseAsync(
+        HardwareConnectionService hardware, StationFixtureExecutionPlan plan,
+        Guid attemptId, long expectedEpoch)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(plan);
+        if (!hardware.IsConnected ||
+            hardware.CurrentStationEpoch != expectedEpoch ||
+            (await hardware.ReadClampLevelsAsync() &
+             plan.AllowedOutputMask) != 0)
+            throw new IOException(
+                "夹具释放后 MCU GPIO 未回到 LOW；工位保持待核查。");
+        StationActuationRecoveryStore.CompleteNormalRelease(attemptId);
+    }
+
+    /// <summary>
     /// IGN ON and the first new ECU CAN frame form one application-owned
     /// physical readiness boundary. Subscribe before the IGN write; the ECU
     /// may transmit a one-shot boot frame before the USB GPIO ACK returns.
