@@ -1676,11 +1676,17 @@ public sealed partial class AutomaticTestHomeViewModel
                 ProductionFixtureState = "夹具释放指令完成 · GPIO 已回读";
                 OperatorRunState += " · 已请求释放夹具";
             }
+            else if (physicalCloseout.ReleaseBlocked)
+            {
+                ProductionFixtureState = "夹具释放条件未满足 · 需现场核查";
+                AddOperatorEvent("IGN、USB 会话或独占工位条件未满足，" +
+                    "未发送不安全的夹具释放命令；请核查实际机械状态。");
+            }
             else if (fixtureActuationAttempted)
             {
-                ProductionFixtureState = "夹具状态未知 · 需要现场核查";
-                AddOperatorEvent("未满足受控释放条件或夹具释放未确认，" +
-                    "不擅自松夹；机械状态 UNKNOWN，须现场核查。");
+                ProductionFixtureState = "夹具释放未确认 · 需现场核查";
+                AddOperatorEvent("夹具释放命令未全部得到有效回执，" +
+                    "请核查实际机械状态后再允许下一台检测。");
             }
             foreach (var problem in physicalCloseout.Faults)
             {
