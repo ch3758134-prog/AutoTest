@@ -40,7 +40,7 @@ public sealed partial class AutomaticTestHomeViewModel
     private string _productionPostCommitWarning = "";
     // Application is the source of truth for the frozen TEST invocation.
     // WPF renders only its counters and never recomputes them from strings.
-    private ProductionTestCaseLedger? _productionTestLedger;
+    private ProductionCaseProgress? _productionCaseProgress;
 
     private InspectionStage _productionRunStage = InspectionStage.Preflight;
     private string ProductionRunStageLabel => _productionRunStage.DisplayName();
@@ -59,7 +59,7 @@ public sealed partial class AutomaticTestHomeViewModel
         (Cases.Any(item => item.State is "已停止" or "执行异常")
             ? " · 当前用例中断" : "");
     public string ProductionStopDisposition => _productionStopDisposition;
-    public bool ProductionTestsFullyExecuted => _productionTestLedger?.AllExecuted ?? false;
+    public bool ProductionTestsFullyExecuted => _productionCaseProgress?.AllExecuted ?? false;
 
     private void ResetProductionPresentationForNewDut()
     {
@@ -70,7 +70,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _productionPostCommitWarning = "";
         RaisePropertyChanged(nameof(HasProductionPostCommitWarning));
         _activeRunBarcode = "";
-        _productionTestLedger = null;
+        _productionCaseProgress = null;
         _productionStopPosition = "";
         _productionStopReason = "";
         _productionStopDisposition = "";
@@ -216,7 +216,7 @@ public sealed partial class AutomaticTestHomeViewModel
     // Incomplete/aborted cases never contribute to terminal progress.
     // Case status strings remain presentation only.
     public int ProductionCompletedCaseCount =>
-        _productionTestLedger?.CompletedCases ?? 0;
+        _productionCaseProgress?.CompletedCases ?? 0;
     public string ProductionCaseProgressLabel =>
         Cases.Count == 0 ? "0 项" :
         IsOperatorRunning ? "已完成 " + ProductionCompletedCaseCount + " / " + Cases.Count :
@@ -1086,7 +1086,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _productionFunctionalFailure = "";
         _productionPostCommitWarning = "";
         _productionRunStage = InspectionStage.Preflight;
-        _productionTestLedger = null;
+        _productionCaseProgress = null;
         OperatorEvents.Clear();
         ProductionStepTimeline.Clear();
         _pendingTimelineRows.Clear();
@@ -1390,7 +1390,7 @@ public sealed partial class AutomaticTestHomeViewModel
             // cross-case periodic CAN tasks; each case retains its own evidence.
             // The application session now owns ordered case verdicts and
             // continuation; the operator window reads their projections only.
-            ProductionTestCaseLedger ledger;
+            ProductionCaseProgress progress;
             await using (var projectScope = await _operatorEngine.OpenProjectSessionAsync(
                 programs.OrderedExecutions().Select(x => x.Program).ToArray(),
                 _operatorRunId, scan.RawBarcode, ct,
@@ -1401,8 +1401,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 frozenWaveReferences: frozen.WaveReferences,
                 frozenProjectAssetIds: programs.RequiredAssetIds))
             {
-            ledger = projectScope.AssessmentLedger;
-            _productionTestLedger = ledger;
+            progress = projectScope.CaseProgress;
+            _productionCaseProgress = progress;
             AddOperatorEvent("连续整组 TEST 会话：按工程顺序执行全部用例，周期 CAN 跨用例保持。");
             for (var i = 0; i < programs.Cases.Count; i++)
             {
@@ -1467,6 +1467,8 @@ public sealed partial class AutomaticTestHomeViewModel
                     Findings = findings
                 });
                 var assessment = projectScope.LastCaseAssessment;
+                progress = projectScope.CaseProgress;
+                _productionCaseProgress = progress;
                 var caseState = assessment.DisplayState;
                 var highlighted = assessment.Continuation == InspectionCaseContinuation.Stop ||
                     run.Verdict == RealTestVerdict.Failed
@@ -1545,7 +1547,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 AddOperatorEvent("项目 MCU 周期 CAN · " + OperatorPeriodicStatus +
                     "（帧表回读不等于物理总线 TX 证据）");
             }
-            ledger.Complete();
+            progress = projectScope.CompleteCaseAssessments();
+            _productionCaseProgress = progress;
             RaisePropertyChanged(nameof(ProductionTestsFullyExecuted));
             // A pause request after the final case is no longer meaningful:
             // finish controlled cleanup rather than pausing with the fixture held.
@@ -1555,7 +1558,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 EndPauseForCleanup();
             }
             if (formalProduction &&
-                ledger.FunctionalResult == InspectionFunctionalResult.NotJudged)
+                progress.FunctionalResult == InspectionFunctionalResult.NotJudged)
                 throw new InvalidDataException(
                     "完整 TEST 没有任何已核实的功能判定，不能生成生产 PASS。");
             // A late physical/software STOP cannot race the final case and
@@ -1579,15 +1582,15 @@ public sealed partial class AutomaticTestHomeViewModel
                 ? "TEST 用例已结束 · 主控 MCU 周期 CAN 保持 " +
                   boardAfter.Frames.Count + " 条"
                 : "主控 MCU 周期 CAN 未运行";
-            var functionResult = ledger.FunctionalResult;
+            var functionResult = progress.FunctionalResult;
             productionOutcomeCandidate = formalProduction
                 ? InspectionRunFacts.ProductionCandidate(functionResult) : null;
             outcome = formalProduction
                 ? "测试已完成，正在收尾并归档正式检测"
-                : ledger.HasFunctionalFailure
+                : progress.HasFunctionalFailure
                     ? "工程整组完成 · 存在功能 FAIL"
                     : "工程整组真实实测完成";
-            OperatorRunState = ledger.HasFunctionalFailure
+            OperatorRunState = progress.HasFunctionalFailure
                 ? "测试完成 · 部分用例失败" : "测试完成";
             AddOperatorEvent(outcome);
         }
