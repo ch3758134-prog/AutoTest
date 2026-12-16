@@ -373,7 +373,9 @@ public sealed class TestEditorViewModel : BindableBase
             }
         }
     }
-    public int SearchMatchCount => StepTreeItem.Walk(StepRoots).Count(MatchesSearch);
+    // The visible hit markers were already computed on each StepRow.
+    // Counting them does not re-run DBC label/step property searches.
+    public int SearchMatchCount => StepRows.Count(row => row.IsSearchMatch);
     private bool MatchesSearch(StepTreeItem item)
     {
         var query = _stepFind.Trim();

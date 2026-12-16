@@ -197,6 +197,7 @@ public sealed class TestEditorInteractionStateTests
         var body = source[setter..next];
         Assert.Contains("row.UpdateSearch(_stepFind)", body);
         Assert.DoesNotContain("RefreshRows();", body);
+        Assert.Contains("SearchMatchCount => StepRows.Count(row => row.IsSearchMatch)", source);
     }
 
 }
