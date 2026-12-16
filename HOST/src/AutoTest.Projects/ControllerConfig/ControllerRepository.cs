@@ -108,6 +108,16 @@ public static class ControllerRepository
             // Leave a recoverable copy when overwriting an existing file.
             if (File.Exists(full))
             {
+                // A device/profile editor may have changed the file while
+                // our complete new payload was being serialized and flushed.
+                // Never overwrite a newer controller profile based only on
+                // the initial optimistic-concurrency check.
+                var latest = Hash(await ReadControllerBytesAsync(
+                    full, cancellationToken));
+                if (!string.Equals(latest, expectedSha256,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new ProjectDataException("CTRL_CONFLICT",
+                        "Controller configuration changed during saving.");
                 File.Replace(temporary, full, full + ".bak");
             }
             else File.Move(temporary, full);
