@@ -138,7 +138,8 @@ public sealed class LocalResourceLibrary
         if (resource.Kind != WaveStandardKind)
             throw new InvalidDataException("请选择标准波形。");
         var verified = ValidateLibraryFile(resource);
-        var bytes = await File.ReadAllBytesAsync(verified, ct);
+        var bytes = await ReadBoundedResourceFileAsync(
+            verified, resource.Kind, ct);
         return await PortableWaveStandardLibrary.ImportAsync(project, bytes, ct);
     }
 
@@ -154,12 +155,10 @@ public sealed class LocalResourceLibrary
         _ => throw new InvalidDataException("资源库不支持这种文件。")
     };
 
-    public async Task<LibraryResource> ImportFileAsync(string file,
-        CancellationToken ct = default)
+    private static async Task<byte[]> ReadBoundedResourceFileAsync(
+        string file, string kind, CancellationToken ct)
     {
-        var kind = KindForFile(file);
         var max = ResourceByteLimit(kind);
-        var name = Path.GetFileName(file)[..^ExtensionFor(kind).Length];
         await using var input = new FileStream(file, FileMode.Open,
             FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
         if (input.Length is < 1 || input.Length > max)
@@ -173,7 +172,16 @@ public sealed class LocalResourceLibrary
                 throw new InvalidDataException("导入期间资源文件超过允许大小。");
             await memory.WriteAsync(buffer.AsMemory(0, read), ct);
         }
-        return await StoreAsync(kind, name, memory.ToArray(), ct);
+        return memory.ToArray();
+    }
+
+    public async Task<LibraryResource> ImportFileAsync(string file,
+        CancellationToken ct = default)
+    {
+        var kind = KindForFile(file);
+        var name = Path.GetFileName(file)[..^ExtensionFor(kind).Length];
+        return await StoreAsync(kind, name,
+            await ReadBoundedResourceFileAsync(file, kind, ct), ct);
     }
 
     public async Task<LibraryResource> SaveProjectResourceAsync(
@@ -292,6 +300,10 @@ public sealed class LocalResourceLibrary
         if (File.GetLastWriteTimeUtc(full) != resource.LastEditedUtc)
             throw new InvalidDataException(
                 "资源库文件在选择后被修改，请刷新资源列表后重新选择。");
+        var size = new FileInfo(full).Length;
+        if (size is < 1 || size > ResourceByteLimit(resource.Kind))
+            throw new InvalidDataException(
+                "所选资源库文件已为空或超出该类型大小限制，请刷新资源列表。");
         return full;
     }
 
