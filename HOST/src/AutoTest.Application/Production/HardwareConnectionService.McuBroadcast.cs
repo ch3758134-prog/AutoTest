@@ -206,6 +206,10 @@ public sealed partial class HardwareConnectionService
         string? fingerprint = null, CancellationToken ct = default,
         long expectedStationEpoch = 0)
     {
+        // An explicit manual STOP also belongs to the controller present
+        // when the operator requested it, not the one that connects later.
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -214,8 +218,8 @@ public sealed partial class HardwareConnectionService
             // The station cleanup enters this lifecycle lock with a pinned
             // controller epoch. A reconnect before lock acquisition must
             // NOT allow 0x52 to stop a newly attached controller.
-            if (expectedStationEpoch > 0 &&
-                CurrentStationEpoch != expectedStationEpoch)
+            if (requestedEpoch <= 0 ||
+                CurrentStationEpoch != requestedEpoch)
                 throw new IOException(
                     "周期 CAN 停止前主控 USB 会话已变化；未向新设备发送 0x52。");
             if (fingerprint is not null)
@@ -232,8 +236,7 @@ public sealed partial class HardwareConnectionService
             // table after 0x52. Only the running flag proves STOP.
             _configuredBroadcast.Clear();
             var result = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
-            if (expectedStationEpoch > 0 &&
-                (!IsConnected || CurrentStationEpoch != expectedStationEpoch))
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch)
                 throw new IOException(
                     "周期 CAN 0x53 回读期间 USB 会话变化，原设备停止状态未确认。");
             if (result.Running)
@@ -261,15 +264,17 @@ public sealed partial class HardwareConnectionService
         bool extended, uint id, string? fingerprint, CancellationToken ct,
         long expectedStationEpoch = 0)
     {
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            // Pin a TEST-authored periodic change to its original station.
+            // Pin both TEST-authored and manual periodic changes to its original station.
             // A USB reconnect can occur while awaiting the device status.
             void RequireOriginalSession()
             {
-                if (expectedStationEpoch > 0 &&
-                    (!IsConnected || CurrentStationEpoch != expectedStationEpoch))
+                if (requestedEpoch <= 0 || !IsConnected ||
+                    CurrentStationEpoch != requestedEpoch)
                     throw new IOException(
                         "周期 CAN 单 ID 停止时 USB 会话已变化，禁止操作其他主控。");
             }
