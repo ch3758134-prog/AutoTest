@@ -11,9 +11,9 @@ public sealed class ProjectRepositoryContractTests
     [Theory]
     [InlineData(".dbc", 4 * 1024 * 1024 + 1)]
     [InlineData(".test.json", 8 * 1024 * 1024 + 1)]
-    [InlineData(".wave-standard.json", 64L * 1024 * 1024 + 1)]
+    [InlineData(".wave-standard.json", 64 * 1024 * 1024 + 1)]
     public async Task LargeResourceImportIsRejectedBeforeUnboundedMemoryAllocation(
-        string extension, long oversizedBytes)
+        string extension, int oversizedBytes)
     {
         var root = Path.Combine(Path.GetTempPath(),
             "autotest-import-limit-" + Guid.NewGuid().ToString("N"));
