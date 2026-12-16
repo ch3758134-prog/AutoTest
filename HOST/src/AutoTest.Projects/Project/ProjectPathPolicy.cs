@@ -43,14 +43,14 @@ internal static class BoundedProjectFileReader
     internal static int MaximumForKind(string kind) => kind switch
     {
         "dbc" => 4 * 1024 * 1024,
-        // ControllerRepository.Decode permits at most 2 MiB. No authoring
-        // or import path may save a larger controller that the real editor
-        // will subsequently refuse to reopen.
-        "controller" => 2 * 1024 * 1024,
+        // ProjectConfigurationCodec.Decode/Encode permits at most 2 MiB
+        // for each configuration kind, including controller. An imported
+        // project resource must never exceed the decoder's actual limit.
+        "controller" or "wave-settings" or "flash-settings" or
+            "inspection-station" => 2 * 1024 * 1024,
         "manifest" => 16 * 1024 * 1024,
         "test-program" or "test-project" or "public-flow" or
-            "bench-key-actions" or "wave-settings" or
-            "flash-settings" or "inspection-station" => 8 * 1024 * 1024,
+            "bench-key-actions" => 8 * 1024 * 1024,
         _ => 64 * 1024 * 1024
     };
 
