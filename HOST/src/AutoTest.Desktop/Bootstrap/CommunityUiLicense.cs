@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using AutoTest.Projects.Project;
 using Syncfusion.Licensing;
 
 namespace AutoTest.Desktop.Bootstrap;
@@ -36,7 +37,7 @@ public static class CommunityUiLicense
         {
             try
             {
-                key = File.ReadAllText(LocalLicensePath).Trim();
+                key = ProjectPathPolicy.ReadBoundedText(LocalLicensePath, 8192).Trim();
             }
             catch (IOException error)
             {
@@ -46,6 +47,16 @@ public static class CommunityUiLicense
             catch (UnauthorizedAccessException error)
             {
                 Trace.TraceWarning("Syncfusion personal license file inaccessible: " +
+                    error.GetType().Name);
+            }
+            catch (InvalidDataException error)
+            {
+                Trace.TraceWarning("Syncfusion personal license file invalid: " +
+                    error.GetType().Name);
+            }
+            catch (System.Text.DecoderFallbackException error)
+            {
+                Trace.TraceWarning("Syncfusion personal license file invalid: " +
                     error.GetType().Name);
             }
         }
