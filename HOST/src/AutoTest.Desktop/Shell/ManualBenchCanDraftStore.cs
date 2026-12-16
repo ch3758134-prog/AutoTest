@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using AutoTest.Projects.Project;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -26,7 +27,7 @@ public static class ManualBenchCanDraftStore
         var info = new FileInfo(path);
         if (info.Length > MaximumBytes)
             throw new InvalidDataException("CAN workbench draft is too large.");
-        var bytes = await File.ReadAllBytesAsync(path, ct);
+        var bytes = await ProjectPathPolicy.ReadBoundedAsync(path, MaximumBytes, ct);
         if (bytes.Length > MaximumBytes)
             throw new InvalidDataException("CAN workbench draft is too large.");
         var document = JsonSerializer.Deserialize<Document>(bytes) ??
@@ -77,7 +78,7 @@ public static class ManualBenchCanDraftStore
         if (!File.Exists(path)) return null;
         if (new FileInfo(path).Length > MaximumBytes)
             throw new InvalidDataException("CAN backup draft is too large.");
-        var bytes = await File.ReadAllBytesAsync(path, ct);
+        var bytes = await ProjectPathPolicy.ReadBoundedAsync(path, MaximumBytes, ct);
         if (bytes.Length > MaximumBytes)
             throw new InvalidDataException("CAN backup draft is too large.");
         var document = JsonSerializer.Deserialize<Document>(bytes) ??
