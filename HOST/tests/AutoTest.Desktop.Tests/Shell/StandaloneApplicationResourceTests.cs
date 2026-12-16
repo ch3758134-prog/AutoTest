@@ -49,6 +49,41 @@ public sealed class StandaloneApplicationResourceTests
     }
 
     [Fact]
+    public void ProductionOperatorCannotReferenceMissingSharedStaticStyles()
+    {
+        var themeSources = Sources(Path.Combine(Root, "Production", "App.xaml"))
+            .Select(source => NormalizeAppSource(source, production: true))
+            .Select(source => Path.Combine(Root, "Desktop",
+                source.Replace('/', Path.DirectorySeparatorChar)));
+        var files = themeSources.Concat([
+            Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
+                "AutomaticTestHomeView.xaml"),
+            Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts",
+                "ProductionStationWindow.xaml")
+        ]).ToArray();
+        Assert.All(files, file => Assert.True(File.Exists(file),
+            "Production resource source missing: " + file));
+
+        var documents = files.Select(XDocument.Load).ToArray();
+        var xaml = XName.Get("Key",
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var declared = documents.SelectMany(d => d.Descendants())
+            .Select(e => (string?)e.Attribute(xaml))
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .ToHashSet(StringComparer.Ordinal);
+        var unresolved = documents.SelectMany(document =>
+            System.Text.RegularExpressions.Regex.Matches(document.ToString(),
+                @"\{StaticResource\s+([^},\s]+)")
+                .Select(match => match.Groups[1].Value))
+            .Distinct(StringComparer.Ordinal)
+            .Where(key => !declared.Contains(key))
+            .ToArray();
+        Assert.True(unresolved.Length == 0,
+            "Production static style keys are undefined: " +
+            string.Join(", ", unresolved));
+    }
+
+    [Fact]
     public void ProductionDoesNotTransitivelyCompileTheEngineeringDesktop()
     {
         var production = XDocument.Load(Path.Combine(
