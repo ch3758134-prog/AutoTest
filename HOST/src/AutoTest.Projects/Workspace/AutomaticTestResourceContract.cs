@@ -94,7 +94,7 @@ public static class AutomaticTestResourceContract
         // the real bytes and checks the manifest again.
         DbcDatabase? verifiedDbc = null;
         var requiredWaveReferences = new Dictionary<Guid, ReferenceRef>();
-        var checkedStandards = new HashSet<Guid>();
+        var checkedStandards = new Dictionary<Guid, WaveStandardGroup>();
         WaveReferenceCatalog? waveCatalog = null;
         void PinReference(ReferenceRef reference)
         {
@@ -154,32 +154,48 @@ public static class AutomaticTestResourceContract
                 // WaveCheck binds a standard GROUP directly by ID, not a
                 // WaveProfile mapping. Validate every physical channel here
                 // so that preparation pins the exact immutable references.
-                foreach (var standardId in WaveCheckScope.Bindings(effective)
-                             .Select(x => x.StandardId).Distinct())
+                foreach (var check in WaveCheckScope.Bindings(effective))
                 {
-                    if (!checkedStandards.Add(standardId)) continue;
+                    var standardId = check.StandardId;
                     try
                     {
-                        waveCatalog ??= new WaveReferenceCatalog(
-                            ProjectWavePaths.References(project.RootDirectory));
-                        var group = waveCatalog.ListStandards().SingleOrDefault(g =>
-                            WaveReferenceCatalog.Identity(g) == standardId);
-                        if (group is null || group.Channels.Count is < 1 or > 12)
-                            throw new InvalidDataException(
-                                "本次 TEST 引用的标准波形不存在或通道数量无效。");
-                        foreach (var channel in group.Channels)
+                        if (!checkedStandards.TryGetValue(standardId, out var group))
                         {
-                            var reference = waveCatalog.Load(channel.Reference);
-                            if (reference.Series.Signal != channel.Signal ||
-                                !WaveTimeQuality.Describe(reference.Series).CanJudge)
+                            waveCatalog ??= new WaveReferenceCatalog(
+                                ProjectWavePaths.References(project.RootDirectory));
+                            group = waveCatalog.ListStandards().SingleOrDefault(g =>
+                                WaveReferenceCatalog.Identity(g) == standardId);
+                            if (group is null || group.Channels.Count is < 1 or > 12)
                                 throw new InvalidDataException(
-                                    "波形标准的信号身份或真实采集证据不一致。");
-                            _ = await ProjectDbcSignalCompatibility.VerifyAsync(
-                                project, channel.Signal, ct);
-                            PinReference(channel.Reference);
+                                    "本次 TEST 引用的标准波形不存在或通道数量无效。");
+                            foreach (var channel in group.Channels)
+                            {
+                                var reference = waveCatalog.Load(channel.Reference);
+                                if (reference.Series.Signal != channel.Signal ||
+                                    !WaveTimeQuality.Describe(reference.Series).CanJudge)
+                                    throw new InvalidDataException(
+                                        "波形标准的信号身份或真实采集证据不一致。");
+                                _ = await ProjectDbcSignalCompatibility.VerifyAsync(
+                                    project, channel.Signal, ct);
+                                PinReference(channel.Reference);
+                            }
+                            checkedStandards.Add(standardId, group);
+                            if (activeDbc is not null)
+                                evidenceAssetIds.Add(activeDbc.Id.Value);
                         }
-                        if (activeDbc is not null)
-                            evidenceAssetIds.Add(activeDbc.Id.Value);
+                        // A WaveCheck judgement that references channels
+                        // from a replaced standard would fail only AFTER
+                        // capture. Enforce its exact channel/tolerance closure
+                        // before the first physical clamp or firmware erase.
+                        if (string.IsNullOrWhiteSpace(check.FeatureRulesJson))
+                        {
+                            var channelIds = group.Channels.Select(x =>
+                                x.Reference.Asset.Id.Value).ToHashSet();
+                            if (check.Tolerances.Count != channelIds.Count ||
+                                !channelIds.SetEquals(check.Tolerances.Keys))
+                                throw new InvalidDataException(
+                                    "当前波形标准的通道与 TEST 已保存的判定容差不一致。");
+                        }
                     }
                     catch (Exception error) when (error is InvalidDataException or
                         IOException or UnauthorizedAccessException or
@@ -327,6 +343,9 @@ public static class AutomaticTestResourceContract
             var data = await ReadPinnedAsync(project, resource, ct);
             var cfg = (WaveSettingsDocument)ProjectConfigurationCodec.Decode(
                 resource.Kind, data);
+            if (!cfg.IsComparisonReviewCurrent)
+                throw new InvalidDataException(
+                    "波形分析判据未完成当前版本复核，请在 WAVE 配置中保存批准的判据。");
             if (!cfg.DbcAssetId.HasValue ||
                 string.IsNullOrWhiteSpace(cfg.SignalName) ||
                 string.IsNullOrWhiteSpace(cfg.ReferenceName))
@@ -364,6 +383,14 @@ public static class AutomaticTestResourceContract
                 x.Signal.Unit == cfg.Unit).ToArray();
             if (refs.Length != 1)
                 throw new InvalidDataException("标准波形未找到唯一匹配的真实参考版本。");
+            var approved = refs[0].Reference.Asset;
+            if (approved.Id.Value != cfg.ApprovedReferenceAssetId ||
+                approved.Revision.Value != cfg.ApprovedReferenceAssetRevision ||
+                !string.Equals(approved.Fingerprint.Sha256,
+                    cfg.ApprovedReferenceAssetSha256,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(
+                    "波形配置批准的标准版本已经改变，不能复用原测试许可。");
             _ = catalog.Load(refs[0].Reference); // verify immutable reference bytes
             onReferencedStandard?.Invoke(refs[0].Reference);
         }

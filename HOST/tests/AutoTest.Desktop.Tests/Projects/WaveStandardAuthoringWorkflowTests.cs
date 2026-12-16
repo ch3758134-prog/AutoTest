@@ -274,7 +274,9 @@ public sealed class WaveStandardAuthoringWorkflowTests
             var replaced = catalog.ReplaceStandard(groupId, [RealStampedSignal(dbc)]);
             var refreshed = await AutomaticTestResourceContract.ResolveAsync(
                 workspace.Current!);
-            Assert.True(refreshed.CanExecute, string.Join("; ", refreshed.Issues));
+            Assert.False(refreshed.CanExecute);
+            Assert.Contains(refreshed.Issues, problem =>
+                problem.Contains("通道") || problem.Contains("容差"));
             Assert.NotEqual(Assert.Single(initial.RequiredWaveReferences),
                 Assert.Single(refreshed.RequiredWaveReferences));
             Assert.Equal(replaced.Channels[0].Reference,
