@@ -9,6 +9,14 @@ namespace AutoTest.Application.Tests;
 
 public sealed class InspectionRunFactsTests
 {
+    [Fact]
+    public async Task DisconnectedHardwareCannotSatisfyAFrozenStationEpoch()
+    {
+        await using var hardware = new HardwareConnectionService();
+        Assert.Throws<IOException>(() => hardware.RequireFrozenEcuCanSession(
+            1, 500, CancellationToken.None));
+    }
+
     [Theory]
     [InlineData(true, true, 100, 100, true)]
     [InlineData(false, true, 100, 100, false)]
