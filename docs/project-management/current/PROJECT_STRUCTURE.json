@@ -76,7 +76,8 @@
         "HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs",
         "HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs",
         "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
-        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs",
+        "HOST/src/AutoTest.Application/Production/StationActuationRecoveryStore.cs"
       ]
     },
     {
