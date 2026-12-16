@@ -217,12 +217,17 @@ public static class ProductionStationExecutionService
     {
         ArgumentNullException.ThrowIfNull(hardware);
         ArgumentNullException.ThrowIfNull(plan);
+        if (!hardware.IsConnected || hardware.CurrentStationEpoch != expectedEpoch)
+            throw new IOException("夹具释放复核前 USB 会话已失效；工位保持待核查。");
+        var confirmedBits = await hardware.ReadClampLevelsAsync();
+        // A reconnect can complete during the awaited GPIO read. Do not
+        // erase the durable UNKNOWN record on the basis of an ACK from a
+        // different physical controller session.
         if (!hardware.IsConnected ||
             hardware.CurrentStationEpoch != expectedEpoch ||
-            (await hardware.ReadClampLevelsAsync() &
-             plan.AllowedOutputMask) != 0)
+            (confirmedBits & plan.AllowedOutputMask) != 0)
             throw new IOException(
-                "夹具释放后 MCU GPIO 未回到 LOW；工位保持待核查。");
+                "夹具释放后 MCU GPIO 未回到 LOW，或主控会话改变；工位保持待核查。");
         StationActuationRecoveryStore.CompleteNormalRelease(attemptId);
     }
 
