@@ -36,7 +36,9 @@ public static class WaveEvidenceCodec
     public const int SchemaVersion = 1;
     public const int EvidenceSchemaVersion = 2;
     public const string MediaType = "application/vnd.autotest.wave-evidence+json";
-    private const int MaxEvidenceBytes = 64 * 1024 * 1024;
+    // Runtime capture limits are shared by inspection ZIP validation; never
+    // allocate a larger file before the decoder's own size guard runs.
+    public const int MaxEvidenceBytes = 64 * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
