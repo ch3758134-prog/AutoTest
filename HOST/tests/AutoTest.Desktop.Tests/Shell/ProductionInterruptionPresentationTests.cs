@@ -68,6 +68,30 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void AllProductionPhysicalCloseoutWritesBelongToApplication()
+    {
+        var operatorRun = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionPreparationService.cs"));
+        foreach (var action in new[]
+                 {
+                     "StopPeriodicForCloseoutAsync(", "RequestIgnOffForCleanupAsync(",
+                     "ReleaseFixtureWithEvidenceAsync(",
+                     "ConfirmNormalFixtureReleaseAsync("
+                 })
+        {
+            Assert.Contains("ProductionPreparationService." + action, operatorRun);
+            Assert.Contains("public static async Task", application);
+            Assert.Contains(action, application);
+        }
+        Assert.DoesNotContain("await _hardware.StopMcuBroadcastAllAsync(", operatorRun);
+        Assert.DoesNotContain("await _hardware.SendStationIgnAsync(", operatorRun);
+        Assert.DoesNotContain("await _hardware.SendStationFixtureAsync(", operatorRun);
+        Assert.DoesNotContain("StationActuationRecoveryStore.CompleteNormalRelease(", operatorRun);
+    }
+
+    [Fact]
     public void TerminalPassReportFollowsFinalPhysicalFixtureReleaseCheck()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
