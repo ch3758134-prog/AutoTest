@@ -18,24 +18,43 @@ public sealed class RecentProjectStore
     public RecentProjectStore(string settingsFile) =>
         _settingsFile = Path.GetFullPath(settingsFile);
 
-    public string? GetLastProjectManifest()
+    // Recent-project settings are user preferences, never an authority for
+    // opening a project. Invalid paths in a syntactically valid JSON file
+    // cannot prevent Desktop startup or the Browse dialog from opening.
+    private static string? SafeAbsolutePath(string? stored)
     {
-        var data = LoadSettings();
-        if (data?.Version != 1 || string.IsNullOrWhiteSpace(data.LastProjectManifest)) return null;
-        if (!Path.IsPathFullyQualified(data.LastProjectManifest)) return null;
-        return Path.GetFullPath(data.LastProjectManifest);
+        if (string.IsNullOrWhiteSpace(stored)) return null;
+        try
+        {
+            return Path.IsPathFullyQualified(stored)
+                ? Path.GetFullPath(stored) : null;
+        }
+        catch (Exception error) when (error is ArgumentException or
+            NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
     }
 
+    public string? GetLastProjectManifest()
+    {
+        var state = LoadSettings();
+        return state?.Version == 1
+            ? SafeAbsolutePath(state.LastProjectManifest) : null;
+    }
 
     public string? GetLastBrowseDirectory()
     {
         var state = LoadSettings();
-        var directory = state?.LastBrowseDirectory;
-        if (string.IsNullOrWhiteSpace(directory) && !string.IsNullOrWhiteSpace(state?.LastProjectManifest))
-            directory = Path.GetDirectoryName(state.LastProjectManifest);
-        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory)) return null;
-        var path = Path.GetFullPath(directory);
-        return Directory.Exists(path) ? path : null;
+        if (state?.Version != 1) return null;
+        var directory = SafeAbsolutePath(state.LastBrowseDirectory);
+        if (directory is null)
+        {
+            var manifest = SafeAbsolutePath(state.LastProjectManifest);
+            directory = manifest is null ? null : Path.GetDirectoryName(manifest);
+        }
+        return directory is not null && Directory.Exists(directory)
+            ? directory : null;
     }
 
     public void RememberDirectory(string directory)
