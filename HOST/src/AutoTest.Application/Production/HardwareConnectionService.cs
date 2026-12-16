@@ -586,11 +586,14 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     public async Task SendCanOnceAsync(CanFrame frame, string exactConfirmation,
         CancellationToken cancellationToken = default)
     {
+        var requestedEpoch = CurrentStationEpoch;
         await _lifecycle.WaitAsync(cancellationToken);
         try
         {
-            if (_usb?.State != UsbSessionState.Connected || _link is null)
-                throw new IOException("USB 主控未连接，禁止 CAN 发送。");
+            var session = _usb;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                session?.State != UsbSessionState.Connected || _link is null)
+                throw new IOException("CAN 单发来自已失效 USB 会话，禁止向新主控发送。");
             if (frame.Role == BusRole.DutCan) RequireConfiguredEcuCanBitrate();
             if (_testRunApproved || (_manualKeyActionApproved && frame.Role == BusRole.KeypadCan) ||
                 (_manualCanBatchApproved && frame.Role != BusRole.KeypadCan))
@@ -601,8 +604,12 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             Record("CAN TX 授权：" + frame.Role + " ID=0x" + frame.Id.ToString("X") +
                 " data=" + Convert.ToHexString(frame.Data.ToArray()));
             if (TryDecodeKeyRequest(frame, out _)) MarkKeyRequestUnknown();
-            await _usb.RequestAsync(MainControllerCodec.CanSend, payload,
+            await session.RequestAsync(MainControllerCodec.CanSend, payload,
                 TimeSpan.FromSeconds(3), cancellationToken);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "CAN 单发 0x40 应答时 USB 会话发生变化，发送结果不能确认。");
             ConfirmKeyRequest(frame);
             PublishTransmitAck(frame);
             Record("CAN TX 设备 ACK；不能据此认定 DUT 已收到该帧。");
