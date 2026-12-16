@@ -182,6 +182,26 @@ public static class ProductionStationExecutionService
     }
 
     /// <summary>
+    /// Read the real MCU 0x53 for the SAME frozen USB/CAN session on both
+    /// sides of the awaited I/O. A reconnect during the status query must
+    /// never make another controller's STOPPED flag qualify this DUT.
+    /// </summary>
+    public static async Task<HardwareConnectionService.McuBroadcastSnapshot>
+        ReadVerifiedPeriodicCloseoutAsync(
+            HardwareConnectionService hardware,
+            FrozenProductionPreparation frozen, long expectedEpoch,
+            bool formalProduction, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(frozen);
+        hardware.RequireFrozenEcuCanSession(expectedEpoch, frozen.EcuCanKbps, ct);
+        var snapshot = await hardware.ReadMcuBroadcastAsync(ct);
+        hardware.RequireFrozenEcuCanSession(expectedEpoch, frozen.EcuCanKbps, ct);
+        RequireProductionPeriodicStopped(formalProduction, snapshot.Running);
+        return snapshot;
+    }
+
+    /// <summary>
     /// IGN OFF must be sent under this exact physical station scope, after
     /// TEST/FLASH is no longer busy. STOP cancellation does not interrupt
     /// controlled cleanup; only a real USB or GPIO error does.
