@@ -523,6 +523,25 @@ public sealed class InspectionRunFactsTests
                 ignOnAttempted: true, station: unresolved));
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public void FormalProductionCannotSkipItsRealClampOrIgnitionCycle(
+        bool clamped, bool ignitionAttempted)
+    {
+        var physical = new StationOutputCloseoutResult(
+            IgnOffConfirmed: true, FixtureReleased: true,
+            FixtureScopeRevoked: true, RecoveryPending: false,
+            ReleaseBlocked: false, Faults: []);
+        var terminal = InspectionRunFacts.AssessProductionTerminal(
+            "生产检测 PASS", interrupted: false, executionFault: false,
+            periodicCanStopped: true, fixtureActuationAttempted: clamped,
+            ignOnAttempted: ignitionAttempted, station: physical);
+        Assert.Null(terminal.Candidate);
+        Assert.Contains("夹具压紧和 IGN", terminal.BlockReason);
+    }
+
     [Fact]
     public void NoFunctionalVerdictNeverInventsAProductionCandidate()
     {
