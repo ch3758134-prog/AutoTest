@@ -1256,7 +1256,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 _productionRunStage = InspectionStage.Clamp;
                 OperatorRunState = "正在压紧夹具";
                 ProductionFixtureState = "正在压紧夹具";
-                await ProductionPreparationService.PressFixtureWithRecoveryAsync(
+                await ProductionStationExecutionService.PressFixtureWithRecoveryAsync(
                     _hardware, fixturePlan, frozen, sessionEpoch, _operatorRunId,
                     scan.RawBarcode, currentDraft.Fixture.StationSlotId,
                     (action, level) =>
@@ -1286,7 +1286,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 // burn FLASH with IGN still OFF solely because it is not
                 // counted as an official production Inspection.
                 var verifiedFrame =
-                    await ProductionPreparationService.EstablishEcuResponseAfterIgnAsync(
+                    await ProductionStationExecutionService.EstablishEcuResponseAfterIgnAsync(
                         _hardware, frozen, sessionEpoch,
                         () =>
                         {
@@ -1341,7 +1341,7 @@ public sealed partial class AutomaticTestHomeViewModel
             AddOperatorEvent("FLASH 开始 · HEX/S19=" + frozen.FirmwareSha256[..12]);
             try
             {
-                var flash = await ProductionPreparationService.ExecuteVerifiedFlashAsync(
+                var flash = await ProductionStationExecutionService.ExecuteVerifiedFlashAsync(
                     _hardware, frozen, sessionEpoch, ct);
                 // The returned FLASH result is the authoritative final counter,
                 // including callbacks that were queued behind WPF dispatcher.
@@ -1602,7 +1602,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 // A red physical STOP / interrupted production attempt is a
                 // REAL stop request, distinct from ordinary case completion.
                 // Do this before IGN OFF and fixture release when possible.
-                if (await ProductionPreparationService.StopPeriodicForCloseoutAsync(
+                if (await ProductionStationExecutionService.StopPeriodicForCloseoutAsync(
                     _hardware, stationOperationsMayHaveStarted,
                     periodicSessionClosed, formalProduction,
                     operatorCancelled, ct.IsCancellationRequested,
@@ -1621,7 +1621,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     {
                         try
                         {
-                            await ProductionPreparationService.RequestIgnOffForCleanupAsync(
+                            await ProductionStationExecutionService.RequestIgnOffForCleanupAsync(
                                 _hardware, frozen, sessionEpoch,
                                 fixtureScopeGranted, ignOnAttempted,
                                 () =>
@@ -1668,7 +1668,7 @@ public sealed partial class AutomaticTestHomeViewModel
                         Snapshot();
                         AddOperatorEvent("TEST/FLASH 已退出，IGN OFF 已确认；" +
                             "按本次工位夹具动作顺序执行受控释放。");
-                        await ProductionPreparationService.ReleaseFixtureWithEvidenceAsync(
+                        await ProductionStationExecutionService.ReleaseFixtureWithEvidenceAsync(
                             _hardware, fixturePlan, frozen, sessionEpoch,
                             fixtureScopeGranted, fixturePressComplete, ignOffConfirmed,
                             action =>
@@ -1731,7 +1731,7 @@ public sealed partial class AutomaticTestHomeViewModel
             {
                 try
                 {
-                    await ProductionPreparationService.ConfirmNormalFixtureReleaseAsync(
+                    await ProductionStationExecutionService.ConfirmNormalFixtureReleaseAsync(
                         _hardware, fixturePlan, _operatorRunId, sessionEpoch);
                     fixtureRecoveryArmed = false;
                 }
