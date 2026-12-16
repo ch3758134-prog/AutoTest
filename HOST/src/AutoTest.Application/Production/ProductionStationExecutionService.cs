@@ -67,12 +67,19 @@ public static class ProductionStationExecutionService
                 "手动任务、TEST 或烧录仍占用工位，禁止启动下一台。");
         _ = await ReadVerifiedPeriodicCloseoutAsync(
             hardware, frozen, expectedEpoch, formalProduction, ct);
-        var clampBits = await hardware.ReadClampLevelsAsync(ct);
-        hardware.RequireFrozenEcuCanSession(
-            expectedEpoch, frozen.EcuCanKbps, ct);
-        if ((clampBits & fixturePlan.AllowedOutputMask) != 0)
-            throw new IOException(
-                "当前 MCU 夹具 GPIO 仍有压紧输出；不能开始下一台。");
+        // Older engineering stations may legitimately have no automatic
+        // fixture (IGN-only); they do not require the newer 0x19 GPIO
+        // capability. The formal EPB production station always checks the
+        // real clamp state. Never silently skip this gate in production.
+        if (formalProduction || fixturePlan.Press.Count > 0)
+        {
+            var clampBits = await hardware.ReadClampLevelsAsync(ct);
+            hardware.RequireFrozenEcuCanSession(
+                expectedEpoch, frozen.EcuCanKbps, ct);
+            if ((clampBits & fixturePlan.AllowedOutputMask) != 0)
+                throw new IOException(
+                    "当前 MCU 夹具 GPIO 仍有压紧输出；不能开始下一台。");
+        }
         var ignOn = await hardware.ReadIgnLevelAsync(ct);
         hardware.RequireFrozenEcuCanSession(
             expectedEpoch, frozen.EcuCanKbps, ct);
