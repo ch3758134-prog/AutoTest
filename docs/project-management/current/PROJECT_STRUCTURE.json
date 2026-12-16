@@ -172,7 +172,8 @@
         "HOST/src/AutoTest.Specialists/Uds/Workbench/UdsReplayWorkspace.cs",
         "HOST/src/AutoTest.Specialists/Wave/WaveReferenceCatalog.cs",
         "HOST/src/AutoTest.Application/TestExecution/LiveDbcSignalService.cs",
-        "HOST/src/AutoTest.Application/TestExecution/ConfiguredWavePort.cs"
+        "HOST/src/AutoTest.Application/TestExecution/ConfiguredWavePort.cs",
+        "HOST/tests/AutoTest.Specialists.Tests/Wave/WaveFeatureAnalysisTests.cs"
       ]
     },
     {
