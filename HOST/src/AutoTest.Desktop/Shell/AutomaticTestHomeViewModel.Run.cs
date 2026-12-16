@@ -1388,8 +1388,9 @@ public sealed partial class AutomaticTestHomeViewModel
 
             // All ordered invocations use one physical TEST scope and preserve
             // cross-case periodic CAN tasks; each case retains its own evidence.
-            var ledger = new ProductionTestCaseLedger(programs.Cases.Count);
-            _productionTestLedger = ledger;
+            // The application session now owns ordered case verdicts and
+            // continuation; the operator window reads their projections only.
+            ProductionTestCaseLedger ledger;
             await using (var projectScope = await _operatorEngine.OpenProjectSessionAsync(
                 programs.OrderedExecutions().Select(x => x.Program).ToArray(),
                 _operatorRunId, scan.RawBarcode, ct,
@@ -1400,6 +1401,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 frozenWaveReferences: frozen.WaveReferences,
                 frozenProjectAssetIds: programs.RequiredAssetIds))
             {
+            ledger = projectScope.AssessmentLedger;
+            _productionTestLedger = ledger;
             AddOperatorEvent("连续整组 TEST 会话：按工程顺序执行全部用例，周期 CAN 跨用例保持。");
             for (var i = 0; i < programs.Cases.Count; i++)
             {
@@ -1463,10 +1466,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 {
                     Findings = findings
                 });
-                var assessment = InspectionRunFacts.AssessCase(
-                    run.Verdict, run.Facts, run.RecordFailureReason);
+                var assessment = projectScope.LastCaseAssessment;
                 var caseState = assessment.DisplayState;
-                ledger.Record(i, run.Verdict, assessment);
                 var highlighted = assessment.Continuation == InspectionCaseContinuation.Stop ||
                     run.Verdict == RealTestVerdict.Failed
                     ? InspectionRunFacts.FirstProblematicStep(run.Facts)
