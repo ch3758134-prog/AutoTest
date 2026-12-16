@@ -1,0 +1,362 @@
+{
+  "schema": "project-ai-sys/project-view/1",
+  "project": "AutoTest · R1",
+  "repo": "ch3758134-prog/AutoTest",
+  "managementRef": "R1",
+  "asOf": "2026-12-16T06:46:34.089Z",
+  "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
+  "summary": "以 R1 唯一活动分支推进。M2 工作 C0 已提交待检查，C1～C6 为研发实施中，C7 仍等待前置接受；Application 执行与共享 OperatorUI 已提交、专业工具和资源稳定性持续收敛。没有同一当前 SHA 的 Windows Release、双 EXE 启动及 ECU 实物整体验收，正式产品仍 NO-GO。",
+  "basis": [
+    {
+      "ref": "R1",
+      "sha": "e5fc3ef9bab08fa22fb0aaa40371d12a8946110f"
+    }
+  ],
+  "sources": [
+    {
+      "id": "management",
+      "title": "正式目标、C0～C7 工作与接受状态",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/docs/project-management/current/PROJECT_MANAGEMENT.json"
+    },
+    {
+      "id": "entry",
+      "title": "R1 约束、硬件协议与双程序源权威",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/AGENTS.md"
+    },
+    {
+      "id": "audit",
+      "title": "R1 源码、成熟度与 NO-GO 历史核查",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/docs/project-management/current/17_R1_SOURCE_TRUTH_AND_MATURITY_20261209.md"
+    },
+    {
+      "id": "plan",
+      "title": "C0～C7 原实施边界及完整退出条件",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/docs/project-management/current/18_R1_CONVERGENCE_EXECUTION_REGISTER_20261209.md"
+    },
+    {
+      "id": "validation",
+      "title": "Windows/ECU 实测证据及未验证清单",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/docs/project-management/current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md"
+    },
+    {
+      "id": "station-service",
+      "title": "Application 实际夹具、IGN、FLASH 和 CAN 收尾服务",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
+    },
+    {
+      "id": "test-sequence",
+      "title": "Application TEST 冻结有序执行会话",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Application/TestExecution/RealTestWorkbenchService.Project.cs"
+    },
+    {
+      "id": "production-run",
+      "title": "双程序共用的实际工位运行界面编排",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
+    },
+    {
+      "id": "operator-ui",
+      "title": "共享 WPF 操作界面程序集项目",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.OperatorUI/AutoTest.OperatorUI.csproj"
+    },
+    {
+      "id": "production-app",
+      "title": "生产端独立 EXE 项目",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Production/AutoTest.Production.csproj"
+    },
+    {
+      "id": "engineering-app",
+      "title": "工程端独立 EXE 项目",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Desktop/AutoTest.Desktop.csproj"
+    },
+    {
+      "id": "library",
+      "title": "工程资源库读取、导入与校验",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Projects/Workspace/LocalResourceLibrary.cs"
+    },
+    {
+      "id": "can-editor",
+      "title": "TEST CAN / DBC 辅助编辑实际源码",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs"
+    },
+    {
+      "id": "wave",
+      "title": "波形活动识别、截取及数据质量判断",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Specialists/Wave/WaveCropAnalysis.cs"
+    },
+    {
+      "id": "uds",
+      "title": "UDS 交互、ISO-TP 参数编辑与文档存储",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Specialists/Uds/Workbench/UdsToolDocumentStore.cs"
+    },
+    {
+      "id": "records",
+      "title": "生产记录与证据归档事务",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Application/Production/ProductionInspectionCapture.cs"
+    },
+    {
+      "id": "ui-contracts",
+      "title": "双 EXE 主题、资源路径回归契约",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs"
+    }
+  ],
+  "topics": [
+    {
+      "id": "governance",
+      "title": "目标、权威与研发推进",
+      "related": [
+        "acceptance"
+      ],
+      "goal": "以 R1 唯一活动代码分支连续推进，真实证据能在桌面管理端和网页接续。",
+      "understanding": "已有合法 M2 单一事件记录，涵盖两个目标和 C0～C7 八项工作，Issues #81～#88 继续保留为讨论依据；C0 为已提交待检查，不是已接受。",
+      "state": "已有正式管理记录；领域与项目认识接入中",
+      "gap": "尚无用户本机 Desktop 登记及真实 GitHub 共享往返的回读证据；不得以 GitHub 文件存在代替完整系统验收。",
+      "evidence": [
+        "management",
+        "entry",
+        "plan"
+      ]
+    },
+    {
+      "id": "execution",
+      "title": "业务执行核心与双 EXE",
+      "related": [
+        "station",
+        "interaction"
+      ],
+      "goal": "生产与工程共享一套真实业务核心，不相互依赖另一 EXE。",
+      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。",
+      "state": "实际源码已提交；未做 Windows 编译和运行验证",
+      "gap": "需核验 WPF 链接 BAML、Prism 启动、异常收尾与真实硬件授权状态；现有 WPF 仍持有 UI 状态与流程回调，不能表述为业务编排全量解耦。",
+      "evidence": [
+        "station-service",
+        "test-sequence",
+        "production-app",
+        "operator-ui",
+        "validation"
+      ]
+    },
+    {
+      "id": "resources",
+      "title": "ECU 工程、资源和 TEST 编辑",
+      "related": [
+        "specialists"
+      ],
+      "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
+      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。",
+      "state": "源码修复已提交，工程数据未实际全路径验收",
+      "gap": "需在真实 HydEPB 工程上核对打开、自动保存、引用和版本变更，覆盖大量用例和资源跨工程复用。",
+      "evidence": [
+        "library",
+        "can-editor",
+        "audit",
+        "validation"
+      ]
+    },
+    {
+      "id": "station",
+      "title": "扫码、夹具、IGN、烧录与生产检测",
+      "related": [
+        "execution",
+        "records"
+      ],
+      "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
+      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。",
+      "state": "硬件路径为未台架验证的源码候选",
+      "gap": "真实扫码、压紧 GPIO ACK 与机械到位区分、IGN 后首帧 CAN、烧录失败、STOP/断线和收尾异常均需实物验证；不允许伪 PASS。",
+      "evidence": [
+        "entry",
+        "station-service",
+        "production-run",
+        "test-sequence",
+        "validation"
+      ]
+    },
+    {
+      "id": "records",
+      "title": "运行证据、报告及历史回读",
+      "related": [
+        "station"
+      ],
+      "goal": "单一 Inspection 身份贯穿原始事实、CAN/波形证据、JSON/HTML/ZIP 和历史查询。",
+      "understanding": "已存在生产证据收集及归档事务，测试/运行数据独立于工程设计文件；用户要求统一可配置数据保存位置。",
+      "state": "代码已存在；归档闭环未得到当前 R1 的完整实测证据",
+      "gap": "仍需验证异常和中断不产生 PASS、跨目录保存、多台连续测试、重启后原始报告一致性及 ZIP 校验。",
+      "evidence": [
+        "records",
+        "validation",
+        "entry"
+      ]
+    },
+    {
+      "id": "interaction",
+      "title": "Windows 布局与双程序操作界面",
+      "related": [
+        "execution",
+        "specialists"
+      ],
+      "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
+      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。",
+      "state": "结构重组已提交；静态路径核查并非可运行验证",
+      "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。",
+      "evidence": [
+        "operator-ui",
+        "production-app",
+        "engineering-app",
+        "ui-contracts",
+        "validation"
+      ]
+    },
+    {
+      "id": "specialists",
+      "title": "DBC/CAN/UDS/FLASH/波形与手动台架",
+      "related": [
+        "resources",
+        "interaction"
+      ],
+      "goal": "全部专业工具采用工程资源和真实设备通路，数据易查看、交互直接且故障可定位。",
+      "understanding": "波形自动截取已增强单点噪声抵抗；UDS ISO-TP STmin 现支持 F1～F9 微秒编码，CAN 发送的保存仍以字节数据为准。",
+      "state": "专项源级回归已新增；真实专业工具联合验收未执行",
+      "gap": "需分别验证 DBC 大量 ID 选择、CAN 实际收发/回放、UDS 连续序列、FLASH 校验、波形多参考判定和手动台架硬件冲突。",
+      "evidence": [
+        "wave",
+        "uds",
+        "can-editor",
+        "validation",
+        "entry"
+      ]
+    },
+    {
+      "id": "acceptance",
+      "title": "Windows Release 与 ECU 联合验收",
+      "related": [
+        "execution",
+        "station",
+        "records",
+        "interaction",
+        "specialists"
+      ],
+      "goal": "同一个准确 SHA 构建两 EXE，在真实 Windows 和 ECU 工位上完成正常与异常路径，由负责人接受。",
+      "understanding": "现有 M2 C7 明确依赖 C0～C6 正式接受；此前静态检查及新增测试源码不能取代 Release 构建、自动测试、实际启动和 ECU 联合验收。",
+      "state": "NO-GO · 当前 R1 尚无同版本完整 Windows/ECU 通过证据",
+      "gap": "待统一构建、运行和设备实测后按真实失败收敛；不得把开发提交标成发布或验收完成。",
+      "evidence": [
+        "management",
+        "validation",
+        "ui-contracts",
+        "entry"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "a-execution",
+      "title": "复核双 EXE 链接资源与物理授权完整异常路径",
+      "topic": "execution",
+      "reason": "已改程序集依赖，需避免启动/异常关闭时不同调用路径造成真实工位失序。",
+      "actor": "研发",
+      "kind": "审查",
+      "evidence": [
+        "operator-ui",
+        "station-service",
+        "test-sequence"
+      ]
+    },
+    {
+      "id": "a-resources",
+      "title": "从工程加载到专业工具的源代码全链路收敛",
+      "topic": "resources",
+      "reason": "现有历史反馈反复出现资源索引、旧修订和编辑状态不一致。",
+      "actor": "研发",
+      "kind": "实施",
+      "evidence": [
+        "library",
+        "can-editor",
+        "plan"
+      ]
+    },
+    {
+      "id": "a-acceptance",
+      "title": "基于最终候选 SHA 统一 Release、双 EXE 与实物联测",
+      "topic": "acceptance",
+      "reason": "只有真实 Windows 和 ECU 证据可将 C0～C7 的提交转入验收。",
+      "actor": "负责人",
+      "kind": "验证",
+      "evidence": [
+        "management",
+        "validation"
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "title": "正式工作来源已统一",
+      "detail": "C0～C7 工作及接受状态由 M2 事件记录决定；历史 Issue 和 17～21 文档保留为原始资料。",
+      "evidence": [
+        "management",
+        "entry"
+      ]
+    },
+    {
+      "title": "生产与工程执行结构已重组",
+      "detail": "新增唯一共享 OperatorUI WPF 类库与 Application 工位执行服务；这是未完成 Windows 验收的源码候选。",
+      "evidence": [
+        "operator-ui",
+        "station-service",
+        "test-sequence"
+      ]
+    },
+    {
+      "title": "资源和专业工具已进行实际修复",
+      "detail": "资源导入长度限制、旧 CAN DATA 保护、波形尖峰噪声和 UDS STmin 编码具真实源码修改及新增测试，尚未现场通过。",
+      "evidence": [
+        "library",
+        "can-editor",
+        "wave",
+        "uds"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "out-workbench",
+      "title": "工程开发与生产检测双 EXE 源码候选",
+      "description": "实际两 EXE 的工程项目和共享操作界面程序集；本次只核对 GitHub 源码，未证明 Release 启动。",
+      "sources": [
+        "production-app",
+        "engineering-app",
+        "operator-ui"
+      ]
+    },
+    {
+      "id": "out-station",
+      "title": "工位物理控制与 TEST 连续执行核心",
+      "description": "Application 夹具/IGN/烧录/周期收尾服务及有序 TEST 执行会话，真实 ECU 结果尚待实测。",
+      "sources": [
+        "station-service",
+        "test-sequence",
+        "production-run"
+      ]
+    },
+    {
+      "id": "out-specialists",
+      "title": "专业工具和工程资源的现有实现",
+      "description": "DBC/TEST 编辑、资源库、波形活动识别及 UDS 传输配置的现存源码与修订。",
+      "sources": [
+        "library",
+        "can-editor",
+        "wave",
+        "uds"
+      ]
+    },
+    {
+      "id": "out-evidence",
+      "title": "正式管理、运行证据与验收依据",
+      "description": "M2 事件是状态权威，历史验收证据及记录归档代码供核查；未形成同 SHA 整机通过证据。",
+      "sources": [
+        "management",
+        "records",
+        "validation"
+      ]
+    }
+  ]
+}
