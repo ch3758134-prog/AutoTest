@@ -132,34 +132,6 @@ public static class ProductionStationExecutionService
     }
 
     /// <summary>
-    /// Explicit MCU periodic CAN closeout is an Application safety boundary,
-    /// not an automatic stop at every TEST case. Successful engineering
-    /// executions retain the approved sender until explicitly stopped.
-    /// </summary>
-    public static async Task<bool> StopPeriodicForCloseoutAsync(
-        HardwareConnectionService hardware, long expectedEpoch,
-        int expectedEcuCanKbps, bool stationAttempted,
-        bool periodicAlreadyStopped, bool formalProduction,
-        bool operatorCancelled, bool cancellationRequested,
-        bool executionFault, bool emergencyStop)
-    {
-        ArgumentNullException.ThrowIfNull(hardware);
-        if (!InspectionRunFacts.MustStopPeriodicForCloseout(
-                stationAttempted, periodicAlreadyStopped, formalProduction,
-                operatorCancelled, cancellationRequested,
-                executionFault, emergencyStop))
-            return false;
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        hardware.RequireFrozenEcuCanSession(
-            expectedEpoch, expectedEcuCanKbps, stop.Token);
-        await hardware.StopMcuBroadcastAllAsync(
-            ct: stop.Token, expectedStationEpoch: expectedEpoch);
-        hardware.RequireFrozenEcuCanSession(
-            expectedEpoch, expectedEcuCanKbps, stop.Token);
-        return true;
-    }
-
-    /// <summary>
     /// Periodic STOP is one cleanup step, not the whole cleanup transaction.
     /// A 0x52/0x53 fault must be reported without bypassing an otherwise
     /// authorized IGN OFF and controlled fixture release attempt.
@@ -180,10 +152,16 @@ public static class ProductionStationExecutionService
             return new StationPeriodicCloseout(false, false, null);
         try
         {
-            await StopPeriodicForCloseoutAsync(hardware, expectedEpoch,
-                expectedEcuCanKbps, stationAttempted, periodicAlreadyStopped,
-                formalProduction, operatorCancelled,
-                cancellationRequested, executionFault, emergencyStop);
+            // Exactly one Application STOP entry point: acquire an independent
+            // bounded cleanup deadline even after the run token is cancelled,
+            // then pin 0x52/0x53 to the same ECU controller session.
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            hardware.RequireFrozenEcuCanSession(
+                expectedEpoch, expectedEcuCanKbps, stop.Token);
+            await hardware.StopMcuBroadcastAllAsync(
+                ct: stop.Token, expectedStationEpoch: expectedEpoch);
+            hardware.RequireFrozenEcuCanSession(
+                expectedEpoch, expectedEcuCanKbps, stop.Token);
             return new StationPeriodicCloseout(true, true, null);
         }
         catch (Exception error) when (error is not OutOfMemoryException and
