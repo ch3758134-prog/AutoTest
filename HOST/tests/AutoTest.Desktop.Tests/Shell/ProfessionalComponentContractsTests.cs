@@ -152,6 +152,29 @@ public sealed class ProfessionalComponentContractsTests
     }
 
     [Fact]
+    public void EngineerRunToAndSingleStepDoNotLoseClicksDuringAutosave()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorViewModel.cs"));
+        var runTo = source.IndexOf("private async Task RunToSelectedStepInteractiveAsync()",
+            StringComparison.Ordinal);
+        var runOne = source.IndexOf("private async Task RunSelectedStepInteractiveAsync()",
+            runTo, StringComparison.Ordinal);
+        var real = source.IndexOf("private async Task RunRealAsync(", runOne,
+            StringComparison.Ordinal);
+        Assert.True(runTo >= 0 && runOne > runTo && real > runOne);
+        var to = source[runTo..runOne];
+        var one = source[runOne..real];
+        Assert.DoesNotContain("|| IsBusy ||", to);
+        Assert.Contains("await RunCurrentCaseInteractiveAsync();", to);
+        Assert.Contains("var saving = _saveCompletion?.Task;", one);
+        Assert.Contains("await saving;", one);
+        Assert.Contains("SelectedItem?.Step?.Id != selected", one);
+        Assert.Contains("await SaveForCloseAsync()", one);
+        Assert.Contains("RunRealAsync(singleStep: true)", one);
+    }
+
+    [Fact]
     public void ClickingExistingTestRowDoesNotRescanTheEntireCaseTree()
     {
         var editor = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
