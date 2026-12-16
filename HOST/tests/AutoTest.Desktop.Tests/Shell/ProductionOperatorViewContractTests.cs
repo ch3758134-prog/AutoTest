@@ -72,18 +72,19 @@ public sealed class ProductionOperatorViewContractTests
     {
         var session = typeof(
             AutoTest.Desktop.Testing.RealTestWorkbenchService.ProjectExecutionSession);
-        Assert.Equal(typeof(AutoTest.Application.Production.ProductionTestCaseLedger),
-            session.GetProperty("AssessmentLedger")?.PropertyType);
+        Assert.Equal(typeof(AutoTest.Application.Production.ProductionCaseProgress),
+            session.GetProperty("CaseProgress")?.PropertyType);
         Assert.Equal(typeof(AutoTest.Application.Production.InspectionCaseAssessment),
             session.GetProperty("LastCaseAssessment")?.PropertyType);
 
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
-        Assert.Contains("projectScope.AssessmentLedger", run);
+        Assert.Contains("projectScope.CaseProgress", run);
         Assert.Contains("projectScope.LastCaseAssessment", run);
         Assert.DoesNotContain("new ProductionTestCaseLedger(", run);
         Assert.DoesNotContain("InspectionRunFacts.AssessCase(", run);
         Assert.DoesNotContain("ledger.Record(", run);
+        Assert.Contains("projectScope.CompleteCaseAssessments()", run);
     }
 
     [Fact]
