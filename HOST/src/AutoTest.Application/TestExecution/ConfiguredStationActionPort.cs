@@ -85,10 +85,11 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                  !string.Equals(asset.Sha256, target.AssetSha256, StringComparison.OrdinalIgnoreCase)))
                 throw new ProjectDataException("MAPPING_RESOURCE_CHANGED",
                     "目标「" + target.Name + "」使用的资源内容已改变。");
-            var path = ProjectPathPolicy.Normalize(project.RootDirectory, asset.RelativePath);
-            var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-            if (!asset.VerifyHash(bytes))
-                throw new ProjectDataException("MAPPING_CONTENT_STALE", target.Name);
+            // KEY_SIM and DBC execution mappings must use the SAME bounded,
+            // SHA-pinned resource read as the project preflight. No fresh,
+            // unbounded I/O may cross the physical execution boundary.
+            var bytes = await AutomaticTestResourceContract.ReadPinnedAsync(
+                project, asset, ct).ConfigureAwait(false);
             if (target.Kind == TestTargetKind.Button)
             {
                 if (asset.Kind != ProjectWorkspaceService.ControllerKind)
