@@ -5,6 +5,38 @@ namespace AutoTest.Specialists.Tests.Flash;
 
 public sealed class FlashCoreAssemblyBoundaryTests
 {
+    [Theory]
+    [InlineData(128 * 1024 + 1, 128 * 1024)]
+    [InlineData(16 * 1024 * 1024 + 1, 16 * 1024 * 1024)]
+    [InlineData(32 * 1024 * 1024 + 1, 32 * 1024 * 1024)]
+    public async Task FlashProfileDllAndFirmwareShareActualBoundedDiskReaders(
+        int fileBytes, int maximum)
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-flash-input-" + Guid.NewGuid().ToString("N") + ".bin");
+        try
+        {
+            using (var file = File.Create(path))
+                file.SetLength(fileBytes);
+            var type = typeof(FirmwareSelectionService).Assembly.GetType(
+                "AutoTest.Specialists.Flash.FlashFileReader", throwOnError: true)!;
+            var flags = System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.NonPublic;
+            var read = type.GetMethod("Read", flags);
+            var readAsync = type.GetMethod("ReadAsync", flags);
+            Assert.NotNull(read);
+            Assert.NotNull(readAsync);
+            var synchronous = Assert.Throws<System.Reflection.TargetInvocationException>(
+                () => read!.Invoke(null, [path, maximum]));
+            Assert.IsType<InvalidDataException>(synchronous.InnerException);
+            var pending = (Task<byte[]>)readAsync!.Invoke(
+                null, [path, maximum, CancellationToken.None])!;
+            await Assert.ThrowsAsync<InvalidDataException>(() => pending);
+            Assert.Equal(fileBytes, new FileInfo(path).Length);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void FlashProtocolAndFixedSafetyResourceAreOwnedBySpecialists()
     {
