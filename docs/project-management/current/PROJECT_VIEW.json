@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T07:20:45.882Z",
+  "asOf": "2026-12-16T07:24:37.270Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
   "summary": "AutoTest R1 已以 Project-AI-Sys M2 管理，C0 已提交待检查、C1～C6 在研、C7 待验收。Application 工位执行、共享 OperatorUI、C2 工程输入有界读取、C4 数据/ZIP 完整性、历史查询与数据库定位已形成真实源码候选；最新 Windows Release/两个 EXE 实际运行及 ECU 台架未核验，不能宣布完整交付或将提交视为验收。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "19ef8305b83732e8bba0b1409455c8d829e0e654"
+      "sha": "133a91bee683259b2f33711c40c8b28a0fccdfdc"
     }
   ],
   "sources": [
@@ -127,6 +127,26 @@
       "id": "project-import-tests",
       "title": "三类工程资源的实际稀疏超限输入回归用例",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/19ef8305b83732e8bba0b1409455c8d829e0e654/HOST/tests/AutoTest.Projects.Tests/ProjectRepositoryContractTests.cs"
+    },
+    {
+      "id": "resource-admission",
+      "title": "工程打开时的完整 TEST/DBC/资源输入契约",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/133a91bee683259b2f33711c40c8b28a0fccdfdc/HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.OpenContract.cs"
+    },
+    {
+      "id": "resource-frozen",
+      "title": "生产运行前冻结工程资产的有界 SHA 校验路径",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/133a91bee683259b2f33711c40c8b28a0fccdfdc/HOST/src/AutoTest.Projects/Workspace/AutomaticTestResourceContract.cs"
+    },
+    {
+      "id": "resource-audit",
+      "title": "工程资源闭包校验及数据引用检查",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/133a91bee683259b2f33711c40c8b28a0fccdfdc/HOST/src/AutoTest.Projects/Workspace/ProjectBundleContractAudit.cs"
+    },
+    {
+      "id": "test-authoring",
+      "title": "从资源库导入 TEST 并更新正式有序 TEST 树",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/133a91bee683259b2f33711c40c8b28a0fccdfdc/HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.TestCaseCreation.cs"
     }
   ],
   "topics": [
@@ -172,9 +192,9 @@
         "specialists"
       ],
       "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
-      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。",
+      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。",
       "state": "源码修复已提交，工程数据未实际全路径验收",
-      "gap": "需在真实 HydEPB 工程上核对打开、自动保存、引用和版本变更，覆盖大量用例和资源跨工程复用。",
+      "gap": "须在真实 HydEPB 工程上复核当前 TEST/DBC/FLASH/WAVE、跨工程资源导入与自动保存，并运行新增文件限额和工程开放拒绝回归；Windows 实测尚无证据。",
       "evidence": [
         "library",
         "can-editor",
@@ -416,14 +436,18 @@
     {
       "id": "out-specialists",
       "title": "专业工具和工程资源的现有实现",
-      "description": "DBC/TEST 编辑、资源库、波形活动识别及 UDS 传输配置的现存源码与修订。 已统一外部工程资源文件流式限额，新增 DBC、固件与波形超限输入回归。",
+      "description": "DBC/TEST 编辑、资源库、波形活动识别及 UDS 传输配置的现存源码与修订。 已统一外部工程资源文件流式限额，新增 DBC、固件与波形超限输入回归。 工程打开、编辑、资源闭包及执行冻结共用有界资源读取；对应的实际硬件和 Windows 回归仍未运行。",
       "sources": [
         "library",
         "can-editor",
         "wave",
         "uds",
         "project-import",
-        "project-import-tests"
+        "project-import-tests",
+        "resource-admission",
+        "resource-frozen",
+        "resource-audit",
+        "test-authoring"
       ]
     },
     {
