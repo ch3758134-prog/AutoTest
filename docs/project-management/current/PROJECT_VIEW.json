@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T09:24:11.441Z",
+  "asOf": "2026-12-16T09:24:49.798Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 接入 Project-AI-Sys M2；C0 候审，C1～C6 在研，C7 待真实验收。本轮在 R1 实改：生产/工程/手动控制的 USB epoch 贯穿授权、CAN 0x40/0x50–0x53、FLASH、夹具、IGN、LED、STOP、异常收尾与下台准入；Application 统一形成正式 PASS/FAIL 的硬件终态判断，真实 USB 换代不会污染当前检测原始身份。系统性审查了 Projects、Application Production/TestExecution 和 Specialists 的外部文件读入、冻结资源 SHA、FLASH 固件与原生 Key DLL、UDS 脚本与回放、WAVE 标准与归档、Records 正式终态与历史。通过现有模块共享有界读取并补稀疏文件回归源码，未新增文件；管理只维护一个 M2 来源。当前未完成 Windows .NET10 Release/xUnit/双 EXE 启动与 ECU/MCU 现场验证，仍为 NO-GO 源码候选，不虚报通过。 本轮系统审查真实扫码链路发现生产 COM-only 识别与库存 HID Raw Input 实现之间的失配：HID 类原本不在生产 OperatorUI 程序中装配，也未进入型号匹配。现将已存在 Win32 Raw Input 解码器链接至唯一 OperatorUI，在 ProductionStationWindow 主窗口真实 HWND 启用，复用同一 SerialScannerWorkbenchViewModel；严格匹配 USB HID VID/PID PnP 路径和实际完成条码，或原连接 COM。不能用键盘文本/未绑定 HID 授权；异步匹配每一阶段仍复核原设备，冻结完整编号、来源及 HID PnP。扫码不代替 START，COM 回退与窗口关闭异步销毁保留。已提交逻辑与静态回归源码，HID/COM 实物扫码及 Windows 编译仍未验收。 本轮进一步发现并修复 HID 生产扫码隐蔽断点：Barcode 接收、项目匹配已支持 HID，但正式 CanStartOperatorVerification 仍强制 COM，导致 USB HID 可扫不可 START。现正式 START 使用与扫码同一 ProductionScanSourcePolicy。扫码工程激活需再检查异步 scanRevision，避免外部更改后恢复旧扫码。Raw Input 绑定升级为本次 USB 设备句柄加 PnP 双核对，热插拔/更换句柄时重新扫码，避免继承上一台许可；已补源码契约测试，Windows/真实扫码枪尚未验证。 持续代码轮次：进一步封锁旧工程保存覆盖、正式 ZIP 声明字节数与实际内容不一致、无效最近工程路径崩溃，以及收尾观察者失败抑制真实 GPIO/IGN 安全收尾。GitHub 源码与待执行回归已提交，NO-GO 保持。 C1 新一轮收敛：用例执行之后 Application 已做的 MCU 0x53 周期任务检查，WPF 只读取本次 TEST 记录的周期任务事实，不再为显示状态二次访问 USB/影响下一用例准入。C3/C5 额外修复同一 ECU 编号由不同已验证 HID/COM 扫码枪输入时的待启动来源重绑定；扫描枪长时间残缺帧加迟到 Enter/Tab 不会误形成完整 DUT；首页完整条码改为换行展示。现有测试源码已扩展，仍需 Windows/实物验证，未修改 M2 正式事件状态。 Records 全组件后续收敛：数据存储目录偏好与检测父记录 IO 也按产品现有写入/查询上限统一，历史查询保留有效旧目录而不采信格式错误路径。 继续深入源码核查发现工程资产通用 8MiB 上限与真实解码器不一致：controller、wave-settings、flash-settings、inspection-station、bench-key-actions 和 test-project 的真实 Codec 均只接受 2MiB。现统一工程创建/导入/保存/读取的限额为 2MiB，禁止形成保存成功但下次读取失败的资源；已对每类提供实际解码器及输入上限回归测试源码。HID 扫码帧超时在 SHIFT 等修饰键前处理，避免旧残帧影响新编号大小写。 细化码流边界：TEST 项目顺序和 KEY_SIM 动作文件两类 Codec 2MiB 限额，也已与共享工程资产读写策略一致，避免大资源可保存却无法重开的缺陷。",
+  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "6d9359439a2805f6bf1199243f4875d57c6f3e0f"
+      "sha": "85800bcd37283ca4b3b94d44af26f97e9cac9f71"
     }
   ],
   "sources": [
