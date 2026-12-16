@@ -941,11 +941,18 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     /// grant. It may only be used between the dedicated physical stages.
     /// </summary>
     public async Task AuthorizeStationFixtureRunAsync(string runFingerprint,
-        byte allowedOutputMask, bool allowIgn, CancellationToken ct = default)
+        byte allowedOutputMask, bool allowIgn, CancellationToken ct = default,
+        long expectedStationEpoch = 0)
     {
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
+            if (requestedEpoch <= 0 || !IsConnected ||
+                CurrentStationEpoch != requestedEpoch)
+                throw new IOException(
+                    "工位夹具授权请求的 USB 主控已发生切换；拒绝新会话继承。");
             // The 0x18/0x19 clamp protocol is version-gated. An IGN-only
             // engineering station uses the older independent 0x12/0x13 path.
             if (allowedOutputMask != 0) RequireV02GpioContract();
@@ -962,12 +969,19 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
         finally { _lifecycle.Release(); }
     }
 
-    public async Task RevokeStationFixtureRunAsync(string runFingerprint)
+    public async Task RevokeStationFixtureRunAsync(
+        string runFingerprint, long expectedStationEpoch = 0)
     {
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync();
         try
         {
-            _link?.RevokeStationFixtureScope(runFingerprint);
+            if (requestedEpoch <= 0 || !IsConnected ||
+                CurrentStationEpoch != requestedEpoch || _link is null)
+                throw new IOException(
+                    "夹具授权撤销期间 USB 主控会话已变化，原会话状态不能确认。");
+            _link.RevokeStationFixtureScope(runFingerprint);
             Record("本次工位夹具输出授权已撤销；" +
                 "不代表气缸已释放或机械位置安全。");
         }
