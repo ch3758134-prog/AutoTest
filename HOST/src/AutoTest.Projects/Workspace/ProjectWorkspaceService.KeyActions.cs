@@ -104,7 +104,8 @@ public sealed partial class ProjectWorkspaceService
                 { Assets = current.Definition.Assets.SetItem(index, nextAsset) }).WithRevision().Validate();
                 await EnsureManifestUnchangedAsync(current, ct);
                 manifestAttempted = true;
-                await ProjectRepository.SaveDefinitionAsync(nextProject, current.ManifestPath, ct);
+                await ProjectRepository.SaveDefinitionAsync(nextProject, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256);
                 var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
                 var hash = await HashFileAsync(current.ManifestPath, ct);
                 Current = new OpenProjectContext(verified, current.ManifestPath, hash);
