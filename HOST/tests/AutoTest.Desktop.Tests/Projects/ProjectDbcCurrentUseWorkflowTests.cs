@@ -117,11 +117,17 @@ public sealed class ProjectDbcCurrentUseWorkflowTests
             var tx = new StepEditTransaction(editor.Document);
             tx.InsertWithMapping(TestPhase.Test, null, null, 0,
                 StepNode.Create("Read", "车速").WithProperty("target", speed.Name)
-                    .WithProperty("variable", "speed"),
+                    .WithProperty("variable", "speed")
+                    .WithProperty("mode", "Next")
+                    .WithProperty("timeoutMs", "1000")
+                    .WithProperty("maxAgeMs", "500"),
                 speed);
             tx.InsertWithMapping(TestPhase.Test, null, null, 1,
                 StepNode.Create("Read", "温度").WithProperty("target", temp.Name)
-                    .WithProperty("variable", "temperature"),
+                    .WithProperty("variable", "temperature")
+                    .WithProperty("mode", "Next")
+                    .WithProperty("timeoutMs", "1000")
+                    .WithProperty("maxAgeMs", "500"),
                 temp);
             await workspace.SaveTestEditorAsync(editor, tx.Current);
 
