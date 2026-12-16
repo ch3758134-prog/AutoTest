@@ -253,9 +253,12 @@ public static class ProductionStationExecutionService
         // The UI records an IGN-attempt intent before energizing anything.
         // Failure of that receipt prevents the command from being sent.
         beforeIgnWrite();
-        feedback.ArmAfterPress();
+        // The actual USB/MCU IGN command owns the listening boundary. The
+        // callback runs under its validated station lock immediately before
+        // its USB write, not earlier during an unrelated CAN RX interval.
         await hardware.SendStationIgnAsync(
-            true, frozen.PreparationFingerprint, ct);
+            true, frozen.PreparationFingerprint, ct,
+            immediatelyBeforeDispatch: feedback.ArmAfterPress);
         onIgnAcknowledged();
         var received = await feedback.WaitAsync(TimeSpan.FromSeconds(10), ct);
         hardware.RequireFrozenEcuCanSession(
