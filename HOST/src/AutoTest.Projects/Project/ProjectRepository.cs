@@ -62,16 +62,21 @@ public sealed class ProjectRepository : IProjectService
         if (bytes.Length > BoundedProjectFileReader.MaximumForKind("manifest"))
             throw new ProjectDataException("PROJECT_TOO_LARGE",
                 "工程资源索引超过允许的工程入口大小，不能保存无法重新打开的工程。");
-        // An unchanged save is a no-op: don't rewrite the manifest or create
-        // another backup just because the user pressed Save.
+        // Inspect a single current manifest image before writing. Never
+        // overwrite another project's file, or treat an unchanged Save as a
+        // new revision/backup. Keep this fingerprint until atomic replacement.
+        string? observedSha = null;
         if (File.Exists(full))
         {
-            var existing = await OpenDefinitionAsync(full, ct);
+            var (existing, fingerprint) =
+                await OpenWithFingerprintAsync(full, ct).ConfigureAwait(false);
             if (existing.Id != project.Id)
                 throw new ProjectDataException("PROJECT_ID_CHANGED",
                     "目标路径已有另一个 ECU 工程，禁止覆盖。");
-            var currentBytes = await ReadManifestBytesAsync(full, ct);
-            if (currentBytes.AsSpan().SequenceEqual(bytes))
+            observedSha = fingerprint;
+            if (string.Equals(observedSha,
+                    Convert.ToHexString(SHA256.HashData(bytes)),
+                    StringComparison.OrdinalIgnoreCase))
                 return;
         }
         var temporary = Path.Combine(dir, "." + Path.GetFileName(full) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -84,17 +89,24 @@ public sealed class ProjectRepository : IProjectService
                 stream.Flush(flushToDisk: true);
             }
             ct.ThrowIfCancellationRequested();
-            if (File.Exists(full))
+            if (observedSha is not null)
             {
-                // Saving is a replacement of THIS project, never a migration
-                // or a rewrite of an unreadable file. Preserve exactly one
-                // last-known-good copy using Windows' atomic File.Replace.
-                var previous = await OpenDefinitionAsync(full, ct);
+                if (!File.Exists(full))
+                    throw new ProjectDataException("PROJECT_CONFLICT",
+                        "保存期间 ECU 工程入口已被移走，禁止重新创建覆盖。");
+                // The original definition must be the SAME byte image that
+                // was checked before we wrote the temporary replacement.
+                // Matching only ProjectId would silently discard external
+                // authoring changes to TEST/DBC/wave resource pins.
+                var (previous, latestSha) =
+                    await OpenWithFingerprintAsync(full, ct).ConfigureAwait(false);
                 if (previous.Id != project.Id)
                     throw new ProjectDataException("PROJECT_ID_CHANGED",
                         "目标路径已有另一个 ECU 工程，禁止覆盖。");
-                // Retain exactly one recoverable manifest inside the SAME
-                // internal history directory used by engineering assets.
+                if (!string.Equals(observedSha, latestSha,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new ProjectDataException("PROJECT_CONFLICT",
+                        "保存期间工程清单已被外部修改，请重新打开工程。");
                 var recovery = ProjectStorageLayout.ManifestRecoveryPath(
                     dir, Path.GetFileName(full));
                 Directory.CreateDirectory(Path.GetDirectoryName(recovery)!);
@@ -102,6 +114,9 @@ public sealed class ProjectRepository : IProjectService
             }
             else
             {
+                if (File.Exists(full))
+                    throw new ProjectDataException("PROJECT_CONFLICT",
+                        "保存期间目标工程路径出现其他文件，禁止覆盖。");
                 File.Move(temporary, full);
             }
         }
