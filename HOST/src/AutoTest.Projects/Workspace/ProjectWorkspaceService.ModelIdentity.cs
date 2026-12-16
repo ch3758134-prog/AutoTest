@@ -33,7 +33,8 @@ public sealed partial class ProjectWorkspaceService
                 BarcodeExpectation = expectation
             }).WithRevision().Validate();
             await EnsureManifestUnchangedAsync(current, ct);
-            await ProjectRepository.SaveDefinitionAsync(candidate, current.ManifestPath, ct);
+            await ProjectRepository.SaveDefinitionAsync(candidate, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256);
             var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
             var hash = await HashFileAsync(current.ManifestPath, ct);
             Current = new OpenProjectContext(verified, current.ManifestPath, hash);
@@ -57,7 +58,8 @@ public sealed partial class ProjectWorkspaceService
             var candidate = (current.Definition with { EcuModelCode = modelCode })
                 .WithRevision().Validate();
             await EnsureManifestUnchangedAsync(current, ct);
-            await ProjectRepository.SaveDefinitionAsync(candidate, current.ManifestPath, ct)
+            await ProjectRepository.SaveDefinitionAsync(candidate, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256)
                 ;
             var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct)
                 ;
