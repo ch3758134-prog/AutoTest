@@ -137,7 +137,8 @@ public static class ProductionStationExecutionService
     /// executions retain the approved sender until explicitly stopped.
     /// </summary>
     public static async Task<bool> StopPeriodicForCloseoutAsync(
-        HardwareConnectionService hardware, bool stationAttempted,
+        HardwareConnectionService hardware, long expectedEpoch,
+        int expectedEcuCanKbps, bool stationAttempted,
         bool periodicAlreadyStopped, bool formalProduction,
         bool operatorCancelled, bool cancellationRequested,
         bool executionFault, bool emergencyStop)
@@ -149,7 +150,12 @@ public static class ProductionStationExecutionService
                 executionFault, emergencyStop))
             return false;
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await hardware.StopMcuBroadcastAllAsync(ct: stop.Token);
+        hardware.RequireFrozenEcuCanSession(
+            expectedEpoch, expectedEcuCanKbps, stop.Token);
+        await hardware.StopMcuBroadcastAllAsync(
+            ct: stop.Token, expectedStationEpoch: expectedEpoch);
+        hardware.RequireFrozenEcuCanSession(
+            expectedEpoch, expectedEcuCanKbps, stop.Token);
         return true;
     }
 
@@ -159,7 +165,8 @@ public static class ProductionStationExecutionService
     /// authorized IGN OFF and controlled fixture release attempt.
     /// </summary>
     public static async Task<StationPeriodicCloseout> TryStopPeriodicForCloseoutAsync(
-        HardwareConnectionService hardware, bool stationAttempted,
+        HardwareConnectionService hardware, long expectedEpoch,
+        int expectedEcuCanKbps, bool stationAttempted,
         bool periodicAlreadyStopped, bool formalProduction,
         bool operatorCancelled, bool cancellationRequested,
         bool executionFault, bool emergencyStop)
@@ -173,8 +180,9 @@ public static class ProductionStationExecutionService
             return new StationPeriodicCloseout(false, false, null);
         try
         {
-            await StopPeriodicForCloseoutAsync(hardware, stationAttempted,
-                periodicAlreadyStopped, formalProduction, operatorCancelled,
+            await StopPeriodicForCloseoutAsync(hardware, expectedEpoch,
+                expectedEcuCanKbps, stationAttempted, periodicAlreadyStopped,
+                formalProduction, operatorCancelled,
                 cancellationRequested, executionFault, emergencyStop);
             return new StationPeriodicCloseout(true, true, null);
         }
