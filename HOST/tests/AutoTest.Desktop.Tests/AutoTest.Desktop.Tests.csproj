@@ -133,6 +133,9 @@
     <None Include="../../src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs"
           Link="RecordLocationContracts/TestStepInspector.xaml.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Testing/DbcReferencePicker.xaml.cs"
+          Link="RecordLocationContracts/DbcReferencePicker.xaml.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Shell/RecordHistoryWindow.xaml.cs"
           Link="RecordLocationContracts/RecordHistoryWindow.xaml.cs"
           CopyToOutputDirectory="PreserveNewest" />
