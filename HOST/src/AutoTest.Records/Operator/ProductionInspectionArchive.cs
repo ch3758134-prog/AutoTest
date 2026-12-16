@@ -789,6 +789,38 @@ public static class ProductionInspectionArchive
         return true;
     }
 
+    /// <summary>
+    /// Copies an ALREADY certified inspection ZIP, after the caller has checked
+    /// its current terminal marker. Copy to a new file beside the selected
+    /// destination, hash both streams, then replace the visible export path.
+    /// A short write, disk full or failed copy must not leave a partial ZIP
+    /// masquerading as an exported inspection or destroy a prior export.
+    /// This method does not grant a production verdict.
+    /// </summary>
+    public static void CopyArchiveWithHashCheck(string source, string destination)
+    {
+        var from = Path.GetFullPath(source);
+        var to = Path.GetFullPath(destination);
+        if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("不能将正式归档复制并覆盖其自身。");
+        var temporary = to + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.Copy(from, temporary, overwrite: false);
+            using (var original = File.OpenRead(from))
+            using (var candidate = File.OpenRead(temporary))
+                if (!SHA256.HashData(original).AsSpan().SequenceEqual(
+                        SHA256.HashData(candidate)))
+                    throw new IOException("检测档案复制校验失败；原导出文件未更改。");
+            File.Move(temporary, to, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+                File.Delete(temporary);
+        }
+    }
+
     // Switching output location must not make past inspections disappear from
     // history. The default station directory is read-only historical input
     // once the user chooses a new location; writes always target the new root.
