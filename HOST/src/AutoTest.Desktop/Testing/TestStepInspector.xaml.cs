@@ -1151,21 +1151,27 @@ public partial class TestStepInspector : UserControl
                                                  char.IsWhiteSpace(ch) || ch == '-'))
                         loaded = ParseHex(stored.Replace("-", ""), 8);
                     else throw new ArgumentException("不是有效的 HEX 或 DBC 信号赋值。");
-                    if (definition is not null && loaded.Length != definition.Dlc)
-                        throw new ArgumentException("字节长度与当前 DBC 不一致。");
+                    if (loaded.Length == 0 ||
+                        definition is not null && loaded.Length != definition.Dlc)
+                        throw new ArgumentException("字节长度与当前报文定义不一致。");
                     bytesText = FormatCanBytes(loaded);
                 }
                 catch (Exception error) when (error is ArgumentException or
                     FormatException or OverflowException or
                     AutoTest.Projects.Project.ProjectDataException)
                 {
-                    warning = "旧 DATA 未能解析，已按当前报文长度填充 00，请核对后应用。";
+                    // Never replace an unparseable previously saved ECU
+                    // command with 00 bytes. That would quietly change the
+                    // physical CAN action on the next editor save.
+                    bytesText = stored.StartsWith("HEX:", StringComparison.OrdinalIgnoreCase)
+                        ? stored[4..] : stored;
+                    warning = "原 DATA 格式无效，已保留原文；请确认后再保存。";
                 }
             }
             // A CAN frame is immediately editable: new frames default to
             // 8 zero bytes; a DBC frame defaults to exactly its declared DLC.
             // Never require the operator to populate every byte manually.
-            if (bytesText.Length == 0)
+            if (bytesText.Length == 0 && stored.Length == 0)
                 bytesText = FormatCanBytes(new byte[definition?.Dlc ?? 8]);
             _loadingCanData = true;
             try
