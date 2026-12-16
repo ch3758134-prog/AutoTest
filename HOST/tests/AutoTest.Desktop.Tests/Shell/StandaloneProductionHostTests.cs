@@ -35,6 +35,19 @@ public sealed class StandaloneProductionHostTests
     }
 
     [Fact]
+    public void BuiltProductionAssemblyMustNotLinkAgainstDesktopExecutable()
+    {
+        var references = typeof(ProductionStationHostViewModel).Assembly
+            .GetReferencedAssemblies().Select(x => x.Name).ToArray();
+        Assert.Contains("AutoTest.OperatorUI", references);
+        Assert.DoesNotContain("AutoTest.Desktop", references);
+        Assert.Equal("AutoTest.OperatorUI",
+            typeof(AutomaticTestHomeViewModel).Assembly.GetName().Name);
+        Assert.Equal("AutoTest.OperatorUI",
+            typeof(SerialScannerWorkbenchViewModel).Assembly.GetName().Name);
+    }
+
+    [Fact]
     public void ProductionHostMayAccessItsOperatorCoordinationMethodsAcrossAssemblies()
     {
         var operatorType = typeof(AutomaticTestHomeViewModel);
