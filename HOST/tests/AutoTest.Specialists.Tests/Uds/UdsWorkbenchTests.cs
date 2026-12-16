@@ -73,6 +73,39 @@ public sealed class UdsWorkbenchTests
     }
 
     [Fact]
+    public async Task EditedUdsSequenceCannotOverwriteExternalChangeOrNewFilename()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-uds-save-conflict-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "sequence.uds.json");
+        try
+        {
+            var document = new UdsToolDocument(1, Profile(),
+                [new UdsServiceDefinition("VIN", "22 F1 90", "")]);
+            await UdsToolDocumentStore.SaveAsync(path, document,
+                requireNew: true);
+            var saved = await UdsToolDocumentStore.LoadSnapshotAsync(path);
+            await Assert.ThrowsAsync<IOException>(() =>
+                UdsToolDocumentStore.SaveAsync(path, document,
+                    requireNew: true));
+            var changed = document with
+            {
+                Services = [new UdsServiceDefinition("Version", "22 F1 87", "")]
+            };
+            await UdsToolDocumentStore.SaveAsync(path, changed,
+                expectedSha256: saved.Sha256);
+            var newSnapshot = await UdsToolDocumentStore.LoadSnapshotAsync(path);
+            await Assert.ThrowsAsync<IOException>(() =>
+                UdsToolDocumentStore.SaveAsync(path, document,
+                    expectedSha256: saved.Sha256));
+            Assert.Equal(newSnapshot.Sha256,
+                (await UdsToolDocumentStore.LoadSnapshotAsync(path)).Sha256);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ReplayRejectsMismatchedRequestWithoutAdvancing()
     {
         var replay = new UdsReplayWorkspace();
