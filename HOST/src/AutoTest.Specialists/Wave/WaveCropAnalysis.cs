@@ -183,9 +183,22 @@ public static class WaveCropAnalysis
 
         // Auto-boundaries require actual zero-level samples both BEFORE the
         // departure and AFTER the final return. Otherwise use the full range.
-        if (firstActive < stableSamples ||
-            lastActive < 0 || active.Length - lastActive - 1 < stableSamples)
+        if (firstActive < stableSamples || lastActive < 0 ||
+            active.Length - lastActive - 1 < stableSamples ||
+            active.Take(stableSamples).Any(x => x) ||
+            active.TakeLast(stableSamples).Any(x => x))
             return new(null, null, "保留完整波形，可直接调整 A/B。");
+
+        // The first sample after a sustained run need NOT be a genuine
+        // return-to-zero: one or two nonzero tail frames can appear without
+        // forming another three-sample run. Require a fresh stable zero
+        // window and never crop away an unfinished end-of-capture response.
+        var returnedIndex = lastActive + 1;
+        while (returnedIndex + stableSamples <= active.Length &&
+            active.Skip(returnedIndex).Take(stableSamples).Any(x => x))
+            returnedIndex++;
+        if (returnedIndex + stableSamples > active.Length)
+            return new(null, null, "未取得完整连续回零采样，保留原始波形。");
 
         var origin = signal.Origin.Utc;
         var first = (samples[0].Sample.Time.Utc - origin).TotalSeconds;
@@ -194,7 +207,7 @@ public static class WaveCropAnalysis
         var sampleSpacing = (last - first) / Math.Max(1, samples.Length - 1);
         var padding = Math.Clamp(sampleSpacing * 2, 0.04, 0.20);
         var depart = (samples[firstActive].Sample.Time.Utc - origin).TotalSeconds;
-        var returned = (samples[lastActive + 1].Sample.Time.Utc - origin).TotalSeconds;
+        var returned = (samples[returnedIndex].Sample.Time.Utc - origin).TotalSeconds;
         var begin = Math.Max(first, depart - padding);
         var end = Math.Min(last, returned + padding);
         if (!double.IsFinite(begin) || !double.IsFinite(end) || end <= begin)
