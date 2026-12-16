@@ -5,6 +5,24 @@ namespace AutoTest.Application.Tests;
 
 public sealed class ProductionBarcodeContractTests
 {
+    [Fact]
+    public async Task OversizedStationProjectRegistryCannotLoadOrReplaceSavedRouting()
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-station-registry-" + Guid.NewGuid().ToString("N") +
+            ".json");
+        try
+        {
+            using (var file = File.Create(path))
+                file.SetLength(1_000_001);
+            var registry = new AutoTest.Desktop.Projects.StationEcuProjectRegistry(path);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                registry.ListAsync());
+            Assert.Equal(1_000_001, new FileInfo(path).Length);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Theory]
     [InlineData("HYDEPB-LvTong-20261130-00001")]
     [InlineData("HYDEPB|LvTong|20261130|00001")]
