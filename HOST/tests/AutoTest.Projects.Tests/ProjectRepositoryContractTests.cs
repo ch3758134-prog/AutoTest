@@ -35,6 +35,30 @@ public sealed class ProjectRepositoryContractTests
     }
 
     [Fact]
+    public async Task SharedDesktopDiskReaderRejectsGrowthAndPreservesUtf8Bom()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-desktop-reader-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "draft.json");
+            File.WriteAllBytes(path, [0xEF, 0xBB, 0xBF, 0x7B, 0x7D]);
+            Assert.Equal("{}", ProjectPathPolicy.ReadBoundedText(path, 64));
+            Assert.Equal(5, (await ProjectPathPolicy.ReadBoundedAsync(
+                path, 64)).Length);
+            using (var stream = File.Create(path))
+                stream.SetLength(65);
+            Assert.Throws<InvalidDataException>(() =>
+                ProjectPathPolicy.ReadBounded(path, 64));
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProjectPathPolicy.ReadBoundedAsync(path, 64));
+            Assert.Equal(65, new FileInfo(path).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void CorruptOrOversizedRecentProjectPreferenceNeverBlocksStartup()
     {
         var root = Path.Combine(Path.GetTempPath(),
