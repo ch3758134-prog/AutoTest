@@ -102,12 +102,13 @@ public sealed class ProductionInterruptionPresentationTests
             StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
         var completed = run[start..end];
-        Assert.Contains("_productionTestLedger?.CompletedCases", completed);
+        Assert.Contains("_productionCaseProgress?.CompletedCases", completed);
         Assert.DoesNotContain("Cases.Count(", completed);
         Assert.DoesNotContain("数据不足 · 未得结论", completed);
         Assert.Contains("assessment.Continuation is InspectionCaseContinuation.Continue", run);
-        Assert.Contains("projectScope.AssessmentLedger", run);
+        Assert.Contains("projectScope.CaseProgress", run);
         Assert.Contains("projectScope.LastCaseAssessment", run);
+        Assert.Contains("projectScope.CompleteCaseAssessments()", run);
         Assert.DoesNotContain("ledger.Record(", run);
     }
 
