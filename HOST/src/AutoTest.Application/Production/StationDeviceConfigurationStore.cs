@@ -13,6 +13,29 @@ public static class StationDeviceConfigurationStore
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    private const int MaximumSettingsBytes = 64_000;
+
+    private static async Task<byte[]> ReadSettingsBytesAsync(
+        string path, CancellationToken ct)
+    {
+        await using var input = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 8192,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (input.Length is < 1 or > MaximumSettingsBytes)
+            throw new InvalidDataException(
+                "工位设备设置为空或超过允许大小，拒绝自动覆盖。");
+        using var output = new MemoryStream((int)input.Length);
+        var buffer = new byte[8192];
+        int read;
+        while ((read = await input.ReadAsync(buffer, ct)) != 0)
+        {
+            if (output.Length + read > MaximumSettingsBytes)
+                throw new InvalidDataException(
+                    "工位设置在读取期间超过大小限制，原文件保持不变。");
+            await output.WriteAsync(buffer.AsMemory(0, read), ct);
+        }
+        return output.ToArray();
+    }
 
     public static string Root => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -23,9 +46,7 @@ public static class StationDeviceConfigurationStore
         CancellationToken ct = default)
     {
         if (!File.Exists(PathName)) return StationDeviceConfiguration.New();
-        var bytes = await File.ReadAllBytesAsync(PathName, ct);
-        if (bytes.Length is < 1 or > 64_000)
-            throw new InvalidDataException("工位设备设置大小无效。");
+        var bytes = await ReadSettingsBytesAsync(PathName, ct);
         var config = JsonSerializer.Deserialize<StationDeviceConfiguration>(bytes, Json)
             ?? throw new InvalidDataException("工位设备设置为空。");
         // This physical station has one clamp and a confirmed three-colour
@@ -48,7 +69,7 @@ public static class StationDeviceConfigurationStore
         try
         {
             var bytes = JsonSerializer.SerializeToUtf8Bytes(config, Json);
-            if (bytes.Length > 64_000)
+            if (bytes.Length > MaximumSettingsBytes)
                 throw new InvalidDataException("工位设备设置大小超出限制。");
             await AtomicAsync(PathName, bytes, ct);
         }
@@ -80,15 +101,21 @@ public static class StationDeviceConfigurationStore
                 // through the device settings reset control.
             }
 
-            var bytes = await File.ReadAllBytesAsync(PathName, ct);
+            var bytes = await ReadSettingsBytesAsync(PathName, ct);
             var backup = Path.Combine(Root, "station-device-backup-" +
                 DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + "-" +
                 Guid.NewGuid().ToString("N") + ".json");
             await AtomicAsync(backup, bytes, ct);
-            var verified = await File.ReadAllBytesAsync(backup, ct);
+            var verified = await ReadSettingsBytesAsync(backup, ct);
             if (!SHA256.HashData(bytes).AsSpan()
                     .SequenceEqual(SHA256.HashData(verified)))
                 throw new IOException("设备设置备份未通过校验，原文件保持不变。");
+            // Reset must never erase a newer valid file that appeared
+            // while the unreadable original was being copied and verified.
+            var latest = await ReadSettingsBytesAsync(PathName, ct);
+            if (!bytes.AsSpan().SequenceEqual(latest))
+                throw new IOException(
+                    "工位设置在备份期间被修改；保留当前文件，取消重置。");
             var fresh = StationDeviceConfiguration.New();
             await AtomicAsync(PathName,
                 JsonSerializer.SerializeToUtf8Bytes(fresh, Json), ct);
