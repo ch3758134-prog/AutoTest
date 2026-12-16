@@ -9,6 +9,37 @@ namespace AutoTest.Desktop.Tests.Shell;
 public sealed class ProductionInterruptionPresentationTests
 {
     [Fact]
+    public void RepluggedHidMustInvalidateThePreviousDutEvenWhenPnpPathMatches()
+    {
+        var reader = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "ProductionHidScanner.cs"));
+        var discovery = reader.IndexOf("private void DiscoverDevices()",
+            StringComparison.Ordinal);
+        var input = reader.IndexOf("private void ReceiveInput(", discovery,
+            StringComparison.Ordinal);
+        Assert.True(discovery >= 0 && input > discovery);
+        var discover = reader[discovery..input];
+        Assert.Contains("_devices.TryGetValue(_activeHandle,", discover);
+        Assert.Contains("_activeHandle = IntPtr.Zero;", discover);
+        Assert.Contains("_scanner.SetHidAvailability(null,", discover);
+        var accept = reader.IndexOf("private void AcceptFrame(IntPtr handle,",
+            StringComparison.Ordinal);
+        var dispose = reader.IndexOf("public void Dispose()", accept,
+            StringComparison.Ordinal);
+        Assert.True(accept >= 0 && dispose > accept);
+        var dispatch = reader[accept..dispose];
+        var newHandle = dispatch.IndexOf(
+            "_activeHandle != IntPtr.Zero && _activeHandle != handle",
+            StringComparison.Ordinal);
+        var revoke = dispatch.IndexOf("_scanner.SetHidAvailability(null,",
+            newHandle, StringComparison.Ordinal);
+        var publish = dispatch.IndexOf("_scanner.AcceptHidBarcode(",
+            revoke, StringComparison.Ordinal);
+        Assert.True(newHandle >= 0 && revoke > newHandle && publish > revoke,
+            "A replaced USB HID Raw Input handle must revoke the prior scanned START authorization.");
+    }
+
+    [Fact]
     public void ProjectActivationCannotRestoreScanAfterIndependentInvalidation()
     {
         var catalog = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
