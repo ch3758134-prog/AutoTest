@@ -73,7 +73,7 @@ public sealed class ProductionInterruptionPresentationTests
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         var release = run.IndexOf(
-            "StationActuationRecoveryStore.CompleteNormalRelease(_operatorRunId)",
+            "ProductionPreparationService.ConfirmNormalFixtureReleaseAsync(",
             StringComparison.Ordinal);
         var report = run.IndexOf("OperatorReceiptWriter.SaveHtml(",
             StringComparison.Ordinal);
