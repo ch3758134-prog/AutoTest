@@ -142,6 +142,9 @@
     <None Include="../../src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs"
           Link="RecordLocationContracts/HardwareConnectionService.McuBroadcast.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Application/Production/HardwareConnectionService.StationIndicators.cs"
+          Link="RecordLocationContracts/HardwareConnectionService.StationIndicators.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Application/TestExecution/RecordedRealRunEvidenceFinalizer.cs"
           Link="RecordLocationContracts/RecordedRealRunEvidenceFinalizer.cs"
           CopyToOutputDirectory="PreserveNewest" />
