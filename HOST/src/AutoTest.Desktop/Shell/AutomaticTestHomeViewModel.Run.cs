@@ -1543,7 +1543,11 @@ public sealed partial class AutomaticTestHomeViewModel
             var boardAfter =
                 await ProductionStationExecutionService.ReadVerifiedPeriodicCloseoutAsync(
                     _hardware, frozen, sessionEpoch, formalProduction, ct);
-            periodicSessionClosed = true;
+            // Engineering may intentionally retain live periodic CAN. A
+            // completed TEST scope is not proof that its MCU scheduler stopped.
+            // On a subsequent interruption the actual still-running sender
+            // must be STOPPED instead of being masked by this UI phase change.
+            periodicSessionClosed = !boardAfter.Running;
             OperatorPeriodicStatus = boardAfter.Running
                 ? "TEST 用例已结束 · 主控 MCU 周期 CAN 保持 " +
                   boardAfter.Frames.Count + " 条"
