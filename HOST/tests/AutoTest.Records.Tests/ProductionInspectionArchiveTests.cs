@@ -393,6 +393,39 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void ZipEvidenceHashRequiresExactDecompressedLengthWithoutBufferingCan()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-zip-exact-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "evidence.zip");
+            var source = System.Text.Encoding.UTF8.GetBytes("real-CAN-test-evidence");
+            using (var output = File.Create(path))
+            using (var zip = new ZipArchive(output, ZipArchiveMode.Create))
+            {
+                using var entry = zip.CreateEntry("can/inspection.jsonl").Open();
+                entry.Write(source);
+            }
+            using var input = File.OpenRead(path);
+            using var check = new ZipArchive(input, ZipArchiveMode.Read);
+            var item = check.GetEntry("can/inspection.jsonl")!;
+            var method = typeof(ProductionInspectionArchive).GetMethod(
+                "HashArchiveEntryExact",
+                System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Static);
+            Assert.NotNull(method);
+            var expected = Convert.ToHexString(SHA256.HashData(source));
+            Assert.Equal(expected, method.Invoke(null, [item, (long)source.Length]));
+            var bad = Assert.Throws<System.Reflection.TargetInvocationException>(() =>
+                method.Invoke(null, [item, (long)source.Length - 1]));
+            Assert.IsType<InvalidDataException>(bad.InnerException);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void OversizedCompressedZipManifestCannotCertifyProduction()
     {
         var root = Path.Combine(Path.GetTempPath(),
