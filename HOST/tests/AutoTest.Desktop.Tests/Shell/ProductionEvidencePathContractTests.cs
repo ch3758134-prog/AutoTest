@@ -57,13 +57,26 @@ public sealed class ProductionEvidencePathContractTests
         var operatorRun = Source("AutomaticTestHomeViewModel.Run.cs");
         var finish = operatorRun.IndexOf("StationActuationRecoveryStore.CompleteNormalRelease(",
             StringComparison.Ordinal);
-        var backgroundZip = operatorRun.IndexOf(
-            "await Task.Run(() => inspectionCapture.PackageAsync(", StringComparison.Ordinal);
         var backgroundCommit = operatorRun.IndexOf(
-            "await Task.Run(() => ProductionInspectionArchive.CommitTerminal(",
+            "await Task.Run(() =>", StringComparison.Ordinal);
+        var applicationOperation = operatorRun.IndexOf(
+            "inspectionCapture.PackageAndCommitTerminalAsync(",
             StringComparison.Ordinal);
-        Assert.True(finish >= 0 && finish < backgroundZip &&
-            backgroundZip < backgroundCommit);
+        var archive = Source("ProductionInspectionCapture.cs");
+        var pack = archive.IndexOf("_ = await PackageAsync(",
+            StringComparison.Ordinal);
+        var cancel = archive.IndexOf("ct.ThrowIfCancellationRequested();",
+            pack, StringComparison.Ordinal);
+        var marker = archive.IndexOf("ProductionInspectionArchive.CommitTerminal(",
+            StringComparison.Ordinal);
+        var deleteRaw = archive.IndexOf("File.Delete(_rawPath);",
+            marker, StringComparison.Ordinal);
+        Assert.True(finish >= 0 && finish < backgroundCommit &&
+            backgroundCommit < applicationOperation);
+        Assert.True(pack >= 0 && cancel > pack && marker > cancel &&
+            deleteRaw > marker);
+        Assert.DoesNotContain("ProductionInspectionArchive.CommitTerminal(",
+            operatorRun);
     }
 
 }
