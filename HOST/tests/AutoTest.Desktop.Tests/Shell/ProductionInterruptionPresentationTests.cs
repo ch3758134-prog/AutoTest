@@ -73,6 +73,21 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void AmbiguousPostMarkerErrorPreservesEvidenceAndNeverPromotesPass()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var marker = run.IndexOf(".committed.json", StringComparison.Ordinal);
+        var blocked = run.IndexOf("_productionVerdict = \"记录失败\";",
+            marker, StringComparison.Ordinal);
+        var nextSnapshot = run.IndexOf("try { Snapshot(); }",
+            marker, StringComparison.Ordinal);
+        Assert.True(marker >= 0 && blocked > marker && nextSnapshot > blocked);
+        Assert.Contains("归档状态需要核查，本台不能放行", run);
+        Assert.Contains("保留原始证据，禁止覆盖或放行", run);
+    }
+
+    [Fact]
     public void ProductionRawScanRoutingWaitsForStartupRestoreAndStopsAtShutdown()
     {
         var host = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
