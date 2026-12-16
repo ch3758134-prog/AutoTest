@@ -17,6 +17,24 @@ public sealed class ProjectWorkspaceThreadingContractsTests
         Assert.DoesNotContain("Dispatcher", source);
     }
 
+    [Theory]
+    [InlineData("TestEditorViewModel.cs")]
+    [InlineData("TestProjectWorkbenchViewModel.cs")]
+    public void EditorCloseAwaitsItsOwnSaveRatherThanDiscardingOrBlockingTheFirstClick(
+        string sourceName)
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", sourceName));
+        var close = source.Substring(source.IndexOf(
+            "public async Task<bool> SaveForCloseAsync()", StringComparison.Ordinal));
+        Assert.Contains("var saving = _saveCompletion?.Task;", close);
+        Assert.Contains("if (saving is null || !await saving || IsBusy) return false;", close);
+        Assert.Contains("completion.TrySetResult(saved)", source);
+        Assert.Contains("return !IsBusy && !IsDirty;", close);
+        if (sourceName == "TestProjectWorkbenchViewModel.cs")
+            Assert.Contains("if (!saved) _autosaveTimer.Stop();", source);
+    }
+
     [Fact]
     public void EngineeringPresentationMarshalsWorkspaceChangesToItsDispatcher()
     {

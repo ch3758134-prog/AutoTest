@@ -2371,7 +2371,11 @@ public sealed class TestEditorViewModel : BindableBase
 
     public async Task<bool> SaveForCloseAsync()
     {
-        if (IsBusy) return false;
+        if (IsBusy)
+        {
+            var saving = _saveCompletion?.Task;
+            if (saving is null || !await saving || IsBusy) return false;
+        }
         if (HasNewStepDraft)
         {
             StatusMessage = "请完成新步骤的属性编辑或取消新增。";
@@ -2379,9 +2383,8 @@ public sealed class TestEditorViewModel : BindableBase
         }
         if (!IsDirty) return true;
         if (!CanProceed()) return false;
-        var previousRevision = AssetRevision;
         await SaveAsync();
-        return !IsBusy && !IsDirty && AssetRevision > previousRevision;
+        return !IsBusy && !IsDirty;
     }
 
     private async Task SaveAsync(bool silent = false)
@@ -2397,10 +2400,13 @@ public sealed class TestEditorViewModel : BindableBase
         var completion = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         _saveCompletion = completion;
+        _autosaveTimer.Stop();
         IsBusy = true;
+        var saved = false;
         try
         {
             _session = await _workspace.SaveTestEditorAsync(_session, _transaction.Current);
+            saved = true;
             // Saving immutable TEST content must not rebuild rows or steal input focus.
             // Preserve undo/redo and the current selection; only disk revision/state changes.
             RaisePropertyChanged(nameof(AssetRevision));
@@ -2415,7 +2421,7 @@ public sealed class TestEditorViewModel : BindableBase
         finally
         {
             IsBusy = false;
-            completion.TrySetResult(true);
+            completion.TrySetResult(saved);
             if (ReferenceEquals(_saveCompletion, completion))
                 _saveCompletion = null;
         }

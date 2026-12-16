@@ -226,6 +226,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     }
 
     private readonly DispatcherTimer _autosaveTimer = new() { Interval = TimeSpan.FromMilliseconds(850) };
+    private TaskCompletionSource<bool>? _saveCompletion;
 
     public TestProjectWorkbenchViewModel(ProjectWorkspaceService workspace,
         TestEditorDialogs dialogs, TestProjectEditorSession session,
@@ -265,7 +266,8 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         SelectAllCommand = new DelegateCommand(() => SetSelection(true));
         ClearSelectionCommand = new DelegateCommand(() => SetSelection(false));
         RunSelectedCommand = new DelegateCommand(async () => await RunSelectedAsync(),
-            () => !IsBusy && Packages.Any(x => x.RunSelected));
+            () => (!IsBusy || _saveCompletion is not null) &&
+                Packages.Any(x => x.RunSelected));
         StopSelectedCommand = new DelegateCommand(StopSelected,
             () => _batchCancellation is not null);
         AddFolderCommand = new DelegateCommand(AddFolder, () => !IsBusy);
@@ -822,7 +824,12 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     /// functional batch.</summary>
     private async Task RunSelectedAsync()
     {
-        if (IsBusy || _realTest is null || _hardware is null) return;
+        if (_realTest is null || _hardware is null) return;
+        if (IsBusy)
+        {
+            var saving = _saveCompletion?.Task;
+            if (saving is null || !await saving || IsBusy) return;
+        }
         // One user action: save and prepare the current selected scope before
         // acquiring the real device. No separate "check selected" workflow.
         if (IsDirty)
@@ -1177,18 +1184,26 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
 
     public async Task<bool> SaveForCloseAsync()
     {
-        if (IsBusy) return false;
+        if (IsBusy)
+        {
+            var saving = _saveCompletion?.Task;
+            if (saving is null || !await saving || IsBusy) return false;
+        }
         if (!IsDirty) return true;
-        var previousRevision = Revision;
         await SaveAsync();
-        return !IsBusy && !IsDirty && Revision > previousRevision;
+        return !IsBusy && !IsDirty;
     }
 
     private async Task SaveAsync(bool silent = false)
     {
         if (!IsDirty || IsBusy) return;
         ResetFrozenSelection();
+        _autosaveTimer.Stop();
+        var completion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _saveCompletion = completion;
         IsBusy = true;
+        var saved = false;
         try
         {
             var submittedName = Name;
@@ -1197,6 +1212,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             var selectedItem = SelectedPackage;
             var selectedAvailableId = SelectedAvailable?.Asset.Id;
             _session = await _workspace.SaveTestProjectEditorAsync(_session, changed);
+            saved = true;
             // Normalize only the same name draft that was just persisted. Do not
             // overwrite a fresh keystroke made while asynchronous I/O ran.
             if (string.Equals(Name, submittedName, StringComparison.Ordinal))
@@ -1220,7 +1236,16 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             StatusMessage = "保存测试项目失败：" + error.Message;
             if (!silent) _dialogs.ShowError(StatusMessage);
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            _saveCompletion = null;
+            IsBusy = false;
+            // RefreshCommands may rearm the timer for dirty content. On a
+            // failed write keep the draft, but do not retry the same error
+            // every 850ms. A subsequent edit or explicit save can retry.
+            if (!saved) _autosaveTimer.Stop();
+            completion.TrySetResult(saved);
+        }
     }
     public async Task SynchronizeSavedRevisionAsync()
     {
