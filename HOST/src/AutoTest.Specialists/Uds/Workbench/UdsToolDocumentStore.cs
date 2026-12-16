@@ -161,13 +161,8 @@ public static class UdsToolDocumentStore
         string path, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var file = new FileInfo(path);
-        if (!file.Exists || file.Length > MaxBytes)
-            throw new InvalidDataException("Missing/oversized UDS document.");
-        var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-        // FileInfo.Length is only a preflight, since files may grow during IO.
-        if (bytes.Length > MaxBytes)
-            throw new InvalidDataException("UDS document exceeds 1 MiB.");
+        var bytes = await UdsFileReader.ReadAsync(path, MaxBytes, ct)
+            .ConfigureAwait(false);
         var document = JsonSerializer.Deserialize<UdsToolDocument>(bytes, JsonOptions)
             ?? throw new InvalidDataException("Empty UDS document.");
         Validate(document);
@@ -178,4 +173,30 @@ public static class UdsToolDocumentStore
     public static async Task<UdsToolDocument> LoadAsync(
         string path, CancellationToken ct = default) =>
         (await LoadSnapshotAsync(path, ct).ConfigureAwait(false)).Document;
+}
+
+
+/// <summary>
+/// Both the UDS script editor and offline replay read one bounded immutable
+/// file image. No real ECU request or transport operation runs here.
+/// </summary>
+internal static class UdsFileReader
+{
+    internal static async Task<byte[]> ReadAsync(
+        string path, int maximumBytes, CancellationToken ct)
+    {
+        await using var source = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (source.Length is < 1 || source.Length > maximumBytes)
+            throw new InvalidDataException(
+                "诊断文件为空或超出最大允许大小：" + Path.GetFileName(path));
+        var bytes = new byte[(int)source.Length];
+        await source.ReadExactlyAsync(bytes.AsMemory(), ct);
+        var extra = new byte[1];
+        if (await source.ReadAsync(extra.AsMemory(), ct) != 0)
+            throw new InvalidDataException(
+                "诊断文件在读取期间发生变化：" + Path.GetFileName(path));
+        return bytes;
+    }
 }
