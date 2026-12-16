@@ -22,14 +22,15 @@ public sealed class HidBarcodeFrameAssembler
 
     public string? Push(ushort key, bool released, DateTimeOffset time)
     {
+        // Clear a stale frame BEFORE modifier handling: a new shifted
+        // uppercase first character must not lose its freshly pressed Shift.
+        if (_last is { } last && time - last > TimeSpan.FromSeconds(2)) Clear();
         if (key is 0x10 or 0xA0 or 0xA1) { _shift = !released; return null; }
         if (key is 0x11 or 0xA2 or 0xA3) { _ctrl = !released; return null; }
         if (key is 0x12 or 0xA4 or 0xA5) { _alt = !released; return null; }
         if (released) return null;
-        // An old partial barcode must not become a fresh physical DUT merely
-        // because Enter/Tab arrived after a long stall before the idle timer
-        // got a chance to discard the abandoned frame.
-        if (_last is { } last && time - last > TimeSpan.FromSeconds(2)) Clear();
+        // Enter/Tab only terminates a non-stale frame. The time gap was
+        // already checked before handling this key or its modifier state.
         if (key is 0x0D or 0x09) return Finish();
         if (_ctrl || _alt) return null;
         char? character = key switch
