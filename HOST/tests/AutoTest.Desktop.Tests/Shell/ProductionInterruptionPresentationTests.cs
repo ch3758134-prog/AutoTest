@@ -33,6 +33,23 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void EcuBootCanIsCapturedBeforeIgnUsbAcknowledgement()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var pressed = run.IndexOf("fixturePressComplete = true;",
+            StringComparison.Ordinal);
+        var armed = run.IndexOf("fixtureCanFeedback!.ArmAfterPress();",
+            StringComparison.Ordinal);
+        var ignition = run.IndexOf("await _hardware.SendStationIgnAsync(\n                    true",
+            StringComparison.Ordinal);
+        var received = run.IndexOf("fixtureCanFeedback.WaitAsync(",
+            StringComparison.Ordinal);
+        Assert.True(pressed >= 0 && armed > pressed && ignition > armed &&
+            received > ignition, "One-shot ECU startup CAN must not be lost while waiting for the IGN USB acknowledgement.");
+    }
+
+    [Fact]
     public void TerminalPassReportFollowsFinalPhysicalFixtureReleaseCheck()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
