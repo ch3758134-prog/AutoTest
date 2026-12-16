@@ -37,6 +37,7 @@
     <Compile Include="../AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.StationControls.cs" Link="Shell/AutomaticTestHomeViewModel.StationControls.cs" />
     <Compile Include="../AutoTest.Desktop/Shell/AutomaticTestHomeView.xaml.cs" Link="Shell/AutomaticTestHomeView.xaml.cs" />
     <Compile Include="../AutoTest.Desktop/Shell/SerialScannerWorkbenchViewModel.cs" Link="Shell/SerialScannerWorkbenchViewModel.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/ProductionHidScanner.cs" Link="Shell/ProductionHidScanner.cs" />
     <Compile Include="../AutoTest.Desktop/Shell/SerialScannerSetupView.xaml.cs" Link="Shell/SerialScannerSetupView.xaml.cs" />
     <Compile Include="../AutoTest.Desktop/Shell/SerialScannerWindow.xaml.cs" Link="Shell/SerialScannerWindow.xaml.cs" />
     <Compile Include="../AutoTest.Desktop/Shell/StationEcuProjectsWindow.xaml.cs" Link="Shell/StationEcuProjectsWindow.xaml.cs" />
