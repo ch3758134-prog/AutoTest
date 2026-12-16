@@ -270,12 +270,13 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                     NumberStyles.None, CultureInfo.InvariantCulture, out var period) &&
                 period > 0);
         var maxWrites = highRate ? 10000 : 1000;
+        var authorizedEpoch = _hardware.CurrentStationEpoch;
         await _hardware.AuthorizeTestRunAsync(fingerprint, typedConfirmation,
             AuthorizedCanFrames(mappings),
             mappings.Any(x => x.Kind == TestTargetKind.Ignition), ct,
-            maxWrites: maxWrites);
+            maxWrites: maxWrites, expectedStationEpoch: authorizedEpoch);
         _fingerprint = fingerprint;
-        _authorizedStationEpoch = _hardware.CurrentStationEpoch;
+        _authorizedStationEpoch = authorizedEpoch;
     }
 
     /// <summary>One union authorization for an ordered, prevalidated TEST project.
@@ -290,12 +291,14 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
             node.Type == "Loop" || node.Type == "Write" &&
             int.TryParse(node.Properties.GetValueOrDefault("periodMs", "0"),
                 NumberStyles.None, CultureInfo.InvariantCulture, out var period) && period > 0));
+        var authorizedEpoch = _hardware.CurrentStationEpoch;
         await _hardware.AuthorizeTestRunAsync(fingerprint, confirmation,
             AuthorizedCanFrames(mappings),
             mappings.Any(x => x.Kind == TestTargetKind.Ignition), ct,
-            maxWrites: highRate ? 10000 : 1000);
+            maxWrites: highRate ? 10000 : 1000,
+            expectedStationEpoch: authorizedEpoch);
         _fingerprint = fingerprint;
-        _authorizedStationEpoch = _hardware.CurrentStationEpoch;
+        _authorizedStationEpoch = authorizedEpoch;
     }
 
     public async ValueTask<TestOperationResult> WriteAsync(TestTargetMapping target, string action,
