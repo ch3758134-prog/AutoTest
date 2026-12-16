@@ -189,6 +189,16 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                 StringComparison.OrdinalIgnoreCase))
             throw new IOException("波形原始证据不属于本次检测的固定存储目录。");
         var files = new List<object>();
+        // Preserve the original authored manifest, but certify only the
+        // SHA-pinned subset required by this exact physical TEST.
+        var usedProjectResources = projectDefinition.Assets
+            .Where(asset => requiredAssetIds.Contains(asset.Id.Value))
+            .OrderBy(asset => asset.Id.Value)
+            .Select(asset => new
+            {
+                AssetId = asset.Id.Value,
+                asset.Kind, asset.RelativePath, asset.Sha256
+            }).ToArray();
         try
         {
             await using (var output = new FileStream(temp, FileMode.CreateNew,
@@ -441,6 +451,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         InspectionId = _inspectionId,
                         DutProject = projectDefinition.Name,
                         TestFingerprint = testFingerprint,
+                        ProjectManifestSha256 = manifestSha256,
+                        ProjectResources = usedProjectResources,
                         FirmwareSha256 = firmwareSha,
                         CanReceived = Received,
                         CanTxUsbAcknowledged = Interlocked.Read(ref _transmitAcknowledged),

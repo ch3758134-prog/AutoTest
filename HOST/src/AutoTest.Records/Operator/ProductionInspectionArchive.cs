@@ -115,6 +115,7 @@ public static class ProductionInspectionArchive
                 name.Length > "snapshot/firmware/".Length))
             throw new InvalidDataException("检测档案缺少完整记录、CAN 或工程快照。");
 
+        ValidateProjectResourceClosure(entries, checkedFiles, root, formalOutcome);
         ValidateFirmwareSnapshot(entries, checkedFiles, root);
         ValidateCanTrace(entries, root, formalOutcome);
 
@@ -234,6 +235,88 @@ public static class ProductionInspectionArchive
         }
     }
 
+
+
+    private static void ValidateProjectResourceClosure(
+        Dictionary<string, ZipArchiveEntry> entries,
+        Dictionary<string, string> checkedFiles, JsonElement archiveManifest,
+        bool formalOutcome)
+    {
+        // This archive stores only USED resources. The original ECU manifest
+        // is preserved verbatim as provenance and may also mention inactive
+        // editing drafts that are deliberately not part of this physical run.
+        if (!archiveManifest.TryGetProperty("ProjectResources", out var closure))
+            return; // Existing certified /2 archives may lack this field.
+        if (closure.ValueKind != JsonValueKind.Array ||
+            !archiveManifest.TryGetProperty("ProjectManifestSha256", out var hash) ||
+            hash.ValueKind != JsonValueKind.String ||
+            !checkedFiles.TryGetValue("snapshot/project.autotest", out var manifestSha) ||
+            !string.Equals(hash.GetString(), manifestSha,
+                StringComparison.OrdinalIgnoreCase) ||
+            formalOutcome && closure.GetArrayLength() == 0)
+            throw new InvalidDataException(
+                "本次 TEST 工程索引与归档资源闭包不一致。");
+
+        using var snapshotStream = entries["snapshot/project.autotest"].Open();
+        using var project = JsonDocument.Parse(snapshotStream,
+            new JsonDocumentOptions { MaxDepth = 48 });
+        if (!project.RootElement.TryGetProperty("Assets", out var definitions) ||
+            definitions.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException(
+                "正式工程快照不含可验证的资源索引。");
+        var original = new Dictionary<Guid,
+            (string Kind, string RelativePath, string Sha256)>();
+        foreach (var asset in definitions.EnumerateArray())
+        {
+            if (!asset.TryGetProperty("Id", out var identity) ||
+                !identity.TryGetGuid(out var id) || id == Guid.Empty ||
+                !asset.TryGetProperty("Kind", out var kind) ||
+                !asset.TryGetProperty("RelativePath", out var path) ||
+                !asset.TryGetProperty("Sha256", out var sha) ||
+                kind.GetString() is not { Length: > 0 } resourceKind ||
+                path.GetString() is not { Length: > 0 } relative ||
+                sha.GetString() is not { Length: 64 } digest ||
+                !original.TryAdd(id, (resourceKind, relative, digest)))
+                throw new InvalidDataException(
+                    "工程快照资源索引包含无效或重复身份。");
+        }
+
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        var declaredIds = new HashSet<Guid>();
+        foreach (var item in closure.EnumerateArray())
+        {
+            if (!item.TryGetProperty("AssetId", out var identity) ||
+                !identity.TryGetGuid(out var id) || id == Guid.Empty ||
+                !declaredIds.Add(id) ||
+                !item.TryGetProperty("Kind", out var kind) ||
+                !item.TryGetProperty("RelativePath", out var path) ||
+                !item.TryGetProperty("Sha256", out var sha) ||
+                !original.TryGetValue(id, out var projectAsset) ||
+                kind.GetString() != projectAsset.Kind ||
+                path.GetString() != projectAsset.RelativePath ||
+                !string.Equals(sha.GetString(), projectAsset.Sha256,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(
+                    "归档声明的运行资源不属于原始工程索引。");
+            var relative = projectAsset.RelativePath.Replace('\\', '/');
+            if (relative.StartsWith('/') ||
+                relative.Split('/').Any(part => part is "" or "." or ".."))
+                throw new InvalidDataException(
+                    "正式工程快照包含不允许的资源路径。");
+            var name = "snapshot/assets/" + relative;
+            if (!declared.Add(name) ||
+                !checkedFiles.TryGetValue(name, out var actualSha) ||
+                !string.Equals(actualSha, projectAsset.Sha256,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(
+                    "运行资源缺少 SHA 匹配的原始文件：" + name);
+        }
+        if (checkedFiles.Keys.Any(name =>
+                name.StartsWith("snapshot/assets/", StringComparison.Ordinal) &&
+                !declared.Contains(name)))
+            throw new InvalidDataException(
+                "检测档案混入本次 TEST 未冻结的工程草稿文件。");
+    }
 
     private static void ValidateFirmwareSnapshot(
         Dictionary<string, ZipArchiveEntry> entries,
