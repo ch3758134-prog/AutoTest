@@ -26,9 +26,12 @@ public sealed class HidBarcodeFrameAssembler
         if (key is 0x11 or 0xA2 or 0xA3) { _ctrl = !released; return null; }
         if (key is 0x12 or 0xA4 or 0xA5) { _alt = !released; return null; }
         if (released) return null;
+        // An old partial barcode must not become a fresh physical DUT merely
+        // because Enter/Tab arrived after a long stall before the idle timer
+        // got a chance to discard the abandoned frame.
+        if (_last is { } last && time - last > TimeSpan.FromSeconds(2)) Clear();
         if (key is 0x0D or 0x09) return Finish();
         if (_ctrl || _alt) return null;
-        if (_last is { } last && time - last > TimeSpan.FromSeconds(2)) Clear();
         char? character = key switch
         {
             >= 0x41 and <= 0x5A => (char)(key + (_shift ? 0 : 32)),
