@@ -43,23 +43,23 @@
   <!-- These files compile only in the shared operator WPF library. Source
        remains at the original path and is linked, not forked. -->
   <ItemGroup>
-    <Compile Remove="Shell/AutomaticTestHomeViewModel*.cs;
-                     Shell/AutomaticTestHomeView.xaml.cs;
-                     Shell/SerialScannerWorkbenchViewModel.cs;
-                     Shell/SerialScannerSetupView.xaml.cs;
-                     Shell/SerialScannerWindow.xaml.cs;
-                     Shell/StationEcuProjectsWindow.xaml.cs;
-                     Shell/InspectionStorageSettingsWindow.xaml.cs;
-                     Shell/ProductionInspectionHistoryWindow.xaml.cs;
-                     Shell/RecordHistoryWindow.xaml.cs;
-                     Shell/DesktopWindowSizing.cs;
-                     Diagnostics/UiExceptionReporter.cs;
-                     Diagnostics/RuntimeBuildIdentity.cs" />
-    <Page Remove="Shell/AutomaticTestHomeView.xaml;
-                  Shell/SerialScannerSetupView.xaml;
-                  Shell/SerialScannerWindow.xaml;
-                  Shell/InspectionStorageSettingsWindow.xaml;
-                  Shell/ProductionInspectionHistoryWindow.xaml;
-                  Shell/RecordHistoryWindow.xaml" />
+    <Compile Remove="Shell/AutomaticTestHomeViewModel*.cs" />
+    <Compile Remove="Shell/AutomaticTestHomeView.xaml.cs" />
+    <Compile Remove="Shell/SerialScannerWorkbenchViewModel.cs" />
+    <Compile Remove="Shell/SerialScannerSetupView.xaml.cs" />
+    <Compile Remove="Shell/SerialScannerWindow.xaml.cs" />
+    <Compile Remove="Shell/StationEcuProjectsWindow.xaml.cs" />
+    <Compile Remove="Shell/InspectionStorageSettingsWindow.xaml.cs" />
+    <Compile Remove="Shell/ProductionInspectionHistoryWindow.xaml.cs" />
+    <Compile Remove="Shell/RecordHistoryWindow.xaml.cs" />
+    <Compile Remove="Shell/DesktopWindowSizing.cs" />
+    <Compile Remove="Diagnostics/UiExceptionReporter.cs" />
+    <Compile Remove="Diagnostics/RuntimeBuildIdentity.cs" />
+    <Page Remove="Shell/AutomaticTestHomeView.xaml" />
+    <Page Remove="Shell/SerialScannerSetupView.xaml" />
+    <Page Remove="Shell/SerialScannerWindow.xaml" />
+    <Page Remove="Shell/InspectionStorageSettingsWindow.xaml" />
+    <Page Remove="Shell/ProductionInspectionHistoryWindow.xaml" />
+    <Page Remove="Shell/RecordHistoryWindow.xaml" />
   </ItemGroup>
 </Project>
