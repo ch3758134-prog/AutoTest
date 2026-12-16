@@ -663,7 +663,8 @@ public sealed class InspectionRunFactsTests
         await using var disconnectedController = new HardwareConnectionService();
         var stopped = await ProductionStationExecutionService
             .TryStopPeriodicForCloseoutAsync(
-                disconnectedController,
+                disconnectedController, expectedEpoch: 1,
+                expectedEcuCanKbps: 500,
                 stationAttempted: true, periodicAlreadyStopped: false,
                 formalProduction: true, operatorCancelled: false,
                 cancellationRequested: false, executionFault: false,
@@ -675,7 +676,8 @@ public sealed class InspectionRunFactsTests
         // A completed engineering run does not issue a hidden MCU stop.
         var engineering = await ProductionStationExecutionService
             .TryStopPeriodicForCloseoutAsync(
-                disconnectedController,
+                disconnectedController, expectedEpoch: 1,
+                expectedEcuCanKbps: 500,
                 stationAttempted: true, periodicAlreadyStopped: true,
                 formalProduction: false, operatorCancelled: false,
                 cancellationRequested: false, executionFault: false,
@@ -725,7 +727,7 @@ public sealed class InspectionRunFactsTests
         // No USB is present: choosing NOT to stop must not issue any transport
         // request. Only explicit user STOP or an interrupted run can send 0x52.
         var stopped = await ProductionStationExecutionService.StopPeriodicForCloseoutAsync(
-            disconnectedController,
+            disconnectedController, expectedEpoch: 1, expectedEcuCanKbps: 500,
             stationAttempted: true, periodicAlreadyStopped: false,
             formalProduction: false, operatorCancelled: false,
             cancellationRequested: false, executionFault: false,
