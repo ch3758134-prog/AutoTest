@@ -334,7 +334,19 @@ public static class AutomaticTestResourceContract
         AssetEntry asset, CancellationToken ct = default)
     {
         var full = ProjectPathPolicy.Normalize(project.RootDirectory, asset.RelativePath);
-        var content = await File.ReadAllBytesAsync(full, ct);
+        // This path freezes the actual TEST/DBC bytes before the physical
+        // station run. A corrupted or replaced project file must not allocate
+        // arbitrary memory before its pinned SHA can be checked.
+        var maximumBytes = asset.Kind switch
+        {
+            ProjectWorkspaceService.DbcKind => 4 * 1024 * 1024,
+            ProjectWorkspaceService.TestProgramKind or
+                ProjectWorkspaceService.PublicFlowKind or
+                ProjectWorkspaceService.TestProjectKind => 8 * 1024 * 1024,
+            _ => 64 * 1024 * 1024
+        };
+        var content = await BoundedProjectFileReader.ReadAsync(
+            full, maximumBytes, ct);
         if (!asset.VerifyHash(content))
             throw new InvalidDataException("资源文件内容与工程索引 SHA256 不一致：" + asset.Name);
         return content;
