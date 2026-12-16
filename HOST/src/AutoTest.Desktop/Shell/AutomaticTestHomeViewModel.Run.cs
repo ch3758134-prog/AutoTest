@@ -1029,6 +1029,10 @@ public sealed partial class AutomaticTestHomeViewModel
 
         var frozen = _prepared!;
         var sessionEpoch = _hardware.CurrentStationEpoch;
+        // Persist the controller identity observed for THIS physical attempt.
+        // A later reconnect must never rewrite historical Receipt.DeviceIdentity
+        // to refer to a replacement controller.
+        var runDeviceIdentity = _hardware.ConnectedDeviceIdentity ?? "UNKNOWN";
         var started = DateTimeOffset.UtcNow;
         var results = new List<RealOperatorCaseEvidence>();
         var plannedCaseNames = plan.Cases.Select(item => item.Name).ToArray();
@@ -1130,7 +1134,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     finalizedAt ?? DateTimeOffset.UtcNow,
                 scan.RawBarcode, scan.ObservationId,
                 scan.ScannerPort, opened.ManifestPath, frozen.PreparationFingerprint,
-                frozen.FirmwareSha256, _hardware.ConnectedDeviceIdentity ?? "UNKNOWN",
+                frozen.FirmwareSha256, runDeviceIdentity,
                 sessionEpoch, flashState, results.ToArray(), outcome, failure,
                 OperatorEvents.ToArray(), _operatorEventTotal,
                 Math.Max(0, _operatorEventTotal - OperatorEvents.Count),
