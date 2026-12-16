@@ -33,20 +33,38 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
-    public void EcuBootCanIsCapturedBeforeIgnUsbAcknowledgement()
+    public void ApplicationOwnsDurableClampIntentAndEarlyBootCanReadiness()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
-        var pressed = run.IndexOf("fixturePressComplete = true;",
+        var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionPreparationService.cs"));
+
+        var preflight = run.IndexOf("ProductionPreparationService.VerifyFrozenStartAsync(",
             StringComparison.Ordinal);
-        var armed = run.IndexOf("fixtureCanFeedback!.ArmAfterPress();",
+        var press = run.IndexOf("ProductionPreparationService.PressFixtureWithRecoveryAsync(",
             StringComparison.Ordinal);
-        var ignition = run.IndexOf("await _hardware.SendStationIgnAsync(\n                    true",
+        var ignition = run.IndexOf("ProductionPreparationService.EstablishEcuResponseAfterIgnAsync(",
             StringComparison.Ordinal);
-        var received = run.IndexOf("fixtureCanFeedback.WaitAsync(",
+        Assert.True(preflight >= 0 && press > preflight && ignition > press);
+        Assert.DoesNotContain("_hardware.SendStationFixtureAsync(", run);
+        Assert.DoesNotContain("fixtureCanFeedback.WaitAsync(", run);
+
+        var recovery = application.IndexOf("StationActuationRecoveryStore.Begin(",
             StringComparison.Ordinal);
-        Assert.True(pressed >= 0 && armed > pressed && ignition > armed &&
-            received > ignition, "One-shot ECU startup CAN must not be lost while waiting for the IGN USB acknowledgement.");
+        var gpioWrite = application.IndexOf("await hardware.SendStationFixtureAsync(",
+            StringComparison.Ordinal);
+        Assert.True(recovery >= 0 && gpioWrite > recovery,
+            "Durable fixture UNKNOWN must precede first energized GPIO output.");
+
+        var arm = application.IndexOf("feedback.ArmAfterPress();",
+            StringComparison.Ordinal);
+        var ignWrite = application.IndexOf("await hardware.SendStationIgnAsync(",
+            StringComparison.Ordinal);
+        var observed = application.IndexOf("await feedback.WaitAsync(",
+            StringComparison.Ordinal);
+        Assert.True(arm >= 0 && ignWrite > arm && observed > ignWrite,
+            "First ECU startup CAN must be observed while the USB IGN ACK is pending.");
     }
 
     [Fact]
