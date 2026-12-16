@@ -25,13 +25,34 @@ public static class InspectionOutputStorage
     private static string SettingsPath =>
         Path.Combine(ApplicationData, "AutoTest", "settings", "data-storage.json");
 
+    private const int MaxSettingsBytes = 1024 * 1024;
+
+    private static Setting? ReadSetting()
+    {
+        using var file = new FileStream(SettingsPath, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 16384, FileOptions.SequentialScan);
+        if (file.Length is < 1 or > MaxSettingsBytes)
+            throw new InvalidDataException(
+                "数据保存位置配置为空或超过允许大小，请重新选择保存目录。");
+        using var buffer = new MemoryStream((int)file.Length);
+        var chunk = new byte[16384];
+        int size;
+        while ((size = file.Read(chunk, 0, chunk.Length)) != 0)
+        {
+            if (buffer.Length + size > MaxSettingsBytes)
+                throw new InvalidDataException(
+                    "数据存储配置读取期间超过大小上限。");
+            buffer.Write(chunk, 0, size);
+        }
+        return JsonSerializer.Deserialize<Setting>(buffer.ToArray());
+    }
+
     public static string GetRoot()
     {
         if (!File.Exists(SettingsPath)) return DefaultRoot;
         try
         {
-            var saved = JsonSerializer.Deserialize<Setting>(
-                File.ReadAllText(SettingsPath, Encoding.UTF8));
+            var saved = ReadSetting();
             if (string.IsNullOrWhiteSpace(saved?.Directory))
                 throw new InvalidDataException("检测数据存储位置未设置。");
             return Normalize(saved.Directory);
@@ -53,8 +74,7 @@ public static class InspectionOutputStorage
         var roots = new List<string> { GetRoot() };
         if (File.Exists(SettingsPath))
         {
-            var saved = JsonSerializer.Deserialize<Setting>(
-                File.ReadAllText(SettingsPath, Encoding.UTF8));
+            var saved = ReadSetting();
             foreach (var old in saved?.PreviousDirectories ?? [])
                 if (!string.IsNullOrWhiteSpace(old))
                     roots.Add(Normalize(old));
@@ -124,7 +144,8 @@ public static class InspectionOutputStorage
         IReadOnlyList<string> previousRoots;
         try { previousRoots = ReadKnownRoots(); }
         catch (Exception error) when (error is JsonException or
-            InvalidDataException or ArgumentException or NotSupportedException)
+            InvalidDataException or ArgumentException or NotSupportedException or
+            IOException or UnauthorizedAccessException)
         {
             previousRoots = [DefaultRoot];
         }
