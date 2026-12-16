@@ -226,10 +226,17 @@ public sealed class FlashLabDeviceSession : IFlashLabDeviceSession
             if(!string.Equals(typedConsent,job.Consent,StringComparison.Ordinal))
                 throw new UnauthorizedAccessException(
                     "必须由现场人员输入与完整配置/固件/DLL SHA256 绑定的准确授权字符串。");
-            if(!string.Equals(Convert.ToHexString(
-                    System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(job.FirmwarePath))),
-                    job.FirmwareSha256,StringComparison.OrdinalIgnoreCase))
-                throw new IOException("烧录镜像在创建冻结任务后改变。");
+            // Hash the actual frozen firmware as a stream. An external file
+            // must never force a full HEX/image allocation just to confirm
+            // its identity before the destructive FLASH permission.
+            using (var firmware = File.OpenRead(job.FirmwarePath))
+            {
+                var sourceSha = Convert.ToHexString(
+                    System.Security.Cryptography.SHA256.HashData(firmware));
+                if (!string.Equals(sourceSha, job.FirmwareSha256,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("烧录镜像在创建冻结任务后改变。");
+            }
             var key=CanToolSecurityProvider.Inspect(job.SecurityLibraryPath);
             if(!string.Equals(key.Sha256,job.SecuritySha256,StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(key.Kind.ToString(),job.SecurityProviderKind,StringComparison.Ordinal))
