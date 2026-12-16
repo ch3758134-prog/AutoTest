@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
+using AutoTest.Projects.Project;
 using System.Text.Json;
 using AutoTest.Contracts;
 using AutoTest.Core;
@@ -38,7 +39,7 @@ public static class WaveStimulusRecipeStore
         if (!File.Exists(path)) return [];
         if (new FileInfo(path).Length is <= 0 or > 1024 * 1024)
             throw new InvalidDataException("采集动作文件大小或内容异常。");
-        var book = JsonSerializer.Deserialize<Book>(File.ReadAllBytes(path))
+        var book = JsonSerializer.Deserialize<Book>(ProjectPathPolicy.ReadBounded(path, 1024 * 1024))
             ?? throw new InvalidDataException("采集动作文件为空。");
         if (book.Schema != 1 || book.Recipes is null || book.Recipes.Length > 64 ||
             book.Recipes.Any(r => r is null || r.Id == Guid.Empty ||
