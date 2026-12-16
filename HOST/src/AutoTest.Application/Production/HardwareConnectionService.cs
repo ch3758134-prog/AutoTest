@@ -715,10 +715,13 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
 
     public async Task SendManualCanRowAsync(CanFrame frame, Guid token, CancellationToken ct)
     {
+        var requestedEpoch = CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
-            if (_usb?.State != UsbSessionState.Connected || _testRunApproved ||
+            var session = _usb;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                session?.State != UsbSessionState.Connected || _testRunApproved ||
                 frame.Role != BusRole.DutCan)
                 throw new IOException("当前主控连接不可发送 ECU CAN。");
             RequireConfiguredEcuCanBitrate();
@@ -726,8 +729,12 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             if (!_manualCanRows.TryGetValue(token, out var granted) ||
                 !string.Equals(granted, Convert.ToHexString(payload), StringComparison.Ordinal))
                 throw new UnauthorizedAccessException("报文授权已经失效或发送内容发生改变。");
-            await _usb.RequestAsync(MainControllerCodec.CanSend, payload,
+            await session.RequestAsync(MainControllerCodec.CanSend, payload,
                 TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "手动 ECU CAN 0x40 应答时 USB 主控已变化，发送结果不可确认。");
             PublishTransmitAck(frame);
         }
         finally { _lifecycle.Release(); }
