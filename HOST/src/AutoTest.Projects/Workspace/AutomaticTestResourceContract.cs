@@ -27,6 +27,9 @@ public sealed record AutomaticTestResourceSnapshot(
 {
     public IReadOnlyList<ResourceDependencyGroup> DependencyGroups { get; init; } =
         Array.Empty<ResourceDependencyGroup>();
+    // Verified, executable TEST closure: these (and ONLY these) project
+    // assets are required for this run's independent evidence ZIP.
+    public IReadOnlyList<Guid> RequiredAssetIds { get; init; } = Array.Empty<Guid>();
 
     public IReadOnlyList<AutomaticTestCaseBinding> OrderedExecutions() => Cases;
 
@@ -76,6 +79,9 @@ public static class AutomaticTestResourceContract
             details.Add(new(key, category, title, affected, reason, resource, occurrence));
         }
         var cases = new List<AutomaticTestCaseBinding>();
+        var evidenceAssetIds = new HashSet<Guid> { projectAsset.Id.Value };
+        var activeDbc = assets.SingleOrDefault(a =>
+            a.Kind == ProjectWorkspaceService.DbcKind);
         // TEST runs continuously across ordered cases; the static authoring
         // analysis must see the same guaranteed upstream variable names as
         // ProjectExecutionSession, or the UI will reject a valid project that
@@ -97,6 +103,7 @@ public static class AutomaticTestResourceContract
                 // The current definition is the project source of truth.
                 // A run will freeze these concrete bytes before physical activity.
                 var source = await ReadPinnedAsync(project, target, ct);
+                evidenceAssetIds.Add(target.Id.Value);
                 // Freeze TEST program bytes for this run. DBC signal definitions
                 // are read from the current ECU project, not TEST-owned revisions.
                 var authored = TestDocumentCodec.Deserialize(
@@ -109,7 +116,8 @@ public static class AutomaticTestResourceContract
                 var (program, _) = DirectCanSendMigration.Convert(authored);
                 // Compile first, but DO NOT replace a case's authoring tree or
                 // infer a successful test from absence of execution errors.
-                var effective = PublicFlowRuntimeExpander.Expand(project, program);
+                var effective = PublicFlowRuntimeExpander.Expand(project, program,
+                    asset => evidenceAssetIds.Add(asset.Id.Value));
                 var prepared = new PlanCompiler().Prepare(effective,
                     allowRealOperations: true, inheritedVariables: inheritedVariables);
                 foreach (var error in prepared.Diagnostics)
@@ -119,6 +127,17 @@ public static class AutomaticTestResourceContract
                         error, entry.PackageAssetId, entry.ItemId);
                 foreach (var mapping in TestRunStepScope.RequiredMappings(effective))
                 {
+                    if (mapping.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage or
+                        TestTargetKind.WaveProfile)
+                    {
+                        if (activeDbc is not null)
+                            evidenceAssetIds.Add(activeDbc.Id.Value);
+                    }
+                    if (mapping.Kind is not (TestTargetKind.Signal or
+                        TestTargetKind.CanMessage or TestTargetKind.RawCan or
+                        TestTargetKind.RawKey or TestTargetKind.Ignition) &&
+                        mapping.Asset.Value != Guid.Empty)
+                        evidenceAssetIds.Add(mapping.Asset.Value);
                     try { await ValidateMappingAsync(project, mapping, ct); }
                     catch (Exception error) when (error is InvalidDataException or
                         IOException or ArgumentException or ProjectDataException or
@@ -153,7 +172,8 @@ public static class AutomaticTestResourceContract
         }
         return new(projectAsset, cases.AsReadOnly(), issues.AsReadOnly())
         {
-            DependencyGroups = ResourceDependencyGroup.Group(details)
+            DependencyGroups = ResourceDependencyGroup.Group(details),
+            RequiredAssetIds = evidenceAssetIds.OrderBy(id => id).ToArray()
         };
     }
 

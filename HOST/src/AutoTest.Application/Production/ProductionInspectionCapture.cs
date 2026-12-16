@@ -168,7 +168,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     public async Task<string> PackageAsync(string parentJson, string parentHtml,
         ProjectDefinition projectDefinition, string projectRoot, string manifestPath,
         string manifestSha256, IReadOnlyList<(Guid RunId, string ReportFile)> cases,
-        string testFingerprint, string firmwareSha, string flashProfilePath,
+        IReadOnlyList<Guid> requiredAssetIds, string testFingerprint, string firmwareSha, string flashProfilePath,
         string flashProfileSha256, string waveEvidenceDirectory,
         CancellationToken ct = default)
     {
@@ -250,16 +250,28 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                     await AddAsync(fullManifestPath, "snapshot/project.autotest",
                         manifestSha256);
 
-                    foreach (var asset in projectDefinition.Assets)
+                    // The project manifest may contain old, intentionally
+                    // inactive TEST drafts. Requiring every historical asset
+                    // here would reject a completed ECU after physical
+                    // FLASH even when preflight correctly excluded that draft.
+                    // Use the exact resource IDs resolved before station IO.
+                    var requiredIds = requiredAssetIds.ToHashSet();
+                    if (requiredIds.Count != requiredAssetIds.Count ||
+                        requiredIds.Count == 0)
+                        throw new InvalidDataException(
+                            "本次冻结 TEST 资源清单为空或存在重复身份。");
+                    foreach (var asset in projectDefinition.Assets.Where(asset =>
+                                 requiredIds.Remove(asset.Id.Value)))
                     {
                         var relative = asset.RelativePath.Replace('\\', '/');
-                        // Apply the SAME project path policy used during
-                        // engineering import: it rejects junctions, symlinks
-                        // and traversal, not just a lexical path prefix.
                         var full = ProjectPathPolicy.Normalize(
                             sourceRoot, asset.RelativePath);
                         await AddAsync(full, "snapshot/assets/" + relative, asset.Sha256);
                     }
+                    if (requiredIds.Count != 0)
+                        throw new InvalidDataException(
+                            "本次运行必需工程资源在归档时已不存在：" +
+                            string.Join(", ", requiredIds));
 
                     // Freeze the exact programming profile and reference
                     // waveform catalog, rather than relying on future edits.

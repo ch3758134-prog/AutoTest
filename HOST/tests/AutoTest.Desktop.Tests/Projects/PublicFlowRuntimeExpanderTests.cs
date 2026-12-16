@@ -50,8 +50,11 @@ public sealed class PublicFlowRuntimeExpanderTests
             {
                 Phases = source.Phases.SetItem(TestPhase.Test, [first, second])
             };
-            var actual = PublicFlowRuntimeExpander.Expand(workspace.Current!, source);
+            var archivedFlowAssets = new List<Guid>();
+            var actual = PublicFlowRuntimeExpander.Expand(workspace.Current!, source,
+                reference => archivedFlowAssets.Add(reference.Id.Value));
             var again = PublicFlowRuntimeExpander.Expand(workspace.Current!, source);
+            Assert.Equal(new[] { created.Id.Value }, archivedFlowAssets);
             Assert.Equal(TestDocumentCodec.Serialize(actual),
                 TestDocumentCodec.Serialize(again));
             var blocks = actual.Get(TestPhase.Test);

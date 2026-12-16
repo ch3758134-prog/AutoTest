@@ -1150,6 +1150,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     frozen.EcuCanKbps + " kbit/s；停止本次真实执行，不能使用旧授权。");
         }
 
+        IReadOnlyList<Guid> archiveRequiredAssets = Array.Empty<Guid>();
         try
         {
             // Begin full-DUT capture before any clamp, IGN, FLASH or TEST action.
@@ -1216,6 +1217,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 programs = await ProductionPreparationService.VerifyFrozenStartAsync(
                     plan.Project, frozen, scan.RecognitionMarker,
                     scan.RawBarcode, formalProduction, ct);
+                archiveRequiredAssets = programs.RequiredAssetIds;
             }
             catch (InvalidDataException)
             {
@@ -1898,7 +1900,7 @@ public sealed partial class AutomaticTestHomeViewModel
                             _operatorRunId.ToString("N") + ".json"),
                         htmlReport, opened.Definition, opened.RootDirectory,
                         opened.ManifestPath, opened.ManifestSha256,
-                        completedCaseEvidence,
+                        completedCaseEvidence, archiveRequiredAssets,
                         frozen.PreparationFingerprint, frozen.FirmwareSha256,
                         NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
                         frozen.NativeProfileSha256,

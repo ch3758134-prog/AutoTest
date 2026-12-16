@@ -26,7 +26,8 @@ public static class PublicFlowRuntimeExpander
     private const int MaxLoadedReferences = 256;
     private const int MaxExpandedNodes = 12000;
 
-    public static TestDocument Expand(OpenProjectContext project, TestDocument source)
+    public static TestDocument Expand(OpenProjectContext project, TestDocument source,
+        Action<AssetEntry>? onPinnedReference = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(source);
@@ -116,6 +117,10 @@ public static class PublicFlowRuntimeExpander
                         "公共流程“" + flow.Name + "”中存在未固定到当前工程的引用。");
             }
             cache.Add(id, (sha, flow));
+            // Resolve reports exact transitive public-flow assets, including
+            // nested calls. Disabled flows and unrelated library drafts are
+            // not prerequisites of this physical TEST invocation.
+            onPinnedReference?.Invoke(asset);
             return (flow, sha);
         }
 

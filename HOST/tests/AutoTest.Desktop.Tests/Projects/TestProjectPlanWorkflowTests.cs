@@ -156,6 +156,10 @@ public sealed class TestProjectPlanWorkflowTests
             var snapshot = await AutomaticTestResourceContract.ResolveAsync(reopened.Current!);
             Assert.True(snapshot.CanExecute, string.Join("; ", snapshot.Issues));
             Assert.Equal(2, snapshot.Cases.Count);
+            Assert.Contains(snapshot.TestProjectAsset.Id.Value, snapshot.RequiredAssetIds);
+            Assert.All(snapshot.Cases, item =>
+                Assert.Contains(item.Asset.Id.Value, snapshot.RequiredAssetIds));
+            Assert.Equal(3, snapshot.RequiredAssetIds.Count);
         }
         finally { Directory.Delete(parent, recursive: true); }
     }
