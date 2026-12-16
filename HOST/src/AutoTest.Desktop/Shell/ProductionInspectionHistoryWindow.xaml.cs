@@ -18,6 +18,8 @@ public partial class ProductionInspectionHistoryWindow : Window
     private ProductionInspectionArchive.InspectionHistoryEntry? _selected;
     private bool _busy;
     private bool _refreshRequested;
+    private bool _openingReport;
+    private bool _exportingArchive;
 
     public ProductionInspectionHistoryWindow()
     {
@@ -150,9 +152,11 @@ public partial class ProductionInspectionHistoryWindow : Window
             File.Exists(row.ReceiptPath);
         OpenRecordFolderButton.IsEnabled = row is not null &&
             Directory.Exists(Path.GetDirectoryName(row.ReceiptPath));
-        ExportArchiveButton.IsEnabled = row?.EvidenceArchivePath is { } archive &&
+        ExportArchiveButton.IsEnabled = !_exportingArchive &&
+            row?.EvidenceArchivePath is { } archive &&
             File.Exists(archive);
-        OpenReportButton.IsEnabled = row is { HasCertifiedReport: true } &&
+        OpenReportButton.IsEnabled = !_openingReport &&
+            row is { HasCertifiedReport: true } &&
             File.Exists(row.ReportPath);
         OpenEvidenceButton.IsEnabled = row?.Cases.Any(x =>
             !string.IsNullOrWhiteSpace(x.RunId)) == true &&
@@ -166,7 +170,8 @@ public partial class ProductionInspectionHistoryWindow : Window
 
     private async void OpenReport_Click(object sender, RoutedEventArgs e)
     {
-        if (_selected is not { HasCertifiedReport: true } selected) return;
+        if (_openingReport || _selected is not { HasCertifiedReport: true } selected) return;
+        _openingReport = true;
         OpenReportButton.IsEnabled = false;
         try
         {
@@ -193,6 +198,7 @@ public partial class ProductionInspectionHistoryWindow : Window
         }
         finally
         {
+            _openingReport = false;
             OpenReportButton.IsEnabled =
                 _selected is { HasCertifiedReport: true } row &&
                 File.Exists(row.ReportPath);
@@ -236,7 +242,9 @@ public partial class ProductionInspectionHistoryWindow : Window
 
     private async void ExportArchive_Click(object sender, RoutedEventArgs e)
     {
-        if (_selected is not { } selected) return;
+        if (_exportingArchive || _selected is not { } selected) return;
+        _exportingArchive = true;
+        ExportArchiveButton.IsEnabled = false;
         try
         {
             // Always recheck the committed parent marker and ZIP digest before export.
@@ -260,7 +268,6 @@ public partial class ProductionInspectionHistoryWindow : Window
             if (string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(source),
                     StringComparison.OrdinalIgnoreCase))
                 return;
-            ExportArchiveButton.IsEnabled = false;
             var destination = dialog.FileName;
             await Task.Run(() =>
                 ProductionInspectionArchive.CopyArchiveWithHashCheck(
@@ -275,6 +282,7 @@ public partial class ProductionInspectionHistoryWindow : Window
         }
         finally
         {
+            _exportingArchive = false;
             ExportArchiveButton.IsEnabled = _selected?.EvidenceArchivePath is { } path &&
                 File.Exists(path);
         }
