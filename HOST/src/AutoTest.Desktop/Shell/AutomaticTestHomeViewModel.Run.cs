@@ -1232,9 +1232,6 @@ public sealed partial class AutomaticTestHomeViewModel
                 runProject: opened);
             AddOperatorEvent("波形判定配置已就绪。");
 
-            if (_hardware.IsManualCanBatchApproved || _hardware.IsManualKeyActionApproved)
-                throw new InvalidOperationException("手动任务仍占用工位；请先停止。");
-
             // The resource and equipment checks above are read-only. Do not
             // send fixture cleanup commands if an inspection was rejected
             // before any physical command was even attempted.
@@ -1242,6 +1239,12 @@ public sealed partial class AutomaticTestHomeViewModel
             // TEST may contain its own IGN steps, but no project-defined
             // station preparation or release script can run here.
             await WaitAtPauseBoundaryAsync("夹具动作前", ct);
+            // Read-only Application gate is the final precondition for a NEW
+            // ECU. STOP or reconnect during the pause cannot grant a stale
+            // fixture lease; failed preflight cannot send clamp/IGN commands.
+            await ProductionStationExecutionService.VerifyStationIdleBeforeStartAsync(
+                _hardware, frozen, fixturePlan, sessionEpoch,
+                formalProduction, ct);
             stationOperationsMayHaveStarted = true;
             // Application subscribes after clamp completion and before IGN
             // dispatch, so the ECU's first startup CAN cannot be missed.
