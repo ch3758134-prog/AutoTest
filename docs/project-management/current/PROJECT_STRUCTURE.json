@@ -127,7 +127,11 @@
         "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
         "HOST/src/AutoTest.Application/TestExecution/RealRunEvidenceRecorder.cs",
         "HOST/src/AutoTest.Application/TestExecution/RecordedRealRunEvidenceFinalizer.cs",
-        "HOST/src/AutoTest.Application/TestExecution/RealTestWorkbenchService.Project.cs"
+        "HOST/src/AutoTest.Application/TestExecution/RealTestWorkbenchService.Project.cs",
+        "HOST/src/AutoTest.Records/Operator/InspectionOutputStorage.cs",
+        "HOST/src/AutoTest.Records/Operator/OperatorReceiptWriter.cs",
+        "HOST/tests/AutoTest.Records.Tests/OperatorReceiptWriterTests.cs",
+        "HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
       ]
     },
     {
