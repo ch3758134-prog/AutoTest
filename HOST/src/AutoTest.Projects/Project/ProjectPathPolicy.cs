@@ -7,6 +7,22 @@ public static class ProjectPathPolicy
     public static int MaximumResourceBytes(string kind) =>
         BoundedProjectFileReader.MaximumForKind(kind);
 
+    // Shared bounded reads for the engineering WPF host. A preference or
+    // draft file is never trusted based on a preliminary FileInfo.Length.
+    public static byte[] ReadBounded(string path, int maximumBytes) =>
+        BoundedProjectFileReader.Read(path, maximumBytes);
+
+    public static Task<byte[]> ReadBoundedAsync(
+        string path, int maximumBytes, CancellationToken ct = default) =>
+        BoundedProjectFileReader.ReadAsync(path, maximumBytes, ct);
+
+    public static string ReadBoundedText(string path, int maximumBytes)
+    {
+        var text = new System.Text.UTF8Encoding(false, true)
+            .GetString(ReadBounded(path, maximumBytes));
+        return text.Length > 0 && text[0] == '\uFEFF' ? text[1..] : text;
+    }
+
     public static string Normalize(string root, string relative)
     {
         if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative))
