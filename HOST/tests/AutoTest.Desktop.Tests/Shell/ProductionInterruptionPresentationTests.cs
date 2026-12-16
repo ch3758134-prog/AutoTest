@@ -114,6 +114,51 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void RedStopPinsOriginalUsbAndRequiresRealMcuStoppedBeforeReset()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.StationControls.cs"));
+        var onStop = source.IndexOf("private void RequestEmergencyStop(",
+            StringComparison.Ordinal);
+        var pin = source.IndexOf(
+            "var stopEpoch = _hardware.CurrentStationEpoch;", onStop,
+            StringComparison.Ordinal);
+        var dispatch = source.IndexOf(
+            "StopMcuBroadcastOnEmergencyAsync(stopEpoch)", pin,
+            StringComparison.Ordinal);
+        Assert.True(onStop >= 0 && pin > onStop && dispatch > pin);
+        var stopMethod = source.IndexOf(
+            "private async Task StopMcuBroadcastOnEmergencyAsync(long requestedEpoch)",
+            StringComparison.Ordinal);
+        Assert.True(stopMethod > dispatch);
+        Assert.Contains("expectedStationEpoch: requestedEpoch",
+            source[stopMethod..]);
+
+        var reset = source.IndexOf("private async Task ResetEmergencyStopAsync(",
+            StringComparison.Ordinal);
+        var epoch = source.IndexOf("var resetEpoch = _hardware.CurrentStationEpoch;",
+            reset, StringComparison.Ordinal);
+        var pending = source.IndexOf(
+            "StationActuationRecoveryStore.ReadPending()", epoch,
+            StringComparison.Ordinal);
+        var realMcu = source.IndexOf("await _hardware.ReadMcuBroadcastAsync()",
+            pending, StringComparison.Ordinal);
+        var requireStop = source.IndexOf("if (periodic.Running)",
+            realMcu, StringComparison.Ordinal);
+        var fixture = source.IndexOf("await _hardware.ReadClampLevelsAsync()",
+            requireStop, StringComparison.Ordinal);
+        var ign = source.IndexOf("await _hardware.ReadIgnLevelAsync()",
+            fixture, StringComparison.Ordinal);
+        var unlock = source.IndexOf("_emergencyStopLatched = false;",
+            ign, StringComparison.Ordinal);
+        Assert.True(reset >= 0 && epoch > reset && pending > epoch &&
+            realMcu > pending && requireStop > realMcu &&
+            fixture > requireStop && ign > fixture && unlock > ign,
+            "Red STOP cannot be reset until this exact USB session reports MCU STOPPED, fixture released and IGN OFF.");
+        Assert.Contains("RequireResetSession();", source[reset..unlock]);
+    }
+
+    [Fact]
     public void StationStopAllCannotWriteToAReplacementController()
     {
         var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
