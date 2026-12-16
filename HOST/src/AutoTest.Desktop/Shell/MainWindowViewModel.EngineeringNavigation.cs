@@ -11,7 +11,7 @@ public sealed partial class MainWindowViewModel
     {
         OpenEngineeringHomeCommand = new DelegateCommand(ShowOverview,
             () => HasProject && !IsBusy);
-        _workspace.CurrentChanged += (_, _) =>
-            OpenEngineeringHomeCommand.RaiseCanExecuteChanged();
+        // Command refresh is performed by the WPF-dispatched main
+        // workspace handler, not from the project's arbitrary callback thread.
     }
 }
