@@ -87,6 +87,12 @@ public sealed partial class AutomaticTestHomeViewModel
                 }
             }
             finally { _projectSelectedByScan = null; }
+            // Only the plan switch caused by THIS barcode may preserve
+            // its pending identity. An independent settings/project/USB
+            // invalidation during activation increments _scanRevision and
+            // must not be overridden merely because the raw barcode matches.
+            if (revision != Interlocked.Read(ref _scanRevision))
+                return;
             // Loading the project raises the shared plan-changed event;
             // the newest physical observation remains the identity authority.
             if (!_isProductionWorkspace() ||
