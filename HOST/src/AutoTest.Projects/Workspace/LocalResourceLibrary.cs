@@ -189,6 +189,15 @@ public sealed class LocalResourceLibrary
     {
         if (!CanStore(resource.Kind))
             throw new InvalidDataException("此资源不是可复用的 DBC、用例或公共流程。");
+        // ReadPinnedAsync is the sole identity/hash authority, but its
+        // byte[] allocation must not happen before bounding a corrupt or
+        // externally replaced authored file.
+        var authored = ProjectPathPolicy.Normalize(
+            project.RootDirectory, resource.RelativePath);
+        var length = new FileInfo(authored).Length;
+        if (length is < 1 || length > ResourceByteLimit(resource.Kind))
+            throw new InvalidDataException(
+                "工程资源超出当前资源库允许的大小，不能复制：" + resource.Name);
         var bytes = await AutomaticTestResourceContract.ReadPinnedAsync(
             project, resource, ct);
         return await StoreAsync(resource.Kind, resource.Name, bytes, ct);
@@ -234,9 +243,33 @@ public sealed class LocalResourceLibrary
             var path = Path.Combine(dir, candidate + extension);
             if (File.Exists(path))
             {
-                var current = await File.ReadAllBytesAsync(path, ct);
-                if (bytes.AsSpan().SequenceEqual(current))
-                    return new(kind, candidate, path, "", File.GetLastWriteTimeUtc(path));
+                // A damaged or oversized existing library entry must not
+                // allocate its entire contents just to compare it against
+                // one already validated candidate. Stream and compare only
+                // equal-sized files; otherwise choose the next free name.
+                await using var existing = new FileStream(path, FileMode.Open,
+                    FileAccess.Read, FileShare.Read, 65536,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan);
+                if (existing.Length == bytes.LongLength)
+                {
+                    var same = true;
+                    var offset = 0;
+                    var buffer = new byte[65536];
+                    int read;
+                    while ((read = await existing.ReadAsync(buffer, ct)) != 0)
+                    {
+                        if (!bytes.AsSpan(offset, read).SequenceEqual(
+                                buffer.AsSpan(0, read)))
+                        {
+                            same = false;
+                            break;
+                        }
+                        offset += read;
+                    }
+                    if (same && offset == bytes.Length)
+                        return new(kind, candidate, path, "",
+                            File.GetLastWriteTimeUtc(path));
+                }
                 continue;
             }
             var temp = Path.Combine(dir, "." + Guid.NewGuid().ToString("N") + ".tmp");
