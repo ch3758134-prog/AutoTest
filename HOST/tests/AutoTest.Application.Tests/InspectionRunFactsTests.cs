@@ -518,4 +518,43 @@ public sealed class InspectionRunFactsTests
             ledger.FunctionalResult);
     }
 
+    [Theory]
+    [InlineData(true, false, true, false, false, false, false, true)]
+    [InlineData(true, false, false, false, false, false, false, false)]
+    [InlineData(true, false, false, true, false, false, false, true)]
+    [InlineData(true, true, false, false, false, false, true, true)]
+    [InlineData(false, false, true, true, true, true, true, false)]
+    public void PeriodicCanStopIsAnExplicitPhysicalCloseoutBoundary(
+        bool attempted, bool sessionClosed, bool production, bool cancelled,
+        bool cancellationToken, bool fault, bool redStop, bool shouldStop) =>
+        Assert.Equal(shouldStop, InspectionRunFacts.MustStopPeriodicForCloseout(
+            attempted, sessionClosed, production, cancelled, cancellationToken,
+            fault, redStop));
+
+    [Theory]
+    [InlineData(true, true, true, false, false, true)]
+    [InlineData(true, true, false, false, false, false)]
+    [InlineData(true, true, true, true, false, false)]
+    [InlineData(true, true, true, false, true, false)]
+    [InlineData(false, true, true, false, false, false)]
+    [InlineData(true, false, true, false, false, false)]
+    public void IgnOffCannotRaceActiveTestFlashOrLostUsb(
+        bool granted, bool ignAttempted, bool sameSession,
+        bool testBusy, bool flashBusy, bool allowed) =>
+        Assert.Equal(allowed, InspectionRunFacts.CanRequestIgnOff(
+            granted, ignAttempted, sameSession, testBusy, flashBusy));
+
+    [Theory]
+    [InlineData(true, true, true, true, false, false, true)]
+    [InlineData(true, true, false, true, false, false, false)]
+    [InlineData(true, true, true, false, false, false, false)]
+    [InlineData(true, true, true, true, true, false, false)]
+    [InlineData(true, true, true, true, false, true, false)]
+    [InlineData(true, false, true, true, false, false, false)]
+    public void ClampReleaseNeedsIgnOffAndExclusiveCurrentUsbSession(
+        bool grant, bool pressComplete, bool ignOff, bool currentUsb,
+        bool testBusy, bool flashBusy, bool allowed) =>
+        Assert.Equal(allowed, InspectionRunFacts.CanRequestFixtureRelease(
+            grant, pressComplete, ignOff, currentUsb, testBusy, flashBusy));
+
 }

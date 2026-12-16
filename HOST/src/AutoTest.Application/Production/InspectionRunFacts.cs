@@ -358,6 +358,42 @@ public static class InspectionRunFacts
     /// end state and the station lease to be revoked. This does not infer
     /// pneumatic motion from an MCU GPIO acknowledgment.
     /// </summary>
+
+    /// <summary>
+    /// The physical station cleanup boundary is independent of operator UI
+    /// state labels. Explicit red STOP always requests a periodic CAN stop
+    /// even if the normal project CASE scope has already closed.
+    /// </summary>
+    public static bool MustStopPeriodicForCloseout(
+        bool physicalAttempted, bool periodicSessionClosed,
+        bool formalProduction, bool operatorCancelled,
+        bool cancellationRequested, bool hasFailure, bool redStop) =>
+        physicalAttempted &&
+        ((!periodicSessionClosed &&
+          (formalProduction || operatorCancelled || cancellationRequested ||
+           hasFailure)) || redStop);
+
+    /// <summary>
+    /// IGN OFF cannot contend with an active TEST/FLASH USB lease or a
+    /// changed controller session. A GPIO ACK is not a voltage measurement.
+    /// </summary>
+    public static bool CanRequestIgnOff(
+        bool fixtureGranted, bool ignOnAttempted,
+        bool currentUsbSession, bool testOwnsBus, bool flashOwnsBus) =>
+        fixtureGranted && ignOnAttempted && currentUsbSession &&
+        !testOwnsBus && !flashOwnsBus;
+
+    /// <summary>
+    /// Releasing the actual clamp requires the same exclusive hardware
+    /// boundary AND an IGN OFF confirmation. A failed functional ECU
+    /// assertion does not prevent the controlled fixture release.
+    /// </summary>
+    public static bool CanRequestFixtureRelease(
+        bool fixtureGranted, bool pressComplete, bool ignOffConfirmed,
+        bool currentUsbSession, bool testOwnsBus, bool flashOwnsBus) =>
+        fixtureGranted && pressComplete && ignOffConfirmed &&
+        currentUsbSession && !testOwnsBus && !flashOwnsBus;
+
     public static bool StationReadyForTerminal(
         bool fixtureActuationAttempted, bool fixtureReleaseComplete,
         bool fixtureScopeRevoked, bool ignOnAttempted, bool ignOffConfirmed) =>

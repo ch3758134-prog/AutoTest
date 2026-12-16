@@ -1633,11 +1633,10 @@ public sealed partial class AutomaticTestHomeViewModel
                 // A red physical STOP / interrupted production attempt is a
                 // REAL stop request, distinct from ordinary case completion.
                 // Do this before IGN OFF and fixture release when possible.
-                if (stationOperationsMayHaveStarted &&
-                    ((!periodicSessionClosed &&
-                      (formalProduction || operatorCancelled ||
-                       ct.IsCancellationRequested || failure is not null)) ||
-                     _emergencyStopLatched))
+                if (InspectionRunFacts.MustStopPeriodicForCloseout(
+                    stationOperationsMayHaveStarted, periodicSessionClosed,
+                    formalProduction, operatorCancelled, ct.IsCancellationRequested,
+                    failure is not null, _emergencyStopLatched))
                 {
                     using var stopCan = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                     await _hardware.StopMcuBroadcastAllAsync(ct: stopCan.Token);
@@ -1652,10 +1651,12 @@ public sealed partial class AutomaticTestHomeViewModel
                     // PASS, and an active FLASH/TEST lease blocks station IO.
                     if (fixtureScopeGranted && ignOnAttempted)
                     {
-                        if (_hardware.IsConnected &&
-                            _hardware.CurrentStationEpoch == sessionEpoch &&
-                            !_hardware.IsTestRunApproved &&
-                            !_hardware.IsFlashSecuritySensitive)
+                        if (InspectionRunFacts.CanRequestIgnOff(
+                            fixtureScopeGranted, ignOnAttempted,
+                            _hardware.IsConnected &&
+                            _hardware.CurrentStationEpoch == sessionEpoch,
+                            _hardware.IsTestRunApproved,
+                            _hardware.IsFlashSecuritySensitive))
                         {
                             try
                             {
@@ -1687,11 +1688,11 @@ public sealed partial class AutomaticTestHomeViewModel
                     // FAIL: a bad DUT must not trap the fixture. Hardware or
                     // ignition faults that leave outputs unknown still require
                     // explicit recovery rather than a fake release result.
-                    if (fixtureScopeGranted && fixturePressComplete &&
-                        ignOffConfirmed && !_hardware.IsTestRunApproved &&
-                        !_hardware.IsFlashSecuritySensitive &&
+                    if (InspectionRunFacts.CanRequestFixtureRelease(
+                        fixtureScopeGranted, fixturePressComplete, ignOffConfirmed,
                         _hardware.IsConnected &&
-                        _hardware.CurrentStationEpoch == sessionEpoch)
+                        _hardware.CurrentStationEpoch == sessionEpoch,
+                        _hardware.IsTestRunApproved, _hardware.IsFlashSecuritySensitive))
                     {
                         // ReleasePolicy requires durable evidence BEFORE
                         // releasing an actuator. This is an engineer-approved
