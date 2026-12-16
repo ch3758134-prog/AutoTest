@@ -29,7 +29,7 @@ public sealed class ProductionInterruptionPresentationTests
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         Assert.Contains("CaptureProductionStopPosition(InspectionStage.Cleanup)", run);
-        Assert.Contains("StationReadyForTerminal(", run);
+        Assert.Contains("ReadyForProductionTerminal(", run);
     }
 
     [Fact]
@@ -82,6 +82,28 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void FailedPeriodicStopCannotSkipIgnOffOrFixtureReleaseAttempt()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var first = run.IndexOf(
+            "TryStopPeriodicForCloseoutAsync(", StringComparison.Ordinal);
+        var failed = run.IndexOf("periodicCloseout.FailureReason",
+            first, StringComparison.Ordinal);
+        var physical = run.IndexOf("if (stationOperationsMayHaveStarted)",
+            failed, StringComparison.Ordinal);
+        var ignition = run.IndexOf("RequestIgnOffForCleanupAsync(",
+            physical, StringComparison.Ordinal);
+        var release = run.IndexOf("ReleaseFixtureWithEvidenceAsync(",
+            ignition, StringComparison.Ordinal);
+        Assert.True(first >= 0 && failed > first && physical > failed &&
+            ignition > physical && release > ignition,
+            "A failed 0x52/0x53 must not jump past safe physical cleanup.");
+        Assert.Contains("RequireProductionPeriodicStopped(", run);
+        Assert.Contains("ReadyForProductionTerminal(", run);
+    }
+
+    [Fact]
     public void PhysicalStationServiceDoesNotDependOnWpfOrProductionExe()
     {
         var station = typeof(AutoTest.Application.Production.ProductionStationExecutionService);
@@ -125,7 +147,7 @@ public sealed class ProductionInterruptionPresentationTests
         foreach (var action in new[]
                  {
                      "AuthorizeFixtureScopeAsync(", "RevokeFixtureScopeAsync(",
-                     "StopPeriodicForCloseoutAsync(", "RequestIgnOffForCleanupAsync(",
+                     "TryStopPeriodicForCloseoutAsync(", "RequestIgnOffForCleanupAsync(",
                      "ReleaseFixtureWithEvidenceAsync(",
                      "ConfirmNormalFixtureReleaseAsync("
                  })
