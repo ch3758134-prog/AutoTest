@@ -9,6 +9,16 @@ namespace AutoTest.Projects.Tests;
 public sealed class KeyActionCatalogTests
 {
     [Fact]
+    public void SavedKeyActionsSizeLimitMatchesActualCodec()
+    {
+        const int limit = 2 * 1024 * 1024;
+        Assert.Equal(limit,
+            ProjectPathPolicy.MaximumResourceBytes("bench-key-actions"));
+        Assert.Throws<InvalidDataException>(() =>
+            KeyActionCatalogCodec.Decode(new byte[limit + 1]));
+    }
+
+    [Fact]
     public void TwoFieldStep_RoundTripsWithFullMaskAndZeroMask()
     {
         var first = KeyActionStep.Create(0x0000A, 300);
