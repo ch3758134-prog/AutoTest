@@ -149,7 +149,14 @@
         "HOST/src/AutoTest.Production/AutoTest.Production.csproj",
         "HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs",
         "HOST/src/AutoTest.Desktop/Shell/ProductionHidScanner.cs",
-        "HOST/src/AutoTest.Production/ProductionStationWindow.xaml.cs"
+        "HOST/src/AutoTest.Production/ProductionStationWindow.xaml.cs",
+        "HOST/src/AutoTest.Desktop/Shell/EngineeringWorkspaceLayoutStore.cs",
+        "HOST/src/AutoTest.Desktop/Shell/RecentEditorDocumentStore.cs",
+        "HOST/src/AutoTest.Desktop/Shell/SerialScannerWorkbenchViewModel.cs",
+        "HOST/src/AutoTest.Desktop/Shell/ManualBenchCanDraftStore.cs",
+        "HOST/src/AutoTest.Desktop/Bootstrap/CommunityUiLicense.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/RecentEditorDocumentStoreTests.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/ManualBenchCanDraftStoreTests.cs"
       ]
     },
     {
@@ -173,7 +180,11 @@
         "HOST/src/AutoTest.Specialists/Wave/WaveReferenceCatalog.cs",
         "HOST/src/AutoTest.Application/TestExecution/LiveDbcSignalService.cs",
         "HOST/src/AutoTest.Application/TestExecution/ConfiguredWavePort.cs",
-        "HOST/tests/AutoTest.Specialists.Tests/Wave/WaveFeatureAnalysisTests.cs"
+        "HOST/tests/AutoTest.Specialists.Tests/Wave/WaveFeatureAnalysisTests.cs",
+        "HOST/src/AutoTest.Desktop/Shell/WaveCropStore.cs",
+        "HOST/src/AutoTest.Desktop/Shell/WaveStimulusRecipe.cs",
+        "HOST/src/AutoTest.Desktop/Shell/WaveWorkbenchViewModel.Workspace.cs",
+        "HOST/src/AutoTest.Desktop/Shell/UdsWorkbenchWindow.xaml.cs"
       ]
     },
     {
