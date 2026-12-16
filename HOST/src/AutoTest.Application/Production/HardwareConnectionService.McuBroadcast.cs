@@ -186,13 +186,21 @@ public sealed partial class HardwareConnectionService
     /// <summary>Only an authored CanStopPeriodic All or explicit station STOP
     /// calls this. A normal TEST case ending MUST NOT call this method.</summary>
     public async Task<McuBroadcastSnapshot> StopMcuBroadcastAllAsync(
-        string? fingerprint = null, CancellationToken ct = default)
+        string? fingerprint = null, CancellationToken ct = default,
+        long expectedStationEpoch = 0)
     {
         await _lifecycle.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_link is null || _usb is null || !IsConnected)
                 throw new IOException("USB 已断开，无法确认 MCU 广播是否停止。");
+            // The station cleanup enters this lifecycle lock with a pinned
+            // controller epoch. A reconnect before lock acquisition must
+            // NOT allow 0x52 to stop a newly attached controller.
+            if (expectedStationEpoch > 0 &&
+                CurrentStationEpoch != expectedStationEpoch)
+                throw new IOException(
+                    "周期 CAN 停止前主控 USB 会话已变化；未向新设备发送 0x52。");
             if (fingerprint is not null)
             {
                 RequireApprovedMcuBroadcast(fingerprint);
@@ -207,6 +215,10 @@ public sealed partial class HardwareConnectionService
             // table after 0x52. Only the running flag proves STOP.
             _configuredBroadcast.Clear();
             var result = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            if (expectedStationEpoch > 0 &&
+                (!IsConnected || CurrentStationEpoch != expectedStationEpoch))
+                throw new IOException(
+                    "周期 CAN 0x53 回读期间 USB 会话变化，原设备停止状态未确认。");
             if (result.Running)
                 throw new IOException("主控 0x52 已应答，但 0x53 仍报告周期发送中。");
             CancelAllTimedMcuStops();
