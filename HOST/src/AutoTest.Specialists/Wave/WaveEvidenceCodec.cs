@@ -355,7 +355,7 @@ public sealed class WaveEvidenceStore
 
 internal static class WaveAtomicFile
 {
-    private const int MaxBytes = 64 * 1024 * 1024;
+    private const int MaxBytes = WaveEvidenceCodec.MaxEvidenceBytes;
     public static void WriteWithSidecar(string path, byte[] content)
     {
         if (content.Length is 0 or > MaxBytes) throw new InvalidDataException("Wave artifact size invalid.");
@@ -388,13 +388,29 @@ internal static class WaveAtomicFile
 
     public static byte[] ReadVerified(string path)
     {
-        var info = new FileInfo(path);
-        if (!info.Exists || info.Length is <= 0 or > MaxBytes)
+        using var source = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
+        if (source.Length is <= 0 or > MaxBytes)
             throw new InvalidDataException("Wave artifact missing or invalid size.");
-        var bytes = File.ReadAllBytes(path);
-        var checksum = File.ReadAllText(path + ".sha256").Trim();
-        if (!string.Equals(checksum, Convert.ToHexString(SHA256.HashData(bytes)),
-            StringComparison.OrdinalIgnoreCase))
+        // One bounded allocation. Never use File.ReadAllBytes after checking
+        // FileInfo: an external replacement can grow between check and read.
+        var bytes = new byte[(int)source.Length];
+        source.ReadExactly(bytes);
+        if (source.ReadByte() >= 0)
+            throw new InvalidDataException("Wave artifact grew during read.");
+
+        using var sidecar = new FileStream(path + ".sha256", FileMode.Open,
+            FileAccess.Read, FileShare.Read, 256, FileOptions.SequentialScan);
+        if (sidecar.Length is < 64 or > 256)
+            throw new InvalidDataException("Wave artifact SHA-256 sidecar size invalid.");
+        Span<byte> digestBytes = stackalloc byte[(int)sidecar.Length];
+        sidecar.ReadExactly(digestBytes);
+        if (sidecar.ReadByte() >= 0)
+            throw new InvalidDataException("Wave artifact sidecar grew during read.");
+        var checksum = Encoding.ASCII.GetString(digestBytes).Trim();
+        if (checksum.Length != 64 || !checksum.All(Uri.IsHexDigit) ||
+            !string.Equals(checksum, Convert.ToHexString(SHA256.HashData(bytes)),
+                StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Wave artifact SHA-256 mismatch.");
         return bytes;
     }
