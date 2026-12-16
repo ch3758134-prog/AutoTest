@@ -195,7 +195,8 @@ public static class WaveCropAnalysis
         // window and never crop away an unfinished end-of-capture response.
         var returnedIndex = lastActive + 1;
         while (returnedIndex + stableSamples <= active.Length &&
-            active.Skip(returnedIndex).Take(stableSamples).Any(x => x))
+            (active[returnedIndex] || active[returnedIndex + 1] ||
+             active[returnedIndex + 2]))
             returnedIndex++;
         if (returnedIndex + stableSamples > active.Length)
             return new(null, null, "未取得完整连续回零采样，保留原始波形。");
