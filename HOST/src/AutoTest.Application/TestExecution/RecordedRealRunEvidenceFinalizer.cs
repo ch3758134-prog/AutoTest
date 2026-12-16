@@ -29,6 +29,27 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
         _root = recordRoot;
     }
 
+    private static async Task<byte[]> ReadEvidenceBytesAsync(
+        string path, int maximumBytes, CancellationToken ct)
+    {
+        // Raw wave payloads and the SHA sidecar are immutable per TEST step.
+        // Neither can allocate from an arbitrary external file length, even
+        // when changed during the final RECORD archive handoff.
+        await using var input = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (input.Length is < 1 || input.Length > maximumBytes)
+            throw new InvalidDataException(
+                "真实波形证据为空或超出大小上限：" + Path.GetFileName(path));
+        var bytes = new byte[(int)input.Length];
+        await input.ReadExactlyAsync(bytes.AsMemory(), ct);
+        var extra = new byte[1];
+        if (await input.ReadAsync(extra, ct) != 0)
+            throw new InvalidDataException(
+                "波形归档期间来源文件发生增长：" + Path.GetFileName(path));
+        return bytes;
+    }
+
     public void ObserveCompletedRun(RealRunResult completed)
     {
         if (_completed is not null)
@@ -142,10 +163,13 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                         "波形证据的步骤 ID 或 StepOccurrenceId 不属于当前真实 TEST 事实。");
                 var wavePath = Path.Combine(waveDirectory,
                     waveId.Value.ToString("N") + ".wave.json");
-                contents = await File.ReadAllBytesAsync(wavePath, ct);
+                contents = await ReadEvidenceBytesAsync(
+                    wavePath, WaveEvidenceCodec.MaxEvidenceBytes, ct);
                 // Recheck the *exact bytes being archived*. Do not verify one
                 // buffer and then persist another after an external file change.
-                var sidecar = (await File.ReadAllTextAsync(wavePath + ".sha256", ct)).Trim();
+                var sidecar = System.Text.Encoding.UTF8.GetString(
+                    await ReadEvidenceBytesAsync(wavePath + ".sha256", 256, ct))
+                    .Trim();
                 var actualHash = Convert.ToHexString(
                     System.Security.Cryptography.SHA256.HashData(contents));
                 if (!string.Equals(sidecar, actualHash, StringComparison.OrdinalIgnoreCase))
