@@ -17,6 +17,7 @@ public sealed class HidBarcodeFrameAssembler
     private bool _shift;
     private bool _ctrl;
     private bool _alt;
+    private bool _discardOverflow;
 
     public int PendingLength => _text.Length;
 
@@ -29,6 +30,15 @@ public sealed class HidBarcodeFrameAssembler
         if (key is 0x11 or 0xA2 or 0xA3) { _ctrl = !released; return null; }
         if (key is 0x12 or 0xA4 or 0xA5) { _alt = !released; return null; }
         if (released) return null;
+        // A scanner frame exceeding the assembler bound must be discarded
+        // WHOLE. Restarting after overflow would let its final bytes
+        // masquerade as a different ECU's complete barcode.
+        if (_discardOverflow)
+        {
+            if (key is 0x0D or 0x09) Clear();
+            else _last = time;
+            return null;
+        }
         // Enter/Tab only terminates a non-stale frame. The time gap was
         // already checked before handling this key or its modifier state.
         if (key is 0x0D or 0x09) return Finish();
@@ -49,16 +59,34 @@ public sealed class HidBarcodeFrameAssembler
             _ => null
         };
         if (character is null) return null;
-        if (_text.Length == 512) { Clear(); return null; }
+        if (_text.Length == 512)
+        {
+            _text.Clear();
+            StartedAt = null;
+            _discardOverflow = true;
+            _last = time;
+            return null;
+        }
         StartedAt ??= time;
         _last = time;
         _text.Append(character.Value);
         return null;
     }
 
-    public string? Flush(DateTimeOffset time) =>
-        _last is { } last && time - last >= TimeSpan.FromMilliseconds(450)
-            ? Finish() : null;
+    public string? Flush(DateTimeOffset time)
+    {
+        if (_discardOverflow)
+        {
+            // Ordinary inter-character idle cannot rehabilitate an
+            // oversized frame; require terminator or a fresh 2s boundary.
+            if (_last is { } last &&
+                time - last >= TimeSpan.FromSeconds(2)) Clear();
+            return null;
+        }
+        return _last is { } seen &&
+            time - seen >= TimeSpan.FromMilliseconds(450)
+                ? Finish() : null;
+    }
 
     private string? Finish()
     {
@@ -77,6 +105,7 @@ public sealed class HidBarcodeFrameAssembler
         _shift = false;
         _ctrl = false;
         _alt = false;
+        _discardOverflow = false;
     }
 }
 
