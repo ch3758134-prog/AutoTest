@@ -391,10 +391,34 @@ public sealed partial class RealTestWorkbenchService
             // Re-verify real on-disk project closure before each new case.
             // An out-of-process DBC/TEST edit must invalidate this session even
             // if the UI did not publish a CurrentChanged event.
-            var bytes = await File.ReadAllBytesAsync(_project.ManifestPath, ct);
-            if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),
-                _project.ManifestSha256, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("整组运行期间工程清单被外部修改。");
+            // Each CASE boundary verifies the same saved manifest SHA
+            // without allocating or reparsing a potentially large project.
+            // Reject changes during stream hashing rather than consuming
+            // unbounded data from a replaced file.
+            await using (var manifest = new FileStream(_project.ManifestPath,
+                FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
+                FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                var limit = ProjectPathPolicy.MaximumResourceBytes("manifest");
+                if (manifest.Length is < 1 || manifest.Length > limit)
+                    throw new InvalidDataException(
+                        "用例边界的 ECU 工程清单大小异常，检测必须中止。");
+                using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                var buffer = new byte[65536];
+                long length = 0;
+                int read;
+                while ((read = await manifest.ReadAsync(buffer, ct)) != 0)
+                {
+                    length += read;
+                    if (length > limit)
+                        throw new InvalidDataException(
+                            "用例间工程清单读取过程中变大，检测必须中止。");
+                    digest.AppendData(buffer, 0, read);
+                }
+                if (!string.Equals(Convert.ToHexString(digest.GetHashAndReset()),
+                        _project.ManifestSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("整组运行期间工程清单被外部修改。");
+            }
             if (IsProduction)
             {
                 // The scanner-fixed TEST tree and its source/flow/DBC/WAVE
@@ -650,9 +674,10 @@ public sealed partial class RealTestWorkbenchService
                         stream.Flush(flushToDisk: true);
                     }
                     File.Move(temp, path, overwrite: true);
-                    if (!SHA256.HashData(File.ReadAllBytes(path)).AsSpan().SequenceEqual(
-                            SHA256.HashData(bytes)))
-                        throw new IOException("连续 TEST 运行记录 SHA256 回读不一致。");
+                    using (var verification = File.OpenRead(path))
+                        if (!SHA256.HashData(verification).AsSpan().SequenceEqual(
+                                SHA256.HashData(bytes)))
+                            throw new IOException("连续 TEST 运行记录 SHA256 回读不一致。");
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
             }
