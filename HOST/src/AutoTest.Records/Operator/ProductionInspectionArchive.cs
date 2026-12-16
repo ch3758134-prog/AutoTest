@@ -520,6 +520,41 @@ public static class ProductionInspectionArchive
                 !session.TryGetProperty("DutSerial", out var dut) ||
                 dut.GetString() != parent.GetProperty("DutSerial").GetString())
                 throw new InvalidDataException("整组 TEST 会话身份或用例数量与本台不一致。");
+            // Historical certified archives without the new assessment fields
+            // remain readable; any present modern ledger must be internally
+            // consistent and match the formal terminal outcome.
+            var hasAssessment = session.TryGetProperty("AssessedCases",
+                out var assessedCases);
+            if (hasAssessment)
+            {
+                if (!assessedCases.TryGetInt32(out var attempted) ||
+                    attempted != sequence ||
+                    !session.TryGetProperty("VerifiedCompletedCases",
+                        out var completedAssessment) ||
+                    !completedAssessment.TryGetInt32(out var verified) ||
+                    verified < 0 || verified > attempted ||
+                    !session.TryGetProperty("AssessedSequenceStopped",
+                        out var stoppedAssessment) ||
+                    stoppedAssessment.ValueKind is not
+                        (JsonValueKind.True or JsonValueKind.False) ||
+                    !session.TryGetProperty("FunctionalResult",
+                        out var functionalAssessment) ||
+                    functionalAssessment.ValueKind != JsonValueKind.String ||
+                    functionalAssessment.GetString() is not
+                        ("NotJudged" or "Passed" or "Failed"))
+                    throw new InvalidDataException(
+                        "连续 TEST 的判定摘要不完整或与实际用例数量矛盾。");
+                if (formalOutcome)
+                {
+                    var expectedResult = parent.GetProperty("Outcome").GetString()
+                        == "生产检测 PASS" ? "Passed" : "Failed";
+                    if (verified != sequence ||
+                        stoppedAssessment.ValueKind != JsonValueKind.False ||
+                        functionalAssessment.GetString() != expectedResult)
+                        throw new InvalidDataException(
+                            "正式检测结果与 Application 用例判定及执行完成情况矛盾。");
+                }
+            }
             // From the first pinned-session release onward the ZIP contains
             // the full immutable WAVE standard closure, not just references
             // that happened to appear in successful comparison facts.
@@ -585,6 +620,24 @@ public static class ProductionInspectionArchive
                     childVerdict.GetString() != reported.GetProperty("Verdict").GetString())
                     throw new InvalidDataException(
                         "整组 TEST 会话用例顺序或判定与正式检测记录不一致。");
+                if (hasAssessment)
+                {
+                    if (!executed.TryGetProperty("Continuation", out var continuation) ||
+                        continuation.ValueKind != JsonValueKind.String ||
+                        !executed.TryGetProperty("AssessedState", out var assessedState) ||
+                        assessedState.ValueKind != JsonValueKind.String ||
+                        string.IsNullOrWhiteSpace(assessedState.GetString()))
+                        throw new InvalidDataException(
+                            "连续 TEST 用例缺少 Application 的实际判定和继续条件。");
+                    if (formalOutcome)
+                    {
+                        var expected = childVerdict.GetString() == "Failed"
+                            ? "ContinueAfterFunctionalFailure" : "Continue";
+                        if (continuation.GetString() != expected)
+                            throw new InvalidDataException(
+                                "正式检测的用例存在阻断执行或不一致的功能 FAIL 判定。");
+                    }
+                }
             }
             using var timelineStream = timeline.Open();
             using var timelineDocument = JsonDocument.Parse(timelineStream,
