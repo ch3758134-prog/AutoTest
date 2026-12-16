@@ -20,7 +20,8 @@ public sealed partial class ProjectWorkspaceService
         if (asset is null)
             throw new ProjectDataException("KEY_CATALOG_MISSING", "当前工程尚未创建按键动作库。");
         var full = ProjectPathPolicy.Normalize(project.RootDirectory, asset.RelativePath);
-        var bytes = await File.ReadAllBytesAsync(full, ct);
+        var bytes = await BoundedProjectFileReader.ReadAsync(
+            full, BoundedProjectFileReader.MaximumForKind(KeyActionsKind), ct);
         var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         var document = KeyActionCatalogCodec.Decode(bytes);
         return new KeyActionCatalogSession(project.Definition.Id, project.ManifestPath,
@@ -85,13 +86,16 @@ public sealed partial class ProjectWorkspaceService
             try
             {
                 await File.WriteAllBytesAsync(tmp, bytes, ct);
-                KeyActionCatalogCodec.Decode(await File.ReadAllBytesAsync(tmp, ct));
+                KeyActionCatalogCodec.Decode(await BoundedProjectFileReader.ReadAsync(
+                    tmp, BoundedProjectFileReader.MaximumForKind(KeyActionsKind), ct));
                 await EnsureManifestUnchangedAsync(current, ct);
                 if (!string.Equals(await HashFileAsync(file, ct), actual,
                     StringComparison.OrdinalIgnoreCase))
                     throw new ProjectDataException("KEY_CATALOG_FILE_CONFLICT", "保存前动作库发生变化。");
                 File.Replace(tmp, file, bak);
-                var reloaded = KeyActionCatalogCodec.Decode(await File.ReadAllBytesAsync(file, ct));
+                var reloaded = KeyActionCatalogCodec.Decode(
+                    await BoundedProjectFileReader.ReadAsync(
+                        file, BoundedProjectFileReader.MaximumForKind(KeyActionsKind), ct));
                 if (!newSha.Equals(await HashFileAsync(file, ct), StringComparison.OrdinalIgnoreCase))
                     throw new ProjectDataException("KEY_CATALOG_VERIFY", "保存后 SHA 验证失败。");
                 var nextAsset = asset with { Revision = checked(asset.Revision + 1), Sha256 = newSha };
