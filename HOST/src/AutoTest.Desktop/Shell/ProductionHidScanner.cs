@@ -333,6 +333,11 @@ public sealed class ProductionHidScanner : IDisposable
         if (!string.Equals(_activeDevice, device, StringComparison.Ordinal) ||
             _activeHandle != handle)
         {
+            // A new Raw Input handle is a new device connection, even if
+            // Windows reused the same PnP path string. Revoke a pending
+            // START before publishing the first barcode of the new reader.
+            if (_activeHandle != IntPtr.Zero && _activeHandle != handle)
+                _scanner.SetHidAvailability(null, "USB 扫码连接已更新");
             _activeDevice = device;
             _activeHandle = handle;
             _scanner.SetHidAvailability(device, "USB 扫码已接收");
