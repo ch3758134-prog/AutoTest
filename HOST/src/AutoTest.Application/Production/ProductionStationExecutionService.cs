@@ -298,6 +298,21 @@ public static class ProductionStationExecutionService
         var releaseBlocked = false;
         var recoveryPending = recoveryPreviouslyArmed;
 
+        // A report/UI snapshot is an observer, never a physical actuator.
+        // Its IO/dispatcher failure must not prevent an otherwise authorized
+        // IGN OFF or fixture release. Preserve the failure as a typed fault:
+        // such a run cannot be certified PASS/FAIL, even if GPIO recovered.
+        void ObserveCloseout(Action callback, StationOutputCloseoutStage stage,
+            string description)
+        {
+            try { callback(); }
+            catch (Exception error) when (error is not OutOfMemoryException and
+                not AccessViolationException)
+            {
+                faults.Add(new(stage, description + "：" + error.Message));
+            }
+        }
+
         if (physicalAttempted)
         {
             if (fixtureScopeGranted && ignOnAttempted)
@@ -306,7 +321,11 @@ public static class ProductionStationExecutionService
                 {
                     await RequestIgnOffForCleanupAsync(
                         hardware, frozen, expectedEpoch, fixtureScopeGranted,
-                        ignOnAttempted, beforeIgnOff, onIgnOffAcknowledged);
+                        ignOnAttempted,
+                        () => ObserveCloseout(beforeIgnOff,
+                            StationOutputCloseoutStage.IgnOff, "IGN OFF 操作记录失败"),
+                        () => ObserveCloseout(onIgnOffAcknowledged,
+                            StationOutputCloseoutStage.IgnOff, "IGN OFF 回执记录失败"));
                     ignOff = true;
                 }
                 catch (Exception error) when (error is not OutOfMemoryException and
@@ -327,11 +346,20 @@ public static class ProductionStationExecutionService
             {
                 try
                 {
-                    beforeFixtureRelease();
+                    ObserveCloseout(beforeFixtureRelease,
+                        StationOutputCloseoutStage.FixtureRelease,
+                        "夹具释放操作记录失败");
                     await ReleaseFixtureWithEvidenceAsync(
                         hardware, plan, frozen, expectedEpoch, fixtureScopeGranted,
-                        fixturePressComplete, ignOff, beforeClampRelease,
-                        onClampReleaseAcknowledged);
+                        fixturePressComplete, ignOff,
+                        action => ObserveCloseout(
+                            () => beforeClampRelease(action),
+                            StationOutputCloseoutStage.FixtureRelease,
+                            "夹具释放命令记录失败"),
+                        (action, bits) => ObserveCloseout(
+                            () => onClampReleaseAcknowledged(action, bits),
+                            StationOutputCloseoutStage.FixtureRelease,
+                            "夹具释放回执记录失败"));
                     released = true;
                 }
                 catch (Exception error) when (error is not OutOfMemoryException and
