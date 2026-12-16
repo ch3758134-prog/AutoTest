@@ -116,6 +116,56 @@ public static class ProductionPreparationService
     }
 
     /// <summary>
+    /// Explicit MCU periodic CAN closeout is an Application safety boundary,
+    /// not an automatic stop at every TEST case. Successful engineering
+    /// executions retain the approved sender until explicitly stopped.
+    /// </summary>
+    public static async Task<bool> StopPeriodicForCloseoutAsync(
+        HardwareConnectionService hardware, bool stationAttempted,
+        bool periodicAlreadyStopped, bool formalProduction,
+        bool operatorCancelled, bool cancellationRequested,
+        bool executionFault, bool emergencyStop)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        if (!InspectionRunFacts.MustStopPeriodicForCloseout(
+                stationAttempted, periodicAlreadyStopped, formalProduction,
+                operatorCancelled, cancellationRequested,
+                executionFault, emergencyStop))
+            return false;
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await hardware.StopMcuBroadcastAllAsync(ct: stop.Token);
+        return true;
+    }
+
+    /// <summary>
+    /// IGN OFF must be sent under this exact physical station scope, after
+    /// TEST/FLASH is no longer busy. STOP cancellation does not interrupt
+    /// controlled cleanup; only a real USB or GPIO error does.
+    /// </summary>
+    public static async Task RequestIgnOffForCleanupAsync(
+        HardwareConnectionService hardware, FrozenProductionPreparation frozen,
+        long expectedEpoch, bool fixtureScopeGranted, bool ignOnAttempted,
+        Action beforePhysicalWrite, Action afterAcknowledgement)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(beforePhysicalWrite);
+        ArgumentNullException.ThrowIfNull(afterAcknowledgement);
+        if (!InspectionRunFacts.CanRequestIgnOff(
+                fixtureScopeGranted, ignOnAttempted,
+                hardware.IsConnected && hardware.CurrentStationEpoch == expectedEpoch,
+                hardware.IsTestRunApproved, hardware.IsFlashSecuritySensitive))
+            throw new InvalidOperationException(
+                "FLASH/TEST 尚占用工位或 USB 已断开，IGN OFF 未确认。");
+        beforePhysicalWrite();
+        await hardware.SendStationIgnAsync(
+            false, frozen.PreparationFingerprint);
+        if (!hardware.IsConnected || hardware.CurrentStationEpoch != expectedEpoch)
+            throw new IOException("IGN OFF 回读期间主控 USB 会话已改变，状态未知。");
+        afterAcknowledgement();
+    }
+
+    /// <summary>
     /// Controlled clamp release is permitted only after physical TEST/FLASH
     /// authority is gone and IGN OFF has been acknowledged. This operation
     /// is deliberately NOT cancelled by an operator STOP: its individual
