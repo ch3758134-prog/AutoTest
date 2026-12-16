@@ -36,7 +36,10 @@
         "HOST/src/AutoTest.OperatorUI/AutoTest.OperatorUI.csproj",
         "HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs",
         "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs",
-        "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
+        "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
+        "HOST/src/AutoTest.Application/Production/ProductionPreparationService.cs",
+        "HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
       ]
     },
     {
@@ -58,7 +61,17 @@
         "HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.TestCaseCreation.cs",
         "HOST/tests/AutoTest.Projects.Tests/ProjectRepositoryContractTests.cs",
         "HOST/src/AutoTest.Projects/Project/ProjectPathPolicy.cs",
-        "HOST/src/AutoTest.Projects/Dbc/Editing/DbcDocumentStore.cs"
+        "HOST/src/AutoTest.Projects/Dbc/Editing/DbcDocumentStore.cs",
+        "HOST/src/AutoTest.Projects/Project/ProjectRepository.cs",
+        "HOST/src/AutoTest.Projects/Workspace/ProjectResourceRevisionArchive.cs",
+        "HOST/src/AutoTest.Projects/Workspace/PublicFlowRuntimeExpander.cs",
+        "HOST/src/AutoTest.Projects/Workspace/PublicFlowGraphValidator.cs",
+        "HOST/src/AutoTest.Projects/Workspace/ProjectResourceOverview.cs",
+        "HOST/src/AutoTest.Projects/Workspace/RecentProjectStore.cs",
+        "HOST/src/AutoTest.Projects/ControllerConfig/ControllerRepository.cs",
+        "HOST/src/AutoTest.Projects/Dbc/TestTargetCatalog.cs",
+        "HOST/tests/AutoTest.Projects.Tests/ControllerConfig/ControllerConfigurationTests.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/PublicFlowRuntimeExpanderTests.cs"
       ]
     },
     {
@@ -91,7 +104,11 @@
       ],
       "documents": [
         "HOST/src/AutoTest.Application/Production/ProductionInspectionCapture.cs",
-        "docs/project-management/current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md"
+        "docs/project-management/current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md",
+        "HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs",
+        "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs",
+        "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
       ]
     },
     {
@@ -141,7 +158,10 @@
         "HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs",
         "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsLiveSequenceContractTests.cs",
         "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
-        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs",
+        "HOST/tests/AutoTest.Projects.Tests/ProjectRepositoryContractTests.cs",
+        "HOST/tests/AutoTest.Projects.Tests/ControllerConfig/ControllerConfigurationTests.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/PublicFlowRuntimeExpanderTests.cs"
       ]
     }
   ]
