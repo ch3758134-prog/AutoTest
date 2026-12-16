@@ -45,6 +45,29 @@ public sealed class ProductionRecordLocationContractTests
     }
 
     [Fact]
+    public void ApplicationAloneOwnsTheOrderedHardwareCaseLoop()
+    {
+        var application = Source("RealTestWorkbenchService.Project.cs");
+        var start = application.IndexOf(
+            "public async Task<ProductionCaseProgress> ExecuteOrderedCasesAsync(",
+            StringComparison.Ordinal);
+        var stop = application.IndexOf("public ProductionCaseProgress CompleteCaseAssessments()",
+            start, StringComparison.Ordinal);
+        Assert.True(start >= 0 && stop > start);
+        var implementation = application[start..stop];
+        Assert.Contains("for (var i = 0; i < orderedCases.Count; i++)", implementation);
+        Assert.Contains("await ExecuteCaseAsync(document, ct);", implementation);
+        Assert.Contains("assessment.Continuation == InspectionCaseContinuation.Stop",
+            implementation);
+        Assert.Contains("return CompleteCaseAssessments();", implementation);
+
+        var view = Source("AutomaticTestHomeViewModel.Run.cs");
+        Assert.Contains("projectScope.ExecuteOrderedCasesAsync(", view);
+        Assert.DoesNotContain("projectScope.ExecuteCaseAsync(", view);
+        Assert.DoesNotContain("for (var i = 0; i < programs.Cases.Count; i++)", view);
+    }
+
+    [Fact]
     public void RecordHistoryLoadsCurrentAndLegacySources()
     {
         var window = Source("RecordHistoryWindow.xaml.cs");
