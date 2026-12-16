@@ -155,25 +155,9 @@ public sealed class LocalResourceLibrary
         _ => throw new InvalidDataException("资源库不支持这种文件。")
     };
 
-    private static async Task<byte[]> ReadBoundedResourceFileAsync(
-        string file, string kind, CancellationToken ct)
-    {
-        var max = ResourceByteLimit(kind);
-        await using var input = new FileStream(file, FileMode.Open,
-            FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
-        if (input.Length is < 1 || input.Length > max)
-            throw new InvalidDataException("所选资源文件为空或超过该类型允许的大小。");
-        using var memory = new MemoryStream((int)input.Length);
-        var buffer = new byte[65536];
-        int read;
-        while ((read = await input.ReadAsync(buffer, ct)) != 0)
-        {
-            if (memory.Length + read > max)
-                throw new InvalidDataException("导入期间资源文件超过允许大小。");
-            await memory.WriteAsync(buffer.AsMemory(0, read), ct);
-        }
-        return memory.ToArray();
-    }
+    private static Task<byte[]> ReadBoundedResourceFileAsync(
+        string file, string kind, CancellationToken ct) =>
+        BoundedProjectFileReader.ReadAsync(file, ResourceByteLimit(kind), ct);
 
     public async Task<LibraryResource> ImportFileAsync(string file,
         CancellationToken ct = default)
@@ -362,5 +346,31 @@ public sealed class LocalResourceLibrary
                 await workspace.ImportPublicFlowAsync(full, ct),
             _ => throw new InvalidDataException("不支持的资源类别。")
         };
+    }
+}
+
+// Common import boundary for the engineering project and the reusable
+ // library. The limit applies to the bytes actually read, not only to a
+ // FileInfo length checked before a separate, unbounded ReadAllBytesAsync.
+internal static class BoundedProjectFileReader
+{
+    internal static async Task<byte[]> ReadAsync(
+        string path, int maximumBytes, CancellationToken ct)
+    {
+        await using var input = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (input.Length is < 1 || input.Length > maximumBytes)
+            throw new InvalidDataException("所选资源文件为空或超过该类型允许的大小。");
+        using var memory = new MemoryStream((int)input.Length);
+        var buffer = new byte[65536];
+        int read;
+        while ((read = await input.ReadAsync(buffer, ct)) != 0)
+        {
+            if (memory.Length + read > maximumBytes)
+                throw new InvalidDataException("导入期间资源文件超过允许大小。");
+            await memory.WriteAsync(buffer.AsMemory(0, read), ct);
+        }
+        return memory.ToArray();
     }
 }
