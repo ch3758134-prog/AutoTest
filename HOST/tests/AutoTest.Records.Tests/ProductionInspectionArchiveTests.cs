@@ -346,6 +346,44 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void OversizedCompressedZipManifestCannotCertifyProduction()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-zip-manifest-limit-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(4), "ECU-ZIP-LIMIT", false);
+            var archive = Path.Combine(folder, id.ToString("N") + ".zip");
+            using (var file = File.Create(archive))
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+            using (var entry = zip.CreateEntry("archive-manifest.json",
+                       CompressionLevel.Fastest).Open())
+            {
+                // High compression ratio, no 64 MiB heap allocation:
+                // exercise the actual decompressed ZIP metadata boundary.
+                var chunk = new byte[65536];
+                long remaining = 64L * 1024 * 1024 + 1;
+                while (remaining > 0)
+                {
+                    var count = (int)Math.Min(remaining, chunk.Length);
+                    entry.Write(chunk, 0, count);
+                    remaining -= count;
+                }
+            }
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(folder,
+                id.ToString("N") + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void NewInspectionPassRequiresIntactEvidenceZip()
     {
         var root = Path.Combine(Path.GetTempPath(),
