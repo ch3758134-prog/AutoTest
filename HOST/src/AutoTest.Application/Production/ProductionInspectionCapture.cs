@@ -34,6 +34,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     private readonly string _archivePath;
     private readonly string _recordRoot;
     private readonly Guid _inspectionId;
+    private readonly DateTimeOffset _startedUtc;
     private readonly long _initialIngressDropped;
     private readonly long _initialSubscriptionDropped;
     private readonly object _captureGate = new();
@@ -60,6 +61,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         _initialIngressDropped = hardware.CanIngressDropped;
         _initialSubscriptionDropped = hardware.CanSubscriptionDropped;
         _inspectionId = inspectionId;
+        _startedUtc = startedUtc;
         // This is the exact storage root pinned before clamp/IGN/FLASH. Case
         // evidence is not in the authored ECU project any more.
         _recordRoot = Path.GetFullPath(archiveRoot);
@@ -166,12 +168,45 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     /// actual wave evidence and TEST records come from the pinned run output.
     /// Raw CAN remains on disk if packaging fails.
     /// </summary>
-    public async Task<string> PackageAsync(string parentJson, string parentHtml,
+    /// <summary>
+    /// Publish exactly one durable inspection terminal, after complete ZIP
+    /// verification and a final cancellation boundary. This is file IO only;
+    /// it does not acquire hardware permissions or alter station outputs.
+    /// A failed or cancelled commit retains the original raw CAN capture.
+    /// </summary>
+    public async Task<string> PackageAndCommitTerminalAsync(
+        string terminalOutcome, string parentJson, string parentHtml,
+        ProjectDefinition projectDefinition, string projectRoot, string manifestPath,
+        string manifestSha256, IReadOnlyList<(Guid RunId, string ReportFile)> cases,
+        IReadOnlyList<Guid> requiredAssetIds, string testFingerprint,
+        string firmwareSha, string flashProfilePath, string flashProfileSha256,
+        string waveEvidenceDirectory, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(terminalOutcome))
+            throw new InvalidDataException("检测结果尚未确定，禁止提交正式归档。");
+        ct.ThrowIfCancellationRequested();
+        var archive = await PackageAsync(parentJson, parentHtml,
+            projectDefinition, projectRoot, manifestPath, manifestSha256,
+            cases, requiredAssetIds, testFingerprint, firmwareSha,
+            flashProfilePath, flashProfileSha256, waveEvidenceDirectory,
+            ct).ConfigureAwait(false);
+        // STOP raised while ZIP bytes were streaming cannot be converted to
+        // PASS/FAIL by the later synchronous durable marker write.
+        ct.ThrowIfCancellationRequested();
+        ProductionInspectionArchive.CommitTerminal(_startedUtc,
+            _inspectionId, terminalOutcome, _recordRoot, requireArchive: true);
+        // Do not erase raw CAN evidence before the archive's terminal marker
+        // has been durably created and independently verified.
+        File.Delete(_rawPath);
+        return archive;
+    }
+
+    private async Task<string> PackageAsync(string parentJson, string parentHtml,
         ProjectDefinition projectDefinition, string projectRoot, string manifestPath,
         string manifestSha256, IReadOnlyList<(Guid RunId, string ReportFile)> cases,
         IReadOnlyList<Guid> requiredAssetIds, string testFingerprint, string firmwareSha, string flashProfilePath,
         string flashProfileSha256, string waveEvidenceDirectory,
-        CancellationToken ct = default)
+        CancellationToken ct)
     {
         await CloseAsync();
         var temp = _archivePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -467,8 +502,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
             if (File.Exists(_archivePath))
                 throw new IOException("检测档案已存在，不允许覆盖。");
             File.Move(temp, _archivePath);
-            // Keep only the atomic ZIP after a successful package.
-            File.Delete(_rawPath);
+            // The raw CAN file remains until the complete terminal marker
+            // has been committed; an uncommitted ZIP is only draft evidence.
             return _archivePath;
         }
         finally
