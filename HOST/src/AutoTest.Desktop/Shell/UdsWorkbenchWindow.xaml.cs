@@ -214,7 +214,7 @@ public partial class UdsWorkbenchWindow : Window
         var settings = new UdsTransportSettings(
             FrameTimeoutMs: ParseInt(FrameTimeoutInput, "ISO-TP 帧超时", 20, 30000),
             ReceiveBlockSize: (byte)ParseInt(BlockSizeInput, "BlockSize", 0, 255),
-            ReceiveStMin: (byte)ParseInt(StMinInput, "STmin（ms）", 0, 127),
+            ReceiveStMin: UdsTransportSettings.ParseReceiveStMin(StMinInput.Text),
             FlowControlDlc: dlc,
             PadRequestToEight: PadRequestCheck.IsChecked == true,
             PaddingByte: ParseHexByte(PaddingByteInput),
@@ -258,7 +258,7 @@ public partial class UdsWorkbenchWindow : Window
             var s = profile.EffectiveTransport;
             FrameTimeoutInput.Text = s.FrameTimeoutMs.ToString(CultureInfo.InvariantCulture);
             BlockSizeInput.Text = s.ReceiveBlockSize.ToString(CultureInfo.InvariantCulture);
-            StMinInput.Text = s.ReceiveStMin.ToString(CultureInfo.InvariantCulture);
+            StMinInput.Text = UdsTransportSettings.FormatReceiveStMin(s.ReceiveStMin);
             FlowDlcCombo.SelectedIndex = s.FlowControlDlc == 3 ? 0 : 1;
             PadRequestCheck.IsChecked = s.PadRequestToEight;
             PaddingByteInput.Text = s.PaddingByte.ToString("X2");
