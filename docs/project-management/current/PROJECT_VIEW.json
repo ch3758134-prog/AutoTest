@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T08:09:26.713Z",
+  "asOf": "2026-12-16T08:11:24.696Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 采用唯一 Project-AI-Sys M2 项目管理来源，C0 待审、C1～C6 在研、C7 待验证。此轮实改 C1/C3 生产工位 STOP：MCU 0x52/0x53 在设备生命周期锁内绑定冻结 USB epoch，断线重连不把新控制器当旧 DUT；工程 TEST 结束不再误当周期 CAN 停止；正式 PASS/FAIL 在 Application 用真实工位收尾结构化事实单次准出。C2/C4 完成 Projects 61 个 C# 文件中无界磁盘读入口的系统审查与有界读收敛：.autotest 工程入口、生产资源冻结、DBC/WAVE/TEST/公共流程、控制器配置、旧修订以及最近工程设置共用读限制；Inspection ZIP 打包对快照、固件、HTML/JSON、波形证据流式加入长度预算，保留原 CAN 长期连续流。提交了实文件超限/异常状态测试源码；未执行 Windows Release、xUnit、双 EXE 启动和 ECU 台架验证，仍属 NO-GO 研发候选。",
+  "summary": "AutoTest R1 采用唯一 Project-AI-Sys M2 项目管理来源，C0 待审、C1～C6 在研、C7 待验证。此轮实改 C1/C3 生产工位 STOP：MCU 0x52/0x53 在设备生命周期锁内绑定冻结 USB epoch，断线重连不把新控制器当旧 DUT；工程 TEST 结束不再误当周期 CAN 停止；正式 PASS/FAIL 在 Application 用真实工位收尾结构化事实单次准出。C2/C4 完成 Projects 61 个 C# 文件中无界磁盘读入口的系统审查与有界读收敛：.autotest 工程入口、生产资源冻结、DBC/WAVE/TEST/公共流程、控制器配置、旧修订以及最近工程设置共用读限制；Inspection ZIP 打包对快照、固件、HTML/JSON、波形证据流式加入长度预算，保留原 CAN 长期连续流。提交了实文件超限/异常状态测试源码；未执行 Windows Release、xUnit、双 EXE 启动和 ECU 台架验证，仍属 NO-GO 研发候选。 本轮扩展同一 USB epoch 约束至真实 TEST 授权内的周期 CAN 单 ID/全部停止，防止旧 TEST 迟到命令作用到新主控。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "199f55713fe038b01f26572e18fb5b903f46bad1"
+      "sha": "5c0ed55454a267e0e8f453c6191343cec617f4f4"
     }
   ],
   "sources": [
@@ -191,7 +191,7 @@
     {
       "id": "station-flow-tests",
       "title": "工程与生产共用的真实收尾顺序及报告先后契约",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5c0ed55454a267e0e8f453c6191343cec617f4f4/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
     },
     {
       "id": "fixture-unknown-journal",
@@ -211,7 +211,7 @@
     {
       "id": "mcu-stop-epoch",
       "title": "硬件 0x52/0x53 生命周期锁中检查真实 USB epoch",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5c0ed55454a267e0e8f453c6191343cec617f4f4/HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs"
     },
     {
       "id": "records-zip-bound",
@@ -252,6 +252,11 @@
       "id": "controller-limit-tests",
       "title": "控制器配置超限文件不覆盖回归",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/tests/AutoTest.Projects.Tests/ControllerConfig/ControllerConfigurationTests.cs"
+    },
+    {
+      "id": "authorized-periodic",
+      "title": "真实 TEST 工位授权与 MCU 周期发送停止的 USB epoch 边界",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5c0ed55454a267e0e8f453c6191343cec617f4f4/HOST/src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs"
     }
   ],
   "topics": [
@@ -279,7 +284,7 @@
         "interaction"
       ],
       "goal": "生产与工程共享一套真实业务核心，不相互依赖另一 EXE。",
-      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。 本轮将完整物理收尾的 IGN OFF、夹具受控释放、授权撤销与持久化 UNKNOWN 恢复校验从 WPF 迁入 Application 单一入口。STOP/MCU 周期状态以 Application 结构化回执传递，终态硬件准出由 Application 组合判定；尚未实现整个 2000 行 ViewModel 的无业务状态化，不能视作 C1 完成。 C1/C3 本轮完成收尾操作的 Application 层单一顺序调用：IGN OFF→夹具释放→授权撤销→持久化 UNKNOWN 读取/最终 GPIO 校验；WPF 只投影各阶段回执、记录与故障原因，保留原物理输出协议。 本轮修复跨 USB epoch 的 0x52 STOP 竞争条件：必须在 _lifecycle 内核对当前会话，再读取 0x53 后复核，才能记录停止完成。工程 TEST 完成并不等于 MCU 周期 CAN 已停，显示/中断使用实际 0x53。Application 通过 ProductionTerminalDecision 统一评估 PASS/FAIL 候选（包括停止、故障、夹具恢复、IGN OFF 与权限撤销），不由 WPF 组合各状态决定正常结果。",
+      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。 本轮将完整物理收尾的 IGN OFF、夹具受控释放、授权撤销与持久化 UNKNOWN 恢复校验从 WPF 迁入 Application 单一入口。STOP/MCU 周期状态以 Application 结构化回执传递，终态硬件准出由 Application 组合判定；尚未实现整个 2000 行 ViewModel 的无业务状态化，不能视作 C1 完成。 C1/C3 本轮完成收尾操作的 Application 层单一顺序调用：IGN OFF→夹具释放→授权撤销→持久化 UNKNOWN 读取/最终 GPIO 校验；WPF 只投影各阶段回执、记录与故障原因，保留原物理输出协议。 本轮修复跨 USB epoch 的 0x52 STOP 竞争条件：必须在 _lifecycle 内核对当前会话，再读取 0x53 后复核，才能记录停止完成。工程 TEST 完成并不等于 MCU 周期 CAN 已停，显示/中断使用实际 0x53。Application 通过 ProductionTerminalDecision 统一评估 PASS/FAIL 候选（包括停止、故障、夹具恢复、IGN OFF 与权限撤销），不由 WPF 组合各状态决定正常结果。 TEST 用例内 StopPeriodicAll/StopPeriodicOne 与整台生产异常收尾的 MCU 定时任务操作共享同一个 USB epoch 防重定向原则，不把 App 强制退出当作物理 STOP 回执。",
       "state": "C1 生命周期核心继续收敛：Application 已负责冻结会话的 MCU STOP 与正式生产结果准出，未完成 Windows 实机验证",
       "gap": "未完成完整 ViewModel 的业务与显示边界拆分。尚需 Windows xUnit/Release、双程序实际启动、真实工位多次 DUT 生命周期和断线后的权限核验；本轮只证明存在源码与待运行测试。",
       "evidence": [
@@ -315,9 +320,9 @@
         "records"
       ],
       "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
-      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。",
+      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。 进一步统一工程与正式生产的真实 TEST 操作：ConfiguredStationActionPort 在获得授权时已经冻结 _authorizedStationEpoch，本轮把这份会话事实传给 TEST 的停止所有周期任务与停止指定 CAN ID；硬件层分别在 USB 生命周期锁内、命令前及状态回读后核对原会话。按键和主控既有协议保持。",
       "state": "C3 STOP/USB 会话及夹具收尾源码继续收敛，真实主控/ECU 台架未验证",
-      "gap": "台架须分别模拟 STOP 0x52/0x53 失败、USB 热插拔/换设备、IGN OFF 中断、夹具 GPIO 释放和恢复日志异常；不能用新增源码单测替代现场验证。",
+      "gap": "台架须分别模拟 STOP 0x52/0x53 失败、USB 热插拔/换设备、IGN OFF 中断、夹具 GPIO 释放和恢复日志异常；不能用新增源码单测替代现场验证。 需要实物覆盖周期停止指定 ID 后主控 USB 断开重连，以及 0x50 更新表和 0x51 重启期间拔插的恢复流程。",
       "evidence": [
         "entry",
         "station-service",
@@ -542,7 +547,8 @@
         "station-flow-tests",
         "fixture-unknown-journal",
         "mcu-stop-epoch",
-        "frozen-production-bound"
+        "frozen-production-bound",
+        "authorized-periodic"
       ]
     },
     {
