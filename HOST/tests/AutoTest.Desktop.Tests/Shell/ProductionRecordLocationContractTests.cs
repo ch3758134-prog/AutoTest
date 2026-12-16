@@ -65,6 +65,7 @@ public sealed class ProductionRecordLocationContractTests
         Assert.Contains("projectScope.ExecuteOrderedCasesAsync(", view);
         Assert.DoesNotContain("projectScope.ExecuteCaseAsync(", view);
         Assert.DoesNotContain("for (var i = 0; i < programs.Cases.Count; i++)", view);
+        Assert.DoesNotContain("projectScope.PrepareNextCase(", view);
     }
 
     [Fact]
