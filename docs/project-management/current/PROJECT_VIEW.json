@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T07:24:37.270Z",
+  "asOf": "2026-12-16T07:25:54.409Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
   "summary": "AutoTest R1 已以 Project-AI-Sys M2 管理，C0 已提交待检查、C1～C6 在研、C7 待验收。Application 工位执行、共享 OperatorUI、C2 工程输入有界读取、C4 数据/ZIP 完整性、历史查询与数据库定位已形成真实源码候选；最新 Windows Release/两个 EXE 实际运行及 ECU 台架未核验，不能宣布完整交付或将提交视为验收。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "133a91bee683259b2f33711c40c8b28a0fccdfdc"
+      "sha": "f64753433e18db419479345e471c6dc99dec7b11"
     }
   ],
   "sources": [
@@ -147,6 +147,21 @@
       "id": "test-authoring",
       "title": "从资源库导入 TEST 并更新正式有序 TEST 树",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/133a91bee683259b2f33711c40c8b28a0fccdfdc/HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.TestCaseCreation.cs"
+    },
+    {
+      "id": "bounded-resource-policy",
+      "title": "单一 Projects 资源文件读取与数据限额规则",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/f64753433e18db419479345e471c6dc99dec7b11/HOST/src/AutoTest.Projects/Project/ProjectPathPolicy.cs"
+    },
+    {
+      "id": "dbc-reader",
+      "title": "DBC 编辑器源码文件读写与内容限制",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/f64753433e18db419479345e471c6dc99dec7b11/HOST/src/AutoTest.Projects/Dbc/Editing/DbcDocumentStore.cs"
+    },
+    {
+      "id": "dbc-reader-tests",
+      "title": "DBC 工作台大文件读取回归源码",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/f64753433e18db419479345e471c6dc99dec7b11/HOST/tests/AutoTest.Projects.Tests/Dbc/DbcWorkbenchTests.cs"
     }
   ],
   "topics": [
@@ -192,7 +207,7 @@
         "specialists"
       ],
       "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
-      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。",
+      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。 当前将共用文件限额读取下沉至 Projects 层，不再驻留在资源库 UI 实现内；已增补真实新建工程后损坏 TEST 资源导致禁止部分打开的回归源码。",
       "state": "源码修复已提交，工程数据未实际全路径验收",
       "gap": "须在真实 HydEPB 工程上复核当前 TEST/DBC/FLASH/WAVE、跨工程资源导入与自动保存，并运行新增文件限额和工程开放拒绝回归；Windows 实测尚无证据。",
       "evidence": [
@@ -269,7 +284,7 @@
         "interaction"
       ],
       "goal": "全部专业工具采用工程资源和真实设备通路，数据易查看、交互直接且故障可定位。",
-      "understanding": "波形自动截取已增强单点噪声抵抗；UDS ISO-TP STmin 现支持 F1～F9 微秒编码，CAN 发送的保存仍以字节数据为准。 波形证据真实读回对数据文件及 SHA 旁证共用明确的大小和内容校验，不为损坏证据推定有效波形。",
+      "understanding": "波形自动截取已增强单点噪声抵抗；UDS ISO-TP STmin 现支持 F1～F9 微秒编码，CAN 发送的保存仍以字节数据为准。 波形证据真实读回对数据文件及 SHA 旁证共用明确的大小和内容校验，不为损坏证据推定有效波形。 DBC 文件编辑器同样改用 Projects 共用的 4 MB 有界读取，保存时拒绝超限输出并以流式 SHA 校验原文件，新增磁盘超限 DBC 回归用例；尚未 Windows 测试。",
       "state": "专项源级回归已新增；真实专业工具联合验收未执行",
       "gap": "需分别验证 DBC 大量 ID 选择、CAN 实际收发/回放、UDS 连续序列、FLASH 校验、波形多参考判定和手动台架硬件冲突。",
       "evidence": [
@@ -447,7 +462,10 @@
         "resource-admission",
         "resource-frozen",
         "resource-audit",
-        "test-authoring"
+        "test-authoring",
+        "bounded-resource-policy",
+        "dbc-reader",
+        "dbc-reader-tests"
       ]
     },
     {
