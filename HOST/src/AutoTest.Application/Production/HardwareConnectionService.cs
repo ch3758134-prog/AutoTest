@@ -641,18 +641,25 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
 
     public async Task SendManualKeyStepAsync(CanFrame frame, string fingerprint, CancellationToken ct = default)
     {
+        var requestedEpoch = CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
-            if (!_manualKeyActionApproved || _manualKeyActionFingerprint != fingerprint ||
-                _usb?.State != UsbSessionState.Connected || _testRunApproved ||
+            var session = _usb;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                !_manualKeyActionApproved || _manualKeyActionFingerprint != fingerprint ||
+                session?.State != UsbSessionState.Connected || _testRunApproved ||
                 frame.Role != BusRole.KeypadCan)
                 throw new UnauthorizedAccessException("当前 USB 会话没有有效 KEY 序列授权。");
             var payload = CanFrameCodec.ToUsbPayload(frame,
                 StationCanWiring.Current);
             if (TryDecodeKeyRequest(frame, out _)) MarkKeyRequestUnknown();
-            await _usb.RequestAsync(MainControllerCodec.CanSend, payload,
+            await session.RequestAsync(MainControllerCodec.CanSend, payload,
                 TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "手动 KEY_SIM 0x40 ACK 时 USB 会话变化，输出状态未知。");
             ConfirmKeyRequest(frame);
             Record("KEY CAN 主控 ACK：0x" + frame.Id.ToString("X") +
                 " DATA=" + Convert.ToHexString(frame.Data.AsSpan()) +
