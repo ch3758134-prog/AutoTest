@@ -74,7 +74,8 @@
         "HOST/src/AutoTest.Projects/ControllerConfig/ControllerRepository.cs",
         "HOST/src/AutoTest.Projects/Dbc/TestTargetCatalog.cs",
         "HOST/tests/AutoTest.Projects.Tests/ControllerConfig/ControllerConfigurationTests.cs",
-        "HOST/tests/AutoTest.Desktop.Tests/Projects/PublicFlowRuntimeExpanderTests.cs"
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/PublicFlowRuntimeExpanderTests.cs",
+        "HOST/src/AutoTest.Application/Production/StationEcuProjectRegistry.cs"
       ]
     },
     {
@@ -117,7 +118,10 @@
         "HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs",
         "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs",
         "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs",
-        "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
+        "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
+        "HOST/src/AutoTest.Application/TestExecution/RealRunEvidenceRecorder.cs",
+        "HOST/src/AutoTest.Application/TestExecution/RecordedRealRunEvidenceFinalizer.cs",
+        "HOST/src/AutoTest.Application/TestExecution/RealTestWorkbenchService.Project.cs"
       ]
     },
     {
@@ -150,7 +154,13 @@
         "HOST/src/AutoTest.Specialists/Uds/Workbench/UdsToolDocumentStore.cs",
         "HOST/src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs",
         "HOST/src/AutoTest.Projects/Dbc/Editing/DbcDocumentStore.cs",
-        "HOST/tests/AutoTest.Projects.Tests/Dbc/DbcWorkbenchTests.cs"
+        "HOST/tests/AutoTest.Projects.Tests/Dbc/DbcWorkbenchTests.cs",
+        "HOST/src/AutoTest.Specialists/Flash/FirmwareSelectionService.cs",
+        "HOST/src/AutoTest.Specialists/Flash/NativeFlashProfileStore.cs",
+        "HOST/src/AutoTest.Specialists/Uds/Workbench/UdsReplayWorkspace.cs",
+        "HOST/src/AutoTest.Specialists/Wave/WaveReferenceCatalog.cs",
+        "HOST/src/AutoTest.Application/TestExecution/LiveDbcSignalService.cs",
+        "HOST/src/AutoTest.Application/TestExecution/ConfiguredWavePort.cs"
       ]
     },
     {
@@ -171,7 +181,11 @@
         "HOST/tests/AutoTest.Projects.Tests/ProjectRepositoryContractTests.cs",
         "HOST/tests/AutoTest.Projects.Tests/ControllerConfig/ControllerConfigurationTests.cs",
         "HOST/tests/AutoTest.Desktop.Tests/Projects/PublicFlowRuntimeExpanderTests.cs",
-        "HOST/tests/AutoTest.Desktop.Tests/Projects/StationDeviceConfigurationTests.cs"
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/StationDeviceConfigurationTests.cs",
+        "HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs",
+        "HOST/tests/AutoTest.Specialists.Tests/Flash/FlashCoreAssemblyBoundaryTests.cs",
+        "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsWorkbenchTests.cs",
+        "HOST/tests/AutoTest.Specialists.Tests/Wave/WaveFeatureAnalysisTests.cs"
       ]
     }
   ]
