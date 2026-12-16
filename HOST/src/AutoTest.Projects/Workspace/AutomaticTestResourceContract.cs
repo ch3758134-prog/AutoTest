@@ -293,6 +293,43 @@ public static class AutomaticTestResourceContract
         }
     }
 
+
+    /// <summary>
+    /// Convert an already checked TEST dependency closure into one immutable
+    /// asset list. Never widen it to every unrelated authored project draft.
+    /// </summary>
+    public static IReadOnlyList<AssetEntry> ResolveFrozenAssets(
+        OpenProjectContext project, IReadOnlyList<Guid> assetIds)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(assetIds);
+        var missing = assetIds.ToHashSet();
+        if (missing.Count == 0 || missing.Count != assetIds.Count)
+            throw new InvalidDataException("冻结的工程资源集合为空或包含重复 ID。");
+        var selected = project.Definition.Assets
+            .Where(asset => missing.Remove(asset.Id.Value))
+            .OrderBy(asset => asset.Id.Value).ToArray();
+        if (missing.Count != 0 || selected.Length != assetIds.Count)
+            throw new InvalidDataException("冻结的工程 TEST 资源不属于当前 ECU 项目。");
+        return selected;
+    }
+
+    /// <summary>
+    /// Cheap per-case on-disk integrity check for the authoritative resource
+    /// closure. This deliberately does NOT recompile every other TEST case.
+    /// A physical operation cannot proceed if any pinned file was changed.
+    /// </summary>
+    public static async Task VerifyFrozenAssetsAsync(OpenProjectContext project,
+        IReadOnlyList<AssetEntry> assets, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+        foreach (var asset in assets)
+        {
+            ct.ThrowIfCancellationRequested();
+            _ = await ReadPinnedAsync(project, asset, ct).ConfigureAwait(false);
+        }
+    }
+
     public static async Task<byte[]> ReadPinnedAsync(OpenProjectContext project,
         AssetEntry asset, CancellationToken ct = default)
     {

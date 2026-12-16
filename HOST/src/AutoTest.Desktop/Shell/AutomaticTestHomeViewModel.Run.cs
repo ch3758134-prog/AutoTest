@@ -1391,7 +1391,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 scannerMarker: formalProduction ? scan.RecognitionMarker : null,
                 runProject: opened,
                 outputDirectory: receiptDataRoot,
-                frozenWaveReferences: frozen.WaveReferences))
+                frozenWaveReferences: frozen.WaveReferences,
+                frozenProjectAssetIds: programs.RequiredAssetIds))
             {
             AddOperatorEvent("连续整组 TEST 会话：按工程顺序执行全部用例，周期 CAN 跨用例保持。");
             for (var i = 0; i < programs.Cases.Count; i++)

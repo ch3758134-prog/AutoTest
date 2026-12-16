@@ -233,4 +233,38 @@ public sealed class TestProjectPlanWorkflowTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task FrozenProductionAssetClosureRejectsTamperedFilesWithoutRecompilingCases()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-frozen-real-resources-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("FreezeAssets", root);
+            var snapshot = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            var frozen = AutomaticTestResourceContract.ResolveFrozenAssets(
+                workspace.Current!, snapshot.RequiredAssetIds);
+            Assert.Contains(frozen, x =>
+                x.Kind == ProjectWorkspaceService.TestProjectKind);
+            await AutomaticTestResourceContract.VerifyFrozenAssetsAsync(
+                workspace.Current!, frozen);
+            Assert.Throws<InvalidDataException>(() =>
+                AutomaticTestResourceContract.ResolveFrozenAssets(
+                    workspace.Current!, [Guid.NewGuid()]));
+            var originalCase = Assert.Single(frozen, x =>
+                x.Kind == ProjectWorkspaceService.TestProgramKind);
+            var path = Path.Combine(workspace.Current!.RootDirectory,
+                originalCase.RelativePath.Replace('/',
+                    Path.DirectorySeparatorChar));
+            await File.AppendAllTextAsync(path, "external mutation");
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                AutomaticTestResourceContract.VerifyFrozenAssetsAsync(
+                    workspace.Current!, frozen));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }

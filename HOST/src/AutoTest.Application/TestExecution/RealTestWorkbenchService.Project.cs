@@ -7,6 +7,7 @@ using AutoTest.Core;
 using AutoTest.Contracts;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
+using AutoTest.Projects.Resources;
 using AutoTest.Records.Operator;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Preparation;
@@ -79,7 +80,8 @@ public sealed partial class RealTestWorkbenchService
         bool allowOrderedSubset = false, bool productionRun = false,
         string? scannerMarker = null, OpenProjectContext? runProject = null,
         string? outputDirectory = null,
-        IReadOnlyList<ReferenceRef>? frozenWaveReferences = null)
+        IReadOnlyList<ReferenceRef>? frozenWaveReferences = null,
+        IReadOnlyList<Guid>? frozenProjectAssetIds = null)
     {
         if (projectRunId == Guid.Empty || orderedCases.Count == 0 ||
             !allowOrderedSubset && string.IsNullOrWhiteSpace(dutIdentity))
@@ -152,6 +154,17 @@ public sealed partial class RealTestWorkbenchService
                 maps.Add(mapping);
             }
             var union = maps.ToArray();
+            var frozenProjectAssets = productionRun
+                ? AutomaticTestResourceContract.ResolveFrozenAssets(project,
+                    frozenProjectAssetIds ?? throw new InvalidDataException(
+                        "正式生产缺少扫码固定的 TEST 资源闭包。"))
+                : Array.Empty<AssetEntry>();
+            if (productionRun && !frozenProjectAssets.Any(asset =>
+                asset.Kind == ProjectWorkspaceService.TestProjectKind))
+                throw new InvalidDataException("正式生产的冻结资源缺少有序 TEST 项目。");
+            if (productionRun)
+                await AutomaticTestResourceContract.VerifyFrozenAssetsAsync(
+                    project, frozenProjectAssets, ct).ConfigureAwait(false);
             await waveSource.FreezeProfileReferencesAsync(union, ct);
             var actualWavePins = waveSource.PinnedReferenceAssets;
             if (productionRun)
@@ -174,14 +187,17 @@ public sealed partial class RealTestWorkbenchService
                 epoch + "\n" + string.Join("\n", pinned.Select(x => x.Id + "=" + x.Sha)) +
                 "\nWAVE-ASSETS\n" + string.Join("\n", actualWavePins.Select(x =>
                     x.Asset.Id.Value.ToString("N") + ":" + x.Asset.Revision.Value +
-                    ":" + x.Asset.Fingerprint.Sha256));
+                    ":" + x.Asset.Fingerprint.Sha256)) +
+                "\nPROJECT-ASSETS\n" + string.Join("\n", frozenProjectAssets.Select(x =>
+                    x.Id.Value.ToString("N") + ":" + x.Revision + ":" + x.Sha256));
             var fingerprint = Convert.ToHexString(
                 SHA256.HashData(Encoding.UTF8.GetBytes(grantMaterial)));
             var session = new ProjectExecutionSession(this, actions, project,
                 projectRunId, dutIdentity, epoch, fingerprint, pinned,
                 allowOrderedSubset, productionRun, scannerMarker,
                 independentProject: runProject is not null,
-                recordRoot: recordRoot, waveReferences: actualWavePins);
+                recordRoot: recordRoot, waveReferences: actualWavePins,
+                frozenProjectAssets: frozenProjectAssets);
             pending = session;
             // Durable parent receipt before the first physical TEST write.
             await session.PersistAsync("PREPARED", CancellationToken.None);
@@ -242,6 +258,7 @@ public sealed partial class RealTestWorkbenchService
         private readonly string _dut;
         private readonly (TestDocumentId Id, string Sha)[] _pinnedCases;
         private readonly Dictionary<Guid, ReferenceRef> _pinnedWaveReferences;
+        private readonly AssetEntry[] _frozenProjectAssets;
         private readonly bool _allowOrderedSubset;
         private readonly Dictionary<string, TestDatum> _projectVariables =
             new(StringComparer.OrdinalIgnoreCase);
@@ -291,7 +308,8 @@ public sealed partial class RealTestWorkbenchService
             IReadOnlyList<(TestDocumentId Id, string Sha)> pinnedCases,
             bool allowOrderedSubset, bool productionRun, string? scannerMarker,
             bool independentProject, string recordRoot,
-            IReadOnlyList<ReferenceRef> waveReferences)
+            IReadOnlyList<ReferenceRef> waveReferences,
+            IReadOnlyList<AssetEntry> frozenProjectAssets)
         {
             if (productionRun && allowOrderedSubset)
                 throw new ArgumentException("正式生产必须运行完整有序 TEST 项目。");
@@ -305,6 +323,7 @@ public sealed partial class RealTestWorkbenchService
             ScopeFingerprint = fingerprint; _pinnedCases = pinnedCases.ToArray();
             _pinnedWaveReferences = waveReferences.ToDictionary(
                 x => x.Asset.Id.Value);
+            _frozenProjectAssets = frozenProjectAssets.ToArray();
             _projectTimeline = new RealRunEvidenceRecorder(owner._hardware, owner._signals);
         }
 
@@ -362,6 +381,18 @@ public sealed partial class RealTestWorkbenchService
             if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),
                 _project.ManifestSha256, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("整组运行期间工程清单被外部修改。");
+            if (IsProduction)
+            {
+                // The scanner-fixed TEST tree and its source/flow/DBC/WAVE
+                // configuration were fully resolved before the first clamp.
+                // At every boundary rehash those exact files; repeatedly
+                // parsing and recompiling the entire ordered tree is both
+                // redundant and can stall the real station between cases.
+                await AutomaticTestResourceContract.VerifyFrozenAssetsAsync(
+                    _project, _frozenProjectAssets, ct).ConfigureAwait(false);
+            }
+            else
+            {
             var actual = await AutomaticTestResourceContract.ResolveAsync(_project, ct);
             if (!_allowOrderedSubset)
             {
@@ -409,6 +440,7 @@ public sealed partial class RealTestWorkbenchService
                 foreach (var map in TestRunStepScope.RequiredMappings(doc))
                     await caseValidation.ValidateAsync(map, ct)
                         .ConfigureAwait(false);
+            }
             }
             await Actions.CheckHealthAsync(ct);
             // A persistent sender that was active when the previous case
