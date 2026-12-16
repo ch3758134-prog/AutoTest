@@ -1,5 +1,7 @@
 using AutoTest.Application.Production;
 using AutoTest.Testing.Authoring;
+using AutoTest.Specialists.Flash;
+using AutoTest.Desktop.Projects;
 using AutoTest.Testing.Runtime;
 using Xunit;
 
@@ -7,6 +9,29 @@ namespace AutoTest.Application.Tests;
 
 public sealed class InspectionRunFactsTests
 {
+    [Theory]
+    [InlineData(true, true, 100, 100, true)]
+    [InlineData(false, true, 100, 100, false)]
+    [InlineData(true, false, 100, 100, false)]
+    [InlineData(true, true, 99, 100, false)]
+    [InlineData(true, true, 100, 99, false)]
+    [InlineData(true, true, 101, 100, false)]
+    public void FullCycleFlashNeedsCompleteTransportAndVerifiedAppState(
+        bool reset, bool appSession, long acknowledged, long verified,
+        bool accepted)
+    {
+        var physicalResult = new FlashExecutionResult(
+            acknowledged, verified, reset, appSession, "真实烧录证据");
+        if (accepted)
+            Assert.Same(physicalResult,
+                ProductionPreparationService.RequireVerifiedFlashResult(
+                    physicalResult, 100));
+        else
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionPreparationService.RequireVerifiedFlashResult(
+                    physicalResult, 100));
+    }
+
     [Theory]
     [InlineData("FLASH_PROGRESS ACK=0 CHECKSUM_OK=0 TOTAL=100", 0, 0, 100)]
     [InlineData("FLASH_PROGRESS ACK=50 CHECKSUM_OK=0 TOTAL=100", 50, 0, 100)]
