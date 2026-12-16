@@ -19,6 +19,12 @@
     <None Include="../../src/AutoTest.Desktop/Shell/MainWindowViewModel.cs"
           Link="SourceContracts/MainWindowViewModel.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/MainWindowViewModel.Resources.cs"
+          Link="SourceContracts/MainWindowViewModel.Resources.cs"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/MainWindowViewModel.EngineeringNavigation.cs"
+          Link="SourceContracts/MainWindowViewModel.EngineeringNavigation.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
           Link="OperatorContracts/AutomaticTestHomeViewModel.Run.cs"
           CopyToOutputDirectory="PreserveNewest" />
