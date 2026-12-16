@@ -451,10 +451,10 @@ public static class InspectionRunFacts
 
     public static ProductionTerminalDecision AssessProductionTerminal(
         string? functionalCandidate, bool interrupted, bool executionFault,
-        bool periodicCanStopped, bool fixtureRecoveryPending,
-        bool fixtureActuationAttempted, bool fixtureReleased,
-        bool fixtureScopeRevoked, bool ignOnAttempted, bool ignOffConfirmed)
+        bool periodicCanStopped, bool fixtureActuationAttempted,
+        bool ignOnAttempted, StationOutputCloseoutResult station)
     {
+        ArgumentNullException.ThrowIfNull(station);
         if (functionalCandidate is null)
             return new(null, null);
         if (functionalCandidate is not ("生产检测 PASS" or "生产检测 FAIL"))
@@ -464,10 +464,12 @@ public static class InspectionRunFacts
             return new(null, "检测已收到 STOP，不能发布正常生产结果。");
         if (executionFault)
             return new(null, "实际执行或证据记录存在异常，不能发布正常生产结果。");
-        if (!ReadyForProductionTerminal(
-                periodicCanStopped, fixtureRecoveryPending,
-                fixtureActuationAttempted, fixtureReleased,
-                fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed))
+        if (station.Faults.Count != 0 ||
+            !ReadyForProductionTerminal(
+                periodicCanStopped, station.RecoveryPending,
+                fixtureActuationAttempted, station.FixtureReleased,
+                station.FixtureScopeRevoked, ignOnAttempted,
+                station.IgnOffConfirmed))
             return new(null,
                 "周期 CAN 停止、夹具释放、权限撤销、IGN OFF 或" +
                 "夹具恢复状态仍有未确认事项；本台不能放行。");
