@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T09:18:56.543Z",
+  "asOf": "2026-12-16T09:21:41.834Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 接入 Project-AI-Sys M2；C0 候审，C1～C6 在研，C7 待真实验收。本轮在 R1 实改：生产/工程/手动控制的 USB epoch 贯穿授权、CAN 0x40/0x50–0x53、FLASH、夹具、IGN、LED、STOP、异常收尾与下台准入；Application 统一形成正式 PASS/FAIL 的硬件终态判断，真实 USB 换代不会污染当前检测原始身份。系统性审查了 Projects、Application Production/TestExecution 和 Specialists 的外部文件读入、冻结资源 SHA、FLASH 固件与原生 Key DLL、UDS 脚本与回放、WAVE 标准与归档、Records 正式终态与历史。通过现有模块共享有界读取并补稀疏文件回归源码，未新增文件；管理只维护一个 M2 来源。当前未完成 Windows .NET10 Release/xUnit/双 EXE 启动与 ECU/MCU 现场验证，仍为 NO-GO 源码候选，不虚报通过。 本轮系统审查真实扫码链路发现生产 COM-only 识别与库存 HID Raw Input 实现之间的失配：HID 类原本不在生产 OperatorUI 程序中装配，也未进入型号匹配。现将已存在 Win32 Raw Input 解码器链接至唯一 OperatorUI，在 ProductionStationWindow 主窗口真实 HWND 启用，复用同一 SerialScannerWorkbenchViewModel；严格匹配 USB HID VID/PID PnP 路径和实际完成条码，或原连接 COM。不能用键盘文本/未绑定 HID 授权；异步匹配每一阶段仍复核原设备，冻结完整编号、来源及 HID PnP。扫码不代替 START，COM 回退与窗口关闭异步销毁保留。已提交逻辑与静态回归源码，HID/COM 实物扫码及 Windows 编译仍未验收。 本轮进一步发现并修复 HID 生产扫码隐蔽断点：Barcode 接收、项目匹配已支持 HID，但正式 CanStartOperatorVerification 仍强制 COM，导致 USB HID 可扫不可 START。现正式 START 使用与扫码同一 ProductionScanSourcePolicy。扫码工程激活需再检查异步 scanRevision，避免外部更改后恢复旧扫码。Raw Input 绑定升级为本次 USB 设备句柄加 PnP 双核对，热插拔/更换句柄时重新扫码，避免继承上一台许可；已补源码契约测试，Windows/真实扫码枪尚未验证。 持续代码轮次：进一步封锁旧工程保存覆盖、正式 ZIP 声明字节数与实际内容不一致、无效最近工程路径崩溃，以及收尾观察者失败抑制真实 GPIO/IGN 安全收尾。GitHub 源码与待执行回归已提交，NO-GO 保持。 C1 新一轮收敛：用例执行之后 Application 已做的 MCU 0x53 周期任务检查，WPF 只读取本次 TEST 记录的周期任务事实，不再为显示状态二次访问 USB/影响下一用例准入。C3/C5 额外修复同一 ECU 编号由不同已验证 HID/COM 扫码枪输入时的待启动来源重绑定；扫描枪长时间残缺帧加迟到 Enter/Tab 不会误形成完整 DUT；首页完整条码改为换行展示。现有测试源码已扩展，仍需 Windows/实物验证，未修改 M2 正式事件状态。",
+  "summary": "AutoTest R1 接入 Project-AI-Sys M2；C0 候审，C1～C6 在研，C7 待真实验收。本轮在 R1 实改：生产/工程/手动控制的 USB epoch 贯穿授权、CAN 0x40/0x50–0x53、FLASH、夹具、IGN、LED、STOP、异常收尾与下台准入；Application 统一形成正式 PASS/FAIL 的硬件终态判断，真实 USB 换代不会污染当前检测原始身份。系统性审查了 Projects、Application Production/TestExecution 和 Specialists 的外部文件读入、冻结资源 SHA、FLASH 固件与原生 Key DLL、UDS 脚本与回放、WAVE 标准与归档、Records 正式终态与历史。通过现有模块共享有界读取并补稀疏文件回归源码，未新增文件；管理只维护一个 M2 来源。当前未完成 Windows .NET10 Release/xUnit/双 EXE 启动与 ECU/MCU 现场验证，仍为 NO-GO 源码候选，不虚报通过。 本轮系统审查真实扫码链路发现生产 COM-only 识别与库存 HID Raw Input 实现之间的失配：HID 类原本不在生产 OperatorUI 程序中装配，也未进入型号匹配。现将已存在 Win32 Raw Input 解码器链接至唯一 OperatorUI，在 ProductionStationWindow 主窗口真实 HWND 启用，复用同一 SerialScannerWorkbenchViewModel；严格匹配 USB HID VID/PID PnP 路径和实际完成条码，或原连接 COM。不能用键盘文本/未绑定 HID 授权；异步匹配每一阶段仍复核原设备，冻结完整编号、来源及 HID PnP。扫码不代替 START，COM 回退与窗口关闭异步销毁保留。已提交逻辑与静态回归源码，HID/COM 实物扫码及 Windows 编译仍未验收。 本轮进一步发现并修复 HID 生产扫码隐蔽断点：Barcode 接收、项目匹配已支持 HID，但正式 CanStartOperatorVerification 仍强制 COM，导致 USB HID 可扫不可 START。现正式 START 使用与扫码同一 ProductionScanSourcePolicy。扫码工程激活需再检查异步 scanRevision，避免外部更改后恢复旧扫码。Raw Input 绑定升级为本次 USB 设备句柄加 PnP 双核对，热插拔/更换句柄时重新扫码，避免继承上一台许可；已补源码契约测试，Windows/真实扫码枪尚未验证。 持续代码轮次：进一步封锁旧工程保存覆盖、正式 ZIP 声明字节数与实际内容不一致、无效最近工程路径崩溃，以及收尾观察者失败抑制真实 GPIO/IGN 安全收尾。GitHub 源码与待执行回归已提交，NO-GO 保持。 C1 新一轮收敛：用例执行之后 Application 已做的 MCU 0x53 周期任务检查，WPF 只读取本次 TEST 记录的周期任务事实，不再为显示状态二次访问 USB/影响下一用例准入。C3/C5 额外修复同一 ECU 编号由不同已验证 HID/COM 扫码枪输入时的待启动来源重绑定；扫描枪长时间残缺帧加迟到 Enter/Tab 不会误形成完整 DUT；首页完整条码改为换行展示。现有测试源码已扩展，仍需 Windows/实物验证，未修改 M2 正式事件状态。 Records 全组件后续收敛：数据存储目录偏好与检测父记录 IO 也按产品现有写入/查询上限统一，历史查询保留有效旧目录而不采信格式错误路径。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "0dbeb184a113772ae304c2398ae64f2726c10272"
+      "sha": "35a8db61b20fbae7d2cfc4546fc7aa8c2fe95b16"
     }
   ],
   "sources": [
@@ -91,7 +91,7 @@
     {
       "id": "records",
       "title": "生产记录与证据归档事务",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Application/Production/ProductionInspectionCapture.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/35a8db61b20fbae7d2cfc4546fc7aa8c2fe95b16/HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs"
     },
     {
       "id": "ui-contracts",
@@ -106,7 +106,7 @@
     {
       "id": "archive-regression",
       "title": "正式终态、超大证据及 ZIP 完整性实际回归用例",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5320b36fe30e8219d86c3d8f1f7866f3d5517acd/HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/35a8db61b20fbae7d2cfc4546fc7aa8c2fe95b16/HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
     },
     {
       "id": "wave-evidence-codec",
@@ -518,9 +518,9 @@
         "station"
       ],
       "goal": "单一 Inspection 身份贯穿原始事实、CAN/波形证据、JSON/HTML/ZIP 和历史查询。",
-      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。 工位夹具的 UNKNOWN 恢复记录与正式 PASS 准出现在共同参与 Application 收尾判断，损坏文件不会被自动清除或推定夹具安全。 正式归档沿用原 ProductionInspectionCapture→Records 的已存在 SHA/ZIP/marker 发布流程。本轮在 ZIP AddAsync 流式拷贝中新增冻结工程资产、manifest、firmware、Profile、参考波形、HTML/JSON 结构化证据长度限制，发生增长/外部替换不得无界填充；保留真实 CAN 连续采集作为长运行原始证据。新增源契约测试，未冒称已运行。 完整归档仍沿用 Records 的 ZIP/SHA+immutable marker，不创建第二终态系统。正式父记录/marker 的读取在历史、日统计与提交中共用流式限额，禁止文件增长内存风险；工程代码及连续 TEST/CAN 事实使用流式 SHA；波形证据与 256 字节旁证使用当前证据大小约束。运行 Receipt 记录冻结的主控身份而非重连后的设备名称。 对正式 Inspection ZIP 的结构化 JSON/旁证新增流式解压上界，全部证据按 archive-manifest 的期望字节数哈希并验证实际解压长度，拒绝声明大小不符或异常增长的归档，不仅仅信任 ZIP 条目元数据；未改持续 CAN 的原始内容和端到端提交协议。",
+      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。 工位夹具的 UNKNOWN 恢复记录与正式 PASS 准出现在共同参与 Application 收尾判断，损坏文件不会被自动清除或推定夹具安全。 正式归档沿用原 ProductionInspectionCapture→Records 的已存在 SHA/ZIP/marker 发布流程。本轮在 ZIP AddAsync 流式拷贝中新增冻结工程资产、manifest、firmware、Profile、参考波形、HTML/JSON 结构化证据长度限制，发生增长/外部替换不得无界填充；保留真实 CAN 连续采集作为长运行原始证据。新增源契约测试，未冒称已运行。 完整归档仍沿用 Records 的 ZIP/SHA+immutable marker，不创建第二终态系统。正式父记录/marker 的读取在历史、日统计与提交中共用流式限额，禁止文件增长内存风险；工程代码及连续 TEST/CAN 事实使用流式 SHA；波形证据与 256 字节旁证使用当前证据大小约束。运行 Receipt 记录冻结的主控身份而非重连后的设备名称。 对正式 Inspection ZIP 的结构化 JSON/旁证新增流式解压上界，全部证据按 archive-manifest 的期望字节数哈希并验证实际解压长度，拒绝声明大小不符或异常增长的归档，不仅仅信任 ZIP 条目元数据；未改持续 CAN 的原始内容和端到端提交协议。 本轮已对 Records 17 个 C# 源码完成无界 File.ReadAllText/Bytes 调用排查并消除源级残留：用户指定的数据保存位置配置采用上限 1MiB 的逐块读取，保留当前存储位置严格校验，坏旧目录路径不会阻止其它已核实历史。父检测 JSON 保存前按终态历史同一 8,000,000 字节上限验证，写后用流式 SHA 回读，避免写出无法查询或放行的过大记录；新增真实超限父记录测试源码。",
       "state": "C4 检测父记录、周期 CAN/TEST 与波形证据的有界读写和身份同源继续收敛，未实测",
-      "gap": "必须在同 SHA Windows 证据库测试和实物工位重启、多台 PASS、功能 FAIL、STOP、0x53 故障、拔 USB、磁盘满、记录文件损坏、历史跨目录查询中验证 ZIP/HTML/JSON/标记一致性。 新增真实 ZIP 正确/错误长度回归测试源码，未实际在 Windows 执行；仍须实测损坏 ZIP、数据量大、磁盘满、报告内容损坏及历史检索。",
+      "gap": "必须在同 SHA Windows 证据库测试和实物工位重启、多台 PASS、功能 FAIL、STOP、0x53 故障、拔 USB、磁盘满、记录文件损坏、历史跨目录查询中验证 ZIP/HTML/JSON/标记一致性。 新增真实 ZIP 正确/错误长度回归测试源码，未实际在 Windows 执行；仍须实测损坏 ZIP、数据量大、磁盘满、报告内容损坏及历史检索。 验收应覆盖：保存位置配置损坏后手动选择新目录、历史多根目录仍可检索、同 SHA 的父记录异常大/正常写盘、HTML/ZIP hash 和 Windows 真实数据；本轮仅源码未运行。",
       "evidence": [
         "records",
         "validation",
