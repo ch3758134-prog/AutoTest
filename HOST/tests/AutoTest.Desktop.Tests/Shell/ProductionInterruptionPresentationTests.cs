@@ -89,7 +89,9 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.DoesNotContain("Cases.Count(", completed);
         Assert.DoesNotContain("数据不足 · 未得结论", completed);
         Assert.Contains("assessment.Continuation is InspectionCaseContinuation.Continue", run);
-        Assert.Contains("ledger.Record(i, run.Verdict, assessment);", run);
+        Assert.Contains("projectScope.AssessmentLedger", run);
+        Assert.Contains("projectScope.LastCaseAssessment", run);
+        Assert.DoesNotContain("ledger.Record(", run);
     }
 
     [Fact]
