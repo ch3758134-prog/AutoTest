@@ -164,6 +164,7 @@ public sealed partial class HardwareConnectionService
                     (target.Extended, target.Id));
             await _usb!.RequestAsync(StationBroadcastProtocol.SetTable, payload,
                 TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+            RequireOriginalSession();
             // 0x50 may stop a running table in earlier MCU firmware.
             // Always follow it with 0x51 (idempotent in current firmware).
             // Keep our session table after the acknowledged 0x50 so a
@@ -180,6 +181,7 @@ public sealed partial class HardwareConnectionService
             await _usb.RequestAsync(StationBroadcastProtocol.Start,
                 ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                 .ConfigureAwait(false);
+            RequireOriginalSession();
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
             RequireOriginalSession();
             if (!actual.Running || actual.Frames.Count != table.Count)
@@ -232,6 +234,9 @@ public sealed partial class HardwareConnectionService
             await _usb.RequestAsync(StationBroadcastProtocol.Stop,
                 ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                 .ConfigureAwait(false);
+            if (requestedEpoch <= 0 || !IsConnected ||
+                CurrentStationEpoch != requestedEpoch)
+                throw new IOException("0x52 ACK 后 USB 会话改变，STOP 状态不可用于新设备。");
             // Older MCU firmware may retain a configured (but stopped)
             // table after 0x52. Only the running flag proves STOP.
             _configuredBroadcast.Clear();
@@ -301,6 +306,7 @@ public sealed partial class HardwareConnectionService
                 await _usb!.RequestAsync(StationBroadcastProtocol.Stop,
                     ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                     .ConfigureAwait(false);
+                RequireOriginalSession();
             }
             else
             {
@@ -314,6 +320,7 @@ public sealed partial class HardwareConnectionService
                         StationBroadcastProtocol.SetTable, payload);
                 await _usb!.RequestAsync(StationBroadcastProtocol.SetTable, payload,
                     TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+                RequireOriginalSession();
                 // The old 0x50 handler stops the table while replacing it.
                 // Explicit START restores the other configured IDs.
                 _configuredBroadcast.Clear();
@@ -328,6 +335,7 @@ public sealed partial class HardwareConnectionService
                 await _usb.RequestAsync(StationBroadcastProtocol.Start,
                     ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                     .ConfigureAwait(false);
+                RequireOriginalSession();
             }
 
             if (remaining.Length == 0) _configuredBroadcast.Clear();
@@ -422,6 +430,7 @@ public sealed partial class HardwareConnectionService
                 await _usb.RequestAsync(StationBroadcastProtocol.Stop,
                     ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                     .ConfigureAwait(false);
+                RequireOriginalSession();
                 _configuredBroadcast.Clear();
             }
             else
@@ -431,6 +440,7 @@ public sealed partial class HardwareConnectionService
                 _link.AuthorizeOneBroadcastReduction(payload);
                 await _usb.RequestAsync(StationBroadcastProtocol.SetTable, payload,
                     TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+                RequireOriginalSession();
                 _configuredBroadcast.Clear();
                 _configuredBroadcast.AddRange(remaining);
                 RequireOriginalSession();
@@ -441,6 +451,7 @@ public sealed partial class HardwareConnectionService
                 await _usb.RequestAsync(StationBroadcastProtocol.Start,
                     ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                     .ConfigureAwait(false);
+                RequireOriginalSession();
             }
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
             RequireOriginalSession();
