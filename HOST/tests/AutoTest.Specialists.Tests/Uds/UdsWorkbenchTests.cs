@@ -23,6 +23,32 @@ public sealed class UdsWorkbenchTests
     public void MalformedHexIsRejected(string text) =>
         Assert.Throws<FormatException>(() => UdsHex.Parse(text));
 
+    [Theory]
+    [InlineData(1024 * 1024 + 1, true)]
+    [InlineData(8 * 1024 * 1024 + 1, false)]
+    public async Task UdsScriptAndReplayRejectOversizedRealDiskInput(
+        int fileBytes, bool isScript)
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-uds-limit-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            using (var file = File.Create(path))
+                file.SetLength(fileBytes);
+            if (isScript)
+                await Assert.ThrowsAsync<InvalidDataException>(() =>
+                    UdsToolDocumentStore.LoadSnapshotAsync(path));
+            else
+            {
+                var replay = new UdsReplayWorkspace();
+                await Assert.ThrowsAsync<InvalidDataException>(() =>
+                    replay.LoadAsync(path));
+            }
+            Assert.Equal(fileBytes, new FileInfo(path).Length);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public async Task ServiceFileReopensAndRejectsInvalidEndpoint()
     {
