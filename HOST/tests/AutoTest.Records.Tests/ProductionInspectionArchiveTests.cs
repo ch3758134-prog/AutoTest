@@ -563,6 +563,42 @@ public sealed class ProductionInspectionArchiveTests
     }
 
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CertifiedProductionCannotContradictApplicationCaseAssessments(
+        bool contradictAssessment)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-assessed-cases-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var day = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(day);
+        try
+        {
+            var id = Save(day, started, "生产检测 PASS",
+                started.AddSeconds(7), "ECU-ASSESSED", commit: false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(day, stem + ".zip"), id,
+                Path.Combine(day, stem + ".json"),
+                Path.Combine(day, stem + ".html"), "CAN1",
+                modernAssessment: true,
+                contradictAssessment: contradictAssessment);
+            if (contradictAssessment)
+                Assert.Throws<InvalidDataException>(() =>
+                    ProductionInspectionArchive.CommitTerminal(
+                        started, id, "生产检测 PASS", root, requireArchive: true));
+            else
+                ProductionInspectionArchive.CommitTerminal(
+                    started, id, "生产检测 PASS", root, requireArchive: true);
+
+            Assert.Equal(contradictAssessment ? 0 : 1,
+                ProductionInspectionArchive.ReadDay(
+                    started.LocalDateTime.Date, root).Passed);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void OfficialPassRequiresCompleteCaseEvidenceInArchive()
     {
