@@ -341,7 +341,8 @@ public partial class UdsWorkbenchWindow : Window
         {
             var document = CaptureDocument();
             var target = Path.GetFullPath(destination);
-            if (File.Exists(target))
+            var creatingNew = !File.Exists(target);
+            if (!creatingNew)
             {
                 await using var existing = File.OpenRead(target);
                 var sha = Convert.ToHexString(
@@ -351,7 +352,9 @@ public partial class UdsWorkbenchWindow : Window
                     !string.Equals(sha, _loadedSha, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("目标文件已经存在或被外部修改，请另存为其他名称。");
             }
-            await UdsToolDocumentStore.SaveAsync(target, document);
+            await UdsToolDocumentStore.SaveAsync(target, document,
+                expectedSha256: creatingNew ? null : _loadedSha,
+                requireNew: creatingNew);
             var snapshot = await UdsToolDocumentStore.LoadSnapshotAsync(target);
             _loadedSha = snapshot.Sha256;
             _documentPath = target;
