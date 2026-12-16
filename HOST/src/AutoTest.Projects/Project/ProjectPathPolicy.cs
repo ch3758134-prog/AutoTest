@@ -38,6 +38,7 @@ internal static class BoundedProjectFileReader
     internal static int MaximumForKind(string kind) => kind switch
     {
         "dbc" => 4 * 1024 * 1024,
+        "manifest" => 16 * 1024 * 1024,
         "test-program" or "test-project" or "public-flow" or
             "bench-key-actions" or "controller" or "wave-settings" or
             "flash-settings" or "inspection-station" => 8 * 1024 * 1024,
