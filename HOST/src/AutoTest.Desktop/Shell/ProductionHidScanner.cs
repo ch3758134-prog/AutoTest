@@ -110,8 +110,10 @@ public sealed class HidBarcodeFrameAssembler
 }
 
 /// <summary>
-/// Windows Raw Input 生产扫码：已识别设备直接收码；未知 VID 设备先观察真实来源，
-/// 对满足快速扫码特征的独立 USB HID 设备自动绑定，其他设备可手动绑定。
+/// Windows Raw Input 生产扫码。接受来自当前真实 USB VID/PID
+/// 键盘接口及其本次 Raw Input 句柄的完整输入，不接受普通 WPF 注入文本。
+/// USB HID 只能证明输入来自这台外设，不能单凭 VID/PID 证明它是特定品牌
+/// 扫码枪；工程匹配与物理 START 仍是独立的授权关口。
 /// 不改变主控 USB/CAN、夹具或 TEST 执行逻辑。
 /// </summary>
 public sealed class ProductionHidScanner : IDisposable
