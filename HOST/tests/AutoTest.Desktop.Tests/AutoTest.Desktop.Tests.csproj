@@ -124,6 +124,9 @@
     <None Include="../../src/AutoTest.Application/TestExecution/RealTestWorkbenchService.Project.cs"
           Link="RecordLocationContracts/RealTestWorkbenchService.Project.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs"
+          Link="RecordLocationContracts/ConfiguredStationActionPort.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Application/Production/ProductionInspectionCapture.cs"
           Link="RecordLocationContracts/ProductionInspectionCapture.cs"
           CopyToOutputDirectory="PreserveNewest" />
