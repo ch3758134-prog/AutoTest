@@ -1396,10 +1396,12 @@ public sealed partial class AutomaticTestHomeViewModel
             progress = projectScope.CaseProgress;
             _productionCaseProgress = progress;
             AddOperatorEvent("连续整组 TEST 会话：按工程顺序执行全部用例，周期 CAN 跨用例保持。");
-            for (var i = 0; i < programs.Cases.Count; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                await WaitAtPauseBoundaryAsync("用例间", ct);
+            progress = await projectScope.ExecuteOrderedCasesAsync(
+                programs.OrderedExecutions().Select(x => x.Program).ToArray(),
+                async (i, document, caseCt) =>
+                {
+                caseCt.ThrowIfCancellationRequested();
+                await WaitAtPauseBoundaryAsync("用例间", caseCt);
                 _hardware.RequireFrozenEcuCanSession(
                     sessionEpoch, frozen.EcuCanKbps, ct);
                 var item = programs.Cases[i];
@@ -1424,7 +1426,10 @@ public sealed partial class AutomaticTestHomeViewModel
                 // Scope was authorized once, with every permitted CAN ID and
                 // action frozen BEFORE the first case began.
                 _operatorCaseAcceptsEvents = true;
-                var run = await projectScope.ExecuteCaseAsync(item.Program, ct);
+                },
+                async (i, document, run, assessment, caseCt) =>
+                {
+                var item = programs.Cases[i];
                 // Delayed dispatcher callbacks can never reopen a finished
                 // case. The immutable facts below reconcile any missed rows.
                 _operatorCaseAcceptsEvents = false;
@@ -1459,7 +1464,6 @@ public sealed partial class AutomaticTestHomeViewModel
                 {
                     Findings = findings
                 });
-                var assessment = projectScope.LastCaseAssessment;
                 progress = projectScope.CaseProgress;
                 _productionCaseProgress = progress;
                 var caseState = assessment.DisplayState;
@@ -1479,16 +1483,6 @@ public sealed partial class AutomaticTestHomeViewModel
                 Snapshot();
                 AddOperatorEvent("用例完成 · " + item.Entry.DisplayName +
                     " · " + run.Verdict + " · Record " + run.Run.Value.ToString("N")[..8]);
-                if (assessment.Continuation == InspectionCaseContinuation.Stop &&
-                    run.Verdict == RealTestVerdict.Failed)
-                {
-                    var reason = assessment.BlockingBoundaryFailure is { } blocked
-                        ? InspectionRunFacts.DescribeBlockingStep(item.Program, blocked)
-                        : InspectionRunFacts.DescribeCaseResultProblem(item.Program, run,
-                            InspectionRunFacts.FirstProblematicStep(run.Facts));
-                    throw new InvalidDataException("用例设备或执行终态异常，不能继续：" +
-                        item.Entry.DisplayName + "；" + reason);
-                }
                 if (assessment.Continuation ==
                     InspectionCaseContinuation.ContinueAfterFunctionalFailure)
                 {
@@ -1507,17 +1501,11 @@ public sealed partial class AutomaticTestHomeViewModel
                     AddOperatorEvent("功能 FAIL 已记录；继续执行后续已冻结用例，" +
                         "不会将本项目最终结果覆盖为 PASS。");
                 }
-                else if (assessment.Continuation == InspectionCaseContinuation.Stop)
-                {
-                    var blockingFact = InspectionRunFacts.FirstProblematicStep(run.Facts);
-                    var explanation = run.Facts.Length == 0 &&
-                        run.Verdict is (RealTestVerdict.Passed or
-                            RealTestVerdict.CompletedNoAssertion)
-                        ? "没有任何实际步骤记录，不能接受本次成功汇总。"
-                        : InspectionRunFacts.DescribeCaseResultProblem(item.Program, run, blockingFact);
-                    throw new InvalidDataException("用例未能继续：" + item.Entry.DisplayName +
-                        "；" + explanation);
-                }
+                // The physical session enforces STOP after this final UI
+                // projection, before authorizing any later case. Do not issue
+                // another board query after an inconclusive case.
+                if (assessment.Continuation == InspectionCaseContinuation.Stop)
+                    return;
                 // Periodic senders are still owned by projectScope here.
                 await projectScope.Actions.CheckHealthAsync(ct);
                 var board = await _hardware.ReadMcuBroadcastAsync(ct);
@@ -1539,8 +1527,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 }
                 AddOperatorEvent("项目 MCU 周期 CAN · " + OperatorPeriodicStatus +
                     "（帧表回读不等于物理总线 TX 证据）");
-            }
-            progress = projectScope.CompleteCaseAssessments();
+                },
+                ct);
             _productionCaseProgress = progress;
             RaisePropertyChanged(nameof(ProductionTestsFullyExecuted));
             // A pause request after the final case is no longer meaningful:
