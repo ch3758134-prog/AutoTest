@@ -58,7 +58,7 @@ public sealed class ProductionEvidencePathContractTests
         var finish = operatorRun.IndexOf("StationActuationRecoveryStore.CompleteNormalRelease(",
             StringComparison.Ordinal);
         var backgroundCommit = operatorRun.IndexOf(
-            "await Task.Run(() =>", StringComparison.Ordinal);
+            "var rawCleanupWarning = await Task.Run(() =>", StringComparison.Ordinal);
         var applicationOperation = operatorRun.IndexOf(
             "inspectionCapture.PackageAndCommitTerminalAsync(",
             StringComparison.Ordinal);
