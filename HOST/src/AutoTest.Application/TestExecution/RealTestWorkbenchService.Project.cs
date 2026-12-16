@@ -290,7 +290,8 @@ public sealed partial class RealTestWorkbenchService
         private sealed record ProjectCaseReceipt(
             int Sequence, string TestDocumentId, Guid CaseRunId,
             Guid CaseAttemptId, string PlanFingerprint, string Verdict, string? EvidencePath,
-            DateTimeOffset CompletedUtc);
+            DateTimeOffset CompletedUtc, string AssessedState,
+            string Continuation, string? RecordFailureReason);
         private sealed record ProjectPeriodicCaseBoundary(
             int Sequence, string TestDocumentId, DateTimeOffset CapturedUtc,
             PeriodicCanTaskEvidence[] ActiveBefore,
@@ -502,7 +503,9 @@ public sealed partial class RealTestWorkbenchService
             _cases.Add(new ProjectCaseReceipt(_next + 1, doc.Id.ToString(),
                 result.Run.Value, result.CaseAttemptId,
                 result.PlanFingerprint, result.Verdict.ToString(),
-                result.EvidencePath, DateTimeOffset.UtcNow));
+                result.EvidencePath, DateTimeOffset.UtcNow,
+                assessment.DisplayState, assessment.Continuation.ToString(),
+                result.RecordFailureReason));
             _next++;
             // Static GuaranteedAfter describes a SUCCESSFULLY finished
             // authored case, not necessarily what physically ran after a
@@ -555,6 +558,10 @@ public sealed partial class RealTestWorkbenchService
                     ProjectId = _project.Definition.Id.Value,
                     _project.ManifestSha256, ScopeFingerprint, State = state,
                     CompletedCases = _next, PlannedCases = _pinnedCases.Length,
+                    AssessedCases = AssessmentLedger.AttemptedCases,
+                    VerifiedCompletedCases = AssessmentLedger.CompletedCases,
+                    AssessedSequenceStopped = AssessmentLedger.Stopped,
+                    FunctionalResult = AssessmentLedger.FunctionalResult.ToString(),
                     PinnedCases = _pinnedCases.Select(x => new
                         { TestDocumentId = x.Id.ToString(), Fingerprint = x.Sha }).ToArray(),
                     WaveReferences = _pinnedWaveReferences.Values
