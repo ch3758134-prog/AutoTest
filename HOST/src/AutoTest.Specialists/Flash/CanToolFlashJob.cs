@@ -60,7 +60,8 @@ public sealed record CanToolFlashJob(
         // Never trust a stale UI validation. Re-read and hash the live files before
         // freezing. Everything material to the on-wire job belongs in Fingerprint.
         var inspected=FirmwareSelectionService.Load(firmwarePath,binBase,config);
-        byte[] source=File.ReadAllBytes(firmwarePath);
+        byte[] source=FlashFileReader.Read(
+            firmwarePath, FlashFileReader.MaximumFirmwareBytes);
         if(!Convert.ToHexString(SHA256.HashData(source)).Equals(inspected.Sha256,
             StringComparison.OrdinalIgnoreCase))
             throw new IOException("固件在预检时发生改变。");
