@@ -149,6 +149,28 @@ public partial class TestStepInspector : UserControl
     private string _targetRevisionWarning = "";
     private bool _loadingCanData;
     private bool? _canStacked;
+    private void Inspector_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        // A wheel over a CLOSED ComboBox is navigation of the inspector,
+        // never consent to alter KEY/IGN/wave/DBC configuration. When the
+        // dropdown is open it legitimately scrolls the choices instead.
+        var source = e.OriginalSource as DependencyObject;
+        while (source is not null && !ReferenceEquals(source, this))
+        {
+            if (source is ComboBox picker)
+            {
+                if (picker.IsDropDownOpen) return;
+                e.Handled = true;
+                InspectorScroll.ScrollToVerticalOffset(
+                    InspectorScroll.VerticalOffset - e.Delta / 3.0);
+                return;
+            }
+            source = source is Visual
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        }
+    }
+
     private void CanSendPanel_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (e.NewSize.Width <= 0 || CanDbcCard is null ||
