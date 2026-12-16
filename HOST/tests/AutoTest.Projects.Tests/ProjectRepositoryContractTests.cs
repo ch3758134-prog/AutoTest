@@ -26,6 +26,16 @@ public sealed class ProjectRepositoryContractTests
             Assert.Null(recent.GetLastBrowseDirectory());
             File.WriteAllText(path, "{ invalid-json");
             Assert.Null(recent.GetLastProjectManifest());
+            // Valid JSON with a corrupt path must be as harmless as invalid
+            // JSON. The saved path is not trusted input for Desktop startup.
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Version = 1,
+                LastProjectManifest = "C:\\bad" + '\0' + ".autotest",
+                LastBrowseDirectory = "C:\\bad" + '\0' + "folder"
+            }));
+            Assert.Null(recent.GetLastProjectManifest());
+            Assert.Null(recent.GetLastBrowseDirectory());
         }
         finally { Directory.Delete(root, recursive: true); }
     }
