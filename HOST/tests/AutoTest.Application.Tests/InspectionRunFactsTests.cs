@@ -690,17 +690,19 @@ public sealed class InspectionRunFactsTests
     }
 
     [Theory]
-    [InlineData(true, true, true, true, true, true, true)]
-    [InlineData(false, true, true, true, true, true, false)]
-    [InlineData(true, true, false, true, true, true, false)]
-    [InlineData(true, true, true, false, true, true, false)]
-    [InlineData(true, true, true, true, true, false, false)]
+    [InlineData(true, false, true, true, true, true, true, true)]
+    [InlineData(false, false, true, true, true, true, true, false)]
+    [InlineData(true, true, true, true, true, true, true, false)]
+    [InlineData(true, false, true, false, true, true, true, false)]
+    [InlineData(true, false, true, true, false, true, true, false)]
+    [InlineData(true, false, true, true, true, true, false, false)]
     public void FormalTerminalRequiresPeriodicsAndStationOutputsResolved(
-        bool mcuStopped, bool fixtureAttempted, bool fixtureReleased,
-        bool fixtureRevoked, bool ignAttempted, bool ignOff, bool allowed) =>
+        bool mcuStopped, bool recoveryPending, bool fixtureAttempted,
+        bool fixtureReleased, bool fixtureRevoked, bool ignAttempted,
+        bool ignOff, bool allowed) =>
         Assert.Equal(allowed, InspectionRunFacts.ReadyForProductionTerminal(
-            mcuStopped, fixtureAttempted, fixtureReleased, fixtureRevoked,
-            ignAttempted, ignOff));
+            mcuStopped, recoveryPending, fixtureAttempted,
+            fixtureReleased, fixtureRevoked, ignAttempted, ignOff));
 
     [Fact]
     public async Task NormalEngineeringCaseCloseoutNeverImplicitlyStopsMcuPeriodic()
