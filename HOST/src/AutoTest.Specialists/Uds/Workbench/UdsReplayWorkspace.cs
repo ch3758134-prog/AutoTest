@@ -46,13 +46,8 @@ public sealed class UdsReplayWorkspace
     public async Task LoadAsync(string path, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var file=new FileInfo(path);
-        if (!file.Exists || file.Length>8*1024*1024)
-            throw new InvalidDataException("Replay file missing or exceeds 8 MiB.");
-        var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-        // A file can grow between FileInfo.Length and the actual read.
-        if (bytes.Length > 8 * 1024 * 1024)
-            throw new InvalidDataException("Replay file exceeds 8 MiB.");
+        var bytes = await UdsFileReader.ReadAsync(
+            path, 8 * 1024 * 1024, ct).ConfigureAwait(false);
         var doc = JsonSerializer.Deserialize<UdsReplayDocument>(bytes)
             ?? throw new InvalidDataException("Invalid replay JSON.");
         Load(doc);
