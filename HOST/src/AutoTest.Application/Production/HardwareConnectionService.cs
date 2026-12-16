@@ -1125,7 +1125,6 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
                 session?.State != UsbSessionState.Connected || _link is null)
                 throw new IOException("手动 IGN 请求属于旧 USB 会话，禁止向新主控发送。");
-                throw new IOException("USB 主控未连接，禁止 IGN 操作。");
             if (_testRunApproved)
                 throw new InvalidOperationException("自动 TEST 占用工位，手动 IGN 被锁定。");
             // IGN 0x12 predates the experimental independent-clamp version string.
