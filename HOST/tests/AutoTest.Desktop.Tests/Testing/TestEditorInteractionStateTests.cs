@@ -200,4 +200,15 @@ public sealed class TestEditorInteractionStateTests
         Assert.Contains("SearchMatchCount => StepRows.Count(row => row.IsSearchMatch)", source);
     }
 
+    [Fact]
+    public void TestEditorBuildsOneWaveBindingIndexPerTreeRefresh()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorViewModel.cs"));
+        Assert.Contains("WaveCaptureBindingCatalog.Index(_transaction.Current)",
+            source);
+        Assert.Contains("waveChoices.TryGetValue(wave.Id, out var choices)", source);
+        Assert.DoesNotContain("WaveCaptureBindingCatalog.Before(", source);
+    }
+
 }

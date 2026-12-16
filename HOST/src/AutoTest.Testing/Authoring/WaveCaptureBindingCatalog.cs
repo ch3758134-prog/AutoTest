@@ -25,70 +25,94 @@ public sealed record WaveCaptureOptions(
 /// </summary>
 public static class WaveCaptureBindingCatalog
 {
-    public static WaveCaptureOptions Before(TestDocument document, StepId targetId)
+    public static WaveCaptureOptions Before(TestDocument document, StepId targetId) =>
+        Index(document).TryGetValue(targetId, out var found)
+            ? found : new WaveCaptureOptions([], false);
+
+    /// <summary>
+    /// One pass through each sibling sequence for all wave-step choices.
+    /// Building this index once during TEST projection avoids searching the
+    /// full case separately for each WaveStop/WaveCompare row.
+    /// </summary>
+    public static IReadOnlyDictionary<StepId, WaveCaptureOptions> Index(
+        TestDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        Located? place = null;
-        foreach (var phase in new[] { TestPhase.Prepare, TestPhase.Test, TestPhase.Cleanup })
-            if (TryFind(document.Get(phase), targetId, false, out place))
-                break;
-        if (place is null) return new WaveCaptureOptions([], false);
-        if (place.RepeatedLoop) return new WaveCaptureOptions([], true);
+        var result = new Dictionary<StepId, WaveCaptureOptions>();
 
-        var active = new Dictionary<string, StepNode>(StringComparer.OrdinalIgnoreCase);
-        var completed = new Dictionary<string, WaveCaptureSource>(StringComparer.OrdinalIgnoreCase);
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < place.Index; ++i)
+        void Visit(IEnumerable<StepNode> nodes, bool repeatedLoop)
         {
-            var node = place.Siblings[i];
-            if (!StepExecutionPolicy.IsEnabled(node)) continue;
-            // A nested flow could start, stop or replace a capture conditionally.
-            // Existing links that cross this boundary are preserved elsewhere,
-            // but this picker does not claim to prove their validity.
-            if (MayChangeWaveState(node))
-            {
-                active.Clear();
-                completed.Clear();
-                continue;
-            }
-            var key = node.Properties.GetValueOrDefault("captureKey", "").Trim();
-            if (key.Length == 0) continue;
+            var active = new Dictionary<string, StepNode>(
+                StringComparer.OrdinalIgnoreCase);
+            var completed = new Dictionary<string, WaveCaptureSource>(
+                StringComparer.OrdinalIgnoreCase);
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            if (node.Type == "WaveStart")
+            foreach (var node in nodes)
             {
-                if (!used.Add(key))
+                WaveCaptureSource[] available = repeatedLoop ? [] :
+                    node.Type == "WaveStop"
+                        ? active.Where(x => !ambiguous.Contains(x.Key))
+                            .Select(x => new WaveCaptureSource(x.Key, x.Value.Id,
+                                null, x.Value.Name,
+                                x.Value.Properties.GetValueOrDefault("target", ""),
+                                null)).ToArray()
+                        : node.Type is "WaveAnalyze" or "WaveCompare"
+                            ? completed.Where(x => !ambiguous.Contains(x.Key))
+                                .Select(x => x.Value).ToArray()
+                            : [];
+                result.TryAdd(node.Id, new WaveCaptureOptions(available, repeatedLoop));
+
+                var nestedRepeated = repeatedLoop || node.Type == "Loop" &&
+                    (!int.TryParse(
+                        node.Properties.GetValueOrDefault("count", "1"),
+                        out var count) || count > 1);
+                foreach (var slot in node.Slots.Values)
+                    Visit(slot, nestedRepeated);
+
+                if (!StepExecutionPolicy.IsEnabled(node)) continue;
+                if (MayChangeWaveState(node))
                 {
-                    ambiguous.Add(key);
-                    active.Remove(key);
-                    completed.Remove(key);
+                    active.Clear();
+                    completed.Clear();
+                    continue;
                 }
-                else if (!ambiguous.Contains(key))
+
+                var key = node.Properties.GetValueOrDefault("captureKey", "").Trim();
+                if (key.Length == 0) continue;
+                if (node.Type == "WaveStart")
                 {
-                    active[key] = node;
-                    completed.Remove(key);
+                    if (!used.Add(key))
+                    {
+                        ambiguous.Add(key);
+                        active.Remove(key);
+                        completed.Remove(key);
+                    }
+                    else if (!ambiguous.Contains(key))
+                    {
+                        active[key] = node;
+                        completed.Remove(key);
+                    }
                 }
-            }
-            else if (node.Type == "WaveStop")
-            {
-                if (active.Remove(key, out var start) && !ambiguous.Contains(key))
-                    completed[key] = new WaveCaptureSource(key, start.Id, node.Id,
-                        start.Name, start.Properties.GetValueOrDefault("target", ""), node.Name);
-                else
-                    completed.Remove(key);
+                else if (node.Type == "WaveStop")
+                {
+                    if (active.Remove(key, out var first) &&
+                        !ambiguous.Contains(key))
+                        completed[key] = new WaveCaptureSource(key, first.Id,
+                            node.Id, first.Name,
+                            first.Properties.GetValueOrDefault("target", ""),
+                            node.Name);
+                    else
+                        completed.Remove(key);
+                }
             }
         }
 
-        WaveCaptureSource[] sources = place.Target.Type == "WaveStop"
-            ? active.Where(x => !ambiguous.Contains(x.Key))
-                .Select(x => new WaveCaptureSource(x.Key, x.Value.Id, null,
-                    x.Value.Name, x.Value.Properties.GetValueOrDefault("target", ""), null))
-                .ToArray()
-            : place.Target.Type is "WaveAnalyze" or "WaveCompare"
-                ? completed.Where(x => !ambiguous.Contains(x.Key))
-                    .Select(x => x.Value).ToArray()
-                : [];
-        return new WaveCaptureOptions(sources, false);
+        foreach (var phase in new[]
+                 { TestPhase.Prepare, TestPhase.Test, TestPhase.Cleanup })
+            Visit(document.Get(phase), repeatedLoop: false);
+        return result;
     }
 
     // A condition or loop that only changes IGN/KEY/variables cannot erase
@@ -100,29 +124,4 @@ public static class WaveCaptureBindingCatalog
             child.Type is "WaveStart" or "WaveStop" ||
             MayChangeWaveState(child)));
 
-    private sealed record Located(StepNode[] Siblings, int Index, StepNode Target,
-        bool RepeatedLoop);
-
-    private static bool TryFind(IEnumerable<StepNode> nodes, StepId id,
-        bool repeatedLoop, out Located? found)
-    {
-        var siblings = nodes.ToArray();
-        for (var i = 0; i < siblings.Length; ++i)
-        {
-            var step = siblings[i];
-            if (step.Id == id)
-            {
-                found = new Located(siblings, i, step, repeatedLoop);
-                return true;
-            }
-            var loopRepeats = step.Type == "Loop" &&
-                (!int.TryParse(step.Properties.GetValueOrDefault("count", "1"), out var count)
-                    || count > 1);
-            foreach (var childSlot in step.Slots.Values)
-                if (TryFind(childSlot, id, repeatedLoop || loopRepeats, out found))
-                    return true;
-        }
-        found = null;
-        return false;
-    }
 }

@@ -2179,6 +2179,7 @@ public sealed class TestEditorViewModel : BindableBase
             _stepRowsById.Clear();
             var evidenceByStep = RunFacts.GroupBy(x => x.Step)
                 .ToDictionary(x => x.Key, x => x.Last());
+            var waveChoices = WaveCaptureBindingCatalog.Index(_transaction.Current);
             void Append(StepTreeItem item, int depth)
             {
                 var collapsed = _interaction.IsCollapsed(item);
@@ -2189,10 +2190,11 @@ public sealed class TestEditorViewModel : BindableBase
                     wave.Type is "WaveStop" or "WaveAnalyze" or "WaveCompare")
                 {
                     var key = wave.Properties.GetValueOrDefault("captureKey", "");
-                    captureLabel = WaveCaptureBindingCatalog.Before(
-                        _transaction.Current, wave.Id).Sources
-                        .FirstOrDefault(x => string.Equals(x.CaptureKey, key,
-                            StringComparison.OrdinalIgnoreCase))?.Label;
+                    captureLabel = waveChoices.TryGetValue(wave.Id, out var choices)
+                        ? choices.Sources.FirstOrDefault(x =>
+                            string.Equals(x.CaptureKey, key,
+                                StringComparison.OrdinalIgnoreCase))?.Label
+                        : null;
                 }
                 var row = new StepRowProjection(item, depth, collapsed, _stepFind,
                     item.Step?.Id == _newDraftId, _transaction.Current.Mappings, fact,

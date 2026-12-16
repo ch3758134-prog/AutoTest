@@ -112,4 +112,30 @@ public sealed class WaveCaptureBindingCatalogTests
         Assert.Empty(WaveCaptureBindingCatalog.Before(
             Document(active, Stop("capture_B"), flow, compare), compare.Id).Sources);
     }
+    [Fact]
+    public void BulkWaveBindingIndexCoversNestedBranchesAndDistinctCaptures()
+    {
+        var start = Start("A");
+        var stop = Stop("A");
+        var compare = Judge("A");
+        var branchStart = Start("B");
+        var branchStop = Stop("B");
+        var branchJudge = Judge("B");
+        var conditional = StepNode.Create("If").WithSlot("then",
+            branchStart, branchStop, branchJudge).WithSlot("else");
+        var repeated = StepNode.Create("Loop").WithProperty("count", "3")
+            .WithSlot("body", Start("C"), Stop("C"), Judge("C"));
+        var doc = Document(start, stop, compare, conditional, repeated);
+        var index = WaveCaptureBindingCatalog.Index(doc);
+        Assert.Equal(doc.Walk().Count(), index.Count);
+        Assert.Equal(start.Id, Assert.Single(index[compare.Id].Sources).StartStepId);
+        Assert.Equal(branchStart.Id,
+            Assert.Single(index[branchJudge.Id].Sources).StartStepId);
+        Assert.True(index[repeated.Slots["body"][2].Id].InRepeatedLoop);
+        Assert.Empty(index[repeated.Slots["body"][2].Id].Sources);
+        Assert.Empty(index[conditional.Id].Sources);
+        foreach (var node in doc.Walk())
+            Assert.Equal(index[node.Id], WaveCaptureBindingCatalog.Before(doc, node.Id));
+    }
+
 }
