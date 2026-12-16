@@ -531,10 +531,11 @@ public sealed partial class AutomaticTestHomeViewModel
         scan.Source == (_isProductionWorkspace()
             ? FrozenScanSource.ProductionFixedMarker : FrozenScanSource.EngineeringRaw) &&
         (_isProductionWorkspace()
-            ? ProductionScanSourcePolicy.IsSelectedCom(
+            ? ProductionScanSourcePolicy.IsSelectedPhysicalSource(
                 new PhysicalBarcodeObservation(scan.RawBarcode,
                     scan.ScannerPort, scan.CapturedAtUtc),
-                _scanner.ConnectedPort, _scanner.IsConnected)
+                _scanner.ConnectedPort, _scanner.IsConnected,
+                _scanner.ConnectedHidPath, _scanner.IsHidConnected)
             : _scanner.MatchesSource(scan.ScannerPort)) &&
         _hardware.IsConnected &&
         _hardware.IsEcuCanBitrateApplied &&
