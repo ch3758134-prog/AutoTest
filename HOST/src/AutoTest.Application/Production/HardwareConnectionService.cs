@@ -1159,11 +1159,18 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     /// <summary>Explicit operator approval for a pinned run; never issued on USB connect.</summary>
     public async Task AuthorizeTestRunAsync(string fingerprint, string confirmation,
         IReadOnlyCollection<(byte Port, bool Extended, uint Id)> allowedCan, bool allowIgn,
-        CancellationToken ct = default, int maxWrites = 1000)
+        CancellationToken ct = default, int maxWrites = 1000,
+        long expectedStationEpoch = 0)
     {
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                !IsConnected)
+                throw new IOException(
+                    "TEST 授权前 USB 会话已切换，不能把旧工程授权给新主控。");
             if (_testRunApproved || _manualCanBatchApproved || _manualKeyActionApproved ||
                 _usb?.State != UsbSessionState.Connected || _link is null)
                 throw new InvalidOperationException("Test run requires an idle connected session.");
