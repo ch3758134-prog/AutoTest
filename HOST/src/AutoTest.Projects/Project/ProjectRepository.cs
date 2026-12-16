@@ -195,7 +195,10 @@ public sealed class ProjectRepository : IProjectService
                 return OperationResult<SaveReceipt>.Rejected("PROJECT_CONFLICT",
                     "ECU 工程已在磁盘上发生变化，请重新打开工程。");
 
-            var stored = await OpenDefinitionAsync(path, ct);
+            // Compare the snapshot against the SAME bounded manifest bytes
+            // already fingerprinted above, not a second independently read
+            // project. The final byte recheck below catches concurrent edits.
+            var stored = DecodeDefinition(bytes, path);
             var expected = request.ExpectedSnapshot;
             // ProjectSnapshot contains only IDs, revisions and hashes. It has
             // NO resource kinds, names, paths, dependency links or scan rules.
