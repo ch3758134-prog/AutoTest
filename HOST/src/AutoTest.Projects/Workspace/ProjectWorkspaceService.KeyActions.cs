@@ -46,6 +46,7 @@ public sealed partial class ProjectWorkspaceService
         if (updated.CatalogId != opened.Document.CatalogId)
             throw new ProjectDataException("KEY_CATALOG_ID", "动作库身份不允许改变。");
         var bytes = KeyActionCatalogCodec.Encode(updated);
+        BoundedProjectFileReader.RequireStorable(KeyActionsKind, bytes.LongLength);
         var newSha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         await _writeLock.WaitAsync(ct);
         try
