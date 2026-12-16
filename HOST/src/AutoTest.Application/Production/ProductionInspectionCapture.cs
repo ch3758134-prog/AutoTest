@@ -194,7 +194,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         // PASS/FAIL by the later synchronous durable marker write.
         ct.ThrowIfCancellationRequested();
         ProductionInspectionArchive.CommitTerminal(_startedUtc,
-            _inspectionId, terminalOutcome, _recordRoot, requireArchive: true);
+            _inspectionId, terminalOutcome, _recordRoot,
+            requireArchive: true, ct: ct);
         // Do not erase raw CAN evidence before the archive's terminal marker
         // has been durably created and independently verified.
         try
