@@ -9,6 +9,24 @@ namespace AutoTest.Desktop.Tests.Shell;
 public sealed class ProductionInterruptionPresentationTests
 {
     [Fact]
+    public void ProjectActivationCannotRestoreScanAfterIndependentInvalidation()
+    {
+        var catalog = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Catalog.cs"));
+        var activation = catalog.IndexOf("if (!await _activateProject(matched.Project))",
+            StringComparison.Ordinal);
+        var revision = catalog.IndexOf(
+            "if (revision != Interlocked.Read(ref _scanRevision))",
+            activation, StringComparison.Ordinal);
+        var newRevision = catalog.IndexOf(
+            "var acceptedRevision = Interlocked.Increment(ref _scanRevision)",
+            activation, StringComparison.Ordinal);
+        Assert.True(activation >= 0 && revision > activation &&
+            newRevision > revision,
+            "A stale scan must not overwrite another barcode, disconnected scanner or updated station configuration.");
+    }
+
+    [Fact]
     public void ProductionHidAndComUseTheSameVerifiedSourceAtStartAndScan()
     {
         var home = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
