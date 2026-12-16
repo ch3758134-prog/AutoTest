@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
+using AutoTest.Projects.Project;
 using System.Threading;
 using System.Windows;
 using AutoTest.Specialists.Scan;
@@ -77,7 +78,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             if (File.Exists(existingSettings))
             {
                 var settings = JsonSerializer.Deserialize<SerialScannerPortSettings>(
-                    File.ReadAllText(existingSettings), Json);
+                    ProjectPathPolicy.ReadBoundedText(existingSettings, 64 * 1024), Json);
                 settings?.Validate();
                 if (settings is not null)
                 {
@@ -87,7 +88,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             }
         }
         catch (Exception error) when (error is IOException or
-            JsonException or ArgumentException or UnauthorizedAccessException)
+            JsonException or ArgumentException or InvalidDataException or UnauthorizedAccessException)
         {
             DeviceStatus = "历史 COM 设置不可用，可直接选择串口：" + error.Message;
         }
