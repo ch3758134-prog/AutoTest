@@ -85,6 +85,47 @@ public sealed class StandaloneApplicationResourceTests
     }
 
     [Fact]
+    public void ProductionUsesOneRealHidAndComScannerWithoutBypassingStart()
+    {
+        var operatorUi = File.ReadAllText(Path.Combine(
+            Root, "OperatorUI", "AutoTest.OperatorUI.csproj"));
+        var desktop = File.ReadAllText(Path.Combine(
+            Root, "Desktop", "AutoTest.Desktop.csproj"));
+        Assert.Contains("Shell/ProductionHidScanner.cs", operatorUi);
+        Assert.Contains("<Compile Remove=\"Shell/ProductionHidScanner.cs\" />",
+            desktop);
+        Assert.Equal("AutoTest.OperatorUI",
+            typeof(AutoTest.Desktop.Shell.ProductionHidScanner)
+                .Assembly.GetName().Name);
+
+        var window = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "ProductionStationWindow.xaml.cs"));
+        var host = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "ProductionStationHost.cs"));
+        Assert.Contains("new ProductionHidScanner(", window);
+        Assert.Contains("_hidScanner.Attach(this)", window);
+        Assert.Contains("_hidScanner?.Dispose()", window);
+        Assert.Contains("public SerialScannerWorkbenchViewModel PhysicalScanner", host);
+        Assert.Contains("public bool CanObservePhysicalScanner", host);
+
+        var operatorScan = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "OperatorContracts",
+            "AutomaticTestHomeViewModel.Scanner.cs"));
+        var catalog = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "OperatorContracts",
+            "AutomaticTestHomeViewModel.Catalog.cs"));
+        Assert.Contains("ProductionScanSourcePolicy.IsSelectedPhysicalSource(",
+            operatorScan);
+        Assert.Equal(3, catalog.Split(
+            "ProductionScanSourcePolicy.IsSelectedPhysicalSource(",
+            StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain("ProductionScanSourcePolicy.IsSelectedCom(",
+            catalog);
+        Assert.Contains("FrozenScanSource.ProductionFixedMarker", catalog);
+        Assert.Contains("等待 START", catalog);
+    }
+
+    [Fact]
     public void ProductionDoesNotTransitivelyCompileTheEngineeringDesktop()
     {
         var production = XDocument.Load(Path.Combine(
