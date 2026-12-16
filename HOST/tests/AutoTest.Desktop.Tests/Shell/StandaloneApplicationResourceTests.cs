@@ -5,8 +5,8 @@ using Xunit;
 namespace AutoTest.Desktop.Tests.Shell;
 
 /// <summary>
-/// Both Windows EXEs load the Desktop theme dictionaries. A resource rename
-/// must update both App.xaml files and all nested dictionary references.
+/// Production loads a minimal subset of the shared Desktop theme resources.
+/// Every loaded pack URI and nested dictionary must resolve to a real file.
 /// </summary>
 public sealed class StandaloneApplicationResourceTests
 {
@@ -14,7 +14,7 @@ public sealed class StandaloneApplicationResourceTests
         AppContext.BaseDirectory, "AppResourceContracts");
 
     [Fact]
-    public void ProductionAndDesktopOnlyLoadExistingSharedThemeResources()
+    public void ProductionLoadsOnlyRelevantSharedThemeResources()
     {
         var desktopApp = Path.Combine(Root, "Desktop", "App.xaml");
         var productionApp = Path.Combine(Root, "Production", "App.xaml");
@@ -26,10 +26,19 @@ public sealed class StandaloneApplicationResourceTests
         var productionSources = Sources(productionApp)
             .Select(x => NormalizeAppSource(x, true)).ToArray();
         Assert.NotEmpty(desktopSources);
-        Assert.Equal(desktopSources, productionSources);
+        Assert.NotEmpty(productionSources);
+        Assert.All(productionSources, source =>
+            Assert.Contains(source, desktopSources));
+        Assert.DoesNotContain(productionSources,
+            source => source.EndsWith("/TestEditorStyles.xaml",
+                StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(productionSources,
+            source => source.EndsWith("/CanSignalEditor.xaml",
+                StringComparison.OrdinalIgnoreCase));
 
         var verified = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var source in desktopSources)
+        foreach (var source in desktopSources.Union(productionSources,
+                     StringComparer.OrdinalIgnoreCase))
         {
             var file = Path.Combine(Root, "Desktop",
                 source.Replace('/', Path.DirectorySeparatorChar));
