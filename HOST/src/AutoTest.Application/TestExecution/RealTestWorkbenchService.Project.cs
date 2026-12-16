@@ -278,6 +278,14 @@ public sealed partial class RealTestWorkbenchService
         private int _next;
         private bool _markedComplete;
         private bool _disposed;
+        private InspectionCaseAssessment? _lastCaseAssessment;
+
+        // The physical session owns case continuation. WPF only observes the
+        // resulting ledger; its text and UI event ordering cannot authorize IO.
+        public ProductionTestCaseLedger AssessmentLedger { get; }
+        public InspectionCaseAssessment LastCaseAssessment =>
+            _lastCaseAssessment ?? throw new InvalidOperationException(
+                "尚无已经持久化的用例判定。");
 
         private sealed record ProjectCaseReceipt(
             int Sequence, string TestDocumentId, Guid CaseRunId,
@@ -321,6 +329,7 @@ public sealed partial class RealTestWorkbenchService
             ScannerMarker = scannerMarker;
             ProjectRunId = projectRunId; _dut = dut; _stationEpoch = epoch;
             ScopeFingerprint = fingerprint; _pinnedCases = pinnedCases.ToArray();
+            AssessmentLedger = new ProductionTestCaseLedger(_pinnedCases.Length);
             _pinnedWaveReferences = waveReferences.ToDictionary(
                 x => x.Asset.Id.Value);
             _frozenProjectAssets = frozenProjectAssets.ToArray();
@@ -368,6 +377,9 @@ public sealed partial class RealTestWorkbenchService
         public async Task<RealRunResult> ExecuteCaseAsync(TestDocument doc,
             CancellationToken ct = default)
         {
+            if (AssessmentLedger.Stopped || AssessmentLedger.AllExecuted)
+                throw new InvalidOperationException(
+                    "上一用例已停止执行链，或整组 TEST 已结束；不得继续发送物理命令。");
             var currentPlan = PrepareNextCase(doc);
             if (!currentPlan.Diagnostics.IsEmpty)
                 throw new InvalidDataException("用例变量或步骤定义不完整：" +
@@ -481,6 +493,12 @@ public sealed partial class RealTestWorkbenchService
             // A sender can silently stall during a long case. Do not let the
             // next ECU judgement proceed on a stale periodic environment.
             await Actions.CheckHealthAsync(ct);
+            // A VIEW may report the decision but cannot reclassify a failed
+            // preparation, device or recording boundary to continue testing.
+            var assessment = InspectionRunFacts.AssessCase(
+                result.Verdict, result.Facts, result.RecordFailureReason);
+            AssessmentLedger.Record(_next, result.Verdict, assessment);
+            _lastCaseAssessment = assessment;
             _cases.Add(new ProjectCaseReceipt(_next + 1, doc.Id.ToString(),
                 result.Run.Value, result.CaseAttemptId,
                 result.PlanFingerprint, result.Verdict.ToString(),
@@ -501,6 +519,11 @@ public sealed partial class RealTestWorkbenchService
         {
             if (_disposed || _next != _pinnedCases.Length)
                 throw new InvalidOperationException("仍有尚未执行的冻结用例。");
+            if (!AssessmentLedger.AllExecuted || AssessmentLedger.Stopped ||
+                IsProduction &&
+                AssessmentLedger.FunctionalResult == InspectionFunctionalResult.NotJudged)
+                throw new InvalidOperationException(
+                    "冻结 TEST 没有全部完成有效判定，不能结束本次项目会话。");
             _markedComplete = true;
         }
 
@@ -624,8 +647,7 @@ public sealed partial class RealTestWorkbenchService
                     await PersistAsync(cleanupError is not null
                             ? "CLEANUP_OR_EVIDENCE_ERROR"
                             : _markedComplete
-                                ? _cases.Any(x =>
-                                    x.Verdict == nameof(RealTestVerdict.Failed))
+                                ? AssessmentLedger.HasFunctionalFailure
                                     ? "FINISHED_WITH_FUNCTIONAL_FAILURE"
                                     : IsProduction
                                         ? "PRODUCTION_TEST_EXECUTED"
