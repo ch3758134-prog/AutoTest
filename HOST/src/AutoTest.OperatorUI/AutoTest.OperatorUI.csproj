@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>AutoTest.OperatorUI</AssemblyName>
+    <RootNamespace>AutoTest.Desktop.Shell</RootNamespace>
+  </PropertyGroup>
+  <!-- One physical source of truth for operator UI in both executables.
+       Linked source is excluded from Desktop compilation, not copied into
+       another product editor or runtime executor. No Desktop project reference. -->
+  <ItemGroup>
+    <PackageReference Include="Prism.DryIoc" />
+    <PackageReference Include="WPF-UI" />
+    <ProjectReference Include="../AutoTest.Application/AutoTest.Application.csproj" />
+    <ProjectReference Include="../AutoTest.Projects/AutoTest.Projects.csproj" />
+    <ProjectReference Include="../AutoTest.Testing/AutoTest.Testing.csproj" />
+    <ProjectReference Include="../AutoTest.Specialists/AutoTest.Specialists.csproj" />
+    <ProjectReference Include="../AutoTest.Devices/AutoTest.Devices.csproj" />
+    <ProjectReference Include="../AutoTest.Records/AutoTest.Records.csproj" />
+    <ProjectReference Include="../AutoTest.Contracts/AutoTest.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.cs" Link="Shell/AutomaticTestHomeViewModel.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Catalog.cs" Link="Shell/AutomaticTestHomeViewModel.Catalog.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.PendingStart.cs" Link="Shell/AutomaticTestHomeViewModel.PendingStart.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs" Link="Shell/AutomaticTestHomeViewModel.Run.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Scanner.cs" Link="Shell/AutomaticTestHomeViewModel.Scanner.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.StationControls.cs" Link="Shell/AutomaticTestHomeViewModel.StationControls.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/AutomaticTestHomeView.xaml.cs" Link="Shell/AutomaticTestHomeView.xaml.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/SerialScannerWorkbenchViewModel.cs" Link="Shell/SerialScannerWorkbenchViewModel.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/SerialScannerSetupView.xaml.cs" Link="Shell/SerialScannerSetupView.xaml.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/SerialScannerWindow.xaml.cs" Link="Shell/SerialScannerWindow.xaml.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/StationEcuProjectsWindow.xaml.cs" Link="Shell/StationEcuProjectsWindow.xaml.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/InspectionStorageSettingsWindow.xaml.cs" Link="Shell/InspectionStorageSettingsWindow.xaml.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/ProductionInspectionHistoryWindow.xaml.cs" Link="Shell/ProductionInspectionHistoryWindow.xaml.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/RecordHistoryWindow.xaml.cs" Link="Shell/RecordHistoryWindow.xaml.cs" />
+    <Compile Include="../AutoTest.Desktop/Shell/DesktopWindowSizing.cs" Link="Shell/DesktopWindowSizing.cs" />
+    <Compile Include="../AutoTest.Desktop/Diagnostics/UiExceptionReporter.cs"
+             Link="Diagnostics/UiExceptionReporter.cs" />
+    <Compile Include="../AutoTest.Desktop/Diagnostics/RuntimeBuildIdentity.cs"
+             Link="Diagnostics/RuntimeBuildIdentity.cs" />
+    <Page Include="../AutoTest.Desktop/Shell/AutomaticTestHomeView.xaml" Link="Shell/AutomaticTestHomeView.xaml" />
+    <Page Include="../AutoTest.Desktop/Shell/SerialScannerSetupView.xaml" Link="Shell/SerialScannerSetupView.xaml" />
+    <Page Include="../AutoTest.Desktop/Shell/SerialScannerWindow.xaml" Link="Shell/SerialScannerWindow.xaml" />
+    <Page Include="../AutoTest.Desktop/Shell/InspectionStorageSettingsWindow.xaml" Link="Shell/InspectionStorageSettingsWindow.xaml" />
+    <Page Include="../AutoTest.Desktop/Shell/ProductionInspectionHistoryWindow.xaml" Link="Shell/ProductionInspectionHistoryWindow.xaml" />
+    <Page Include="../AutoTest.Desktop/Shell/RecordHistoryWindow.xaml" Link="Shell/RecordHistoryWindow.xaml" />
+    <Page Include="../AutoTest.Desktop/Themes/Tokens/Colors.xaml" Link="Themes/Tokens/Colors.xaml" />
+    <Page Include="../AutoTest.Desktop/Themes/Tokens/Typography.xaml" Link="Themes/Tokens/Typography.xaml" />
+    <Page Include="../AutoTest.Desktop/Themes/Tokens/Metrics.xaml" Link="Themes/Tokens/Metrics.xaml" />
+    <Page Include="../AutoTest.Desktop/Themes/Controls/Buttons.xaml" Link="Themes/Controls/Buttons.xaml" />
+    <Page Include="../AutoTest.Desktop/Themes/Controls/Inputs.xaml" Link="Themes/Controls/Inputs.xaml" />
+    <Page Include="../AutoTest.Desktop/Themes/Controls/Navigation.xaml" Link="Themes/Controls/Navigation.xaml" />
+    <Page Include="../AutoTest.Desktop/Themes/Controls/Panels.xaml" Link="Themes/Controls/Panels.xaml" />
+    <Page Include="../AutoTest.Desktop/Themes/Controls/Tables.xaml" Link="Themes/Controls/Tables.xaml" />
+  </ItemGroup>
+</Project>
