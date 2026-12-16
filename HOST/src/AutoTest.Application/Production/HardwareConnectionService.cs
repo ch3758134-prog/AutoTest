@@ -246,6 +246,25 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
                 "ECU CAN 目标码率尚未确认应用：" + EcuCanBitrateStatus +
                 "；请停止工位任务，点击“应用/读回”并核实状态后再进行真实 DUT CAN/TEST/FLASH。");
     }
+    /// <summary>
+    /// Validates the exact physical USB epoch and ECU CAN rate frozen by a
+    /// production or full-cycle engineering attempt. Never silently selects
+    /// or reconfigures a bitrate while physical operations are authorized.
+    /// </summary>
+    public void RequireFrozenEcuCanSession(
+        long expectedEpoch, int expectedKbps, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (expectedEpoch <= 0 || expectedKbps <= 0 ||
+            !IsConnected || CurrentStationEpoch != expectedEpoch ||
+            !IsEcuCanBitrateApplied ||
+            RequestedEcuCanBitrateKbps != expectedKbps ||
+            ConfirmedEcuCanBitrateKbps != expectedKbps)
+            throw new IOException(
+                "ECU CAN 主控会话或波特率不再符合本次冻结的 " +
+                expectedKbps + " kbit/s；停止本次真实执行，不能使用旧授权。");
+    }
+
     private WinUsbByteLink? _link;
     private UsbSessionService? _usb;
     private CanFrameHub? _hub;
