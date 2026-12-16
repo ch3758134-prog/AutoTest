@@ -156,6 +156,34 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void AuthoredTestPeriodicStopsCannotRetargetAReconnectedController()
+    {
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.McuBroadcast.cs"));
+        var actions = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ConfiguredStationActionPort.cs"));
+        Assert.Contains("expectedStationEpoch: _authorizedStationEpoch", actions);
+        var method = hardware.IndexOf("private async Task<McuBroadcastSnapshot> StopMcuBroadcastOneCoreAsync(",
+            StringComparison.Ordinal);
+        var next = hardware.IndexOf("ScheduleTimedMcuBroadcastStop(", method,
+            StringComparison.Ordinal);
+        Assert.True(method >= 0 && next > method);
+        var body = hardware[method..next];
+        Assert.Contains("void RequireOriginalSession()", body);
+        Assert.Contains("expectedStationEpoch", body);
+        Assert.Contains("RequireOriginalSession();", body);
+        Assert.Contains("StationBroadcastProtocol.SetTable", body);
+        Assert.Contains("StationBroadcastProtocol.Start", body);
+        Assert.Contains("StationBroadcastProtocol.Stop", body);
+        var afterStatus = body.LastIndexOf("RequireOriginalSession();",
+            StringComparison.Ordinal);
+        var status = body.IndexOf("var actual = await ReadMcuBroadcastLockedAsync(ct)",
+            StringComparison.Ordinal);
+        Assert.True(afterStatus > status,
+            "Per-ID stop must reject a newly reconnected controller even after 0x53.");
+    }
+
+    [Fact]
     public void EngineeringTestScopeClosureCannotMasqueradeAsMcuPeriodicStop()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
