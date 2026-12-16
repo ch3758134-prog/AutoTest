@@ -17,6 +17,7 @@ public partial class ProductionInspectionHistoryWindow : Window
 {
     private ProductionInspectionArchive.InspectionHistoryEntry? _selected;
     private bool _busy;
+    private bool _refreshRequested;
 
     public ProductionInspectionHistoryWindow()
     {
@@ -61,35 +62,52 @@ public partial class ProductionInspectionHistoryWindow : Window
 
     private async Task RefreshAsync()
     {
-        if (_busy) return;
+        if (_busy)
+        {
+            // A new search or storage-location change during ZIP verification
+            // must not be discarded. Keep one latest request, not overlapping
+            // expensive archive scans or stale results on the operator screen.
+            _refreshRequested = true;
+            return;
+        }
         _busy = true;
-        var previous = _selected?.InspectionId;
-        StatusText.Text = "正在核查正式检测归档…";
         try
         {
-            var filter = DutFilter.Text;
-            var data = await Task.Run(() =>
-                ProductionInspectionArchive.ReadHistory(filter, 500)).ConfigureAwait(true);
-            InspectionGrid.ItemsSource = data;
-            var passed = data.Count(x => x.Result == "PASS");
-            var failed = data.Count(x => x.Result == "FAIL");
-            var other = data.Count - passed - failed;
-            StatusText.Text = "检测 " + data.Count + " 次 · PASS " + passed +
-                " · FAIL " + failed + (other == 0 ? "" :
-                    " · 未结案/异常 " + other) +
-                "。每行对应一次实体检测，复检独立记录；最多显示最近 500 次。";
-            var restore = data.FirstOrDefault(x => x.InspectionId == previous)
-                ?? data.FirstOrDefault();
-            InspectionGrid.SelectedItem = restore;
-            if (restore is not null) InspectionGrid.ScrollIntoView(restore);
-            if (restore is null) ShowSelection(null);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-            InvalidDataException or ArgumentException)
-        {
-            StatusText.Text = "读取正式检测历史失败：" + error.Message;
-            InspectionGrid.ItemsSource = null;
-            ShowSelection(null);
+            do
+            {
+                _refreshRequested = false;
+                var filter = DutFilter.Text;
+                StatusText.Text = "正在核查正式检测归档…";
+                try
+                {
+                    var data = await Task.Run(() =>
+                        ProductionInspectionArchive.ReadHistory(filter, 500));
+                    // A newer query is queued: never display this stale result.
+                    if (_refreshRequested) continue;
+                    var previous = _selected?.InspectionId;
+                    InspectionGrid.ItemsSource = data;
+                    var passed = data.Count(x => x.Result == "PASS");
+                    var failed = data.Count(x => x.Result == "FAIL");
+                    var other = data.Count - passed - failed;
+                    StatusText.Text = "检测 " + data.Count + " 次 · PASS " + passed +
+                        " · FAIL " + failed + (other == 0 ? "" :
+                            " · 未结案/异常 " + other) +
+                        "。每行对应一次实体检测，复检独立记录；最多显示最近 500 次。";
+                    var restore = data.FirstOrDefault(x => x.InspectionId == previous)
+                        ?? data.FirstOrDefault();
+                    InspectionGrid.SelectedItem = restore;
+                    if (restore is not null) InspectionGrid.ScrollIntoView(restore);
+                    if (restore is null) ShowSelection(null);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                    InvalidDataException or ArgumentException)
+                {
+                    if (_refreshRequested) continue;
+                    StatusText.Text = "读取正式检测历史失败：" + error.Message;
+                    InspectionGrid.ItemsSource = null;
+                    ShowSelection(null);
+                }
+            } while (_refreshRequested);
         }
         finally { _busy = false; }
     }
