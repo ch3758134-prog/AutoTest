@@ -40,7 +40,9 @@
         "HOST/src/AutoTest.Application/Production/ProductionPreparationService.cs",
         "HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs",
         "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs",
-        "HOST/src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs"
+        "HOST/src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs",
+        "HOST/src/AutoTest.Application/Production/StationDeviceConfigurationStore.cs",
+        "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.StationControls.cs"
       ]
     },
     {
@@ -92,7 +94,12 @@
         "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
         "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs",
         "HOST/src/AutoTest.Application/Production/StationActuationRecoveryStore.cs",
-        "HOST/src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs"
+        "HOST/src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs",
+        "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.StationControls.cs",
+        "HOST/src/AutoTest.Application/Production/HardwareConnectionService.cs",
+        "HOST/src/AutoTest.Application/Production/HardwareConnectionService.StationIndicators.cs",
+        "HOST/src/AutoTest.Application/Production/StationDeviceConfigurationStore.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/StationDeviceConfigurationTests.cs"
       ]
     },
     {
@@ -163,7 +170,8 @@
         "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs",
         "HOST/tests/AutoTest.Projects.Tests/ProjectRepositoryContractTests.cs",
         "HOST/tests/AutoTest.Projects.Tests/ControllerConfig/ControllerConfigurationTests.cs",
-        "HOST/tests/AutoTest.Desktop.Tests/Projects/PublicFlowRuntimeExpanderTests.cs"
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/PublicFlowRuntimeExpanderTests.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/StationDeviceConfigurationTests.cs"
       ]
     }
   ]
