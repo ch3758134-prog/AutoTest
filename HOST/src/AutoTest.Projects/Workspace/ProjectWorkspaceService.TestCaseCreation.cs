@@ -32,9 +32,8 @@ public sealed partial class ProjectWorkspaceService
         string sourceFile, CancellationToken ct = default)
     {
         var full = Path.GetFullPath(sourceFile);
-        var bytes = await File.ReadAllBytesAsync(full, ct);
-        if (bytes.Length is < 1 or > 8 * 1024 * 1024)
-            throw new InvalidDataException("TEST 用例文件为空或超过 8 MB。");
+        var bytes = await BoundedProjectFileReader.ReadAsync(
+            full, BoundedProjectFileReader.MaximumForKind(TestProgramKind), ct);
         var source = TestDocumentCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
         var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
         if (source.Walk().Any(step => step.Type == "CallPublicFlow"))
@@ -120,7 +119,8 @@ public sealed partial class ProjectWorkspaceService
             var planHash = await HashFileAsync(planPath, ct);
             if (!planHash.Equals(planAsset.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("TEST 顺序已由外部修改，不能覆盖。");
-            var oldPlan = TestProjectCodec.Decode(await File.ReadAllBytesAsync(planPath, ct));
+            var oldPlan = TestProjectCodec.Decode(await BoundedProjectFileReader.ReadAsync(
+                planPath, BoundedProjectFileReader.MaximumForKind(TestProjectKind), ct));
             var caseData = new UTF8Encoding(false).GetBytes(
                 TestDocumentCodec.Serialize(caseDocument));
             var caseRelative = ProjectStorageLayout.TestCasePath(name);
