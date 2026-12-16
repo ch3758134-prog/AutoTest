@@ -90,15 +90,17 @@ public sealed class ProductionInterruptionPresentationTests
             "TryStopPeriodicForCloseoutAsync(", StringComparison.Ordinal);
         var failed = run.IndexOf("periodicCloseout.FailureReason",
             first, StringComparison.Ordinal);
-        var physical = run.IndexOf("if (stationOperationsMayHaveStarted)",
+        var physical = run.IndexOf("CloseStationPhysicalOutputsAsync(",
             failed, StringComparison.Ordinal);
-        var ignition = run.IndexOf("RequestIgnOffForCleanupAsync(",
-            physical, StringComparison.Ordinal);
-        var release = run.IndexOf("ReleaseFixtureWithEvidenceAsync(",
+        var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+        var ignition = application.IndexOf("await RequestIgnOffForCleanupAsync(",
+            StringComparison.Ordinal);
+        var release = application.IndexOf("await ReleaseFixtureWithEvidenceAsync(",
             ignition, StringComparison.Ordinal);
         Assert.True(first >= 0 && failed > first && physical > failed &&
-            ignition > physical && release > ignition,
-            "A failed 0x52/0x53 must not jump past safe physical cleanup.");
+            ignition >= 0 && release > ignition,
+            "A failed 0x52/0x53 must not bypass Application physical cleanup.");
         Assert.Contains("ReadVerifiedPeriodicCloseoutAsync(", run);
         Assert.Contains("ReadyForProductionTerminal(", run);
     }
@@ -146,16 +148,22 @@ public sealed class ProductionInterruptionPresentationTests
             "RecordLocationContracts", "ProductionStationExecutionService.cs"));
         foreach (var action in new[]
                  {
-                     "AuthorizeFixtureScopeAsync(", "RevokeFixtureScopeAsync(",
-                     "TryStopPeriodicForCloseoutAsync(", "RequestIgnOffForCleanupAsync(",
+                     "AuthorizeFixtureScopeAsync(",
+                     "TryStopPeriodicForCloseoutAsync(",
+                     "CloseStationPhysicalOutputsAsync("
+                 })
+            Assert.Contains("ProductionStationExecutionService." + action, operatorRun);
+        foreach (var action in new[]
+                 {
+                     "RevokeFixtureScopeAsync(", "RequestIgnOffForCleanupAsync(",
                      "ReleaseFixtureWithEvidenceAsync(",
                      "ConfirmNormalFixtureReleaseAsync("
                  })
         {
-            Assert.Contains("ProductionStationExecutionService." + action, operatorRun);
-            Assert.Contains("public static async Task", application);
             Assert.Contains(action, application);
+            Assert.DoesNotContain("ProductionStationExecutionService." + action, operatorRun);
         }
+        Assert.Contains("public static async Task", application);
         Assert.DoesNotContain("await _hardware.StopMcuBroadcastAllAsync(", operatorRun);
         Assert.DoesNotContain("await _hardware.SendStationIgnAsync(", operatorRun);
         Assert.DoesNotContain("await _hardware.SendStationFixtureAsync(", operatorRun);
@@ -177,17 +185,27 @@ public sealed class ProductionInterruptionPresentationTests
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
-        var release = run.IndexOf(
-            "ProductionStationExecutionService.ConfirmNormalFixtureReleaseAsync(",
+        var closeout = run.IndexOf(
+            "ProductionStationExecutionService.CloseStationPhysicalOutputsAsync(",
             StringComparison.Ordinal);
         var report = run.IndexOf("OperatorReceiptWriter.SaveHtml(",
             StringComparison.Ordinal);
         var terminal = run.IndexOf("inspectionCapture.PackageAndCommitTerminalAsync(",
             StringComparison.Ordinal);
-        Assert.True(release >= 0 && release < report && report < terminal,
-            "A candidate PASS/FAIL must not be written before confirmed fixture release.");
+        Assert.True(closeout >= 0 && closeout < report && report < terminal,
+            "A candidate PASS/FAIL must wait for the entire physical closeout.");
+        var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+        var revoke = application.IndexOf("await RevokeFixtureScopeAsync(",
+            StringComparison.Ordinal);
+        var recover = application.IndexOf("await ConfirmNormalFixtureReleaseAsync(",
+            revoke, StringComparison.Ordinal);
+        var returned = application.IndexOf("return new StationOutputCloseoutResult(",
+            recover, StringComparison.Ordinal);
+        Assert.True(revoke >= 0 && recover > revoke && returned > recover,
+            "Application must certify GPIO recovery after revocation before return.");
         var releaseFailure = run.IndexOf(
-            "夹具最终释放核对失败：", StringComparison.Ordinal);
+            "夹具最终释放核对失败", StringComparison.Ordinal);
         Assert.InRange(releaseFailure, 0, report - 1);
     }
 
