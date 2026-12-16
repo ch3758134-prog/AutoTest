@@ -779,4 +779,31 @@ public sealed class ProductionInspectionArchiveTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public void BrokenCertificationMarkerRemainsVisibleAsAbnormalHistory()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-corrupt-marker-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(5), "ECU-BAD-MARKER", true);
+            File.WriteAllText(Path.Combine(folder,
+                id.ToString("N") + ".committed.json"), "{broken-json");
+            var row = Assert.Single(ProductionInspectionArchive.ReadHistory(
+                archiveRoot: root));
+            Assert.Equal(id, row.InspectionId);
+            Assert.Equal("记录异常", row.Result);
+            Assert.False(row.HasCertifiedReport);
+            Assert.Null(row.ReportPath);
+            Assert.Contains("归档", row.Error);
+            Assert.Equal(1, ProductionInspectionArchive.ReadDay(
+                started.LocalDateTime.Date, root).Corrupt);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }

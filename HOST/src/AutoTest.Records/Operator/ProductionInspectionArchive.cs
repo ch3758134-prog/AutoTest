@@ -783,8 +783,27 @@ public static class ProductionInspectionArchive
                     var html = Path.Combine(day, id.ToString("N") + ".html");
                     var marker = MarkerPath(day, id);
                     var hasMarker = File.Exists(marker);
-                    var certified = ended.HasValue && hasMarker && File.Exists(html) &&
-                        VerifyTerminal(day, id, outcome, Sha(receipt), Sha(File.ReadAllBytes(html)));
+                    var certified = false;
+                    var certificateError = "";
+                    if (ended.HasValue && hasMarker && File.Exists(html))
+                    {
+                        try
+                        {
+                            certified = VerifyTerminal(day, id, outcome,
+                                Sha(receipt), Sha(File.ReadAllBytes(html)));
+                        }
+                        catch (Exception error) when (error is IOException or
+                            UnauthorizedAccessException or JsonException or
+                            InvalidDataException or ArgumentException or FormatException)
+                        {
+                            // A damaged ZIP or unreadable terminal marker is
+                            // still an identifiable physical attempt. Never
+                            // silently omit it from the station history.
+                            certificateError = "检测归档无法校验：" + error.Message;
+                        }
+                    }
+                    if (hasMarker && !certified && certificateError.Length == 0)
+                        certificateError = "检测终态标记、HTML 或 ZIP 内容不一致。";
                     // Never derive a release verdict from the uncommitted JSON.
                     var verdict = certified ? outcome switch
                     {
@@ -822,7 +841,9 @@ public static class ProductionInspectionArchive
                     }
                     var entry = new InspectionHistoryEntry(id, dut, started, ended, verdict,
                         Field(row, "ProjectName"), Field(row, "ProjectPath"),
-                        Field(row, "FlashState"), Field(row, "Error"),
+                        Field(row, "FlashState"),
+                        certificateError.Length == 0 ? Field(row, "Error") :
+                            certificateError,
                         cases, events, file, certified ? html : null,
                         Field(row, "StartSource"))
                     {
