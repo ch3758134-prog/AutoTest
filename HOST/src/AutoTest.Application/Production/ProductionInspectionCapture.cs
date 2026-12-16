@@ -286,8 +286,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         if (!File.Exists(source))
                             throw new FileNotFoundException("检测证据不存在：" + entryName, source);
                         await using var input = File.OpenRead(source);
-                        if (maximumBytes is { } limit &&
-                            (input.Length < 1 || input.Length > limit))
+                        if (maximumBytes is { } initialMaximum &&
+                            (input.Length < 1 || input.Length > initialMaximum))
                             throw new InvalidDataException(
                                 "检测归档来源大小异常：" + entryName);
                         var entry = zip.CreateEntry(entryName.Replace('\\', '/'),
