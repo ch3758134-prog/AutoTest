@@ -397,7 +397,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     /// updates observable raw text, then asks the operator to match a project.
     /// A project failure cannot make the input vanish.
     /// </summary>
-    private void DeliverBarcode(string raw, string hex, string source)
+    private void DeliverBarcode(string raw, string hex, string source,
+        DateTimeOffset? receivedAtUtc = null)
     {
         LastRaw = raw;
         LastHex = hex;
@@ -419,7 +420,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         }
         Status = "收到编号：" + raw;
         var observation = new PhysicalBarcodeObservation(
-            raw, source, DateTimeOffset.UtcNow);
+            raw, source, receivedAtUtc ?? DateTimeOffset.UtcNow);
         try { BarcodeReceived?.Invoke(observation); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -485,7 +486,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             if (complete is not null && !ct.IsCancellationRequested)
             {
                 var hex = source.LastFrameHex ?? "";
-                // Capture source and its incarnation BEFORE the async UI
+                var receivedAtUtc = DateTimeOffset.UtcNow;
+                // Capture source, timestamp and incarnation BEFORE the async UI
                 // handoff. The _source and ConnectedPort fields may refer to
                 // a different USB scanner by the time this runs.
                 OnUi(() =>
@@ -493,7 +495,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
                     if (!IsCurrentComSession(source, generation)) return;
                     if (!string.Equals(ConnectedPort, port,
                             StringComparison.OrdinalIgnoreCase)) return;
-                    DeliverBarcode(complete, hex, port);
+                    DeliverBarcode(complete, hex, port, receivedAtUtc);
                 });
             }
         }

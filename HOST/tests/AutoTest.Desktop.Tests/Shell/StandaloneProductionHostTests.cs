@@ -210,7 +210,8 @@ public sealed class StandaloneProductionHostTests
         Assert.Contains("Interlocked.Increment(ref _connectionGeneration)", source);
         Assert.Contains("ReadLoopAsync(\n                openedSource, settings.PortName, generation", source);
         Assert.Contains("if (!IsCurrentComSession(source, generation)) return;", source);
-        Assert.Contains("DeliverBarcode(complete, hex, port);", source);
+        Assert.Contains("var receivedAtUtc = DateTimeOffset.UtcNow;", source);
+        Assert.Contains("DeliverBarcode(complete, hex, port, receivedAtUtc);", source);
         Assert.Contains("IsConnected = false;", source);
         Assert.Contains("_source.IncompleteFrameObserved -= _sourcePartialHandler;", source);
         Assert.DoesNotContain("await _source!.ReadLineAsync(ct)", source);
