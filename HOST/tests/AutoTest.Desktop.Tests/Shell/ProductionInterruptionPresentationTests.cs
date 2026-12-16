@@ -283,6 +283,7 @@ public sealed class ProductionInterruptionPresentationTests
             ign > clamp && recheck > ign,
             "Station must read actual STOP/GPIO/IGN and recheck recovery marker before new DUT.");
         Assert.Contains("hardware.RequireFrozenEcuCanSession(", body);
+        Assert.Contains("if (formalProduction || fixturePlan.Press.Count > 0)", body);
     }
 
     [Fact]
