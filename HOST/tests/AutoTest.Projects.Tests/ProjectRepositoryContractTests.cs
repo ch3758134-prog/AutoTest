@@ -4,6 +4,8 @@ using AutoTest.Contracts;
 using AutoTest.Projects.Project;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Resources;
+using AutoTest.Testing.Authoring;
+using System.Text;
 using Xunit;
 namespace AutoTest.Projects.Tests;
 public sealed class ProjectRepositoryContractTests
@@ -29,6 +31,58 @@ public sealed class ProjectRepositoryContractTests
             await Assert.ThrowsAsync<InvalidDataException>(() =>
                 library.ImportFileAsync(source));
             Assert.False(Directory.Exists(library.RootDirectory));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task OversizedExistingLibraryEntryCannotBeReadToCompareSameName()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-library-collision-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var library = new LocalResourceLibrary(root);
+            var folder = Path.Combine(root, "TEST");
+            Directory.CreateDirectory(folder);
+            var old = Path.Combine(folder, "检测.test.json");
+            // Existing library file may be corrupt or externally replaced.
+            // The new validated TEST must be saved under another actual name.
+            using (var stream = File.Create(old))
+                stream.SetLength(8L * 1024 * 1024 + 1);
+            var valid = Encoding.UTF8.GetBytes(TestDocumentCodec.Serialize(
+                TestDocument.Create("检测")));
+            var saved = await library.StoreAsync(
+                ProjectWorkspaceService.TestProgramKind, "检测", valid);
+            Assert.Equal("检测 (2)", saved.Name);
+            Assert.Equal(valid, await File.ReadAllBytesAsync(saved.FullPath));
+            Assert.Equal(8L * 1024 * 1024 + 1, new FileInfo(old).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task WaveLibrarySelectionRejectsOversizedChangedSourceBeforeImport()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-library-limit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var library = new LocalResourceLibrary(root);
+            var folder = Path.Combine(root, "WAVE");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "波形.wave-standard.json");
+            using (var stream = File.Create(path))
+                stream.SetLength(64L * 1024 * 1024 + 1);
+            var selected = new LibraryResource(
+                LocalResourceLibrary.WaveStandardKind, "波形", path, "",
+                File.GetLastWriteTimeUtc(path));
+            // Project is deliberately absent: validation must reject the
+            // oversized selected file BEFORE any project operation.
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                library.AddWaveStandardToProjectAsync(null!, selected));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
