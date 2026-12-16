@@ -1895,26 +1895,27 @@ public sealed partial class AutomaticTestHomeViewModel
                     // operations only; don't stall the WPF dispatcher while
                     // reading thousands of CAN rows and large wave payloads.
                     // The durable marker is still strictly AFTER ZIP close.
-                    await Task.Run(() => inspectionCapture.PackageAsync(
-                        Path.Combine(ProductionInspectionArchive.FolderFor(started, productionDataRoot),
-                            _operatorRunId.ToString("N") + ".json"),
-                        htmlReport, opened.Definition, opened.RootDirectory,
-                        opened.ManifestPath, opened.ManifestSha256,
-                        completedCaseEvidence, archiveRequiredAssets,
-                        frozen.PreparationFingerprint, frozen.FirmwareSha256,
-                        NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
-                        frozen.NativeProfileSha256,
-                        InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot)));
-                    // A STOP requested while the potentially long ZIP was
-                    // being assembled must not be promoted to PASS/FAIL at the
-                    // later durable terminal-marker boundary.
-                    if (ct.IsCancellationRequested || _emergencyStopLatched)
-                        throw new OperationCanceledException(
-                            "归档提交前收到停止请求，本次检测不得产生正式终态。", ct);
-                    await Task.Run(() => ProductionInspectionArchive.CommitTerminal(
-                        started, _operatorRunId, outcome, productionDataRoot,
-                        requireArchive: true));
+                    // One Application-owned transaction packages the pinned
+                    // evidence, checks STOP before the marker, and commits the
+                    // immutable parent verdict. Do not let WPF choose the gap
+                    // between ZIP creation and formal result publication.
+                    var rawCleanupWarning = await Task.Run(() =>
+                        inspectionCapture.PackageAndCommitTerminalAsync(
+                            outcome,
+                            Path.Combine(ProductionInspectionArchive.FolderFor(
+                                    started, productionDataRoot),
+                                _operatorRunId.ToString("N") + ".json"),
+                            htmlReport, opened.Definition, opened.RootDirectory,
+                            opened.ManifestPath, opened.ManifestSha256,
+                            completedCaseEvidence, archiveRequiredAssets,
+                            frozen.PreparationFingerprint, frozen.FirmwareSha256,
+                            NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
+                            frozen.NativeProfileSha256,
+                            InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot),
+                            ct));
                     terminalCommitted = true;
+                    if (!string.IsNullOrWhiteSpace(rawCleanupWarning))
+                        SetProductionPostCommitWarning(rawCleanupWarning);
                     // Publish the exact committed result before any UI or
                     // report-link notification can fail.
                     _productionVerdict = InspectionRunFacts.ArchivedOperatorLabel(outcome);
