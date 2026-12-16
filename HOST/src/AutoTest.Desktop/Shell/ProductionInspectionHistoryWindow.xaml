@@ -70,7 +70,7 @@
        FontWeight="Bold" Margin="0,10,0,7"/>
       <TextBlock x:Name="SelectedProject" Text="工程：—"
        Foreground="#567087" TextWrapping="Wrap" Margin="0,0,0,4"/>
-      <TextBlock x:Name="SelectedFlash" Text="FLASH：—"
+      <TextBlock x:Name="SelectedFlash" Text="烧录：—"
        Foreground="#567087" TextWrapping="Wrap" Margin="0,0,0,4"/>
       <TextBlock x:Name="SelectedStart" Text="START：—"
        Foreground="#567087" TextWrapping="Wrap" Margin="0,0,0,9"/>
