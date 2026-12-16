@@ -65,9 +65,8 @@ public static class NativeFlashProfileStore
     {
         var file = FullProfilePath(root);
         if (!File.Exists(file)) return null;
-        var data = await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false);
-        if (data.Length > 128 * 1024)
-            throw new InvalidDataException("原生烧录 Profile 文件超过大小限制。");
+        var data = await FlashFileReader.ReadAsync(
+            file, FlashFileReader.MaximumProfileBytes, ct).ConfigureAwait(false);
         var document = JsonSerializer.Deserialize<NativeFlashProfileDocument>(data, Json)
             ?? throw new InvalidDataException("原生 Profile 文件为空。");
         document.ValidateDraft();
@@ -150,6 +149,9 @@ public static class NativeFlashProfileStore
                 throw new InvalidDataException("不能替换已有原生 Profile 的稳定身份。");
             var next = draft with { Revision = (old?.Profile.Revision ?? 0) + 1 };
             var bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
+            if (bytes.Length > FlashFileReader.MaximumProfileBytes)
+                throw new InvalidDataException(
+                    "原生烧录配置超出可重新打开的大小，拒绝写入。");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             var backup = path + "." + Guid.NewGuid().ToString("N") + ".bak";
@@ -163,7 +165,9 @@ public static class NativeFlashProfileStore
                 {
                     if (!File.Exists(path))
                         throw new IOException("原生 Profile 在提交前被外部删除。");
-                    var current = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+                    var current = await FlashFileReader.ReadAsync(
+                        path, FlashFileReader.MaximumProfileBytes, ct)
+                        .ConfigureAwait(false);
                     var currentHash = Convert.ToHexString(SHA256.HashData(current));
                     if (!currentHash.Equals(old.ProfileSha256,
                             StringComparison.OrdinalIgnoreCase))
@@ -180,8 +184,9 @@ public static class NativeFlashProfileStore
                         throw new IOException("新原生 Profile 创建前已有其他写入者，拒绝覆盖。");
                     File.Move(temporary, path);
                 }
-                var verified = await File.ReadAllBytesAsync(path, CancellationToken.None)
-                    .ConfigureAwait(false);
+                var verified = await FlashFileReader.ReadAsync(
+                    path, FlashFileReader.MaximumProfileBytes,
+                    CancellationToken.None).ConfigureAwait(false);
                 if (!string.Equals(Convert.ToHexString(SHA256.HashData(verified)),
                         expectedHash, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("烧录配置保存后的内容回读不一致。");
@@ -195,7 +200,9 @@ public static class NativeFlashProfileStore
                 // external edit; leave the backup for manual recovery instead.
                 if (replaced && File.Exists(backup) && File.Exists(path) &&
                     string.Equals(Convert.ToHexString(SHA256.HashData(
-                        File.ReadAllBytes(path))), expectedHash,
+                        FlashFileReader.Read(
+                            path, FlashFileReader.MaximumProfileBytes))),
+                        expectedHash,
                         StringComparison.OrdinalIgnoreCase))
                     File.Replace(backup, path, null);
                 throw;
@@ -236,7 +243,9 @@ public static class NativeFlashProfileStore
     private static async Task<ImportedAsset> ImportContentAddressedAsync(string root,
         string source, string folder, string sha, string extension, CancellationToken ct)
     {
-        var sourceBytes = await File.ReadAllBytesAsync(source, ct).ConfigureAwait(false);
+        var sourceBytes = await FlashFileReader.ReadAsync(
+            source, FlashFileReader.MaximumFirmwareBytes, ct)
+            .ConfigureAwait(false);
         if (!string.Equals(Convert.ToHexString(SHA256.HashData(sourceBytes)), sha,
                 StringComparison.OrdinalIgnoreCase))
             throw new IOException("导入过程中源资源发生修改，拒绝保存。");
@@ -250,7 +259,9 @@ public static class NativeFlashProfileStore
         if (File.Exists(destination))
         {
             var savedHash = Convert.ToHexString(SHA256.HashData(
-                await File.ReadAllBytesAsync(destination, ct).ConfigureAwait(false)));
+                await FlashFileReader.ReadAsync(
+                    destination, FlashFileReader.MaximumFirmwareBytes, ct)
+                    .ConfigureAwait(false)));
             if (!savedHash.Equals(sha, StringComparison.OrdinalIgnoreCase))
             {
                 var stem = Path.GetFileNameWithoutExtension(source);
@@ -261,7 +272,9 @@ public static class NativeFlashProfileStore
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         if (File.Exists(destination))
         {
-            var live = await File.ReadAllBytesAsync(destination, ct).ConfigureAwait(false);
+            var live = await FlashFileReader.ReadAsync(
+                destination, FlashFileReader.MaximumFirmwareBytes, ct)
+                .ConfigureAwait(false);
             if (!string.Equals(Convert.ToHexString(SHA256.HashData(live)), sha,
                     StringComparison.OrdinalIgnoreCase))
                 throw new IOException("工程内资源名称相同但内容 SHA 不符，已拒绝覆盖。");
