@@ -38,7 +38,9 @@ public static class ProjectBundleContractAudit
             var file = ProjectPathPolicy.Normalize(root, asset.RelativePath);
             if (!File.Exists(file))
                 throw new InvalidDataException("资源文件不存在：" + asset.RelativePath);
-            var bytes = await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false);
+            var bytes = await BoundedProjectFileReader.ReadAsync(
+                file, BoundedProjectFileReader.MaximumForKind(asset.Kind), ct)
+                .ConfigureAwait(false);
             if (!asset.VerifyHash(bytes))
                 throw new InvalidDataException("资源文件 SHA256 与工程清单不一致：" + asset.Name);
             return bytes;
