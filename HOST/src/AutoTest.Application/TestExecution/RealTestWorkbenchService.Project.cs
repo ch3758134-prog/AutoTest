@@ -489,6 +489,14 @@ public sealed partial class RealTestWorkbenchService
                     CompletedCases = _next, PlannedCases = _pinnedCases.Length,
                     PinnedCases = _pinnedCases.Select(x => new
                         { TestDocumentId = x.Id.ToString(), Fingerprint = x.Sha }).ToArray(),
+                    WaveReferences = _pinnedWaveReferences.Values
+                        .OrderBy(x => x.Asset.Id.Value)
+                        .Select(x => new
+                        {
+                            AssetId = x.Asset.Id.Value,
+                            Revision = x.Asset.Revision.Value,
+                            Sha256 = x.Asset.Fingerprint.Sha256
+                        }).ToArray(),
                     Cases = _cases.ToArray(),
                     PeriodicCaseBoundaries = _periodicCaseBoundaries.ToArray(),
                     PeriodicCan = Actions.PeriodicEvidenceSnapshot(),

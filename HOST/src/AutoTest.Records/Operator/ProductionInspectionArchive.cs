@@ -405,6 +405,50 @@ public static class ProductionInspectionArchive
                 !session.TryGetProperty("DutSerial", out var dut) ||
                 dut.GetString() != parent.GetProperty("DutSerial").GetString())
                 throw new InvalidDataException("整组 TEST 会话身份或用例数量与本台不一致。");
+            // From the first pinned-session release onward the ZIP contains
+            // the full immutable WAVE standard closure, not just references
+            // that happened to appear in successful comparison facts.
+            // Older certified archives without this field are still readable.
+            if (session.TryGetProperty("WaveReferences", out var standardPins))
+            {
+                if (standardPins.ValueKind != JsonValueKind.Array)
+                    throw new InvalidDataException("波形标准冻结清单格式无效。");
+                var expectedStandards = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var pin in standardPins.EnumerateArray())
+                {
+                    if (!pin.TryGetProperty("AssetId", out var identity) ||
+                        !identity.TryGetGuid(out var id) || id == Guid.Empty ||
+                        !pin.TryGetProperty("Revision", out var revision) ||
+                        !revision.TryGetInt32(out var version) || version < 1 ||
+                        !pin.TryGetProperty("Sha256", out var hash) ||
+                        hash.ValueKind != JsonValueKind.String ||
+                        hash.GetString() is not { Length: 64 } expectedSha ||
+                        !expectedSha.All(Uri.IsHexDigit))
+                        throw new InvalidDataException("冻结的标准波形身份无效。");
+                    var name = "snapshot/wave-standards/assets/" +
+                        id.ToString("N") + "-r" + version + ".wfm.json";
+                    if (!expectedStandards.Add(name) ||
+                        !checkedFiles.TryGetValue(name, out var actual) ||
+                        !string.Equals(actual, expectedSha,
+                            StringComparison.OrdinalIgnoreCase) ||
+                        !entries.TryGetValue(name + ".sha256", out var sidecar) ||
+                        !checkedFiles.ContainsKey(name + ".sha256"))
+                        throw new InvalidDataException(
+                            "归档缺少冻结波形标准或内容 SHA 不一致：" + name);
+                    using var stream = new StreamReader(sidecar.Open());
+                    if (!string.Equals(stream.ReadToEnd().Trim(), actual,
+                            StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException(
+                            "冻结波形标准旁证 SHA 无效：" + name);
+                }
+                if (checkedFiles.Keys.Where(name =>
+                        name.StartsWith("snapshot/wave-standards/assets/",
+                            StringComparison.Ordinal) &&
+                        name.EndsWith(".wfm.json", StringComparison.Ordinal))
+                    .Any(name => !expectedStandards.Contains(name)))
+                    throw new InvalidDataException(
+                        "正式检测档案混入本次 TEST 未冻结的标准波形。");
+            }
             if (formalOutcome &&
                 (!session.TryGetProperty("ProjectCanTimelineDropped", out var sessionDrops) ||
                  sessionDrops.GetInt64() != 0))

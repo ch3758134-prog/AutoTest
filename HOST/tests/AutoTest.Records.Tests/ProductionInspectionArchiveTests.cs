@@ -61,7 +61,8 @@ public sealed class ProductionInspectionArchiveTests
         long? claimedCanReceived = null, bool emptyCanStream = false,
         bool emptyCaseFacts = false, bool falseAssertionInPass = false,
         bool missingStandardSnapshot = false,
-        bool wrongFirmwareManifestHash = false, bool wrongProfileFirmwareHash = false)
+        bool wrongFirmwareManifestHash = false, bool wrongProfileFirmwareHash = false,
+        bool missingFrozenStandard = false)
     {
         var firmware = Encoding.UTF8.GetBytes(":00000001FF\n");
         var firmwareHash = Convert.ToHexString(SHA256.HashData(firmware));
@@ -143,6 +144,14 @@ public sealed class ProductionInspectionArchiveTests
                         ProjectRunId = inspectionId, CompletedCases = count,
                         DutSerial = receipt.GetProperty("DutSerial").GetString(),
                         ProjectCanTimelineDropped = timelineDropped,
+                        WaveReferences = missingFrozenStandard ? new object[]
+                        {
+                            new
+                            {
+                                AssetId = Guid.NewGuid(), Revision = 1,
+                                Sha256 = new string('A', 64)
+                            }
+                        } : Array.Empty<object>(),
                         Cases = receipt.GetProperty("Cases").EnumerateArray()
                             .Select((child, index) => new
                             {
@@ -874,6 +883,31 @@ public sealed class ProductionInspectionArchiveTests
             var day = ProductionInspectionArchive.ReadDay(started.LocalDateTime.Date, root);
             Assert.Equal(0, day.Passed);
             Assert.Equal(1, day.Corrupt);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void SessionPinnedWaveStandardMustBePresentEvenWhenNoComparisonSucceeded()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-pin-audit-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(5), "ECU-WAVE-PIN", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN_RX",
+                missingFrozenStandard: true);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(folder, stem + ".committed.json")));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

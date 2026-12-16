@@ -222,6 +222,12 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         files.Add(new { Name = entryName, Bytes = size, Sha256 = hash });
                     }
 
+                    // Use the runtime session's immutable pins as the
+                    // authoritative list. It includes standards selected by
+                    // TEST even if a failed judgement produced no comparison
+                    // payload. The authored catalog may contain other drafts.
+                    var pinnedReferences = new Dictionary<string, ReferenceRef>(
+                        StringComparer.Ordinal);
                     await AddAsync(parentJson, "inspection.json");
                     await AddAsync(parentHtml, "report.html");
                     await AddAsync(_rawPath, "can/inspection.jsonl");
@@ -242,7 +248,29 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                                 session.GetProperty("CompletedCases").GetInt32() != cases.Count ||
                                 session.GetProperty("DutSerial").GetString() is not { Length: > 0 })
                                 throw new InvalidDataException(
-                                    "连续 TEST 会话汇总与本台检测记录不一致。");
+                                    "连续 TEST 会话汇总与本台检测记录不一致.");
+                            var pinned = session.GetProperty("WaveReferences");
+                            if (pinned.ValueKind != JsonValueKind.Array)
+                                throw new InvalidDataException(
+                                    "连续 TEST 缺少波形标准冻结清单。");
+                            foreach (var item in pinned.EnumerateArray())
+                            {
+                                var assetId = item.GetProperty("AssetId").GetGuid();
+                                var revision = item.GetProperty("Revision").GetInt32();
+                                var sha = item.GetProperty("Sha256").GetString();
+                                if (assetId == Guid.Empty || revision < 1 ||
+                                    sha is not { Length: 64 } || !sha.All(Uri.IsHexDigit))
+                                    throw new InvalidDataException(
+                                        "连续 TEST 波形标准指纹无效。");
+                                var name = "snapshot/wave-standards/assets/" +
+                                    assetId.ToString("N") + "-r" + revision + ".wfm.json";
+                                var reference = new ReferenceRef(new AssetRef(
+                                    AssetId.Create(assetId), AssetRevision.Create(revision),
+                                    RevisionFingerprint.FromSha256(sha)));
+                                if (!pinnedReferences.TryAdd(name, reference))
+                                    throw new InvalidDataException(
+                                        "连续 TEST 波形标准清单存在重复项。");
+                            }
                         }
                         await AddAsync(summaryPath, "project-run/summary.json");
                         await AddAsync(projectRun + ".timeline.json",
@@ -304,8 +332,6 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                     // The mutable catalog may also hold years of retired
                     // standards. Only the immutable standards that actual
                     // WAVE facts in this TEST used belong to its evidence ZIP.
-                    var pinnedReferences = new Dictionary<string, ReferenceRef>(
-                        StringComparer.Ordinal);
                     var waveIds = new Dictionary<Guid, Guid>();
                     for (var index = 0; index < cases.Count; index++)
                     {
@@ -377,7 +403,11 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                                     StringComparison.OrdinalIgnoreCase))
                                 throw new InvalidDataException(
                                     "同一波形标准版本存在相互冲突的来源指纹：" + filename);
-                            pinnedReferences[archiveName] = reference;
+                            if (!pinnedReferences.TryGetValue(archiveName, out var frozen) ||
+                                frozen != reference)
+                                throw new InvalidDataException(
+                                    "实际波形证据使用的参考标准不属于本次冻结的 TEST：" +
+                                    filename);
                         }
                         var sidecar = wavePath + ".sha256";
                         var expectedSha = (await File.ReadAllTextAsync(
