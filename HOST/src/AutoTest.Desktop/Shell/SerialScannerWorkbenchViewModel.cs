@@ -348,8 +348,9 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             IsConnected = true;
             _autoConnectEnabled = true;
             DeviceStatus = "COM " + settings.PortName + " 已打开，等待扫码数据。";
+            var readToken = _readStop.Token;
             _readTask = Task.Run(() => ReadLoopAsync(
-                openedSource, settings.PortName, generation, _readStop.Token));
+                openedSource, settings.PortName, generation, readToken));
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
