@@ -383,8 +383,12 @@ public sealed partial class RealTestWorkbenchService
                 productionRun ? "REAL_SERIAL_SCANNER_PROJECT_MATCH"
                     : "OPERATOR_OR_KEYBOARD_WEDGE_UNVERIFIED");
         var location = typeof(RealTestWorkbenchService).Assembly.Location;
-        var build = File.Exists(location)
-            ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(location)))
+        // Actual executable evidence is hashed from disk as a stream; an
+        // arbitrarily large or substituted assembly must not be copied into
+        // the process solely to create a TEST receipt.
+        using var buildSource = File.Exists(location) ? File.OpenRead(location) : null;
+        var build = buildSource is not null
+            ? Convert.ToHexString(SHA256.HashData(buildSource))
             : typeof(RealTestWorkbenchService).Assembly.FullName ?? "HOST_BUILD_UNKNOWN";
         return RunRecord.CreateFromSnapshot(snapshot, identity,
             unboundDut || isolatedStep ? RecordRunMode.Diagnostic :
