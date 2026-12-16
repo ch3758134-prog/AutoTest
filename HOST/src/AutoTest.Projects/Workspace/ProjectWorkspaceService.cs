@@ -698,7 +698,8 @@ public sealed partial class ProjectWorkspaceService
                         await stream.FlushAsync(ct).ConfigureAwait(false);
                     }
                     await EnsureManifestUnchangedAsync(current, ct).ConfigureAwait(false);
-                    await ProjectRepository.SaveDefinitionAsync(editor.Current, current.ManifestPath, ct)
+                    await ProjectRepository.SaveDefinitionAsync(editor.Current, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256)
                         .ConfigureAwait(false);
                     committed = true;
                     var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct)
@@ -763,7 +764,8 @@ public sealed partial class ProjectWorkspaceService
 
             await EnsureManifestUnchangedAsync(current, ct);
             next = next.WithRevision().Validate();
-            await ProjectRepository.SaveDefinitionAsync(next, current.ManifestPath, ct);
+            await ProjectRepository.SaveDefinitionAsync(next, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256);
             var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
             var hash = await HashFileAsync(current.ManifestPath, ct);
             Current = new OpenProjectContext(verified, current.ManifestPath, hash);
@@ -843,7 +845,8 @@ public sealed partial class ProjectWorkspaceService
                         Directory.CreateDirectory(Path.GetDirectoryName(newFile)!);
                         File.Move(oldFile, newFile);
                     }
-                    await ProjectRepository.SaveDefinitionAsync(next, current.ManifestPath, ct);
+                    await ProjectRepository.SaveDefinitionAsync(next, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256);
                     committed = true;
                     var reopened = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath,
                         CancellationToken.None);
@@ -907,8 +910,8 @@ public sealed partial class ProjectWorkspaceService
             try
             {
                 if (moved) File.Move(previousPath, nextPath);
-                await ProjectRepository.SaveDefinitionAsync(definition,
-                    current.ManifestPath, ct).ConfigureAwait(false);
+                await ProjectRepository.SaveDefinitionAsync(definition, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256).ConfigureAwait(false);
                 committed = true;
                 var reopened = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath,
                     CancellationToken.None).ConfigureAwait(false);
@@ -950,7 +953,8 @@ public sealed partial class ProjectWorkspaceService
                 var editor = new ResourceEditService(current.Definition);
                 change(editor);
                 await EnsureManifestUnchangedAsync(current, ct).ConfigureAwait(false);
-                await ProjectRepository.SaveDefinitionAsync(editor.Current, current.ManifestPath, ct)
+                await ProjectRepository.SaveDefinitionAsync(editor.Current, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256)
                     .ConfigureAwait(false);
                 var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct)
                     .ConfigureAwait(false);
