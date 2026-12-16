@@ -1830,10 +1830,10 @@ public sealed partial class AutomaticTestHomeViewModel
             // release, missing GPIO acknowledgment or failed scope revocation
             // must never publish a candidate PASS/FAIL as a normal DUT cycle.
             if (formalProduction && productionOutcomeCandidate is not null &&
-                (!periodicSessionClosed ||
-                 !InspectionRunFacts.StationReadyForTerminal(
-                     fixtureActuationAttempted, fixtureReleaseComplete,
-                     fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed)))
+                !InspectionRunFacts.ReadyForProductionTerminal(
+                    periodicSessionClosed, fixtureActuationAttempted,
+                    fixtureReleaseComplete, fixtureScopeRevoked,
+                    ignOnAttempted, ignOffConfirmed))
             {
                 productionOutcomeCandidate = null;
                 outcome = "工位受控收尾未完成 · 检测未完成";
