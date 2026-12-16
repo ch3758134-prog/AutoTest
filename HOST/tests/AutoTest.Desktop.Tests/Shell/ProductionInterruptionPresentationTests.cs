@@ -42,7 +42,7 @@ public sealed class ProductionInterruptionPresentationTests
             StringComparison.Ordinal);
         var report = run.IndexOf("OperatorReceiptWriter.SaveHtml(",
             StringComparison.Ordinal);
-        var terminal = run.IndexOf("ProductionInspectionArchive.CommitTerminal(",
+        var terminal = run.IndexOf("inspectionCapture.PackageAndCommitTerminalAsync(",
             StringComparison.Ordinal);
         Assert.True(release >= 0 && release < report && report < terminal,
             "A candidate PASS/FAIL must not be written before confirmed fixture release.");
@@ -56,13 +56,17 @@ public sealed class ProductionInterruptionPresentationTests
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
-        var zip = run.IndexOf("inspectionCapture.PackageAsync(", StringComparison.Ordinal);
-        var stop = run.IndexOf("if (ct.IsCancellationRequested || _emergencyStopLatched)",
+        var archivePath = Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionInspectionCapture.cs");
+        var archive = File.ReadAllText(archivePath);
+        var zip = archive.IndexOf("_ = await PackageAsync(", StringComparison.Ordinal);
+        var stop = archive.IndexOf("ct.ThrowIfCancellationRequested();",
             zip, StringComparison.Ordinal);
-        var marker = run.IndexOf("ProductionInspectionArchive.CommitTerminal(",
-            zip, StringComparison.Ordinal);
+        var marker = archive.IndexOf("ProductionInspectionArchive.CommitTerminal(",
+            stop, StringComparison.Ordinal);
         Assert.True(zip >= 0 && stop > zip && marker > stop,
-            "An operator STOP after ZIP packaging must be checked before publishing a terminal record.");
+            "STOP during ZIP packaging must be checked before the Application commits a terminal record.");
+        Assert.Contains("PackageAndCommitTerminalAsync(", run);
         Assert.Contains("var stoppedBeforeCommit = error is OperationCanceledException", run);
         Assert.Contains("outcome = \"执行被取消，检测未完成\";", run);
         Assert.Contains("_productionVerdict = stoppedBeforeCommit", run);
@@ -137,7 +141,7 @@ public sealed class ProductionInterruptionPresentationTests
             StringComparison.Ordinal);
         var html = run.IndexOf("OperatorReceiptWriter.SaveHtml(",
             StringComparison.Ordinal);
-        var save = run.IndexOf("ProductionInspectionArchive.CommitTerminal(",
+        var save = run.IndexOf("inspectionCapture.PackageAndCommitTerminalAsync(",
             StringComparison.Ordinal);
         Assert.True(freeze >= 0 && freeze < html && html < save,
             "HTML and JSON must not independently choose the physical end time.");
