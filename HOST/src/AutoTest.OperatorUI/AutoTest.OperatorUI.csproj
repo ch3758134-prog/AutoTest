@@ -2,8 +2,18 @@
   <PropertyGroup>
     <UseWPF>true</UseWPF>
     <AssemblyName>AutoTest.OperatorUI</AssemblyName>
-    <RootNamespace>AutoTest.Desktop.Shell</RootNamespace>
   </PropertyGroup>
+  <!-- Like the engineering WPF host, the generated temporary markup
+       assembly uses the resolved ReferencePath of the actual owner build.
+       Re-resolving ProjectReference inside *_wpftmp may select a different
+       Configuration and claim public types are missing. -->
+  <Target Name="AutoTest_UseResolvedReferencesInOperatorWpfTemp"
+          BeforeTargets="AssignProjectConfiguration"
+          Condition="'$(_TargetAssemblyProjectName)' == 'AutoTest.OperatorUI'">
+    <ItemGroup>
+      <ProjectReference Remove="@(ProjectReference)" />
+    </ItemGroup>
+  </Target>
   <!-- One physical source of truth for operator UI in both executables.
        Linked source is excluded from Desktop compilation, not copied into
        another product editor or runtime executor. No Desktop project reference. -->
