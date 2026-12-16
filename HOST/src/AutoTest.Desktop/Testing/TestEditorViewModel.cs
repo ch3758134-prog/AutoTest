@@ -284,6 +284,8 @@ public sealed class TestEditorViewModel : BindableBase
     public ObservableCollection<StepRowProjection> StepRows { get; } = new();
     public string StepCountLabel => _transaction.Current.Walk().Count() + " 步";
     private StepRowProjection? _selectedRow;
+    private readonly Dictionary<StepTreeItem, StepRowProjection> _stepRowsByItem =
+        new(ReferenceEqualityComparer.Instance);
     private bool _syncingRowSelection;
     public bool IsProjectingStepTree => _syncingRowSelection;
     public StepRowProjection? SelectedRow
@@ -1174,7 +1176,9 @@ public sealed class TestEditorViewModel : BindableBase
         _syncingRowSelection = true;
         try
         {
-            SelectedRow = StepRows.FirstOrDefault(x => ReferenceEquals(x.Item, item));
+            SelectedRow = item is not null &&
+                _stepRowsByItem.TryGetValue(item, out var selected)
+                ? selected : null;
         }
         finally { _syncingRowSelection = wasSyncing; }
         UpdateInspector();
@@ -1202,7 +1206,10 @@ public sealed class TestEditorViewModel : BindableBase
         RaisePropertyChanged(nameof(SelectedTypeLabel));
         RaisePropertyChanged(nameof(SelectedId));
         RaisePropertyChanged(nameof(SelectedDescription));
-        RefreshCommands();
+        // A mouse click changes only selection-dependent commands. Raising
+        // 30 unrelated CanExecute notifications on every click stalls the
+        // virtualized SfTreeGrid with large authored CASE trees.
+        RefreshSelectionCommands();
     }
 
     private string DefaultTargetName(string stepType)
@@ -2156,6 +2163,7 @@ public sealed class TestEditorViewModel : BindableBase
             // The ListBox may emit SelectedItem=null during collection reset.
             // Keep the UI session's identity and never treat that as navigation.
             StepRows.Clear();
+            _stepRowsByItem.Clear();
             var evidenceByStep = RunFacts.GroupBy(x => x.Step)
                 .ToDictionary(x => x.Key, x => x.Last());
             void Append(StepTreeItem item, int depth)
@@ -2177,6 +2185,7 @@ public sealed class TestEditorViewModel : BindableBase
                     item.Step?.Id == _newDraftId, _transaction.Current.Mappings, fact,
                     item.Step?.Id == _newDraftId ? _newDraftActionKey : null,
                     captureLabel);
+                _stepRowsByItem.Add(item, row);
                 StepRows.Add(row);
                 // The TreeGrid owns expand/collapse visibility. Every real
                 // descendant still needs its search hit, quick editor and
@@ -2368,9 +2377,8 @@ public sealed class TestEditorViewModel : BindableBase
         finally { IsBusy = false; }
     }
 
-    private void RefreshCommands()
+    private void RefreshSelectionCommands()
     {
-        RaisePropertyChanged(nameof(IsDirty));
         AddChildCommand?.RaiseCanExecuteChanged();
         AddStepCommand?.RaiseCanExecuteChanged();
         QuickAddCommand?.RaiseCanExecuteChanged();
@@ -2380,23 +2388,29 @@ public sealed class TestEditorViewModel : BindableBase
         DeleteCommand?.RaiseCanExecuteChanged();
         MoveUpCommand?.RaiseCanExecuteChanged();
         MoveDownCommand?.RaiseCanExecuteChanged();
-        UndoCommand?.RaiseCanExecuteChanged();
-        RedoCommand?.RaiseCanExecuteChanged();
-        SaveCommand?.RaiseCanExecuteChanged();
-        ReloadCommand?.RaiseCanExecuteChanged();
-        PreflightCommand?.RaiseCanExecuteChanged();
         CopyStepCommand?.RaiseCanExecuteChanged();
         CopyAsPublicFlowCommand?.RaiseCanExecuteChanged();
         ExtractPublicFlowCommand?.RaiseCanExecuteChanged();
         InsertPublicFlowCommand?.RaiseCanExecuteChanged();
         PasteStepCommand?.RaiseCanExecuteChanged();
+        RunSelectedStepCommand?.RaiseCanExecuteChanged();
+        RunToStepCommand?.RaiseCanExecuteChanged();
+        ToggleBreakpointCommand?.RaiseCanExecuteChanged();
+    }
+
+    private void RefreshCommands()
+    {
+        RaisePropertyChanged(nameof(IsDirty));
+        RefreshSelectionCommands();
+        UndoCommand?.RaiseCanExecuteChanged();
+        RedoCommand?.RaiseCanExecuteChanged();
+        SaveCommand?.RaiseCanExecuteChanged();
+        ReloadCommand?.RaiseCanExecuteChanged();
+        PreflightCommand?.RaiseCanExecuteChanged();
         AddMappingCommand?.RaiseCanExecuteChanged();
         RemoveMappingCommand?.RaiseCanExecuteChanged();
         PrepareRunApprovalCommand?.RaiseCanExecuteChanged();
         RunCommand?.RaiseCanExecuteChanged();
-        RunSelectedStepCommand?.RaiseCanExecuteChanged();
-        RunToStepCommand?.RaiseCanExecuteChanged();
-        ToggleBreakpointCommand?.RaiseCanExecuteChanged();
         ContinueDebugCommand?.RaiseCanExecuteChanged();
         StepDebugCommand?.RaiseCanExecuteChanged();
         SkipDebugCommand?.RaiseCanExecuteChanged();

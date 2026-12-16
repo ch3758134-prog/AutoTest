@@ -142,4 +142,25 @@ public sealed class TestEditorInteractionStateTests
         Assert.Equal("Done", row.StateTone);
     }
 
+    [Fact]
+    public void OrdinaryStepNavigationUsesStableRowLookupAndTargetedCommandNotifications()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorViewModel.cs"));
+        Assert.Contains("_stepRowsByItem.TryGetValue(item, out var selected)", source);
+        Assert.Contains("_stepRowsByItem.Clear();", source);
+        Assert.Contains("_stepRowsByItem.Add(item, row);", source);
+        var from = source.IndexOf("private void UpdateInspector()", StringComparison.Ordinal);
+        var to = source.IndexOf("private string DefaultTargetName(", from,
+            StringComparison.Ordinal);
+        Assert.True(from >= 0 && to > from);
+        var selection = source[from..to];
+        Assert.Contains("RefreshSelectionCommands();", selection);
+        Assert.DoesNotContain("RefreshCommands();", selection);
+        var all = source[source.IndexOf("private void RefreshCommands()",
+            StringComparison.Ordinal)..];
+        Assert.Contains("RefreshSelectionCommands();", all);
+        Assert.Contains("SaveCommand?.RaiseCanExecuteChanged();", all);
+    }
+
 }
