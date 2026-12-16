@@ -80,19 +80,12 @@ public static class ProductionPreparationService
     {
         ArgumentNullException.ThrowIfNull(hardware);
         ArgumentNullException.ThrowIfNull(frozen);
-        ct.ThrowIfCancellationRequested();
-        if (!hardware.IsConnected ||
-            hardware.CurrentStationEpoch != expectedStationEpoch ||
-            !hardware.IsEcuCanBitrateApplied ||
-            hardware.RequestedEcuCanBitrateKbps != frozen.EcuCanKbps ||
-            hardware.ConfirmedEcuCanBitrateKbps != frozen.EcuCanKbps)
-            throw new IOException(
-                "烧录前主控 USB 会话或 ECU CAN 波特率与冻结工程不一致。");
+        hardware.RequireFrozenEcuCanSession(
+            expectedStationEpoch, frozen.EcuCanKbps, ct);
         var result = await hardware.ProgramTestFlashAsync(
             frozen.Job, frozen.Job.Consent, ct).ConfigureAwait(false);
-        if (!hardware.IsConnected ||
-            hardware.CurrentStationEpoch != expectedStationEpoch)
-            throw new IOException("烧录期间主控 USB 会话已改变，不能确认 ECU 状态。");
+        hardware.RequireFrozenEcuCanSession(
+            expectedStationEpoch, frozen.EcuCanKbps, ct);
         return RequireVerifiedFlashResult(result, frozen.Job.PlannedBytes);
     }
 
