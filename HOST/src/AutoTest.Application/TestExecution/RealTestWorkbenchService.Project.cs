@@ -519,8 +519,13 @@ public sealed partial class RealTestWorkbenchService
         {
             if (_disposed || _next != _pinnedCases.Length)
                 throw new InvalidOperationException("仍有尚未执行的冻结用例。");
-            if (!AssessmentLedger.AllExecuted || AssessmentLedger.Stopped ||
-                IsProduction &&
+            // Existing engineering entry points may finish directly through
+            // MarkCompleted; the physical session finalizes its own ledger.
+            // A production UI can request Complete earlier to show the result,
+            // without becoming the authority for individual case decisions.
+            if (!AssessmentLedger.AllExecuted)
+                AssessmentLedger.Complete();
+            if (AssessmentLedger.Stopped || IsProduction &&
                 AssessmentLedger.FunctionalResult == InspectionFunctionalResult.NotJudged)
                 throw new InvalidOperationException(
                     "冻结 TEST 没有全部完成有效判定，不能结束本次项目会话。");
