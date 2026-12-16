@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using AutoTest.Projects.Project;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -21,11 +22,29 @@ public sealed class RecentEditorDocumentStore
     public RecentEditorDocumentStore(string settingsPath) =>
         _path = Path.GetFullPath(settingsPath);
 
+    private Snapshot? LoadSnapshot()
+    {
+        if (!File.Exists(_path)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<Snapshot>(
+                ProjectPathPolicy.ReadBoundedText(_path, 64 * 1024));
+        }
+        catch (Exception error) when (error is IOException or
+            UnauthorizedAccessException or JsonException or InvalidDataException or
+            ArgumentException or System.Text.DecoderFallbackException)
+        {
+            // Last-editor navigation is a preference, never an ECU project
+            // authority. A damaged preference must not break opening an
+            // otherwise valid TEST, DBC or waveform editor.
+            return null;
+        }
+    }
+
     public string? Read(string manifest)
     {
         var key = Path.GetFullPath(manifest);
-        if (!File.Exists(_path)) return null;
-        var saved = JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(_path, Encoding.UTF8));
+        var saved = LoadSnapshot();
         if (saved?.Version != 1 || saved.RecentEditors is null) return null;
         return new Dictionary<string, string>(saved.RecentEditors, StringComparer.OrdinalIgnoreCase)
             .TryGetValue(key, out var editor) && IsResourceKey(editor)
@@ -39,9 +58,7 @@ public sealed class RecentEditorDocumentStore
         Dictionary<string, string> entries;
         try
         {
-            var saved = File.Exists(_path)
-                ? JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(_path, Encoding.UTF8))
-                : null;
+            var saved = LoadSnapshot();
             entries = saved?.Version == 1 && saved.RecentEditors is not null
                 ? new Dictionary<string, string>(saved.RecentEditors, StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
