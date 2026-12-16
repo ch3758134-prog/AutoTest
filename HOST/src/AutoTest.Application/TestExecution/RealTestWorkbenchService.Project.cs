@@ -282,7 +282,8 @@ public sealed partial class RealTestWorkbenchService
 
         // The physical session owns case continuation. WPF only observes the
         // resulting ledger; its text and UI event ordering cannot authorize IO.
-        public ProductionTestCaseLedger AssessmentLedger { get; }
+        private readonly ProductionTestCaseLedger _assessmentLedger;
+        public ProductionCaseProgress CaseProgress => _assessmentLedger.Snapshot();
         public InspectionCaseAssessment LastCaseAssessment =>
             _lastCaseAssessment ?? throw new InvalidOperationException(
                 "尚无已经持久化的用例判定。");
@@ -330,7 +331,7 @@ public sealed partial class RealTestWorkbenchService
             ScannerMarker = scannerMarker;
             ProjectRunId = projectRunId; _dut = dut; _stationEpoch = epoch;
             ScopeFingerprint = fingerprint; _pinnedCases = pinnedCases.ToArray();
-            AssessmentLedger = new ProductionTestCaseLedger(_pinnedCases.Length);
+            _assessmentLedger = new ProductionTestCaseLedger(_pinnedCases.Length);
             _pinnedWaveReferences = waveReferences.ToDictionary(
                 x => x.Asset.Id.Value);
             _frozenProjectAssets = frozenProjectAssets.ToArray();
@@ -378,7 +379,7 @@ public sealed partial class RealTestWorkbenchService
         public async Task<RealRunResult> ExecuteCaseAsync(TestDocument doc,
             CancellationToken ct = default)
         {
-            if (AssessmentLedger.Stopped || AssessmentLedger.AllExecuted)
+            if (_assessmentLedger.Stopped || _assessmentLedger.AllExecuted)
                 throw new InvalidOperationException(
                     "上一用例已停止执行链，或整组 TEST 已结束；不得继续发送物理命令。");
             var currentPlan = PrepareNextCase(doc);
@@ -498,7 +499,7 @@ public sealed partial class RealTestWorkbenchService
             // preparation, device or recording boundary to continue testing.
             var assessment = InspectionRunFacts.AssessCase(
                 result.Verdict, result.Facts, result.RecordFailureReason);
-            AssessmentLedger.Record(_next, result.Verdict, assessment);
+            _assessmentLedger.Record(_next, result.Verdict, assessment);
             _lastCaseAssessment = assessment;
             _cases.Add(new ProjectCaseReceipt(_next + 1, doc.Id.ToString(),
                 result.Run.Value, result.CaseAttemptId,
@@ -518,18 +519,22 @@ public sealed partial class RealTestWorkbenchService
             return result;
         }
 
-        public void MarkCompleted()
+        public ProductionCaseProgress CompleteCaseAssessments()
         {
             if (_disposed || _next != _pinnedCases.Length)
                 throw new InvalidOperationException("仍有尚未执行的冻结用例。");
-            // Existing engineering entry points may finish directly through
-            // MarkCompleted; the physical session finalizes its own ledger.
-            // A production UI can request Complete earlier to show the result,
-            // without becoming the authority for individual case decisions.
-            if (!AssessmentLedger.AllExecuted)
-                AssessmentLedger.Complete();
-            if (AssessmentLedger.Stopped || IsProduction &&
-                AssessmentLedger.FunctionalResult == InspectionFunctionalResult.NotJudged)
+            if (!_assessmentLedger.AllExecuted)
+                _assessmentLedger.Complete();
+            return _assessmentLedger.Snapshot();
+        }
+
+        public void MarkCompleted()
+        {
+            // Existing engineering paths can finish directly here; the
+            // application, never the WPF operator, closes the case ledger.
+            var progress = CompleteCaseAssessments();
+            if (IsProduction &&
+                progress.FunctionalResult == InspectionFunctionalResult.NotJudged)
                 throw new InvalidOperationException(
                     "冻结 TEST 没有全部完成有效判定，不能结束本次项目会话。");
             _markedComplete = true;
@@ -558,10 +563,10 @@ public sealed partial class RealTestWorkbenchService
                     ProjectId = _project.Definition.Id.Value,
                     _project.ManifestSha256, ScopeFingerprint, State = state,
                     CompletedCases = _next, PlannedCases = _pinnedCases.Length,
-                    AssessedCases = AssessmentLedger.AttemptedCases,
-                    VerifiedCompletedCases = AssessmentLedger.CompletedCases,
-                    AssessedSequenceStopped = AssessmentLedger.Stopped,
-                    FunctionalResult = AssessmentLedger.FunctionalResult.ToString(),
+                    AssessedCases = _assessmentLedger.AttemptedCases,
+                    VerifiedCompletedCases = _assessmentLedger.CompletedCases,
+                    AssessedSequenceStopped = _assessmentLedger.Stopped,
+                    FunctionalResult = _assessmentLedger.FunctionalResult.ToString(),
                     PinnedCases = _pinnedCases.Select(x => new
                         { TestDocumentId = x.Id.ToString(), Fingerprint = x.Sha }).ToArray(),
                     WaveReferences = _pinnedWaveReferences.Values
@@ -659,7 +664,7 @@ public sealed partial class RealTestWorkbenchService
                     await PersistAsync(cleanupError is not null
                             ? "CLEANUP_OR_EVIDENCE_ERROR"
                             : _markedComplete
-                                ? AssessmentLedger.HasFunctionalFailure
+                                ? _assessmentLedger.HasFunctionalFailure
                                     ? "FINISHED_WITH_FUNCTIONAL_FAILURE"
                                     : IsProduction
                                         ? "PRODUCTION_TEST_EXECUTED"
