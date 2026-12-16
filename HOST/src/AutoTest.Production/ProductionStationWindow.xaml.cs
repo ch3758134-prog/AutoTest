@@ -31,6 +31,12 @@ public partial class ProductionStationWindow : Window
                 // Both verified HID and COM use one scanner model; neither
                 // scan starts physical work without the separate START gate.
                 await _host.StartAsync();
+                // An async project restore may complete only after the user
+                // requested window shutdown. Never resurrect a listener on a
+                // closing or already-disposed production station.
+                if (!_host.CanObservePhysicalScanner || _closeInProgress ||
+                    _allowClose || !IsLoaded)
+                    return;
                 _hidScanner = new ProductionHidScanner(
                     _host.PhysicalScanner,
                     () => _host.CanObservePhysicalScanner);
