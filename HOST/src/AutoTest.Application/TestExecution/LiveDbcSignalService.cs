@@ -124,10 +124,8 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
             var asset = ProjectDbcDefinition.CurrentAsset(project);
             if (!dbcs.TryGetValue(asset.Id, out var entry))
             {
-                var file = ProjectPathPolicy.Normalize(project.RootDirectory, asset.RelativePath);
-                var bytes = await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false);
-                if (!asset.VerifyHash(bytes))
-                    throw new ProjectDataException("MAPPING_DBC_CHANGED", asset.Name);
+                var bytes = await AutomaticTestResourceContract.ReadPinnedAsync(
+                    project, asset, ct).ConfigureAwait(false);
                 entry = (asset, DbcSource.Load(bytes).Parse(asset.Name));
                 dbcs.Add(asset.Id, entry);
             }
