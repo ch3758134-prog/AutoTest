@@ -264,7 +264,14 @@ public sealed class ProductionHidScanner : IDisposable
     {
         try
         {
-            if (msg == WmDeviceChange) DiscoverDevices();
+            if (msg == WmDeviceChange)
+            {
+                // GIDC_REMOVAL carries the actual retired Raw Input handle.
+                // Process it even if enumeration already sees a replugged
+                // device with the same PnP path (or a reused handle).
+                if (wp.ToInt64() == 2) ForgetRemovedDevice(lp);
+                DiscoverDevices();
+            }
             else if (msg == WmInput) ReceiveInput(lp);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -285,6 +292,17 @@ public sealed class ProductionHidScanner : IDisposable
             key.Handled = true;
     }
 
+    private void ForgetRemovedDevice(IntPtr handle)
+    {
+        _frames.Remove(handle);
+        _devices.Remove(handle);
+        if (_activeHandle != handle || handle == IntPtr.Zero) return;
+        _activeDevice = null;
+        _activeHandle = IntPtr.Zero;
+        _lastScannerKeyAt = DateTimeOffset.MinValue;
+        _scanner.SetHidAvailability(null, "USB 扫码连接已断开，请重新扫码。");
+    }
+
     private void DiscoverDevices()
     {
         uint count = 0;
@@ -294,6 +312,7 @@ public sealed class ProductionHidScanner : IDisposable
         var devices = new RawDevice[checked((int)count)];
         if (count > 0 && GetRawInputDeviceList(devices, ref count, size) == uint.MaxValue)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "无法枚举 HID 设备");
+        var previousDevices = new Dictionary<IntPtr, string>(_devices);
         _devices.Clear();
         foreach (var device in devices)
         {
@@ -306,7 +325,11 @@ public sealed class ProductionHidScanner : IDisposable
                 continue;
             _devices[device.Handle] = name.ToString().ToUpperInvariant();
         }
-        foreach (var stale in _frames.Keys.Where(x => !_devices.ContainsKey(x)).ToArray())
+        foreach (var stale in _frames.Keys.Where(handle =>
+                     !_devices.TryGetValue(handle, out var currentPath) ||
+                     !previousDevices.TryGetValue(handle, out var previousPath) ||
+                     !string.Equals(previousPath, currentPath, StringComparison.Ordinal))
+                 .ToArray())
             _frames.Remove(stale);
 
         if (_activeDevice is not null && _activeHandle != IntPtr.Zero &&
@@ -316,6 +339,7 @@ public sealed class ProductionHidScanner : IDisposable
 
         _activeDevice = null;
         _activeHandle = IntPtr.Zero;
+        _lastScannerKeyAt = DateTimeOffset.MinValue;
         _scanner.SetHidAvailability(null, _devices.Values.Any(IsPhysicalUsb)
             ? "USB 输入设备已就绪，请直接扫码。"
             : "等待 USB 扫码枪连接。");
@@ -336,8 +360,9 @@ public sealed class ProductionHidScanner : IDisposable
         var memory = Marshal.AllocHGlobal((int)bytes);
         try
         {
-            if (GetRawInputData(message, RidInput, memory, ref bytes,
-                    headerSize) == uint.MaxValue) return;
+            var copied = GetRawInputData(message, RidInput, memory, ref bytes, headerSize);
+            if (copied == uint.MaxValue ||
+                copied < headerSize + (uint)Marshal.SizeOf<RawKeyboard>()) return;
             var header = Marshal.PtrToStructure<RawHeader>(memory);
             if (header.Type != KeyboardType) return;
             if (!_devices.TryGetValue(header.Device, out var device))

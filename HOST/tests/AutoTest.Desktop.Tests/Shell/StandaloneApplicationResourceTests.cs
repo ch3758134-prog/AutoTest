@@ -123,6 +123,9 @@ public sealed class StandaloneApplicationResourceTests
             catalog);
         Assert.Contains("FrozenScanSource.ProductionFixedMarker", catalog);
         Assert.Contains("等待 START", catalog);
+        Assert.Contains("private void OnRejectedBarcodeObserved(", operatorScan);
+        Assert.Contains("InvalidateScan(\"扫码数据无效，请重新扫码当前 ECU。\")",
+            operatorScan);
     }
 
     [Fact]

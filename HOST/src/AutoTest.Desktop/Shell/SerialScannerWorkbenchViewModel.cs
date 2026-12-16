@@ -202,8 +202,16 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         if (_disposed) return;
         LastRaw = "";
         LastHex = "";
-        Status = "收到无效的 HID 扫码数据：" + reason;
-        try { RejectedBarcodeObserved?.Invoke(reason); }
+        var detail = reason switch
+        {
+            "HID_FRAME_GAP" => "扫码中断",
+            "HID_FRAME_TOO_LONG" => "编号过长",
+            "HID_FRAME_MODIFIED" => "扫码包含异常组合键",
+            "HID_FRAME_UNSUPPORTED_KEY" => "扫码包含无法识别的按键",
+            _ => "数据帧无效"
+        };
+        Status = detail + "，请重新扫码。";
+        try { RejectedBarcodeObserved?.Invoke(detail); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             ReportSubscriberFailure("rejected HID barcode", error);
