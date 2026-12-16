@@ -1304,13 +1304,19 @@ public sealed partial class AutomaticTestHomeViewModel
                 OperatorRunState = "夹具压紧完成 · 正在打开 IGN";
                 AddOperatorEvent("准备发送 IGN ON；实际电气状态由硬件观测。");
                 Snapshot();
+                // Listen from BEFORE sending IGN ON. The ECU can transmit its
+                // only boot announcement while the USB GPIO ACK is pending.
+                // Arming after that ACK silently loses this first real CAN
+                // observation and creates a false fixture/ECU timeout.
+                // The timestamp still excludes every frame before clamp
+                // completed and before this exact IGN attempt.
+                fixtureCanFeedback!.ArmAfterPress();
                 await _hardware.SendStationIgnAsync(
                     true, frozen.PreparationFingerprint, ct);
                 AddOperatorEvent("IGN ON 已收到 USB ACK 及 MCU GPIO 回读。");
                 Snapshot();
                 ProductionFixtureState =
                     "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应";
-                fixtureCanFeedback!.ArmAfterPress();
                 _productionRunStage = InspectionStage.EcuResponse;
                 OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
                 AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
