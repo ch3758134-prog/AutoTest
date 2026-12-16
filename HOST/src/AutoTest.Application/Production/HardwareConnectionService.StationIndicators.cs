@@ -11,7 +11,8 @@ public sealed partial class HardwareConnectionService
     /// transport-authorized for the exact mask, then read back via 0x1B.
     /// Readback proves MCU GPIO, not lamp voltage or lamp illumination.
     /// </summary>
-    public async Task SetProductionIndicatorAsync(byte mask, CancellationToken ct = default)
+    public async Task SetProductionIndicatorAsync(
+        byte mask, CancellationToken ct = default, long expectedStationEpoch = 0)
     {
         if (mask is not (0 or 1 or 2 or 4))
             throw new ArgumentOutOfRangeException(nameof(mask),
@@ -24,6 +25,9 @@ public sealed partial class HardwareConnectionService
             var epoch = CurrentStationEpoch;
             if (session is null || link is null || !IsConnected || epoch <= 0)
                 throw new IOException("主控 USB 未连接，工位状态灯未更新。");
+            if (expectedStationEpoch > 0 && epoch != expectedStationEpoch)
+                throw new IOException(
+                    "工位状态灯请求属于旧 USB 会话，未向新的主控发送输出。");
 
             // Probe capability from the real firmware before writing anything.
             var current = await session.RequestAsync(MainControllerCodec.GetLeds,
