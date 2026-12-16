@@ -38,10 +38,9 @@ public sealed partial class AutomaticTestHomeViewModel
     private string _productionStopDisposition = "";
     private string _productionFunctionalFailure = "";
     private string _productionPostCommitWarning = "";
-    private bool _productionAllCasesExecuted;
-    // Only evidence-assessed case completions advance progress. Localized
-    // case display labels are not authoritative execution state.
-    private int _productionCompletedCases;
+    // Application is the source of truth for the frozen TEST invocation.
+    // WPF renders only its counters and never recomputes them from strings.
+    private ProductionTestCaseLedger? _productionTestLedger;
 
     private InspectionStage _productionRunStage = InspectionStage.Preflight;
     private string ProductionRunStageLabel => _productionRunStage.DisplayName();
@@ -60,7 +59,7 @@ public sealed partial class AutomaticTestHomeViewModel
         (Cases.Any(item => item.State is "已停止" or "执行异常")
             ? " · 当前用例中断" : "");
     public string ProductionStopDisposition => _productionStopDisposition;
-    public bool ProductionTestsFullyExecuted => _productionAllCasesExecuted;
+    public bool ProductionTestsFullyExecuted => _productionTestLedger?.AllExecuted ?? false;
 
     private void ResetProductionPresentationForNewDut()
     {
@@ -71,8 +70,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _productionPostCommitWarning = "";
         RaisePropertyChanged(nameof(HasProductionPostCommitWarning));
         _activeRunBarcode = "";
-        _productionAllCasesExecuted = false;
-        _productionCompletedCases = 0;
+        _productionTestLedger = null;
         _productionStopPosition = "";
         _productionStopReason = "";
         _productionStopDisposition = "";
@@ -217,7 +215,8 @@ public sealed partial class AutomaticTestHomeViewModel
     }
     // Incomplete/aborted cases never contribute to terminal progress.
     // Case status strings remain presentation only.
-    public int ProductionCompletedCaseCount => _productionCompletedCases;
+    public int ProductionCompletedCaseCount =>
+        _productionTestLedger?.CompletedCases ?? 0;
     public string ProductionCaseProgressLabel =>
         Cases.Count == 0 ? "0 项" :
         IsOperatorRunning ? "已完成 " + ProductionCompletedCaseCount + " / " + Cases.Count :
@@ -1081,8 +1080,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _productionFunctionalFailure = "";
         _productionPostCommitWarning = "";
         _productionRunStage = InspectionStage.Preflight;
-        _productionAllCasesExecuted = false;
-        _productionCompletedCases = 0;
+        _productionTestLedger = null;
         OperatorEvents.Clear();
         ProductionStepTimeline.Clear();
         _pendingTimelineRows.Clear();
@@ -1382,8 +1380,8 @@ public sealed partial class AutomaticTestHomeViewModel
 
             // All ordered invocations use one physical TEST scope and preserve
             // cross-case periodic CAN tasks; each case retains its own evidence.
-            var anyFunctionalFail = false;
-            var hasFunctionalPass = false;
+            var ledger = new ProductionTestCaseLedger(programs.Cases.Count);
+            _productionTestLedger = ledger;
             await using (var projectScope = await _operatorEngine.OpenProjectSessionAsync(
                 programs.OrderedExecutions().Select(x => x.Program).ToArray(),
                 _operatorRunId, scan.RawBarcode, ct,
@@ -1458,9 +1456,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 var assessment = InspectionRunFacts.AssessCase(
                     run.Verdict, run.Facts, run.RecordFailureReason);
                 var caseState = assessment.DisplayState;
-                if (assessment.Continuation is InspectionCaseContinuation.Continue
-                    or InspectionCaseContinuation.ContinueAfterFunctionalFailure)
-                    _productionCompletedCases++;
+                ledger.Record(i, run.Verdict, assessment);
                 var highlighted = assessment.Continuation == InspectionCaseContinuation.Stop ||
                     run.Verdict == RealTestVerdict.Failed
                     ? InspectionRunFacts.FirstProblematicStep(run.Facts)
@@ -1477,8 +1473,6 @@ public sealed partial class AutomaticTestHomeViewModel
                 Snapshot();
                 AddOperatorEvent("用例完成 · " + item.Entry.DisplayName +
                     " · " + run.Verdict + " · Record " + run.Run.Value.ToString("N")[..8]);
-                if (run.Verdict == RealTestVerdict.Passed)
-                    hasFunctionalPass = true;
                 if (assessment.Continuation == InspectionCaseContinuation.Stop &&
                     run.Verdict == RealTestVerdict.Failed)
                 {
@@ -1494,7 +1488,6 @@ public sealed partial class AutomaticTestHomeViewModel
                 {
                     // A normal functional FAIL remains in the shared TEST
                     // session; it must not mask a boundary failure.
-                    anyFunctionalFail = true;
                     if (_productionFunctionalFailure.Length == 0)
                     {
                         var failedFact = InspectionRunFacts.FirstProblematicStep(run.Facts);
@@ -1541,7 +1534,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 AddOperatorEvent("项目 MCU 周期 CAN · " + OperatorPeriodicStatus +
                     "（帧表回读不等于物理总线 TX 证据）");
             }
-            _productionAllCasesExecuted = true;
+            ledger.Complete();
+            RaisePropertyChanged(nameof(ProductionTestsFullyExecuted));
             // A pause request after the final case is no longer meaningful:
             // finish controlled cleanup rather than pausing with the fixture held.
             if (_pauseRequested)
@@ -1549,7 +1543,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 AddOperatorEvent("全部 TEST 用例已结束；取消尚未到达边界的暂停请求，执行正常收尾。");
                 EndPauseForCleanup();
             }
-            if (formalProduction && !anyFunctionalFail && !hasFunctionalPass)
+            if (formalProduction &&
+                ledger.FunctionalResult == InspectionFunctionalResult.NotJudged)
                 throw new InvalidDataException(
                     "完整 TEST 没有任何已核实的功能判定，不能生成生产 PASS。");
             // A late physical/software STOP cannot race the final case and
@@ -1573,16 +1568,15 @@ public sealed partial class AutomaticTestHomeViewModel
                 ? "TEST 用例已结束 · 主控 MCU 周期 CAN 保持 " +
                   boardAfter.Frames.Count + " 条"
                 : "主控 MCU 周期 CAN 未运行";
-            var functionResult = InspectionRunFacts.Interpret(
-                _productionAllCasesExecuted, anyFunctionalFail, hasFunctionalPass);
+            var functionResult = ledger.FunctionalResult;
             productionOutcomeCandidate = formalProduction
                 ? InspectionRunFacts.ProductionCandidate(functionResult) : null;
             outcome = formalProduction
                 ? "测试已完成，正在收尾并归档正式检测"
-                : anyFunctionalFail
+                : ledger.HasFunctionalFailure
                     ? "工程整组完成 · 存在功能 FAIL"
                     : "工程整组真实实测完成";
-            OperatorRunState = anyFunctionalFail
+            OperatorRunState = ledger.HasFunctionalFailure
                 ? "测试完成 · 部分用例失败" : "测试完成";
             AddOperatorEvent(outcome);
         }

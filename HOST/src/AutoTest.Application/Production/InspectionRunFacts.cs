@@ -50,6 +50,73 @@ public sealed record InspectionCaseAssessment(
     RealStepFact? BlockingBoundaryFailure);
 
 
+
+/**
+ * One authoritative aggregate for a frozen, ordered production TEST session.
+ * UI progress and the final functional judgement derive from these same case
+ * decisions, never from localized row labels or raw optimistic verdicts.
+ * This object does not send CAN, change a fixture, or certify an archive.
+ */
+public sealed class ProductionTestCaseLedger
+{
+    public int PlannedCases { get; }
+    public int AttemptedCases { get; private set; }
+    public int CompletedCases { get; private set; }
+    public bool HasVerifiedPass { get; private set; }
+    public bool HasFunctionalFailure { get; private set; }
+    public bool AllExecuted { get; private set; }
+    public bool Stopped { get; private set; }
+
+    public ProductionTestCaseLedger(int plannedCases)
+    {
+        if (plannedCases <= 0)
+            throw new ArgumentOutOfRangeException(nameof(plannedCases));
+        PlannedCases = plannedCases;
+    }
+
+    public void Record(int caseIndex, RealTestVerdict verdict,
+        InspectionCaseAssessment assessment)
+    {
+        ArgumentNullException.ThrowIfNull(assessment);
+        if (Stopped || AllExecuted || caseIndex != AttemptedCases ||
+            caseIndex >= PlannedCases)
+            throw new InvalidOperationException(
+                "用例运行顺序、终态或整组执行次数与冻结计划不一致。");
+        if (assessment.Continuation == InspectionCaseContinuation.Continue &&
+            verdict is not (RealTestVerdict.Passed or RealTestVerdict.CompletedNoAssertion) ||
+            assessment.Continuation ==
+                InspectionCaseContinuation.ContinueAfterFunctionalFailure &&
+            verdict != RealTestVerdict.Failed)
+            throw new InvalidDataException("TEST 判定与实际执行结果相互矛盾。");
+
+        AttemptedCases++;
+        if (assessment.Continuation == InspectionCaseContinuation.Stop)
+        {
+            Stopped = true;
+            return;
+        }
+
+        CompletedCases++;
+        if (verdict == RealTestVerdict.Passed)
+            HasVerifiedPass = true;
+        if (assessment.Continuation ==
+            InspectionCaseContinuation.ContinueAfterFunctionalFailure)
+            HasFunctionalFailure = true;
+    }
+
+    public void Complete()
+    {
+        if (Stopped || AllExecuted || AttemptedCases != PlannedCases ||
+            CompletedCases != PlannedCases)
+            throw new InvalidOperationException(
+                "尚未真实执行完成全部冻结用例，禁止生成整台生产终态。");
+        AllExecuted = true;
+    }
+
+    public InspectionFunctionalResult FunctionalResult =>
+        InspectionRunFacts.Interpret(AllExecuted, HasFunctionalFailure, HasVerifiedPass);
+}
+
 /// <summary>
 /// Controller transport acknowledgment counts, not an estimated ECU progress.
 /// A verified count may never exceed the transport-acknowledged count.

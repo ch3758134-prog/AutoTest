@@ -466,4 +466,56 @@ public sealed class InspectionRunFactsTests
         Assert.Equal("整体波形未满足标准", row.Detail);
     }
 
+    [Fact]
+    public void ProductionLedgerCountsOnlyEvidenceAssessedTerminalCases()
+    {
+        var ledger = new ProductionTestCaseLedger(3);
+        var passed = new InspectionCaseAssessment(
+            InspectionCaseContinuation.Continue, "实测通过", null);
+        var functionalFail = new InspectionCaseAssessment(
+            InspectionCaseContinuation.ContinueAfterFunctionalFailure,
+            "功能判定失败", null);
+        var noAssertion = new InspectionCaseAssessment(
+            InspectionCaseContinuation.Continue, "动作完成", null);
+        Assert.Equal(InspectionFunctionalResult.NotJudged,
+            ledger.FunctionalResult);
+        ledger.Record(0, RealTestVerdict.Passed, passed);
+        ledger.Record(1, RealTestVerdict.Failed, functionalFail);
+        ledger.Record(2, RealTestVerdict.CompletedNoAssertion, noAssertion);
+        Assert.Equal(3, ledger.AttemptedCases);
+        Assert.Equal(3, ledger.CompletedCases);
+        Assert.True(ledger.HasFunctionalFailure);
+        Assert.True(ledger.HasVerifiedPass);
+        Assert.Equal(InspectionFunctionalResult.NotJudged,
+            ledger.FunctionalResult);
+        ledger.Complete();
+        Assert.True(ledger.AllExecuted);
+        Assert.Equal(InspectionFunctionalResult.Failed,
+            ledger.FunctionalResult);
+        Assert.Throws<InvalidOperationException>(() =>
+            ledger.Record(3, RealTestVerdict.Passed, passed));
+    }
+
+    [Fact]
+    public void ProductionLedgerCannotReleaseAnIncompleteOrOutOfOrderRun()
+    {
+        var ledger = new ProductionTestCaseLedger(2);
+        var failed = new InspectionCaseAssessment(
+            InspectionCaseContinuation.Stop, "数据不足", null);
+        Assert.Throws<InvalidOperationException>(() => ledger.Complete());
+        Assert.Throws<InvalidOperationException>(() =>
+            ledger.Record(1, RealTestVerdict.Inconclusive, failed));
+        ledger.Record(0, RealTestVerdict.Inconclusive, failed);
+        Assert.Equal(0, ledger.CompletedCases);
+        Assert.Equal(1, ledger.AttemptedCases);
+        Assert.True(ledger.Stopped);
+        Assert.Throws<InvalidOperationException>(() => ledger.Complete());
+        Assert.Throws<InvalidOperationException>(() =>
+            ledger.Record(1, RealTestVerdict.Passed,
+                new InspectionCaseAssessment(
+                    InspectionCaseContinuation.Continue, "PASS", null)));
+        Assert.Equal(InspectionFunctionalResult.NotJudged,
+            ledger.FunctionalResult);
+    }
+
 }

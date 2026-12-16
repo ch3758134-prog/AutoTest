@@ -849,7 +849,7 @@ public sealed partial class AutomaticTestHomeViewModel : BindableBase, IDisposab
             return;
         }
         _displayedTestDefinitionKey = nextKey;
-        _productionCompletedCases = 0;
+        _productionTestLedger = null;
         Cases.Clear();
         ClearDisplayedOperatorFactsForNewPlan();
         SelectOperatorNode(null);
