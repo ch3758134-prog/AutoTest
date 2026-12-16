@@ -56,6 +56,7 @@ public sealed class StandaloneApplicationResourceTests
             .Select(source => Path.Combine(Root, "Desktop",
                 source.Replace('/', Path.DirectorySeparatorChar)));
         var files = themeSources.Concat([
+            Path.Combine(Root, "Production", "App.xaml"),
             Path.Combine(AppContext.BaseDirectory, "OperatorContracts",
                 "AutomaticTestHomeView.xaml"),
             Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts",
