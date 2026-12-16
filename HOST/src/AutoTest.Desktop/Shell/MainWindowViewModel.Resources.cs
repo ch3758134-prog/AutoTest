@@ -96,22 +96,28 @@ public sealed partial class MainWindowViewModel
                 SelectResource(node);
                 await OpenSelectedPublicFlowAsync();
             });
-        _workspace.CurrentChanged += (_, _) =>
-        {
-            var fingerprint = EngineeringResourcesFingerprint(_workspace.Current);
-            if (string.Equals(fingerprint, _lastEngineeringResourcesFingerprint,
-                StringComparison.Ordinal)) return;
-            _lastEngineeringResourcesFingerprint = fingerprint;
-            RaisePropertyChanged(nameof(EngineeringDbcName));
-            RaisePropertyChanged(nameof(CanCreateEngineeringDbc));
-            RaisePropertyChanged(nameof(EngineeringDbcDescription));
-            RaisePropertyChanged(nameof(EngineeringFlowStatus));
-            OpenEngineeringResourcesCommand.RaiseCanExecuteChanged();
-            NewEngineeringDbcCommand.RaiseCanExecuteChanged();
-            // Keep the engineering home and resource workbench in sync with
-            // the same saved project; no second resource list is maintained.
-            _ = RefreshEngineeringResourcesAsync();
-        };
+    }
+
+    /// <summary>
+    /// Called by the ONE main-window workspace event owner on the WPF
+    /// dispatcher. Do not install a second un-marshalled CurrentChanged
+    /// listener that mutates commands and collections from worker threads.
+    /// </summary>
+    private void RefreshEngineeringResourceWorkspaceState()
+    {
+        var fingerprint = EngineeringResourcesFingerprint(_workspace.Current);
+        if (string.Equals(fingerprint, _lastEngineeringResourcesFingerprint,
+            StringComparison.Ordinal)) return;
+        _lastEngineeringResourcesFingerprint = fingerprint;
+        RaisePropertyChanged(nameof(EngineeringDbcName));
+        RaisePropertyChanged(nameof(CanCreateEngineeringDbc));
+        RaisePropertyChanged(nameof(EngineeringDbcDescription));
+        RaisePropertyChanged(nameof(EngineeringFlowStatus));
+        OpenEngineeringResourcesCommand.RaiseCanExecuteChanged();
+        NewEngineeringDbcCommand.RaiseCanExecuteChanged();
+        // Resource changes update only the corresponding specialist panel;
+        // current TEST editor selection and live CAN monitor are independent.
+        _ = RefreshEngineeringResourcesAsync();
     }
 
     private void OpenEngineeringResources()
