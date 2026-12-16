@@ -77,6 +77,12 @@ public static class OperatorReceiptWriter
         {
             var bytes = JsonSerializer.SerializeToUtf8Bytes(receipt,
                 new JsonSerializerOptions { WriteIndented = true });
+            // This is the same parent JSON admission limit used by history
+            // and the formal terminal verifier. Never publish a file that
+            // the inspection history cannot subsequently read.
+            if (bytes.Length is < 2 or > 8_000_000)
+                throw new InvalidDataException(
+                    "本次检测汇总数据超过记录大小上限，无法作为正式记录保存。");
             using (var stream = new FileStream(temp, FileMode.CreateNew,
                 FileAccess.Write, FileShare.None, 65536,
                 FileOptions.WriteThrough))
@@ -89,9 +95,10 @@ public static class OperatorReceiptWriter
             RequireUncommitted(receipt, folder);
             // Each pre-terminal revision replaces the last coherent snapshot.
             File.Move(temp, file, overwrite: true);
-            if (!System.Security.Cryptography.SHA256.HashData(
-                    File.ReadAllBytes(file)).AsSpan().SequenceEqual(
-                        System.Security.Cryptography.SHA256.HashData(bytes)))
+            using var verification = File.OpenRead(file);
+            if (verification.Length != bytes.Length ||
+                !SHA256.HashData(verification).AsSpan().SequenceEqual(
+                    SHA256.HashData(bytes)))
                 throw new IOException("本次工程实测汇总写入后 SHA256 回读不一致。");
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
