@@ -1538,8 +1538,12 @@ public sealed partial class AutomaticTestHomeViewModel
             projectScope.MarkCompleted();
             } // Project disposal only revokes TEST authority; does NOT stop CAN.
             ct.ThrowIfCancellationRequested();
-            periodicSessionClosed = true;
             var boardAfter = await _hardware.ReadMcuBroadcastAsync(ct);
+            // A successful TEST or a 0x52 ACK is not a production STOP.
+            // Do not publish PASS/FAIL while the real MCU 0x53 remains RUNNING.
+            ProductionStationExecutionService.RequireProductionPeriodicStopped(
+                formalProduction, boardAfter.Running);
+            periodicSessionClosed = true;
             OperatorPeriodicStatus = boardAfter.Running
                 ? "TEST 用例已结束 · 主控 MCU 周期 CAN 保持 " +
                   boardAfter.Frames.Count + " 条"
@@ -1594,20 +1598,32 @@ public sealed partial class AutomaticTestHomeViewModel
             // despite cancellation, but not to publish a normal PASS afterward.
             if (stationOperationsMayHaveStarted && !periodicSessionClosed)
                 OperatorPeriodicStatus = "运行中断 · MCU 周期 CAN 正在执行受控停止";
-            try
-            {
-                // A red physical STOP / interrupted production attempt is a
-                // REAL stop request, distinct from ordinary case completion.
-                // Do this before IGN OFF and fixture release when possible.
-                if (await ProductionStationExecutionService.StopPeriodicForCloseoutAsync(
+            // Periodic CAN cleanup is independent of physical outputs. A
+            // failed 0x52/0x53 must be recorded, but must NOT skip an otherwise
+            // safe IGN OFF and fixture release on the same USB session.
+            var periodicCloseout =
+                await ProductionStationExecutionService.TryStopPeriodicForCloseoutAsync(
                     _hardware, stationOperationsMayHaveStarted,
                     periodicSessionClosed, formalProduction,
                     operatorCancelled, ct.IsCancellationRequested,
-                    failure is not null, _emergencyStopLatched))
-                {
-                    OperatorPeriodicStatus = "主控 MCU 周期 CAN：STOP 已回读确认";
-                    AddOperatorEvent("中止/生产收尾 · 已明确执行 MCU 周期 CAN STOP_ALL。");
-                }
+                    failure is not null, _emergencyStopLatched);
+            if (periodicCloseout.ConfirmedStopped)
+            {
+                periodicSessionClosed = true;
+                OperatorPeriodicStatus = "主控 MCU 周期 CAN：STOP 已回读确认";
+                AddOperatorEvent("中止/生产收尾 · 已明确执行 MCU 周期 CAN STOP_ALL。");
+            }
+            if (periodicCloseout.FailureReason is { } periodicFailure)
+            {
+                outcome = "周期 CAN 停止未确认 · 工位待核查";
+                failure = (failure is null ? "" : failure + "；") +
+                    "MCU 周期 CAN 停止未确认：" + periodicFailure;
+                OperatorPeriodicStatus = "主控 MCU 周期 CAN 停止未确认";
+                CaptureProductionStopPosition(InspectionStage.Cleanup);
+                AddOperatorEvent(failure);
+            }
+            try
+            {
                 if (stationOperationsMayHaveStarted)
                 {
                     OperatorRunState += " · 工位收尾";
@@ -1814,14 +1830,15 @@ public sealed partial class AutomaticTestHomeViewModel
             // release, missing GPIO acknowledgment or failed scope revocation
             // must never publish a candidate PASS/FAIL as a normal DUT cycle.
             if (formalProduction && productionOutcomeCandidate is not null &&
-                !InspectionRunFacts.StationReadyForTerminal(
-                    fixtureActuationAttempted, fixtureReleaseComplete,
-                    fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed))
+                (!periodicSessionClosed ||
+                 !InspectionRunFacts.StationReadyForTerminal(
+                     fixtureActuationAttempted, fixtureReleaseComplete,
+                     fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed)))
             {
                 productionOutcomeCandidate = null;
                 outcome = "工位受控收尾未完成 · 检测未完成";
                 failure = (failure is null ? "" : failure + "；") +
-                    "夹具释放、权限撤销或 IGN OFF 缺少完成确认；" +
+                    "周期 CAN 停止、夹具释放、权限撤销或 IGN OFF 缺少完成确认；" +
                     "本次不发布正常生产 PASS/FAIL，请核查工位实际状态。";
                 CaptureProductionStopPosition(InspectionStage.Cleanup);
                 SetProductionStopReason(failure);
