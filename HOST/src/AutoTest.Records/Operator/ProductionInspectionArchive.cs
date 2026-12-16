@@ -46,6 +46,34 @@ public static class ProductionInspectionArchive
     private static string Sha(byte[] bytes) =>
         Convert.ToHexString(SHA256.HashData(bytes));
 
+    // An otherwise valid ZIP can contain enormous decompressed JSON or
+    // checksum sidecars. Bound its advertised entry lengths before loading
+    // documents or StreamReader buffers into workstation memory.
+    private const long MaxStructuredArchiveEntryBytes = 64L * 1024 * 1024;
+
+    private static JsonDocument ReadArchiveJson(ZipArchiveEntry entry, int maxDepth)
+    {
+        if (entry.Length is < 1 or > MaxStructuredArchiveEntryBytes)
+            throw new InvalidDataException(
+                "归档证据文件为空或超出大小上限：" + entry.FullName);
+        using var input = entry.Open();
+        return JsonDocument.Parse(input,
+            new JsonDocumentOptions { MaxDepth = maxDepth });
+    }
+
+    private static string ReadArchiveShaSidecar(ZipArchiveEntry entry)
+    {
+        if (entry.Length is < 64 or > 256)
+            throw new InvalidDataException(
+                "归档 SHA256 旁证大小无效：" + entry.FullName);
+        using var input = new StreamReader(entry.Open());
+        var digest = input.ReadToEnd().Trim();
+        if (digest.Length != 64 || !digest.All(Uri.IsHexDigit))
+            throw new InvalidDataException(
+                "归档 SHA256 旁证格式无效：" + entry.FullName);
+        return digest;
+    }
+
     // Inspect the actual ZIP manifest and content before certifying a DUT.
     // A correctly named ZIP alone is not proof of complete CAN/test evidence.
     private static void ValidateArchive(string path, Guid runId,
@@ -60,9 +88,7 @@ public static class ProductionInspectionArchive
 
         if (!entries.TryGetValue("archive-manifest.json", out var manifest))
             throw new InvalidDataException("检测档案缺少证据清单。");
-        using var manifestStream = manifest.Open();
-        using var document = JsonDocument.Parse(manifestStream,
-            new JsonDocumentOptions { MaxDepth = 24 });
+        using var document = ReadArchiveJson(manifest, 24);
         var root = document.RootElement;
         if (root.GetProperty("Schema").GetString() !=
                 "AutoTest.ProductionInspectionArchive/2" ||
@@ -153,9 +179,7 @@ public static class ProductionInspectionArchive
                 !entries.TryGetValue(prefix + "-steps-and-can.json", out var rawCase) ||
                 !checkedFiles.ContainsKey(prefix + "-steps-and-can.json"))
                 throw new InvalidDataException("本次检测缺少用例原始记录：" + prefix);
-            using var caseStream = rawCase.Open();
-            using var caseDocument = JsonDocument.Parse(caseStream,
-                new JsonDocumentOptions { MaxDepth = 48 });
+            using var caseDocument = ReadArchiveJson(rawCase, 48);
             var caseRoot = caseDocument.RootElement;
             if (!caseRoot.TryGetProperty("RunId", out var storedRun) ||
                 !storedRun.TryGetGuid(out var storedRunId) ||
@@ -257,9 +281,8 @@ public static class ProductionInspectionArchive
             throw new InvalidDataException(
                 "本次 TEST 工程索引与归档资源闭包不一致。");
 
-        using var snapshotStream = entries["snapshot/project.autotest"].Open();
-        using var project = JsonDocument.Parse(snapshotStream,
-            new JsonDocumentOptions { MaxDepth = 48 });
+        using var project = ReadArchiveJson(
+            entries["snapshot/project.autotest"], 48);
         if (!project.RootElement.TryGetProperty("Assets", out var definitions) ||
             definitions.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException(
@@ -321,9 +344,7 @@ public static class ProductionInspectionArchive
         // not merely two internally consistent lists of different files.
         if (entries.TryGetValue("project-run/summary.json", out var sessionEntry))
         {
-            using var stream = sessionEntry.Open();
-            using var session = JsonDocument.Parse(stream,
-                new JsonDocumentOptions { MaxDepth = 48 });
+            using var session = ReadArchiveJson(sessionEntry, 48);
             if (!session.RootElement.TryGetProperty("ProjectResources",
                     out var runtimeAssets) ||
                 runtimeAssets.ValueKind != JsonValueKind.Array ||
@@ -364,9 +385,8 @@ public static class ProductionInspectionArchive
             throw new InvalidDataException(
                 "烧录归档固件源文件与实际冻结 Job 的 SHA256 不一致。");
 
-        using var profileStream = entries["snapshot/flash-profile.json"].Open();
-        using var profileDocument = JsonDocument.Parse(profileStream,
-            new JsonDocumentOptions { MaxDepth = 32 });
+        using var profileDocument = ReadArchiveJson(
+            entries["snapshot/flash-profile.json"], 32);
         var profile = profileDocument.RootElement;
         if (!profile.TryGetProperty("FirmwareSha256", out var pinnedHash) ||
             pinnedHash.ValueKind != JsonValueKind.String ||
@@ -434,14 +454,11 @@ public static class ProductionInspectionArchive
                 !checkedFiles.ContainsKey(sidecar))
                 throw new InvalidDataException(
                     "本次检测引用的波形证据缺失：" + name);
-            using var sidecarStream = new StreamReader(shaFile.Open());
-            if (!string.Equals(sidecarStream.ReadToEnd().Trim(), verifiedSha,
+            if (!string.Equals(ReadArchiveShaSidecar(shaFile), verifiedSha,
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
                     "波形证据与原始 SHA256 文件不一致：" + name);
-            using var waveStream = wave.Open();
-            using var waveDoc = JsonDocument.Parse(waveStream,
-                new JsonDocumentOptions { MaxDepth = 48 });
+            using var waveDoc = ReadArchiveJson(wave, 48);
             var waveRoot = waveDoc.RootElement;
             if (!waveRoot.TryGetProperty("id", out var waveIdentity) ||
                 !waveIdentity.TryGetGuid(out var verifiedWaveId) ||
@@ -472,8 +489,7 @@ public static class ProductionInspectionArchive
                     !checkedFiles.ContainsKey(standard + ".sha256"))
                     throw new InvalidDataException(
                         "检测档案缺少本次判定使用的 SHA 固定标准波形：" + standard);
-                using var standardHashStream = new StreamReader(standardSidecar.Open());
-                if (!string.Equals(standardHashStream.ReadToEnd().Trim(),
+                if (!string.Equals(ReadArchiveShaSidecar(standardSidecar),
                         standardSha, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException(
                         "正式标准波形的原始校验文件不一致：" + standard);
@@ -508,9 +524,7 @@ public static class ProductionInspectionArchive
                 !checkedFiles.ContainsKey("project-run/summary.json") ||
                 !checkedFiles.ContainsKey("project-run/can-timeline.json"))
                 throw new InvalidDataException("整组 TEST 连续运行记录不完整。");
-            using var sessionStream = summary.Open();
-            using var sessionDocument = JsonDocument.Parse(sessionStream,
-                new JsonDocumentOptions { MaxDepth = 48 });
+            using var sessionDocument = ReadArchiveJson(summary, 48);
             var session = sessionDocument.RootElement;
             if (!session.TryGetProperty("ProjectRunId", out var projectRun) ||
                 !projectRun.TryGetGuid(out var projectRunId) ||
@@ -585,8 +599,7 @@ public static class ProductionInspectionArchive
                         !checkedFiles.ContainsKey(name + ".sha256"))
                         throw new InvalidDataException(
                             "归档缺少冻结波形标准或内容 SHA 不一致：" + name);
-                    using var stream = new StreamReader(sidecar.Open());
-                    if (!string.Equals(stream.ReadToEnd().Trim(), actual,
+                    if (!string.Equals(ReadArchiveShaSidecar(sidecar), actual,
                             StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException(
                             "冻结波形标准旁证 SHA 无效：" + name);
@@ -639,9 +652,7 @@ public static class ProductionInspectionArchive
                     }
                 }
             }
-            using var timelineStream = timeline.Open();
-            using var timelineDocument = JsonDocument.Parse(timelineStream,
-                new JsonDocumentOptions { MaxDepth = 48 });
+            using var timelineDocument = ReadArchiveJson(timeline, 48);
             var timelineRoot = timelineDocument.RootElement;
             if (!timelineRoot.TryGetProperty("ProjectRunId", out var timelineRun) ||
                 !timelineRun.TryGetGuid(out var timelineId) ||
