@@ -56,6 +56,46 @@ public sealed record ProductionPreparationDecision(
 /// </summary>
 public static class ProductionPreparationService
 {
+    /// <summary>
+    /// This frozen production/engineering full-cycle job is complete only
+    /// after all controller acknowledgments, verification bytes and the APP
+    /// diagnostic session agree. The WPF progress bar never decides success.
+    /// </summary>
+    public static FlashExecutionResult RequireVerifiedFlashResult(
+        FlashExecutionResult result, long plannedBytes)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (plannedBytes <= 0 || !result.ResetAcknowledged ||
+            !result.AppSessionObserved ||
+            result.TransferAcknowledged != plannedBytes ||
+            result.VerifiedBytes != plannedBytes)
+            throw new InvalidDataException(
+                "烧录未完成 APP 复位与传输验证：" + result.Outcome);
+        return result;
+    }
+
+    public static async Task<FlashExecutionResult> ExecuteVerifiedFlashAsync(
+        HardwareConnectionService hardware, FrozenProductionPreparation frozen,
+        long expectedStationEpoch, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ct.ThrowIfCancellationRequested();
+        if (!hardware.IsConnected ||
+            hardware.CurrentStationEpoch != expectedStationEpoch ||
+            !hardware.IsEcuCanBitrateApplied ||
+            hardware.RequestedEcuCanBitrateKbps != frozen.EcuCanKbps ||
+            hardware.ConfirmedEcuCanBitrateKbps != frozen.EcuCanKbps)
+            throw new IOException(
+                "烧录前主控 USB 会话或 ECU CAN 波特率与冻结工程不一致。");
+        var result = await hardware.ProgramTestFlashAsync(
+            frozen.Job, frozen.Job.Consent, ct).ConfigureAwait(false);
+        if (!hardware.IsConnected ||
+            hardware.CurrentStationEpoch != expectedStationEpoch)
+            throw new IOException("烧录期间主控 USB 会话已改变，不能确认 ECU 状态。");
+        return RequireVerifiedFlashResult(result, frozen.Job.PlannedBytes);
+    }
+
     public static async Task<ProductionPreparationDecision> PrepareAsync(
         OpenProjectContext project, string recognitionMarker, string fullBarcode,
         CancellationToken ct = default)
