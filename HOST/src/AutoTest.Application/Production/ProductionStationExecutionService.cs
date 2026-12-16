@@ -17,6 +17,40 @@ namespace AutoTest.Application.Production;
 public static class ProductionStationExecutionService
 {
     /// <summary>
+    /// Grant one frozen fixture/IGN authority without actuating GPIO.
+    /// Immediately report a successful grant to the caller, so even a later
+    /// USB epoch failure still triggers controlled revocation in finally.
+    /// </summary>
+    public static async Task AuthorizeFixtureScopeAsync(
+        HardwareConnectionService hardware, StationFixtureExecutionPlan plan,
+        FrozenProductionPreparation frozen, long expectedEpoch,
+        Action onAuthorized, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(onAuthorized);
+        hardware.RequireFrozenEcuCanSession(
+            expectedEpoch, frozen.EcuCanKbps, ct);
+        await hardware.AuthorizeStationFixtureRunAsync(
+            frozen.PreparationFingerprint, plan.AllowedOutputMask,
+            allowIgn: true, ct: ct);
+        // This callback ONLY records authority; it does not issue a command.
+        onAuthorized();
+        hardware.RequireFrozenEcuCanSession(
+            expectedEpoch, frozen.EcuCanKbps, ct);
+    }
+
+    /// <summary>Revocation never performs GPIO/IGN actions.</summary>
+    public static Task RevokeFixtureScopeAsync(
+        HardwareConnectionService hardware, FrozenProductionPreparation frozen)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(frozen);
+        return hardware.RevokeStationFixtureRunAsync(frozen.PreparationFingerprint);
+    }
+
+    /// <summary>
     /// Performs the station's actual ordered clamp presses under the ONE
     /// hardware grant established by the caller. The durable UNKNOWN recovery
     /// fact is written immediately before the FIRST GPIO command, never at
