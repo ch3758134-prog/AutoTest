@@ -76,6 +76,29 @@ public sealed class ManualBenchCanDraftStoreTests
     }
 
     [Fact]
+    public async Task OversizedManualCanDraftAndBackupCannotBeLoadedIntoTheWorkbench()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-manual-can-bound-" + Guid.NewGuid().ToString("N"));
+        var path = ManualBenchCanDraftStore.DocumentPath(root);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        try
+        {
+            using (var file = File.Create(path))
+                file.SetLength(262144 + 1);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ManualBenchCanDraftStore.LoadAsync(root));
+            using (var backup = File.Create(path + ".bak"))
+                backup.SetLength(262144 + 1);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ManualBenchCanDraftStore.LoadBackupAsync(root));
+            Assert.Equal(262145, new FileInfo(path).Length);
+            Assert.Equal(262145, new FileInfo(path + ".bak").Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ExpiredDbcPinCannotBeSilentlyIgnoredWhenSendingRawBytes()
     {
         var row = new ManualBenchViewModel.BenchCanRow("过期 DBC 报文");
