@@ -30,9 +30,8 @@ public sealed partial class ProjectWorkspaceService
         CancellationToken ct = default)
     {
         var full = Path.GetFullPath(sourceFile);
-        var bytes = await File.ReadAllBytesAsync(full, ct);
-        if (bytes.Length is < 1 or > 8 * 1024 * 1024)
-            throw new InvalidDataException("公共流程文件为空或超过 8 MB。");
+        var bytes = await BoundedProjectFileReader.ReadAsync(
+            full, 8 * 1024 * 1024, ct);
         var source = PublicFlowCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
         if (source.References.Length > 0 ||
             source.Walk().Any(x => x.Type == "CallPublicFlow") ||
@@ -72,7 +71,8 @@ public sealed partial class ProjectWorkspaceService
         return await Task.Run(async () =>
         {
             var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
-            var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            var bytes = await BoundedProjectFileReader.ReadAsync(
+                path, 8 * 1024 * 1024, ct).ConfigureAwait(false);
             var hash = Convert.ToHexString(SHA256.HashData(bytes));
             var document = PublicFlowCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
             return new PublicFlowEditorSession(current.Definition.Id, current.ManifestPath,
@@ -116,7 +116,8 @@ public sealed partial class ProjectWorkspaceService
                 var updated = next.Definition.Assets.Single(a => a.Id == asset.Id);
                 var path = ProjectPathPolicy.Normalize(next.RootDirectory, updated.RelativePath);
                 var reread = PublicFlowCodec.Deserialize(new UTF8Encoding(false, true).GetString(
-                    await File.ReadAllBytesAsync(path, CancellationToken.None).ConfigureAwait(false)));
+                    await BoundedProjectFileReader.ReadAsync(
+                        path, 8 * 1024 * 1024, CancellationToken.None).ConfigureAwait(false)));
                 return (Context: next, Session: new PublicFlowEditorSession(next.Definition.Id,
                     next.ManifestPath, asset.Id, updated.Revision, asset.Name, path, updated.Sha256, reread));
             }, ct);
