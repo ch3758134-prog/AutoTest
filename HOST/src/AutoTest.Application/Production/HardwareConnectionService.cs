@@ -893,10 +893,15 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
         CancellationToken ct = default)
     {
         if (index is < 1 or > 6) throw new ArgumentOutOfRangeException(nameof(index));
+        var requestedEpoch = CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
-            if (!HasLedGpioContract || _link is null || _usb is null)
+            var session = _usb;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                !IsConnected || session is null)
+                throw new IOException("手动 LED 命令已失去原 USB 会话。");
+            if (!HasLedGpioContract || _link is null || session is null)
                 throw new InvalidOperationException(
                     "LED 控制尚未确认：请先在本次 USB 连接中读取六路 LED GPIO (0x1B)。");
             if (_testRunApproved)
@@ -905,8 +910,11 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             var payload = new byte[] { index, on ? (byte)1 : (byte)0 };
             Record("LED" + index + " 请求" + (on ? "开启" : "关闭") +
                 " USB 0x1A " + Convert.ToHexString(payload));
-            await _usb.RequestAsync(MainControllerCodec.SetLed, payload,
+            await session.RequestAsync(MainControllerCodec.SetLed, payload,
                 TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException("手动 LED ACK 时 USB 会话已切换，不能确认状态。");
             Record("LED" + index + " 主控 USB ACK；实际端子电压、负载状态尚未验证。");
         }
         finally { _lifecycle.Release(); }
@@ -918,9 +926,14 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
         CancellationToken ct = default)
     {
         if (clamp is not (1 or 2)) throw new ArgumentOutOfRangeException(nameof(clamp));
+        var requestedEpoch = CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
+            var session = _usb;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                !IsConnected || session is null)
+                throw new IOException("手动夹具命令已失去原 USB 主控会话。");
             RequireV02GpioContract();
             if (_testRunApproved || _link is null)
                 throw new InvalidOperationException("自动测试占用工位或无实体连接；禁止手动夹具动作。");
@@ -928,8 +941,11 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             var data = new byte[] { clamp, press ? (byte)1 : (byte)0 };
             Record("夹具" + clamp + " 请求" + (press ? "压紧" : "释放") +
                 "，原始请求=" + Convert.ToHexString(data));
-            await _usb!.RequestAsync(MainControllerCodec.SetClamp, data,
+            await session.RequestAsync(MainControllerCodec.SetClamp, data,
                 TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException("手动夹具 ACK 时主控已切换，实体状态待核查。");
             Record("夹具" + clamp + " 主控 USB ACK；实际夹具到位未测量。");
         }
         finally { _lifecycle.Release(); }
@@ -1101,10 +1117,14 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     public async Task SendManualIgnAsync(bool on, string exactConfirmation,
         CancellationToken cancellationToken = default)
     {
+        var requestedEpoch = CurrentStationEpoch;
         await _lifecycle.WaitAsync(cancellationToken);
         try
         {
-            if (_usb?.State != UsbSessionState.Connected || _link is null)
+            var session = _usb;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                session?.State != UsbSessionState.Connected || _link is null)
+                throw new IOException("手动 IGN 请求属于旧 USB 会话，禁止向新主控发送。");
                 throw new IOException("USB 主控未连接，禁止 IGN 操作。");
             if (_testRunApproved)
                 throw new InvalidOperationException("自动 TEST 占用工位，手动 IGN 被锁定。");
@@ -1112,9 +1132,12 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             // Do not couple established IGN control to the newer clamp payload contract.
             _link.AuthorizeOneIgnChange(on, exactConfirmation);
             Record("IGN 单次授权：" + (on ? "ON" : "OFF"));
-            await _usb.RequestAsync(MainControllerCodec.SetIgn,
+            await session.RequestAsync(MainControllerCodec.SetIgn,
                 new byte[] { on ? (byte)1 : (byte)0 },
                 TimeSpan.FromSeconds(3), cancellationToken);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException("手动 IGN ACK 时 USB 会话变化，不能确认输出。");
             Record("IGN 设备 ACK：" + (on ? "ON" : "OFF") +
                 "；实际 ECU 引脚电压及点火状态未测量。");
         }
