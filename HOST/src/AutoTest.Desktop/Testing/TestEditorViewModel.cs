@@ -286,6 +286,7 @@ public sealed class TestEditorViewModel : BindableBase
     private StepRowProjection? _selectedRow;
     private readonly Dictionary<StepTreeItem, StepRowProjection> _stepRowsByItem =
         new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<StepId, List<StepRowProjection>> _stepRowsById = new();
     private bool _syncingRowSelection;
     public bool IsProjectingStepTree => _syncingRowSelection;
     public StepRowProjection? SelectedRow
@@ -1838,8 +1839,8 @@ public sealed class TestEditorViewModel : BindableBase
                 RunVisualStatus = "正在运行";
                 RunCurrentStep = "当前：" + name;
                 // A WPF event must never block the actual TEST or USB worker.
-                foreach (var row in StepRows.Where(x => x.Item.Step?.Id == step))
-                    row.MarkRunning();
+                if (_stepRowsById.TryGetValue(step, out var activeRows))
+                    foreach (var row in activeRows) row.MarkRunning();
                 ActiveRunStepChanged?.Invoke(step);
             }
             if (dispatcher.CheckAccess()) ShowStarted();
@@ -1872,8 +1873,8 @@ public sealed class TestEditorViewModel : BindableBase
                         " · " + OperatorExecutionDetail(fact.Detail));
                 // No full StepRows.Clear/Add on each step: preserves scroll,
                 // selection and WPF virtualization, avoiding UI stutter.
-                foreach (var row in StepRows.Where(x => x.Item.Step?.Id == fact.Step))
-                    row.ApplyExecutionFact(fact);
+                if (_stepRowsById.TryGetValue(fact.Step, out var finishedRows))
+                    foreach (var row in finishedRows) row.ApplyExecutionFact(fact);
             }
             if (dispatcher.CheckAccess()) ShowStep();
             else _ = dispatcher.BeginInvoke((Action)ShowStep);
@@ -2164,6 +2165,7 @@ public sealed class TestEditorViewModel : BindableBase
             // Keep the UI session's identity and never treat that as navigation.
             StepRows.Clear();
             _stepRowsByItem.Clear();
+            _stepRowsById.Clear();
             var evidenceByStep = RunFacts.GroupBy(x => x.Step)
                 .ToDictionary(x => x.Key, x => x.Last());
             void Append(StepTreeItem item, int depth)
@@ -2186,6 +2188,12 @@ public sealed class TestEditorViewModel : BindableBase
                     item.Step?.Id == _newDraftId ? _newDraftActionKey : null,
                     captureLabel);
                 _stepRowsByItem.Add(item, row);
+                if (item.Step is { } authored)
+                {
+                    if (!_stepRowsById.TryGetValue(authored.Id, out var rows))
+                        _stepRowsById.Add(authored.Id, rows = new List<StepRowProjection>());
+                    rows.Add(row);
+                }
                 StepRows.Add(row);
                 // The TreeGrid owns expand/collapse visibility. Every real
                 // descendant still needs its search hit, quick editor and

@@ -150,6 +150,10 @@ public sealed class TestEditorInteractionStateTests
         Assert.Contains("_stepRowsByItem.TryGetValue(item, out var selected)", source);
         Assert.Contains("_stepRowsByItem.Clear();", source);
         Assert.Contains("_stepRowsByItem.Add(item, row);", source);
+        Assert.Contains("_stepRowsById.TryGetValue(step, out var activeRows)", source);
+        Assert.Contains("_stepRowsById.TryGetValue(fact.Step, out var finishedRows)", source);
+        Assert.DoesNotContain("StepRows.Where(x => x.Item.Step?.Id == step)", source);
+        Assert.DoesNotContain("StepRows.Where(x => x.Item.Step?.Id == fact.Step)", source);
         var from = source.IndexOf("private void UpdateInspector()", StringComparison.Ordinal);
         var to = source.IndexOf("private string DefaultTargetName(", from,
             StringComparison.Ordinal);
