@@ -93,8 +93,7 @@ public static class PublicFlowRuntimeExpander
                 project.RootDirectory, asset.RelativePath);
             var bytes = BoundedProjectFileReader.Read(
                 fullPath, BoundedProjectFileReader.MaximumForKind(asset.Kind));
-            if (
-                !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), sha,
+            if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), sha,
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
                     "公共流程“" + asset.Name + "”的文件内容或 SHA 不符合工程固定资源。");
