@@ -223,6 +223,26 @@ public sealed class ProfessionalComponentContractsTests
     }
 
     [Fact]
+    public void PropertyInspectorWheelCannotChangeClosedPhysicalActionDropdown()
+    {
+        var inspector = View("TestStepInspector.xaml");
+        Assert.Equal("Inspector_PreviewMouseWheel",
+            (string?)inspector.Root!.Attribute("PreviewMouseWheel"));
+        Assert.NotNull(Named(inspector, "InspectorScroll"));
+        var code = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "RecordLocationContracts",
+            "TestStepInspector.xaml.cs"));
+        Assert.Contains("private void Inspector_PreviewMouseWheel(", code);
+        Assert.Contains("if (picker.IsDropDownOpen) return;", code);
+        Assert.Contains("e.Handled = true;", code);
+        Assert.Contains("InspectorScroll.ScrollToVerticalOffset(", code);
+        // KEY_SIM operation modes are deliberate tiles, never a wheel-bound
+        // incremental selection with an implicit GPIO action.
+        Assert.Equal("RadioButton", Named(inspector, "KeyHoldMode").Name.LocalName);
+        Assert.Equal("RadioButton", Named(inspector, "KeyReleaseMode").Name.LocalName);
+    }
+
+    [Fact]
     public void LegacyCanEditorCannotSilentlyReplaceBadStoredPayloadWithZeroBytes()
     {
         var editor = File.ReadAllText(Path.Combine(
