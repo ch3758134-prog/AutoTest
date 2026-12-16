@@ -29,6 +29,11 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private SerialPortBarcodeLineSource? _source;
     private CancellationTokenSource? _readStop;
     private Task? _readTask;
+    private Action<string, string>? _sourcePartialHandler;
+    // Every physical COM open owns a new generation. A delayed callback
+    // from the previous reader must not deliver its barcode, clear the
+    // successor's connection state or overwrite its partial-frame display.
+    private long _connectionGeneration;
     private int _autoConnecting;
     private bool _autoConnectEnabled = true;
     private bool _disposed;
@@ -330,16 +335,21 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             if (_source is not null) await StopInsideGateAsync();
             var settings = new SerialScannerPortSettings(SelectedPort, BaudRate);
             settings.Validate();
-            _source = SerialPortBarcodeLineSource.Open(settings);
+            var openedSource = SerialPortBarcodeLineSource.Open(settings);
+            _source = openedSource;
+            var generation = Interlocked.Increment(ref _connectionGeneration);
             _serialVerifiedByScan = false;
             RaisePropertyChanged(nameof(IsInputAvailable));
-            _source.IncompleteFrameObserved += OnPartialFrame;
+            _sourcePartialHandler = (preview, hex) =>
+                OnPartialFrame(openedSource, generation, preview, hex);
+            openedSource.IncompleteFrameObserved += _sourcePartialHandler;
             _readStop = new CancellationTokenSource();
             ConnectedPort = settings.PortName;
             IsConnected = true;
             _autoConnectEnabled = true;
             DeviceStatus = "COM " + settings.PortName + " 已打开，等待扫码数据。";
-            _readTask = Task.Run(() => ReadLoopAsync(_readStop.Token));
+            _readTask = Task.Run(() => ReadLoopAsync(
+                openedSource, settings.PortName, generation, _readStop.Token));
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
@@ -361,9 +371,10 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         finally { _portGate.Release(); }
     }
 
-    private void OnPartialFrame(string preview, string hex) => OnUi(() =>
+    private void OnPartialFrame(SerialPortBarcodeLineSource source,
+        long generation, string preview, string hex) => OnUi(() =>
     {
-        if (!IsConnected) return;
+        if (!IsCurrentComSession(source, generation)) return;
         LastRaw = preview;
         LastHex = hex;
         Status = "收到串口数据，但尚无 CR/LF 结束符；原文仅供诊断。";
@@ -373,6 +384,12 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             ReportSubscriberFailure("incomplete barcode", error);
         }
     });
+
+    private bool IsCurrentComSession(
+        SerialPortBarcodeLineSource source, long generation) =>
+        !_disposed && IsConnected &&
+        Interlocked.Read(ref _connectionGeneration) == generation &&
+        ReferenceEquals(_source, source);
 
     /// <summary>
     /// Both physical inputs enter the same receive path. This method first
@@ -431,40 +448,59 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             System.Text.Encoding.UTF8.GetBytes(raw)), "KEYBOARD"));
     }
 
-    private async Task ReadLoopAsync(CancellationToken ct)
+    private async Task ReadLoopAsync(SerialPortBarcodeLineSource source,
+        string port, long generation, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
             string? complete;
-            try { complete = await _source!.ReadLineAsync(ct); }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            try { complete = await source.ReadLineAsync(ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            { break; }
             catch (InvalidDataException error)
             {
-                var invalidRaw = _source?.LastFrameText ?? "";
-                var invalidHex = _source?.LastFrameHex ?? "";
+                var invalidRaw = source.LastFrameText ?? "";
+                var invalidHex = source.LastFrameHex ?? "";
                 OnUi(() =>
                 {
+                    if (!IsCurrentComSession(source, generation)) return;
                     LastHex = invalidHex;
                     if (invalidRaw.Length > 0) LastRaw = invalidRaw;
-                    Status = "收到串口数据，但数据帧不完整或无效：" + error.Message;
+                    Status = "收到串口数据，但数据帧不完整或无效：" +
+                        error.Message;
                 });
                 continue;
             }
-            catch (Exception error) when (error is IOException or InvalidOperationException or
-                UnauthorizedAccessException or ObjectDisposedException)
+            catch (Exception error) when (error is IOException or
+                InvalidOperationException or UnauthorizedAccessException or
+                ObjectDisposedException)
             {
-                if (!ct.IsCancellationRequested) Say("扫码设备连接中断：" + error.Message);
+                if (!ct.IsCancellationRequested &&
+                    Interlocked.Read(ref _connectionGeneration) == generation)
+                    Say("扫码设备连接中断：" + error.Message);
                 break;
             }
 
-            if (complete is not null)
+            if (complete is not null && !ct.IsCancellationRequested)
             {
-                var hex = _source?.LastFrameHex ?? "";
-                var port = ConnectedPort;
-                OnUi(() => DeliverBarcode(complete, hex, port));
+                var hex = source.LastFrameHex ?? "";
+                // Capture source and its incarnation BEFORE the async UI
+                // handoff. The _source and ConnectedPort fields may refer to
+                // a different USB scanner by the time this runs.
+                OnUi(() =>
+                {
+                    if (!IsCurrentComSession(source, generation)) return;
+                    if (!string.Equals(ConnectedPort, port,
+                            StringComparison.OrdinalIgnoreCase)) return;
+                    DeliverBarcode(complete, hex, port);
+                });
             }
         }
-        OnUi(() => IsConnected = false);
+        OnUi(() =>
+        {
+            if (!IsCurrentComSession(source, generation)) return;
+            IsConnected = false;
+        });
     }
 
     private async Task DisconnectAsync()
@@ -482,6 +518,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     private async Task StopInsideGateAsync()
     {
+        Interlocked.Increment(ref _connectionGeneration);
         _readStop?.Cancel();
         if (_readTask is not null)
         {
@@ -491,10 +528,12 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         }
         if (_source is not null)
         {
-            _source.IncompleteFrameObserved -= OnPartialFrame;
+            if (_sourcePartialHandler is not null)
+                _source.IncompleteFrameObserved -= _sourcePartialHandler;
             await _source.DisposeAsync();
         }
         _source = null;
+        _sourcePartialHandler = null;
         _readStop?.Dispose();
         _readStop = null;
         _readTask = null;

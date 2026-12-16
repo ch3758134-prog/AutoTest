@@ -201,4 +201,20 @@ public sealed class StandaloneProductionHostTests
                 .GetProperty(nameof(PhysicalBarcodeObservation.CapturedAtUtc))?.PropertyType);
     }
 
+    [Fact]
+    public void ScannerOldComReaderCannotOverwriteNewConnectionOrSubmitOldBarcode()
+    {
+        var file = Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts",
+            "SerialScannerWorkbenchViewModel.cs");
+        var source = File.ReadAllText(file);
+        Assert.Contains("Interlocked.Increment(ref _connectionGeneration)", source);
+        Assert.Contains("ReadLoopAsync(\n                openedSource, settings.PortName, generation", source);
+        Assert.Contains("if (!IsCurrentComSession(source, generation)) return;", source);
+        Assert.Contains("DeliverBarcode(complete, hex, port);", source);
+        Assert.Contains("IsConnected = false;", source);
+        Assert.Contains("_source.IncompleteFrameObserved -= _sourcePartialHandler;", source);
+        Assert.DoesNotContain("await _source!.ReadLineAsync(ct)", source);
+        Assert.DoesNotContain("OnUi(() => IsConnected = false)", source);
+    }
+
 }

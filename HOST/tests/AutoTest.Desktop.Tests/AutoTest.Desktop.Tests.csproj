@@ -53,6 +53,9 @@
     <None Include="../../src/AutoTest.Desktop/Shell/SerialScannerSetupView.xaml"
           Link="WorkbenchContracts/SerialScannerSetupView.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/SerialScannerWorkbenchViewModel.cs"
+          Link="WorkbenchContracts/SerialScannerWorkbenchViewModel.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Testing/TestEditorViewModel.cs"
           Link="WorkbenchContracts/TestEditorViewModel.cs"
           CopyToOutputDirectory="PreserveNewest" />
