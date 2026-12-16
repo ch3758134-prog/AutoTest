@@ -1,4 +1,5 @@
 using System.IO;
+using AutoTest.Projects.Project;
 using System.Text.Json;
 using System.Runtime.CompilerServices;
 using AutoTest.Specialists.Wave;
@@ -58,7 +59,7 @@ internal static class WaveCropStore
         if (!File.Exists(file)) return null;
         if (new FileInfo(file).Length is <= 0 or > 65536)
             throw new InvalidDataException("波形截取记录大小异常。");
-        var document = JsonSerializer.Deserialize<WaveCropRecord>(File.ReadAllBytes(file))
+        var document = JsonSerializer.Deserialize<WaveCropRecord>(ProjectPathPolicy.ReadBounded(file, 65536))
             ?? throw new InvalidDataException("波形截取记录为空。");
         Validate(document);
         if (document.SessionId != sessionId ||
