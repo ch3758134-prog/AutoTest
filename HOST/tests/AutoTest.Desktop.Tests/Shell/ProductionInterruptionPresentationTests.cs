@@ -39,6 +39,34 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void ProductionIndicatorQueueCannotWriteToReplacementUsbStation()
+    {
+        var ui = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.StationControls.cs"));
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.StationIndicators.cs"));
+        var schedule = ui.IndexOf(
+            "var epoch = _hardware.CurrentStationEpoch;", ui.IndexOf("private void ShowProductionLamp("),
+            StringComparison.Ordinal);
+        var queued = ui.IndexOf(
+            "ApplyStationLampAsync(mask, reason, revision, epoch)",
+            schedule, StringComparison.Ordinal);
+        var request = ui.IndexOf(
+            "expectedStationEpoch: expectedEpoch", queued, StringComparison.Ordinal);
+        Assert.True(schedule >= 0 && queued > schedule && request > queued);
+        var guard = hardware.IndexOf(
+            "expectedStationEpoch > 0 && epoch != expectedStationEpoch",
+            StringComparison.Ordinal);
+        var probe = hardware.IndexOf("MainControllerCodec.GetLeds",
+            guard, StringComparison.Ordinal);
+        var write = hardware.IndexOf("MainControllerCodec.SetLeds",
+            probe, StringComparison.Ordinal);
+        Assert.True(guard >= 0 && probe > guard && write > probe,
+            "A late LED indication must be rejected before any 0x1C write on a new controller.");
+        Assert.Contains("expectedEpoch != _hardware.CurrentStationEpoch", ui);
+    }
+
+    [Fact]
     public void NewDutPreflightChecksOriginalUsbAndPreviousFixtureBeforeAnyActuation()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
