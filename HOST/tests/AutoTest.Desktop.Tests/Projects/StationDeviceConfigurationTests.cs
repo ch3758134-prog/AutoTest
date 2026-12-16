@@ -6,6 +6,53 @@ namespace AutoTest.Desktop.Tests.Projects;
 
 public sealed class StationDeviceConfigurationTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(64_001)]
+    public async Task InvalidStationConfigurationSizeIsRejectedBeforeAllocation(int size)
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-station-config-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            using (var file = File.Create(path))
+                file.SetLength(size);
+            var method = typeof(StationDeviceConfigurationStore).GetMethod(
+                "ReadSettingsBytesAsync",
+                System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.NonPublic);
+            Assert.NotNull(method);
+            var read = (Task<byte[]>)method!.Invoke(
+                null, [path, CancellationToken.None])!;
+            await Assert.ThrowsAsync<InvalidDataException>(() => read);
+            Assert.Equal(size, new FileInfo(path).Length);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task BoundedStationConfigurationReadDoesNotRewriteActualBytes()
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-station-valid-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var expected = System.Text.Encoding.UTF8.GetBytes(
+                "{\"SchemaVersion\":3}");
+            await File.WriteAllBytesAsync(path, expected);
+            var method = typeof(StationDeviceConfigurationStore).GetMethod(
+                "ReadSettingsBytesAsync",
+                System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.NonPublic);
+            Assert.NotNull(method);
+            var read = (Task<byte[]>)method!.Invoke(
+                null, [path, CancellationToken.None])!;
+            Assert.Equal(expected, await read);
+            Assert.Equal(expected, await File.ReadAllBytesAsync(path));
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void NewDeviceSettingsContainOnlyFixtureContract()
     {
