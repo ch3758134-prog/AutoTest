@@ -10,14 +10,14 @@
         <!-- MIT Fluent design resources. Existing AutoTest semantic styles follow. -->
         <ui:ThemesDictionary Theme="Light"/>
         <ui:ControlsDictionary/>
-    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Tokens/Colors.xaml"/>
-    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Tokens/Typography.xaml"/>
-    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Tokens/Metrics.xaml"/>
-    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/Buttons.xaml"/>
-    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/Inputs.xaml"/>
-    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/Navigation.xaml"/>
-    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/Panels.xaml"/>
-    <ResourceDictionary Source="/AutoTest.Desktop;component/Themes/Controls/Tables.xaml"/>
+    <ResourceDictionary Source="/AutoTest.OperatorUI;component/Themes/Tokens/Colors.xaml"/>
+    <ResourceDictionary Source="/AutoTest.OperatorUI;component/Themes/Tokens/Typography.xaml"/>
+    <ResourceDictionary Source="/AutoTest.OperatorUI;component/Themes/Tokens/Metrics.xaml"/>
+    <ResourceDictionary Source="/AutoTest.OperatorUI;component/Themes/Controls/Buttons.xaml"/>
+    <ResourceDictionary Source="/AutoTest.OperatorUI;component/Themes/Controls/Inputs.xaml"/>
+    <ResourceDictionary Source="/AutoTest.OperatorUI;component/Themes/Controls/Navigation.xaml"/>
+    <ResourceDictionary Source="/AutoTest.OperatorUI;component/Themes/Controls/Panels.xaml"/>
+    <ResourceDictionary Source="/AutoTest.OperatorUI;component/Themes/Controls/Tables.xaml"/>
    </ResourceDictionary.MergedDictionaries>
    <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
   </ResourceDictionary>
