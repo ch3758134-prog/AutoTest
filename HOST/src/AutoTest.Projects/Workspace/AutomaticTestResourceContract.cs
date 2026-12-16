@@ -82,6 +82,12 @@ public static class AutomaticTestResourceContract
         var evidenceAssetIds = new HashSet<Guid> { projectAsset.Id.Value };
         var activeDbc = assets.SingleOrDefault(a =>
             a.Kind == ProjectWorkspaceService.DbcKind);
+        // All mappings in one preflight must inspect one SHA-checked DBC
+        // snapshot. The old per-mapping read + parse multiplied work by
+        // every signal in every case, even though one ECU has one active DBC.
+        // This cache is local to ResolveAsync; the next scan/start rereads
+        // the real bytes and checks the manifest again.
+        DbcDatabase? verifiedDbc = null;
         // TEST runs continuously across ordered cases; the static authoring
         // analysis must see the same guaranteed upstream variable names as
         // ProjectExecutionSession, or the UI will reject a valid project that
@@ -138,7 +144,18 @@ public static class AutomaticTestResourceContract
                         TestTargetKind.RawKey or TestTargetKind.Ignition) &&
                         mapping.Asset.Value != Guid.Empty)
                         evidenceAssetIds.Add(mapping.Asset.Value);
-                    try { await ValidateMappingAsync(project, mapping, ct); }
+                    try
+                    {
+                        if ((mapping.Kind is TestTargetKind.Signal or
+                            TestTargetKind.CanMessage) && activeDbc is not null &&
+                            verifiedDbc is null)
+                        {
+                            var dbcBytes = await ReadPinnedAsync(project, activeDbc, ct);
+                            verifiedDbc = DbcParserAdapter.Parse(
+                                DbcSource.Load(dbcBytes).Text, activeDbc.Name);
+                        }
+                        await ValidateMappingAsync(project, mapping, ct, verifiedDbc);
+                    }
                     catch (Exception error) when (error is InvalidDataException or
                         IOException or ArgumentException or ProjectDataException or
                         FormatException or NotSupportedException)
@@ -208,7 +225,8 @@ public static class AutomaticTestResourceContract
             : "RESOURCE:" + mapping.Asset.Value.ToString("N");
 
     internal static async Task ValidateMappingAsync(OpenProjectContext project,
-        TestTargetMapping mapping, CancellationToken ct)
+        TestTargetMapping mapping, CancellationToken ct,
+        DbcDatabase? verifiedDbc = null)
     {
         mapping.Validate();
         if (mapping.Kind is TestTargetKind.Ignition or
@@ -219,8 +237,12 @@ public static class AutomaticTestResourceContract
             var activeDbc = ProjectDbcDefinition.CurrentAsset(project);
             // Verify the actual current project file; the saved TEST mapping
             // hash is deliberately irrelevant to DBC signal lookup.
-            var source = DbcSource.Load(await ReadPinnedAsync(project, activeDbc, ct));
-            var dbc = DbcParserAdapter.Parse(source.Text, activeDbc.Name);
+            var dbc = verifiedDbc;
+            if (dbc is null)
+            {
+                var source = DbcSource.Load(await ReadPinnedAsync(project, activeDbc, ct));
+                dbc = DbcParserAdapter.Parse(source.Text, activeDbc.Name);
+            }
             var message = ProjectDbcDefinition.Message(dbc, mapping);
             if (kind == TestTargetKind.Signal)
                 _ = ProjectDbcDefinition.Signal(message, mapping);

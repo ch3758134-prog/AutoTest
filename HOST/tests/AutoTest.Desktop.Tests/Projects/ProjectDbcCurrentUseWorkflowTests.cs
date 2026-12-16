@@ -93,4 +93,64 @@ public sealed class ProjectDbcCurrentUseWorkflowTests
             Directory.Delete(root, recursive: true);
         }
     }
+    [Fact]
+    public async Task MultipleSignalMappingsShareOneVerifiedDbcScopeButRejectLaterMutation()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-dbc-resolution-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var dbcFile = Path.Combine(root, "multi.dbc");
+            await File.WriteAllTextAsync(dbcFile, Initial);
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            var dbc = await workspace.ImportDbcAsync(dbcFile);
+            var test = await workspace.CreateTestProgramAsync("多路信号");
+            var editor = await workspace.OpenTestEditorAsync(test.Id);
+            var speed = new TestTargetMapping("Status.Speed", TestTargetKind.Signal,
+                dbc.Id, dbc.Revision, dbc.Sha256, BusRole.DutCan, 291u,
+                false, "Speed", "km/h").ForCurrentProjectDbc();
+            var temp = new TestTargetMapping("Status.Temp", TestTargetKind.Signal,
+                dbc.Id, dbc.Revision, dbc.Sha256, BusRole.DutCan, 291u,
+                false, "Temp", "C").ForCurrentProjectDbc();
+            var tx = new StepEditTransaction(editor.Document);
+            tx.InsertWithMapping(TestPhase.Test, null, null, 0,
+                StepNode.Create("Read", "车速").WithProperty("target", speed.Name)
+                    .WithProperty("variable", "speed"),
+                speed);
+            tx.InsertWithMapping(TestPhase.Test, null, null, 1,
+                StepNode.Create("Read", "温度").WithProperty("target", temp.Name)
+                    .WithProperty("variable", "temperature"),
+                temp);
+            await workspace.SaveTestEditorAsync(editor, tx.Current);
+
+            var plan = await workspace.CreateTestProjectAsync("TEST");
+            var opened = await workspace.OpenTestProjectEditorAsync(plan.Id);
+            await workspace.SaveTestProjectEditorAsync(opened, opened.Document with
+            {
+                Packages = [new TestProjectEntry(Guid.NewGuid(), test.Id.Value,
+                    "多路采集")]
+            });
+            var first = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.True(first.CanExecute, string.Join("; ", first.Issues));
+            Assert.Contains(dbc.Id.Value, first.RequiredAssetIds);
+
+            // A new authorization cannot reuse any cached DBC parsing from
+            // the previous invocation after the real disk source is changed.
+            var currentDbc = Assert.Single(workspace.Current.Definition.Assets,
+                asset => asset.Kind == ProjectWorkspaceService.DbcKind);
+            var checkedPath = Path.Combine(workspace.Current.RootDirectory,
+                currentDbc.RelativePath.Replace('/',
+                    Path.DirectorySeparatorChar));
+            await File.AppendAllTextAsync(checkedPath, "\nCM_ \"changed\";\n");
+            var second = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current);
+            Assert.False(second.CanExecute);
+            Assert.Contains(second.Issues, issue => issue.Contains("SHA256"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }
