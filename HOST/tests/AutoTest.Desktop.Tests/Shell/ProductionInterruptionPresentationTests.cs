@@ -52,6 +52,23 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void StopDuringZipPackagingCannotBecomeACommittedPass()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var zip = run.IndexOf("inspectionCapture.PackageAsync(", StringComparison.Ordinal);
+        var stop = run.IndexOf("if (ct.IsCancellationRequested || _emergencyStopLatched)",
+            zip, StringComparison.Ordinal);
+        var marker = run.IndexOf("ProductionInspectionArchive.CommitTerminal(",
+            zip, StringComparison.Ordinal);
+        Assert.True(zip >= 0 && stop > zip && marker > stop,
+            "An operator STOP after ZIP packaging must be checked before publishing a terminal record.");
+        Assert.Contains("var stoppedBeforeCommit = error is OperationCanceledException", run);
+        Assert.Contains("outcome = \"执行被取消，检测未完成\";", run);
+        Assert.Contains("_productionVerdict = stoppedBeforeCommit", run);
+    }
+
+    [Fact]
     public void ProductionRawScanRoutingWaitsForStartupRestoreAndStopsAtShutdown()
     {
         var host = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
