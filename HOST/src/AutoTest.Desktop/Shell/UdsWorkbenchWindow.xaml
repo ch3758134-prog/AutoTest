@@ -99,8 +99,10 @@
       <TextBox x:Name="BlockSizeInput" Style="{StaticResource UdsInput}" TextChanged="SettingsChanged"/>
      </StackPanel>
      <StackPanel Grid.Row="2" Grid.Column="1">
-      <TextBlock Text="接收 STmin（0～127 ms / F1～F9：100～900 µs）" Style="{StaticResource UdsLabel}"/>
-      <TextBox x:Name="StMinInput" Style="{StaticResource UdsInput}" TextChanged="SettingsChanged"/>
+      <TextBlock Text="接收 STmin" Style="{StaticResource UdsLabel}"/>
+      <TextBox x:Name="StMinInput" Style="{StaticResource UdsInput}"
+       ToolTip="输入 0～127 表示毫秒，F1～F9 表示 100～900 微秒。"
+       TextChanged="SettingsChanged"/>
      </StackPanel>
      <StackPanel Grid.Row="2" Grid.Column="2">
       <TextBlock Text="流控帧 DLC" Style="{StaticResource UdsLabel}"/>
