@@ -119,7 +119,7 @@ public static class StationActuationRecoveryStore
             FileShare.Read, 8192, FileOptions.SequentialScan);
         if (input.Length is < 1 or > 8192)
             throw new InvalidDataException(
-                "工位夹具物理状态日志大小非法，必须现场核查。");
+                "工位夹具物理状态日志损坏或超过大小限制，必须现场核查。");
         var bytes = new byte[(int)input.Length];
         input.ReadExactly(bytes);
         if (input.ReadByte() != -1)
