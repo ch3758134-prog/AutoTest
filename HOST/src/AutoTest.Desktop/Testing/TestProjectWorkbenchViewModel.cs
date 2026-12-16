@@ -227,6 +227,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
 
     private readonly DispatcherTimer _autosaveTimer = new() { Interval = TimeSpan.FromMilliseconds(850) };
     private TaskCompletionSource<bool>? _saveCompletion;
+    public Task<bool>? PendingSave => _saveCompletion?.Task;
 
     public TestProjectWorkbenchViewModel(ProjectWorkspaceService workspace,
         TestEditorDialogs dialogs, TestProjectEditorSession session,

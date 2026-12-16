@@ -134,6 +134,62 @@ public sealed class CloseDraftGuardTests
     }
 
     [Fact]
+    public async Task AutomaticExitAwaitsAlreadyRunningSaveWithoutStartingAnotherWrite()
+    {
+        var busy = true;
+        var dirty = true;
+        var completion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var document = Document("TEST", () => busy, () => dirty,
+            () => throw new Exception("Must not start a second save")) with
+        {
+            PendingSave = () => busy ? completion.Task : null
+        };
+        var close = CloseDraftGuard.PrepareWithAutoSaveAsync([document],
+            _ => throw new Exception("Unexpected close error"));
+        Assert.False(close.IsCompleted);
+        dirty = false;
+        busy = false;
+        completion.SetResult(true);
+        Assert.True(await close);
+    }
+
+    [Fact]
+    public async Task AutomaticExitPreservesDraftAfterAlreadyRunningSaveFails()
+    {
+        var message = "";
+        var completion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var document = Document("TEST", () => true, () => true,
+            () => throw new Exception("Must not retry failed save")) with
+        {
+            PendingSave = () => completion.Task
+        };
+        var close = CloseDraftGuard.PrepareWithAutoSaveAsync([document],
+            error => message = error);
+        completion.SetResult(false);
+        Assert.False(await close);
+        Assert.Contains("TEST", message);
+        Assert.True(document.IsDirty());
+    }
+
+    [Fact]
+    public async Task AutomaticExitDoesNotWaitForHardwareRunEvenWithAnotherSaveInFlight()
+    {
+        var completion = new TaskCompletionSource<bool>();
+        var saving = Document("TEST", () => true, () => true,
+            () => throw new Exception("Must not save during hardware run")) with
+        {
+            PendingSave = () => completion.Task
+        };
+        var hardware = Document("工位", () => true, () => false,
+            () => Task.FromResult(true));
+        Assert.False(await CloseDraftGuard.PrepareWithAutoSaveAsync(
+            [saving, hardware], _ => { }));
+        Assert.False(completion.Task.IsCompleted);
+    }
+
+    [Fact]
     public async Task AutomaticExitRefusesToDiscardInvalidDraft()
     {
         var message = "";

@@ -10,7 +10,13 @@ public sealed record CloseDraftDocument(
     string Title,
     Func<bool> IsBusy,
     Func<bool> IsDirty,
-    Func<Task<bool>> SaveAsync);
+    Func<Task<bool>> SaveAsync)
+{
+    // Unlike a physical TEST or reload, a save already in progress is
+    // awaitable. The close guard must not treat it as a reason to abandon
+    // the operator's first close/switch action.
+    public Func<Task<bool>?>? PendingSave { get; init; }
+}
 
 public static class CloseDraftGuard
 {
@@ -24,7 +30,25 @@ public static class CloseDraftGuard
     {
         try
         {
-            var busy = documents.FirstOrDefault(x => x.IsBusy());
+            // Never wait for a running device operation. Only drain known
+            // persistence tasks, then recheck busy state and dirty drafts.
+            var busy = documents.FirstOrDefault(x =>
+                x.IsBusy() && x.PendingSave?.Invoke() is null);
+            if (busy is not null)
+            {
+                reportError("“" + busy.Title + "”仍在执行操作；停止后才能退出。");
+                return false;
+            }
+            foreach (var document in documents)
+            {
+                if (document.PendingSave?.Invoke() is { } saving &&
+                    !await saving)
+                {
+                    reportError("“" + document.Title + "”保存失败，已保留草稿。");
+                    return false;
+                }
+            }
+            busy = documents.FirstOrDefault(x => x.IsBusy());
             if (busy is not null)
             {
                 reportError("“" + busy.Title + "”仍在执行操作；停止后才能退出。");
@@ -39,6 +63,14 @@ public static class CloseDraftGuard
                         + "请检查当前属性的校验提示；已阻止退出且保留所有草稿。");
                     return false;
                 }
+            }
+            // An asynchronous save can yield the dispatcher. A new device
+            // operation or edit must not be ignored at the final boundary.
+            var changed = documents.FirstOrDefault(x => x.IsBusy() || x.IsDirty());
+            if (changed is not null)
+            {
+                reportError("“" + changed.Title + "”状态已变化，无法关闭。");
+                return false;
             }
             return true;
         }

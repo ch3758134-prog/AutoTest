@@ -39,12 +39,13 @@ public sealed class EditorTabModel(string key, string title, UserControl view, F
     {
         TestEditorView view when Editor is TestEditorViewModel testVm =>
             new(Title, () => testVm.IsBusy, () => testVm.IsDirty || view.HasPendingInspectorDraft,
-                view.SaveForCloseAsync),
+                view.SaveForCloseAsync) { PendingSave = () => testVm.PendingSave },
         PublicFlowEditorView flow =>
             new(Title, () => flow.IsBusy, () => flow.IsDirty,
                 () => flow.SaveForCloseAsync()),
         TestProjectWorkbenchView when Editor is TestProjectWorkbenchViewModel projectVm =>
-            new(Title, () => projectVm.IsBusy, () => projectVm.IsDirty, projectVm.SaveForCloseAsync),
+            new(Title, () => projectVm.IsBusy, () => projectVm.IsDirty,
+                projectVm.SaveForCloseAsync) { PendingSave = () => projectVm.PendingSave },
         DbcWorkbenchView dbcView when Editor is DbcWorkbenchViewModel dbcVm =>
             new(Title, () => dbcVm.IsBusy, () => dbcVm.IsDirty,
                 async () => dbcView.TryFinishEditing() && await dbcVm.SaveForCloseAsync()),

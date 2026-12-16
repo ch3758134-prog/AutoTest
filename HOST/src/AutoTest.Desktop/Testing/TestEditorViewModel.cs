@@ -79,6 +79,7 @@ public sealed class TestEditorViewModel : BindableBase
     private TestPhase? _pausedDebugPhase;
     private StepId? _runToTarget;
     private TaskCompletionSource<bool>? _saveCompletion;
+    public Task<bool>? PendingSave => _saveCompletion?.Task;
     private long _runDisplayGeneration;
     private string _runVisualStatus = "待运行";
     private string _runCurrentStep = "当前步骤：—";
