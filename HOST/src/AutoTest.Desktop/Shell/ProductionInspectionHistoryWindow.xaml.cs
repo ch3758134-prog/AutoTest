@@ -137,11 +137,9 @@ public partial class ProductionInspectionHistoryWindow : Window
             File.Exists(archive);
         OpenReportButton.IsEnabled = row is { HasCertifiedReport: true } &&
             File.Exists(row.ReportPath);
-        var projectRoot = row is null ? null : Path.GetDirectoryName(row.ProjectPath);
         OpenEvidenceButton.IsEnabled = row?.Cases.Any(x =>
             !string.IsNullOrWhiteSpace(x.RunId)) == true &&
-            !string.IsNullOrWhiteSpace(projectRoot) &&
-            File.Exists(Path.Combine(projectRoot, "test-records", "r1-records.sqlite"));
+            LocateCaseEvidenceRoot(row) is not null;
     }
 
     private static void OpenDocument(string file)
@@ -259,18 +257,39 @@ public partial class ProductionInspectionHistoryWindow : Window
         }
     }
 
+    // A production Inspection lives at <selected root>/inspections/<day>/<run>.json.
+    // Its TEST/SQLite is at the SAME pinned inspections root, NOT inside
+    // the authored ECU engineering project. The case IDs still limit which
+    // child facts the record window may show. Existing project-local stores
+    // remain a read-only historical fallback, never a new write destination.
+    private static string? LocateCaseEvidenceRoot(
+        ProductionInspectionArchive.InspectionHistoryEntry? row)
+    {
+        if (row is null) return null;
+        var dayFolder = Path.GetDirectoryName(row.ReceiptPath);
+        var captureRoot = dayFolder is null ? null : Path.GetDirectoryName(dayFolder);
+        if (!string.IsNullOrWhiteSpace(captureRoot) &&
+            File.Exists(Path.Combine(captureRoot,
+                "test-records", "r1-records.sqlite")))
+            return captureRoot;
+        var authoredRoot = Path.GetDirectoryName(row.ProjectPath);
+        return !string.IsNullOrWhiteSpace(authoredRoot) &&
+            File.Exists(Path.Combine(authoredRoot,
+                "test-records", "r1-records.sqlite"))
+            ? authoredRoot : null;
+    }
+
     private void OpenEvidence_Click(object sender, RoutedEventArgs e)
     {
         if (_selected is not { } selected) return;
-        var projectRoot = Path.GetDirectoryName(selected.ProjectPath);
-        if (string.IsNullOrWhiteSpace(projectRoot) ||
-            !File.Exists(Path.Combine(projectRoot, "test-records", "r1-records.sqlite")))
+        var evidenceRoot = LocateCaseEvidenceRoot(selected);
+        if (evidenceRoot is null)
         {
             MessageBox.Show(this, "本次用例数据库尚不可用；单台报告和工位事件仍可查看。",
                 "步骤证据", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        new RecordHistoryWindow(projectRoot, selected.DutSerial,
+        new RecordHistoryWindow(evidenceRoot, selected.DutSerial,
             selected.Cases.Select(x => x.RunId)
                 .Where(x => !string.IsNullOrWhiteSpace(x)).ToArray())
         { Owner = this }.Show();
