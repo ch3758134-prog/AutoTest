@@ -112,8 +112,9 @@ public sealed partial class HardwareConnectionService
     /// only their USB one-shot authorization differs.</summary>
     public Task<McuBroadcastSnapshot> UpsertMcuBroadcastAsync(
         CanFrame frame, int periodMs, string fingerprint,
-        CancellationToken ct = default) =>
-        UpsertMcuBroadcastCoreAsync(frame, periodMs, fingerprint, ct);
+        CancellationToken ct = default, long expectedStationEpoch = 0) =>
+        UpsertMcuBroadcastCoreAsync(
+            frame, periodMs, fingerprint, ct, expectedStationEpoch);
 
     public Task<McuBroadcastSnapshot> UpsertManualMcuBroadcastAsync(
         CanFrame frame, int periodMs, CancellationToken ct = default) =>
@@ -121,17 +122,30 @@ public sealed partial class HardwareConnectionService
 
     private async Task<McuBroadcastSnapshot> UpsertMcuBroadcastCoreAsync(
         CanFrame frame, int periodMs, string? fingerprint,
-        CancellationToken ct)
+        CancellationToken ct, long expectedStationEpoch = 0)
     {
+        // Capture before entering the async USB lifecycle lock; even manual
+        // operations must not be redirected to a newly attached controller.
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         if (frame.Role != BusRole.DutCan)
             throw new ArgumentException("周期报文仅允许从 ECU CAN 发送。");
         var target = StationBroadcastProtocol.Entry.FromFrame(frame, periodMs);
         await _lifecycle.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            void RequireOriginalSession()
+            {
+                if (requestedEpoch <= 0 || !IsConnected ||
+                    CurrentStationEpoch != requestedEpoch)
+                    throw new IOException(
+                        "周期 CAN 发送前 USB 主控会话发生变化；拒绝向其他设备配置报文。");
+            }
+            RequireOriginalSession();
             if (fingerprint is null) RequireManualMcuBroadcast();
             else RequireApprovedMcuBroadcast(fingerprint);
             var before = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            RequireOriginalSession();
             var table = before.Running ? before.Frames.ToList() :
                 new List<StationBroadcastProtocol.Entry>();
             var index = table.FindIndex(x =>
@@ -140,6 +154,7 @@ public sealed partial class HardwareConnectionService
             else table.Add(target);
             // Encode validates frame count and duplicate IDs BEFORE any write.
             var payload = StationBroadcastProtocol.Encode(table);
+            RequireOriginalSession();
             if (fingerprint is null)
                 _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.SetTable,
                     payload, (target.Extended, target.Id));
@@ -155,6 +170,7 @@ public sealed partial class HardwareConnectionService
             // failed START leaves a known configured, but not running, state.
             _configuredBroadcast.Clear();
             _configuredBroadcast.AddRange(table);
+            RequireOriginalSession();
             if (fingerprint is null)
                 _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.Start,
                     ReadOnlySpan<byte>.Empty, null);
@@ -165,6 +181,7 @@ public sealed partial class HardwareConnectionService
                 ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                 .ConfigureAwait(false);
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            RequireOriginalSession();
             if (!actual.Running || actual.Frames.Count != table.Count)
                 throw new IOException("主控已应答 0x50/0x51，但 0x53 未确认预期的周期任务运行数量。");
 
