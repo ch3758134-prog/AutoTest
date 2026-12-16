@@ -194,4 +194,43 @@ public sealed class TestProjectPlanWorkflowTests
         }
         finally { Directory.Delete(parent, recursive: true); }
     }
+    [Fact]
+    public async Task ProductionArchiveClosureNeverRequiresUnusedCorruptFlowDraft()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-active-closure-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            var original = Assert.Single(workspace.Current!.Definition.Assets,
+                asset => asset.Kind == ProjectWorkspaceService.TestProgramKind);
+            var editor = await workspace.OpenTestEditorAsync(original.Id);
+            var predicate = StepUiCatalog.NewNode("Expect")
+                .WithProperty("left", "1")
+                .WithProperty("right", "1");
+            await workspace.SaveTestEditorAsync(editor,
+                editor.Document with
+                {
+                    Phases = editor.Document.Phases.SetItem(TestPhase.Test, [predicate])
+                });
+            var unused = await workspace.CreatePublicFlowAsync("未使用草稿");
+            var asset = Assert.Single(workspace.Current!.Definition.Assets,
+                entry => entry.Id == unused.Id);
+            var staleFile = Path.Combine(workspace.Current.RootDirectory,
+                asset.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+            await File.AppendAllTextAsync(staleFile, "stale extra bytes");
+
+            var snapshot = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.True(snapshot.CanExecute, string.Join("；", snapshot.Issues));
+            Assert.DoesNotContain(unused.Id.Value, snapshot.RequiredAssetIds);
+            Assert.Contains(original.Id.Value, snapshot.RequiredAssetIds);
+            Assert.Contains(snapshot.TestProjectAsset.Id.Value,
+                snapshot.RequiredAssetIds);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }
