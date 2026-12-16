@@ -58,6 +58,36 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void CaseCompletionProjectsApplicationVerifiedPeriodicsWithoutNewUsbRead()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var service = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "RealTestWorkbenchService.Project.cs"));
+        var callback = run.IndexOf("progress = await projectScope.ExecuteOrderedCasesAsync(",
+            StringComparison.Ordinal);
+        var complete = run.IndexOf("if (assessment.Continuation == InspectionCaseContinuation.Stop)",
+            callback, StringComparison.Ordinal);
+        var finish = run.IndexOf("ct);\n            _productionCaseProgress = progress;", complete,
+            StringComparison.Ordinal);
+        Assert.True(callback >= 0 && complete > callback && finish > complete);
+        var projection = run[complete..finish];
+        Assert.Contains("projectScope.PeriodicTasks", projection);
+        Assert.Contains("projectScope.LastCaseStoppedPeriodic", projection);
+        Assert.DoesNotContain("_hardware.ReadMcuBroadcastAsync(ct)", projection);
+        Assert.DoesNotContain("projectScope.Actions.CheckHealthAsync(ct)", projection);
+
+        var validated = service.IndexOf("var result = await _owner.ExecuteAsync(",
+            StringComparison.Ordinal);
+        var health = service.IndexOf("await Actions.CheckHealthAsync(ct);",
+            validated, StringComparison.Ordinal);
+        var ledger = service.IndexOf("_assessmentLedger.Record(", health,
+            StringComparison.Ordinal);
+        Assert.True(validated >= 0 && health > validated && ledger > health,
+            "The Application TEST executor, not WPF, must validate MCU periodic health before case results.");
+    }
+
+    [Fact]
     public void ProductionHidAndComUseTheSameVerifiedSourceAtStartAndScan()
     {
         var home = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
