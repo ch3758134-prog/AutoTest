@@ -46,6 +46,7 @@
     <Compile Remove="Shell/AutomaticTestHomeViewModel*.cs" />
     <Compile Remove="Shell/AutomaticTestHomeView.xaml.cs" />
     <Compile Remove="Shell/SerialScannerWorkbenchViewModel.cs" />
+    <Compile Remove="Shell/ProductionHidScanner.cs" />
     <Compile Remove="Shell/SerialScannerSetupView.xaml.cs" />
     <Compile Remove="Shell/SerialScannerWindow.xaml.cs" />
     <Compile Remove="Shell/StationEcuProjectsWindow.xaml.cs" />
