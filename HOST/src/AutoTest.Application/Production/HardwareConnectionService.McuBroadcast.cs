@@ -231,22 +231,36 @@ public sealed partial class HardwareConnectionService
     /// <summary>Remove ONE exact ID using an atomic 0x50 table update.
     /// Other IDs MUST remain running. Not the same as 0x52 STOP_ALL.</summary>
     public Task<McuBroadcastSnapshot> StopMcuBroadcastOneAsync(
-        bool extended, uint id, string fingerprint, CancellationToken ct = default) =>
-        StopMcuBroadcastOneCoreAsync(extended, id, fingerprint, ct);
+        bool extended, uint id, string fingerprint, CancellationToken ct = default,
+        long expectedStationEpoch = 0) =>
+        StopMcuBroadcastOneCoreAsync(
+            extended, id, fingerprint, ct, expectedStationEpoch);
 
     public Task<McuBroadcastSnapshot> StopManualMcuBroadcastOneAsync(
         bool extended, uint id, CancellationToken ct = default) =>
         StopMcuBroadcastOneCoreAsync(extended, id, null, ct);
 
     private async Task<McuBroadcastSnapshot> StopMcuBroadcastOneCoreAsync(
-        bool extended, uint id, string? fingerprint, CancellationToken ct)
+        bool extended, uint id, string? fingerprint, CancellationToken ct,
+        long expectedStationEpoch = 0)
     {
         await _lifecycle.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // Pin a TEST-authored periodic change to its original station.
+            // A USB reconnect can occur while awaiting the device status.
+            void RequireOriginalSession()
+            {
+                if (expectedStationEpoch > 0 &&
+                    (!IsConnected || CurrentStationEpoch != expectedStationEpoch))
+                    throw new IOException(
+                        "周期 CAN 单 ID 停止时 USB 会话已变化，禁止操作其他主控。");
+            }
+            RequireOriginalSession();
             if (fingerprint is null) RequireManualMcuBroadcast();
             else RequireApprovedMcuBroadcast(fingerprint);
             var before = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            RequireOriginalSession();
             if (!before.Running || !before.Frames.Any(x =>
                 x.Extended == extended && x.Id == id))
                 throw new InvalidOperationException("主控当前没有活动的周期 CAN 0x" +
@@ -256,6 +270,7 @@ public sealed partial class HardwareConnectionService
                 x.Extended != extended || x.Id != id).ToArray();
             if (remaining.Length == 0)
             {
+                RequireOriginalSession();
                 // Old firmware may reject count=0 in 0x50. The last task
                 // can simply use the already-supported explicit 0x52.
                 if (fingerprint is null) _link!.AuthorizeOneBroadcastStop();
@@ -267,6 +282,7 @@ public sealed partial class HardwareConnectionService
             }
             else
             {
+                RequireOriginalSession();
                 var payload = StationBroadcastProtocol.Encode(remaining);
                 if (fingerprint is null)
                     _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.SetTable,
@@ -280,6 +296,7 @@ public sealed partial class HardwareConnectionService
                 // Explicit START restores the other configured IDs.
                 _configuredBroadcast.Clear();
                 _configuredBroadcast.AddRange(remaining);
+                RequireOriginalSession();
                 if (fingerprint is null)
                     _link!.AuthorizeManualBroadcast(StationBroadcastProtocol.Start,
                         ReadOnlySpan<byte>.Empty, null);
@@ -293,6 +310,7 @@ public sealed partial class HardwareConnectionService
 
             if (remaining.Length == 0) _configuredBroadcast.Clear();
             var actual = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+            RequireOriginalSession();
             if (actual.Running != (remaining.Length > 0) ||
                 !StationBroadcastProtocol.SameTable(remaining, actual.Frames))
                 throw new IOException("主控停止指定 CAN ID 后，0x53 状态不符。");
