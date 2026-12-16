@@ -11,6 +11,7 @@
 
 - 本仓库 `R1` 是当前唯一活跃的软件研发和收敛分支；`main` 是受控整机基线。修改前核实 HEAD，不新开平行功能分支。上位机源码在 `HOST/`，主控 Keil 在 `Main_Control/`，按键板固件在 `Key_Sim/`。
 - Windows .NET 10 / WPF / Prism：`AutoTest.Desktop.exe` 为工程开发调试，`AutoTest.Production.exe` 为生产检测。共用工程、USB/CAN、TEST、FLASH、波形与记录服务，但各自拥有明确的交互职责。只有这两个正式应用；没有 G4、UiPreview、Publish 或 CI 交付路线。
+- **当前 C1 物理执行职责**：`HOST/src/AutoTest.Application/Production/ProductionPreparationService.cs` 仅冻结 ECU 工程、扫码及 TEST/FLASH 资源，禁止在预检中发送 USB；真实夹具授权与写前恢复记录、IGN ON/OFF、ECU CAN 通信就绪、FLASH 验证、周期 CAN 中止收尾、夹具释放与最终 GPIO 回读由 `ProductionStationExecutionService.cs` 执行。连续有序 TEST 的推进、停止许可与用例判定由 `RealTestWorkbenchService.Project.cs` 的 `ProjectExecutionSession.ExecuteOrderedCasesAsync` 负责；WPF 仅提供暂停与展示/持久化回调。正式 ZIP→终态提交在 `ProductionInspectionCapture.PackageAndCommitTerminalAsync` 和 Records 中核验。**这仍是未 Windows 构建及实物验证的研发实现，不得标记整机已验收**。
 - 本地 Codex 用于重新拉取、Release 编译、启动并提供真实错误与现场证据；实际产品实现与源码修改由 R1 开发端负责。不可用旧编译输出替代本次构建。
 
 ## 生产与工程数据
