@@ -29,7 +29,7 @@ public sealed record ProjectResourceOverview(
         "\nDBC：" + DbcName +
         "\n标准波形：" + WaveLabel +
         "\n波形判定配置：" + WaveRuleCount + " 项" +
-        "\nFLASH：" + FlashStatus;
+        "\n烧录：" + FlashStatus;
 
     public string EngineeringSummary =>
         "TEST " + TestLabel + " / " + CaseDefinitionCount + " 份定义" +
