@@ -248,6 +248,31 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void CancelledInspectionCannotPublishATerminalMarker()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-cancel-marker-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "执行被取消，检测未完成",
+                started.AddSeconds(1), "STOPPED-ECU", commit: false);
+            using var stop = new CancellationTokenSource();
+            stop.Cancel();
+
+            Assert.Throws<OperationCanceledException>(() =>
+                ProductionInspectionArchive.CommitTerminal(
+                    started, id, "执行被取消，检测未完成",
+                    root, requireArchive: false, ct: stop.Token));
+            Assert.False(File.Exists(Path.Combine(folder,
+                id.ToString("N") + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void TerminalCommitCountsAttemptsNotCasesAndDistinctDutsSeparately()
     {
         var root = Path.Combine(Path.GetTempPath(),
