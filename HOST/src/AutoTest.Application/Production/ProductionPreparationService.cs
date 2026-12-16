@@ -175,13 +175,14 @@ public static class ProductionPreparationService
             throw new InvalidDataException("缺少本次 ECU 完整扫码编号。");
         if (fullBarcode.Length > 256 || fullBarcode.Any(char.IsControl))
             throw new InvalidDataException("外部唯一编号长度或控制字符无效。");
-        var actual = await ProjectRepository.OpenDefinitionAsync(
-            opened.ManifestPath, ct).ConfigureAwait(false);
+        // Read the saved ECU definition and fingerprint from ONE bounded
+        // manifest image. A separate unbounded read must never authorize a
+        // different revision during physical START preflight.
+        var (actual, manifestSha) = await ProjectRepository
+            .OpenWithFingerprintAsync(opened.ManifestPath, ct)
+            .ConfigureAwait(false);
         if (actual.Id != opened.Definition.Id)
             throw new InvalidDataException("工程 ProjectId 与预检上下文不一致。");
-        var manifestBytes = await File.ReadAllBytesAsync(
-            opened.ManifestPath, ct).ConfigureAwait(false);
-        var manifestSha = Convert.ToHexString(SHA256.HashData(manifestBytes));
         if (actual.Revision != opened.Definition.Revision ||
             !manifestSha.Equals(opened.ManifestSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("工程已发生变更，必须重新打开工程及扫码。");
@@ -224,10 +225,13 @@ public static class ProductionPreparationService
             actual.Id.Value, manifestSha, testAsset.Id.Value, testAsset.Sha256,
             profileSha, frozenJob.Fingerprint, frozenCases,
             resolved.RequiredWaveReferences);
-        if (!string.Equals(Convert.ToHexString(
-                SHA256.HashData(await File.ReadAllBytesAsync(opened.ManifestPath, ct)
-                    .ConfigureAwait(false))),
-                manifestSha, StringComparison.OrdinalIgnoreCase))
+        // Recheck after FLASH / TEST / wave freezing. The repository enforces
+        // the same manifest size limit as authoring and production opening.
+        var (_, latestManifestSha) = await ProjectRepository
+            .OpenWithFingerprintAsync(opened.ManifestPath, ct)
+            .ConfigureAwait(false);
+        if (!string.Equals(latestManifestSha, manifestSha,
+                StringComparison.OrdinalIgnoreCase))
             throw new IOException("生产配置冻结期间工程清单发生更改。");
         return new(recognitionMarker, fullBarcode, actual.Id.Value,
             opened.ManifestPath, manifestSha, testAsset.Id.Value, testAsset.Sha256,
