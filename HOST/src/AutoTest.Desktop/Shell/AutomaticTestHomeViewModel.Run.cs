@@ -1773,9 +1773,9 @@ public sealed partial class AutomaticTestHomeViewModel
             // must never publish a candidate PASS/FAIL as a normal DUT cycle.
             if (formalProduction && productionOutcomeCandidate is not null &&
                 !InspectionRunFacts.ReadyForProductionTerminal(
-                    periodicSessionClosed, fixtureActuationAttempted,
-                    fixtureReleaseComplete, fixtureScopeRevoked,
-                    ignOnAttempted, ignOffConfirmed))
+                    periodicSessionClosed, fixtureRecoveryArmed,
+                    fixtureActuationAttempted, fixtureReleaseComplete,
+                    fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed))
             {
                 productionOutcomeCandidate = null;
                 outcome = "工位受控收尾未完成 · 检测未完成";
