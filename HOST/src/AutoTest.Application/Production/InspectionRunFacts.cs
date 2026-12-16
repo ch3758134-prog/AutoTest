@@ -464,6 +464,13 @@ public static class InspectionRunFacts
             return new(null, "检测已收到 STOP，不能发布正常生产结果。");
         if (executionFault)
             return new(null, "实际执行或证据记录存在异常，不能发布正常生产结果。");
+        // This fixed one-clamp EPB station requires a real physical cycle.
+        // Vacuously true cleanup flags before clamp/IGN are NOT evidence of
+        // an executed DUT, even if a TEST result was somehow supplied.
+        if (!fixtureActuationAttempted || !ignOnAttempted)
+            return new(null,
+                "未执行本台规定的夹具压紧和 IGN ON 物理流程；" +
+                "不能形成正式生产 PASS/FAIL。");
         if (station.ReleaseBlocked || station.Faults.Count != 0 ||
             !ReadyForProductionTerminal(
                 periodicCanStopped, station.RecoveryPending,
