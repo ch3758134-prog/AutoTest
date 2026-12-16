@@ -10,6 +10,20 @@ using Xunit;
 namespace AutoTest.Projects.Tests;
 public sealed class ProjectRepositoryContractTests
 {
+    [Theory]
+    [InlineData("controller")]
+    [InlineData("wave-settings")]
+    [InlineData("flash-settings")]
+    [InlineData("inspection-station")]
+    public void SavedConfigurationInputLimitMatchesActualDecoder(string kind)
+    {
+        const int allowed = 2 * 1024 * 1024;
+        Assert.Equal(allowed, ProjectPathPolicy.MaximumResourceBytes(kind));
+        var error = Assert.Throws<ProjectDataException>(() =>
+            ProjectConfigurationCodec.Decode(kind, new byte[allowed + 1]));
+        Assert.Equal("CONFIG_SIZE", error.Code);
+    }
+
     [Fact]
     public void CorruptOrOversizedRecentProjectPreferenceNeverBlocksStartup()
     {
