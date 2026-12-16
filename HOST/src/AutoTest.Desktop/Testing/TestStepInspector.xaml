@@ -4,7 +4,8 @@
  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
  xmlns:testing="clr-namespace:AutoTest.Desktop.Testing"
  Background="#FAFBFB" Foreground="#2B3435" FontFamily="{StaticResource UiFont}"
- FontSize="13" UseLayoutRounding="True">
+ FontSize="13" UseLayoutRounding="True"
+ PreviewMouseWheel="Inspector_PreviewMouseWheel">
  <UserControl.Resources>
   <!-- KEY_SIM action is an explicit choice: scrolling must never change its meaning. -->
   <Style x:Key="KeyActionTile" TargetType="{x:Type RadioButton}">
@@ -46,7 +47,8 @@
  </UserControl.Resources>
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+  <ScrollViewer x:Name="InspectorScroll" Grid.Row="0"
+    VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
    <StackPanel Margin="12,9,12,11">
     <DockPanel Margin="0,0,0,8" LastChildFill="True">
      <Border DockPanel.Dock="Left" Background="#EDF4FF" CornerRadius="5"
