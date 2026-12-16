@@ -770,6 +770,31 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void FailedUiReceiptSnapshotDoesNotPreventAuthorizedPhysicalCloseout()
+    {
+        var station = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+        var method = station.IndexOf("CloseStationPhysicalOutputsAsync(",
+            StringComparison.Ordinal);
+        var after = station.IndexOf("RequestIgnOffForCleanupAsync(",
+            method, StringComparison.Ordinal);
+        var release = station.IndexOf("ReleaseFixtureWithEvidenceAsync(",
+            after, StringComparison.Ordinal);
+        var revoke = station.IndexOf("RevokeFixtureScopeAsync(",
+            release, StringComparison.Ordinal);
+        Assert.True(method >= 0 && after > method &&
+            release > after && revoke > release);
+        var closeout = station[method..revoke];
+        Assert.Contains("void ObserveCloseout(Action callback,", closeout);
+        Assert.Contains("faults.Add(new(stage, description", closeout);
+        Assert.Contains("() => ObserveCloseout(beforeIgnOff,", closeout);
+        Assert.Contains("() => ObserveCloseout(onIgnOffAcknowledged,", closeout);
+        Assert.Contains("ObserveCloseout(beforeFixtureRelease,", closeout);
+        Assert.Contains("() => beforeClampRelease(action)", closeout);
+        Assert.Contains("() => onClampReleaseAcknowledged(action, bits)", closeout);
+    }
+
+    [Fact]
     public void AllProductionPhysicalCloseoutWritesBelongToApplication()
     {
         var operatorRun = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
