@@ -147,16 +147,20 @@ public partial class ProductionInspectionHistoryWindow : Window
         Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
     }
 
-    private void OpenReport_Click(object sender, RoutedEventArgs e)
+    private async void OpenReport_Click(object sender, RoutedEventArgs e)
     {
         if (_selected is not { HasCertifiedReport: true } selected) return;
+        OpenReportButton.IsEnabled = false;
         try
         {
-            // Recheck the parent terminal marker AND the HTML bytes on click.
-            // A changed report is never silently shown as certified PASS.
-            var latest = ProductionInspectionArchive.ReadHistory(
-                selected.DutSerial, 500).FirstOrDefault(x =>
-                    x.InspectionId == selected.InspectionId);
+            // SHA-256 verification may walk large, multi-year inspection ZIPs.
+            // Do it off the WPF dispatcher, but always recheck the actual
+            // immutable terminal marker before opening the report.
+            var latest = await Task.Run(() =>
+                ProductionInspectionArchive.ReadHistory(
+                    selected.DutSerial, 500).FirstOrDefault(x =>
+                        x.InspectionId == selected.InspectionId));
+            if (_selected?.InspectionId != selected.InspectionId) return;
             if (latest is not { HasCertifiedReport: true } ||
                 string.IsNullOrWhiteSpace(latest.ReportPath) ||
                 !File.Exists(latest.ReportPath))
@@ -169,6 +173,12 @@ public partial class ProductionInspectionHistoryWindow : Window
         {
             MessageBox.Show(this, error.Message, "打开报告失败",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            OpenReportButton.IsEnabled =
+                _selected is { HasCertifiedReport: true } row &&
+                File.Exists(row.ReportPath);
         }
     }
 
@@ -213,9 +223,11 @@ public partial class ProductionInspectionHistoryWindow : Window
         try
         {
             // Always recheck the committed parent marker and ZIP digest before export.
-            var latest = ProductionInspectionArchive.ReadHistory(
-                selected.DutSerial, 500).FirstOrDefault(x =>
-                    x.InspectionId == selected.InspectionId);
+            var latest = await Task.Run(() =>
+                ProductionInspectionArchive.ReadHistory(
+                    selected.DutSerial, 500).FirstOrDefault(x =>
+                        x.InspectionId == selected.InspectionId));
+            if (_selected?.InspectionId != selected.InspectionId) return;
             if (latest?.EvidenceArchivePath is not { } source || !File.Exists(source))
                 throw new InvalidDataException("本次完整检测档案不存在或未通过校验。");
             var dialog = new SaveFileDialog
