@@ -46,6 +46,35 @@ public static class ProductionInspectionArchive
     private static string Sha(byte[] bytes) =>
         Convert.ToHexString(SHA256.HashData(bytes));
 
+    // The same bounded parent bytes are used for terminal publishing, daily
+    // counts and history. FileInfo.Length followed by File.ReadAllBytes has
+    // a replacement/growth race; never allocate arbitrarily on an active
+    // station or treat a changing receipt as certified.
+    private static byte[] ReadBoundedFile(
+        string path, int minimumBytes, int maximumBytes)
+    {
+        using var input = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.SequentialScan);
+        if (input.Length < minimumBytes || input.Length > maximumBytes)
+            throw new InvalidDataException(
+                "检测记录为空或超过允许大小：" + Path.GetFileName(path));
+        using var output = new MemoryStream((int)input.Length);
+        var buffer = new byte[65536];
+        int count;
+        while ((count = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (output.Length + count > maximumBytes)
+                throw new InvalidDataException(
+                    "检测记录读取期间大小已变化：" + Path.GetFileName(path));
+            output.Write(buffer, 0, count);
+        }
+        if (output.Length < minimumBytes)
+            throw new InvalidDataException(
+                "检测记录读取期间内容截断：" + Path.GetFileName(path));
+        return output.ToArray();
+    }
+
     // An otherwise valid ZIP can contain enormous decompressed JSON or
     // checksum sidecars. Bound its advertised entry lengths before loading
     // documents or StreamReader buffers into workstation memory.
@@ -699,7 +728,7 @@ public static class ProductionInspectionArchive
         var parentSize = new FileInfo(receiptPath).Length;
         if (parentSize is < 2 or > 8_000_000)
             throw new InvalidDataException("正式检测父记录大小不合法，禁止归档提交。");
-        var json = File.ReadAllBytes(receiptPath);
+        var json = ReadBoundedFile(receiptPath, 2, 8_000_000);
         if (json.Length is < 2 or > 8_000_000)
             throw new InvalidDataException("正式检测父记录读取期间大小发生异常。");
         using (var doc = JsonDocument.Parse(json))
@@ -761,7 +790,7 @@ public static class ProductionInspectionArchive
         var path = MarkerPath(folder, id);
         if (!File.Exists(path)) return false;
         if (new FileInfo(path).Length is < 1 or > 8192) return false;
-        var data = File.ReadAllBytes(path);
+        var data = ReadBoundedFile(path, 1, 8192);
         if (data.Length is < 1 or > 8192) return false;
         var saved = JsonSerializer.Deserialize<TerminalCommit>(data);
         if (saved is not { SchemaVersion: 1 or 2 } ||
@@ -895,7 +924,7 @@ public static class ProductionInspectionArchive
                 var file = new FileInfo(path);
                 if (file.Length is < 2 or > 8_000_000)
                     throw new InvalidDataException("检测记录大小不合法。");
-                var receipt = File.ReadAllBytes(path);
+                var receipt = ReadBoundedFile(path, 2, 8_000_000);
                 using var document = JsonDocument.Parse(receipt,
                     new JsonDocumentOptions { MaxDepth = 24 });
                 var data = document.RootElement;
@@ -1063,7 +1092,7 @@ public static class ProductionInspectionArchive
                 {
                     var info = new FileInfo(file);
                     if (info.Length is < 2 or > 8_000_000) continue;
-                    var receipt = File.ReadAllBytes(file);
+                    var receipt = ReadBoundedFile(file, 2, 8_000_000);
                     using var doc = JsonDocument.Parse(receipt,
                         new JsonDocumentOptions { MaxDepth = 32 });
                     var row = doc.RootElement;
