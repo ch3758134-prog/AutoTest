@@ -11,6 +11,36 @@ namespace AutoTest.Projects.Tests;
 public sealed class ProjectRepositoryContractTests
 {
     [Theory]
+    [InlineData(".dbc", 4L * 1024 * 1024 + 1)]
+    [InlineData(".hex", 64L * 1024 * 1024 + 1)]
+    [InlineData(".json", 64L * 1024 * 1024 + 1)]
+    public async Task DirectEcuResourceImportRejectsOversizedFileBeforeReading(
+        string extension, long oversizedBytes)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-ecu-input-bound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var file = Path.Combine(root, "external" + extension);
+            // A sparse file verifies the real disk-input limit without
+            // allocating the oversized payload in the regression test.
+            using (var stream = File.Create(file))
+                stream.SetLength(oversizedBytes);
+            var workspace = new ProjectWorkspaceService();
+            Func<Task> import = extension switch
+            {
+                ".dbc" => () => workspace.ImportDbcAsync(file),
+                ".hex" => () => workspace.ImportFirmwareAsync(file),
+                ".json" => () => workspace.ImportWaveEvidenceAsync(file),
+                _ => throw new ArgumentOutOfRangeException(nameof(extension))
+            };
+            await Assert.ThrowsAsync<InvalidDataException>(import);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
     [InlineData(".dbc", 4 * 1024 * 1024 + 1)]
     [InlineData(".test.json", 8 * 1024 * 1024 + 1)]
     [InlineData(".wave-standard.json", 64 * 1024 * 1024 + 1)]
