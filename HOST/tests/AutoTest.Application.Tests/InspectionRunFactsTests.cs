@@ -32,11 +32,11 @@ public sealed class InspectionRunFactsTests
             acknowledged, verified, reset, appSession, "真实烧录证据");
         if (accepted)
             Assert.Same(physicalResult,
-                ProductionPreparationService.RequireVerifiedFlashResult(
+                ProductionStationExecutionService.RequireVerifiedFlashResult(
                     physicalResult, 100));
         else
             Assert.Throws<InvalidDataException>(() =>
-                ProductionPreparationService.RequireVerifiedFlashResult(
+                ProductionStationExecutionService.RequireVerifiedFlashResult(
                     physicalResult, 100));
     }
 
