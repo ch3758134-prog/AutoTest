@@ -213,8 +213,11 @@ public partial class DbcReferencePicker : UserControl
         // display. A secondary DPI-scaled monitor may have a much smaller
         // visible work area than SystemParameters.WorkArea reports.
         var work = DesktopWindowSizing.VisibleWorkArea(SelectionButton);
-        ChoicePanel.Width = Math.Max(350, Math.Min(800, work.Width - 70));
-        ChoicePanel.Height = Math.Max(310, Math.Min(520, work.Height - 125));
+        // The old fixed 350x310 minimum can exceed a small remote desktop
+        // or narrow secondary monitor even after selecting the right screen.
+        // Leave room for the popup shadow and Windows working-area edges.
+        ChoicePanel.Width = Math.Min(800, Math.Max(180, work.Width - 36));
+        ChoicePanel.Height = Math.Min(520, Math.Max(200, work.Height - 72));
         SearchBox.Text = query;
         ApplyFilter();
         ChoicePopup.IsOpen = true;
