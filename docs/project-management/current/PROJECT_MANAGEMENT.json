@@ -348,6 +348,21 @@
         "start": true,
         "boundary": "R1 双 EXE 单一共享操作 WPF 类库、生产/工程 UI 资源图和专业窗口中文交互源码收敛；尚未 Windows 多 DPI/双 EXE 实测，不标记验收。"
       }
+    },
+    {
+      "id": "r1-c2-source-start-20261216",
+      "at": "2026-12-16T06:24:22.357Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "assign",
+        "id": "r1-c2",
+        "responsible": "AutoTest 网页研发 AI",
+        "start": true,
+        "boundary": "仅维护 R1 源码现有一套 ECU 工程与资源库；原工程冻结身份、DBC/TEST/WAVE 引用体系保持，外部资源导入进行大小约束和稳定性修复；无实际 Windows 实测，C2 不能验收。"
+      }
     }
   ]
 }
