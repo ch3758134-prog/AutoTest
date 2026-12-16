@@ -1915,6 +1915,12 @@ public sealed partial class AutomaticTestHomeViewModel
                         NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
                         frozen.NativeProfileSha256,
                         InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot)));
+                    // A STOP requested while the potentially long ZIP was
+                    // being assembled must not be promoted to PASS/FAIL at the
+                    // later durable terminal-marker boundary.
+                    if (ct.IsCancellationRequested || _emergencyStopLatched)
+                        throw new OperationCanceledException(
+                            "归档提交前收到停止请求，本次检测不得产生正式终态。", ct);
                     await Task.Run(() => ProductionInspectionArchive.CommitTerminal(
                         started, _operatorRunId, outcome, productionDataRoot,
                         requireArchive: true));
@@ -1946,9 +1952,27 @@ public sealed partial class AutomaticTestHomeViewModel
                 }
                 else
                 {
-                CaptureProductionStopPosition();
-                SetProductionStopReason("检测记录或报告归档失败：" + error.Message);
-                outcome = "检测记录或报告归档失败";
+                // Cancellation before the durable terminal marker is a
+                // stopped inspection, not a failed ZIP writer. Neither may
+                // leave a terminal PASS/FAIL in the parent record.
+                var stoppedBeforeCommit = error is OperationCanceledException ||
+                    ct.IsCancellationRequested || _emergencyStopLatched;
+                if (stoppedBeforeCommit)
+                {
+                    operatorCancelled = true;
+                    CaptureProductionStopPosition(InspectionStage.Archive);
+                    SetProductionStopReason(
+                        string.IsNullOrWhiteSpace(_operatorCancellationReason)
+                            ? "检测结果归档期间收到停止请求：" + error.Message
+                            : _operatorCancellationReason);
+                    outcome = "执行被取消，检测未完成";
+                }
+                else
+                {
+                    CaptureProductionStopPosition();
+                    SetProductionStopReason("检测记录或报告归档失败：" + error.Message);
+                    outcome = "检测记录或报告归档失败";
+                }
                 failure = "发生位置：" + _productionStopPosition + "；" +
                     _productionStopReason;
                 // The previous snapshot may describe a pending PASS. Never
@@ -1960,11 +1984,14 @@ public sealed partial class AutomaticTestHomeViewModel
                 }
                 if (jsonSaved)
                 {
-                    if (formalProduction) _productionVerdict = "记录失败";
+                    if (formalProduction)
+                        _productionVerdict = stoppedBeforeCommit
+                            ? "检测未完成" : "记录失败";
                     // Do not overwrite the last pending/unknown parent snapshot
-                    // with a candidate PASS after an archive failure.
-                    OperatorRecordState = "测试记录已保存，但报告生成失败：" +
-                        error.Message;
+                    // with a candidate PASS after an archive failure or STOP.
+                    OperatorRecordState = stoppedBeforeCommit
+                        ? "检测已停止，保留未提交的过程记录"
+                        : "测试记录已保存，但报告生成失败：" + error.Message;
                     OperatorRunEvidence = "原始 JSON：" +
                         Path.Combine(formalProduction
                                 ? ProductionInspectionArchive.FolderFor(started, productionDataRoot)
