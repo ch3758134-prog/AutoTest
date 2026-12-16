@@ -117,4 +117,19 @@ public sealed class UnifiedCanInteractionContractsTests
         Assert.DoesNotContain("StepPropertyColumn", xml);
         Assert.DoesNotContain("当前步骤属性", xml);
     }
+    [Fact]
+    public void CanFollowScrollsOnlyOnFreshObservationOrExplicitFilterChange()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "EngineeringCanMonitorView.xaml.cs"));
+        var xaml = Read("EngineeringCanMonitorView.xaml").ToString();
+        Assert.Contains("Checked=\"AutoFollow_Changed\"", xaml);
+        Assert.Contains("Unchecked=\"AutoFollow_Changed\"", xaml);
+        Assert.Contains("latest.LastOrder != _lastFollowedOrder", source);
+        Assert.Contains("_lastFollowedOrder = latest.LastOrder;", source);
+        Assert.Contains("_lastFollowedOrder = -1;", source);
+        Assert.Contains("if (!string.Equals(FeedStatus.Text, status", source);
+        Assert.Contains("SelectedDirection == \"MCU\" && _frozenRows is null", source);
+    }
+
 }

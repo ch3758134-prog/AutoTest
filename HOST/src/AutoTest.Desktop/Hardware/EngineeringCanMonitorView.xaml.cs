@@ -26,6 +26,8 @@ public partial class EngineeringCanMonitorView : UserControl
     private ListCollectionView? _rows;
     private ObservableCollection<MainWindowViewModel.CanIdMonitorRow>? _frozenRows;
     private DateTimeOffset _lastPeriodicPoll = DateTimeOffset.MinValue;
+    // "Follow" is a view gesture, not a 300ms forced scroll operation.
+    private long _lastFollowedOrder = -1;
 
     public EngineeringCanMonitorView()
     {
@@ -54,6 +56,7 @@ public partial class EngineeringCanMonitorView : UserControl
     private void ApplyFilters()
     {
         if (_rows is null) return;
+        _lastFollowedOrder = -1;
         var direction = SelectedDirection;
         var idQuery = IdSearch.Text.Trim();
         _rows.Filter = item => item is MainWindowViewModel.CanIdMonitorRow row &&
@@ -82,6 +85,13 @@ public partial class EngineeringCanMonitorView : UserControl
 
     private void IdSearch_TextChanged(object sender, TextChangedEventArgs e) =>
         ApplyFilters();
+
+    private void AutoFollow_Changed(object sender, RoutedEventArgs e)
+    {
+        _lastFollowedOrder = -1;
+        if (AutoFollow.IsChecked == true)
+            FollowCurrentObservation();
+    }
 
     private void Pause_Changed(object sender, RoutedEventArgs e)
     {
@@ -163,12 +173,16 @@ public partial class EngineeringCanMonitorView : UserControl
     private void UpdateStatus()
     {
         if (_rows is null) return;
-        FeedStatus.Text = _frozenRows is null
+        var status = _frozenRows is null
             ? _rows.Count + " 个 ID"
             : "已暂停 · " + _rows.Count + " ID";
-        FeedStatus.ToolTip = SelectedDirection == "MCU"
+        if (!string.Equals(FeedStatus.Text, status, StringComparison.Ordinal))
+            FeedStatus.Text = status;
+        var help = SelectedDirection == "MCU"
             ? _source?.McuBroadcastMonitorStatus
             : "次数是监视期间实际接收或确认的数量，清空后重新累计";
+        if (!Equals(FeedStatus.ToolTip, help))
+            FeedStatus.ToolTip = help;
     }
 
     private void CanTable_SelectionChanged(object sender, GridSelectionChangedEventArgs e)
@@ -206,11 +220,14 @@ public partial class EngineeringCanMonitorView : UserControl
 
         var latest = _rows.Cast<MainWindowViewModel.CanIdMonitorRow>()
             .MaxBy(row => row.LastOrder);
-        if (latest is not null)
+        if (latest is not null && latest.LastOrder != _lastFollowedOrder)
         {
             var rowIndex = CanTable.ResolveToRowIndex(latest);
             if (rowIndex >= 0)
+            {
+                _lastFollowedOrder = latest.LastOrder;
                 CanTable.ScrollInView(new RowColumnIndex(rowIndex, 1));
+            }
         }
     }
 }

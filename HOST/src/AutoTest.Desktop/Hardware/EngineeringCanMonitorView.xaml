@@ -72,6 +72,7 @@
     ToolTip="只冻结监视画面；不会暂停硬件接收或 TEST"/>
    <CheckBox x:Name="AutoFollow" Grid.Column="4"
     Content="跟随" IsChecked="False"
+    Checked="AutoFollow_Changed" Unchecked="AutoFollow_Changed"
     FontSize="11" Margin="9,0,0,0"
     VerticalAlignment="Center" Foreground="#536B7F"
     ToolTip="自动滚动到最近更新的 CAN ID"/>
