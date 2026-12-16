@@ -1400,10 +1400,10 @@ public sealed partial class AutomaticTestHomeViewModel
                         (i + 1).ToString("D2") + " · " + item.Entry.DisplayName,
                         "执行中", true));
                     AddOperatorEvent("用例开始 · " + item.Entry.DisplayName);
-                    var prepared = projectScope.PrepareNextCase(item.Program);
-                    if (!prepared.Diagnostics.IsEmpty)
-                        throw new InvalidDataException("用例编译诊断：" +
-                            string.Join("；", prepared.Diagnostics));
+                    // The Application executor owns compilation,
+                    // inherited variables and the frozen plan fingerprint.
+                    // WPF must not compile the same TEST a third time merely
+                    // to show a running row.
                     // Scope was authorized once, with every permitted CAN ID and
                     // action frozen BEFORE the first case began.
                     _operatorCaseAcceptsEvents = true;
