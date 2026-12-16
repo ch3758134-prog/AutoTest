@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T07:45:25.515Z",
+  "asOf": "2026-12-16T08:09:26.713Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 已建立 Project-AI-Sys M2 管理来源，C0 候审、C1～C6 在研、C7 待验收。C2 工程/资源输入与保存边界已形成源码候选。本轮继续 C1/C3：Application 统一执行周期 CAN 0x52/0x53 停止结果、相同 USB epoch 核验、IGN OFF→夹具释放→授权撤销→真实 GPIO 恢复记录，WPF 从物理关闭编排改为接收结构化回执；正式生产 PASS/FAIL 必须满足硬件终态。回归测试已提交但 Windows Release、双 EXE、实际 ECU 台架及完整工位验收均未执行，仍属 NO-GO 候选。 C1/C3 补充安全限制：要求周期 STOP 的流程，未获真实 MCU 停止确认不能自动松夹。",
+  "summary": "AutoTest R1 采用唯一 Project-AI-Sys M2 项目管理来源，C0 待审、C1～C6 在研、C7 待验证。此轮实改 C1/C3 生产工位 STOP：MCU 0x52/0x53 在设备生命周期锁内绑定冻结 USB epoch，断线重连不把新控制器当旧 DUT；工程 TEST 结束不再误当周期 CAN 停止；正式 PASS/FAIL 在 Application 用真实工位收尾结构化事实单次准出。C2/C4 完成 Projects 61 个 C# 文件中无界磁盘读入口的系统审查与有界读收敛：.autotest 工程入口、生产资源冻结、DBC/WAVE/TEST/公共流程、控制器配置、旧修订以及最近工程设置共用读限制；Inspection ZIP 打包对快照、固件、HTML/JSON、波形证据流式加入长度预算，保留原 CAN 长期连续流。提交了实文件超限/异常状态测试源码；未执行 Windows Release、xUnit、双 EXE 启动和 ECU 台架验证，仍属 NO-GO 研发候选。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "4d6d5777973c8c7260ad6a86dbb86759417c530b"
+      "sha": "199f55713fe038b01f26572e18fb5b903f46bad1"
     }
   ],
   "sources": [
@@ -51,7 +51,7 @@
     {
       "id": "production-run",
       "title": "双程序共用的实际工位运行界面编排",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
     },
     {
       "id": "operator-ui",
@@ -176,27 +176,82 @@
     {
       "id": "station-state-contract",
       "title": "Application MCU 0x53/USB epoch、物理收尾结构化回执与全工位 GPIO 操作",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
     },
     {
       "id": "terminal-rule",
       "title": "Application 正式生产终态与物理收尾条件",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs"
     },
     {
       "id": "station-shutdown-tests",
       "title": "正式终态/周期发送失败的可执行 Application 单元回归",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
     },
     {
       "id": "station-flow-tests",
       "title": "工程与生产共用的真实收尾顺序及报告先后契约",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
     },
     {
       "id": "fixture-unknown-journal",
       "title": "工位夹具异常恢复持久化状态及有界读取",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/0a4added8facd22b23b0dd007a7c87c24f0be04e/HOST/src/AutoTest.Application/Production/StationActuationRecoveryStore.cs"
+    },
+    {
+      "id": "ecu-manifest-bound",
+      "title": "唯一 ECU 工程 .autotest 入口、工程快照与 SHA 一致性",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Projects/Project/ProjectRepository.cs"
+    },
+    {
+      "id": "frozen-production-bound",
+      "title": "扫码前冻结 ECU 工程清单及资源指纹",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Application/Production/ProductionPreparationService.cs"
+    },
+    {
+      "id": "mcu-stop-epoch",
+      "title": "硬件 0x52/0x53 生命周期锁中检查真实 USB epoch",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs"
+    },
+    {
+      "id": "records-zip-bound",
+      "title": "真实 Inspection ZIP 源文件大小预算与 SHA 一致性",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Application/Production/ProductionInspectionCapture.cs"
+    },
+    {
+      "id": "flow-expand-bound",
+      "title": "公共 TEST 流程在执行前的同步有界展开",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Projects/Workspace/PublicFlowRuntimeExpander.cs"
+    },
+    {
+      "id": "controller-source-bound",
+      "title": "控制器配置大小、修订和写入时乐观并发核验",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Projects/ControllerConfig/ControllerRepository.cs"
+    },
+    {
+      "id": "mapping-source-bound",
+      "title": "DBC/WAVE/控制器 TEST 对象选择资源读取",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Projects/Dbc/TestTargetCatalog.cs"
+    },
+    {
+      "id": "recent-settings-bound",
+      "title": "最近工程偏好恢复和损坏文件容忍",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Projects/Workspace/RecentProjectStore.cs"
+    },
+    {
+      "id": "resource-closure-tests",
+      "title": "工程大小边界与历史恢复的真实文件测试",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/tests/AutoTest.Projects.Tests/ProjectRepositoryContractTests.cs"
+    },
+    {
+      "id": "real-flow-tests",
+      "title": "公共 TEST 流程展开与超限资源回归",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/tests/AutoTest.Desktop.Tests/Projects/PublicFlowRuntimeExpanderTests.cs"
+    },
+    {
+      "id": "controller-limit-tests",
+      "title": "控制器配置超限文件不覆盖回归",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/tests/AutoTest.Projects.Tests/ControllerConfig/ControllerConfigurationTests.cs"
     }
   ],
   "topics": [
@@ -224,9 +279,9 @@
         "interaction"
       ],
       "goal": "生产与工程共享一套真实业务核心，不相互依赖另一 EXE。",
-      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。 本轮将完整物理收尾的 IGN OFF、夹具受控释放、授权撤销与持久化 UNKNOWN 恢复校验从 WPF 迁入 Application 单一入口。STOP/MCU 周期状态以 Application 结构化回执传递，终态硬件准出由 Application 组合判定；尚未实现整个 2000 行 ViewModel 的无业务状态化，不能视作 C1 完成。 C1/C3 本轮完成收尾操作的 Application 层单一顺序调用：IGN OFF→夹具释放→授权撤销→持久化 UNKNOWN 读取/最终 GPIO 校验；WPF 只投影各阶段回执、记录与故障原因，保留原物理输出协议。",
-      "state": "C1 源码边界继续收敛；Application 收尾主链已提交，尚未 Windows/ECU 运行",
-      "gap": "仍需拆分 WPF 预检呈现/会话编排和归档状态，检查异常回执 UI/Records 一致性，运行 Windows 双 EXE 和同 SHA 台架异常收尾测试。",
+      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。 本轮将完整物理收尾的 IGN OFF、夹具受控释放、授权撤销与持久化 UNKNOWN 恢复校验从 WPF 迁入 Application 单一入口。STOP/MCU 周期状态以 Application 结构化回执传递，终态硬件准出由 Application 组合判定；尚未实现整个 2000 行 ViewModel 的无业务状态化，不能视作 C1 完成。 C1/C3 本轮完成收尾操作的 Application 层单一顺序调用：IGN OFF→夹具释放→授权撤销→持久化 UNKNOWN 读取/最终 GPIO 校验；WPF 只投影各阶段回执、记录与故障原因，保留原物理输出协议。 本轮修复跨 USB epoch 的 0x52 STOP 竞争条件：必须在 _lifecycle 内核对当前会话，再读取 0x53 后复核，才能记录停止完成。工程 TEST 完成并不等于 MCU 周期 CAN 已停，显示/中断使用实际 0x53。Application 通过 ProductionTerminalDecision 统一评估 PASS/FAIL 候选（包括停止、故障、夹具恢复、IGN OFF 与权限撤销），不由 WPF 组合各状态决定正常结果。",
+      "state": "C1 生命周期核心继续收敛：Application 已负责冻结会话的 MCU STOP 与正式生产结果准出，未完成 Windows 实机验证",
+      "gap": "未完成完整 ViewModel 的业务与显示边界拆分。尚需 Windows xUnit/Release、双程序实际启动、真实工位多次 DUT 生命周期和断线后的权限核验；本轮只证明存在源码与待运行测试。",
       "evidence": [
         "station-service",
         "test-sequence",
@@ -242,9 +297,9 @@
         "specialists"
       ],
       "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
-      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。 当前将共用文件限额读取下沉至 Projects 层，不再驻留在资源库 UI 实现内；已增补真实新建工程后损坏 TEST 资源导致禁止部分打开的回归源码。 工程保存边界也加入同类型大小校验：新增/编辑资产、创建用例和 TEST 顺序、动作库保存，在提交正式工程前拒绝下一次无法打开的过大资源；不因大小超限修改工程资源。",
-      "state": "C2 源码收敛候选持续推进；正式 Windows 与工程实测未验证",
-      "gap": "须在真实 HydEPB 工程上复核当前 TEST/DBC/FLASH/WAVE、跨工程资源导入与自动保存，并运行新增文件限额和工程开放拒绝回归；Windows 实测尚无证据。",
+      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。 当前将共用文件限额读取下沉至 Projects 层，不再驻留在资源库 UI 实现内；已增补真实新建工程后损坏 TEST 资源导致禁止部分打开的回归源码。 工程保存边界也加入同类型大小校验：新增/编辑资产、创建用例和 TEST 顺序、动作库保存，在提交正式工程前拒绝下一次无法打开的过大资源；不因大小超限修改工程资源。 完成 Projects 61 个 C# 文件的读盘入口审查，统一实现异步与同步有界文件读取。16MiB 的 .autotest 清单在解析、保存、快照对比、生产冻结前一致受限且从同一份字节取得工程与 SHA。DBC、控制器配置、WAVE、TEST 顺序、公共流程递归验证/展开、旧修订历史及最近工程设置同样有界；最近工程偏好损坏不阻止正常启动。控制器配置原子替换前二次核验 SHA 防外部编辑。新增真实稀疏超限文件回归源码。",
+      "state": "C2 资源输入/工程快照读写边界已实现源级收敛；HydEPB 工程与 Windows 运行待验",
+      "gap": "需要 Windows 上对真实 HydEPB 项目、跨工程切换、编辑自动保存与完整 TEST/DBC/FLASH/WAVE 冻结进行验证；新增文件限额和并发修改用例须实际执行。",
       "evidence": [
         "library",
         "can-editor",
@@ -260,9 +315,9 @@
         "records"
       ],
       "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
-      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。",
-      "state": "C3 STOP 与物理收尾恢复已更新为 Application 源码候选，未执行 ECU 实物验证",
-      "gap": "尚需真实台架验证周期 CAN 0x53 仍 RUNNING/STOP 超时、USB 换代、IGN OFF 失败、释放命令失败、夹具恢复标记冲突、文件损坏与收尾后重新扫码；源码单元测试与静态顺序回归不是硬件实测。 新增必要台架场景：强制 0x52/0x53 失败时先核查 IGN OFF 的尝试证据，再证明自动释放被阻断并保留人工恢复标记。",
+      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。",
+      "state": "C3 STOP/USB 会话及夹具收尾源码继续收敛，真实主控/ECU 台架未验证",
+      "gap": "台架须分别模拟 STOP 0x52/0x53 失败、USB 热插拔/换设备、IGN OFF 中断、夹具 GPIO 释放和恢复日志异常；不能用新增源码单测替代现场验证。",
       "evidence": [
         "entry",
         "station-service",
@@ -278,9 +333,9 @@
         "station"
       ],
       "goal": "单一 Inspection 身份贯穿原始事实、CAN/波形证据、JSON/HTML/ZIP 和历史查询。",
-      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。 工位夹具的 UNKNOWN 恢复记录与正式 PASS 准出现在共同参与 Application 收尾判断，损坏文件不会被自动清除或推定夹具安全。",
-      "state": "C4 源码收敛实施中；新增真实文件读写/超限 ZIP 回归候选，未运行 Windows 自动测试",
-      "gap": "需运行同 SHA 的 Release/Records/Application/Specialists 自动测试，并用真实多台设备覆盖 PASS、FAIL、STOP、断线、波形丢包、磁盘满、恢复和跨目录重启。结构化 JSON 与 SHA 文件做过大小防护，但整体工位证据完整性尚未现场验证。",
+      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。 工位夹具的 UNKNOWN 恢复记录与正式 PASS 准出现在共同参与 Application 收尾判断，损坏文件不会被自动清除或推定夹具安全。 正式归档沿用原 ProductionInspectionCapture→Records 的已存在 SHA/ZIP/marker 发布流程。本轮在 ZIP AddAsync 流式拷贝中新增冻结工程资产、manifest、firmware、Profile、参考波形、HTML/JSON 结构化证据长度限制，发生增长/外部替换不得无界填充；保留真实 CAN 连续采集作为长运行原始证据。新增源契约测试，未冒称已运行。",
+      "state": "C4 ZIP 输入/快照来源一致性继续收敛，报告完整性及实测证据仍待验证",
+      "gap": "需在 Windows/实物测试磁盘满、文件外部修改、ZIP 中断、STOP 竞态、归档失败和多台历史查询；真实原始 CAN 的持久性与 PASS/FAIL 阻断需实测。",
       "evidence": [
         "records",
         "validation",
@@ -299,7 +354,7 @@
         "specialists"
       ],
       "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
-      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。",
+      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。 最近工程配置损坏时读取退化为空而不崩溃，下一次可由用户重新选择工程；具体窗口与多 DPI 体验仍未在 Windows 运行验证。",
       "state": "结构重组已提交；静态路径核查并非可运行验证",
       "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。",
       "evidence": [
@@ -344,7 +399,7 @@
       "goal": "同一个准确 SHA 构建两 EXE，在真实 Windows 和 ECU 工位上完成正常与异常路径，由负责人接受。",
       "understanding": "现有 M2 C7 明确依赖 C0～C6 正式接受；此前静态检查及新增测试源码不能取代 Release 构建、自动测试、实际启动和 ECU 联合验收。",
       "state": "NO-GO · 当前 R1 尚无同版本完整 Windows/ECU 通过证据",
-      "gap": "需要本地 Codex 对本次确切 SHA 统一 Windows Release、测试、双 EXE 启动；台架覆盖 CAN STOP 失败、epoch 变化、IGN OFF/夹具 GPIO/权限撤销/持久化恢复标记及正式 PASS/FAIL 阻断。当前未验证，NO-GO。",
+      "gap": "NO-GO。完成最新 SHA 的 Windows Release 编译、xUnit、双 EXE 启动和实物台架前不能宣称功能完成。重点验证同 USB epoch STOP、多场景正式 PASS/FAIL、无界读修复、冻结工程、边界 ZIP 和真实连续 CAN。",
       "evidence": [
         "management",
         "validation",
@@ -485,7 +540,9 @@
         "terminal-rule",
         "station-shutdown-tests",
         "station-flow-tests",
-        "fixture-unknown-journal"
+        "fixture-unknown-journal",
+        "mcu-stop-epoch",
+        "frozen-production-bound"
       ]
     },
     {
@@ -507,20 +564,29 @@
         "dbc-reader",
         "dbc-reader-tests",
         "asset-write",
-        "key-save"
+        "key-save",
+        "mapping-source-bound",
+        "controller-source-bound",
+        "flow-expand-bound",
+        "recent-settings-bound"
       ]
     },
     {
       "id": "out-evidence",
       "title": "正式管理、运行证据与验收依据",
-      "description": "唯一 M2 事件日志加归档/历史窗口源码：单台完整检测在固定目录保存，历史报表与实际用例 SQLite 关联；有界 JSON/ZIP/WAVE 证据校验在本轮继续修复。最新构建及真实 ECU 证据未取得。 导出 ZIP 的覆盖行为由 Records 执行哈希校验与临时文件替换，不由窗口直接覆盖原记录。 历史窗口更新为串行合并查询与单次报告/ZIP 操作，尚未经过实际界面验证。",
+      "description": "唯一 M2 事件日志加归档/历史窗口源码：单台完整检测在固定目录保存，历史报表与实际用例 SQLite 关联；有界 JSON/ZIP/WAVE 证据校验在本轮继续修复。最新构建及真实 ECU 证据未取得。 导出 ZIP 的覆盖行为由 Records 执行哈希校验与临时文件替换，不由窗口直接覆盖原记录。 历史窗口更新为串行合并查询与单次报告/ZIP 操作，尚未经过实际界面验证。 本轮源级防护覆盖完整 ECU 工程清单、控制器资源、TEST 公共流程和 Inspection ZIP 有界归档；真实 Windows/主控验收尚未完成。",
       "sources": [
         "management",
         "records",
         "validation",
         "archive-validator",
         "archive-regression",
-        "inspection-history-ui"
+        "inspection-history-ui",
+        "records-zip-bound",
+        "ecu-manifest-bound",
+        "resource-closure-tests",
+        "real-flow-tests",
+        "controller-limit-tests"
       ]
     }
   ]
