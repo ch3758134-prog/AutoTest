@@ -421,10 +421,12 @@ public static class InspectionRunFacts
     /// Engineering may intentionally retain its periodic scheduler.
     /// </summary>
     public static bool ReadyForProductionTerminal(
-        bool periodicCanStopped, bool fixtureActuationAttempted,
-        bool fixtureReleased, bool fixtureScopeRevoked,
-        bool ignOnAttempted, bool ignOffConfirmed) =>
-        periodicCanStopped && StationReadyForTerminal(
+        bool periodicCanStopped, bool fixtureRecoveryPending,
+        bool fixtureActuationAttempted, bool fixtureReleased,
+        bool fixtureScopeRevoked, bool ignOnAttempted,
+        bool ignOffConfirmed) =>
+        periodicCanStopped && !fixtureRecoveryPending &&
+        StationReadyForTerminal(
             fixtureActuationAttempted, fixtureReleased, fixtureScopeRevoked,
             ignOnAttempted, ignOffConfirmed);
 
