@@ -142,7 +142,9 @@ public static class UdsToolDocumentStore
         UdsEndpointProfileValidator.ValidateAddressing(endpoint);
         return endpoint;
     }
-    public static async Task SaveAsync(string path, UdsToolDocument document, CancellationToken ct = default)
+    public static async Task SaveAsync(string path, UdsToolDocument document,
+        CancellationToken ct = default, string? expectedSha256 = null,
+        bool requireNew = false)
     {
         Validate(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -150,10 +152,32 @@ public static class UdsToolDocumentStore
         if (bytes.Length > MaxBytes) throw new InvalidDataException("UDS document exceeds 1 MiB.");
         string absolute = Path.GetFullPath(path);
         string temp = absolute + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        async Task RequireDestinationUnchangedAsync()
+        {
+            if (requireNew)
+            {
+                if (File.Exists(absolute))
+                    throw new IOException("UDS 目标文件在保存期间已被创建，请另选文件名。");
+                return;
+            }
+            if (expectedSha256 is null) return; // Explicit standalone export caller.
+            if (!File.Exists(absolute))
+                throw new IOException("原 UDS 文件已被删除，禁止重新创建覆盖。");
+            await using var input = File.OpenRead(absolute);
+            var current = Convert.ToHexString(
+                await System.Security.Cryptography.SHA256.HashDataAsync(input, ct));
+            if (!string.Equals(current, expectedSha256,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new IOException("UDS 文件在编辑期间已发生外部修改，请重新打开。");
+        }
         try
         {
+            await RequireDestinationUnchangedAsync().ConfigureAwait(false);
             await File.WriteAllBytesAsync(temp, bytes, ct).ConfigureAwait(false);
-            File.Move(temp, absolute, true);
+            ct.ThrowIfCancellationRequested();
+            await RequireDestinationUnchangedAsync().ConfigureAwait(false);
+            if (requireNew) File.Move(temp, absolute);
+            else File.Move(temp, absolute, overwrite: true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
