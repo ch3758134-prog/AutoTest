@@ -333,6 +333,21 @@
         "start": true,
         "boundary": "继续 R1 真实 WAVE/DBC/CAN/UDS/FLASH 专业工具全路径源码收敛；实际波形噪声修复已提交，Windows/ECU 构建和现场验证待统一验收。"
       }
+    },
+    {
+      "id": "r1-c5-source-start-20261216",
+      "at": "2026-12-16T06:22:24.884Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "assign",
+        "id": "r1-c5",
+        "responsible": "AutoTest 网页研发 AI",
+        "start": true,
+        "boundary": "R1 双 EXE 单一共享操作 WPF 类库、生产/工程 UI 资源图和专业窗口中文交互源码收敛；尚未 Windows 多 DPI/双 EXE 实测，不标记验收。"
+      }
     }
   ]
 }
