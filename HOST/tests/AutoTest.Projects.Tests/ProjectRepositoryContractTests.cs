@@ -2,11 +2,37 @@ using System.Collections.Immutable;
 using AutoTest.Core;
 using AutoTest.Contracts;
 using AutoTest.Projects.Project;
+using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Resources;
 using Xunit;
 namespace AutoTest.Projects.Tests;
 public sealed class ProjectRepositoryContractTests
 {
+    [Theory]
+    [InlineData(".dbc", 4 * 1024 * 1024 + 1)]
+    [InlineData(".test.json", 8 * 1024 * 1024 + 1)]
+    [InlineData(".wave-standard.json", 64L * 1024 * 1024 + 1)]
+    public async Task LargeResourceImportIsRejectedBeforeUnboundedMemoryAllocation(
+        string extension, long oversizedBytes)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-import-limit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var source = Path.Combine(root, "large" + extension);
+            // Sparse extension of a temporary file: never allocate or read
+            // the apparent full file in this test.
+            using (var handle = File.Create(source))
+                handle.SetLength(oversizedBytes);
+            var library = new LocalResourceLibrary(Path.Combine(root, "library"));
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                library.ImportFileAsync(source));
+            Assert.False(Directory.Exists(library.RootDirectory));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact] public async Task Verify_B1_T01()
     {
         var root = Path.Combine(Path.GetTempPath(), "at-project-" + Guid.NewGuid().ToString("N"));
