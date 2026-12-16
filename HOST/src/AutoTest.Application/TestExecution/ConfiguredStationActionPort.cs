@@ -554,8 +554,12 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
         {
             if (_fingerprint is null)
                 throw new InvalidOperationException("真实 TEST 尚未授权。");
+            if (_authorizedStationEpoch <= 0)
+                throw new IOException("真实 TEST 缺少当前主控会话，不能停止其他控制器的周期 CAN。");
             await _hardware.StopMcuBroadcastOneAsync(extended, canId,
-                _fingerprint, ct).ConfigureAwait(false);
+                _fingerprint, ct,
+                expectedStationEpoch: _authorizedStationEpoch)
+                .ConfigureAwait(false);
             var key = (BusRole.DutCan, extended, canId);
             if (_mcuPeriodic.Remove(key, out var task))
                 task.StopWith("EXPLICIT_STOP_ONE");
