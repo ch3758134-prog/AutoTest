@@ -995,12 +995,21 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     /// </summary>
     public async Task<byte> SendStationFixtureAsync(
         byte clamp, bool outputHigh, string runFingerprint,
-        CancellationToken ct = default, bool? logicalPress = null)
+        CancellationToken ct = default, bool? logicalPress = null,
+        long expectedStationEpoch = 0)
     {
         if (clamp is not (1 or 2)) throw new ArgumentOutOfRangeException(nameof(clamp));
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
+            var session = _usb;
+            var lockedEpoch = CurrentStationEpoch;
+            if (requestedEpoch <= 0 || lockedEpoch != requestedEpoch ||
+                !IsConnected || session is null)
+                throw new IOException(
+                    "夹具命令已失去原 USB 会话，拒绝向其他主控发送 GPIO。");
             RequireV02GpioContract();
             if (_testRunApproved || _usb?.State != UsbSessionState.Connected ||
                 _link is null || IsFlashSecuritySensitive)
@@ -1011,11 +1020,19 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
                 (logicalPress is null ? "输出设定" : logicalPress.Value ? "请求压紧" : "请求释放") +
                 " · GPIO " + (outputHigh ? "HIGH" : "LOW") +
                 " · 本次冻结工位工艺，非手动授权");
-            await _usb.RequestAsync(MainControllerCodec.SetClamp,
+            await session.RequestAsync(MainControllerCodec.SetClamp,
                 new byte[] { clamp, outputHigh ? (byte)1 : (byte)0 },
                 TimeSpan.FromSeconds(3), ct);
-            var answer = await _usb.RequestAsync(MainControllerCodec.GetClamps,
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "夹具 0x18 应答期间 USB 会话改变；不能继续 0x19 并视为成功。");
+            var answer = await session.RequestAsync(MainControllerCodec.GetClamps,
                 ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "夹具 0x19 回读期间 USB 会话改变；实体状态必须人工核查。");
             if (answer.Payload.Length != 1 || (answer.Payload[0] & 0xFC) != 0)
                 throw new InvalidDataException("夹具 GPIO 回读帧不合法，实体状态 UNKNOWN。");
             var levels = answer.Payload[0];
