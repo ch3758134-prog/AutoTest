@@ -180,7 +180,8 @@ public sealed partial class ProjectWorkspaceService
                 File.Replace(tempPlan, planPath, planBackup);
                 replaced = true;
                 await ProjectRepository.SaveDefinitionAsync(
-                    newDefinition, current.ManifestPath, ct);
+                    newDefinition, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256);
                 manifestCommitted = true;
                 var manifestHash = await HashFileAsync(
                     current.ManifestPath, CancellationToken.None);
