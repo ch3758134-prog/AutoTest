@@ -1622,143 +1622,85 @@ public sealed partial class AutomaticTestHomeViewModel
                 CaptureProductionStopPosition(InspectionStage.Cleanup);
                 AddOperatorEvent(failure);
             }
-            try
-            {
-                if (stationOperationsMayHaveStarted)
-                {
-                    OperatorRunState += " · 工位收尾";
-                    // On every physical attempt, request IGN OFF before
-                    // releasing the clamps. Failure/STOP is never promoted to
-                    // PASS, and an active FLASH/TEST lease blocks station IO.
-                    if (fixtureScopeGranted && ignOnAttempted)
+            if (stationOperationsMayHaveStarted)
+                OperatorRunState += " · 工位收尾";
+            else
+                AddOperatorEvent("预检失败发生在物理动作之前；未向夹具/IGN 发送收尾指令");
+
+            // Application owns the ONE ordered IGN OFF -> clamp release ->
+            // authority revoke -> durable GPIO recovery transaction. UI
+            // callbacks persist intent and display ACKs, never actuate GPIO.
+            var physicalCloseout =
+                await ProductionStationExecutionService.CloseStationPhysicalOutputsAsync(
+                    _hardware, fixturePlan, frozen, sessionEpoch, _operatorRunId,
+                    stationOperationsMayHaveStarted, fixtureScopeGranted,
+                    fixturePressComplete, fixtureActuationAttempted,
+                    ignOnAttempted, ignOffConfirmed, fixtureRecoveryArmed,
+                    () =>
                     {
-                        try
-                        {
-                            await ProductionStationExecutionService.RequestIgnOffForCleanupAsync(
-                                _hardware, frozen, sessionEpoch,
-                                fixtureScopeGranted, ignOnAttempted,
-                                () =>
-                                {
-                                    AddOperatorEvent("请求 IGN OFF，准备受控释放夹具。");
-                                    Snapshot();
-                                },
-                                () =>
-                                {
-                                    ignOffConfirmed = true;
-                                    AddOperatorEvent("IGN OFF：主控 GPIO 回读一致（非端子电压测量）。");
-                                    Snapshot();
-                                });
-                        }
-                        catch (InvalidOperationException busyError)
-                        {
-                            outcome = "IGN 状态未知 · 工位待核查";
-                            failure = (failure is null ? "" : failure + "；") +
-                                "FLASH/TEST 或 USB 未满足安全收尾条件：" + busyError.Message;
-                            AddOperatorEvent(failure);
-                        }
-                        catch (Exception ignitionError)
-                        {
-                            outcome = "IGN 收尾异常 · 工位待核查";
-                            failure = (failure is null ? "" : failure + "；") +
-                                "IGN OFF 失败：" + ignitionError.Message;
-                            AddOperatorEvent(failure);
-                        }
-                    }
-                    // Release follows TEST cleanup even for an ECU functional
-                    // FAIL: a bad DUT must not trap the fixture. Hardware or
-                    // ignition faults that leave outputs unknown still require
-                    // explicit recovery rather than a fake release result.
-                    if (InspectionRunFacts.CanRequestFixtureRelease(
-                        fixtureScopeGranted, fixturePressComplete, ignOffConfirmed,
-                        _hardware.IsConnected &&
-                        _hardware.CurrentStationEpoch == sessionEpoch,
-                        _hardware.IsTestRunApproved, _hardware.IsFlashSecuritySensitive))
+                        AddOperatorEvent("请求 IGN OFF，准备受控释放夹具。");
+                        Snapshot();
+                    },
+                    () =>
                     {
-                        // ReleasePolicy requires durable evidence BEFORE
-                        // releasing an actuator. This is an engineer-approved
-                        // verification, not a claim of sensor-observed safety.
+                        AddOperatorEvent("IGN OFF：主控 GPIO 回读一致（非端子电压测量）。");
+                        Snapshot();
+                    },
+                    () =>
+                    {
                         ProductionFixtureState = "正在请求夹具释放";
                         Snapshot();
                         AddOperatorEvent("TEST/FLASH 已退出，IGN OFF 已确认；" +
                             "按本次工位夹具动作顺序执行受控释放。");
-                        await ProductionStationExecutionService.ReleaseFixtureWithEvidenceAsync(
-                            _hardware, fixturePlan, frozen, sessionEpoch,
-                            fixtureScopeGranted, fixturePressComplete, ignOffConfirmed,
-                            action =>
-                            {
-                                AddOperatorEvent("夹具" + action.Clamp +
-                                    " 释放请求即将发出，记录已持久化。");
-                                Snapshot();
-                            },
-                            (action, bits) =>
-                            {
-                                AddOperatorEvent("夹具" + action.Clamp +
-                                    " 请求释放并读回 GPIO 0x" +
-                                    bits.ToString("X2") +
-                                    "；实际机械释放仍未测量。");
-                                Snapshot();
-                            });
-                        fixtureReleaseComplete = true;
-                        ProductionFixtureState = "夹具释放指令完成 · GPIO 已回读";
-                        OperatorRunState += " · 已请求释放夹具";
-                    }
-                    else if (fixtureActuationAttempted)
+                    },
+                    action =>
                     {
-                        ProductionFixtureState = "夹具状态未知 · 需要现场核查";
-                        AddOperatorEvent("本次装夹/FLASH/TEST/记录未满足自动释放条件，" +
-                            "不擅自松夹；机械状态 UNKNOWN，须现场核查并受控处置。");
-                    }
-                }
-                else
-                    AddOperatorEvent("预检失败发生在物理动作之前；未向夹具/IGN 发送收尾指令");
-            }
-            catch (Exception error)
+                        AddOperatorEvent("夹具" + action.Clamp +
+                            " 释放请求即将发出，记录已持久化。");
+                        Snapshot();
+                    },
+                    (action, bits) =>
+                    {
+                        AddOperatorEvent("夹具" + action.Clamp +
+                            " 请求释放并读回 GPIO 0x" +
+                            bits.ToString("X2") +
+                            "；实际机械释放仍未测量。");
+                        Snapshot();
+                    });
+            ignOffConfirmed = physicalCloseout.IgnOffConfirmed;
+            fixtureReleaseComplete = physicalCloseout.FixtureReleased;
+            fixtureScopeRevoked = physicalCloseout.FixtureScopeRevoked;
+            fixtureRecoveryArmed = physicalCloseout.RecoveryPending;
+            if (fixtureReleaseComplete)
             {
-                ProductionFixtureState = "夹具收尾异常 · 需要现场核查";
-                outcome = "收尾异常 · 不可作为合格结果";
+                ProductionFixtureState = "夹具释放指令完成 · GPIO 已回读";
+                OperatorRunState += " · 已请求释放夹具";
+            }
+            else if (fixtureActuationAttempted)
+            {
+                ProductionFixtureState = "夹具状态未知 · 需要现场核查";
+                AddOperatorEvent("未满足受控释放条件或夹具释放未确认，" +
+                    "不擅自松夹；机械状态 UNKNOWN，须现场核查。");
+            }
+            foreach (var problem in physicalCloseout.Faults)
+            {
+                var (stageName, stageOutcome) = problem.Stage switch
+                {
+                    StationOutputCloseoutStage.IgnOff =>
+                        ("IGN OFF 失败", "IGN 状态未知 · 工位待核查"),
+                    StationOutputCloseoutStage.FixtureRelease =>
+                        ("夹具释放失败", "夹具收尾异常 · 工位待核查"),
+                    StationOutputCloseoutStage.AuthorityRevoke =>
+                        ("工位夹具权限撤销失败", "夹具授权撤销异常 · 工位待核查"),
+                    StationOutputCloseoutStage.RecoveryReadback =>
+                        ("夹具最终释放核对失败", "夹具最终释放状态未确认 · 检测未完成"),
+                    _ => ("工位收尾失败", "工位状态待核查")
+                };
+                outcome = stageOutcome;
                 failure = (failure is null ? "" : failure + "；") +
-                    "收尾动作失败：" + error.Message;
-                OperatorRunState = outcome;
+                    stageName + "：" + problem.Message;
+                CaptureProductionStopPosition(InspectionStage.Cleanup);
                 AddOperatorEvent(failure);
-            }
-            if (fixtureScopeGranted)
-            {
-                try
-                {
-                    await ProductionStationExecutionService.RevokeFixtureScopeAsync(
-                        _hardware, frozen);
-                    fixtureScopeRevoked = true;
-                }
-                catch (Exception error)
-                {
-                    outcome = "夹具授权撤销异常 · 工位状态待核查";
-                    failure = (failure is null ? "" : failure + "；") +
-                        "工位夹具权限撤销失败：" + error.Message;
-                    AddOperatorEvent(failure);
-                }
-            }
-            // A terminal receipt must never be written before the controller
-            // has confirmed that the requested clamp outputs are deenergized.
-            // The recovery marker stays UNKNOWN if this final check fails.
-            if (fixtureRecoveryArmed && fixtureReleaseComplete &&
-                fixtureScopeRevoked)
-            {
-                try
-                {
-                    await ProductionStationExecutionService.ConfirmNormalFixtureReleaseAsync(
-                        _hardware, fixturePlan, _operatorRunId, sessionEpoch);
-                    fixtureRecoveryArmed = false;
-                }
-                catch (Exception releaseError) when (releaseError is not
-                    OutOfMemoryException and not AccessViolationException)
-                {
-                    productionOutcomeCandidate = null;
-                    outcome = "夹具最终释放状态未确认 · 检测未完成";
-                    failure = (failure is null ? "" : failure + "；") +
-                        "夹具最终释放核对失败：" + releaseError.Message;
-                    CaptureProductionStopPosition(InspectionStage.Cleanup);
-                    AddOperatorEvent(failure);
-                }
             }
             // No key interrupt may change this run after the physical
             // disposition is finished. Dispose BEFORE publishing the
