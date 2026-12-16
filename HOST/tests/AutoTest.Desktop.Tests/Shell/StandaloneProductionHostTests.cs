@@ -151,4 +151,21 @@ public sealed class StandaloneProductionHostTests
             element.Name.LocalName == "AutomaticTestHomeView");
     }
 
+    [Fact]
+    public void ProductionScannerUsesOnlySelectedComAndCannotArmFromHidKeyboard()
+    {
+        // No injected mock barcode or hardware PASS. The deployed production
+        // composition root must not register all USB keyboard HID devices as
+        // a second physical ECU-identity authority.
+        Assert.DoesNotContain(typeof(ProductionStationHostViewModel).GetFields(
+            BindingFlags.Instance | BindingFlags.NonPublic),
+            field => field.FieldType == typeof(ProductionHidScanner));
+        Assert.Null(typeof(ProductionStationHostViewModel).GetMethod("AttachScanner"));
+        var operatorSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Scanner.cs"));
+        Assert.Contains("_scanner.LastBarcodePort, _scanner.ConnectedPort", operatorSource);
+        Assert.Contains("_scanner.MatchesSource(_scanner.LastBarcodePort)", operatorSource);
+        Assert.Contains("输入来源未确认", operatorSource);
+    }
+
 }

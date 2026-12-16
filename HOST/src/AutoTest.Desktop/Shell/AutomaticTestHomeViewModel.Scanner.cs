@@ -116,6 +116,21 @@ public sealed partial class AutomaticTestHomeViewModel
             Notify();
             return;
         }
+        if (_isProductionWorkspace() &&
+            (!_scanner.IsConnected ||
+             !string.Equals(_scanner.LastBarcodePort, _scanner.ConnectedPort,
+                 StringComparison.OrdinalIgnoreCase) ||
+             !_scanner.MatchesSource(_scanner.LastBarcodePort)))
+        {
+            // Receiving a syntactically valid barcode is NOT sufficient:
+            // only bytes from the explicitly configured physical COM reader
+            // may match an ECU model or create a pending production DUT.
+            InvalidateScan("该编号并非来自当前已连接的 COM 扫码枪；未接受本台编号。");
+            _scanStatus = "已收到：" + raw +
+                " · 输入来源未确认，请使用工位 COM 扫码枪重新扫描。";
+            Notify();
+            return;
+        }
         // A new complete scan invalidates only the previous pending DUT.
         // This closes the brief interval before asynchronous project lookup:
         // a physical START must never use a prior ECU's preparation.

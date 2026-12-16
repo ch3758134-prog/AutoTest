@@ -14,7 +14,6 @@ public partial class ProductionStationWindow : Window
     private readonly ProductionStationHostViewModel _host;
     private bool _closeInProgress;
     private bool _allowClose;
-    private bool _scannerAttached;
 
     public ProductionStationWindow(ProductionStationHostViewModel host)
     {
@@ -26,15 +25,11 @@ public partial class ProductionStationWindow : Window
             DesktopWindowSizing.FitToVisibleWorkspace(this);
             try
             {
-                // The operator first restores its selected TEST plan. A HID
-                // scan delivered before that restore completes could race
-                // with the saved model and replace the selected ECU context.
+                // Production accepts the explicitly selected USB virtual
+                // COM barcode reader, not arbitrary keyboard HID raw input.
+                // The saved project must finish restoring before a scan
+                // can be routed into physical start preflight.
                 await _host.StartAsync();
-                if (!_scannerAttached && !_closeInProgress)
-                {
-                    _host.AttachScanner(this);
-                    _scannerAttached = true;
-                }
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {

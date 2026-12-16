@@ -27,7 +27,6 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private readonly StationEcuProjectRegistry _projects = new();
     private readonly ProductionStationProjectActivationService _projectActivation;
     private readonly SerialScannerWorkbenchViewModel _scanner;
-    private readonly ProductionHidScanner _hidScanner;
     private readonly SemaphoreSlim _usbGate = new(1, 1);
     private readonly DispatcherTimer _usbRetry = new(DispatcherPriority.Background)
     {
@@ -59,7 +58,6 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _scanner = new SerialScannerWorkbenchViewModel(SetStatusOnUi,
             canRouteBarcode: () => _started && !_closing &&
                 _startupRestoreTask is { IsCompletedSuccessfully: true });
-        _hidScanner = new ProductionHidScanner(_scanner);
         Operator = new AutomaticTestHomeViewModel(_plans, hardware, _scanner,
             projectWorkspace, realTest,
             () => { }, // Production has no engineering workspace to open.
@@ -71,8 +69,6 @@ public sealed class ProductionStationHostViewModel : BindableBase
         OpenHistoryCommand = new DelegateCommand(OpenHistory);
         _usbRetry.Tick += async (_, _) => await MaintainUsbAsync();
     }
-
-    public void AttachScanner(Window window) => _hidScanner.Attach(window);
 
     public AutomaticTestHomeViewModel Operator { get; }
     public DelegateCommand ImportProjectCommand { get; }
@@ -342,7 +338,6 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _bindingsWindow?.Close();
         _historyWindow?.Close();
         if (!_operatorDisposed) { Operator.Dispose(); _operatorDisposed = true; }
-        _hidScanner.Dispose();
         if (!_scannerDisposed) { await _scanner.DisposeAsync(); _scannerDisposed = true; }
         await _usbGate.WaitAsync();
         try
