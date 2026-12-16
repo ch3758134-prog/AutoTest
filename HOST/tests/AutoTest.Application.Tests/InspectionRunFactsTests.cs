@@ -625,6 +625,25 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public void OversizedDurableFixtureRecoveryJournalFailsClosedWithoutAllocation()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-clamp-journal-bound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "fixture-pending.json");
+            using (var file = File.Create(path))
+                file.SetLength(8193);
+            var error = Assert.Throws<InvalidDataException>(() =>
+                StationActuationRecoveryStore.ReadPending(root));
+            Assert.Contains("状态日志损坏", error.Message);
+            Assert.True(File.Exists(path));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task PeriodicStopFailureIsReturnedWithoutMaskingPhysicalCleanup()
     {
         await using var disconnectedController = new HardwareConnectionService();
