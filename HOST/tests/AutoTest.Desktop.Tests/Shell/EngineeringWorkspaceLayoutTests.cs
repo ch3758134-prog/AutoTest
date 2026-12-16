@@ -15,6 +15,30 @@ public sealed class EngineeringWorkspaceLayoutTests
     }
 
     [Fact]
+    public void ProjectChangesHaveOneUiDispatchedResourceAndNavigationOwner()
+    {
+        static string Source(string name) => File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "SourceContracts", name));
+
+        var main = Source("MainWindowViewModel.cs");
+        var resources = Source("MainWindowViewModel.Resources.cs");
+        var navigation = Source("MainWindowViewModel.EngineeringNavigation.cs");
+        Assert.Contains("_workspace.CurrentChanged += OnWorkspaceChanged;", main);
+        Assert.Contains("dispatcher.BeginInvoke(new Action(HandleWorkspaceChanged))", main);
+        var start = main.IndexOf("private void HandleWorkspaceChanged()",
+            StringComparison.Ordinal);
+        var end = main.IndexOf("public sealed record CanMonitorRow", start,
+            StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var handler = main[start..end];
+        Assert.Contains("RefreshEngineeringResourceWorkspaceState();", handler);
+        Assert.Contains("OpenEngineeringHomeCommand.RaiseCanExecuteChanged();", handler);
+        Assert.Contains("private void RefreshEngineeringResourceWorkspaceState()", resources);
+        Assert.DoesNotContain("_workspace.CurrentChanged +=", resources);
+        Assert.DoesNotContain("_workspace.CurrentChanged +=", navigation);
+    }
+
+    [Fact]
     public void CompactCanTimeRetainsMillisecondResolution()
     {
         var sample = new MainWindowViewModel.CanMonitorRow(
