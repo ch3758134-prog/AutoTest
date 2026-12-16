@@ -2,6 +2,11 @@ namespace AutoTest.Projects.Project;
 
 public static class ProjectPathPolicy
 {
+    // The same persisted resource limits apply while writing, loading and
+    // packaging the immutable production evidence ZIP.
+    public static int MaximumResourceBytes(string kind) =>
+        BoundedProjectFileReader.MaximumForKind(kind);
+
     public static string Normalize(string root, string relative)
     {
         if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative))
