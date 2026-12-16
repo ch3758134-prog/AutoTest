@@ -78,12 +78,15 @@ public static class WaveCropAnalysis
         const int stableCount = 3;
         var stableActivity = Enumerable.Range(0, active.Length - stableCount + 1)
             .Any(index => active[index] && active[index + 1] && active[index + 2]);
-        if (!stableActivity)
-            return new(null, true, "NO_CURRENT_ACTIVITY",
-                "采集时间内未发现持续的电机电流响应。");
+        // Missing pre-action zero is an acquisition boundary problem,
+        // even when only one or two initial observations are nonzero. Do
+        // not call it a proved physical no-current FAIL before this check.
         if (active.Take(stableCount).Any(x => x))
             return new(null, false, "MISSING_PRE_ACTION_BASELINE",
                 "采集开始时电流已在变化；请将采集起点提前。");
+        if (!stableActivity)
+            return new(null, true, "NO_CURRENT_ACTIVITY",
+                "采集时间内未发现持续的电机电流响应。");
         // A single late CAN outlier is not proof that the actuator never
         // returned to zero. Require sustained nonzero current at the end
         // before declaring a physical functional failure.
