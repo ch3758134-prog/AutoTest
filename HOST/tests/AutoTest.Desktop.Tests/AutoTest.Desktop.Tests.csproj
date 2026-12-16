@@ -28,6 +28,9 @@
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
           Link="OperatorContracts/AutomaticTestHomeViewModel.Run.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.StationControls.cs"
+          Link="OperatorContracts/AutomaticTestHomeViewModel.StationControls.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.cs"
           Link="OperatorContracts/AutomaticTestHomeViewModel.cs"
           CopyToOutputDirectory="PreserveNewest" />
