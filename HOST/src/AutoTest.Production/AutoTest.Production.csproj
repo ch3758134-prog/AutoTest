@@ -10,6 +10,6 @@
     <PackageReference Include="WPF-UI" />
     <ProjectReference Include="../AutoTest.Application/AutoTest.Application.csproj" />
     <ProjectReference Include="../AutoTest.Projects/AutoTest.Projects.csproj" />
-    <ProjectReference Include="../AutoTest.Desktop/AutoTest.Desktop.csproj" />
+    <ProjectReference Include="../AutoTest.OperatorUI/AutoTest.OperatorUI.csproj" />
   </ItemGroup>
 </Project>
