@@ -556,7 +556,8 @@ public static class ProductionStationExecutionService
         hardware.RequireFrozenEcuCanSession(
             expectedStationEpoch, frozen.EcuCanKbps, ct);
         var result = await hardware.ProgramTestFlashAsync(
-            frozen.Job, frozen.Job.Consent, ct).ConfigureAwait(false);
+            frozen.Job, frozen.Job.Consent, ct,
+            expectedStationEpoch: expectedStationEpoch).ConfigureAwait(false);
         hardware.RequireFrozenEcuCanSession(
             expectedStationEpoch, frozen.EcuCanKbps, ct);
         return RequireVerifiedFlashResult(result, frozen.Job.PlannedBytes);
