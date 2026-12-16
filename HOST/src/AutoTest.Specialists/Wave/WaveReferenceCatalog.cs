@@ -283,12 +283,21 @@ public sealed class WaveReferenceCatalog
     private List<WaveReferenceEntry> ReadIndex()
     {
         if (!File.Exists(_path)) return new List<WaveReferenceEntry>();
-        var info = new FileInfo(_path);
-        if (info.Length is <= 0 or > 8_388_608)
-            throw new InvalidDataException("Wave reference catalog size invalid.");
         try
         {
-            var rows = JsonSerializer.Deserialize<List<Row>>(File.ReadAllBytes(_path))
+            // A catalog is part of the authoritative WAVE project resource.
+            // Bound its actual stream before allocating, including when an
+            // external process changes the index between checks.
+            using var input = new FileStream(_path, FileMode.Open,
+                FileAccess.Read, FileShare.Read, 65536,
+                FileOptions.SequentialScan);
+            if (input.Length is <= 0 or > 8_388_608)
+                throw new InvalidDataException("Wave reference catalog size invalid.");
+            var bytes = new byte[(int)input.Length];
+            input.ReadExactly(bytes);
+            if (input.ReadByte() != -1)
+                throw new InvalidDataException("Wave catalog changed during reading.");
+            var rows = JsonSerializer.Deserialize<List<Row>>(bytes)
                 ?? throw new InvalidDataException("Wave reference catalog is null.");
             if (rows.Count > 10_000) throw new InvalidDataException("Wave catalog limit exceeded.");
             return rows.Select(row =>
@@ -321,7 +330,11 @@ public sealed class WaveReferenceCatalog
                 entry.Signal.DbcAsset.Fingerprint.Sha256, entry.Signal.Role, entry.Signal.FrameId,
                 entry.Signal.SignalName, entry.Signal.Unit, entry.Name, entry.CreatedUtc,
                 entry.StandardId, entry.SourceCapturedUtc)).ToArray();
-            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(rows));
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(rows);
+            if (bytes.Length is < 2 or > 8_388_608)
+                throw new InvalidDataException(
+                    "Wave catalog would exceed its own readable size; existing standards were not replaced.");
+            File.WriteAllBytes(temp, bytes);
             File.Move(temp, _path, true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
