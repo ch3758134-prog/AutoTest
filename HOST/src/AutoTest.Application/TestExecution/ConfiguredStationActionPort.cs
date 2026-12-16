@@ -380,7 +380,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 if (!on && !action.Equals("OFF", StringComparison.OrdinalIgnoreCase) &&
                     !action.Equals("false", StringComparison.OrdinalIgnoreCase) && action != "0")
                     throw new FormatException("IGN value must be ON/OFF.");
-                await _hardware.SendTestIgnAsync(on, _fingerprint, ct);
+                await _hardware.SendTestIgnAsync(on, _fingerprint, ct, expectedStationEpoch: _authorizedStationEpoch);
                 return Ack("IGN_" + (on ? "ON" : "OFF"));
             }
             if (target.Kind == TestTargetKind.RawCan)
@@ -397,7 +397,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                     throw new FormatException("当前固定台架仅支持经典 CAN，最多 8 字节。");
                 await _hardware.SendTestCanAsync(
                     CanFrame.Create(BusRole.DutCan, target.Extended, target.CanId, payload),
-                    _fingerprint, ct);
+                    _fingerprint, ct, expectedStationEpoch: _authorizedStationEpoch);
                 return Ack("RAW_CAN_TX_ACK");
             }
             if (target.Kind == TestTargetKind.RawKey)
@@ -427,7 +427,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                         // requested time. Unlike an immediate Release, the
                         // duration is part of the executing TEST step.
                         await _hardware.SendTestCanAsync(
-                            KeypadCommandCodec.EncodeReleaseAll(), _fingerprint, ct);
+                            KeypadCommandCodec.EncodeReleaseAll(), _fingerprint, ct, expectedStationEpoch: _authorizedStationEpoch);
                         _rawMask = 0;
                         if (request.Action == RawKeyOperation.Hold && request.DurationMs > 0)
                             await Task.Delay(request.DurationMs, ct);
@@ -435,7 +435,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                     else
                     {
                         await _hardware.SendTestCanAsync(
-                            KeypadCommandCodec.EncodeMask(request.Mask), _fingerprint, ct);
+                            KeypadCommandCodec.EncodeMask(request.Mask), _fingerprint, ct, expectedStationEpoch: _authorizedStationEpoch);
                         _rawMask = request.Mask;
                         if (request.Action == RawKeyOperation.Hold && request.DurationMs > 0)
                             await Task.Delay(request.DurationMs, ct);
@@ -444,7 +444,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                             await Task.Delay(request.DurationMs, ct);
                             using var release = new CancellationTokenSource(TimeSpan.FromSeconds(3));
                             await _hardware.SendTestCanAsync(
-                                KeypadCommandCodec.EncodeReleaseAll(), _fingerprint, release.Token);
+                                KeypadCommandCodec.EncodeReleaseAll(), _fingerprint, release.Token, expectedStationEpoch: _authorizedStationEpoch);
                             _rawMask = 0;
                         }
                     }
@@ -472,7 +472,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 // writes. HEX remains an explicitly recognizable engineering option.
                 byte[] data = DbcCanMessageEncoder.Encode(bound.Message, action);
                 var frame = CanFrame.Create(target.Role, target.Extended, target.CanId, data);
-                await _hardware.SendTestCanAsync(frame, _fingerprint, ct);
+                await _hardware.SendTestCanAsync(frame, _fingerprint, ct, expectedStationEpoch: _authorizedStationEpoch);
                 return Ack("CAN_TX_ACK");
             }
             if (target.Kind != TestTargetKind.Button ||
@@ -500,7 +500,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
             {
                 var maskFrame = KeypadCommandCodec.EncodeMask(plan.MaskDuringOperation);
                 attempted = true; // A failed USB write can still have modified hardware.
-                await _hardware.SendTestCanAsync(maskFrame, _fingerprint, ct);
+                await _hardware.SendTestCanAsync(maskFrame, _fingerprint, ct, expectedStationEpoch: _authorizedStationEpoch);
                 changed = true;
                 if (actuation == ButtonActuation.Pulse)
                 {
@@ -508,7 +508,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                     using var release = new CancellationTokenSource(TimeSpan.FromSeconds(3));
                     await _hardware.SendTestCanAsync(
                         KeypadCommandCodec.EncodeMask(plan.MaskAfterOperation), _fingerprint,
-                        release.Token);
+                        release.Token, expectedStationEpoch: _authorizedStationEpoch);
                 }
                 _active = plan.ActiveAfterOperation;
                 if (plan.Timing.DelayAfterReleaseMs > 0)
