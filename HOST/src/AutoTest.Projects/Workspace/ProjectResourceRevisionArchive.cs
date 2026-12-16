@@ -35,15 +35,16 @@ public static class ProjectResourceRevisionArchive
         string currentFilePath, CancellationToken ct = default)
     {
         var archive = PathFor(root, asset.Id, asset.Revision, asset.Sha256);
-        var bytes = await File.ReadAllBytesAsync(currentFilePath, ct)
-            .ConfigureAwait(false);
+        var limit = BoundedProjectFileReader.MaximumForKind(asset.Kind);
+        var bytes = await BoundedProjectFileReader.ReadAsync(
+            currentFilePath, limit, ct).ConfigureAwait(false);
         if (!Matches(bytes, asset.Sha256))
             throw new InvalidDataException("工程资产原文件与当前修订指纹不一致，拒绝伪造历史版本：" +
                 asset.Name);
         if (File.Exists(archive))
         {
-            var existing = await File.ReadAllBytesAsync(archive, ct)
-                .ConfigureAwait(false);
+            var existing = await BoundedProjectFileReader.ReadAsync(
+                archive, limit, ct).ConfigureAwait(false);
             if (!Matches(existing, asset.Sha256))
                 throw new InvalidDataException("历史资产已存在但校验失败：" + asset.Name);
             return;
@@ -54,14 +55,14 @@ public static class ProjectResourceRevisionArchive
         {
             await File.WriteAllBytesAsync(temporary, bytes, ct)
                 .ConfigureAwait(false);
-            if (!Matches(await File.ReadAllBytesAsync(temporary, ct)
-                .ConfigureAwait(false), asset.Sha256))
+            if (!Matches(await BoundedProjectFileReader.ReadAsync(
+                    temporary, limit, ct).ConfigureAwait(false), asset.Sha256))
                 throw new IOException("历史资产写盘后校验失败：" + asset.Name);
             try { File.Move(temporary, archive); }
             catch (IOException) when (File.Exists(archive))
             {
-                var existing = await File.ReadAllBytesAsync(archive, ct)
-                    .ConfigureAwait(false);
+                var existing = await BoundedProjectFileReader.ReadAsync(
+                    archive, limit, ct).ConfigureAwait(false);
                 if (!Matches(existing, asset.Sha256))
                     throw new InvalidDataException("历史资产出现同名不同内容冲突。");
             }
@@ -79,7 +80,11 @@ public static class ProjectResourceRevisionArchive
     {
         var archive = PathFor(root, id, revision, sha256);
         if (!File.Exists(archive)) return null;
-        var bytes = await File.ReadAllBytesAsync(archive, ct)
+        // A historical asset has only its pinned ID/revision/SHA in this
+        // signature. Apply the same global maximum as a real project asset,
+        // rather than trusting an arbitrary .bin file's advertised length.
+        var bytes = await BoundedProjectFileReader.ReadAsync(
+            archive, BoundedProjectFileReader.MaximumForKind("wave"), ct)
             .ConfigureAwait(false);
         if (!Matches(bytes, sha256))
             throw new InvalidDataException("历史资源内容校验失败，不允许据此审查旧修订。");
