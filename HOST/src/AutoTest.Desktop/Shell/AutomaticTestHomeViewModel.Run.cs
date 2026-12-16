@@ -1247,12 +1247,9 @@ public sealed partial class AutomaticTestHomeViewModel
             // dispatch, so the ECU's first startup CAN cannot be missed.
             if (fixturePlan.Press.Count != 0)
             {
-                _hardware.RequireFrozenEcuCanSession(
-                    sessionEpoch, frozen.EcuCanKbps, ct);
-                await _hardware.AuthorizeStationFixtureRunAsync(
-                    frozen.PreparationFingerprint, fixturePlan.AllowedOutputMask,
-                    allowIgn: true, ct: ct);
-                fixtureScopeGranted = true;
+                await ProductionStationExecutionService.AuthorizeFixtureScopeAsync(
+                    _hardware, fixturePlan, frozen, sessionEpoch,
+                    () => fixtureScopeGranted = true, ct);
                 _productionRunStage = InspectionStage.Clamp;
                 OperatorRunState = "正在压紧夹具";
                 ProductionFixtureState = "正在压紧夹具";
@@ -1712,7 +1709,8 @@ public sealed partial class AutomaticTestHomeViewModel
             {
                 try
                 {
-                    await _hardware.RevokeStationFixtureRunAsync(frozen.PreparationFingerprint);
+                    await ProductionStationExecutionService.RevokeFixtureScopeAsync(
+                        _hardware, frozen);
                     fixtureScopeRevoked = true;
                 }
                 catch (Exception error)
