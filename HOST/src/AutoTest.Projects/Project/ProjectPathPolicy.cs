@@ -39,9 +39,17 @@ internal static class BoundedProjectFileReader
     {
         "dbc" => 4 * 1024 * 1024,
         "test-program" or "test-project" or "public-flow" or
-            "bench-key-actions" => 8 * 1024 * 1024,
+            "bench-key-actions" or "controller" or "wave-settings" or
+            "flash-settings" or "inspection-station" => 8 * 1024 * 1024,
         _ => 64 * 1024 * 1024
     };
+
+    internal static void RequireStorable(string kind, long bytes)
+    {
+        if (bytes < 1 || bytes > MaximumForKind(kind))
+            throw new InvalidDataException(
+                "工程资源为空或超过当前类型允许的大小，不能保存。");
+    }
 
     internal static async Task<byte[]> ReadAsync(
         string path, int maximumBytes, CancellationToken ct)
