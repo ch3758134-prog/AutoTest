@@ -57,6 +57,63 @@ public sealed record ProductionPreparationDecision(
 public static class ProductionPreparationService
 {
     /// <summary>
+    /// Performs the station's actual ordered clamp presses under the ONE
+    /// hardware grant established by the caller. The durable UNKNOWN recovery
+    /// fact is written immediately before the FIRST GPIO command, never at
+    /// read-only preflight or grant time. Presentation callbacks do not choose
+    /// any output; they only display and journal the physical intent and ACK.
+    /// </summary>
+    public static async Task PressFixtureWithRecoveryAsync(
+        HardwareConnectionService hardware, StationFixtureExecutionPlan plan,
+        FrozenProductionPreparation frozen, long expectedEpoch,
+        Guid attemptId, string dutBarcode, string stationSlotId,
+        Action<StationClampAction, bool> beforePhysicalWrite,
+        Action<StationClampAction, byte> afterAcknowledgement,
+        Action<int> onSettleDelay, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(beforePhysicalWrite);
+        ArgumentNullException.ThrowIfNull(afterAcknowledgement);
+        ArgumentNullException.ThrowIfNull(onSettleDelay);
+        if (plan.Press.Count == 0)
+            throw new InvalidOperationException("本次工位未配置自动夹具压紧。");
+        var recoveryArmed = false;
+        foreach (var action in plan.Press)
+        {
+            hardware.RequireFrozenEcuCanSession(
+                expectedEpoch, frozen.EcuCanKbps, ct);
+            var level = plan.OutputLevelHigh(action);
+            if (!recoveryArmed)
+            {
+                // This must precede ANY physical GPIO operation. An
+                // interrupted process or USB failure requires manual
+                // verification before admitting the next DUT.
+                StationActuationRecoveryStore.Begin(attemptId, dutBarcode,
+                    stationSlotId,
+                    "夹具首次压紧命令即将发送；受控释放前视为待核查。");
+                recoveryArmed = true;
+            }
+            beforePhysicalWrite(action, level);
+            using var movement =
+                CancellationTokenSource.CreateLinkedTokenSource(ct);
+            movement.CancelAfter(plan.MovementTimeoutMs);
+            var bits = await hardware.SendStationFixtureAsync(
+                action.Clamp, level, frozen.PreparationFingerprint,
+                movement.Token, logicalPress: true);
+            hardware.RequireFrozenEcuCanSession(
+                expectedEpoch, frozen.EcuCanKbps, ct);
+            afterAcknowledgement(action, bits);
+            if (plan.SettleDelayMs > 0)
+            {
+                onSettleDelay(plan.SettleDelayMs);
+                await Task.Delay(plan.SettleDelayMs, ct);
+            }
+        }
+    }
+
+    /// <summary>
     /// This frozen production/engineering full-cycle job is complete only
     /// after all controller acknowledgments, verification bytes and the APP
     /// diagnostic session agree. The WPF progress bar never decides success.
