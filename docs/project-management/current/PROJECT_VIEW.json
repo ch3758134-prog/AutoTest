@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T09:24:49.798Z",
+  "asOf": "2026-12-16T09:26:12.546Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。",
+  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。 C6 波形判定增加真实回零区间前后稳定性约束，防止采集末尾的短非零电流被自动截掉后当作有效 TEST 波形。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "85800bcd37283ca4b3b94d44af26f97e9cac9f71"
+      "sha": "2e862362e8f9cf7f184e53a26bb62eb8f306e009"
     }
   ],
   "sources": [
@@ -589,9 +589,9 @@
         "interaction"
       ],
       "goal": "全部专业工具采用工程资源和真实设备通路，数据易查看、交互直接且故障可定位。",
-      "understanding": "波形自动截取已增强单点噪声抵抗；UDS ISO-TP STmin 现支持 F1～F9 微秒编码，CAN 发送的保存仍以字节数据为准。 波形证据真实读回对数据文件及 SHA 旁证共用明确的大小和内容校验，不为损坏证据推定有效波形。 DBC 文件编辑器同样改用 Projects 共用的 4 MB 有界读取，保存时拒绝超限输出并以流式 SHA 校验原文件，新增磁盘超限 DBC 回归用例；尚未 Windows 测试。 FLASH 的 HEX/BIN/S19、原生 Profile 与 16MiB 的 Seed/Key DLL 不再使用无界整文件读取，统一 32MiB/128KiB/16MiB 磁盘边界；Flash EEPROM/UDS 算法与 MCU 协议未改。UDS 已有脚本/离线回放共用有界读取，WAVE 参考标准索引写入前拒绝超过可读取大小的内容，在线 DBC 解码和实测 WAVE 判据使用工程统一的 SHA-pinned 读取。",
+      "understanding": "波形自动截取已增强单点噪声抵抗；UDS ISO-TP STmin 现支持 F1～F9 微秒编码，CAN 发送的保存仍以字节数据为准。 波形证据真实读回对数据文件及 SHA 旁证共用明确的大小和内容校验，不为损坏证据推定有效波形。 DBC 文件编辑器同样改用 Projects 共用的 4 MB 有界读取，保存时拒绝超限输出并以流式 SHA 校验原文件，新增磁盘超限 DBC 回归用例；尚未 Windows 测试。 FLASH 的 HEX/BIN/S19、原生 Profile 与 16MiB 的 Seed/Key DLL 不再使用无界整文件读取，统一 32MiB/128KiB/16MiB 磁盘边界；Flash EEPROM/UDS 算法与 MCU 协议未改。UDS 已有脚本/离线回放共用有界读取，WAVE 参考标准索引写入前拒绝超过可读取大小的内容，在线 DBC 解码和实测 WAVE 判据使用工程统一的 SHA-pinned 读取。 C6 WAVE 自动截取继续遵守'首次离零→最后回零'；修复两种原先可能误判为完整 TEST 电流曲线的边界：采集开始的两个有效非零样本、采集结束仅一两个非零样本。现在要求真实持续的起始零基线与末尾三个连续回零点，再以线性复杂度定位回零；不把尾部短电流活动裁掉后送去对比形成假 PASS。真实波形的自动截取仍不修改原始采集证据。",
       "state": "C6 FLASH/UDS/WAVE/DBC 文件源与真实操作边界已收敛至共享函数；硬件和 UI 验证待完成",
-      "gap": "需要实测 FLASH 固件进度、Seed/Key DLL 与实际升级证据、DBC 大量 ID 选择与实时解码、UDS 多请求会话、WAVE 自动截取及多组 A/B 参考判定。现只有源码修改与待跑的 xUnit。",
+      "gap": "需要实测 FLASH 固件进度、Seed/Key DLL 与实际升级证据、DBC 大量 ID 选择与实时解码、UDS 多请求会话、WAVE 自动截取及多组 A/B 参考判定。现只有源码修改与待跑的 xUnit。 需用真实双路 EPB 电流波形验证起点已非零、尾部不回零、末尾 CAN 噪声、完整回零，以及 A/B 手动边界与标准波形保存；本轮单测源码未执行 Windows。",
       "evidence": [
         "wave",
         "uds",
