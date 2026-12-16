@@ -320,6 +320,32 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void TerminalCannotCertifyAParentReceiptThatHistoryWouldReject()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-oversized-parent-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "检测未完成",
+                started.AddSeconds(1), "ECU-OVERSIZED", false);
+            var receiptPath = Path.Combine(folder, id.ToString("N") + ".json");
+            // Avoid allocating a huge buffer just to exercise the actual
+            // production marker gate and the independent history size limit.
+            using (var file = File.OpenWrite(receiptPath))
+                file.SetLength(8_000_001);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "检测未完成", root, requireArchive: false));
+            Assert.False(File.Exists(Path.Combine(folder,
+                id.ToString("N") + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void NewInspectionPassRequiresIntactEvidenceZip()
     {
         var root = Path.Combine(Path.GetTempPath(),
