@@ -30,6 +30,12 @@ public sealed class ProductionInterruptionPresentationTests
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         Assert.Contains("CaptureProductionStopPosition(InspectionStage.Cleanup)", run);
         Assert.Contains("ReadyForProductionTerminal(", run);
+        var unknown = run.IndexOf("if (physicalCloseout.RecoveryPending)",
+            StringComparison.Ordinal);
+        var released = run.IndexOf("else if (fixtureReleaseComplete)",
+            unknown, StringComparison.Ordinal);
+        Assert.True(unknown >= 0 && released > unknown,
+            "An unresolved fixture journal must override the success banner.");
     }
 
     [Fact]
