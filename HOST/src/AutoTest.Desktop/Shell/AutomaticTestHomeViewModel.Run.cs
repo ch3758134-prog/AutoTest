@@ -1602,13 +1602,12 @@ public sealed partial class AutomaticTestHomeViewModel
                 // A red physical STOP / interrupted production attempt is a
                 // REAL stop request, distinct from ordinary case completion.
                 // Do this before IGN OFF and fixture release when possible.
-                if (InspectionRunFacts.MustStopPeriodicForCloseout(
-                    stationOperationsMayHaveStarted, periodicSessionClosed,
-                    formalProduction, operatorCancelled, ct.IsCancellationRequested,
+                if (await ProductionPreparationService.StopPeriodicForCloseoutAsync(
+                    _hardware, stationOperationsMayHaveStarted,
+                    periodicSessionClosed, formalProduction,
+                    operatorCancelled, ct.IsCancellationRequested,
                     failure is not null, _emergencyStopLatched))
                 {
-                    using var stopCan = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    await _hardware.StopMcuBroadcastAllAsync(ct: stopCan.Token);
                     OperatorPeriodicStatus = "主控 MCU 周期 CAN：STOP 已回读确认";
                     AddOperatorEvent("中止/生产收尾 · 已明确执行 MCU 周期 CAN STOP_ALL。");
                 }
@@ -1620,36 +1619,35 @@ public sealed partial class AutomaticTestHomeViewModel
                     // PASS, and an active FLASH/TEST lease blocks station IO.
                     if (fixtureScopeGranted && ignOnAttempted)
                     {
-                        if (InspectionRunFacts.CanRequestIgnOff(
-                            fixtureScopeGranted, ignOnAttempted,
-                            _hardware.IsConnected &&
-                            _hardware.CurrentStationEpoch == sessionEpoch,
-                            _hardware.IsTestRunApproved,
-                            _hardware.IsFlashSecuritySensitive))
+                        try
                         {
-                            try
-                            {
-                                AddOperatorEvent("请求 IGN OFF，准备受控释放夹具。");
-                                Snapshot();
-                                await _hardware.SendStationIgnAsync(
-                                    false, frozen.PreparationFingerprint);
-                                ignOffConfirmed = true;
-                                AddOperatorEvent("IGN OFF：主控 GPIO 回读一致（非端子电压测量）。");
-                                Snapshot();
-                            }
-                            catch (Exception ignitionError)
-                            {
-                                outcome = "IGN 收尾异常 · 工位待核查";
-                                failure = (failure is null ? "" : failure + "；") +
-                                    "IGN OFF 失败：" + ignitionError.Message;
-                                AddOperatorEvent(failure);
-                            }
+                            await ProductionPreparationService.RequestIgnOffForCleanupAsync(
+                                _hardware, frozen, sessionEpoch,
+                                fixtureScopeGranted, ignOnAttempted,
+                                () =>
+                                {
+                                    AddOperatorEvent("请求 IGN OFF，准备受控释放夹具。");
+                                    Snapshot();
+                                },
+                                () =>
+                                {
+                                    ignOffConfirmed = true;
+                                    AddOperatorEvent("IGN OFF：主控 GPIO 回读一致（非端子电压测量）。");
+                                    Snapshot();
+                                });
                         }
-                        else
+                        catch (InvalidOperationException busyError)
                         {
                             outcome = "IGN 状态未知 · 工位待核查";
                             failure = (failure is null ? "" : failure + "；") +
-                                "FLASH/TEST 尚占用工位或 USB 已断开，IGN OFF 未确认。";
+                                "FLASH/TEST 或 USB 未满足安全收尾条件：" + busyError.Message;
+                            AddOperatorEvent(failure);
+                        }
+                        catch (Exception ignitionError)
+                        {
+                            outcome = "IGN 收尾异常 · 工位待核查";
+                            failure = (failure is null ? "" : failure + "；") +
+                                "IGN OFF 失败：" + ignitionError.Message;
                             AddOperatorEvent(failure);
                         }
                     }
