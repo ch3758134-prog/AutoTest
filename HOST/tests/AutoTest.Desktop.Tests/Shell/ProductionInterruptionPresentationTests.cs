@@ -76,6 +76,7 @@ public sealed class ProductionInterruptionPresentationTests
             "RecordLocationContracts", "ProductionStationExecutionService.cs"));
         foreach (var action in new[]
                  {
+                     "AuthorizeFixtureScopeAsync(", "RevokeFixtureScopeAsync(",
                      "StopPeriodicForCloseoutAsync(", "RequestIgnOffForCleanupAsync(",
                      "ReleaseFixtureWithEvidenceAsync(",
                      "ConfirmNormalFixtureReleaseAsync("
@@ -89,6 +90,16 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.DoesNotContain("await _hardware.SendStationIgnAsync(", operatorRun);
         Assert.DoesNotContain("await _hardware.SendStationFixtureAsync(", operatorRun);
         Assert.DoesNotContain("StationActuationRecoveryStore.CompleteNormalRelease(", operatorRun);
+        Assert.DoesNotContain("await _hardware.AuthorizeStationFixtureRunAsync(", operatorRun);
+        Assert.DoesNotContain("await _hardware.RevokeStationFixtureRunAsync(", operatorRun);
+        var granted = application.IndexOf("await hardware.AuthorizeStationFixtureRunAsync(",
+            StringComparison.Ordinal);
+        var recorded = application.IndexOf("onAuthorized();",
+            granted, StringComparison.Ordinal);
+        var postCheck = application.IndexOf("hardware.RequireFrozenEcuCanSession(",
+            recorded, StringComparison.Ordinal);
+        Assert.True(granted >= 0 && recorded > granted && postCheck > recorded,
+            "An acknowledged authority must be recorded before checking the USB epoch again.");
     }
 
     [Fact]
