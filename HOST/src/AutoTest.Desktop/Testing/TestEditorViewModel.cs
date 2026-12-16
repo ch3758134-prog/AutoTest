@@ -222,11 +222,13 @@ public sealed class TestEditorViewModel : BindableBase
                 !HasNewStepDraft);
         RunSelectedStepCommand = new DelegateCommand(
             async () => await RunSelectedStepInteractiveAsync(),
-            () => !IsBusy && !HasNewStepDraft &&
+            () => !_runLaunchPending &&
+                (!IsBusy || _saveCompletion is not null) && !HasNewStepDraft &&
                 SelectedItem?.Kind == StepTreeItemKind.Step);
         RunToStepCommand = new DelegateCommand(
             async () => await RunToSelectedStepInteractiveAsync(),
-            () => !_runLaunchPending && !IsBusy && !HasNewStepDraft &&
+            () => !_runLaunchPending &&
+                (!IsBusy || _saveCompletion is not null) && !HasNewStepDraft &&
                 SelectedItem is { Kind: StepTreeItemKind.Step,
                     Phase: TestPhase.Test });
         ToggleBreakpointCommand = new DelegateCommand(
@@ -1741,6 +1743,11 @@ public sealed class TestEditorViewModel : BindableBase
         if (_runLaunchPending || HasNewStepDraft || !CanProceed()) return;
         var selected = SelectedItem?.Step?.Id;
         if (selected is null) return;
+        _runLaunchPending = true;
+        _runLaunchCancelled = false;
+        RefreshCommands();
+        try
+        {
         // A genuine auto-save may be in flight just after the user's last
         // keystroke. Wait for that exact task rather than dropping the first
         // "运行此步骤" click, but never bypass another busy operation.
@@ -1797,7 +1804,20 @@ public sealed class TestEditorViewModel : BindableBase
             _preparedDutIdentity != DutIdentity)
             PrepareRunApproval(step.Id);
         if (_preparedRunDocument is null || _preparedStepId != step.Id) return;
+        if (_runLaunchCancelled) return;
         await RunRealAsync(singleStep: true);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            StatusMessage = "无法运行所选步骤：" + error.Message;
+            RunVisualStatus = "无法运行";
+            RunCurrentStep = error.Message;
+        }
+        finally
+        {
+            _runLaunchPending = false;
+            RefreshCommands();
+        }
     }
 
     private async Task RunRealAsync(bool singleStep = false)
