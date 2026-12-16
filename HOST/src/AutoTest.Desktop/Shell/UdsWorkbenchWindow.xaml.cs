@@ -343,8 +343,9 @@ public partial class UdsWorkbenchWindow : Window
             var target = Path.GetFullPath(destination);
             if (File.Exists(target))
             {
-                var sha = Convert.ToHexString(SHA256.HashData(
-                    await File.ReadAllBytesAsync(target)));
+                await using var existing = File.OpenRead(target);
+                var sha = Convert.ToHexString(
+                    await SHA256.HashDataAsync(existing));
                 if (_loadedSha is null || !string.Equals(_documentPath, target,
                         StringComparison.OrdinalIgnoreCase) ||
                     !string.Equals(sha, _loadedSha, StringComparison.OrdinalIgnoreCase))
