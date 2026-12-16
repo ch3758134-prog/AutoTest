@@ -29,3 +29,37 @@ public static class ProjectPathPolicy
             throw new ProjectDataException("PATH_OUTSIDE_ROOT", "Resource path escapes the project directory.");
     }
 }
+
+// Shared disk input boundary for the project's authored and imported assets.
+// Keep this in the Projects assembly; UI, DBC and the physical TEST freezer
+// must enforce the same limits without duplicating file-reading logic.
+internal static class BoundedProjectFileReader
+{
+    internal static int MaximumForKind(string kind) => kind switch
+    {
+        "dbc" => 4 * 1024 * 1024,
+        "test-program" or "test-project" or "public-flow" or
+            "bench-key-actions" => 8 * 1024 * 1024,
+        _ => 64 * 1024 * 1024
+    };
+
+    internal static async Task<byte[]> ReadAsync(
+        string path, int maximumBytes, CancellationToken ct)
+    {
+        await using var input = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (input.Length is < 1 || input.Length > maximumBytes)
+            throw new InvalidDataException("所选资源文件为空或超过该类型允许的大小。");
+        using var memory = new MemoryStream((int)input.Length);
+        var buffer = new byte[65536];
+        int read;
+        while ((read = await input.ReadAsync(buffer, ct)) != 0)
+        {
+            if (memory.Length + read > maximumBytes)
+                throw new InvalidDataException("导入期间资源文件超过允许大小。");
+            await memory.WriteAsync(buffer.AsMemory(0, read), ct);
+        }
+        return memory.ToArray();
+    }
+}
