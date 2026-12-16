@@ -70,6 +70,14 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _usbRetry.Tick += async (_, _) => await MaintainUsbAsync();
     }
 
+    // Production window owns the Win32 Raw Input listener; the same station
+    // scanner model also receives the already-configured virtual COM source.
+    // Attaching a listener is observation only, never physical TEST authority.
+    public SerialScannerWorkbenchViewModel PhysicalScanner => _scanner;
+    public bool CanObservePhysicalScanner =>
+        _started && !_closing &&
+        _startupRestoreTask is { IsCompletedSuccessfully: true };
+
     public AutomaticTestHomeViewModel Operator { get; }
     public DelegateCommand ImportProjectCommand { get; }
     public DelegateCommand OpenScannerSettingsCommand { get; }
