@@ -29,7 +29,7 @@ public sealed class ProductionInterruptionPresentationTests
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         Assert.Contains("CaptureProductionStopPosition(InspectionStage.Cleanup)", run);
-        Assert.Contains("ReadyForProductionTerminal(", run);
+        Assert.Contains("AssessProductionTerminal(", run);
         var unknown = run.IndexOf("if (physicalCloseout.RecoveryPending)",
             StringComparison.Ordinal);
         var released = run.IndexOf("else if (fixtureReleaseComplete)",
@@ -110,7 +110,7 @@ public sealed class ProductionInterruptionPresentationTests
             ignition >= 0 && releaseGate > ignition && release > releaseGate,
             "IGN OFF must still be attempted; unconfirmed 0x52/0x53 must block fixture release.");
         Assert.Contains("ReadVerifiedPeriodicCloseoutAsync(", run);
-        Assert.Contains("ReadyForProductionTerminal(", run);
+        Assert.Contains("AssessProductionTerminal(", run);
     }
 
     [Fact]
