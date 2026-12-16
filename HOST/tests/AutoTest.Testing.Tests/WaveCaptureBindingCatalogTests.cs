@@ -135,7 +135,14 @@ public sealed class WaveCaptureBindingCatalogTests
         Assert.Empty(index[repeated.Slots["body"][2].Id].Sources);
         Assert.Empty(index[conditional.Id].Sources);
         foreach (var node in doc.Walk())
-            Assert.Equal(index[node.Id], WaveCaptureBindingCatalog.Before(doc, node.Id));
+        {
+            var current = WaveCaptureBindingCatalog.Before(doc, node.Id);
+            Assert.Equal(index[node.Id].InRepeatedLoop, current.InRepeatedLoop);
+            Assert.Equal(index[node.Id].Sources.Select(x => x.CaptureKey),
+                current.Sources.Select(x => x.CaptureKey));
+            Assert.Equal(index[node.Id].Sources.Select(x => x.StartStepId),
+                current.Sources.Select(x => x.StartStepId));
+        }
     }
 
 }
