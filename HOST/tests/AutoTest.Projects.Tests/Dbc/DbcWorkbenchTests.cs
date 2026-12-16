@@ -24,6 +24,24 @@ public sealed class DbcWorkbenchTests
         VAL_ 291 Speed 0 "Stopped" 100 "Moving" ;
         """;
     [Fact]
+    public async Task DbcWorkbenchFileOpenRejectsOversizedDiskFileBeforeParsing()
+    {
+        var file = Path.Combine(Path.GetTempPath(),
+            "autotest-dbc-reader-" + Guid.NewGuid().ToString("N") + ".dbc");
+        try
+        {
+            // Sparse file: the workbench must refuse the actual disk input
+            // rather than allocate its entire contents after a size precheck.
+            using (var stream = File.Create(file))
+                stream.SetLength(4L * 1024 * 1024 + 1);
+            var error = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                DbcDocumentStore.OpenAsync(file));
+            Assert.Equal("DBC_FILE", error.Code);
+        }
+        finally { if (File.Exists(file)) File.Delete(file); }
+    }
+
+    [Fact]
     public void BlankDbcIsAnEditableFirstClassDocument()
     {
         var text = DbcParserAdapter.Export(DbcDatabase.Create("HydEPB"));
