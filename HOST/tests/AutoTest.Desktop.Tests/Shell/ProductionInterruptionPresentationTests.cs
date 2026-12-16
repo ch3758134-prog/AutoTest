@@ -114,6 +114,48 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void StationStopAllCannotWriteToAReplacementController()
+    {
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.McuBroadcast.cs"));
+        var method = hardware.IndexOf(
+            "public async Task<McuBroadcastSnapshot> StopMcuBroadcastAllAsync(",
+            StringComparison.Ordinal);
+        var end = hardware.IndexOf("StopMcuBroadcastOneAsync(",
+            method, StringComparison.Ordinal);
+        Assert.True(method >= 0 && end > method);
+        var stop = hardware[method..end];
+        var lifecycle = stop.IndexOf("await _lifecycle.WaitAsync(ct)",
+            StringComparison.Ordinal);
+        var epoch = stop.IndexOf("CurrentStationEpoch != expectedStationEpoch",
+            lifecycle, StringComparison.Ordinal);
+        var dispatch = stop.IndexOf(
+            "await _usb.RequestAsync(StationBroadcastProtocol.Stop,",
+            StringComparison.Ordinal);
+        var ack = stop.IndexOf(
+            "var result = await ReadMcuBroadcastLockedAsync(ct)",
+            dispatch, StringComparison.Ordinal);
+        var postEpoch = stop.IndexOf("CurrentStationEpoch != expectedStationEpoch",
+            ack, StringComparison.Ordinal);
+        Assert.True(lifecycle >= 0 && epoch > lifecycle &&
+            dispatch > epoch && ack > dispatch && postEpoch > ack,
+            "STOP 0x52 and STATUS 0x53 must remain bound to the original USB epoch.");
+
+        var station = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+        var stationStop = station.IndexOf(
+            "public static async Task<bool> StopPeriodicForCloseoutAsync(",
+            StringComparison.Ordinal);
+        var next = station.IndexOf("TryStopPeriodicForCloseoutAsync(",
+            stationStop, StringComparison.Ordinal);
+        Assert.True(stationStop >= 0 && next > stationStop);
+        var body = station[stationStop..next];
+        Assert.Contains("expectedStationEpoch: expectedEpoch", body);
+        Assert.Equal(2, body.Split("hardware.RequireFrozenEcuCanSession(",
+            StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
     public void FrozenMcuStatusMustBeVerifiedBeforeAndAfterAwaitingUsb()
     {
         var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
