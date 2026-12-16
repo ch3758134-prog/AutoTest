@@ -35,8 +35,9 @@ public sealed partial class AutomaticTestHomeViewModel
             bool CurrentScan() =>
                 _isProductionWorkspace() && !_productionImportInProgress &&
                 revision == _scanRevision && !IsOperatorRunning &&
-                ProductionScanSourcePolicy.IsSelectedCom(
-                    observation, _scanner.ConnectedPort, _scanner.IsConnected) &&
+                ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+                    observation, _scanner.ConnectedPort, _scanner.IsConnected,
+                    _scanner.ConnectedHidPath, _scanner.IsHidConnected) &&
                 string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal);
             if (!CurrentScan())
             {
@@ -89,8 +90,9 @@ public sealed partial class AutomaticTestHomeViewModel
             // Loading the project raises the shared plan-changed event;
             // the newest physical observation remains the identity authority.
             if (!_isProductionWorkspace() ||
-                !ProductionScanSourcePolicy.IsSelectedCom(
-                    observation, _scanner.ConnectedPort, _scanner.IsConnected) ||
+                !ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+                    observation, _scanner.ConnectedPort, _scanner.IsConnected,
+                    _scanner.ConnectedHidPath, _scanner.IsHidConnected) ||
                 !string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal))
             {
                 if (revision == _scanRevision && !IsOperatorRunning)
@@ -142,8 +144,9 @@ public sealed partial class AutomaticTestHomeViewModel
             if (acceptedRevision != _scanRevision ||
                 _hardware.CurrentStationEpoch != epoch ||
                 !string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal) ||
-                !ProductionScanSourcePolicy.IsSelectedCom(
-                    observation, _scanner.ConnectedPort, _scanner.IsConnected))
+                !ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+                    observation, _scanner.ConnectedPort, _scanner.IsConnected,
+                    _scanner.ConnectedHidPath, _scanner.IsHidConnected))
             {
                 Reject("扫码或主控连接在资源读取时发生变化，请重新扫码。");
                 return;
@@ -160,7 +163,8 @@ public sealed partial class AutomaticTestHomeViewModel
                     Guid.NewGuid(), observedAt, port, raw,
                     FrozenScanSource.ProductionFixedMarker,
                     matched.MatchKey, station.Fixture.StationSlotId,
-                    "", // COM reception is not dependent on a USB PnP binding.
+                    port.StartsWith("HID:", StringComparison.OrdinalIgnoreCase)
+                        ? port[4..] : "",
                     FingerprintEngineeringFixture(station.Fixture))
             };
             _productionVerdict = "等待检测结果";
