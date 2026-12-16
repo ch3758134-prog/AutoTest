@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using AutoTest.Projects.Project;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -26,10 +27,10 @@ public static class EngineeringWorkspaceLayoutStore
         {
             if (!File.Exists(LayoutPath)) return null;
             return JsonSerializer.Deserialize<EngineeringWorkspaceLayout>(
-                File.ReadAllText(LayoutPath))?.Normalize();
+                ProjectPathPolicy.ReadBoundedText(LayoutPath, 64 * 1024))?.Normalize();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
-            or JsonException or ArgumentException)
+            or JsonException or ArgumentException or InvalidDataException)
         {
             Trace.TraceWarning("Engineering dock layout restore skipped: " + error);
             return null;
