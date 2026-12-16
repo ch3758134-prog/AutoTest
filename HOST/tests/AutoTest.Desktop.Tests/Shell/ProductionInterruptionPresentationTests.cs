@@ -58,6 +58,20 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void ProductionBarcodeHeroShowsFullIdentifierInsteadOfTruncatingIt()
+    {
+        var xaml = XDocument.Load(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeView.xaml"));
+        var visual = xaml.Descendants().FirstOrDefault(element =>
+            element.Name.LocalName == "TextBlock" &&
+            (string?)element.Attribute("Text") ==
+                "{Binding ProductionVisualSerial}");
+        Assert.NotNull(visual);
+        Assert.Equal("Wrap", (string?)visual.Attribute("TextWrapping"));
+        Assert.Equal("None", (string?)visual.Attribute("TextTrimming"));
+    }
+
+    [Fact]
     public void CaseCompletionProjectsApplicationVerifiedPeriodicsWithoutNewUsbRead()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
