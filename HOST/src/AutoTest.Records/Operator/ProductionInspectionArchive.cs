@@ -80,13 +80,37 @@ public static class ProductionInspectionArchive
     // documents or StreamReader buffers into workstation memory.
     private const long MaxStructuredArchiveEntryBytes = 64L * 1024 * 1024;
 
-    private static JsonDocument ReadArchiveJson(ZipArchiveEntry entry, int maxDepth)
+    // A ZIP entry's advertised Length comes from untrusted metadata.
+    // Enforce the limit AGAIN while decompressing so a truncated or
+    // inconsistent archive cannot allocate an unbounded JSON document.
+    private static byte[] ReadArchiveEntryBounded(
+        ZipArchiveEntry entry, long maximumBytes)
     {
-        if (entry.Length is < 1 or > MaxStructuredArchiveEntryBytes)
+        if (entry.Length is < 1 || entry.Length > maximumBytes)
             throw new InvalidDataException(
                 "归档证据文件为空或超出大小上限：" + entry.FullName);
-        using var input = entry.Open();
-        return JsonDocument.Parse(input,
+        using var source = entry.Open();
+        using var output = new MemoryStream((int)entry.Length);
+        var buffer = new byte[65536];
+        int read;
+        while ((read = source.Read(buffer, 0, buffer.Length)) != 0)
+        {
+            if (output.Length + read > maximumBytes)
+                throw new InvalidDataException(
+                    "归档证据解压期间超过大小上限：" + entry.FullName);
+            output.Write(buffer, 0, read);
+        }
+        if (output.Length != entry.Length)
+            throw new InvalidDataException(
+                "归档证据实际长度与 ZIP 声明不一致：" + entry.FullName);
+        return output.ToArray();
+    }
+
+    private static JsonDocument ReadArchiveJson(ZipArchiveEntry entry, int maxDepth)
+    {
+        var bytes = ReadArchiveEntryBounded(
+            entry, MaxStructuredArchiveEntryBytes);
+        return JsonDocument.Parse(bytes,
             new JsonDocumentOptions { MaxDepth = maxDepth });
     }
 
@@ -95,8 +119,8 @@ public static class ProductionInspectionArchive
         if (entry.Length is < 64 or > 256)
             throw new InvalidDataException(
                 "归档 SHA256 旁证大小无效：" + entry.FullName);
-        using var input = new StreamReader(entry.Open());
-        var digest = input.ReadToEnd().Trim();
+        var digest = System.Text.Encoding.UTF8.GetString(
+            ReadArchiveEntryBounded(entry, 256)).Trim();
         if (digest.Length != 64 || !digest.All(Uri.IsHexDigit))
             throw new InvalidDataException(
                 "归档 SHA256 旁证格式无效：" + entry.FullName);
