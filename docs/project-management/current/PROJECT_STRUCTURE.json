@@ -33,7 +33,10 @@
         "HOST/AutoTest.sln",
         "HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs",
         "HOST/src/AutoTest.Application/TestExecution/RealTestWorkbenchService.Project.cs",
-        "HOST/src/AutoTest.OperatorUI/AutoTest.OperatorUI.csproj"
+        "HOST/src/AutoTest.OperatorUI/AutoTest.OperatorUI.csproj",
+        "HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs",
+        "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs",
+        "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
       ]
     },
     {
@@ -70,7 +73,10 @@
       "documents": [
         "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs",
         "HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs",
-        "HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
+        "HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs",
+        "HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs",
+        "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
       ]
     },
     {
@@ -132,7 +138,9 @@
       "documents": [
         "docs/project-management/current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md",
         "HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs",
-        "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsLiveSequenceContractTests.cs"
+        "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsLiveSequenceContractTests.cs",
+        "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
       ]
     }
   ]
