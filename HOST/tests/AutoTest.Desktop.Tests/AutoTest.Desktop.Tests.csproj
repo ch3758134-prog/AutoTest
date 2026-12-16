@@ -16,6 +16,9 @@
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Scanner.cs"
           Link="OperatorContracts/AutomaticTestHomeViewModel.Scanner.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/ProductionHidScanner.cs"
+          Link="OperatorContracts/ProductionHidScanner.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Catalog.cs"
           Link="OperatorContracts/AutomaticTestHomeViewModel.Catalog.cs"
           CopyToOutputDirectory="PreserveNewest" />
