@@ -38,6 +38,9 @@ public sealed partial class ProjectWorkspaceService
         OpenProjectContext current, AssetEntry source, byte[] replacement,
         string expectedFileHash, CancellationToken ct)
     {
+        // A successful edit must remain reopenable by the same ECU project's
+        // formal resource admission and physical execution readers.
+        BoundedProjectFileReader.RequireStorable(source.Kind, replacement.LongLength);
         await EnsureManifestUnchangedAsync(current, ct).ConfigureAwait(false);
         var path = ProjectPathPolicy.Normalize(current.RootDirectory, source.RelativePath);
         var actual = await HashFileAsync(path, ct).ConfigureAwait(false);
