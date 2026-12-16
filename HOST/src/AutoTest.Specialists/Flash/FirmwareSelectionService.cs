@@ -21,7 +21,7 @@ public static class FirmwareSelectionService
         if(!info.Exists) throw new FileNotFoundException("固件文件不存在。",path);
         if(info.Length<=0 || info.Length>32L*1024*1024)
             throw new FormatException("固件文件必须非空且不超过32MiB原始文件上限。");
-        byte[] data=File.ReadAllBytes(path);
+        byte[] data=FlashFileReader.Read(path,32*1024*1024);
         string ext=Path.GetExtension(path).ToLowerInvariant();
         FirmwareImage image=ext switch
         {
@@ -55,5 +55,52 @@ public static class FirmwareSelectionService
             $"0x{x.Address:X8}..0x{x.EndExclusive-1:X8} ({x.Data.Length:N0}B)"));
         return new(Path.GetFileName(path),image.Format,image.ByteCount,image.Segments.Length,
             minimum,maximum,Convert.ToHexString(SHA256.HashData(data)),ranges);
+    }
+}
+
+
+/// <summary>
+/// Shared strict offline FLASH file boundary. It reads only a declared,
+/// bounded source image, including after a file is replaced or grows while
+/// under inspection. No input is authorized for hardware on size alone.
+/// </summary>
+internal static class FlashFileReader
+{
+    internal const int MaximumFirmwareBytes = 32 * 1024 * 1024;
+    internal const int MaximumProfileBytes = 128 * 1024;
+    internal const int MaximumKeyLibraryBytes = 16 * 1024 * 1024;
+
+    internal static byte[] Read(string path, int maximumBytes)
+    {
+        using var input = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.SequentialScan);
+        if (input.Length is < 1 || input.Length > maximumBytes)
+            throw new InvalidDataException(
+                "烧录输入文件为空或超出大小上限：" + Path.GetFileName(path));
+        var bytes = new byte[(int)input.Length];
+        input.ReadExactly(bytes);
+        if (input.ReadByte() != -1)
+            throw new InvalidDataException(
+                "烧录输入在读取期间发生增长：" + Path.GetFileName(path));
+        return bytes;
+    }
+
+    internal static async Task<byte[]> ReadAsync(
+        string path, int maximumBytes, CancellationToken ct)
+    {
+        await using var input = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (input.Length is < 1 || input.Length > maximumBytes)
+            throw new InvalidDataException(
+                "烧录输入文件为空或超出大小上限：" + Path.GetFileName(path));
+        var bytes = new byte[(int)input.Length];
+        await input.ReadExactlyAsync(bytes.AsMemory(), ct);
+        var extra = new byte[1];
+        if (await input.ReadAsync(extra.AsMemory(), ct) != 0)
+            throw new InvalidDataException(
+                "烧录输入在读取期间发生增长：" + Path.GetFileName(path));
+        return bytes;
     }
 }
