@@ -152,6 +152,22 @@ public sealed class ProfessionalComponentContractsTests
     }
 
     [Fact]
+    public void DbcIdPickerUsesCurrentMonitorWorkAreaOnMultiDpiWorkstations()
+    {
+        var picker = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "RecordLocationContracts",
+            "DbcReferencePicker.xaml.cs"));
+        Assert.Contains("DesktopWindowSizing.VisibleWorkArea(SelectionButton)", picker);
+        Assert.DoesNotContain("var work = SystemParameters.WorkArea;", picker);
+        Assert.NotNull(typeof(AutoTest.Desktop.Shell.DesktopWindowSizing)
+            .GetMethod("VisibleWorkArea",
+                new[] { typeof(System.Windows.FrameworkElement) }));
+        var popup = View("DbcReferencePicker.xaml");
+        Assert.Equal("Popup", Named(popup, "ChoicePopup").Name.LocalName);
+        Assert.NotNull(Named(popup, "ChoicePanel"));
+    }
+
+    [Fact]
     public void LegacyCanEditorCannotSilentlyReplaceBadStoredPayloadWithZeroBytes()
     {
         var editor = File.ReadAllText(Path.Combine(
