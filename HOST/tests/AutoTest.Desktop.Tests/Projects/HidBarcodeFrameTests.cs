@@ -48,6 +48,19 @@ public sealed class HidBarcodeFrameTests
     }
 
     [Fact]
+    public void NewShiftAfterAbandonedFramePreservesUppercaseFirstCharacter()
+    {
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        decoder.Push(0x61, false, now); // Unrecognized stale scan key.
+        decoder.Push(0x42, false, now.AddMilliseconds(20));
+        decoder.Push(0x10, false, now.AddSeconds(3));
+        decoder.Push(0x41, false, now.AddSeconds(3.01));
+        decoder.Push(0x10, true, now.AddSeconds(3.02));
+        Assert.Equal("A", decoder.Push(0x0D, false, now.AddSeconds(3.03)));
+    }
+
+    [Fact]
     public void DelayedEnterCannotPublishAnAbandonedHidPartialBarcode()
     {
         var decoder = new HidBarcodeFrameAssembler();
