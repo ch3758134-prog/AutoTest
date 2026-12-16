@@ -86,7 +86,9 @@ public static class TestTargetCatalog
                     continue;
                 ct.ThrowIfCancellationRequested();
                 var path = ProjectPathPolicy.Normalize(context.RootDirectory, asset.RelativePath);
-                var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+                var bytes = await BoundedProjectFileReader.ReadAsync(
+                    path, BoundedProjectFileReader.MaximumForKind(asset.Kind), ct)
+                    .ConfigureAwait(false);
                 if (!asset.VerifyHash(bytes))
                     throw new ProjectDataException("MAPPING_ASSET_CHANGED", asset.Name);
                 if (asset.Kind == ProjectWorkspaceService.DbcKind)
