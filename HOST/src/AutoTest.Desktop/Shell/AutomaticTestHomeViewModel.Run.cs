@@ -1495,15 +1495,19 @@ public sealed partial class AutomaticTestHomeViewModel
                     // another board query after an inconclusive case.
                     if (assessment.Continuation == InspectionCaseContinuation.Stop)
                         return;
-                    // Periodic senders are still owned by projectScope here.
-                    await projectScope.Actions.CheckHealthAsync(ct);
-                    var board = await _hardware.ReadMcuBroadcastAsync(ct);
+                    // Application already verified real MCU 0x53 and all
+                    // active sender identities AFTER persisting this case,
+                    // before this UI callback. The ViewModel must not issue
+                    // a second device read or make display I/O decide whether
+                    // the next authorized TEST case may execute.
+                    var activeSenders = projectScope.PeriodicTasks
+                        .Where(x => x.StoppedUtc is null).ToArray();
                     var stoppedInCase = projectScope.LastCaseStoppedPeriodic;
-                    OperatorPeriodicStatus = !board.Running
-                        ? "主控周期 CAN：当前未运行"
-                        : "主控周期 CAN：" + board.Frames.Count + " 条 · " +
-                          string.Join("；", board.Frames.Take(4).Select(x =>
-                              "0x" + x.Id.ToString("X") + " / " + x.PeriodMs + "ms"));
+                    OperatorPeriodicStatus = activeSenders.Length == 0
+                        ? "本次 TEST 未登记活动周期 CAN（非 MCU STOP 回读）"
+                        : "已核对 MCU 周期 CAN：" + activeSenders.Length + " 条 · " +
+                          string.Join("；", activeSenders.Take(4).Select(x =>
+                              "0x" + x.CanId.ToString("X") + " / " + x.PeriodMs + "ms"));
                     if (stoppedInCase.Count > 0)
                     {
                         var stoppedText = string.Join("；", stoppedInCase.Take(6).Select(x =>
@@ -1515,7 +1519,7 @@ public sealed partial class AutomaticTestHomeViewModel
                             "持续时长、CanStopPeriodic 和运行入口。");
                     }
                     AddOperatorEvent("项目 MCU 周期 CAN · " + OperatorPeriodicStatus +
-                        "（帧表回读不等于物理总线 TX 证据）");
+                        "（Application 已校验活动任务，仍不等于物理 CAN 总线 TX 证据）");
                 },
                 ct);
             _productionCaseProgress = progress;
