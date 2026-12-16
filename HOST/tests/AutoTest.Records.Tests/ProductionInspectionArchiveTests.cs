@@ -62,8 +62,13 @@ public sealed class ProductionInspectionArchiveTests
         bool emptyCaseFacts = false, bool falseAssertionInPass = false,
         bool missingStandardSnapshot = false,
         bool wrongFirmwareManifestHash = false, bool wrongProfileFirmwareHash = false,
-        bool missingFrozenStandard = false)
+        bool missingFrozenStandard = false,
+        bool includeProjectClosure = false, bool omitProjectAsset = false)
     {
+        var caseAssetId = Guid.NewGuid();
+        const string caseRelativePath = "assets/current.test.json";
+        var caseBytes = Encoding.UTF8.GetBytes("{\"Steps\":[]}");
+        var caseSha = Convert.ToHexString(SHA256.HashData(caseBytes));
         var firmware = Encoding.UTF8.GetBytes(":00000001FF\n");
         var firmwareHash = Convert.ToHexString(SHA256.HashData(firmware));
         var evidence = new Dictionary<string, byte[]>
@@ -84,6 +89,25 @@ public sealed class ProductionInspectionArchiveTests
             }),
             ["snapshot/firmware/firmware.hex"] = firmware
         };
+        if (includeProjectClosure)
+        {
+            evidence["snapshot/project.autotest"] =
+                JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    Assets = new[]
+                    {
+                        new
+                        {
+                            Id = caseAssetId.ToString("D"),
+                            Kind = "test-program",
+                            RelativePath = caseRelativePath,
+                            Sha256 = caseSha
+                        }
+                    }
+                });
+            if (!omitProjectAsset)
+                evidence["snapshot/assets/" + caseRelativePath] = caseBytes;
+        }
         using (var parent = JsonDocument.Parse(evidence["inspection.json"]))
         {
             var sequence = 0;
@@ -179,21 +203,37 @@ public sealed class ProductionInspectionArchiveTests
             stream.Write(item.Value);
         }
         using var manifest = zip.CreateEntry("archive-manifest.json").Open();
-        JsonSerializer.Serialize(manifest, new
+        var fields = new Dictionary<string, object>
         {
-            Schema = "AutoTest.ProductionInspectionArchive/2",
-            InspectionId = inspectionId,
-            CanReceived = claimedCanReceived ?? 1L,
-            CanTxUsbAcknowledged = 0L, DroppedEvents = captureDropped,
-            FirmwareSha256 = wrongFirmwareManifestHash
+            ["Schema"] = "AutoTest.ProductionInspectionArchive/2",
+            ["InspectionId"] = inspectionId,
+            ["CanReceived"] = claimedCanReceived ?? 1L,
+            ["CanTxUsbAcknowledged"] = 0L,
+            ["DroppedEvents"] = captureDropped,
+            ["FirmwareSha256"] = wrongFirmwareManifestHash
                 ? new string('B', 64) : firmwareHash,
-            Files = evidence.Select(item => new
+            ["Files"] = evidence.Select(item => new
             {
                 Name = item.Key,
                 Bytes = (long)item.Value.Length,
                 Sha256 = Convert.ToHexString(SHA256.HashData(item.Value))
             }).ToArray()
-        });
+        };
+        if (includeProjectClosure)
+        {
+            fields["ProjectManifestSha256"] =
+                Convert.ToHexString(SHA256.HashData(
+                    evidence["snapshot/project.autotest"]));
+            fields["ProjectResources"] = new[]
+            {
+                new
+                {
+                    AssetId = caseAssetId, Kind = "test-program",
+                    RelativePath = caseRelativePath, Sha256 = caseSha
+                }
+            };
+        }
+        JsonSerializer.Serialize(manifest, fields);
     }
 
     [Fact]
@@ -908,6 +948,44 @@ public sealed class ProductionInspectionArchiveTests
                 ProductionInspectionArchive.CommitTerminal(started, id,
                     "生产检测 PASS", root, requireArchive: true));
             Assert.False(File.Exists(Path.Combine(folder, stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProjectResourceClosureCertifiesOnlyPresentHashPinnedAssets(bool omitAsset)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-snapshot-closure-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(5), "ECU-CLOSURE", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN_RX",
+                includeProjectClosure: true, omitProjectAsset: omitAsset);
+            if (omitAsset)
+            {
+                Assert.Throws<InvalidDataException>(() =>
+                    ProductionInspectionArchive.CommitTerminal(started, id,
+                        "生产检测 PASS", root, requireArchive: true));
+                Assert.False(File.Exists(Path.Combine(folder,
+                    stem + ".committed.json")));
+            }
+            else
+            {
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true);
+                Assert.Equal(1, ProductionInspectionArchive.ReadDay(
+                    started.LocalDateTime.Date, root).Passed);
+            }
         }
         finally { Directory.Delete(root, recursive: true); }
     }
