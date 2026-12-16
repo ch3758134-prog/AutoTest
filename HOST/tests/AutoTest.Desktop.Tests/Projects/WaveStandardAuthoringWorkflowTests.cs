@@ -285,4 +285,35 @@ public sealed class WaveStandardAuthoringWorkflowTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
+    [Fact]
+    public void ProjectScopeRejectsChangedOrDuplicatedWavePinsRegardlessOfOrder()
+    {
+        // Identity comparison is pure logic and needs no synthetic CAN frames,
+        // simulated ECU response or USB transport.
+        var compare = typeof(AutoTest.Desktop.Testing.RealTestWorkbenchService)
+            .GetMethod("SamePinnedWaveReferences",
+                System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Static);
+        Assert.NotNull(compare);
+        static ReferenceRef Pin(string sha) => new(new AssetRef(
+            AssetId.New(), AssetRevision.Create(1),
+            RevisionFingerprint.FromSha256(sha)));
+        var first = Pin(new string('A', 64));
+        var second = Pin(new string('B', 64));
+        var changed = first with
+        {
+            Asset = first.Asset with
+            {
+                Fingerprint = RevisionFingerprint.FromSha256(new string('C', 64))
+            }
+        };
+        bool Matches(ReferenceRef[] accepted, ReferenceRef[] actual) =>
+            (bool)compare!.Invoke(null, [accepted, actual])!;
+
+        Assert.True(Matches([first, second], [second, first]));
+        Assert.False(Matches([first], [changed]));
+        Assert.False(Matches([first, second], [first]));
+        Assert.False(Matches([first, first], [first]));
+    }
+
 }
