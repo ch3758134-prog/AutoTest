@@ -299,6 +299,30 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void InspectionArchiveChecksBoundedFrozenInputsBeforeStreamingAndWhileGrowing()
+    {
+        var archive = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionInspectionCapture.cs"));
+        var method = archive.IndexOf("async Task AddAsync(string source, string entryName,",
+            StringComparison.Ordinal);
+        var check = archive.IndexOf("input.Length > initialMaximum",
+            method, StringComparison.Ordinal);
+        var creation = archive.IndexOf("zip.CreateEntry(", method,
+            StringComparison.Ordinal);
+        var read = archive.IndexOf("await input.ReadAsync(buffer, ct)",
+            creation, StringComparison.Ordinal);
+        var growth = archive.IndexOf("size + read > limit",
+            read, StringComparison.Ordinal);
+        Assert.True(method >= 0 && check > method && creation > check &&
+            read > creation && growth > read,
+            "A changed project source must not stream unbounded ZIP bytes before its SHA mismatch.");
+        Assert.Contains("ProjectPathPolicy.MaximumResourceBytes(\"manifest\")", archive);
+        Assert.Contains("ProjectPathPolicy.MaximumResourceBytes(asset.Kind)", archive);
+        Assert.Contains("ProjectPathPolicy.MaximumResourceBytes(\"firmware\")", archive);
+        Assert.Contains("maximumBytes: MaxStructuredReceiptBytes", archive);
+    }
+
+    [Fact]
     public void StopDuringZipPackagingCannotBecomeACommittedPass()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
