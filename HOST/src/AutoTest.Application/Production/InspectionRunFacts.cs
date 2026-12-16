@@ -464,7 +464,7 @@ public static class InspectionRunFacts
             return new(null, "检测已收到 STOP，不能发布正常生产结果。");
         if (executionFault)
             return new(null, "实际执行或证据记录存在异常，不能发布正常生产结果。");
-        if (station.Faults.Count != 0 ||
+        if (station.ReleaseBlocked || station.Faults.Count != 0 ||
             !ReadyForProductionTerminal(
                 periodicCanStopped, station.RecoveryPending,
                 fixtureActuationAttempted, station.FixtureReleased,
