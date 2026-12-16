@@ -213,9 +213,12 @@ public sealed class ProductionInterruptionPresentationTests
             method, StringComparison.Ordinal);
         Assert.True(method >= 0 && end > method);
         var stop = hardware[method..end];
+        var captured = stop.IndexOf("var requestedEpoch =", StringComparison.Ordinal);
         var lifecycle = stop.IndexOf("await _lifecycle.WaitAsync(ct)",
             StringComparison.Ordinal);
-        var epoch = stop.IndexOf("CurrentStationEpoch != expectedStationEpoch",
+        Assert.True(captured >= 0 && lifecycle > captured,
+            "Both manual and TEST stop must pin the USB before awaiting the lock.");
+        var epoch = stop.IndexOf("CurrentStationEpoch != requestedEpoch",
             lifecycle, StringComparison.Ordinal);
         var dispatch = stop.IndexOf(
             "await _usb.RequestAsync(StationBroadcastProtocol.Stop,",
@@ -223,7 +226,7 @@ public sealed class ProductionInterruptionPresentationTests
         var ack = stop.IndexOf(
             "var result = await ReadMcuBroadcastLockedAsync(ct)",
             dispatch, StringComparison.Ordinal);
-        var postEpoch = stop.IndexOf("CurrentStationEpoch != expectedStationEpoch",
+        var postEpoch = stop.IndexOf("CurrentStationEpoch != requestedEpoch",
             ack, StringComparison.Ordinal);
         Assert.True(lifecycle >= 0 && epoch > lifecycle &&
             dispatch > epoch && ack > dispatch && postEpoch > ack,
