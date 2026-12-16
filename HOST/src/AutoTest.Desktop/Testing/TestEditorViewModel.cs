@@ -1881,13 +1881,17 @@ public sealed class TestEditorViewModel : BindableBase
         }
         void OnEngineeringStepPaused(StepId step, string name, TestPhase phase)
         {
+            // The engine raised this event at the real paused StepId. Record
+            // that fact NOW, not in a deferred WPF repaint: a delayed
+            // Dispatcher callback can arrive after ExecuteAsync completes.
+            if (actualRunToTarget == step)
+                System.Threading.Volatile.Write(ref reachedRunToTarget, true);
             var dispatcher = System.Windows.Application.Current?.Dispatcher;
             if (dispatcher is null) return;
             void ShowPaused()
             {
                 if (displayGeneration != _runDisplayGeneration || !IsBusy)
                     return;
-                if (actualRunToTarget == step) reachedRunToTarget = true;
                 IsDebugPaused = true;
                 _pausedDebugPhase = phase;
                 RunVisualStatus = "已暂停";
@@ -1951,7 +1955,8 @@ public sealed class TestEditorViewModel : BindableBase
                     int.TryParse(node.Properties.GetValueOrDefault("periodMs", "0"),
                         out var periodMs) && periodMs > 0))
                 RunSummary += " · 周期 CAN 由 MCU 保持；要停止请使用『停止周期 CAN』或 TEST 停止步骤。";
-            if (actualRunToTarget is not null && !reachedRunToTarget)
+            if (actualRunToTarget is not null &&
+                !System.Threading.Volatile.Read(ref reachedRunToTarget))
             {
                 RunVisualStatus = "未到达目标";
                 RunSummary += " · 所选步骤没有进入本次执行路径，未触发运行到暂停。";

@@ -167,4 +167,22 @@ public sealed class TestEditorInteractionStateTests
         Assert.Contains("SaveCommand?.RaiseCanExecuteChanged();", all);
     }
 
+    [Fact]
+    public void RunToTargetIsAcknowledgedByEngineEventBeforeDeferredUiPaint()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorViewModel.cs"));
+        var handler = source.IndexOf("void OnEngineeringStepPaused(", StringComparison.Ordinal);
+        var eventRecord = source.IndexOf(
+            "System.Threading.Volatile.Write(ref reachedRunToTarget, true);",
+            handler, StringComparison.Ordinal);
+        var uiCallback = source.IndexOf("void ShowPaused()", handler,
+            StringComparison.Ordinal);
+        Assert.True(handler >= 0 && eventRecord > handler &&
+            uiCallback > eventRecord,
+            "Run-to reach is a physical executor fact, not deferred WPF selection state.");
+        Assert.Contains("System.Threading.Volatile.Read(ref reachedRunToTarget)",
+            source);
+    }
+
 }
