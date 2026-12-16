@@ -10,24 +10,18 @@
   </Grid.RowDefinitions>
   <StackPanel>
    <TextBlock Text="扫码枪连接" FontSize="20" FontWeight="SemiBold" Foreground="#263D50"/>
-   <TextBlock Text="USB 扫码枪直接扫描，编号会立即显示。"
+   <TextBlock Text="连接工位 USB 虚拟串口扫码枪，扫描后直接显示完整 ECU 编号。"
      Foreground="#657B8D" Margin="0,5,0,12"/>
   </StackPanel>
   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
    <StackPanel>
-    <Border Background="White" Padding="15" BorderBrush="#DFE8EF" BorderThickness="1"
-      CornerRadius="8" Margin="0,0,0,13">
-     <StackPanel>
-      <TextBlock Text="USB 扫码枪" FontWeight="SemiBold" Foreground="#263D50"/>
-      <TextBlock Text="{Binding HidDeviceStatus}" TextWrapping="Wrap"
-       Foreground="#425E76" Margin="0,7,0,0"/>
-     </StackPanel>
-    </Border>
-    <Expander Header="串口模式（高级）" IsExpanded="False" Margin="0,0,0,13">
+    <!-- The actual production scanner is the selected COM endpoint.
+         Do not hide it behind an "advanced" expansion while presenting
+         an unrelated HID keyboard as the normal physical station. -->
     <Border Background="White" Padding="15" BorderBrush="#DFE8EF" BorderThickness="1"
       CornerRadius="8" Margin="0">
      <StackPanel>
-      <TextBlock Text="COM 串口设备（仅用于串口模式的扫码枪）"
+      <TextBlock Text="工位扫码枪 · COM 连接"
        FontWeight="SemiBold" Foreground="#263D50" Margin="0,0,0,7"/>
       <TextBlock Text="{Binding DeviceStatus}" TextWrapping="Wrap"
         Foreground="#425E76" Margin="0,0,0,12"/>
@@ -50,7 +44,6 @@
 
      </StackPanel>
     </Border>
-    </Expander>
     <Border Background="White" Padding="15" BorderBrush="#DFE8EF"
      BorderThickness="1" CornerRadius="8">
      <StackPanel>
@@ -61,8 +54,6 @@
       <Expander Header="接收字节（HEX）" IsExpanded="False" Margin="0,0,0,10">
        <StackPanel Margin="0,8,0,0">
         <TextBlock Text="接收数据（HEX）" Foreground="#657B8D"/>
-        <TextBlock Text="{Binding HidInputDiagnostic}" TextWrapping="Wrap"
-         Foreground="#576F86" Margin="6,6,0,7"/>
         <TextBox Text="{Binding LastHex,Mode=OneWay}" IsReadOnly="True"
          FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
          Padding="10" Margin="0,6,0,0"/>

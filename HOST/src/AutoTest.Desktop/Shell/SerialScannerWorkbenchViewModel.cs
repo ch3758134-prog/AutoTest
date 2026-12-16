@@ -282,7 +282,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             if (selected is not null) SelectedPort = selected;
             // A single unrelated COM port is not proof of a connected scanner.
             DeviceStatus = ports.Length == 0
-                ? "未发现 COM 端口；USB HID 扫码枪由独立设备通道接收。"
+                ? "未发现可用 COM 端口；请连接 USB 虚拟串口扫码枪并刷新端口。"
                 : ports.Contains(SelectedPort, StringComparer.OrdinalIgnoreCase)
                     ? "已选择 COM " + SelectedPort + "，实际扫码后确认数据接收。"
                     : "请从 COM 列表选择实际扫码枪端口。";

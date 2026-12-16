@@ -168,4 +168,22 @@ public sealed class StandaloneProductionHostTests
         Assert.Contains("输入来源未确认", operatorSource);
     }
 
+    [Fact]
+    public void StationScannerSettingsExposeRealComConnectionAsPrimaryControl()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts",
+            "SerialScannerSetupView.xaml");
+        var xaml = System.Xml.Linq.XDocument.Load(path);
+        var document = xaml.ToString();
+        Assert.Contains("工位扫码枪 · COM 连接", document);
+        Assert.Contains("SelectedPort", document);
+        Assert.Contains("BaudRate", document);
+        Assert.Contains("ConnectCommand", document);
+        Assert.Contains("DisconnectCommand", document);
+        Assert.Contains("LastRaw", document);
+        Assert.DoesNotContain("HidDeviceStatus", document);
+        Assert.DoesNotContain("HidInputDiagnostic", document);
+        Assert.DoesNotContain("串口模式（高级）", document);
+    }
+
 }
