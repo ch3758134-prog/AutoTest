@@ -14,6 +14,26 @@ public sealed class StandaloneApplicationResourceTests
         AppContext.BaseDirectory, "AppResourceContracts");
 
     [Fact]
+    public void AuxiliaryCanToolSettingsRejectOversizedFileWithoutImportingDefaults()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-cantool-settings-bound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "settings.json");
+            using (var stream = File.Create(path))
+                stream.SetLength(1024 * 1024 + 1);
+            var document = new AutoTest.FlashLab.Configuration.CanToolXmlProfileReader();
+            Assert.Throws<InvalidDataException>(() =>
+                document.LoadRelatedJson(path));
+            Assert.Equal(1024 * 1024 + 1, new FileInfo(path).Length);
+            Assert.Equal("", document.Get("BootloadPhyID"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ProductionLoadsOnlyRelevantSharedThemeResources()
     {
         var desktopApp = Path.Combine(Root, "Desktop", "App.xaml");
