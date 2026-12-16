@@ -1671,9 +1671,15 @@ public sealed partial class AutomaticTestHomeViewModel
             fixtureReleaseComplete = physicalCloseout.FixtureReleased;
             fixtureScopeRevoked = physicalCloseout.FixtureScopeRevoked;
             fixtureRecoveryArmed = physicalCloseout.RecoveryPending;
-            if (fixtureReleaseComplete)
+            if (physicalCloseout.RecoveryPending)
             {
-                ProductionFixtureState = "夹具释放指令完成 · GPIO 已回读";
+                ProductionFixtureState = "夹具恢复未确认 · 需现场核查";
+                AddOperatorEvent("夹具待核查记录尚未关闭；即使释放命令得到回读，" +
+                    "也不能据此确认本台完成或允许下一台自动检测。");
+            }
+            else if (fixtureReleaseComplete)
+            {
+                ProductionFixtureState = "夹具释放已确认 · GPIO 已回读";
                 OperatorRunState += " · 已请求释放夹具";
             }
             else if (physicalCloseout.ReleaseBlocked)
