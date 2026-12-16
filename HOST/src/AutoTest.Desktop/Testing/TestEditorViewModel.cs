@@ -1719,7 +1719,10 @@ public sealed class TestEditorViewModel : BindableBase
 
     private async Task RunToSelectedStepInteractiveAsync()
     {
-        if (_runLaunchPending || IsBusy ||
+        // The full-case launcher already waits for a pending auto-save.
+        // Blocking here turns "运行到" into a button that appears to do
+        // nothing precisely when the engineer has just edited a step.
+        if (_runLaunchPending || HasNewStepDraft || !CanProceed() ||
             SelectedItem is not { Kind: StepTreeItemKind.Step,
                 Phase: TestPhase.Test, Step: { } step }) return;
         if (!TestRunStepScope.EnabledSteps(_transaction.Current)
@@ -1735,8 +1738,32 @@ public sealed class TestEditorViewModel : BindableBase
 
     private async Task RunSelectedStepInteractiveAsync()
     {
-        if (IsBusy || HasNewStepDraft || !CanProceed()) return;
+        if (_runLaunchPending || HasNewStepDraft || !CanProceed()) return;
         var selected = SelectedItem?.Step?.Id;
+        if (selected is null) return;
+        // A genuine auto-save may be in flight just after the user's last
+        // keystroke. Wait for that exact task rather than dropping the first
+        // "运行此步骤" click, but never bypass another busy operation.
+        if (IsBusy)
+        {
+            var saving = _saveCompletion?.Task;
+            if (saving is null)
+            {
+                StatusMessage = "当前正在执行其他操作，暂不能运行步骤。";
+                return;
+            }
+            try { await saving; }
+            catch (Exception error) when (IsEditorError(error))
+            {
+                StatusMessage = "保存当前步骤失败：" + error.Message;
+                return;
+            }
+            if (IsBusy || SelectedItem?.Step?.Id != selected)
+            {
+                StatusMessage = "保存期间步骤或执行状态已变化，请重新运行。";
+                return;
+            }
+        }
         if (!await SaveForCloseAsync()) return;
         await SynchronizeSavedRevisionAsync();
         if (IsBusy || IsDirty || _workspace.Current?.Definition.Assets.SingleOrDefault(a => a.Id == _session.AssetId)?.Revision != _session.AssetRevision) return;
