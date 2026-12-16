@@ -33,6 +33,18 @@ public sealed class ProductionRecordLocationContractTests
     }
 
     [Fact]
+    public void ProjectRunEvidencePersistsTheApplicationAssessedContinuation()
+    {
+        var session = Source("RealTestWorkbenchService.Project.cs");
+        Assert.Contains("assessment.DisplayState, assessment.Continuation.ToString()", session);
+        Assert.Contains("AssessedCases = _assessmentLedger.AttemptedCases", session);
+        Assert.Contains("VerifiedCompletedCases = _assessmentLedger.CompletedCases", session);
+        Assert.Contains("FunctionalResult = _assessmentLedger.FunctionalResult.ToString()", session);
+        Assert.DoesNotContain("public ProductionTestCaseLedger AssessmentLedger", session);
+        Assert.Contains("public ProductionCaseProgress CaseProgress", session);
+    }
+
+    [Fact]
     public void RecordHistoryLoadsCurrentAndLegacySources()
     {
         var window = Source("RecordHistoryWindow.xaml.cs");
