@@ -112,6 +112,9 @@
     <None Include="../../src/AutoTest.Application/Production/ProductionInspectionCapture.cs"
           Link="RecordLocationContracts/ProductionInspectionCapture.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Application/Production/ProductionPreparationService.cs"
+          Link="RecordLocationContracts/ProductionPreparationService.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Application/TestExecution/RecordedRealRunEvidenceFinalizer.cs"
           Link="RecordLocationContracts/RecordedRealRunEvidenceFinalizer.cs"
           CopyToOutputDirectory="PreserveNewest" />
