@@ -48,6 +48,29 @@ public sealed class StandaloneApplicationResourceTests
         }
     }
 
+    [Fact]
+    public void ProductionDoesNotTransitivelyCompileTheEngineeringDesktop()
+    {
+        var production = XDocument.Load(Path.Combine(
+            Root, "Production", "AutoTest.Production.csproj")).ToString();
+        var desktop = XDocument.Load(Path.Combine(
+            Root, "Desktop", "AutoTest.Desktop.csproj")).ToString();
+        var operatorUi = XDocument.Load(Path.Combine(
+            Root, "OperatorUI", "AutoTest.OperatorUI.csproj")).ToString();
+
+        Assert.Contains("../AutoTest.OperatorUI/AutoTest.OperatorUI.csproj", production);
+        Assert.DoesNotContain("../AutoTest.Desktop/AutoTest.Desktop.csproj", production);
+        Assert.Contains("../AutoTest.OperatorUI/AutoTest.OperatorUI.csproj", desktop);
+        Assert.DoesNotContain("../AutoTest.Desktop/AutoTest.Desktop.csproj", operatorUi);
+        Assert.DoesNotContain("Syncfusion", operatorUi);
+        Assert.Contains("AutomaticTestHomeViewModel*.cs", desktop);
+        Assert.Contains("Shell/AutomaticTestHomeView.xaml", operatorUi);
+        Assert.Contains("Shell/AutomaticTestHomeView.xaml", desktop);
+        Assert.Contains("ProductionStationExecutionService", File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "RecordLocationContracts",
+                "ProductionStationExecutionService.cs")));
+    }
+
     private static string NormalizeAppSource(string source, bool production)
     {
         const string packPrefix = "/AutoTest.OperatorUI;component/";
