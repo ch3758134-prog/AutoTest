@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T07:07:50.079Z",
+  "asOf": "2026-12-16T07:09:42.504Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
   "summary": "AutoTest R1 已以 Project-AI-Sys M2 管理，C0 已提交待检查、C1～C6 在研、C7 待验收。Application 工位执行、共享 OperatorUI、C4 数据/ZIP 完整性与历史数据库定位已形成真实源码候选；最新 Windows Release/两个 EXE 实际运行及 ECU 台架未核验，不能宣布完整交付或将提交视为验收。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "d792b066d7ff22aac1f4842fa95af720e7fbcea9"
+      "sha": "5320b36fe30e8219d86c3d8f1f7866f3d5517acd"
     }
   ],
   "sources": [
@@ -101,22 +101,22 @@
     {
       "id": "archive-validator",
       "title": "正式检测归档 ZIP 清单与终态认证的实际校验代码",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/b68f66387af95e0a4309a07bbd8d9bdcb1e27f83/HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5320b36fe30e8219d86c3d8f1f7866f3d5517acd/HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs"
     },
     {
       "id": "archive-regression",
       "title": "正式终态、超大证据及 ZIP 完整性实际回归用例",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/b68f66387af95e0a4309a07bbd8d9bdcb1e27f83/HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5320b36fe30e8219d86c3d8f1f7866f3d5517acd/HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
     },
     {
       "id": "wave-evidence-codec",
       "title": "波形原始证据有界读取、SHA-256 与真实读取路径",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/b68f66387af95e0a4309a07bbd8d9bdcb1e27f83/HOST/src/AutoTest.Specialists/Wave/WaveEvidenceCodec.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5320b36fe30e8219d86c3d8f1f7866f3d5517acd/HOST/src/AutoTest.Specialists/Wave/WaveEvidenceCodec.cs"
     },
     {
       "id": "inspection-history-ui",
       "title": "检测历史按独立归档位置定位 TEST 数据库并异步验证报告与 ZIP",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/d792b066d7ff22aac1f4842fa95af720e7fbcea9/HOST/src/AutoTest.Desktop/Shell/ProductionInspectionHistoryWindow.xaml.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5320b36fe30e8219d86c3d8f1f7866f3d5517acd/HOST/src/AutoTest.Desktop/Shell/ProductionInspectionHistoryWindow.xaml.cs"
     }
   ],
   "topics": [
@@ -198,7 +198,7 @@
         "station"
       ],
       "goal": "单一 Inspection 身份贯穿原始事实、CAN/波形证据、JSON/HTML/ZIP 和历史查询。",
-      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。",
+      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。",
       "state": "C4 源码收敛实施中；新增真实文件读写/超限 ZIP 回归候选，未运行 Windows 自动测试",
       "gap": "需运行同 SHA 的 Release/Records/Application/Specialists 自动测试，并用真实多台设备覆盖 PASS、FAIL、STOP、断线、波形丢包、磁盘满、恢复和跨目录重启。结构化 JSON 与 SHA 文件做过大小防护，但整体工位证据完整性尚未现场验证。",
       "evidence": [
@@ -219,7 +219,7 @@
         "specialists"
       ],
       "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
-      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。",
+      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。",
       "state": "结构重组已提交；静态路径核查并非可运行验证",
       "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。",
       "evidence": [
@@ -371,6 +371,15 @@
         "archive-validator",
         "archive-regression"
       ]
+    },
+    {
+      "title": "检测档案导出使用经校验的原子替换",
+      "detail": "导出前核对正式终态与 ZIP SHA，复制时先写目标旁临时文件并验证内容，再替换目标；失败不会用部分 ZIP 覆盖原导出。包含真实文件测试，不代表 Windows 本机验证已完成。",
+      "evidence": [
+        "archive-validator",
+        "archive-regression",
+        "inspection-history-ui"
+      ]
     }
   ],
   "outputs": [
@@ -408,7 +417,7 @@
     {
       "id": "out-evidence",
       "title": "正式管理、运行证据与验收依据",
-      "description": "唯一 M2 事件日志加归档/历史窗口源码：单台完整检测在固定目录保存，历史报表与实际用例 SQLite 关联；有界 JSON/ZIP/WAVE 证据校验在本轮继续修复。最新构建及真实 ECU 证据未取得。",
+      "description": "唯一 M2 事件日志加归档/历史窗口源码：单台完整检测在固定目录保存，历史报表与实际用例 SQLite 关联；有界 JSON/ZIP/WAVE 证据校验在本轮继续修复。最新构建及真实 ECU 证据未取得。 导出 ZIP 的覆盖行为由 Records 执行哈希校验与临时文件替换，不由窗口直接覆盖原记录。",
       "sources": [
         "management",
         "records",
