@@ -323,6 +323,35 @@ public sealed class ProjectRepositoryContractTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public async Task StaleEditorManifestShaCannotOverwriteANewerEcuProject()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-manifest-stale-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = ProjectStorageLayout.ManifestPath(root, "HydEPB");
+            var original = ProjectDefinition.Create("HydEPB");
+            await ProjectRepository.SaveDefinitionAsync(original, path);
+            var observed = await ProjectRepository.OpenWithFingerprintAsync(path);
+            var newer = original.WithRevision();
+            await ProjectRepository.SaveDefinitionAsync(
+                newer, path, expectedManifestSha256: observed.Sha256);
+            var onDisk = await ProjectRepository.OpenWithFingerprintAsync(path);
+            var conflict = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                ProjectRepository.SaveDefinitionAsync(
+                    newer.WithRevision(), path,
+                    expectedManifestSha256: observed.Sha256));
+            Assert.Equal("PROJECT_CONFLICT", conflict.Code);
+            var unchanged = await ProjectRepository.OpenWithFingerprintAsync(path);
+            Assert.Equal(onDisk.Sha256, unchanged.Sha256);
+            Assert.Equal(newer.Revision, unchanged.Definition.Revision);
+            Assert.Equal(original.Id, unchanged.Definition.Id);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact] public void Verify_B1_T02()
     {
         var edit = new ResourceEditService(ProjectDefinition.Create("Test"));
