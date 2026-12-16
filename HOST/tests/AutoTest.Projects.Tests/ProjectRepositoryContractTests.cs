@@ -44,6 +44,34 @@ public sealed class ProjectRepositoryContractTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task OversizedAuthoredTestAssetDoesNotPartiallyOpenAnEcuProject()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-open-oversized-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var authoring = new ProjectWorkspaceService();
+            var created = await authoring.CreateAsync("HydEPB", root);
+            var testAsset = created.Definition.Assets.Single(asset =>
+                asset.Kind == ProjectWorkspaceService.TestProgramKind);
+            var testPath = ProjectPathPolicy.Normalize(
+                created.RootDirectory, testAsset.RelativePath);
+            using (var stream = File.Create(testPath))
+                stream.SetLength(8L * 1024 * 1024 + 1);
+
+            var reopening = new ProjectWorkspaceService();
+            var error = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                reopening.OpenAsync(created.ManifestPath));
+            Assert.Equal("ECU_ASSET_SIZE", error.Code);
+            Assert.Null(reopening.Current);
+            Assert.True(File.Exists(created.ManifestPath));
+            Assert.Equal(8L * 1024 * 1024 + 1, new FileInfo(testPath).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Theory]
     [InlineData("dbc", ".dbc", 4L * 1024 * 1024 + 1)]
     [InlineData("test-program", ".test.json", 8L * 1024 * 1024 + 1)]
