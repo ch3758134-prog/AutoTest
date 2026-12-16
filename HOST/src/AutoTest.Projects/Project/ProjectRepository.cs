@@ -21,6 +21,32 @@ public sealed class ProjectRepository : IProjectService
     private sealed record StoredAsset(string Id, int Revision, string Kind, string Name, string RelativePath, string Sha256);
     private sealed record StoredDependency(string From, string To, int RequiredRevision, string Purpose);
     public static ProjectDefinition Create(string name) => ProjectDefinition.Create(name);
+
+    private static async Task<byte[]> ReadManifestBytesAsync(
+        string path, CancellationToken ct)
+    {
+        var limit = BoundedProjectFileReader.MaximumForKind("manifest");
+        var info = new FileInfo(path);
+        if (info.Length < 1)
+            throw new ProjectDataException("PROJECT_CORRUPT",
+                "工程入口文件为空，不能打开。");
+        if (info.Length > limit)
+            throw new ProjectDataException("PROJECT_TOO_LARGE",
+                "工程入口文件超出允许大小，不能读取。");
+        try
+        {
+            return await BoundedProjectFileReader.ReadAsync(path, limit, ct)
+                .ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            // The file grew after its metadata was checked. Preserve the
+            // repository's existing machine-readable corruption policy.
+            throw new ProjectDataException("PROJECT_TOO_LARGE",
+                "工程文件读取期间大小发生变化，不能打开。");
+        }
+    }
+
     public static async Task SaveDefinitionAsync(ProjectDefinition project, string path, CancellationToken ct = default)
     {
         project.Validate();
@@ -33,6 +59,9 @@ public sealed class ProjectRepository : IProjectService
             project.Dependencies.Select(d => new StoredDependency(d.From.Value.ToString("D"), d.To.Value.ToString("D"), d.RequiredRevision, d.Purpose)).ToArray(),
             project.EcuModelCode, project.BarcodeExpectation, project.CustomerCode);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(data, Json);
+        if (bytes.Length > BoundedProjectFileReader.MaximumForKind("manifest"))
+            throw new ProjectDataException("PROJECT_TOO_LARGE",
+                "工程资源索引超过允许的工程入口大小，不能保存无法重新打开的工程。");
         // An unchanged save is a no-op: don't rewrite the manifest or create
         // another backup just because the user pressed Save.
         if (File.Exists(full))
@@ -41,7 +70,7 @@ public sealed class ProjectRepository : IProjectService
             if (existing.Id != project.Id)
                 throw new ProjectDataException("PROJECT_ID_CHANGED",
                     "目标路径已有另一个 ECU 工程，禁止覆盖。");
-            var currentBytes = await File.ReadAllBytesAsync(full, ct);
+            var currentBytes = await ReadManifestBytesAsync(full, ct);
             if (currentBytes.AsSpan().SequenceEqual(bytes))
                 return;
         }
@@ -89,7 +118,7 @@ public sealed class ProjectRepository : IProjectService
         try
         {
             var full = Path.GetFullPath(path);
-            var bytes = await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false);
+            var bytes = await ReadManifestBytesAsync(full, ct).ConfigureAwait(false);
             var definition = DecodeDefinition(bytes, full);
             return (definition, Convert.ToHexString(SHA256.HashData(bytes)));
         }
@@ -106,7 +135,7 @@ public sealed class ProjectRepository : IProjectService
 
     private static ProjectDefinition DecodeDefinition(ReadOnlySpan<byte> bytes, string full)
     {
-        if (bytes.Length > 16 * 1024 * 1024)
+        if (bytes.Length > BoundedProjectFileReader.MaximumForKind("manifest"))
             throw new ProjectDataException("PROJECT_TOO_LARGE", "工程文件超出允许大小。");
         var stored = JsonSerializer.Deserialize<StoredProject>(bytes, Json)
             ?? throw new ProjectDataException("PROJECT_CORRUPT", "Project JSON is null.");
@@ -160,7 +189,7 @@ public sealed class ProjectRepository : IProjectService
                 return OperationResult<SaveReceipt>.Rejected("PROJECT_DEFINITION_REQUIRED",
                     "无法从资源快照创建 ECU 工程。请使用完整的工程定义保存。");
 
-            var bytes = await File.ReadAllBytesAsync(path, ct);
+            var bytes = await ReadManifestBytesAsync(path, ct);
             var fingerprint = RevisionFingerprint.FromBytes(bytes);
             if (!fingerprint.Matches(request.ExpectedOnDisk))
                 return OperationResult<SaveReceipt>.Rejected("PROJECT_CONFLICT",
@@ -185,7 +214,7 @@ public sealed class ProjectRepository : IProjectService
             // Idempotent save: the complete definition is already durable.
             // Check again because OpenDefinitionAsync reads the path separately;
             // a concurrent edit must not receive an accepted stale receipt.
-            var after = await File.ReadAllBytesAsync(path, ct);
+            var after = await ReadManifestBytesAsync(path, ct);
             if (!bytes.AsSpan().SequenceEqual(after))
                 return OperationResult<SaveReceipt>.Rejected("PROJECT_CONFLICT",
                     "工程在保存核对期间发生变化，请重新打开工程。");
