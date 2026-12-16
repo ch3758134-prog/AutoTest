@@ -80,11 +80,12 @@ public sealed class ProductionOperatorViewContractTests
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         Assert.Contains("projectScope.CaseProgress", run);
-        Assert.Contains("projectScope.LastCaseAssessment", run);
+        Assert.Contains("projectScope.ExecuteOrderedCasesAsync(", run);
         Assert.DoesNotContain("new ProductionTestCaseLedger(", run);
         Assert.DoesNotContain("InspectionRunFacts.AssessCase(", run);
         Assert.DoesNotContain("ledger.Record(", run);
-        Assert.Contains("projectScope.CompleteCaseAssessments()", run);
+        Assert.DoesNotContain("projectScope.ExecuteCaseAsync(", run);
+        Assert.DoesNotContain("projectScope.CompleteCaseAssessments()", run);
     }
 
     [Fact]
