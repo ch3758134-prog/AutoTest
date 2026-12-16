@@ -82,6 +82,33 @@ public sealed class UdsLiveSequenceContractTests
         Assert.Equal(Outcome.Uncertain, result.Outcome);
     }
 
+    [Theory]
+    [InlineData("10 03", "50 01", "50 03")]
+    [InlineData("11 01", "51 03", "51 01")]
+    [InlineData("19 02 FF", "59 01", "59 02")]
+    [InlineData("27 01", "67 03 AA", "67 01 AA")]
+    [InlineData("28 03 01", "68 01", "68 03")]
+    [InlineData("24 F1 90", "64 F1 91", "64 F1 90")]
+    [InlineData("2F F1 90 03", "6F F1 90 00", "6F F1 90 03")]
+    [InlineData("31 01 F0 01", "71 01 F0 02", "71 01 F0 01")]
+    [InlineData("31 01 F0 01", "71 02 F0 01", "71 01 F0 01")]
+    [InlineData("31 01 F0 01", "71", "71 01 F0 01")]
+    [InlineData("36 02 AA", "76 01", "76 02")]
+    [InlineData("3E 00", "7E 01", "7E 00")]
+    [InlineData("85 02", "C5 01", "C5 02")]
+    public async Task StandardServiceEchoMustMatch(string request, string wrong, string correct)
+    {
+        static byte[] Bytes(string hex) => Convert.FromHexString(hex.Replace(" ", ""));
+        var channel = new Channel(Bytes(wrong), Bytes(correct));
+        var client = new UdsClient(channel) { AllowConfiguredRequests = true };
+        var rejected = await client.RequestAsync(Req(Bytes(request)), Endpoint, default);
+        var accepted = await client.RequestAsync(Req(Bytes(request)), Endpoint, default);
+        Assert.Equal(Outcome.Uncertain, rejected.Outcome);
+        Assert.Contains(client.Trace.Snapshot(), entry => entry.Direction == UdsTraceDirection.Error);
+        Assert.Equal(Outcome.Accepted, accepted.Outcome);
+        Assert.Equal(Bytes(correct), accepted.ResponsePdu.ToArray());
+    }
+
     [Fact]
     public async Task IsoTpAndSessionSettingsRoundTripWithActualRequestDefinitions()
     {

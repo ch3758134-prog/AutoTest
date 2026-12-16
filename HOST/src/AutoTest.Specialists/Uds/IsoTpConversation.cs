@@ -125,8 +125,12 @@ public sealed class IsoTpConversation
         {
             var cf = IsoTpFrameCodec.ParseConsecutive(await NextAsync(_options.FrameTimeout, ct).ConfigureAwait(false));
             if (cf.Sequence != expectedSeq) throw new IsoTpProtocolException("Consecutive-frame sequence mismatch.");
-            int count = Math.Min(result.Length - offset, cf.Data.Length);
-            if (count < 1) throw new IsoTpProtocolException("Empty CF payload.");
+            int remaining = result.Length - offset;
+            // In classic CAN with normal addressing, every nonfinal CF carries
+            // seven data bytes. A short intermediate frame is not valid reassembly.
+            if (cf.Data.Length < Math.Min(7, remaining))
+                throw new IsoTpProtocolException("Consecutive-frame payload is truncated.");
+            int count = Math.Min(remaining, cf.Data.Length);
             cf.Data.AsSpan(0, count).CopyTo(result.AsSpan(offset));
             offset += count; expectedSeq = (expectedSeq + 1) & 0xF; inBlock++;
             if (offset < result.Length && _options.ReceiveBlockSize != 0 && inBlock == _options.ReceiveBlockSize)

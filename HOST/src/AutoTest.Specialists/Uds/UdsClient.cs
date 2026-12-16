@@ -76,10 +76,7 @@ public sealed class UdsClient : IUdsClient
                 // policy; never misinterpret timeout as an acknowledged ECU response.
                 if (response.Length < 1 || response[0] != (byte)(pdu[0]+0x40))
                     throw new IsoTpProtocolException("Response SID/NRC does not match request.");
-                if ((pdu[0] is 0x22 or 0x2E or 0x2F) &&
-                    (response.Length < 3 || pdu.Length < 3 ||
-                     response[1] != pdu[1] || response[2] != pdu[2]))
-                    throw new IsoTpProtocolException("Response DID does not match request.");
+                ValidatePositiveEcho(pdu, response);
                 return Result(Outcome.Accepted,pdu,response,null);
             }
         }
@@ -113,6 +110,37 @@ public sealed class UdsClient : IUdsClient
             return Result(Outcome.Uncertain, pdu, [], null);
         }
         finally { _exchangeLock.Release(); }
+    }
+
+    // Validate only standard service-defined echoes; OEM services retain SID matching.
+    // A positive SID by itself does not identify the requested operation.
+    private static void ValidatePositiveEcho(byte[] request, byte[] response)
+    {
+        switch (request[0])
+        {
+            case 0x10: case 0x11: case 0x19: case 0x27: case 0x28:
+            case 0x3E: case 0x85: case 0x87:
+                if (response.Length < 2 || response[1] != (request[1] & 0x7F))
+                    throw new IsoTpProtocolException("Response subfunction does not match request.");
+                break;
+            case 0x22: case 0x24: case 0x2E: case 0x2F:
+                if (response.Length < 3 || request.Length < 3 ||
+                    response[1] != request[1] || response[2] != request[2])
+                    throw new IsoTpProtocolException("Response DID does not match request.");
+                if (request[0] == 0x2F &&
+                    (response.Length < 4 || response[3] != request[3]))
+                    throw new IsoTpProtocolException("Response IO control parameter does not match request.");
+                break;
+            case 0x31:
+                if (response.Length < 4 || response[1] != (request[1] & 0x7F) ||
+                    response[2] != request[2] || response[3] != request[3])
+                    throw new IsoTpProtocolException("Response routine identifier or subfunction does not match request.");
+                break;
+            case 0x36:
+                if (response.Length < 2 || response[1] != request[1])
+                    throw new IsoTpProtocolException("Response transfer block counter does not match request.");
+                break;
+        }
     }
 
     private static UdsExchangeResult Result(Outcome outcome, byte[] request, byte[] response, byte? nrc)

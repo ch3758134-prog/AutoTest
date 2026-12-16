@@ -65,6 +65,20 @@ public sealed class IsoTpUdsContractTests
         Assert.Throws<IsoTpProtocolException>(()=>IsoTpFrameCodec.ParseFlow([0x30,0,0x80]));
     }
     [Fact]
+    public async Task TruncatedIntermediateConsecutiveFrameCannotBeReassembled()
+    {
+        var link = new TestLink();
+        link.Inject(IsoTpFrameCodec.EncodeFirst(16, new byte[16]));
+        link.Inject(IsoTpFrameCodec.EncodeConsecutive(1, new byte[3]));
+        link.Inject(IsoTpFrameCodec.EncodeConsecutive(2, new byte[7]));
+        var rx = new IsoTpConversation(link);
+        await Assert.ThrowsAsync<IsoTpProtocolException>(async () =>
+        {
+            await rx.ReceivePduAsync(TimeSpan.FromMilliseconds(100));
+        });
+    }
+
+    [Fact]
     public async Task FlowWaitOverflowAndStMinEncoding()
     {
         var link=new TestLink();
