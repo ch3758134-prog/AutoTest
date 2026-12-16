@@ -150,6 +150,37 @@ public sealed class ProductionBarcodeContractTests
     }
 
     [Theory]
+    [InlineData(@"HID:\\?\HID#VID_0C2E&PID_0A63#ONE",
+        @"\\?\HID#VID_0C2E&PID_0A63#ONE", true, true)]
+    [InlineData(@"HID:\\?\HID#VID_0C2E&PID_0A63#ONE",
+        @"\\?\HID#VID_0C2E&PID_0A63#ONE", false, false)]
+    [InlineData(@"HID:\\?\HID#VID_0C2E&PID_0A63#OLD",
+        @"\\?\HID#VID_0C2E&PID_0A63#NEW", true, false)]
+    [InlineData("HID:VID_0C2E", "VID_0C2E", true, false)]
+    [InlineData("KEYBOARD", @"\\?\HID#VID_0C2E&PID_0A63#ONE", true, false)]
+    public void ProductionHidRequiresSameLiveVerifiedRawInputDevice(
+        string incoming, string connected, bool verified, bool accepted)
+    {
+        var observation = new PhysicalBarcodeObservation(
+            "HYDEPB-LvTong-20261130-00001", incoming, DateTimeOffset.UtcNow);
+        Assert.Equal(accepted,
+            ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+                observation, "COM4", false, connected, verified));
+    }
+
+    [Fact]
+    public void RealConnectedComRemainsUsableWithoutAnyHidDevice()
+    {
+        var observation = new PhysicalBarcodeObservation(
+            "HYDEPB-LvTong-20261130-00001", "COM4", DateTimeOffset.UtcNow);
+        Assert.True(ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+            observation, "COM4", true, "", false));
+        Assert.False(ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+            observation with { SourcePort = "KEYBOARD" }, "COM4", true,
+            "", false));
+    }
+
+    [Theory]
     [InlineData("COM4", "COM4", true, true)]
     [InlineData("com14", "COM14", true, true)]
     [InlineData("COM4", "COM4", false, false)]
