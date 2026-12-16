@@ -92,7 +92,7 @@ public static class AutomaticTestResourceContract
         // every signal in every case, even though one ECU has one active DBC.
         // This cache is local to ResolveAsync; the next scan/start rereads
         // the real bytes and checks the manifest again.
-        DbcDatabase? verifiedDbc = null;
+        var mappingValidation = new MappingValidationScope(project);
         var requiredWaveReferences = new Dictionary<Guid, ReferenceRef>();
         var checkedStandards = new Dictionary<Guid, WaveStandardGroup>();
         WaveReferenceCatalog? waveCatalog = null;
@@ -223,15 +223,7 @@ public static class AutomaticTestResourceContract
                         evidenceAssetIds.Add(mapping.Asset.Value);
                     try
                     {
-                        if ((mapping.Kind is TestTargetKind.Signal or
-                            TestTargetKind.CanMessage) && activeDbc is not null &&
-                            verifiedDbc is null)
-                        {
-                            var dbcBytes = await ReadPinnedAsync(project, activeDbc, ct);
-                            verifiedDbc = DbcParserAdapter.Parse(
-                                DbcSource.Load(dbcBytes).Text, activeDbc.Name);
-                        }
-                        await ValidateMappingAsync(project, mapping, ct, verifiedDbc,
+                        await mappingValidation.ValidateAsync(mapping, ct,
                             PinReference);
                     }
                     catch (Exception error) when (error is InvalidDataException or
@@ -272,6 +264,33 @@ public static class AutomaticTestResourceContract
             RequiredWaveReferences = requiredWaveReferences.Values
                 .OrderBy(x => x.Asset.Id.Value).ToArray()
         };
+    }
+
+
+    /// <summary>
+    /// One SHA-checked DBC parse for a single immutable validation boundary,
+    /// reused by all step mappings. Never retain this across distinct ECU
+    /// authorizations: subsequent scans and cases must reread disk content.
+    /// </summary>
+    public sealed class MappingValidationScope(OpenProjectContext project)
+    {
+        private DbcDatabase? _verifiedDbc;
+        public async Task ValidateAsync(TestTargetMapping mapping,
+            CancellationToken ct = default,
+            Action<ReferenceRef>? onReferencedStandard = null)
+        {
+            if ((mapping.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage) &&
+                _verifiedDbc is null)
+            {
+                var asset = ProjectDbcDefinition.CurrentAsset(project);
+                var bytes = await ReadPinnedAsync(project, asset, ct)
+                    .ConfigureAwait(false);
+                _verifiedDbc = DbcParserAdapter.Parse(
+                    DbcSource.Load(bytes).Text, asset.Name);
+            }
+            await ValidateMappingAsync(project, mapping, ct, _verifiedDbc,
+                onReferencedStandard).ConfigureAwait(false);
+        }
     }
 
     public static async Task<byte[]> ReadPinnedAsync(OpenProjectContext project,

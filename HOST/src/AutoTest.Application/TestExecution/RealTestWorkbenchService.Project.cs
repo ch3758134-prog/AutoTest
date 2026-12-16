@@ -28,6 +28,8 @@ public sealed partial class RealTestWorkbenchService
     {
         var project = runProject ?? _projects.Current ??
             throw new InvalidOperationException("未打开完整 ECU 工程。");
+        var mappingValidation =
+            new AutomaticTestResourceContract.MappingValidationScope(project);
         var waveMappings = new HashSet<TestTargetMapping>();
         var waveStandards = new HashSet<Guid>();
         var upstreamVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -45,8 +47,8 @@ public sealed partial class RealTestWorkbenchService
                          preparedCase).Where(x =>
                          x.Kind == TestTargetKind.WaveProfile))
             {
-                await AutomaticTestResourceContract.ValidateMappingAsync(
-                    project, mapping, ct).ConfigureAwait(false);
+                await mappingValidation.ValidateAsync(mapping, ct)
+                    .ConfigureAwait(false);
                 waveMappings.Add(mapping);
             }
             // WAVE profile preflight happens before any physical fixture/FLASH.
@@ -112,6 +114,8 @@ public sealed partial class RealTestWorkbenchService
             var inheritedVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             // Local mapping aliases are NOT global resource identities.
             var maps = new HashSet<TestTargetMapping>();
+            var batchValidation =
+                new AutomaticTestResourceContract.MappingValidationScope(project);
             foreach (var source in orderedCases)
             {
                 var plan = Prepare(source, inheritedVariables, project);
@@ -131,8 +135,8 @@ public sealed partial class RealTestWorkbenchService
                     // debugging scope. Check every selected DBC/wave dependency
                     // before opening the shared physical grant; an unrelated
                     // draft case need not participate in developer preflight.
-                    await AutomaticTestResourceContract.ValidateMappingAsync(
-                        project, mapping, ct).ConfigureAwait(false);
+                    await batchValidation.ValidateAsync(mapping, ct)
+                        .ConfigureAwait(false);
                     maps.Add(mapping);
                 }
             }
@@ -143,8 +147,8 @@ public sealed partial class RealTestWorkbenchService
                 requiredStandards, ct);
             foreach (var mapping in waveformMappings)
             {
-                await AutomaticTestResourceContract.ValidateMappingAsync(
-                    project, mapping, ct).ConfigureAwait(false);
+                await batchValidation.ValidateAsync(mapping, ct)
+                    .ConfigureAwait(false);
                 maps.Add(mapping);
             }
             var union = maps.ToArray();
@@ -397,10 +401,14 @@ public sealed partial class RealTestWorkbenchService
                             pin.Sha, StringComparison.OrdinalIgnoreCase))
                         throw new IOException("开发勾选范围已不再属于当前工程冻结的有序 TEST 树（含项目准备和收尾）。");
                 }
-                // Run-specific mappings were validated before authorization.
+                // Recheck only the selected CASE's live sources with a
+                // fresh validation scope. Other drafts cannot widen this
+                // engineering run's physical resource closure.
+                var caseValidation =
+                    new AutomaticTestResourceContract.MappingValidationScope(_project);
                 foreach (var map in TestRunStepScope.RequiredMappings(doc))
-                    await AutomaticTestResourceContract.ValidateMappingAsync(
-                        _project, map, ct).ConfigureAwait(false);
+                    await caseValidation.ValidateAsync(map, ct)
+                        .ConfigureAwait(false);
             }
             await Actions.CheckHealthAsync(ct);
             // A persistent sender that was active when the previous case

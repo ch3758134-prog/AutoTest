@@ -149,12 +149,14 @@ public sealed partial class RealTestWorkbenchService
             // before physical activity. Do not compare per-step file generations.
             if (ownsStation)
             {
+                var mappingValidation =
+                    new AutomaticTestResourceContract.MappingValidationScope(project);
                 foreach (var mapping in mappings)
                 {
                     try
                     {
-                        await AutomaticTestResourceContract.ValidateMappingAsync(
-                            project, mapping, ct).ConfigureAwait(false);
+                        await mappingValidation.ValidateAsync(mapping, ct)
+                            .ConfigureAwait(false);
                     }
                     catch (Exception error) when (error is InvalidDataException or
                         IOException or ArgumentException or ProjectDataException or
