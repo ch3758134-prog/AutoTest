@@ -789,18 +789,25 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
 
     public async Task SendManualBatchCanAsync(CanFrame frame, string fingerprint, CancellationToken ct = default)
     {
+        var requestedEpoch = CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
-            if (!_manualCanBatchApproved || _manualBatchFingerprint != fingerprint ||
-                _usb?.State != UsbSessionState.Connected || _testRunApproved ||
+            var session = _usb;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                !_manualCanBatchApproved || _manualBatchFingerprint != fingerprint ||
+                session?.State != UsbSessionState.Connected || _testRunApproved ||
                 frame.Role != BusRole.DutCan)
                 throw new UnauthorizedAccessException("没有当前有效的 ECU CAN 手动发送授权。");
             RequireConfiguredEcuCanBitrate();
             var payload = CanFrameCodec.ToUsbPayload(frame,
                 StationCanWiring.Current);
-            await _usb.RequestAsync(MainControllerCodec.CanSend, payload,
+            await session.RequestAsync(MainControllerCodec.CanSend, payload,
                 TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "手动 CAN 批量 0x40 ACK 时主控会话改变，不能确认本次发送。");
             PublishTransmitAck(frame);
         }
         finally { _lifecycle.Release(); }
