@@ -57,14 +57,28 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.True(recovery >= 0 && gpioWrite > recovery,
             "Durable fixture UNKNOWN must precede first energized GPIO output.");
 
-        var arm = application.IndexOf("feedback.ArmAfterPress();",
-            StringComparison.Ordinal);
         var ignWrite = application.IndexOf("await hardware.SendStationIgnAsync(",
+            StringComparison.Ordinal);
+        var arm = application.IndexOf(
+            "immediatelyBeforeDispatch: feedback.ArmAfterPress", ignWrite,
             StringComparison.Ordinal);
         var observed = application.IndexOf("await feedback.WaitAsync(",
             StringComparison.Ordinal);
-        Assert.True(arm >= 0 && ignWrite > arm && observed > ignWrite,
-            "First ECU startup CAN must be observed while the USB IGN ACK is pending.");
+        Assert.True(ignWrite >= 0 && arm > ignWrite && observed > arm,
+            "The ECU startup CAN listener must arm under the actual IGN USB dispatch.");
+
+        var transport = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.cs"));
+        var grant = transport.IndexOf(
+            "_link.AuthorizeStationIgnChange(runFingerprint, on);",
+            StringComparison.Ordinal);
+        var dispatch = transport.IndexOf("immediatelyBeforeDispatch?.Invoke();",
+            grant, StringComparison.Ordinal);
+        var usbWrite = transport.IndexOf(
+            "await _usb.RequestAsync(MainControllerCodec.SetIgn,",
+            dispatch, StringComparison.Ordinal);
+        Assert.True(grant >= 0 && dispatch > grant && usbWrite > dispatch,
+            "Only a validated IGN write can arm first-frame feedback; earlier CAN is not ignition evidence.");
     }
 
     [Fact]
