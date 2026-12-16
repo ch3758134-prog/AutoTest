@@ -186,8 +186,8 @@ public sealed partial class AutomaticTestHomeViewModel
     private async Task ResetEmergencyStopAsync()
     {
         if (!_emergencyStopLatched || IsOperatorRunning) return;
-        if (MessageBox.Show("请先松开红色实体按钮，再确认气动夹具与 ECU 已进入可再次操作的状态。\\n" +
-                "软件复位不等于硬件安全急停复位，不能自动重新开始检测。\\n\\n继续核对主控 GPIO？",
+        if (MessageBox.Show("请先松开红色实体按钮，再确认气动夹具与 ECU 已进入可再次操作的状态。\n" +
+                "软件复位不等于硬件安全急停复位，不能自动重新开始检测。\n\n继续核对主控 GPIO？",
                 "复位软件紧急中止", MessageBoxButton.YesNo,
                 MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
