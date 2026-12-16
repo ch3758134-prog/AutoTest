@@ -246,10 +246,14 @@ public sealed partial class AutomaticTestHomeViewModel
     {
         if (!_isProductionWorkspace()) return;
         var revision = Interlocked.Increment(ref _stationLampRevision);
-        _ = ApplyStationLampAsync(mask, reason, revision);
+        // The lamp operation is a presentation effect for THIS controller
+        // only; a deferred callback cannot illuminate a replacement MCU.
+        var epoch = _hardware.CurrentStationEpoch;
+        _ = ApplyStationLampAsync(mask, reason, revision, epoch);
     }
 
-    private async Task ApplyStationLampAsync(byte mask, string reason, long revision)
+    private async Task ApplyStationLampAsync(
+        byte mask, string reason, long revision, long expectedEpoch)
     {
         await _stationLampGate.WaitAsync();
         try
@@ -257,8 +261,12 @@ public sealed partial class AutomaticTestHomeViewModel
             if (revision != Interlocked.Read(ref _stationLampRevision)) return;
             try
             {
-                await _hardware.SetProductionIndicatorAsync(mask);
-                if (revision != Interlocked.Read(ref _stationLampRevision)) return;
+                if (expectedEpoch <= 0)
+                    throw new IOException("主控 USB 会话不可用，工位灯未发送。");
+                await _hardware.SetProductionIndicatorAsync(
+                    mask, expectedStationEpoch: expectedEpoch);
+                if (revision != Interlocked.Read(ref _stationLampRevision) ||
+                    _hardware.CurrentStationEpoch != expectedEpoch) return;
                 StationLampStatus = mask switch
                 {
                     1 => "第一组红灯 · " + reason,
@@ -269,6 +277,8 @@ public sealed partial class AutomaticTestHomeViewModel
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
+                if (revision != Interlocked.Read(ref _stationLampRevision) ||
+                    expectedEpoch != _hardware.CurrentStationEpoch) return;
                 StationLampStatus = "状态灯未确认：" + error.Message;
                 // Indicator failure is visible, but cannot fabricate a FAIL
                 // or interrupt a safely executing ECU flash operation.
