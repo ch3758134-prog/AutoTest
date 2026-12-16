@@ -236,7 +236,7 @@ public sealed partial class MainWindowViewModel : BindableBase
             MessageBox.Show(
                 "测试工程：左侧单击用例编辑，新增用例自动加入正式 TEST 顺序。\n" +
                 "双击步骤编辑，Ctrl+Space 插入步骤，F9 断点，Ctrl+Z/Y 撤销重做。\n" +
-                "DBC、波形、FLASH 和公共流程是当前工程的共享专业资源。\n" +
+                "DBC、波形、烧录和公共流程属于当前工程的共享专业资源。\n" +
                 "临时调试范围不改变生产执行顺序，正式生产仍需真实工位验证。",
                 "AutoTest · 编辑帮助", MessageBoxButton.OK, MessageBoxImage.Information));
         // USB diagnostics may burst during faults; coalesce instead of queueing WPF invocations.
