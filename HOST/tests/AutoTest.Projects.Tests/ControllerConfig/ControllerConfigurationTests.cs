@@ -150,6 +150,30 @@ public sealed class ControllerConfigurationTests
         }
         finally { Directory.Delete(dir, true); }
     }
+    [Fact]
+    public async Task OversizedControllerFileCannotBeOpenedOrOverwritten()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-controller-bound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "controller.json");
+            const long oversized = 2L * 1024 * 1024 + 1;
+            using (var file = File.Create(path))
+                file.SetLength(oversized);
+            var open = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                ControllerRepository.OpenAsync(path));
+            Assert.Equal("CTRL_FILE_SIZE", open.Code);
+            var save = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                ControllerRepository.SaveAsync(Profile().profile, path,
+                    expectedSha256: new string('A', 64)));
+            Assert.Equal("CTRL_FILE_SIZE", save.Code);
+            Assert.Equal(oversized, new FileInfo(path).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact] public async Task CorruptImport_IsExplicitError()
     {
         var path = Path.GetTempFileName();
