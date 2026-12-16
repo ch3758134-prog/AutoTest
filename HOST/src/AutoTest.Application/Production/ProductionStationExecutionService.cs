@@ -7,6 +7,13 @@ using AutoTest.Specialists.Flash;
 namespace AutoTest.Application.Production;
 
 /// <summary>
+/// Authoritative cleanup of one MCU periodic sender. "Not required" is not
+/// an observed STOP; a transport failure never becomes a confirmed STOP.
+/// </summary>
+public sealed record StationPeriodicCloseout(
+    bool Required, bool ConfirmedStopped, string? FailureReason);
+
+/// <summary>
 /// The one physical production/full-cycle engineering station service.
 /// Validates live USB/CAN epoch and performs real GPIO/IGN/FLASH actions,
 /// retains durable fixture recovery facts, and closes periodic CAN only
@@ -127,6 +134,51 @@ public static class ProductionStationExecutionService
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await hardware.StopMcuBroadcastAllAsync(ct: stop.Token);
         return true;
+    }
+
+    /// <summary>
+    /// Periodic STOP is one cleanup step, not the whole cleanup transaction.
+    /// A 0x52/0x53 fault must be reported without bypassing an otherwise
+    /// authorized IGN OFF and controlled fixture release attempt.
+    /// </summary>
+    public static async Task<StationPeriodicCloseout> TryStopPeriodicForCloseoutAsync(
+        HardwareConnectionService hardware, bool stationAttempted,
+        bool periodicAlreadyStopped, bool formalProduction,
+        bool operatorCancelled, bool cancellationRequested,
+        bool executionFault, bool emergencyStop)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        var required = InspectionRunFacts.MustStopPeriodicForCloseout(
+            stationAttempted, periodicAlreadyStopped, formalProduction,
+            operatorCancelled, cancellationRequested, executionFault,
+            emergencyStop);
+        if (!required)
+            return new StationPeriodicCloseout(false, false, null);
+        try
+        {
+            await StopPeriodicForCloseoutAsync(hardware, stationAttempted,
+                periodicAlreadyStopped, formalProduction, operatorCancelled,
+                cancellationRequested, executionFault, emergencyStop);
+            return new StationPeriodicCloseout(true, true, null);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException and
+            not AccessViolationException)
+        {
+            return new StationPeriodicCloseout(true, false, error.Message);
+        }
+    }
+
+    /// <summary>
+    /// 0x53 is the authority for whether production left autonomous MCU CAN
+    /// transmitters running. Engineering deliberately allows them to persist.
+    /// </summary>
+    public static void RequireProductionPeriodicStopped(
+        bool formalProduction, bool mcuRunning)
+    {
+        if (formalProduction && mcuRunning)
+            throw new IOException(
+                "正式检测的 TEST 已结束，但 MCU 0x53 仍报告周期 CAN 正在发送；" +
+                "禁止形成正常生产结果，必须进行完整工位收尾。");
     }
 
     /// <summary>
