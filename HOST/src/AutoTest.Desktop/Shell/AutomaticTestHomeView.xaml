@@ -314,7 +314,8 @@
       FontWeight="Bold"/>
      <TextBlock Text="{Binding ProductionVisualSerial}" FontSize="24"
       FontWeight="SemiBold" Foreground="#263D51" Margin="0,8,0,14"
-      TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentInspectionBarcode}"/>
+      TextWrapping="Wrap" TextTrimming="None"
+      ToolTip="{Binding CurrentInspectionBarcode}"/>
      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
       <Border Background="#EFF4FA" CornerRadius="3" Padding="8,4"
        Margin="0,0,9,0">
