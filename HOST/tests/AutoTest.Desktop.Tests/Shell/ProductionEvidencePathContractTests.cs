@@ -27,6 +27,7 @@ public sealed class ProductionEvidencePathContractTests
         Assert.Contains("ProjectPathPolicy.Normalize(", code);
         Assert.Contains("ProjectPathPolicy.Normalize(_recordRoot,", code);
         Assert.Contains("requiredAssetIds.ToHashSet()", code);
+        Assert.Contains("cases.Count > 0 && requiredIds.Count == 0", code);
         Assert.Contains("projectDefinition.Assets.Where(asset =>", code);
         Assert.Contains("flashProfileSha256", code);
         Assert.Contains("\"snapshot/firmware/\"", code);

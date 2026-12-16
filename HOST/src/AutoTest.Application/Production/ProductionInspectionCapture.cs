@@ -258,9 +258,13 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                     // Use the exact resource IDs resolved before station IO.
                     var requiredIds = requiredAssetIds.ToHashSet();
                     if (requiredIds.Count != requiredAssetIds.Count ||
-                        requiredIds.Count == 0)
+                        cases.Count > 0 && requiredIds.Count == 0)
                         throw new InvalidDataException(
-                            "本次冻结 TEST 资源清单为空或存在重复身份。");
+                            "已执行 TEST 的冻结资源清单为空或存在重复身份。");
+                    // Preflight may fail before any TEST resource closure was
+                    // resolved. A zero-case incomplete attempt still needs
+                    // its raw station/CAN history, not a fabricated TEST
+                    // resource or a second archive failure.
                     foreach (var asset in projectDefinition.Assets.Where(asset =>
                                  requiredIds.Remove(asset.Id.Value)))
                     {
