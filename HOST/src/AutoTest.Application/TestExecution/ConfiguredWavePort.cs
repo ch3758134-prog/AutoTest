@@ -329,10 +329,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                 asset.Revision != mapping.AssetRevision ||
                 !string.Equals(asset.Sha256, mapping.AssetSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("波形配置引用已失效：" + mapping.Name);
-            var path = ProjectPathPolicy.Normalize(project.RootDirectory, asset.RelativePath);
-            var bytes = await File.ReadAllBytesAsync(path, ct);
-            if (!asset.VerifyHash(bytes))
-                throw new InvalidDataException("波形配置文件与保存的指纹不一致：" + mapping.Name);
+            var bytes = await AutomaticTestResourceContract.ReadPinnedAsync(
+                project, asset, ct);
             var cfg = (WaveSettingsDocument)ProjectConfigurationCodec.Decode(asset.Kind, bytes);
             if (!cfg.IsComparisonReviewCurrent)
                 throw new InvalidDataException("波形判据尚未批准新版比较算法，或已改变 DBC、参考、阈值：" +
@@ -468,10 +466,8 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
             !string.Equals(asset.Sha256, profile.AssetSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Wave analysis configuration changed after TEST mapping.");
 
-        var file = ProjectPathPolicy.Normalize(project.RootDirectory, asset.RelativePath);
-        var bytes = await File.ReadAllBytesAsync(file, ct);
-        if (!asset.VerifyHash(bytes))
-            throw new InvalidDataException("Wave analysis configuration content differs from project revision.");
+        var bytes = await AutomaticTestResourceContract.ReadPinnedAsync(
+            project, asset, ct);
         var settings = (WaveSettingsDocument)ProjectConfigurationCodec.Decode(asset.Kind, bytes);
         if (!settings.IsComparisonReviewCurrent)
             return new(false, "WAVE_ALGORITHM_REVIEW_REQUIRED",
