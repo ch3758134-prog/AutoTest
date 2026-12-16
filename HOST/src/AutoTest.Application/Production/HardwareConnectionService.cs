@@ -1050,12 +1050,21 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     /// scopes with a one-shot permission derived from the same frozen run.
     /// GPIO readback is never proof of ECU IGN rail voltage.</summary>
     public async Task<bool> SendStationIgnAsync(bool on, string runFingerprint,
-        CancellationToken ct = default, Action? immediatelyBeforeDispatch = null)
+        CancellationToken ct = default,
+        Action? immediatelyBeforeDispatch = null,
+        long expectedStationEpoch = 0)
     {
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
-            if (_testRunApproved || _usb?.State != UsbSessionState.Connected ||
+            var session = _usb;
+            if (requestedEpoch <= 0 || !IsConnected ||
+                CurrentStationEpoch != requestedEpoch || session is null)
+                throw new IOException(
+                    "IGN 指令已失去原 USB 会话，拒绝向其他主控发送。");
+            if (_testRunApproved || session.State != UsbSessionState.Connected ||
                 _link is null || IsFlashSecuritySensitive)
                 throw new InvalidOperationException("当前 FLASH/TEST 或主控会话不允许工位 IGN 动作。");
             _link.AuthorizeStationIgnChange(runFingerprint, on);
@@ -1064,11 +1073,19 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             // Arming earlier might accept pre-IGN CAN traffic as readiness.
             // Arming after the USB ACK can miss an ECU's one-shot boot frame.
             immediatelyBeforeDispatch?.Invoke();
-            await _usb.RequestAsync(MainControllerCodec.SetIgn,
+            await session.RequestAsync(MainControllerCodec.SetIgn,
                 new byte[] { on ? (byte)1 : (byte)0 },
                 TimeSpan.FromSeconds(3), ct);
-            var reply = await _usb.RequestAsync(MainControllerCodec.GetIgn,
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "IGN 0x12 应答期间主控会话改变，不能继续读取或确认输出。");
+            var reply = await session.RequestAsync(MainControllerCodec.GetIgn,
                 ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "IGN 0x13 回读期间 USB 会话改变，IGN 状态必须人工核查。");
             if (reply.Payload.Length != 1 || reply.Payload[0] > 1 ||
                 (reply.Payload[0] == 1) != on)
                 throw new IOException("工位 IGN USB ACK / GPIO 回读不一致；实际电气状态 UNKNOWN。");
