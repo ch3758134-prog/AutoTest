@@ -272,6 +272,22 @@
         "boundary": "仅 AutoTest/R1 内获准的源码/测试/项目管理改动；不动 main、主控硬件协议、正式发布；真实 Windows/ECU 实测仅由本地 Codex 和负责人完成。",
         "start": true
       }
+    },
+    {
+      "id": "r1-c0-submit",
+      "at": "2026-12-16T05:16:28.602Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "transition",
+        "id": "r1-c0",
+        "action": "submit",
+        "note": "M2 管理接入源码已提交、回读：新增单一合法事件记录，现有 C0～C7 对应 #81～#88；AGENTS 和现有管理入口更新；框架版本固定。完整本地 Desktop 同步与窗口验收尚未运行，本提交仅提交管理成果待审，不代表 C0 已接受或 R1 产品验收。",
+        "reference": "https://github.com/ch3758134-prog/AutoTest/commit/8d13b58eaf10a1e634f0900e6e2ee384bf921b50",
+        "version": "8d13b58eaf10a1e634f0900e6e2ee384bf921b50"
+      }
     }
   ]
 }
