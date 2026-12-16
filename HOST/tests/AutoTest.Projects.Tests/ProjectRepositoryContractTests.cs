@@ -11,6 +11,27 @@ namespace AutoTest.Projects.Tests;
 public sealed class ProjectRepositoryContractTests
 {
     [Fact]
+    public async Task HistoricalAssetPreservationRejectsOversizedSourceBeforeAllocation()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-history-bound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var file = Path.Combine(root, "too-large.dbc");
+            using (var stream = File.Create(file))
+                stream.SetLength(4L * 1024 * 1024 + 1);
+            var asset = AssetEntry.Create("dbc", "历史 DBC",
+                "too-large.dbc", [1]);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProjectResourceRevisionArchive.PreserveCurrentAsync(
+                    root, asset, file));
+            Assert.True(File.Exists(file));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task OversizedEcuManifestFailsBeforeReadAndCannotBeOverwritten()
     {
         var root = Path.Combine(Path.GetTempPath(),
