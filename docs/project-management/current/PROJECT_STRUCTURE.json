@@ -39,7 +39,8 @@
         "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
         "HOST/src/AutoTest.Application/Production/ProductionPreparationService.cs",
         "HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs",
-        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs",
+        "HOST/src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs"
       ]
     },
     {
@@ -90,7 +91,8 @@
         "HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs",
         "HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs",
         "HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs",
-        "HOST/src/AutoTest.Application/Production/StationActuationRecoveryStore.cs"
+        "HOST/src/AutoTest.Application/Production/StationActuationRecoveryStore.cs",
+        "HOST/src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs"
       ]
     },
     {
