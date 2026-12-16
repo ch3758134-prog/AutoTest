@@ -16,6 +16,9 @@
     <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Scanner.cs"
           Link="OperatorContracts/AutomaticTestHomeViewModel.Scanner.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Catalog.cs"
+          Link="OperatorContracts/AutomaticTestHomeViewModel.Catalog.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Shell/MainWindowViewModel.cs"
           Link="SourceContracts/MainWindowViewModel.cs"
           CopyToOutputDirectory="PreserveNewest" />
@@ -40,6 +43,9 @@
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Production/ProductionStationHostViewModel.cs"
           Link="SourceContracts/ProductionStationHost.cs"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Production/ProductionStationWindow.xaml.cs"
+          Link="SourceContracts/ProductionStationWindow.xaml.cs"
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Application/Production/ProductionStationProjectActivationService.cs"
           Link="SourceContracts/ProductionStationProjectActivationService.cs"
