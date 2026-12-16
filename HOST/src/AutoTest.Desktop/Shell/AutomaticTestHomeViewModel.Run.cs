@@ -1769,6 +1769,30 @@ public sealed partial class AutomaticTestHomeViewModel
                     AddOperatorEvent(failure);
                 }
             }
+            // Application resolves the actual physical terminal; WPF cannot
+            // promote a TEST verdict or a partly confirmed fixture into PASS.
+            if (formalProduction)
+            {
+                var terminal = InspectionRunFacts.AssessProductionTerminal(
+                    productionOutcomeCandidate,
+                    ct.IsCancellationRequested || _emergencyStopLatched,
+                    failure is not null,
+                    periodicSessionClosed, fixtureRecoveryArmed,
+                    fixtureActuationAttempted, fixtureReleaseComplete,
+                    fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed);
+                productionOutcomeCandidate = terminal.Candidate;
+                if (terminal.BlockReason is not null)
+                {
+                    if (failure is null)
+                    {
+                        CaptureProductionStopPosition(InspectionStage.Cleanup);
+                        outcome = "工位受控收尾未完成 · 检测未完成";
+                        failure = terminal.BlockReason;
+                    }
+                    AddOperatorEvent("正式检测结果未获准提交：" +
+                        terminal.BlockReason);
+                }
+            }
             if (failure is not null)
             {
                 CaptureProductionStopPosition();
@@ -1781,25 +1805,6 @@ public sealed partial class AutomaticTestHomeViewModel
                 fixtureActuationAttempted,
                 fixtureReleaseComplete && !fixtureRecoveryArmed && fixtureScopeRevoked,
                 fixturePlan.Press.Count == 0);
-            // TEST completion is not station completion. A skipped physical
-            // release, missing GPIO acknowledgment or failed scope revocation
-            // must never publish a candidate PASS/FAIL as a normal DUT cycle.
-            if (formalProduction && productionOutcomeCandidate is not null &&
-                !InspectionRunFacts.ReadyForProductionTerminal(
-                    periodicSessionClosed, fixtureRecoveryArmed,
-                    fixtureActuationAttempted, fixtureReleaseComplete,
-                    fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed))
-            {
-                productionOutcomeCandidate = null;
-                outcome = "工位受控收尾未完成 · 检测未完成";
-                failure = (failure is null ? "" : failure + "；") +
-                    "周期 CAN 停止、夹具释放、权限撤销或 IGN OFF 缺少完成确认；" +
-                    "本次不发布正常生产 PASS/FAIL，请核查工位实际状态。";
-                CaptureProductionStopPosition(InspectionStage.Cleanup);
-                SetProductionStopReason(failure);
-                failure = "发生位置：" + _productionStopPosition + "；" + failure;
-                AddOperatorEvent("生产结果撤销 · " + failure);
-            }
             // All representations of this physical attempt share one
             // completion instant, even if generating the report and hashing
             // the full ZIP takes appreciable time.
