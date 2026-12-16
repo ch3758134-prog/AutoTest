@@ -14,6 +14,7 @@ public sealed class ProjectRepositoryContractTests
     [InlineData(".dbc", 4L * 1024 * 1024 + 1)]
     [InlineData(".hex", 64L * 1024 * 1024 + 1)]
     [InlineData(".json", 64L * 1024 * 1024 + 1)]
+    [InlineData(".flow.json", 8L * 1024 * 1024 + 1)]
     public async Task DirectEcuResourceImportRejectsOversizedFileBeforeReading(
         string extension, long oversizedBytes)
     {
@@ -33,9 +34,35 @@ public sealed class ProjectRepositoryContractTests
                 ".dbc" => () => workspace.ImportDbcAsync(file),
                 ".hex" => () => workspace.ImportFirmwareAsync(file),
                 ".json" => () => workspace.ImportWaveEvidenceAsync(file),
+                ".flow.json" => () => workspace.ImportPublicFlowAsync(file),
                 _ => throw new ArgumentOutOfRangeException(nameof(extension))
             };
             await Assert.ThrowsAsync<InvalidDataException>(import);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("dbc", ".dbc", 4L * 1024 * 1024 + 1)]
+    [InlineData("test-program", ".test.json", 8L * 1024 * 1024 + 1)]
+    [InlineData("public-flow", ".flow.json", 8L * 1024 * 1024 + 1)]
+    [InlineData("wave", ".wave.json", 64L * 1024 * 1024 + 1)]
+    public async Task PinnedEcuExecutionEvidenceRejectsOversizedFileBeforeHashing(
+        string kind, string extension, long oversizedBytes)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-pinned-bound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var fileName = "oversized" + extension;
+            using (var stream = File.Create(Path.Combine(root, fileName)))
+                stream.SetLength(oversizedBytes);
+            var project = new OpenProjectContext(ProjectDefinition.Create("HydEPB"),
+                Path.Combine(root, "HydEPB.autotest"), "");
+            var asset = AssetEntry.Create(kind, "超限资源", fileName, [1]);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                AutomaticTestResourceContract.ReadPinnedAsync(project, asset));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
