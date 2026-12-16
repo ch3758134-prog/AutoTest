@@ -185,7 +185,10 @@
         "HOST/src/AutoTest.Desktop/Shell/WaveStimulusRecipe.cs",
         "HOST/src/AutoTest.Desktop/Shell/WaveWorkbenchViewModel.Workspace.cs",
         "HOST/src/AutoTest.Desktop/Shell/UdsWorkbenchWindow.xaml.cs",
-        "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsWorkbenchTests.cs"
+        "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsWorkbenchTests.cs",
+        "HOST/src/AutoTest.FlashLab/Configuration/CanToolXmlProfileReader.cs",
+        "HOST/src/AutoTest.FlashLab/Hardware/FlashLabDeviceSession.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs"
       ]
     },
     {
