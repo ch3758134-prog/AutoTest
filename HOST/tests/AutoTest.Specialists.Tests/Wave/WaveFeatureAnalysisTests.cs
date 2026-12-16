@@ -112,6 +112,16 @@ public sealed class WaveFeatureAnalysisTests
     }
 
     [Fact]
+    public void MissingInitialZeroIsInconclusiveEvenWhenOnlyTwoCurrentSamplesExist()
+    {
+        var captured = Series(t => t < .05 ? 2 : 0);
+        var selection = WaveCropAnalysis.SelectForTest(captured);
+        Assert.False(selection.CanCompare);
+        Assert.False(selection.PhysicalFailure);
+        Assert.Equal("MISSING_PRE_ACTION_BASELINE", selection.Code);
+    }
+
+    [Fact]
     public void IsolatedNoiseWithoutSustainedCurrentStillCannotBecomePass()
     {
         var onlyNoise = Series(t => t >= .1 && t < .125 ? 500 : 0);
