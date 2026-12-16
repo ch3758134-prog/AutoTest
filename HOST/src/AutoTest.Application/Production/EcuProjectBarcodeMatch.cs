@@ -11,9 +11,10 @@ public sealed record PhysicalBarcodeObservation(
     string RawBarcode, string SourcePort, DateTimeOffset CapturedAtUtc);
 
 /// <summary>
-/// Production identity is accepted only from the explicitly connected COM
-/// scanner, never an automatically enumerated HID keyboard or typed input.
-/// Engineering tools can have their own explicit, non-production sources.
+/// Production identity requires one genuine observed scanner source: the
+/// explicitly connected COM port or the exact currently verified Windows
+/// Raw Input USB HID PnP endpoint. Unbound HID and typed keyboard text are
+/// never accepted. Neither source implies a physical START authorization.
 /// </summary>
 public static class ProductionScanSourcePolicy
 {
