@@ -301,6 +301,33 @@ public static class ProductionInspectionArchive
                 waveRunId != owningCaseRunId)
                 throw new InvalidDataException(
                     "波形证据不属于本次真实 TEST 用例：" + name);
+            if (waveRoot.TryGetProperty("referenceAssetId", out var refId) &&
+                refId.ValueKind != JsonValueKind.Null)
+            {
+                if (!refId.TryGetGuid(out var standardId) ||
+                    standardId == Guid.Empty ||
+                    !waveRoot.TryGetProperty("referenceRevision", out var revision) ||
+                    !revision.TryGetInt32(out var version) || version < 1 ||
+                    !waveRoot.TryGetProperty("referenceFingerprint", out var fingerprint) ||
+                    fingerprint.ValueKind != JsonValueKind.String ||
+                    fingerprint.GetString() is not { Length: 64 } expectedHash)
+                    throw new InvalidDataException(
+                        "波形标准引用身份不完整：" + name);
+                var standard = "snapshot/wave-standards/assets/" +
+                    standardId.ToString("N") + "-r" + version + ".wfm.json";
+                if (!checkedFiles.TryGetValue(standard, out var standardSha) ||
+                    !string.Equals(standardSha, expectedHash,
+                        StringComparison.OrdinalIgnoreCase) ||
+                    !entries.TryGetValue(standard + ".sha256", out var standardSidecar) ||
+                    !checkedFiles.ContainsKey(standard + ".sha256"))
+                    throw new InvalidDataException(
+                        "检测档案缺少本次判定使用的 SHA 固定标准波形：" + standard);
+                using var standardHashStream = new StreamReader(standardSidecar.Open());
+                if (!string.Equals(standardHashStream.ReadToEnd().Trim(),
+                        standardSha, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException(
+                        "正式标准波形的原始校验文件不一致：" + standard);
+            }
         }
         // Never include unrelated DUT wave files merely because they exist
         // under the shared station output directory.

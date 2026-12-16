@@ -21,6 +21,9 @@ public sealed class ProductionEvidencePathContractTests
         Assert.DoesNotContain("Path.Combine(sourceRoot, \"test-records\"", code);
         Assert.Contains("InspectionOutputStorage.WaveEvidenceDirectory(_recordRoot)", code);
         Assert.Contains("ProjectWavePaths.References(sourceRoot)", code);
+        Assert.Contains("pinnedReferences", code);
+        Assert.DoesNotContain("Directory.EnumerateFiles(\n                                     references", code);
+        Assert.Contains("referenceStore.LoadReference(reference)", code);
         Assert.Contains("ProjectPathPolicy.Normalize(", code);
         Assert.Contains("ProjectPathPolicy.Normalize(_recordRoot,", code);
         Assert.Contains("requiredAssetIds.ToHashSet()", code);

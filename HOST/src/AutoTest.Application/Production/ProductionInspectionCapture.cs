@@ -296,20 +296,11 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         "snapshot/firmware/" + Path.GetFileName(firmwarePath),
                         profile.Profile.FirmwareSha256);
                     var references = ProjectWavePaths.References(sourceRoot);
-                    if (Directory.Exists(references))
-                    {
-                        foreach (var reference in Directory.EnumerateFiles(
-                                     references, "*", SearchOption.AllDirectories))
-                        {
-                            var relative = Path.GetRelativePath(references, reference)
-                                .Replace('\\', '/');
-                            var checkedReference = ProjectPathPolicy.Normalize(
-                                sourceRoot, Path.GetRelativePath(sourceRoot, reference));
-                            await AddAsync(checkedReference,
-                                "snapshot/wave-standards/" + relative);
-                        }
-                    }
-
+                    // The mutable catalog may also hold years of retired
+                    // standards. Only the immutable standards that actual
+                    // WAVE facts in this TEST used belong to its evidence ZIP.
+                    var pinnedReferences = new Dictionary<string, ReferenceRef>(
+                        StringComparer.Ordinal);
                     var waveIds = new Dictionary<Guid, Guid>();
                     for (var index = 0; index < cases.Count; index++)
                     {
@@ -370,11 +361,40 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                             verified.Run is not { } waveRun ||
                             waveRun.Value != owningCaseRunId)
                             throw new IOException("本次波形证据无效：" + name);
+                        if (verified.ReferenceAsset is { } reference)
+                        {
+                            var filename = reference.Asset.Id.Value.ToString("N") +
+                                "-r" + reference.Asset.Revision.Value + ".wfm.json";
+                            var archiveName = "snapshot/wave-standards/assets/" + filename;
+                            if (pinnedReferences.TryGetValue(archiveName, out var prior) &&
+                                !string.Equals(prior.Asset.Fingerprint.Sha256,
+                                    reference.Asset.Fingerprint.Sha256,
+                                    StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidDataException(
+                                    "同一波形标准版本存在相互冲突的来源指纹：" + filename);
+                            pinnedReferences[archiveName] = reference;
+                        }
                         var sidecar = wavePath + ".sha256";
                         var expectedSha = (await File.ReadAllTextAsync(
                             sidecar, ct)).Trim();
                         await AddAsync(wavePath, "waves/" + name, expectedSha);
                         await AddAsync(sidecar, "waves/" + name + ".sha256");
+                    }
+
+                    var referenceStore = new WaveReferenceRepository(
+                        Path.Combine(references, "assets"));
+                    foreach (var (archiveName, reference) in pinnedReferences)
+                    {
+                        // LoadReference checks source file, sidecar SHA,
+                        // immutable asset identity and reference waveform.
+                        _ = referenceStore.LoadReference(reference);
+                        var filename = Path.GetFileName(archiveName);
+                        var full = ProjectPathPolicy.Normalize(sourceRoot,
+                            Path.GetRelativePath(sourceRoot,
+                                Path.Combine(references, "assets", filename)));
+                        await AddAsync(full, archiveName,
+                            reference.Asset.Fingerprint.Sha256);
+                        await AddAsync(full + ".sha256", archiveName + ".sha256");
                     }
 
                     var manifest = zip.CreateEntry("archive-manifest.json",
