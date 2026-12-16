@@ -156,6 +156,21 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void EngineeringTestScopeClosureCannotMasqueradeAsMcuPeriodicStop()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var status = run.IndexOf("ReadVerifiedPeriodicCloseoutAsync(",
+            StringComparison.Ordinal);
+        var stopped = run.IndexOf("periodicSessionClosed = !boardAfter.Running;",
+            status, StringComparison.Ordinal);
+        var cleanup = run.IndexOf("TryStopPeriodicForCloseoutAsync(",
+            stopped, StringComparison.Ordinal);
+        Assert.True(status >= 0 && stopped > status && cleanup > stopped,
+            "Engineering TEST completion cannot hide a still-running MCU sender from interruption cleanup.");
+    }
+
+    [Fact]
     public void FrozenMcuStatusMustBeVerifiedBeforeAndAfterAwaitingUsb()
     {
         var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
