@@ -142,12 +142,38 @@ public sealed class LocalResourceLibrary
         return await PortableWaveStandardLibrary.ImportAsync(project, bytes, ct);
     }
 
+    // A file picker may point at a multi-gigabyte unrelated file with a
+    // familiar suffix. Enforce the SAME upper bound during disk streaming as
+    // on save; never load all bytes before inspecting its size.
+    private static int ResourceByteLimit(string kind) => kind switch
+    {
+        ProjectWorkspaceService.DbcKind => 4 * 1024 * 1024,
+        ProjectWorkspaceService.TestProgramKind or
+            ProjectWorkspaceService.PublicFlowKind => 8 * 1024 * 1024,
+        WaveStandardKind => MaxResourceBytes,
+        _ => throw new InvalidDataException("资源库不支持这种文件。")
+    };
+
     public async Task<LibraryResource> ImportFileAsync(string file,
         CancellationToken ct = default)
     {
         var kind = KindForFile(file);
+        var max = ResourceByteLimit(kind);
         var name = Path.GetFileName(file)[..^ExtensionFor(kind).Length];
-        return await StoreAsync(kind, name, await File.ReadAllBytesAsync(file, ct), ct);
+        await using var input = new FileStream(file, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
+        if (input.Length is < 1 || input.Length > max)
+            throw new InvalidDataException("所选资源文件为空或超过该类型允许的大小。");
+        using var memory = new MemoryStream((int)input.Length);
+        var buffer = new byte[65536];
+        int read;
+        while ((read = await input.ReadAsync(buffer, ct)) != 0)
+        {
+            if (memory.Length + read > max)
+                throw new InvalidDataException("导入期间资源文件超过允许大小。");
+            await memory.WriteAsync(buffer.AsMemory(0, read), ct);
+        }
+        return await StoreAsync(kind, name, memory.ToArray(), ct);
     }
 
     public async Task<LibraryResource> SaveProjectResourceAsync(
