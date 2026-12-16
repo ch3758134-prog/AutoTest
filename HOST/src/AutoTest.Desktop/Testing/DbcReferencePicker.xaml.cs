@@ -209,7 +209,10 @@ public partial class DbcReferencePicker : UserControl
         if (!IsEnabled) return;
         // Float above the inspector instead of consuming the narrow
         // parameter scroll area. Browsing never commits a reference.
-        var work = SystemParameters.WorkArea;
+        // Size to the monitor hosting the active editor, not the primary
+        // display. A secondary DPI-scaled monitor may have a much smaller
+        // visible work area than SystemParameters.WorkArea reports.
+        var work = DesktopWindowSizing.VisibleWorkArea(SelectionButton);
         ChoicePanel.Width = Math.Max(350, Math.Min(800, work.Width - 70));
         ChoicePanel.Height = Math.Max(310, Math.Min(520, work.Height - 125));
         SearchBox.Text = query;
