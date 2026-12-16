@@ -63,7 +63,8 @@ public sealed class ProductionInspectionArchiveTests
         bool missingStandardSnapshot = false,
         bool wrongFirmwareManifestHash = false, bool wrongProfileFirmwareHash = false,
         bool missingFrozenStandard = false,
-        bool includeProjectClosure = false, bool omitProjectAsset = false)
+        bool includeProjectClosure = false, bool omitProjectAsset = false,
+        bool mismatchSessionAsset = false)
     {
         var caseAssetId = Guid.NewGuid();
         const string caseRelativePath = "assets/current.test.json";
@@ -176,6 +177,16 @@ public sealed class ProductionInspectionArchiveTests
                                 Sha256 = new string('A', 64)
                             }
                         } : Array.Empty<object>(),
+                        ProjectResources = includeProjectClosure ? new object[]
+                        {
+                            new
+                            {
+                                AssetId = mismatchSessionAsset
+                                    ? Guid.NewGuid() : caseAssetId,
+                                Kind = "test-program",
+                                RelativePath = caseRelativePath, Sha256 = caseSha
+                            }
+                        } : null,
                         Cases = receipt.GetProperty("Cases").EnumerateArray()
                             .Select((child, index) => new
                             {
@@ -986,6 +997,31 @@ public sealed class ProductionInspectionArchiveTests
                 Assert.Equal(1, ProductionInspectionArchive.ReadDay(
                     started.LocalDateTime.Date, root).Passed);
             }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void ExecutorAndArchiveCannotClaimDifferentFrozenProjectResources()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-session-resource-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(5), "ECU-ASSET-DRIFT", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN_RX",
+                includeProjectClosure: true, mismatchSessionAsset: true);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(folder, stem + ".committed.json")));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

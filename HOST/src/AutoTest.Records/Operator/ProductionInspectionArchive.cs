@@ -316,6 +316,38 @@ public static class ProductionInspectionArchive
                 !declared.Contains(name)))
             throw new InvalidDataException(
                 "检测档案混入本次 TEST 未冻结的工程草稿文件。");
+        // The executor and the ZIP writer are independent owners. Both must
+        // describe the SAME frozen resource closure for this physical run,
+        // not merely two internally consistent lists of different files.
+        if (entries.TryGetValue("project-run/summary.json", out var sessionEntry))
+        {
+            using var stream = sessionEntry.Open();
+            using var session = JsonDocument.Parse(stream,
+                new JsonDocumentOptions { MaxDepth = 48 });
+            if (!session.RootElement.TryGetProperty("ProjectResources",
+                    out var runtimeAssets) ||
+                runtimeAssets.ValueKind != JsonValueKind.Array ||
+                runtimeAssets.GetArrayLength() != declaredIds.Count)
+                throw new InvalidDataException(
+                    "连续 TEST 记录的资源范围与正式档案不一致。");
+            var runtimeIds = new HashSet<Guid>();
+            foreach (var asset in runtimeAssets.EnumerateArray())
+            {
+                if (!asset.TryGetProperty("AssetId", out var identity) ||
+                    !identity.TryGetGuid(out var id) ||
+                    !runtimeIds.Add(id) || !declaredIds.Contains(id) ||
+                    !original.TryGetValue(id, out var saved) ||
+                    !asset.TryGetProperty("Kind", out var kind) ||
+                    kind.GetString() != saved.Kind ||
+                    !asset.TryGetProperty("RelativePath", out var path) ||
+                    path.GetString() != saved.RelativePath ||
+                    !asset.TryGetProperty("Sha256", out var sha) ||
+                    !string.Equals(sha.GetString(), saved.Sha256,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException(
+                        "整组执行器与证据包声明了不同的 TEST 资源版本。");
+            }
+        }
     }
 
     private static void ValidateFirmwareSnapshot(

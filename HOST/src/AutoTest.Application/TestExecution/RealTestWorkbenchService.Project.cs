@@ -537,6 +537,11 @@ public sealed partial class RealTestWorkbenchService
                             Revision = x.Asset.Revision.Value,
                             Sha256 = x.Asset.Fingerprint.Sha256
                         }).ToArray(),
+                    ProjectResources = _frozenProjectAssets.Select(x => new
+                    {
+                        AssetId = x.Id.Value, x.Kind,
+                        x.RelativePath, x.Sha256
+                    }).ToArray(),
                     Cases = _cases.ToArray(),
                     PeriodicCaseBoundaries = _periodicCaseBoundaries.ToArray(),
                     PeriodicCan = Actions.PeriodicEvidenceSnapshot(),
