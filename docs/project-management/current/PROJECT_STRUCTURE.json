@@ -100,7 +100,13 @@
         "HOST/src/AutoTest.Application/Production/HardwareConnectionService.cs",
         "HOST/src/AutoTest.Application/Production/HardwareConnectionService.StationIndicators.cs",
         "HOST/src/AutoTest.Application/Production/StationDeviceConfigurationStore.cs",
-        "HOST/tests/AutoTest.Desktop.Tests/Projects/StationDeviceConfigurationTests.cs"
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/StationDeviceConfigurationTests.cs",
+        "HOST/src/AutoTest.Desktop/Shell/ProductionHidScanner.cs",
+        "HOST/src/AutoTest.Application/Production/EcuProjectBarcodeMatch.cs",
+        "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Scanner.cs",
+        "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Catalog.cs",
+        "HOST/src/AutoTest.Production/ProductionStationWindow.xaml.cs",
+        "HOST/src/AutoTest.Production/ProductionStationHostViewModel.cs"
       ]
     },
     {
@@ -137,7 +143,9 @@
         "HOST/src/AutoTest.OperatorUI/AutoTest.OperatorUI.csproj",
         "HOST/src/AutoTest.Desktop/AutoTest.Desktop.csproj",
         "HOST/src/AutoTest.Production/AutoTest.Production.csproj",
-        "HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs"
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs",
+        "HOST/src/AutoTest.Desktop/Shell/ProductionHidScanner.cs",
+        "HOST/src/AutoTest.Production/ProductionStationWindow.xaml.cs"
       ]
     },
     {
@@ -185,7 +193,9 @@
         "HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs",
         "HOST/tests/AutoTest.Specialists.Tests/Flash/FlashCoreAssemblyBoundaryTests.cs",
         "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsWorkbenchTests.cs",
-        "HOST/tests/AutoTest.Specialists.Tests/Wave/WaveFeatureAnalysisTests.cs"
+        "HOST/tests/AutoTest.Specialists.Tests/Wave/WaveFeatureAnalysisTests.cs",
+        "HOST/tests/AutoTest.Application.Tests/ProductionBarcodeContractTests.cs",
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/HidBarcodeFrameTests.cs"
       ]
     }
   ]
