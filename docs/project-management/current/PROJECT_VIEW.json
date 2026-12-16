@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T09:26:12.546Z",
+  "asOf": "2026-12-16T09:26:40.012Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
   "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。 C6 波形判定增加真实回零区间前后稳定性约束，防止采集末尾的短非零电流被自动截掉后当作有效 TEST 波形。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "2e862362e8f9cf7f184e53a26bb62eb8f306e009"
+      "sha": "85357d5cadceeca9b833a24462349073e5cd86a7"
     }
   ],
   "sources": [
@@ -467,6 +467,11 @@
       "id": "key-limit-tests",
       "title": "实体按键动作组资源大小一致性回归",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/e64fcaec661c7036532f085daa61f33ed5609232/HOST/tests/AutoTest.Projects.Tests/KeyActionCatalogTests.cs"
+    },
+    {
+      "id": "hid-full-frame-overflow",
+      "title": "HID 超长整帧丢弃和独立扫码恢复",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/85357d5cadceeca9b833a24462349073e5cd86a7/HOST/src/AutoTest.Desktop/Shell/ProductionHidScanner.cs"
     }
   ],
   "topics": [
@@ -530,7 +535,7 @@
         "records"
       ],
       "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
-      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。 进一步统一工程与正式生产的真实 TEST 操作：ConfiguredStationActionPort 在获得授权时已经冻结 _authorizedStationEpoch，本轮把这份会话事实传给 TEST 的停止所有周期任务与停止指定 CAN ID；硬件层分别在 USB 生命周期锁内、命令前及状态回读后核对原会话。按键和主控既有协议保持。 红色 STOP 的即时 0x52 请求会保留触发时的 USB epoch；中止复位读取真实 MCU 0x53、夹具 0x19、IGN 0x13 并确认未切换主控，未确认不解锁。正常或中止后的下一台 ECU，在任何夹具/IGN 命令前验证持久化 UNKNOWN 没有遗留、正式生产 MCU 0x53 STOPPED、当前 GPIO 全部释放及 IGN OFF。实际夹具授权、0x18/0x19、0x12/0x13 回读和撤销全部在硬件生命周期锁内使用同一 session 对象、原 epoch；工位 LED 延迟请求也绑请求时会话。 红色实体/软件 STOP 明确绑定启动时 USB；复位必须读取同一会话 MCU 0x53 STOPPED、夹具 GPIO 释放及 IGN OFF。夹具授权/撤销、IGN 0x12/0x13、夹具 0x18/0x19、LED 0x1B/0x1C、手动 GPIO 与定时周期 CAN 都拒绝重连后改写新设备。工程调试若确实不配置自动夹具，则不强行依赖老固件没有的 0x19 能力；正式生产不能跳过夹具校验。 已核查旧版本 Honeywell USB HID Raw Input 源码仍存在，但在当前生产 EXE 构建关系中没有装载，且生产选码只认 COM：本轮修复该系统性退化，在独立 Production 窗口的真实 HWND 装配既有 HID Raw Input，物理 HID PnP 设备与 COM 共用一个扫描事件和项目匹配通路；多次异步资源检查都复核当前来源，拒绝普通 KEYBOARD 与旧 HID 路径，保存真实 HID PnP 身份。真实扫描仍需独立 START。 新发现实际用户操作断点：Production C1 CanStartOperatorVerification 原只接受 COM 条码，即使 Catalogue/HID 已真实收码匹配也不能触发物理 KEY1/软件 START；现收敛为与扫码、工程匹配一致的物理 COM/HID 来源核验。异步工位工程激活后先核对 scanRevision；HID Raw Input 必须持有同一设备 handle 和 PnP，原 handle 失效/换代会撤销旧扫码身份。 同内容但扫码源由 COM 换 HID 或反向切换视为新的物理扫码观察，旧 START 监听不得因编号相同复用。HID 长时残缺帧在 Enter/Tab 尾码到来前先超时清除，防止收尾成为新 DUT。 HID 组帧还修复了超过两秒的遗留片段在新的 SHIFT/Enter 前不清理、导致首字符大小写不正确或发布陈旧条码的风险。",
+      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。 进一步统一工程与正式生产的真实 TEST 操作：ConfiguredStationActionPort 在获得授权时已经冻结 _authorizedStationEpoch，本轮把这份会话事实传给 TEST 的停止所有周期任务与停止指定 CAN ID；硬件层分别在 USB 生命周期锁内、命令前及状态回读后核对原会话。按键和主控既有协议保持。 红色 STOP 的即时 0x52 请求会保留触发时的 USB epoch；中止复位读取真实 MCU 0x53、夹具 0x19、IGN 0x13 并确认未切换主控，未确认不解锁。正常或中止后的下一台 ECU，在任何夹具/IGN 命令前验证持久化 UNKNOWN 没有遗留、正式生产 MCU 0x53 STOPPED、当前 GPIO 全部释放及 IGN OFF。实际夹具授权、0x18/0x19、0x12/0x13 回读和撤销全部在硬件生命周期锁内使用同一 session 对象、原 epoch；工位 LED 延迟请求也绑请求时会话。 红色实体/软件 STOP 明确绑定启动时 USB；复位必须读取同一会话 MCU 0x53 STOPPED、夹具 GPIO 释放及 IGN OFF。夹具授权/撤销、IGN 0x12/0x13、夹具 0x18/0x19、LED 0x1B/0x1C、手动 GPIO 与定时周期 CAN 都拒绝重连后改写新设备。工程调试若确实不配置自动夹具，则不强行依赖老固件没有的 0x19 能力；正式生产不能跳过夹具校验。 已核查旧版本 Honeywell USB HID Raw Input 源码仍存在，但在当前生产 EXE 构建关系中没有装载，且生产选码只认 COM：本轮修复该系统性退化，在独立 Production 窗口的真实 HWND 装配既有 HID Raw Input，物理 HID PnP 设备与 COM 共用一个扫描事件和项目匹配通路；多次异步资源检查都复核当前来源，拒绝普通 KEYBOARD 与旧 HID 路径，保存真实 HID PnP 身份。真实扫描仍需独立 START。 新发现实际用户操作断点：Production C1 CanStartOperatorVerification 原只接受 COM 条码，即使 Catalogue/HID 已真实收码匹配也不能触发物理 KEY1/软件 START；现收敛为与扫码、工程匹配一致的物理 COM/HID 来源核验。异步工位工程激活后先核对 scanRevision；HID Raw Input 必须持有同一设备 handle 和 PnP，原 handle 失效/换代会撤销旧扫码身份。 同内容但扫码源由 COM 换 HID 或反向切换视为新的物理扫码观察，旧 START 监听不得因编号相同复用。HID 长时残缺帧在 Enter/Tab 尾码到来前先超时清除，防止收尾成为新 DUT。 HID 组帧还修复了超过两秒的遗留片段在新的 SHIFT/Enter 前不清理、导致首字符大小写不正确或发布陈旧条码的风险。 HID 超过 512 个字符时整帧进入丢弃状态，不能把被截断的尾部误当另一台 ECU 条码；需新终止符或 2s 独立空闲后才能接收新完整扫描。",
       "state": "C3 原 USB 会话隔离、STOP 复位和下台准入源码已加固，ECU 工位现场尚未验证",
       "gap": "台架优先验证 STOP 在 FLASH 中发生、0x53 RUNNING、USB 换代、夹具释放失败、机械实际状态与 GPIO 观察的差异、红色 STOP 复位和下一台新扫码准入；GPIO ACK 不等于机械安全互锁。 在实际部署扫码枪上必须进行 COM/HID 两种模式完整扫码，验证 Honeywell OH430 的 VID/PID/Raw Input 以及 USB 热插拔后旧回调不能替换 DUT；新增源码还没跑 Windows。 现场必须以 Honeywell OH430 USB HID 全流程扫码→匹配→实体/软件 START→IGN/FLASH/TEST→归档和 USB 拔插（包含同 PnP 路径）验证，不能以源契约测试代替。",
       "evidence": [
@@ -614,7 +619,7 @@
       "goal": "同一个准确 SHA 构建两 EXE，在真实 Windows 和 ECU 工位上完成正常与异常路径，由负责人接受。",
       "understanding": "现有 M2 C7 明确依赖 C0～C6 正式接受；此前静态检查及新增测试源码不能取代 Release 构建、自动测试、实际启动和 ECU 联合验收。",
       "state": "NO-GO · 未取得本轮代码的 Windows Release/xUnit、双 EXE、真实 MCU/ECU 工位证据",
-      "gap": "统一以本轮最新确切 R1 SHA 进行一次 Windows Release、全量测试与双程序启动，然后实测扫码→START→夹具→IGN→ECU CAN1→FLASH→TEST→STOP/收尾→完整 ZIP/历史。按异常类型覆盖断线、0x53 仍 RUNNING、FLASH verify 失败、夹具 UNKNOWN、文件超限和磁盘满，不可用源级静态检查冒充现场验收。 必测 USB HID Raw Input 的匹配成功后实际 START，扫码枪拔插后旧 START 不能运行，新码重新扫描可运行；此项代码已提交但未验证。 此轮代码仍未经同 SHA Windows Release/xUnit、双 EXE 启动与 ECU 台架，不能声称交付验收。重点覆盖失效 UI observer 不阻断真实安全收尾、旧 manifest 防覆盖及 ZIP 实际字节校验。 补充实际扫码测试：同一编号由两支扫描枪先后扫描、HID 延迟 Enter 尾码、串口/USB 设备源切换，验证老 START 不能复用；TEST 用例间周期 CAN 活动且长帧表情况下界面不会再额外提交 0x53 请求。 新增真实工程边界回归：六类 2MiB 配置 / TEST Codec 与资源读写上限一致，HID 残帧后新 Shift 大写正确；均尚未运行。 需运行有序 TEST 工程/动作库配置的 2MiB 边界测试，并验证旧工程的实际文件均可被新约束读取。",
+      "gap": "统一以本轮最新确切 R1 SHA 进行一次 Windows Release、全量测试与双程序启动，然后实测扫码→START→夹具→IGN→ECU CAN1→FLASH→TEST→STOP/收尾→完整 ZIP/历史。按异常类型覆盖断线、0x53 仍 RUNNING、FLASH verify 失败、夹具 UNKNOWN、文件超限和磁盘满，不可用源级静态检查冒充现场验收。 必测 USB HID Raw Input 的匹配成功后实际 START，扫码枪拔插后旧 START 不能运行，新码重新扫描可运行；此项代码已提交但未验证。 此轮代码仍未经同 SHA Windows Release/xUnit、双 EXE 启动与 ECU 台架，不能声称交付验收。重点覆盖失效 UI observer 不阻断真实安全收尾、旧 manifest 防覆盖及 ZIP 实际字节校验。 补充实际扫码测试：同一编号由两支扫描枪先后扫描、HID 延迟 Enter 尾码、串口/USB 设备源切换，验证老 START 不能复用；TEST 用例间周期 CAN 活动且长帧表情况下界面不会再额外提交 0x53 请求。 新增真实工程边界回归：六类 2MiB 配置 / TEST Codec 与资源读写上限一致，HID 残帧后新 Shift 大写正确；均尚未运行。 需运行有序 TEST 工程/动作库配置的 2MiB 边界测试，并验证旧工程的实际文件均可被新约束读取。 新增 HID 超长完整帧及尾部伪有效条码防漏检场景，实际 OH430 需现场复核。",
       "evidence": [
         "management",
         "validation",
@@ -783,7 +788,8 @@
         "verified-periodic-ui",
         "scanner-source-rebinding",
         "hid-fragment-timeout",
-        "hid-frame-late-tests"
+        "hid-frame-late-tests",
+        "hid-full-frame-overflow"
       ]
     },
     {
