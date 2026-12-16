@@ -1199,21 +1199,29 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
 
     /// <summary>Only a run with a previous explicit typed operator authorization can write.</summary>
     public async Task SendTestCanAsync(CanFrame frame, string fingerprint,
-        CancellationToken ct = default)
+        CancellationToken ct = default, long expectedStationEpoch = 0)
     {
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
-            if (!_testRunApproved || _approvedPlan != fingerprint ||
-                _usb?.State != UsbSessionState.Connected)
+            var session = _usb;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                !_testRunApproved || _approvedPlan != fingerprint ||
+                session?.State != UsbSessionState.Connected)
                 throw new UnauthorizedAccessException("No live approved test plan.");
             if (frame.Role == BusRole.DutCan) RequireConfiguredEcuCanBitrate();
             var payload = CanFrameCodec.ToUsbPayload(frame,
                 StationCanWiring.Current);
             RefreshTestRunGrantIfNeeded(fingerprint);
             if (TryDecodeKeyRequest(frame, out _)) MarkKeyRequestUnknown();
-            await _usb.RequestAsync(MainControllerCodec.CanSend, payload,
+            await session.RequestAsync(MainControllerCodec.CanSend, payload,
                 TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "真实 TEST CAN 0x40 应答期间 USB 主控已切换；输出状态 UNKNOWN。");
             ConfirmKeyRequest(frame);
             _testRunGrantUsed++;
             PublishTransmitAck(frame);
@@ -1224,20 +1232,28 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     }
 
     public async Task SendTestIgnAsync(bool on, string fingerprint,
-        CancellationToken ct = default)
+        CancellationToken ct = default, long expectedStationEpoch = 0)
     {
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         try
         {
-            if (!_testRunApproved || _approvedPlan != fingerprint ||
-                _usb?.State != UsbSessionState.Connected)
+            var session = _usb;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                !_testRunApproved || _approvedPlan != fingerprint ||
+                session?.State != UsbSessionState.Connected)
                 throw new UnauthorizedAccessException("No live approved test plan.");
             // Real TEST IGN uses the established 0x12 path; the clamp-only
             // firmware identity check must not reject it.
             RefreshTestRunGrantIfNeeded(fingerprint);
-            await _usb.RequestAsync(MainControllerCodec.SetIgn,
+            await session.RequestAsync(MainControllerCodec.SetIgn,
                 new byte[] { on ? (byte)1 : (byte)0 },
                 TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, session))
+                throw new IOException(
+                    "真实 TEST IGN 0x12 应答期间 USB 已切换，状态不能确认。");
             _testRunGrantUsed++;
             Record("测试 IGN " + (on ? "ON" : "OFF") +
                 " 设备 ACK；实际 ECU 电气状态须另行观测。");
