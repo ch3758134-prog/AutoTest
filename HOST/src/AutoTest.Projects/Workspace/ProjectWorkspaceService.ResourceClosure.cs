@@ -84,7 +84,8 @@ public sealed partial class ProjectWorkspaceService
             ct.ThrowIfCancellationRequested();
             File.Replace(temporary, path, backup);
             replaced = true;
-            await ProjectRepository.SaveDefinitionAsync(next, current.ManifestPath, ct).ConfigureAwait(false);
+            await ProjectRepository.SaveDefinitionAsync(next, current.ManifestPath,
+                    ct, expectedManifestSha256: current.ManifestSha256).ConfigureAwait(false);
             committed = true;
             return new OpenProjectContext(next, current.ManifestPath,
                 await HashFileAsync(current.ManifestPath, CancellationToken.None).ConfigureAwait(false));
