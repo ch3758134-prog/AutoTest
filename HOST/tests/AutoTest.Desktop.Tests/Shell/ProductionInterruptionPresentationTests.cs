@@ -68,6 +68,23 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void PhysicalStationServiceDoesNotDependOnWpfOrProductionExe()
+    {
+        var station = typeof(AutoTest.Application.Production.ProductionStationExecutionService);
+        Assert.Equal("AutoTest.Application", station.Assembly.GetName().Name);
+        var file = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+        Assert.Contains("namespace AutoTest.Application.Production;", file);
+        Assert.DoesNotContain("using System.Windows", file);
+        Assert.DoesNotContain("AutoTest.Production", file);
+        Assert.DoesNotContain("AutoTest.Desktop.Shell", file);
+        Assert.Contains("StationActuationRecoveryStore.Begin(", file);
+        Assert.Contains("hardware.SendStationFixtureAsync(", file);
+        Assert.Contains("hardware.SendStationIgnAsync(", file);
+        Assert.Contains("hardware.ProgramTestFlashAsync(", file);
+    }
+
+    [Fact]
     public void AllProductionPhysicalCloseoutWritesBelongToApplication()
     {
         var operatorRun = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
