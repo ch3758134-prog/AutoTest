@@ -414,6 +414,20 @@ public static class InspectionRunFacts
          fixtureReleaseComplete && fixtureScopeRevoked) &&
         (!ignOnAttempted || ignOffConfirmed);
 
+    /// <summary>
+    /// Formal production is not a normal terminal merely because TEST passed
+    /// and fixture GPIO recovered. The actual MCU 0x53 must also have confirmed
+    /// autonomous periodic CAN is stopped for this completed DUT.
+    /// Engineering may intentionally retain its periodic scheduler.
+    /// </summary>
+    public static bool ReadyForProductionTerminal(
+        bool periodicCanStopped, bool fixtureActuationAttempted,
+        bool fixtureReleased, bool fixtureScopeRevoked,
+        bool ignOnAttempted, bool ignOffConfirmed) =>
+        periodicCanStopped && StationReadyForTerminal(
+            fixtureActuationAttempted, fixtureReleased, fixtureScopeRevoked,
+            ignOnAttempted, ignOffConfirmed);
+
     public static InspectionFunctionalResult Interpret(
         bool fullyExecuted, bool anyFunctionalFailure, bool hasVerifiedPass)
     {
