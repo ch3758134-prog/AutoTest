@@ -194,6 +194,35 @@ public sealed class PublicFlowRuntimeExpanderTests
     }
 
     [Fact]
+    public async Task PinnedFlowCannotReadOversizedExternalDiskMutationBeforeRealTest()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-flow-size-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            var asset = await workspace.CreatePublicFlowAsync("公共动作");
+            var opened = await workspace.OpenPublicFlowEditorAsync(asset.Id);
+            var source = TestDocument.Create("真实用例");
+            source = source with
+            {
+                Phases = source.Phases.SetItem(TestPhase.Test,
+                    [Call(new AssetEntryPin(asset.Id.Value,
+                        opened.AssetRevision, opened.FileHash))])
+            };
+            using (var disk = File.Create(opened.FilePath))
+                disk.SetLength(8L * 1024 * 1024 + 1);
+            Assert.Throws<InvalidDataException>(() =>
+                PublicFlowRuntimeExpander.Expand(workspace.Current!, source));
+            Assert.Equal(8L * 1024 * 1024 + 1,
+                new FileInfo(opened.FilePath).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ParameterizedFlowIsNotImplicitlyBoundToOtherCaseVariables()
     {
         var root = Path.Combine(Path.GetTempPath(),
