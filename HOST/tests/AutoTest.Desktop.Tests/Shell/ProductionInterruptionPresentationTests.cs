@@ -201,6 +201,42 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void PeriodicSetupIsPinnedBeforeConfigurationAndAfterMcuReadback()
+    {
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.McuBroadcast.cs"));
+        var actions = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ConfiguredStationActionPort.cs"));
+        var start = hardware.IndexOf(
+            "private async Task<McuBroadcastSnapshot> UpsertMcuBroadcastCoreAsync(",
+            StringComparison.Ordinal);
+        var finish = hardware.IndexOf(
+            "StopMcuBroadcastAllAsync(", start, StringComparison.Ordinal);
+        Assert.True(start >= 0 && finish > start);
+        var body = hardware[start..finish];
+        var epoch = body.IndexOf("var requestedEpoch =", StringComparison.Ordinal);
+        var lockWait = body.IndexOf("await _lifecycle.WaitAsync(ct)", StringComparison.Ordinal);
+        var initialGuard = body.IndexOf("RequireOriginalSession();",
+            lockWait, StringComparison.Ordinal);
+        var status = body.IndexOf("var before = await ReadMcuBroadcastLockedAsync(ct)",
+            initialGuard, StringComparison.Ordinal);
+        var beforeSet = body.IndexOf("StationBroadcastProtocol.SetTable",
+            status, StringComparison.Ordinal);
+        var beforeStart = body.IndexOf("StationBroadcastProtocol.Start",
+            beforeSet, StringComparison.Ordinal);
+        var finalStatus = body.IndexOf("var actual = await ReadMcuBroadcastLockedAsync(ct)",
+            beforeStart, StringComparison.Ordinal);
+        var lastGuard = body.IndexOf("RequireOriginalSession();",
+            finalStatus, StringComparison.Ordinal);
+        Assert.True(epoch >= 0 && lockWait > epoch && initialGuard > lockWait &&
+            status > initialGuard && beforeSet > status &&
+            beforeStart > beforeSet && finalStatus > beforeStart &&
+            lastGuard > finalStatus);
+        Assert.Contains("expectedStationEpoch: _authorizedStationEpoch", actions);
+        Assert.Contains("UpsertMcuBroadcastAsync(frame, period,", actions);
+    }
+
+    [Fact]
     public void AuthoredTestPeriodicStopsCannotRetargetAReconnectedController()
     {
         var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
