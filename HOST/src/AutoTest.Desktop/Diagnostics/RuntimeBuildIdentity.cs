@@ -9,8 +9,11 @@ namespace AutoTest.Desktop.Diagnostics;
 /// </summary>
 public static class RuntimeBuildIdentity
 {
+    private static readonly System.Reflection.Assembly ActiveExecutable =
+        System.Reflection.Assembly.GetEntryAssembly() ??
+        typeof(RuntimeBuildIdentity).Assembly;
     private static readonly Guid ModuleId =
-        typeof(App).Assembly.ManifestModule.ModuleVersionId;
+        ActiveExecutable.ManifestModule.ModuleVersionId;
 
     public static string ShortLabel => "构建 " + ModuleId.ToString("N")[..10];
 
@@ -19,7 +22,7 @@ public static class RuntimeBuildIdentity
         get
         {
             var file = Environment.ProcessPath ??
-                typeof(App).Assembly.Location;
+                ActiveExecutable.Location;
             var timestamp = "unknown";
             try
             {
