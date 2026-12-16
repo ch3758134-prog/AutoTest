@@ -40,7 +40,9 @@ public static class TestTargetCatalog
         {
             ct.ThrowIfCancellationRequested();
             var path = ProjectPathPolicy.Normalize(context.RootDirectory, asset.RelativePath);
-            var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            var bytes = await BoundedProjectFileReader.ReadAsync(
+                path, BoundedProjectFileReader.MaximumForKind(asset.Kind), ct)
+                .ConfigureAwait(false);
             if (!asset.VerifyHash(bytes))
                 throw new ProjectDataException("WAVE_PROFILE_CHANGED",
                     "工程波形判定配置已被外部修改：" + asset.Name);
