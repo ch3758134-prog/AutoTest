@@ -254,4 +254,28 @@ public sealed class FrozenStepEditorInteractionTests
         Assert.DoesNotContain(StepUiCatalog.Choices, x => x.Type == "UdsRequest");
         Assert.Throws<ArgumentException>(() => StepUiCatalog.NewNode("UdsRequest"));
     }
+    [Fact]
+    public void ChangingSearchUpdatesTheSameRealRowAndBreakpointMarker()
+    {
+        var phase = new StepTreeItem(StepTreeItemKind.Phase,
+            TestPhase.Test, "测试");
+        var step = StepNode.Create("Wait", "等待驻车")
+            .WithProperty("milliseconds", "500")
+            .WithProperty("editor.breakpoint", "true");
+        var row = new StepRowProjection(new StepTreeItem(
+            StepTreeItemKind.Step, TestPhase.Test, step.Name, phase, step), 0);
+        row.IsInlineEditing = true;
+        var actual = row;
+        row.UpdateSearch("驻车");
+        Assert.Same(actual, row);
+        Assert.True(row.IsSearchMatch);
+        Assert.Contains("◆ ●", row.Item.DisplayLabel);
+        Assert.True(row.IsInlineEditing);
+        row.UpdateSearch("释放");
+        Assert.False(row.IsSearchMatch);
+        Assert.Contains("◆", row.Item.DisplayLabel);
+        Assert.DoesNotContain("●", row.Item.DisplayLabel);
+        Assert.True(row.IsInlineEditing);
+    }
+
 }

@@ -185,4 +185,18 @@ public sealed class TestEditorInteractionStateTests
             source);
     }
 
+    [Fact]
+    public void TypingInTestSearchNeverRebuildsAnEditingDocument()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorViewModel.cs"));
+        var setter = source.IndexOf("public string StepFind", StringComparison.Ordinal);
+        var next = source.IndexOf("public int SearchMatchCount", setter,
+            StringComparison.Ordinal);
+        Assert.True(setter >= 0 && next > setter);
+        var body = source[setter..next];
+        Assert.Contains("row.UpdateSearch(_stepFind)", body);
+        Assert.DoesNotContain("RefreshRows();", body);
+    }
+
 }

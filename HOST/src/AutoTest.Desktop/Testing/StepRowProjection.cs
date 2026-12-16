@@ -56,7 +56,25 @@ public sealed class StepRowProjection : BindableBase
         "If" or "Switch" or "Case" or "Loop" or "Sequence" => "Flow",
         _ => "Neutral"
     };
-    public bool IsSearchMatch { get; }
+    private bool _isSearchMatch;
+    public bool IsSearchMatch
+    {
+        get => _isSearchMatch;
+        private set => SetProperty(ref _isSearchMatch, value);
+    }
+
+    public void UpdateSearch(string? query)
+    {
+        var step = Item.Step;
+        var hit = !string.IsNullOrWhiteSpace(query) && step is not null &&
+            (step.Name + " " + StepUiCatalog.Label(step, _mappings) + " " +
+             string.Join(" ", step.Properties
+                 .Where(x => StepUiCatalog.IsOperatorProperty(x.Key))
+                 .Select(x => StepUiCatalog.PropertyLabel(x.Key) + " " + x.Value)))
+            .Contains(query.Trim(), StringComparison.CurrentCultureIgnoreCase);
+        IsSearchMatch = hit;
+        Item.UpdateSearchMatch(hit);
+    }
     public bool IsNewDraft { get; }
     public bool IsBreakpoint => BreakpointMark.Length > 0;
     public bool IsUnavailable => State is "暂不能运行" or "步骤类型不支持" or "未知类型";
@@ -184,13 +202,8 @@ public sealed class StepRowProjection : BindableBase
         StateDetail = realFact?.Detail ?? "";
         // Match the same fields as TestEditorViewModel.MatchesSearch so the
         // count, Enter navigation and yellow row highlight cannot disagree.
-        IsSearchMatch = !string.IsNullOrWhiteSpace(search) && step is not null &&
-            (step.Name + " " + StepUiCatalog.Label(step, _mappings) + " " +
-             string.Join(" ", step.Properties
-                 .Where(x => StepUiCatalog.IsOperatorProperty(x.Key))
-                 .Select(x => StepUiCatalog.PropertyLabel(x.Key) + " " + x.Value)))
-                .Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase);
-        if (refreshSearchMatch) Item.UpdateSearchMatch(IsSearchMatch);
+        if (refreshSearchMatch)
+            UpdateSearch(search);
         if (step is null)
         {
             Summary = "";

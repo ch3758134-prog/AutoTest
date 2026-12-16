@@ -364,7 +364,11 @@ public sealed class TestEditorViewModel : BindableBase
             }
             if (SetProperty(ref _stepFind, value ?? ""))
             {
-                RefreshRows();
+                // Searching changes only the visual hit markers. Recreating
+                // all StepRows on each keystroke discards inline edit state
+                // and forces the virtualized editor to re-measure the tree.
+                foreach (var row in StepRows)
+                    row.UpdateSearch(_stepFind);
                 RaisePropertyChanged(nameof(SearchMatchCount));
             }
         }
