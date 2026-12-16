@@ -98,6 +98,15 @@
     <None Include="../../src/AutoTest.Production/App.xaml"
           Link="AppResourceContracts/Production/App.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.OperatorUI/AutoTest.OperatorUI.csproj"
+          Link="AppResourceContracts/OperatorUI/AutoTest.OperatorUI.csproj"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/AutoTest.Desktop.csproj"
+          Link="AppResourceContracts/Desktop/AutoTest.Desktop.csproj"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Production/AutoTest.Production.csproj"
+          Link="AppResourceContracts/Production/AutoTest.Production.csproj"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Themes/**/*.xaml"
           Link="AppResourceContracts/Desktop/Themes/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
