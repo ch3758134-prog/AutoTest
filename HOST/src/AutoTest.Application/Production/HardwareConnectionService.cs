@@ -1019,7 +1019,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     /// scopes with a one-shot permission derived from the same frozen run.
     /// GPIO readback is never proof of ECU IGN rail voltage.</summary>
     public async Task<bool> SendStationIgnAsync(bool on, string runFingerprint,
-        CancellationToken ct = default)
+        CancellationToken ct = default, Action? immediatelyBeforeDispatch = null)
     {
         await _lifecycle.WaitAsync(ct);
         try
@@ -1028,6 +1028,11 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
                 _link is null || IsFlashSecuritySensitive)
                 throw new InvalidOperationException("当前 FLASH/TEST 或主控会话不允许工位 IGN 动作。");
             _link.AuthorizeStationIgnChange(runFingerprint, on);
+            // Attach the first-frame observation only after winning the
+            // station lock and validating exact hardware authorization.
+            // Arming earlier might accept pre-IGN CAN traffic as readiness.
+            // Arming after the USB ACK can miss an ECU's one-shot boot frame.
+            immediatelyBeforeDispatch?.Invoke();
             await _usb.RequestAsync(MainControllerCodec.SetIgn,
                 new byte[] { on ? (byte)1 : (byte)0 },
                 TimeSpan.FromSeconds(3), ct);
