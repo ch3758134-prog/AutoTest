@@ -152,6 +152,30 @@ public sealed class ProfessionalComponentContractsTests
     }
 
     [Fact]
+    public void ClickingExistingTestRowDoesNotRescanTheEntireCaseTree()
+    {
+        var editor = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorViewModel.cs"));
+        var start = editor.IndexOf("public void SelectItem(StepTreeItem? requested)",
+            StringComparison.Ordinal);
+        var end = editor.IndexOf("private void SelectProjection(", start,
+            StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var selection = editor[start..end];
+        Assert.Contains("_stepRowsByItem.ContainsKey(requested)", selection);
+        Assert.Contains("desired.Value.FindIn(StepRoots)", selection);
+        Assert.Contains("_interaction.TryNavigate", selection);
+        // The expensive traversal remains only as a fallback for a stale
+        // tree object; pending dialog navigation rules are unchanged.
+        var toggle = editor.IndexOf("public void ToggleExpansion(", StringComparison.Ordinal);
+        var toggleEnd = editor.IndexOf("public ObservableCollection<TestTargetMapping>",
+            toggle, StringComparison.Ordinal);
+        Assert.True(toggle >= 0 && toggleEnd > toggle);
+        Assert.DoesNotContain("wanted.Value.FindIn(StepRoots)",
+            editor[toggle..toggleEnd]);
+    }
+
+    [Fact]
     public void DbcIdPickerUsesCurrentMonitorWorkAreaOnMultiDpiWorkstations()
     {
         var picker = File.ReadAllText(Path.Combine(
