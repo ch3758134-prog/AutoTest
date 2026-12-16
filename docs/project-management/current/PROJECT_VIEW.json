@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T07:27:06.476Z",
+  "asOf": "2026-12-16T07:41:57.054Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 已接入 Project-AI-Sys M2：C0 候审、C1～C6 在研、C7 待验收。本轮围绕 C2 完成工程导入、打开、编辑保存、TEST 冻结和 DBC 文件读取的统一大小边界，并修复 C4/C5 检测历史的查询与导出重入；相关源码和回归测试已提交。Windows Release、双 EXE 实际运行、HydEPB 工程与 ECU 实物验收未执行，R1 仍不能正式交付。",
+  "summary": "AutoTest R1 已建立 Project-AI-Sys M2 管理来源，C0 候审、C1～C6 在研、C7 待验收。C2 工程/资源输入与保存边界已形成源码候选。本轮继续 C1/C3：Application 统一执行周期 CAN 0x52/0x53 停止结果、相同 USB epoch 核验、IGN OFF→夹具释放→授权撤销→真实 GPIO 恢复记录，WPF 从物理关闭编排改为接收结构化回执；正式生产 PASS/FAIL 必须满足硬件终态。回归测试已提交但 Windows Release、双 EXE、实际 ECU 台架及完整工位验收均未执行，仍属 NO-GO 候选。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "a28d0f726a70282895335c7d8d6aa2e70ff209d1"
+      "sha": "d69abab74a9dbb21b145bb668760c61f6318a85f"
     }
   ],
   "sources": [
@@ -41,7 +41,7 @@
     {
       "id": "station-service",
       "title": "Application 实际夹具、IGN、FLASH 和 CAN 收尾服务",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/d69abab74a9dbb21b145bb668760c61f6318a85f/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
     },
     {
       "id": "test-sequence",
@@ -51,7 +51,7 @@
     {
       "id": "production-run",
       "title": "双程序共用的实际工位运行界面编排",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/d69abab74a9dbb21b145bb668760c61f6318a85f/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
     },
     {
       "id": "operator-ui",
@@ -172,6 +172,26 @@
       "id": "key-save",
       "title": "工程按键动作库正式保存验证",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/a28d0f726a70282895335c7d8d6aa2e70ff209d1/HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.KeyActions.cs"
+    },
+    {
+      "id": "station-state-contract",
+      "title": "Application MCU 0x53/USB epoch、物理收尾结构化回执与全工位 GPIO 操作",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/d69abab74a9dbb21b145bb668760c61f6318a85f/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
+    },
+    {
+      "id": "terminal-rule",
+      "title": "Application 正式生产终态与物理收尾条件",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/d69abab74a9dbb21b145bb668760c61f6318a85f/HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs"
+    },
+    {
+      "id": "station-shutdown-tests",
+      "title": "正式终态/周期发送失败的可执行 Application 单元回归",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/d69abab74a9dbb21b145bb668760c61f6318a85f/HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
+    },
+    {
+      "id": "station-flow-tests",
+      "title": "工程与生产共用的真实收尾顺序及报告先后契约",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/d69abab74a9dbb21b145bb668760c61f6318a85f/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
     }
   ],
   "topics": [
@@ -199,9 +219,9 @@
         "interaction"
       ],
       "goal": "生产与工程共享一套真实业务核心，不相互依赖另一 EXE。",
-      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。",
-      "state": "实际源码已提交；未做 Windows 编译和运行验证",
-      "gap": "需核验 WPF 链接 BAML、Prism 启动、异常收尾与真实硬件授权状态；现有 WPF 仍持有 UI 状态与流程回调，不能表述为业务编排全量解耦。",
+      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。 本轮将完整物理收尾的 IGN OFF、夹具受控释放、授权撤销与持久化 UNKNOWN 恢复校验从 WPF 迁入 Application 单一入口。STOP/MCU 周期状态以 Application 结构化回执传递，终态硬件准出由 Application 组合判定；尚未实现整个 2000 行 ViewModel 的无业务状态化，不能视作 C1 完成。",
+      "state": "C1 源码边界继续收敛；Application 收尾主链已提交，尚未 Windows/ECU 运行",
+      "gap": "仍需拆分 WPF 预检呈现/会话编排和归档状态，检查异常回执 UI/Records 一致性，运行 Windows 双 EXE 和同 SHA 台架异常收尾测试。",
       "evidence": [
         "station-service",
         "test-sequence",
@@ -235,9 +255,9 @@
         "records"
       ],
       "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
-      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。",
-      "state": "硬件路径为未台架验证的源码候选",
-      "gap": "真实扫码、压紧 GPIO ACK 与机械到位区分、IGN 后首帧 CAN、烧录失败、STOP/断线和收尾异常均需实物验证；不允许伪 PASS。",
+      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。",
+      "state": "C3 STOP 与物理收尾恢复已更新为 Application 源码候选，未执行 ECU 实物验证",
+      "gap": "重点实测周期 STOP 失败但 USB 仍可用、0x53 RUNNING、热插拔/跨 epoch、IGN OFF 失败、夹具无法释放、恢复记录冲突及正常完成后下一台准入；不能用无设备单测代替。",
       "evidence": [
         "entry",
         "station-service",
@@ -319,7 +339,7 @@
       "goal": "同一个准确 SHA 构建两 EXE，在真实 Windows 和 ECU 工位上完成正常与异常路径，由负责人接受。",
       "understanding": "现有 M2 C7 明确依赖 C0～C6 正式接受；此前静态检查及新增测试源码不能取代 Release 构建、自动测试、实际启动和 ECU 联合验收。",
       "state": "NO-GO · 当前 R1 尚无同版本完整 Windows/ECU 通过证据",
-      "gap": "待统一构建、运行和设备实测后按真实失败收敛；不得把开发提交标成发布或验收完成。",
+      "gap": "需要本地 Codex 对本次确切 SHA 统一 Windows Release、测试、双 EXE 启动；台架覆盖 CAN STOP 失败、epoch 变化、IGN OFF/夹具 GPIO/权限撤销/持久化恢复标记及正式 PASS/FAIL 阻断。当前未验证，NO-GO。",
       "evidence": [
         "management",
         "validation",
@@ -451,11 +471,15 @@
     {
       "id": "out-station",
       "title": "工位物理控制与 TEST 连续执行核心",
-      "description": "Application 夹具/IGN/烧录/周期收尾服务及有序 TEST 执行会话，真实 ECU 结果尚待实测。",
+      "description": "Application 夹具/IGN/烧录/周期收尾服务及有序 TEST 执行会话，真实 ECU 结果尚待实测。 本次真实 C1/C3 源码变更将物理关闭流程集中到 Application，独立 STOP 失败回执并要求当前 USB 0x53 STOPPED 才能形成正式生产候选，真实硬件工位尚未运行。",
       "sources": [
         "station-service",
         "test-sequence",
-        "production-run"
+        "production-run",
+        "station-state-contract",
+        "terminal-rule",
+        "station-shutdown-tests",
+        "station-flow-tests"
       ]
     },
     {
