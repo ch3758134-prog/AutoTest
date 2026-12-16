@@ -109,6 +109,39 @@ public sealed class UdsLiveSequenceContractTests
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
+    [Theory]
+    [InlineData("0", 0, "0")]
+    [InlineData("5", 5, "5")]
+    [InlineData("127", 127, "127")]
+    [InlineData("F1", 241, "F1")]
+    [InlineData("f4", 244, "F4")]
+    [InlineData("0xF9", 249, "F9")]
+    public void EditorRoundTripsStandardIsoTpStMinEncodings(
+        string entry, byte raw, string formatted)
+    {
+        var parsed = UdsTransportSettings.ParseReceiveStMin(entry);
+        Assert.Equal(raw, parsed);
+        Assert.Equal(formatted, UdsTransportSettings.FormatReceiveStMin(parsed));
+        var settings = new UdsTransportSettings(ReceiveStMin: parsed);
+        settings.Validate();
+        Assert.Equal(IsoTpFrameCodec.DecodeStMin(raw),
+            IsoTpFrameCodec.DecodeStMin(settings.ToIsoTpOptions().ReceiveStMin));
+    }
+
+    [Theory]
+    [InlineData("128")]
+    [InlineData("241")]
+    [InlineData("F0")]
+    [InlineData("FA")]
+    [InlineData("0xFF")]
+    [InlineData("-1")]
+    [InlineData("")]
+    public void EditorRejectsReservedOrAmbiguousIsoTpStMinValues(string input)
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            UdsTransportSettings.ParseReceiveStMin(input));
+    }
+
     [Fact]
     public void InvalidTransportParametersCannotBeSaved()
     {
