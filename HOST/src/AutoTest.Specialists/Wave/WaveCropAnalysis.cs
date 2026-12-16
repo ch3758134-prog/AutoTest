@@ -84,7 +84,10 @@ public static class WaveCropAnalysis
         if (active.Take(stableCount).Any(x => x))
             return new(null, false, "MISSING_PRE_ACTION_BASELINE",
                 "采集开始时电流已在变化；请将采集起点提前。");
-        if (active[^1])
+        // A single late CAN outlier is not proof that the actuator never
+        // returned to zero. Require sustained nonzero current at the end
+        // before declaring a physical functional failure.
+        if (active.TakeLast(stableCount).All(x => x))
             return new(null, true, "CURRENT_NOT_RETURNED_ZERO",
                 "采集窗口结束时电机电流仍未回到零点。");
         return new(null, false, "INCOMPLETE_RETURN_BASELINE",
