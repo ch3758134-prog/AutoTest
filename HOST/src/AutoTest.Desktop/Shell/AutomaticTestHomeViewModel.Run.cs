@@ -1670,23 +1670,23 @@ public sealed partial class AutomaticTestHomeViewModel
                         Snapshot();
                         AddOperatorEvent("TEST/FLASH 已退出，IGN OFF 已确认；" +
                             "按本次工位夹具动作顺序执行受控释放。");
-                        foreach (var action in fixturePlan.Release)
-                        {
-                            AddOperatorEvent("夹具" + action.Clamp +
-                                " 释放请求即将发出，记录已持久化。");
-                            Snapshot();
-                            using var movement = new CancellationTokenSource(
-                                TimeSpan.FromMilliseconds(fixturePlan.MovementTimeoutMs));
-                            var bits = await _hardware.SendStationFixtureAsync(
-                                action.Clamp, fixturePlan.OutputLevelHigh(action),
-                                frozen.PreparationFingerprint, movement.Token,
-                                logicalPress: false);
-                            AddOperatorEvent("夹具" + action.Clamp + " 请求释放并读回 GPIO 0x" +
-                                bits.ToString("X2") + "；实际机械释放仍未测量。");
-                            Snapshot();
-                            if (fixturePlan.SettleDelayMs > 0)
-                                await Task.Delay(fixturePlan.SettleDelayMs); // GPIO timeout does not bound pneumatic settling
-                        }
+                        await ProductionPreparationService.ReleaseFixtureWithEvidenceAsync(
+                            _hardware, fixturePlan, frozen, sessionEpoch,
+                            fixtureScopeGranted, fixturePressComplete, ignOffConfirmed,
+                            action =>
+                            {
+                                AddOperatorEvent("夹具" + action.Clamp +
+                                    " 释放请求即将发出，记录已持久化。");
+                                Snapshot();
+                            },
+                            (action, bits) =>
+                            {
+                                AddOperatorEvent("夹具" + action.Clamp +
+                                    " 请求释放并读回 GPIO 0x" +
+                                    bits.ToString("X2") +
+                                    "；实际机械释放仍未测量。");
+                                Snapshot();
+                            });
                         fixtureReleaseComplete = true;
                         ProductionFixtureState = "夹具释放指令完成 · GPIO 已回读";
                         OperatorRunState += " · 已请求释放夹具";
@@ -1733,12 +1733,8 @@ public sealed partial class AutomaticTestHomeViewModel
             {
                 try
                 {
-                    if (!_hardware.IsConnected ||
-                        _hardware.CurrentStationEpoch != sessionEpoch ||
-                        (await _hardware.ReadClampLevelsAsync() &
-                         fixturePlan.AllowedOutputMask) != 0)
-                        throw new IOException("夹具释放后 MCU GPIO 未回到 LOW；工位保持待核查。");
-                    StationActuationRecoveryStore.CompleteNormalRelease(_operatorRunId);
+                    await ProductionPreparationService.ConfirmNormalFixtureReleaseAsync(
+                        _hardware, fixturePlan, _operatorRunId, sessionEpoch);
                     fixtureRecoveryArmed = false;
                 }
                 catch (Exception releaseError) when (releaseError is not
