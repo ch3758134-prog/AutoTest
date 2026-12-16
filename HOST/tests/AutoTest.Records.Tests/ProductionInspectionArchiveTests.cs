@@ -268,6 +268,53 @@ public sealed class ProductionInspectionArchiveTests
         JsonSerializer.Serialize(manifest, fields);
     }
 
+    [Theory]
+    [InlineData(0, 2, 8_000_000)]
+    [InlineData(8_000_001, 2, 8_000_000)]
+    [InlineData(8193, 1, 8192)]
+    public void ParentReceiptAndCommitMarkerHaveRealFileReadLimits(
+        int actualSize, int minimum, int maximum)
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-production-record-bound-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (var file = File.Create(path))
+                file.SetLength(actualSize);
+            var method = typeof(ProductionInspectionArchive).GetMethod(
+                "ReadBoundedFile",
+                System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.NonPublic);
+            Assert.NotNull(method);
+            var error = Assert.Throws<System.Reflection.TargetInvocationException>(
+                () => method!.Invoke(null, [path, minimum, maximum]));
+            Assert.IsType<InvalidDataException>(error.InnerException);
+            Assert.Equal(actualSize, new FileInfo(path).Length);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void ValidParentBytesCanBeReadExactlyWithoutReplacingTheSource()
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-production-record-small-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var source = Encoding.UTF8.GetBytes("{\"Mode\":\"PRODUCTION\"}");
+            File.WriteAllBytes(path, source);
+            var method = typeof(ProductionInspectionArchive).GetMethod(
+                "ReadBoundedFile",
+                System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.NonPublic);
+            Assert.NotNull(method);
+            var actual = (byte[])method!.Invoke(null, [path, 2, 8_000_000])!;
+            Assert.Equal(source, actual);
+            Assert.Equal(source, File.ReadAllBytes(path));
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void CancelledInspectionCannotPublishATerminalMarker()
     {
