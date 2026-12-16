@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T07:09:42.504Z",
+  "asOf": "2026-12-16T07:20:45.882Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 已以 Project-AI-Sys M2 管理，C0 已提交待检查、C1～C6 在研、C7 待验收。Application 工位执行、共享 OperatorUI、C4 数据/ZIP 完整性与历史数据库定位已形成真实源码候选；最新 Windows Release/两个 EXE 实际运行及 ECU 台架未核验，不能宣布完整交付或将提交视为验收。",
+  "summary": "AutoTest R1 已以 Project-AI-Sys M2 管理，C0 已提交待检查、C1～C6 在研、C7 待验收。Application 工位执行、共享 OperatorUI、C2 工程输入有界读取、C4 数据/ZIP 完整性、历史查询与数据库定位已形成真实源码候选；最新 Windows Release/两个 EXE 实际运行及 ECU 台架未核验，不能宣布完整交付或将提交视为验收。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "5320b36fe30e8219d86c3d8f1f7866f3d5517acd"
+      "sha": "19ef8305b83732e8bba0b1409455c8d829e0e654"
     }
   ],
   "sources": [
@@ -71,7 +71,7 @@
     {
       "id": "library",
       "title": "工程资源库读取、导入与校验",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e5fc3ef9bab08fa22fb0aaa40371d12a8946110f/HOST/src/AutoTest.Projects/Workspace/LocalResourceLibrary.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/19ef8305b83732e8bba0b1409455c8d829e0e654/HOST/src/AutoTest.Projects/Workspace/LocalResourceLibrary.cs"
     },
     {
       "id": "can-editor",
@@ -116,7 +116,17 @@
     {
       "id": "inspection-history-ui",
       "title": "检测历史按独立归档位置定位 TEST 数据库并异步验证报告与 ZIP",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5320b36fe30e8219d86c3d8f1f7866f3d5517acd/HOST/src/AutoTest.Desktop/Shell/ProductionInspectionHistoryWindow.xaml.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/19ef8305b83732e8bba0b1409455c8d829e0e654/HOST/src/AutoTest.Desktop/Shell/ProductionInspectionHistoryWindow.xaml.cs"
+    },
+    {
+      "id": "project-import",
+      "title": "ECU 工程直接导入 DBC、FLASH 固件与波形的有界读取实现",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/19ef8305b83732e8bba0b1409455c8d829e0e654/HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.cs"
+    },
+    {
+      "id": "project-import-tests",
+      "title": "三类工程资源的实际稀疏超限输入回归用例",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/19ef8305b83732e8bba0b1409455c8d829e0e654/HOST/tests/AutoTest.Projects.Tests/ProjectRepositoryContractTests.cs"
     }
   ],
   "topics": [
@@ -162,7 +172,7 @@
         "specialists"
       ],
       "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
-      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。",
+      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。",
       "state": "源码修复已提交，工程数据未实际全路径验收",
       "gap": "需在真实 HydEPB 工程上核对打开、自动保存、引用和版本变更，覆盖大量用例和资源跨工程复用。",
       "evidence": [
@@ -219,7 +229,7 @@
         "specialists"
       ],
       "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
-      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。",
+      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。",
       "state": "结构重组已提交；静态路径核查并非可运行验证",
       "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。",
       "evidence": [
@@ -406,18 +416,20 @@
     {
       "id": "out-specialists",
       "title": "专业工具和工程资源的现有实现",
-      "description": "DBC/TEST 编辑、资源库、波形活动识别及 UDS 传输配置的现存源码与修订。",
+      "description": "DBC/TEST 编辑、资源库、波形活动识别及 UDS 传输配置的现存源码与修订。 已统一外部工程资源文件流式限额，新增 DBC、固件与波形超限输入回归。",
       "sources": [
         "library",
         "can-editor",
         "wave",
-        "uds"
+        "uds",
+        "project-import",
+        "project-import-tests"
       ]
     },
     {
       "id": "out-evidence",
       "title": "正式管理、运行证据与验收依据",
-      "description": "唯一 M2 事件日志加归档/历史窗口源码：单台完整检测在固定目录保存，历史报表与实际用例 SQLite 关联；有界 JSON/ZIP/WAVE 证据校验在本轮继续修复。最新构建及真实 ECU 证据未取得。 导出 ZIP 的覆盖行为由 Records 执行哈希校验与临时文件替换，不由窗口直接覆盖原记录。",
+      "description": "唯一 M2 事件日志加归档/历史窗口源码：单台完整检测在固定目录保存，历史报表与实际用例 SQLite 关联；有界 JSON/ZIP/WAVE 证据校验在本轮继续修复。最新构建及真实 ECU 证据未取得。 导出 ZIP 的覆盖行为由 Records 执行哈希校验与临时文件替换，不由窗口直接覆盖原记录。 历史窗口更新为串行合并查询与单次报告/ZIP 操作，尚未经过实际界面验证。",
       "sources": [
         "management",
         "records",
