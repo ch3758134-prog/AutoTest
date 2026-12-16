@@ -503,7 +503,11 @@ public sealed class InspectionRunFactsTests
             Faults = [new StationOutputCloseoutFault(
                 StationOutputCloseoutStage.RecoveryReadback, "0x19 读回错误")]
         };
-        foreach (var physical in new[] { unresolved, failedReadback })
+        var releaseBlocked = unresolved with
+        {
+            RecoveryPending = false, ReleaseBlocked = true
+        };
+        foreach (var physical in new[] { unresolved, failedReadback, releaseBlocked })
         {
             var result = InspectionRunFacts.AssessProductionTerminal(
                 "生产检测 FAIL", interrupted: false, executionFault: false,
