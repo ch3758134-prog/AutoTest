@@ -14,8 +14,9 @@ public sealed class KeyActionCatalogTests
         const int limit = 2 * 1024 * 1024;
         Assert.Equal(limit,
             ProjectPathPolicy.MaximumResourceBytes("bench-key-actions"));
-        Assert.Throws<InvalidDataException>(() =>
+        var error = Assert.Throws<ProjectDataException>(() =>
             KeyActionCatalogCodec.Decode(new byte[limit + 1]));
+        Assert.Equal("KEY_CATALOG_SIZE", error.Code);
     }
 
     [Fact]
