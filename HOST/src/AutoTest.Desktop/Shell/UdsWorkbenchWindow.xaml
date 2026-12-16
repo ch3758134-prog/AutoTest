@@ -99,7 +99,7 @@
       <TextBox x:Name="BlockSizeInput" Style="{StaticResource UdsInput}" TextChanged="SettingsChanged"/>
      </StackPanel>
      <StackPanel Grid.Row="2" Grid.Column="1">
-      <TextBlock Text="接收 STmin（ms，0～127）" Style="{StaticResource UdsLabel}"/>
+      <TextBlock Text="接收 STmin（0～127 ms / F1～F9：100～900 µs）" Style="{StaticResource UdsLabel}"/>
       <TextBox x:Name="StMinInput" Style="{StaticResource UdsInput}" TextChanged="SettingsChanged"/>
      </StackPanel>
      <StackPanel Grid.Row="2" Grid.Column="2">
