@@ -66,7 +66,9 @@ public sealed class ProductionInspectionArchiveTests
         bool includeProjectClosure = false, bool omitProjectAsset = false,
         bool mismatchSessionAsset = false,
         bool modernAssessment = false, bool contradictAssessment = false,
-        bool contradictContinuation = false)
+        bool contradictContinuation = false,
+        bool falseFunctionalFailure = false, bool mismatchRawFail = false,
+        long caseDroppedEvents = 0)
     {
         var caseAssetId = Guid.NewGuid();
         const string caseRelativePath = "assets/current.test.json";
@@ -127,13 +129,17 @@ public sealed class ProductionInspectionArchiveTests
                     : referencedWaveId is { } referenced && sequence == 1
                         ? [new { Type = "WaveCheck", Evidence = referenced.ToString("D"), Status = 0 }]
                         : falseAssertionInPass && sequence == 1
-                            ? [new { Type = "AssertSignal", Evidence = "", Status = 2 }]
-                            : [new { Type = "CanWrite", Evidence = "", Status = 0 }];
+                            ? [new { Type = "AssertSignal", Evidence = "", Status = 2, Phase = 1 }]
+                            : verdict == "Failed" && !falseFunctionalFailure
+                                ? [new { Type = "AssertSignal", Evidence = "", Status = 2, Phase = 1 }]
+                                : [new { Type = "CanWrite", Evidence = "", Status = 0, Phase = 1 }];
                 evidence["cases/" + number + "-steps-and-can.json"] =
                     JsonSerializer.SerializeToUtf8Bytes(new
                     {
                         RunId = run,
-                        Verdict = mismatchedRawPass && sequence == 1 ? "Failed" : verdict,
+                        Verdict = mismatchedRawPass && sequence == 1 ? "Failed" :
+                            mismatchRawFail && sequence == 1 ? "Passed" : verdict,
+                        DroppedEvents = sequence == 1 ? caseDroppedEvents : 0,
                         Facts = facts
                     });
             }
@@ -502,6 +508,47 @@ public sealed class ProductionInspectionArchiveTests
             Assert.Throws<InvalidDataException>(() =>
                 ProductionInspectionArchive.CopyArchiveWithHashCheck(
                     destination, destination));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(true, false, 0)]
+    [InlineData(false, true, 0)]
+    [InlineData(false, false, 1)]
+    [InlineData(false, false, 0)]
+    public void FormalFunctionalFailureRequiresMatchingActualAssertionAndCompleteCaseEvidence(
+        bool falseFunctionalFailure, bool mismatchRawFail, long caseDroppedEvents)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-actual-functional-fail-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 FAIL", started.AddSeconds(3),
+                "ECU-FAIL", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN1",
+                falseFunctionalFailure: falseFunctionalFailure,
+                mismatchRawFail: mismatchRawFail, caseDroppedEvents: caseDroppedEvents);
+            if (falseFunctionalFailure || mismatchRawFail || caseDroppedEvents != 0)
+            {
+                Assert.Throws<InvalidDataException>(() =>
+                    ProductionInspectionArchive.CommitTerminal(started, id,
+                        "生产检测 FAIL", root, requireArchive: true));
+                Assert.False(File.Exists(Path.Combine(folder, stem + ".committed.json")));
+            }
+            else
+            {
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 FAIL", root, requireArchive: true);
+                Assert.Equal(1, ProductionInspectionArchive.ReadDay(
+                    started.LocalDateTime.Date, root).Failed);
+            }
         }
         finally { Directory.Delete(root, recursive: true); }
     }
