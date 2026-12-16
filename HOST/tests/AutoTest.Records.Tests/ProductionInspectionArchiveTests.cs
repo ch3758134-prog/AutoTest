@@ -65,7 +65,8 @@ public sealed class ProductionInspectionArchiveTests
         bool missingFrozenStandard = false,
         bool includeProjectClosure = false, bool omitProjectAsset = false,
         bool mismatchSessionAsset = false,
-        bool modernAssessment = false, bool contradictAssessment = false)
+        bool modernAssessment = false, bool contradictAssessment = false,
+        bool contradictContinuation = false)
     {
         var caseAssetId = Guid.NewGuid();
         const string caseRelativePath = "assets/current.test.json";
@@ -196,8 +197,10 @@ public sealed class ProductionInspectionArchiveTests
                                 Verdict = child.GetProperty("Verdict").GetString(),
                                 AssessedState = child.GetProperty("Verdict").GetString() ==
                                     "Failed" ? "功能判定失败" : "实测通过",
-                                Continuation = child.GetProperty("Verdict").GetString() ==
-                                    "Failed" ? "ContinueAfterFunctionalFailure" : "Continue"
+                                Continuation = contradictContinuation && index == 0
+                                    ? "Stop"
+                                    : child.GetProperty("Verdict").GetString() ==
+                                        "Failed" ? "ContinueAfterFunctionalFailure" : "Continue"
                             }).ToArray()
                     });
                 if (modernAssessment)
@@ -564,10 +567,11 @@ public sealed class ProductionInspectionArchiveTests
 
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
     public void CertifiedProductionCannotContradictApplicationCaseAssessments(
-        bool contradictAssessment)
+        bool contradictAssessment, bool contradictContinuation)
     {
         var root = Path.Combine(Path.GetTempPath(),
             "autotest-assessed-cases-" + Guid.NewGuid().ToString("N"));
@@ -583,8 +587,9 @@ public sealed class ProductionInspectionArchiveTests
                 Path.Combine(day, stem + ".json"),
                 Path.Combine(day, stem + ".html"), "CAN1",
                 modernAssessment: true,
-                contradictAssessment: contradictAssessment);
-            if (contradictAssessment)
+                contradictAssessment: contradictAssessment,
+                contradictContinuation: contradictContinuation);
+            if (contradictAssessment || contradictContinuation)
                 Assert.Throws<InvalidDataException>(() =>
                     ProductionInspectionArchive.CommitTerminal(
                         started, id, "生产检测 PASS", root, requireArchive: true));
@@ -592,7 +597,7 @@ public sealed class ProductionInspectionArchiveTests
                 ProductionInspectionArchive.CommitTerminal(
                     started, id, "生产检测 PASS", root, requireArchive: true);
 
-            Assert.Equal(contradictAssessment ? 0 : 1,
+            Assert.Equal(contradictAssessment || contradictContinuation ? 0 : 1,
                 ProductionInspectionArchive.ReadDay(
                     started.LocalDateTime.Date, root).Passed);
         }
