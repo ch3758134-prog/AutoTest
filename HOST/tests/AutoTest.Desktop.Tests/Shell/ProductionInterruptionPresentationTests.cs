@@ -39,6 +39,49 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void NewDutPreflightChecksOriginalUsbAndPreviousFixtureBeforeAnyActuation()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var station = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+        var boundary = run.IndexOf("await WaitAtPauseBoundaryAsync(\"夹具动作前\"",
+            StringComparison.Ordinal);
+        var idle = run.IndexOf(
+            "ProductionStationExecutionService.VerifyStationIdleBeforeStartAsync(",
+            boundary, StringComparison.Ordinal);
+        var physical = run.IndexOf(
+            "stationOperationsMayHaveStarted = true;",
+            boundary, StringComparison.Ordinal);
+        var authorize = run.IndexOf(
+            "ProductionStationExecutionService.AuthorizeFixtureScopeAsync(",
+            physical, StringComparison.Ordinal);
+        Assert.True(boundary >= 0 && idle > boundary && physical > idle &&
+            authorize > physical, "Idle checks must fail before any fixture/IGN grant.");
+
+        var enter = station.IndexOf("public static async Task VerifyStationIdleBeforeStartAsync(",
+            StringComparison.Ordinal);
+        var exit = station.IndexOf("public static async Task AuthorizeFixtureScopeAsync(",
+            enter, StringComparison.Ordinal);
+        Assert.True(enter >= 0 && exit > enter);
+        var body = station[enter..exit];
+        var pending = body.IndexOf("StationActuationRecoveryStore.ReadPending(",
+            StringComparison.Ordinal);
+        var periodic = body.IndexOf("ReadVerifiedPeriodicCloseoutAsync(",
+            pending, StringComparison.Ordinal);
+        var clamp = body.IndexOf("await hardware.ReadClampLevelsAsync(",
+            periodic, StringComparison.Ordinal);
+        var ign = body.IndexOf("await hardware.ReadIgnLevelAsync(",
+            clamp, StringComparison.Ordinal);
+        var recheck = body.LastIndexOf("StationActuationRecoveryStore.ReadPending(",
+            StringComparison.Ordinal);
+        Assert.True(pending >= 0 && periodic > pending && clamp > periodic &&
+            ign > clamp && recheck > ign,
+            "Station must read actual STOP/GPIO/IGN and recheck recovery marker before new DUT.");
+        Assert.Contains("hardware.RequireFrozenEcuCanSession(", body);
+    }
+
+    [Fact]
     public void ApplicationOwnsDurableClampIntentAndEarlyBootCanReadiness()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
