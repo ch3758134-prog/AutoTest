@@ -467,6 +467,33 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public void OperatorProgressSnapshotsCannotMutateOrRetroactivelyRewriteCaseTruth()
+    {
+        var ledger = new ProductionTestCaseLedger(2);
+        var before = ledger.Snapshot();
+        ledger.Record(0, RealTestVerdict.Passed,
+            new InspectionCaseAssessment(
+                InspectionCaseContinuation.Continue, "实测通过", null));
+        var afterFirst = ledger.Snapshot();
+        ledger.Record(1, RealTestVerdict.Failed,
+            new InspectionCaseAssessment(
+                InspectionCaseContinuation.ContinueAfterFunctionalFailure,
+                "功能判定失败", null));
+        ledger.Complete();
+        var finished = ledger.Snapshot();
+
+        Assert.Equal(0, before.AttemptedCases);
+        Assert.Equal(1, afterFirst.AttemptedCases);
+        Assert.Equal(1, afterFirst.CompletedCases);
+        Assert.False(afterFirst.AllExecuted);
+        Assert.False(afterFirst.HasFunctionalFailure);
+        Assert.True(finished.AllExecuted);
+        Assert.True(finished.HasFunctionalFailure);
+        Assert.Equal(InspectionFunctionalResult.Failed, finished.FunctionalResult);
+        Assert.Equal(0, before.CompletedCases);
+    }
+
+    [Fact]
     public void ProductionLedgerCountsOnlyEvidenceAssessedTerminalCases()
     {
         var ledger = new ProductionTestCaseLedger(3);
