@@ -147,7 +147,10 @@ public sealed partial class AutomaticTestHomeViewModel
         _operatorEngine.RequestStop();
         // Explicit physical/software red STOP must stop MCU autonomous
         // broadcasting, even if pressed between two TEST cases or idle.
-        _ = StopMcuBroadcastOnEmergencyAsync();
+        // Capture the epoch at the actual operator STOP input. A queued
+        // 0x52 must not affect a newly reconnected controller.
+        var stopEpoch = _hardware.CurrentStationEpoch;
+        _ = StopMcuBroadcastOnEmergencyAsync(stopEpoch);
         if (IsOperatorRunning)
             OperatorRunState = "红色紧急中止 · 正在处理 FLASH/TEST 和夹具收尾";
         else
@@ -156,17 +159,23 @@ public sealed partial class AutomaticTestHomeViewModel
         RefreshStationControls();
     }
 
-    private async Task StopMcuBroadcastOnEmergencyAsync()
+    private async Task StopMcuBroadcastOnEmergencyAsync(long requestedEpoch)
     {
-        if (!_hardware.IsConnected) return; // unplugged MCU stops itself
+        if (requestedEpoch <= 0 || !_hardware.IsConnected)
+        {
+            OperatorPeriodicStatus = "主控不在线 · 周期 CAN 停止未确认";
+            return;
+        }
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
         {
-            await _hardware.StopMcuBroadcastAllAsync(ct: stop.Token);
+            await _hardware.StopMcuBroadcastAllAsync(
+                ct: stop.Token, expectedStationEpoch: requestedEpoch);
             OperatorPeriodicStatus = "主控 MCU 周期 CAN 已收到显式 STOP";
-            AddOperatorEvent("实体/软件 STOP：主控周期 CAN 0x52 停止并回读确认。");
+            AddOperatorEvent("实体/软件 STOP：原 USB 会话中周期 CAN 0x52 停止并回读确认。");
         }
-        catch (Exception error)
+        catch (Exception error) when (error is not OutOfMemoryException and
+            not AccessViolationException)
         {
             OperatorPeriodicStatus = "主控 MCU 周期 CAN 停止未确认";
             AddOperatorEvent("STOP 已请求但周期 CAN 停止未确认：" + error.Message +
@@ -183,8 +192,16 @@ public sealed partial class AutomaticTestHomeViewModel
                 MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
-            if (!_hardware.IsConnected)
+            if (!_hardware.IsConnected || _hardware.CurrentStationEpoch <= 0)
                 throw new IOException("USB 主控未连接。");
+            var resetEpoch = _hardware.CurrentStationEpoch;
+            void RequireResetSession()
+            {
+                if (!_hardware.IsConnected ||
+                    _hardware.CurrentStationEpoch != resetEpoch)
+                    throw new IOException(
+                        "复位核对期间 USB 主控会话改变，仍保持中止锁定。");
+            }
             if (_lastPhysicalStopPressedLevel is byte pressed)
             {
                 var station = await StationDeviceConfigurationStore.LoadAsync();
@@ -192,15 +209,27 @@ public sealed partial class AutomaticTestHomeViewModel
                 if (stopKey == 0)
                     throw new IOException("红色实体按钮映射已失效，不能复位。");
                 var observed = await _hardware.ReadExternalKeyInputsAsync();
+                RequireResetSession();
                 if (((observed.Levels >> (stopKey - 1)) & 1) == pressed)
                     throw new IOException("红色实体键仍处于已触发的按下电平；请释放实体按键。");
             }
             if (StationActuationRecoveryStore.ReadPending() is not null)
                 throw new IOException("仍有未完成的夹具释放核查，请先在工位设置恢复。");
-            if ((await _hardware.ReadClampLevelsAsync() & 0x01) != 0)
+            var periodic = await _hardware.ReadMcuBroadcastAsync();
+            RequireResetSession();
+            if (periodic.Running)
+                throw new IOException(
+                    "主控 0x53 仍报告周期 CAN 正在运行，不允许解除停止锁定。");
+            var clamp = await _hardware.ReadClampLevelsAsync();
+            RequireResetSession();
+            if ((clamp & 0x01) != 0)
                 throw new IOException("夹具 1 GPIO 仍有压紧请求。");
-            if (await _hardware.ReadIgnLevelAsync())
+            var ign = await _hardware.ReadIgnLevelAsync();
+            RequireResetSession();
+            if (ign)
                 throw new IOException("IGN MCU GPIO 仍为 ON。");
+            // A reconnect is not a reason to promote an old STOP recovery.
+            RequireResetSession();
             _emergencyStopLatched = false;
             _lastPhysicalStopPressedLevel = null;
             InvalidateScan("工位中止锁定已解除；请重新扫描 ECU。", requiresAttention: false);
