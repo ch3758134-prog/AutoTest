@@ -280,13 +280,18 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
             {
                 using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
                 {
-                    async Task AddAsync(string source, string entryName, string? expectedSha = null)
+                    async Task AddAsync(string source, string entryName,
+                        string? expectedSha = null, long? maximumBytes = null)
                     {
                         if (!File.Exists(source))
                             throw new FileNotFoundException("检测证据不存在：" + entryName, source);
+                        await using var input = File.OpenRead(source);
+                        if (maximumBytes is { } limit &&
+                            (input.Length < 1 || input.Length > limit))
+                            throw new InvalidDataException(
+                                "检测归档来源大小异常：" + entryName);
                         var entry = zip.CreateEntry(entryName.Replace('\\', '/'),
                             CompressionLevel.Optimal);
-                        await using var input = File.OpenRead(source);
                         await using var target = entry.Open();
                         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                         var buffer = new byte[65536];
@@ -294,6 +299,9 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         long size = 0;
                         while ((read = await input.ReadAsync(buffer, ct)) != 0)
                         {
+                            if (maximumBytes is { } limit && size + read > limit)
+                                throw new InvalidDataException(
+                                    "归档期间来源文件超过大小上限：" + entryName);
                             await target.WriteAsync(buffer.AsMemory(0, read), ct);
                             sha.AppendData(buffer, 0, read);
                             size += read;
@@ -311,8 +319,10 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                     // payload. The authored catalog may contain other drafts.
                     var pinnedReferences = new Dictionary<string, ReferenceRef>(
                         StringComparer.Ordinal);
-                    await AddAsync(parentJson, "inspection.json");
-                    await AddAsync(parentHtml, "report.html");
+                    await AddAsync(parentJson, "inspection.json",
+                        maximumBytes: 8_000_000);
+                    await AddAsync(parentHtml, "report.html",
+                        maximumBytes: MaxStructuredReceiptBytes);
                     await AddAsync(_rawPath, "can/inspection.jsonl");
                     // The full session owns cross-case CAN and periodic
                     // sender transitions. Preserve it beside the child TEST
@@ -358,12 +368,14 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                             }
                         }
                         await AddAsync(summaryPath, "project-run/summary.json",
-                            sessionSha);
+                            sessionSha, MaxStructuredReceiptBytes);
                         await AddAsync(projectRun + ".timeline.json",
-                            "project-run/can-timeline.json");
+                            "project-run/can-timeline.json",
+                            maximumBytes: MaxStructuredReceiptBytes);
                     }
                     await AddAsync(fullManifestPath, "snapshot/project.autotest",
-                        manifestSha256);
+                        manifestSha256,
+                        ProjectPathPolicy.MaximumResourceBytes("manifest"));
 
                     // The project manifest may contain old, intentionally
                     // inactive TEST drafts. Requiring every historical asset
@@ -385,7 +397,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         var relative = asset.RelativePath.Replace('\\', '/');
                         var full = ProjectPathPolicy.Normalize(
                             sourceRoot, asset.RelativePath);
-                        await AddAsync(full, "snapshot/assets/" + relative, asset.Sha256);
+                        await AddAsync(full, "snapshot/assets/" + relative, asset.Sha256,
+                            ProjectPathPolicy.MaximumResourceBytes(asset.Kind));
                     }
                     if (requiredIds.Count != 0)
                         throw new InvalidDataException(
@@ -404,7 +417,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         throw new InvalidDataException(
                             "烧录 Profile 在检测期间发生变化，不能归档为本次冻结的配置。");
                     await AddAsync(fullFlashProfilePath, "snapshot/flash-profile.json",
-                        flashProfileSha256);
+                        flashProfileSha256,
+                        ProjectPathPolicy.MaximumResourceBytes("flash-settings"));
                     // Archive the exact firmware file loaded by the real
                     // flash profile, not just its name or a claimed job hash.
                     // The independent Seed/Key safety file is deliberately
@@ -413,7 +427,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         sourceRoot, profile.Profile.FirmwareRelativePath!);
                     await AddAsync(firmwarePath,
                         "snapshot/firmware/" + Path.GetFileName(firmwarePath),
-                        profile.Profile.FirmwareSha256);
+                        profile.Profile.FirmwareSha256,
+                        ProjectPathPolicy.MaximumResourceBytes("firmware"));
                     var references = ProjectWavePaths.References(sourceRoot);
                     // The mutable catalog may also hold years of retired
                     // standards. Only the immutable standards that actual
@@ -429,7 +444,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         // path policy already protects authored project files.
                         var safeReport = ProjectPathPolicy.Normalize(_recordRoot,
                             Path.GetRelativePath(_recordRoot, report));
-                        await AddAsync(safeReport, name + "-report.html");
+                        await AddAsync(safeReport, name + "-report.html",
+                            maximumBytes: MaxStructuredReceiptBytes);
                         var raw = Path.Combine(_recordRoot, "test-records",
                             item.RunId.ToString("N") + ".json");
                         // Read only this case's immutable step evidence refs.
@@ -467,7 +483,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         // The ZIP entry must be byte-for-byte the same source
                         // that supplied inspected Facts, even if an external
                         // process edits the file while archiving this DUT.
-                        await AddAsync(raw, name + "-steps-and-can.json", caseSha);
+                        await AddAsync(raw, name + "-steps-and-can.json",
+                            caseSha, MaxStructuredReceiptBytes);
                     }
 
                     // Verified capture/comparison pairs from this run only.
@@ -507,9 +524,10 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         if (expectedSha.Length != 64 || !expectedSha.All(Uri.IsHexDigit))
                             throw new InvalidDataException(
                                 "波形证据校验指纹无效：" + name);
-                        await AddAsync(wavePath, "waves/" + name, expectedSha);
+                        await AddAsync(wavePath, "waves/" + name,
+                            expectedSha, WaveEvidenceCodec.MaxEvidenceBytes);
                         await AddAsync(sidecar, "waves/" + name + ".sha256",
-                            Convert.ToHexString(SHA256.HashData(sidecarBytes)));
+                            Convert.ToHexString(SHA256.HashData(sidecarBytes)), 256);
                     }
 
                     var referenceStore = new WaveReferenceRepository(
@@ -524,8 +542,10 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                             Path.GetRelativePath(sourceRoot,
                                 Path.Combine(references, "assets", filename)));
                         await AddAsync(full, archiveName,
-                            reference.Asset.Fingerprint.Sha256);
-                        await AddAsync(full + ".sha256", archiveName + ".sha256");
+                            reference.Asset.Fingerprint.Sha256,
+                            ProjectPathPolicy.MaximumResourceBytes("wave"));
+                        await AddAsync(full + ".sha256", archiveName + ".sha256",
+                            maximumBytes: 256);
                     }
 
                     var manifest = zip.CreateEntry("archive-manifest.json",
