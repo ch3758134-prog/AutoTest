@@ -88,6 +88,30 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void RepeatedBarcodeFromDifferentScannerMustNotInheritOldStart()
+    {
+        var scanner = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Scanner.cs"));
+        var received = scanner.IndexOf(
+            "private void OnCompleteBarcodeReceived(", StringComparison.Ordinal);
+        var invalidate = scanner.IndexOf(
+            "InvalidateScan(\"收到新编号或更换扫码设备", received,
+            StringComparison.Ordinal);
+        var source = scanner.IndexOf(
+            "previous.ScannerPort, observation.SourcePort", received,
+            StringComparison.Ordinal);
+        var reuse = scanner.IndexOf(
+            "currentScan.ScannerPort, observation.SourcePort", source,
+            StringComparison.Ordinal);
+        var pending = scanner.IndexOf(
+            "Repeated pending barcode: keep the original START observer.",
+            reuse, StringComparison.Ordinal);
+        Assert.True(received >= 0 && source > received &&
+            invalidate > source && reuse > invalidate && pending > reuse,
+            "Changing a verified scanner must rebind its barcode even when the ECU text is identical.");
+    }
+
+    [Fact]
     public void ProductionHidAndComUseTheSameVerifiedSourceAtStartAndScan()
     {
         var home = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
