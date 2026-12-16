@@ -613,8 +613,9 @@ public static class ProductionInspectionArchive
     /// </summary>
     public static void CommitTerminal(DateTimeOffset startedUtc, Guid runId,
         string terminalOutcome, string? root = null,
-        bool requireArchive = true)
+        bool requireArchive = true, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         if (runId == Guid.Empty || string.IsNullOrWhiteSpace(terminalOutcome) ||
             terminalOutcome == "执行中")
             throw new InvalidDataException("本次正式检测尚未形成终态，禁止归档提交。");
@@ -663,6 +664,10 @@ public static class ProductionInspectionArchive
                 output.Write(bytes);
                 output.Flush(flushToDisk: true);
             }
+            // Marker creation is the durable linearization point for a
+            // completed inspection. A STOP before this point rejects the
+            // candidate and leaves the original evidence uncommitted.
+            ct.ThrowIfCancellationRequested();
             File.Move(temp, marker);
             if (!VerifyTerminal(folder, runId, terminalOutcome,
                     Sha(json), Sha(html)))
