@@ -44,31 +44,34 @@ public static class DesktopWindowSizing
 
         var owner = dialog.Owner is { IsLoaded: true } loaded ? loaded : null;
         var target = owner ?? dialog;
+        FitWithinRectangle(dialog, owner, VisibleWorkArea(target));
+    }
+
+    /// <summary>
+    /// The current physical monitor for a loaded WPF window or anchored
+    /// control. Popups, unlike independent windows, have no HWND until
+    /// displayed; their trigger provides the live monitor and DPI context.
+    /// </summary>
+    public static System.Windows.Rect VisibleWorkArea(FrameworkElement anchor)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        var target = anchor as Window ?? Window.GetWindow(anchor);
+        if (target is null || !target.IsLoaded)
+            return SystemParameters.WorkArea;
         var hwnd = new WindowInteropHelper(target).Handle;
-        var source = PresentationSource.FromVisual(target);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         var monitor = hwnd != nint.Zero
             ? MonitorFromWindow(hwnd, MonitorDefaultToNearest)
             : nint.Zero;
+        if (monitor == nint.Zero || !GetMonitorInfo(monitor, ref info))
+            return SystemParameters.WorkArea;
 
-        Rect work;
-        if (monitor != nint.Zero && GetMonitorInfo(monitor, ref info))
-        {
-            work = info.Work;
-        }
-        else
-        {
-            // Fallback for an HWND that has not yet attached to a monitor.
-            // SystemParameters.WorkArea is already in primary monitor DIPs.
-            FitWithinRectangle(dialog, owner, SystemParameters.WorkArea);
-            return;
-        }
-
+        var source = PresentationSource.FromVisual(target);
         var transform = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
-        var first = transform.Transform(new Point(work.Left, work.Top));
-        var last = transform.Transform(new Point(work.Right, work.Bottom));
-        FitWithinRectangle(dialog, owner, new RectD(first.X, first.Y,
-            last.X - first.X, last.Y - first.Y).ToWindowsRect());
+        var first = transform.Transform(new Point(info.Work.Left, info.Work.Top));
+        var last = transform.Transform(new Point(info.Work.Right, info.Work.Bottom));
+        return new RectD(first.X, first.Y,
+            last.X - first.X, last.Y - first.Y).ToWindowsRect();
     }
 
     private readonly record struct RectD(double X, double Y, double Width, double Height)
