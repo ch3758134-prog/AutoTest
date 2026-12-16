@@ -67,6 +67,39 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void TestGrantNeverAssignsAReconnectedControllerAsItsOriginalEpoch()
+    {
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.cs"));
+        var actions = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ConfiguredStationActionPort.cs"));
+        var method = hardware.IndexOf("public async Task AuthorizeTestRunAsync(",
+            StringComparison.Ordinal);
+        var grant = hardware.IndexOf("_link.AuthorizePhysicalTestRun(",
+            method, StringComparison.Ordinal);
+        Assert.True(method >= 0 && grant > method);
+        var body = hardware[method..grant];
+        var pinned = body.IndexOf("var requestedEpoch =", StringComparison.Ordinal);
+        var wait = body.IndexOf("await _lifecycle.WaitAsync(ct)",
+            pinned, StringComparison.Ordinal);
+        var check = body.IndexOf("CurrentStationEpoch != requestedEpoch",
+            wait, StringComparison.Ordinal);
+        Assert.True(pinned >= 0 && wait > pinned && check > wait);
+
+        var single = actions.IndexOf("public async Task AuthorizeAsync(",
+            StringComparison.Ordinal);
+        var project = actions.IndexOf("public async Task AuthorizeProjectAsync(",
+            single, StringComparison.Ordinal);
+        Assert.True(single >= 0 && project > single);
+        foreach (var part in new[] { actions[single..project], actions[project..] })
+        {
+            Assert.Contains("var authorizedEpoch = _hardware.CurrentStationEpoch;", part);
+            Assert.Contains("expectedStationEpoch: authorizedEpoch", part);
+            Assert.Contains("_authorizedStationEpoch = authorizedEpoch;", part);
+        }
+    }
+
+    [Fact]
     public void AllTrueTestOutputsRetainAuthorizedUsbEpoch()
     {
         var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
