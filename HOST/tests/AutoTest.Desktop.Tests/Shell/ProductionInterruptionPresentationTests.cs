@@ -102,11 +102,13 @@ public sealed class ProductionInterruptionPresentationTests
             "RecordLocationContracts", "ProductionStationExecutionService.cs"));
         var ignition = application.IndexOf("await RequestIgnOffForCleanupAsync(",
             StringComparison.Ordinal);
-        var release = application.IndexOf("await ReleaseFixtureWithEvidenceAsync(",
+        var releaseGate = application.IndexOf("PeriodicAllowsFixtureRelease(",
             ignition, StringComparison.Ordinal);
+        var release = application.IndexOf("await ReleaseFixtureWithEvidenceAsync(",
+            releaseGate, StringComparison.Ordinal);
         Assert.True(first >= 0 && failed > first && physical > failed &&
-            ignition >= 0 && release > ignition,
-            "A failed 0x52/0x53 must not bypass Application physical cleanup.");
+            ignition >= 0 && releaseGate > ignition && release > releaseGate,
+            "IGN OFF must still be attempted; unconfirmed 0x52/0x53 must block fixture release.");
         Assert.Contains("ReadVerifiedPeriodicCloseoutAsync(", run);
         Assert.Contains("ReadyForProductionTerminal(", run);
     }
