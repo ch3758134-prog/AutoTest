@@ -1538,11 +1538,11 @@ public sealed partial class AutomaticTestHomeViewModel
             projectScope.MarkCompleted();
             } // Project disposal only revokes TEST authority; does NOT stop CAN.
             ct.ThrowIfCancellationRequested();
-            var boardAfter = await _hardware.ReadMcuBroadcastAsync(ct);
-            // A successful TEST or a 0x52 ACK is not a production STOP.
-            // Do not publish PASS/FAIL while the real MCU 0x53 remains RUNNING.
-            ProductionStationExecutionService.RequireProductionPeriodicStopped(
-                formalProduction, boardAfter.Running);
+            // The MCU status must describe the same USB/CAN session that
+            // actually ran this ECU, including after the awaited 0x53 read.
+            var boardAfter =
+                await ProductionStationExecutionService.ReadVerifiedPeriodicCloseoutAsync(
+                    _hardware, frozen, sessionEpoch, formalProduction, ct);
             periodicSessionClosed = true;
             OperatorPeriodicStatus = boardAfter.Running
                 ? "TEST 用例已结束 · 主控 MCU 周期 CAN 保持 " +
