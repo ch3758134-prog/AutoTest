@@ -3,7 +3,9 @@
 
 ## Project-AI-Sys M2 接入（2026-12-15）
 
-**现行正式管理记录**：[`PROJECT_MANAGEMENT.json`](PROJECT_MANAGEMENT.json)，来源 `AutoTest/R1`，按 `project-ai-sys/management/1` 合法事件管理项目目标、C0～C7 工作和责任。现有 #81～#88 均以原编号关联，没有重复创建 Issue。固定框架版本为 [`Project-AI-Sys@6c7d0b2d`](https://github.com/ch3758134-prog/Project-AI-Sys/tree/6c7d0b2dd8e46825eb8010d09dd869115335f5be)；该框架仍属开发候选，不能据此声称本地工作台已完成共享端到端验收。
+**现行正式管理记录**：[`PROJECT_MANAGEMENT.json`](PROJECT_MANAGEMENT.json)，来源 `AutoTest/R1`，按 `project-ai-sys/management/1` 合法事件管理项目目标、C0～C7 工作和责任。现有 #81～#88 均以原编号关联，没有重复创建 Issue。固定框架版本为 [Project-AI-Sys main 固定版 @9c89cfe](https://github.com/ch3758134-prog/Project-AI-Sys/tree/9c89cfe898c074fe393bdc235bf1640a9e05b789)；这次按 Project-AI-Sys 唯一 `main` 的已核对版本更新接入，框架仍属未正式接受的研发候选，不能据此宣称 AutoTest 的本地工作台或硬件已完成验收。
+
+**项目管理系统的三个直接数据入口：**[`PROJECT_MANAGEMENT.json`](PROJECT_MANAGEMENT.json) 是唯一正式目标、工作、授权与验收状态；[`PROJECT_STRUCTURE.json`](PROJECT_STRUCTURE.json) 将已有 C0～C7/#81～#88 和实际源码、资料关联为 8 个业务领域；[`PROJECT_VIEW.json`](PROJECT_VIEW.json) 是有来源的项目整体认识、当前差距与主要产出投影。结构与认识绝不替代管理状态或实物测试结论。
 
 本目录 17～21 资料为既有源码审查、历史计划和验收证据，原文件保留且其中旧 SHA 与旧状态**不能**取代新管理记录和最新真实源码；GitHub 实际 `R1` HEAD 和 Windows/ECU 原始日志分别决定代码与实测事实。以后实际工作状态只追加 M2 事件；Issue 继续用于问题讨论与来源，不在 Issue、Markdown、JSON 三处重复编辑进度。登记本地 Desktop 项目时，仓库 `ch3758134-prog/AutoTest`、管理分支 `R1`、索引 `docs/project-management/current/README.md`，本机目录及硬件实测仍由负责人自行保管。
 
