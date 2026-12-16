@@ -350,10 +350,22 @@ public sealed class LocalResourceLibrary
 }
 
 // Common import boundary for the engineering project and the reusable
- // library. The limit applies to the bytes actually read, not only to a
- // FileInfo length checked before a separate, unbounded ReadAllBytesAsync.
+// library. The limit applies to the bytes actually read, not only to a
+// FileInfo length checked before a separate, unbounded ReadAllBytesAsync.
 internal static class BoundedProjectFileReader
 {
+    // These are the same current editor and resource-library limits; a
+    // physical TEST must never accept a larger version than its author can open.
+    internal static int MaximumForKind(string kind) => kind switch
+    {
+        ProjectWorkspaceService.DbcKind => 4 * 1024 * 1024,
+        ProjectWorkspaceService.TestProgramKind or
+            ProjectWorkspaceService.TestProjectKind or
+            ProjectWorkspaceService.PublicFlowKind or
+            ProjectWorkspaceService.KeyActionsKind => 8 * 1024 * 1024,
+        _ => 64 * 1024 * 1024
+    };
+
     internal static async Task<byte[]> ReadAsync(
         string path, int maximumBytes, CancellationToken ct)
     {
