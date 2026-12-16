@@ -13,6 +13,23 @@ namespace AutoTest.Application.Production;
 public sealed record StationPeriodicCloseout(
     bool Required, bool ConfirmedStopped, string? FailureReason);
 
+public enum StationOutputCloseoutStage
+{
+    IgnOff, FixtureRelease, AuthorityRevoke, RecoveryReadback
+}
+
+public sealed record StationOutputCloseoutFault(
+    StationOutputCloseoutStage Stage, string Message);
+
+/// <summary>
+/// Final physical output facts produced by Application, not WPF property
+/// labels. Unknown recovery is never represented as a successful release.
+/// </summary>
+public sealed record StationOutputCloseoutResult(
+    bool IgnOffConfirmed, bool FixtureReleased, bool FixtureScopeRevoked,
+    bool RecoveryPending, bool ReleaseBlocked,
+    IReadOnlyList<StationOutputCloseoutFault> Faults);
+
 /// <summary>
 /// The one physical production/full-cycle engineering station service.
 /// Validates live USB/CAN epoch and performs real GPIO/IGN/FLASH actions,
@@ -199,6 +216,136 @@ public static class ProductionStationExecutionService
         hardware.RequireFrozenEcuCanSession(expectedEpoch, frozen.EcuCanKbps, ct);
         RequireProductionPeriodicStopped(formalProduction, snapshot.Running);
         return snapshot;
+    }
+
+    /// <summary>
+    /// One controlled Application-owned shutdown transaction for the current
+    /// fixture and IGN authority. Each physical step is individually bounded:
+    /// an IGN failure forbids release, while release failure must not skip
+    /// revoking authority or checking the durable UNKNOWN recovery marker.
+    /// Callback functions report and persist physical intent only.
+    /// </summary>
+    public static async Task<StationOutputCloseoutResult>
+        CloseStationPhysicalOutputsAsync(
+            HardwareConnectionService hardware, StationFixtureExecutionPlan plan,
+            FrozenProductionPreparation frozen, long expectedEpoch, Guid attemptId,
+            bool physicalAttempted, bool fixtureScopeGranted,
+            bool fixturePressComplete, bool fixtureActuationAttempted,
+            bool ignOnAttempted, bool ignOffPreviouslyConfirmed,
+            bool recoveryPreviouslyArmed,
+            Action beforeIgnOff, Action onIgnOffAcknowledged,
+            Action beforeFixtureRelease,
+            Action<StationClampAction> beforeClampRelease,
+            Action<StationClampAction, byte> onClampReleaseAcknowledged)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(beforeIgnOff);
+        ArgumentNullException.ThrowIfNull(onIgnOffAcknowledged);
+        ArgumentNullException.ThrowIfNull(beforeFixtureRelease);
+        ArgumentNullException.ThrowIfNull(beforeClampRelease);
+        ArgumentNullException.ThrowIfNull(onClampReleaseAcknowledged);
+        var faults = new List<StationOutputCloseoutFault>();
+        var ignOff = ignOffPreviouslyConfirmed;
+        var released = false;
+        var revoked = false;
+        var releaseBlocked = false;
+        var recoveryPending = recoveryPreviouslyArmed;
+
+        if (physicalAttempted)
+        {
+            if (fixtureScopeGranted && ignOnAttempted)
+            {
+                try
+                {
+                    await RequestIgnOffForCleanupAsync(
+                        hardware, frozen, expectedEpoch, fixtureScopeGranted,
+                        ignOnAttempted, beforeIgnOff, onIgnOffAcknowledged);
+                    ignOff = true;
+                }
+                catch (Exception error) when (error is not OutOfMemoryException and
+                    not AccessViolationException)
+                {
+                    ignOff = false;
+                    faults.Add(new(StationOutputCloseoutStage.IgnOff, error.Message));
+                }
+            }
+            if (InspectionRunFacts.CanRequestFixtureRelease(
+                    fixtureScopeGranted, fixturePressComplete, ignOff,
+                    hardware.IsConnected &&
+                    hardware.CurrentStationEpoch == expectedEpoch,
+                    hardware.IsTestRunApproved, hardware.IsFlashSecuritySensitive))
+            {
+                try
+                {
+                    beforeFixtureRelease();
+                    await ReleaseFixtureWithEvidenceAsync(
+                        hardware, plan, frozen, expectedEpoch, fixtureScopeGranted,
+                        fixturePressComplete, ignOff, beforeClampRelease,
+                        onClampReleaseAcknowledged);
+                    released = true;
+                }
+                catch (Exception error) when (error is not OutOfMemoryException and
+                    not AccessViolationException)
+                {
+                    faults.Add(new(StationOutputCloseoutStage.FixtureRelease,
+                        error.Message));
+                }
+            }
+            else if (fixtureActuationAttempted)
+            {
+                releaseBlocked = true;
+            }
+        }
+        // Revocation is mandatory whenever a grant was obtained, regardless
+        // of STOP, USB failures or missing mechanical release evidence.
+        if (fixtureScopeGranted)
+        {
+            try
+            {
+                await RevokeFixtureScopeAsync(hardware, frozen);
+                revoked = true;
+            }
+            catch (Exception error) when (error is not OutOfMemoryException and
+                not AccessViolationException)
+            {
+                faults.Add(new(StationOutputCloseoutStage.AuthorityRevoke,
+                    error.Message));
+            }
+        }
+
+        // Recover from a journal that was committed just before a failed UI
+        // callback. The durable UNKNOWN marker, not a ViewModel bool, decides
+        // whether release is certified or requires human inspection.
+        try
+        {
+            var pending = StationActuationRecoveryStore.ReadPending();
+            if (pending is not null)
+            {
+                recoveryPending = true;
+                if (pending.AttemptId != attemptId)
+                    faults.Add(new(StationOutputCloseoutStage.RecoveryReadback,
+                        "工位待核查记录不属于本次 ECU，禁止自动清除。"));
+            }
+            if (recoveryPending && released && revoked &&
+                !faults.Any(x => x.Stage == StationOutputCloseoutStage.RecoveryReadback))
+            {
+                await ConfirmNormalFixtureReleaseAsync(hardware, plan,
+                    attemptId, expectedEpoch);
+                recoveryPending = false;
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException and
+            not AccessViolationException)
+        {
+            recoveryPending = true;
+            faults.Add(new(StationOutputCloseoutStage.RecoveryReadback,
+                error.Message));
+        }
+        return new StationOutputCloseoutResult(
+            ignOff, released, revoked, recoveryPending,
+            releaseBlocked, faults);
     }
 
     /// <summary>
