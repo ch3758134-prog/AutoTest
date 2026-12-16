@@ -128,7 +128,24 @@ public sealed class CanToolXmlProfileReader : IFlashParameterSource
 
     public void LoadRelatedJson(string path)
     {
-        using var json=JsonDocument.Parse(File.ReadAllBytes(path),new JsonDocumentOptions
+        // Related settings are optional text, not firmware. Parse only a
+        // bounded byte image; the initial length check alone is insufficient
+        // if an external process expands the file while importing.
+        const int maxSettingsBytes = 1024 * 1024;
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.Read, 16384, FileOptions.SequentialScan);
+        if (input.Length is < 1 or > maxSettingsBytes)
+            throw new InvalidDataException("CanTool settings.json 为空或超过 1 MiB。");
+        using var buffer = new MemoryStream((int)input.Length);
+        var chunk = new byte[16384];
+        int read;
+        while ((read = input.Read(chunk, 0, chunk.Length)) != 0)
+        {
+            if (buffer.Length + read > maxSettingsBytes)
+                throw new InvalidDataException("CanTool settings.json 读取期间超限。");
+            buffer.Write(chunk, 0, read);
+        }
+        using var json=JsonDocument.Parse(buffer.ToArray(),new JsonDocumentOptions
         { CommentHandling=JsonCommentHandling.Skip, AllowTrailingCommas=true, MaxDepth=32 });
         if(json.RootElement.ValueKind!=JsonValueKind.Object)
             throw new FormatException("settings.json 必须是 JSON 对象。");
