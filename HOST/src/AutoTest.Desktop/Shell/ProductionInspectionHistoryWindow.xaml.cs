@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Security.Cryptography;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
@@ -246,14 +245,8 @@ public partial class ProductionInspectionHistoryWindow : Window
             ExportArchiveButton.IsEnabled = false;
             var destination = dialog.FileName;
             await Task.Run(() =>
-            {
-                File.Copy(source, destination, overwrite: true);
-                using var original = File.OpenRead(source);
-                using var exported = File.OpenRead(destination);
-                if (!SHA256.HashData(original).AsSpan().SequenceEqual(
-                        SHA256.HashData(exported)))
-                    throw new IOException("检测档案复制后校验失败，请重新导出。");
-            });
+                ProductionInspectionArchive.CopyArchiveWithHashCheck(
+                    source, destination));
             StatusText.Text = "检测档案已导出：" + destination;
         }
         catch (Exception error) when (error is IOException or InvalidDataException or
