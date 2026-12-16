@@ -99,7 +99,7 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.True(first >= 0 && failed > first && physical > failed &&
             ignition > physical && release > ignition,
             "A failed 0x52/0x53 must not jump past safe physical cleanup.");
-        Assert.Contains("RequireProductionPeriodicStopped(", run);
+        Assert.Contains("ReadVerifiedPeriodicCloseoutAsync(", run);
         Assert.Contains("ReadyForProductionTerminal(", run);
     }
 
