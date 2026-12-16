@@ -18,6 +18,10 @@ public sealed class EcuCanFixtureFeedbackTests
             EvidenceQuality.HostObserved, 1, 0, EvidenceRef.New());
 
         Assert.True(EcuCanFixtureFeedback.IsEligibleEcuFrame(observation, afterPress));
+        // A CAN event received at or before the authenticated USB IGN
+        // dispatch boundary is not evidence of ignition-triggered readiness.
+        Assert.False(EcuCanFixtureFeedback.IsEligibleEcuFrame(
+            observation, observation.Time.Utc));
         Assert.False(EcuCanFixtureFeedback.IsEligibleEcuFrame(observation,
             afterPress.AddSeconds(1)));
         Assert.False(EcuCanFixtureFeedback.IsEligibleEcuFrame(observation with
