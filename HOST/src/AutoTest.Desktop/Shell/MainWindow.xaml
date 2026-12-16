@@ -159,7 +159,7 @@
        <Separator/>
        <MenuItem Header="波形工作台" Command="{Binding OpenWaveWorkbenchCommand}"/>
        <MenuItem Header="UDS 诊断" Command="{Binding OpenUdsWorkbenchCommand}"/>
-       <MenuItem Header="ECU 烧录调试" Command="{Binding OpenFlashWorkbenchCommand}"/>
+       <MenuItem Header="烧录调试" Command="{Binding OpenFlashWorkbenchCommand}"/>
       </MenuItem>
       <MenuItem Header="设备调试" Padding="11,5" ToolTip="直接操作和查看真实工位硬件">
        <MenuItem Header="手动台架" Command="{Binding OpenManualBenchCommand}"/>
@@ -186,7 +186,7 @@
       <Separator/>
       <MenuItem Header="工程资源…" Command="{Binding OpenEngineeringResourcesCommand}"/>
        <MenuItem Header="资源库…" Command="{Binding OpenResourceLibraryCommand}"/>
-      <MenuItem Header="工程 FLASH 参数" Command="{Binding OpenNativeFlashProfileCommand}"/>
+      <MenuItem Header="工程烧录配置" Command="{Binding OpenNativeFlashProfileCommand}"/>
       <MenuItem Header="调整测试顺序" Command="{Binding OpenFirstTestProjectCommand}"/>
       <MenuItem Header="新建测试用例" Command="{Binding NewTestProgramCommand}"/>
       <Separator/>
