@@ -461,6 +461,36 @@ public sealed class WaveComparatorTests
     }
 
     [Fact]
+    public void RuntimeWaveStoreRejectsOversizedSourceAndChecksumWithoutReadingThem()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "wave-size-safety-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new WaveEvidenceStore(root);
+            var document = new WaveEvidenceDocument(EvidenceRef.New(), "Capture",
+                Series(), null, null, null, null, null, null, null, null, T0);
+            var id = store.Write(document);
+            Assert.Equal(id, store.Read(id).Id);
+            var path = Path.Combine(root, id.Value.ToString("N") + ".wave.json");
+            var sidecar = path + ".sha256";
+            using (var badDigest = File.OpenWrite(sidecar))
+                badDigest.SetLength(4096);
+            Assert.Throws<InvalidDataException>(() => store.Read(id));
+            Assert.False(store.Verify(id));
+
+            using (var oversized = File.OpenWrite(path))
+                oversized.SetLength(WaveEvidenceCodec.MaxEvidenceBytes + 1L);
+            Assert.Throws<InvalidDataException>(() => store.Read(id));
+            Assert.False(store.Verify(id));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void EvidenceJsonRejectsNaNAndCorruptedSchema()
     {
         var document = new WaveEvidenceDocument(EvidenceRef.New(), "Capture",
