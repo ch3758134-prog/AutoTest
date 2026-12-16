@@ -12,9 +12,17 @@ public static class DbcDocumentStore
     {
         var path = Path.GetFullPath(file);
         var info = new FileInfo(path);
-        if (!info.Exists || info.Length > 4 * 1024 * 1024)
-            throw new ProjectDataException("DBC_FILE", "File is missing or exceeds limit.");
-        var data = await File.ReadAllBytesAsync(path, ct);
+        if (!info.Exists)
+            throw new ProjectDataException("DBC_FILE", "DBC 文件不存在。");
+        byte[] data;
+        try
+        {
+            data = await BoundedProjectFileReader.ReadAsync(path, 4 * 1024 * 1024, ct);
+        }
+        catch (InvalidDataException error)
+        {
+            throw new ProjectDataException("DBC_FILE", "DBC 文件为空或超过 4 MB：" + error.Message);
+        }
         var source = DbcSource.Load(data); // fail closed for non-UTF8 sources
         var document = DbcWorkbenchDocument.Import(Path.GetFileNameWithoutExtension(path), source.Text);
         return (document, new DbcFileReceipt(path, source.Sha256, document.Model.Revision));
@@ -27,14 +35,20 @@ public static class DbcDocumentStore
         Directory.CreateDirectory(parent);
         if (File.Exists(path))
         {
-            if (string.IsNullOrWhiteSpace(expectedFileHash) ||
-                !string.Equals(Hash(await File.ReadAllBytesAsync(path, ct)), expectedFileHash, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(expectedFileHash))
+                throw new ProjectDataException("DBC_FILE_CONFLICT", "DBC changed on disk or wasn't opened first.");
+            await using var existing = File.OpenRead(path);
+            var currentSha = Convert.ToHexString(
+                await SHA256.HashDataAsync(existing, ct));
+            if (!string.Equals(currentSha, expectedFileHash, StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("DBC_FILE_CONFLICT", "DBC changed on disk or wasn't opened first.");
         }
         else if (!string.IsNullOrEmpty(expectedFileHash))
             throw new ProjectDataException("DBC_FILE_CONFLICT", "Expected DBC disappeared.");
         var content = document.ExportText();
         var bytes = new UTF8Encoding(false).GetBytes(content);
+        if (bytes.Length is < 1 or > 4 * 1024 * 1024)
+            throw new ProjectDataException("DBC_FILE", "DBC 编辑结果为空或超过 4 MB，无法安全保存。");
         var temporary = Path.Combine(parent, "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
