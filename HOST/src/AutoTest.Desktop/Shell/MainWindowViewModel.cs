@@ -302,6 +302,12 @@ public sealed partial class MainWindowViewModel : BindableBase
                     _ = flowEditor.SynchronizeSavedRevisionAsync();
             }
             ReconcileResourceTree();
+            // One UI-dispatched owner updates resource and navigation state.
+            // ProjectWorkspaceService may raise CurrentChanged from an I/O
+            // continuation; neither command updates nor resource collections
+            // may run on that background thread.
+            RefreshEngineeringResourceWorkspaceState();
+            OpenEngineeringHomeCommand.RaiseCanExecuteChanged();
             // The independent CAN monitor is permanently docked in the
             // engineering workspace, not owned by the specialist tool tab.
             // Only project/DBC revision changes rebind its decoder: TEST case
