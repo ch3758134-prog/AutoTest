@@ -1745,6 +1745,7 @@ public sealed class TestEditorViewModel : BindableBase
         if (selected is null) return;
         _runLaunchPending = true;
         _runLaunchCancelled = false;
+        var launchedRealRun = false;
         RefreshCommands();
         try
         {
@@ -1807,6 +1808,7 @@ public sealed class TestEditorViewModel : BindableBase
             PrepareRunApproval(step.Id);
         if (_preparedRunDocument is null || _preparedStepId != step.Id) return;
         if (_runLaunchCancelled) return;
+        launchedRealRun = true;
         await RunRealAsync(singleStep: true);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -1817,7 +1819,7 @@ public sealed class TestEditorViewModel : BindableBase
         }
         finally
         {
-            if (_runLaunchCancelled && !IsBusy)
+            if (_runLaunchCancelled && !launchedRealRun && !IsBusy)
             {
                 RunVisualStatus = "已取消";
                 RunCurrentStep = "本次运行未启动";
