@@ -123,6 +123,7 @@ public sealed partial class ProjectWorkspaceService
                 planPath, BoundedProjectFileReader.MaximumForKind(TestProjectKind), ct));
             var caseData = new UTF8Encoding(false).GetBytes(
                 TestDocumentCodec.Serialize(caseDocument));
+            BoundedProjectFileReader.RequireStorable(TestProgramKind, caseData.LongLength);
             var caseRelative = ProjectStorageLayout.TestCasePath(name);
             if (File.Exists(ProjectPathPolicy.Normalize(current.RootDirectory, caseRelative)))
                 throw new IOException("用例文件已存在：" + caseRelative +
@@ -140,6 +141,7 @@ public sealed partial class ProjectWorkspaceService
                         FolderId: null, Position: nextRootPosition)]
             };
             var nextPlanBytes = TestProjectCodec.Encode(newPlan);
+            BoundedProjectFileReader.RequireStorable(TestProjectKind, nextPlanBytes.LongLength);
             var planSha = Convert.ToHexString(SHA256.HashData(nextPlanBytes)).ToLowerInvariant();
             var nextPlanAsset = planAsset with
             {
