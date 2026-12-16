@@ -387,6 +387,16 @@ public static class InspectionRunFacts
            hasFailure)) || redStop);
 
     /// <summary>
+    /// Engineering may intentionally keep periodic CAN running after an
+    /// ordinary full-cycle verification. But once the station has REQUIRED
+    /// 0x52 STOP (formal production or interruption), an unconfirmed 0x53
+    /// must block automatic fixture release, even if IGN OFF was acknowledged.
+    /// </summary>
+    public static bool PeriodicAllowsFixtureRelease(
+        StationPeriodicCloseout periodic) =>
+        !periodic.Required || periodic.ConfirmedStopped;
+
+    /// <summary>
     /// IGN OFF cannot contend with an active TEST/FLASH USB lease or a
     /// changed controller session. A GPIO ACK is not a voltage measurement.
     /// </summary>
