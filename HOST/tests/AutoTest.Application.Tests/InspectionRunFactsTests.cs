@@ -625,6 +625,65 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public async Task PeriodicStopFailureIsReturnedWithoutMaskingPhysicalCleanup()
+    {
+        await using var disconnectedController = new HardwareConnectionService();
+        var stopped = await ProductionStationExecutionService
+            .TryStopPeriodicForCloseoutAsync(
+                disconnectedController,
+                stationAttempted: true, periodicAlreadyStopped: false,
+                formalProduction: true, operatorCancelled: false,
+                cancellationRequested: false, executionFault: false,
+                emergencyStop: false);
+        Assert.True(stopped.Required);
+        Assert.False(stopped.ConfirmedStopped);
+        Assert.False(string.IsNullOrWhiteSpace(stopped.FailureReason));
+
+        // A completed engineering run does not issue a hidden MCU stop.
+        var engineering = await ProductionStationExecutionService
+            .TryStopPeriodicForCloseoutAsync(
+                disconnectedController,
+                stationAttempted: true, periodicAlreadyStopped: true,
+                formalProduction: false, operatorCancelled: false,
+                cancellationRequested: false, executionFault: false,
+                emergencyStop: false);
+        Assert.False(engineering.Required);
+        Assert.False(engineering.ConfirmedStopped);
+        Assert.Null(engineering.FailureReason);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void OnlyProductionRejectsAnMcuStillTransmittingAfterTest(
+        bool production, bool allowed)
+    {
+        if (allowed)
+            ProductionStationExecutionService.RequireProductionPeriodicStopped(
+                production, mcuRunning: true);
+        else
+            Assert.Throws<IOException>(() =>
+                ProductionStationExecutionService.RequireProductionPeriodicStopped(
+                    production, mcuRunning: true));
+        // 0x53 STOPPED is permitted in both product modes.
+        ProductionStationExecutionService.RequireProductionPeriodicStopped(
+            production, mcuRunning: false);
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, true, true, true)]
+    [InlineData(false, true, true, true, true, true, false)]
+    [InlineData(true, true, false, true, true, true, false)]
+    [InlineData(true, true, true, false, true, true, false)]
+    [InlineData(true, true, true, true, true, false, false)]
+    public void FormalTerminalRequiresPeriodicsAndStationOutputsResolved(
+        bool mcuStopped, bool fixtureAttempted, bool fixtureReleased,
+        bool fixtureRevoked, bool ignAttempted, bool ignOff, bool allowed) =>
+        Assert.Equal(allowed, InspectionRunFacts.ReadyForProductionTerminal(
+            mcuStopped, fixtureAttempted, fixtureReleased, fixtureRevoked,
+            ignAttempted, ignOff));
+
+    [Fact]
     public async Task NormalEngineeringCaseCloseoutNeverImplicitlyStopsMcuPeriodic()
     {
         await using var disconnectedController = new HardwareConnectionService();
