@@ -1,5 +1,12 @@
 # AutoTest · 当前项目管理唯一入口（R1）
 
+
+## Project-AI-Sys M2 接入（2026-12-15）
+
+**现行正式管理记录**：[`PROJECT_MANAGEMENT.json`](PROJECT_MANAGEMENT.json)，来源 `AutoTest/R1`，按 `project-ai-sys/management/1` 合法事件管理项目目标、C0～C7 工作和责任。现有 #81～#88 均以原编号关联，没有重复创建 Issue。固定框架版本为 [`Project-AI-Sys@6c7d0b2d`](https://github.com/ch3758134-prog/Project-AI-Sys/tree/6c7d0b2dd8e46825eb8010d09dd869115335f5be)；该框架仍属开发候选，不能据此声称本地工作台已完成共享端到端验收。
+
+本目录 17～21 资料为既有源码审查、历史计划和验收证据，原文件保留且其中旧 SHA 与旧状态**不能**取代新管理记录和最新真实源码；GitHub 实际 `R1` HEAD 和 Windows/ECU 原始日志分别决定代码与实测事实。以后实际工作状态只追加 M2 事件；Issue 继续用于问题讨论与来源，不在 Issue、Markdown、JSON 三处重复编辑进度。登记本地 Desktop 项目时，仓库 `ch3758134-prog/AutoTest`、管理分支 `R1`、索引 `docs/project-management/current/README.md`，本机目录及硬件实测仍由负责人自行保管。
+
 > 更新：2026-12-09（America/Los_Angeles） · 审查的实际 HOST 源码：`R1@d51e15a005ea59407488763929714e5fe36c6cd5`。**此目录记录当前计划，不代表已完成 Windows/ECU 验收。**
 
 **先读这四份现行资料**，不从旧日期的 P0/G4 或 2026-11-19 R1 文件推断当前状态：
