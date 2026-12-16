@@ -60,8 +60,11 @@ public sealed class ProductionInspectionArchiveTests
         bool includeReferencedWave = false, bool waveOwnedByOtherCase = false,
         long? claimedCanReceived = null, bool emptyCanStream = false,
         bool emptyCaseFacts = false, bool falseAssertionInPass = false,
-        bool missingStandardSnapshot = false)
+        bool missingStandardSnapshot = false,
+        bool wrongFirmwareManifestHash = false, bool wrongProfileFirmwareHash = false)
     {
+        var firmware = Encoding.UTF8.GetBytes(":00000001FF\n");
+        var firmwareHash = Convert.ToHexString(SHA256.HashData(firmware));
         var evidence = new Dictionary<string, byte[]>
         {
             ["inspection.json"] = File.ReadAllBytes(receipt),
@@ -72,9 +75,13 @@ public sealed class ProductionInspectionArchiveTests
                     Kind = "CAN_RX_OBSERVED", Data = canContents
                 }) + "\n"),
             ["snapshot/project.autotest"] = Encoding.UTF8.GetBytes("test-project"),
-            ["snapshot/flash-profile.json"] = Encoding.UTF8.GetBytes("{}"),
-            ["snapshot/firmware/firmware.hex"] =
-                Encoding.UTF8.GetBytes(":00000001FF\n")
+            ["snapshot/flash-profile.json"] = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                FirmwareRelativePath = "FLASH/固件/firmware.hex",
+                FirmwareSha256 = wrongProfileFirmwareHash
+                    ? new string('A', 64) : firmwareHash
+            }),
+            ["snapshot/firmware/firmware.hex"] = firmware
         };
         using (var parent = JsonDocument.Parse(evidence["inspection.json"]))
         {
@@ -169,6 +176,8 @@ public sealed class ProductionInspectionArchiveTests
             InspectionId = inspectionId,
             CanReceived = claimedCanReceived ?? 1L,
             CanTxUsbAcknowledged = 0L, DroppedEvents = captureDropped,
+            FirmwareSha256 = wrongFirmwareManifestHash
+                ? new string('B', 64) : firmwareHash,
             Files = evidence.Select(item => new
             {
                 Name = item.Key,
@@ -802,6 +811,35 @@ public sealed class ProductionInspectionArchiveTests
             Assert.Contains("归档", row.Error);
             Assert.Equal(1, ProductionInspectionArchive.ReadDay(
                 started.LocalDateTime.Date, root).Corrupt);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void CertifiedFirmwareMustMatchBothFlashProfileAndJobHash(
+        bool wrongManifest, bool wrongProfile)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-flash-identity-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(6), "ECU-FLASH-HASH", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN1",
+                wrongFirmwareManifestHash: wrongManifest,
+                wrongProfileFirmwareHash: wrongProfile);
+            Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.False(File.Exists(Path.Combine(folder, stem + ".committed.json")));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

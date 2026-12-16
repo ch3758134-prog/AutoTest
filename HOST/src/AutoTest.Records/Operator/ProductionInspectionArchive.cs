@@ -115,6 +115,7 @@ public static class ProductionInspectionArchive
                 name.Length > "snapshot/firmware/".Length))
             throw new InvalidDataException("检测档案缺少完整记录、CAN 或工程快照。");
 
+        ValidateFirmwareSnapshot(entries, checkedFiles, root);
         ValidateCanTrace(entries, root, formalOutcome);
 
         // The parent may list several CASE RunIds. A ZIP that contains only
@@ -231,6 +232,40 @@ public static class ProductionInspectionArchive
                 throw new InvalidDataException(
                     "正式检测 PASS/FAIL 与整组 TEST 用例及判定证据不一致。");
         }
+    }
+
+
+    private static void ValidateFirmwareSnapshot(
+        Dictionary<string, ZipArchiveEntry> entries,
+        Dictionary<string, string> checkedFiles, JsonElement archiveManifest)
+    {
+        var firmwareEntries = checkedFiles.Keys.Where(name =>
+            name.StartsWith("snapshot/firmware/", StringComparison.Ordinal)).ToArray();
+        if (firmwareEntries.Length != 1 ||
+            !archiveManifest.TryGetProperty("FirmwareSha256", out var jobHash) ||
+            jobHash.ValueKind != JsonValueKind.String ||
+            !string.Equals(checkedFiles[firmwareEntries[0]], jobHash.GetString(),
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(
+                "烧录归档固件源文件与实际冻结 Job 的 SHA256 不一致。");
+
+        using var profileStream = entries["snapshot/flash-profile.json"].Open();
+        using var profileDocument = JsonDocument.Parse(profileStream,
+            new JsonDocumentOptions { MaxDepth = 32 });
+        var profile = profileDocument.RootElement;
+        if (!profile.TryGetProperty("FirmwareSha256", out var pinnedHash) ||
+            pinnedHash.ValueKind != JsonValueKind.String ||
+            !string.Equals(pinnedHash.GetString(), jobHash.GetString(),
+                StringComparison.OrdinalIgnoreCase) ||
+            !profile.TryGetProperty("FirmwareRelativePath", out var sourcePath) ||
+            sourcePath.ValueKind != JsonValueKind.String ||
+            sourcePath.GetString() is not { Length: > 0 } relativePath ||
+            !string.Equals(firmwareEntries[0],
+                "snapshot/firmware/" + Path.GetFileName(
+                    relativePath.Replace('\\', '/')),
+                StringComparison.Ordinal))
+            throw new InvalidDataException(
+                "烧录配置引用的固件文件或 SHA256 与本次真实烧录快照不一致。");
     }
 
     private static void ValidateCanTrace(Dictionary<string, ZipArchiveEntry> entries,
