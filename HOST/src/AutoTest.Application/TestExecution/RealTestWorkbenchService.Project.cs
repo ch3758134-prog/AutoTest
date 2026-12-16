@@ -4,6 +4,7 @@ using AutoTest.Application.Production;
 using System.Text;
 using System.Text.Json;
 using AutoTest.Core;
+using AutoTest.Contracts;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using AutoTest.Records.Operator;
@@ -75,7 +76,8 @@ public sealed partial class RealTestWorkbenchService
         string dutIdentity, CancellationToken ct = default,
         bool allowOrderedSubset = false, bool productionRun = false,
         string? scannerMarker = null, OpenProjectContext? runProject = null,
-        string? outputDirectory = null)
+        string? outputDirectory = null,
+        IReadOnlyList<ReferenceRef>? frozenWaveReferences = null)
     {
         if (projectRunId == Guid.Empty || orderedCases.Count == 0 ||
             !allowOrderedSubset && string.IsNullOrWhiteSpace(dutIdentity))
@@ -146,6 +148,15 @@ public sealed partial class RealTestWorkbenchService
                 maps.Add(mapping);
             }
             var union = maps.ToArray();
+            await waveSource.FreezeProfileReferencesAsync(union, ct);
+            var actualWavePins = waveSource.PinnedReferenceAssets;
+            if (productionRun)
+            {
+                if (frozenWaveReferences is null ||
+                    !SamePinnedWaveReferences(frozenWaveReferences, actualWavePins))
+                    throw new InvalidDataException(
+                        "当前工程波形标准已不同于本台扫码时固定的版本，不能执行 TEST。");
+            }
             await _signals.BindAsync(union, ct, runProject);
             actions = new ConfiguredStationActionPort(_hardware, _projects, project);
             await actions.PrepareAsync(union, ct);
@@ -156,14 +167,17 @@ public sealed partial class RealTestWorkbenchService
             var grantMaterial = "AUTOTEST_R1_PROJECT_SCOPE_V1\n" +
                 projectRunId.ToString("N") + "\n" + project.Definition.Id.Value +
                 "\n" + project.ManifestSha256 + "\n" + dutIdentity + "\n" +
-                epoch + "\n" + string.Join("\n", pinned.Select(x => x.Id + "=" + x.Sha));
+                epoch + "\n" + string.Join("\n", pinned.Select(x => x.Id + "=" + x.Sha)) +
+                "\nWAVE-ASSETS\n" + string.Join("\n", actualWavePins.Select(x =>
+                    x.Asset.Id.Value.ToString("N") + ":" + x.Asset.Revision.Value +
+                    ":" + x.Asset.Fingerprint.Sha256));
             var fingerprint = Convert.ToHexString(
                 SHA256.HashData(Encoding.UTF8.GetBytes(grantMaterial)));
             var session = new ProjectExecutionSession(this, actions, project,
                 projectRunId, dutIdentity, epoch, fingerprint, pinned,
                 allowOrderedSubset, productionRun, scannerMarker,
                 independentProject: runProject is not null,
-                recordRoot: recordRoot);
+                recordRoot: recordRoot, waveReferences: actualWavePins);
             pending = session;
             // Durable parent receipt before the first physical TEST write.
             await session.PersistAsync("PREPARED", CancellationToken.None);
@@ -202,6 +216,17 @@ public sealed partial class RealTestWorkbenchService
         }
     }
 
+    /// <summary>Canonical identity comparison for frozen reference bytes.</summary>
+    private static bool SamePinnedWaveReferences(
+        IEnumerable<ReferenceRef> expected, IEnumerable<ReferenceRef> actual)
+    {
+        var left = expected.OrderBy(x => x.Asset.Id.Value).ToArray();
+        var right = actual.OrderBy(x => x.Asset.Id.Value).ToArray();
+        return left.Length == left.Select(x => x.Asset.Id.Value).Distinct().Count() &&
+            right.Length == right.Select(x => x.Asset.Id.Value).Distinct().Count() &&
+            left.SequenceEqual(right);
+    }
+
     public sealed class ProjectExecutionSession : IAsyncDisposable
     {
         private readonly RealTestWorkbenchService _owner;
@@ -212,6 +237,7 @@ public sealed partial class RealTestWorkbenchService
         private readonly long _stationEpoch;
         private readonly string _dut;
         private readonly (TestDocumentId Id, string Sha)[] _pinnedCases;
+        private readonly Dictionary<Guid, ReferenceRef> _pinnedWaveReferences;
         private readonly bool _allowOrderedSubset;
         private readonly Dictionary<string, TestDatum> _projectVariables =
             new(StringComparer.OrdinalIgnoreCase);
@@ -260,7 +286,8 @@ public sealed partial class RealTestWorkbenchService
             Guid projectRunId, string dut, long epoch, string fingerprint,
             IReadOnlyList<(TestDocumentId Id, string Sha)> pinnedCases,
             bool allowOrderedSubset, bool productionRun, string? scannerMarker,
-            bool independentProject, string recordRoot)
+            bool independentProject, string recordRoot,
+            IReadOnlyList<ReferenceRef> waveReferences)
         {
             if (productionRun && allowOrderedSubset)
                 throw new ArgumentException("正式生产必须运行完整有序 TEST 项目。");
@@ -272,7 +299,24 @@ public sealed partial class RealTestWorkbenchService
             ScannerMarker = scannerMarker;
             ProjectRunId = projectRunId; _dut = dut; _stationEpoch = epoch;
             ScopeFingerprint = fingerprint; _pinnedCases = pinnedCases.ToArray();
+            _pinnedWaveReferences = waveReferences.ToDictionary(
+                x => x.Asset.Id.Value);
             _projectTimeline = new RealRunEvidenceRecorder(owner._hardware, owner._signals);
+        }
+
+        /// <summary>
+        /// Each WAVE operator reopens the immutable reference immediately
+        /// before executing its case. Do not accept another catalog version
+        /// after FLASH, even if the group keeps the same visible name/ID.
+        /// </summary>
+        internal void RequirePinnedWaveReferences(
+            IReadOnlyList<ReferenceRef> observed)
+        {
+            foreach (var reference in observed)
+                if (!_pinnedWaveReferences.TryGetValue(reference.Asset.Id.Value,
+                        out var approved) || approved != reference)
+                    throw new InvalidDataException(
+                        "连续 TEST 的波形标准在运行期间发生变化；本用例不能继续。");
         }
 
         internal void ValidateCase(TestDocument document, string fingerprint, long epoch)

@@ -179,6 +179,8 @@ public sealed partial class RealTestWorkbenchService
                 actions.ValidateRunSteps(document);
             }
             await wave.FreezeProfileReferencesAsync(mappings, ct);
+            projectSession?.RequirePinnedWaveReferences(
+                wave.PinnedReferenceAssets);
             if (!_hardware.IsConnected ||
                 _hardware.CurrentStationEpoch != openingEpoch)
                 throw new IOException("测试预检期间主控会话已切换；拒绝使用旧授权执行。");

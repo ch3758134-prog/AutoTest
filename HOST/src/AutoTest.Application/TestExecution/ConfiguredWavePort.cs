@@ -64,6 +64,17 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Immutable reference asset identities actually frozen for this run's
+    /// WAVE/TEST steps, never names or mutable standard-group identifiers.
+    /// </summary>
+    public IReadOnlyList<ReferenceRef> PinnedReferenceAssets =>
+        _standards.Values.SelectMany(channels =>
+                channels.Select(x => x.Reference.Reference))
+            .Concat(_frozenReferences.Values.Select(x => x.Reference))
+            .Distinct()
+            .OrderBy(x => x.Asset.Id.Value).ToArray();
+
+    /// <summary>
     /// Resolve every channel of each referenced saved standard BEFORE any
     /// physical TEST action. The reference remains immutable; no comparison
     /// profile or stimulus recipe is required to use it.
