@@ -1144,18 +1144,6 @@ public sealed partial class AutomaticTestHomeViewModel
             };
         void Snapshot() => OperatorReceiptWriter.SaveJson(receiptDataRoot, CurrentReceipt());
 
-        void RequireFrozenCanRate()
-        {
-            ct.ThrowIfCancellationRequested();
-            if (!_hardware.IsConnected ||
-                _hardware.CurrentStationEpoch != sessionEpoch ||
-                !_hardware.IsEcuCanBitrateApplied ||
-                _hardware.RequestedEcuCanBitrateKbps != frozen.EcuCanKbps ||
-                _hardware.ConfirmedEcuCanBitrateKbps != frozen.EcuCanKbps)
-                throw new IOException("ECU CAN 主控会话或波特率不再符合本次冻结的 " +
-                    frozen.EcuCanKbps + " kbit/s；停止本次真实执行，不能使用旧授权。");
-        }
-
         IReadOnlyList<Guid> archiveRequiredAssets = Array.Empty<Guid>();
         try
         {
@@ -1261,7 +1249,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 : null;
             if (fixturePlan.Press.Count != 0)
             {
-                RequireFrozenCanRate();
+                _hardware.RequireFrozenEcuCanSession(
+                    sessionEpoch, frozen.EcuCanKbps, ct);
                 await _hardware.AuthorizeStationFixtureRunAsync(
                     frozen.PreparationFingerprint, fixturePlan.AllowedOutputMask,
                     allowIgn: true, ct: ct);
@@ -1327,7 +1316,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
                 var verifiedFrame = await fixtureCanFeedback.WaitAsync(
                     TimeSpan.FromSeconds(10), ct);
-                RequireFrozenCanRate();
+                _hardware.RequireFrozenEcuCanSession(
+                    sessionEpoch, frozen.EcuCanKbps, ct);
                 ProductionFixtureState = "ECU CAN 已响应 · 夹具通信就绪";
                 AddOperatorEvent("夹具功能就绪 · ECU CAN 0x" +
                     verifiedFrame.Frame.Id.ToString("X") +
@@ -1344,7 +1334,8 @@ public sealed partial class AutomaticTestHomeViewModel
             await WaitAtPauseBoundaryAsync("FLASH 前", ct);
             // START was accepted before the FIRST fixture command.
             // Never wait for a second START after clamp and CAN feedback.
-            RequireFrozenCanRate();
+            _hardware.RequireFrozenEcuCanSession(
+                    sessionEpoch, frozen.EcuCanKbps, ct);
             Snapshot();
 
             _productionRunStage = InspectionStage.Flash;
@@ -1403,7 +1394,8 @@ public sealed partial class AutomaticTestHomeViewModel
             {
                 ct.ThrowIfCancellationRequested();
                 await WaitAtPauseBoundaryAsync("用例间", ct);
-                RequireFrozenCanRate();
+                _hardware.RequireFrozenEcuCanSession(
+                    sessionEpoch, frozen.EcuCanKbps, ct);
                 var item = programs.Cases[i];
                 activeCaseIndex = i;
                 _operatorActiveCaseIndex = i;
