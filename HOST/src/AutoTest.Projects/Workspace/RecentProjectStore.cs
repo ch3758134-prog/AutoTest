@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using AutoTest.Projects.Project;
 
 namespace AutoTest.Desktop.Projects;
 
@@ -19,8 +20,7 @@ public sealed class RecentProjectStore
 
     public string? GetLastProjectManifest()
     {
-        if (!File.Exists(_settingsFile)) return null;
-        var data = JsonSerializer.Deserialize<Settings>(File.ReadAllText(_settingsFile, Encoding.UTF8));
+        var data = LoadSettings();
         if (data?.Version != 1 || string.IsNullOrWhiteSpace(data.LastProjectManifest)) return null;
         if (!Path.IsPathFullyQualified(data.LastProjectManifest)) return null;
         return Path.GetFullPath(data.LastProjectManifest);
@@ -60,10 +60,12 @@ public sealed class RecentProjectStore
         try
         {
             return File.Exists(_settingsFile)
-                ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(_settingsFile, Encoding.UTF8))
+                ? JsonSerializer.Deserialize<Settings>(
+                    BoundedProjectFileReader.Read(_settingsFile, 64 * 1024))
                 : null;
         }
-        catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            JsonException or UnauthorizedAccessException)
         {
             return null;
         }
