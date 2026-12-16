@@ -29,12 +29,20 @@ public sealed partial class ProjectWorkspaceService
             byte[] bytes;
             try
             {
-                bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+                bytes = await BoundedProjectFileReader.ReadAsync(
+                    path, BoundedProjectFileReader.MaximumForKind(asset.Kind), ct)
+                    .ConfigureAwait(false);
             }
             catch (IOException error)
             {
                 throw new ProjectDataException("ECU_ASSET_MISSING",
                     "工程资源无法读取：" + asset.Name + "（" + error.Message + "）。");
+            }
+            catch (InvalidDataException error)
+            {
+                throw new ProjectDataException("ECU_ASSET_SIZE",
+                    "工程资源大小无效：" + asset.Name + "（" + error.Message +
+                    "）。已取消打开，原有文件保持不变。");
             }
             if (!asset.VerifyHash(bytes))
                 throw new ProjectDataException("ECU_ASSET_CHANGED",
