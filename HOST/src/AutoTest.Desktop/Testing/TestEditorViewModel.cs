@@ -414,7 +414,9 @@ public sealed class TestEditorViewModel : BindableBase
         if (wanted is null) return;
         SelectItem(row.Item);
         if (_interaction.Selection != wanted) return; // rejected leave: do not fold
-        var current = wanted.Value.FindIn(StepRoots);
+        // SelectItem already resolved the live identity and checked the
+        // pending Inspector. A second whole-tree lookup is redundant.
+        var current = _selectedItem;
         if (current is null) return;
         _interaction.ToggleCollapsed(current);
         RefreshRows();
@@ -627,7 +629,10 @@ public sealed class TestEditorViewModel : BindableBase
         StartInsert(slot, null, StepInsertionMode.Append);
 
     private StepTreeItem? ResolveLiveTreeItem(StepTreeItem? requested) =>
-        StepSelectionKey.Of(requested) is { } key ? key.FindIn(StepRoots) : null;
+        requested is not null && _stepRowsByItem.ContainsKey(requested)
+            ? requested
+            : StepSelectionKey.Of(requested) is { } key
+                ? key.FindIn(StepRoots) : null;
 
     private void StartInsert(StepTreeItem? location, string? actionKey, StepInsertionMode mode)
     {
@@ -1163,7 +1168,11 @@ public sealed class TestEditorViewModel : BindableBase
             RaisePropertyChanged(nameof(SelectedRow));
             return;
         }
-        var live = desired.Value.FindIn(StepRoots);
+        // A real click is almost always on a row from the current
+        // immutable projection. Reuse the already indexed row identity
+        // instead of walking the entire authored TEST tree on every click.
+        var live = requested is not null && _stepRowsByItem.ContainsKey(requested)
+            ? requested : desired.Value.FindIn(StepRoots);
         if (live is null)
         {
             _interaction.Restore(StepSelectionKey.Of(_selectedItem));
