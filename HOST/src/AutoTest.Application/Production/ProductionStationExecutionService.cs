@@ -41,6 +41,52 @@ public sealed record StationOutputCloseoutResult(
 public static class ProductionStationExecutionService
 {
     /// <summary>
+    /// Read-only last gate before a new physical DUT: no legacy clamp
+    /// recovery journal, no active station operation, original USB/CAN session,
+    /// idle fixture GPIO and IGN OFF. Formal production must additionally
+    /// observe an MCU 0x53 STOPPED state; it cannot inherit the last DUT's
+    /// autonomous sender. Engineering does not silently stop periodic CAN.
+    /// </summary>
+    public static async Task VerifyStationIdleBeforeStartAsync(
+        HardwareConnectionService hardware, FrozenProductionPreparation frozen,
+        StationFixtureExecutionPlan fixturePlan, long expectedEpoch,
+        bool formalProduction, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(fixturePlan);
+        hardware.RequireFrozenEcuCanSession(
+            expectedEpoch, frozen.EcuCanKbps, ct);
+        if (StationActuationRecoveryStore.ReadPending() is { } pending)
+            throw new InvalidOperationException(
+                "上一台 ECU 的夹具状态仍需现场核查：" + pending.Dut +
+                "。禁止自动压紧下一台。");
+        if (hardware.IsTestRunApproved || hardware.IsFlashSecuritySensitive ||
+            hardware.IsManualCanBatchApproved || hardware.IsManualKeyActionApproved)
+            throw new InvalidOperationException(
+                "手动任务、TEST 或烧录仍占用工位，禁止启动下一台。");
+        _ = await ReadVerifiedPeriodicCloseoutAsync(
+            hardware, frozen, expectedEpoch, formalProduction, ct);
+        var clampBits = await hardware.ReadClampLevelsAsync(ct);
+        hardware.RequireFrozenEcuCanSession(
+            expectedEpoch, frozen.EcuCanKbps, ct);
+        if ((clampBits & fixturePlan.AllowedOutputMask) != 0)
+            throw new IOException(
+                "当前 MCU 夹具 GPIO 仍有压紧输出；不能开始下一台。");
+        var ignOn = await hardware.ReadIgnLevelAsync(ct);
+        hardware.RequireFrozenEcuCanSession(
+            expectedEpoch, frozen.EcuCanKbps, ct);
+        if (ignOn)
+            throw new IOException(
+                "当前 MCU IGN GPIO 仍为 ON；不能开始下一台。");
+        // A second process may have entered physical actuation while our
+        // awaited read-only I/O was in flight. Never promote a stale clear.
+        if (StationActuationRecoveryStore.ReadPending() is not null)
+            throw new IOException(
+                "工位夹具恢复状态在预检期间已变化，禁止启动下一台。");
+    }
+
+    /// <summary>
     /// Grant one frozen fixture/IGN authority without actuating GPIO.
     /// Immediately report a successful grant to the caller, so even a later
     /// USB epoch failure still triggers controlled revocation in finally.
