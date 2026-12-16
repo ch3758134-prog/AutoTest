@@ -643,6 +643,20 @@ public sealed class InspectionRunFactsTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    public void RequiredPeriodicStopMustBeConfirmedBeforeReleasingFixture(
+        bool required, bool stopped, bool mayRelease)
+    {
+        var result = new StationPeriodicCloseout(required, stopped,
+            required && !stopped ? "0x53 未确认" : null);
+        Assert.Equal(mayRelease,
+            InspectionRunFacts.PeriodicAllowsFixtureRelease(result));
+    }
+
     [Fact]
     public async Task PeriodicStopFailureIsReturnedWithoutMaskingPhysicalCleanup()
     {
