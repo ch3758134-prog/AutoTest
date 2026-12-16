@@ -519,6 +519,57 @@ public sealed partial class RealTestWorkbenchService
             return result;
         }
 
+        /// <summary>
+        /// The Application session advances one immutable ordered TEST list.
+        /// UI callbacks may display a case or wait at an explicit pause
+        /// boundary, but cannot decide whether another physical case starts.
+        /// A STOP assessment always exits BEFORE the next case authorization.
+        /// </summary>
+        public async Task<ProductionCaseProgress> ExecuteOrderedCasesAsync(
+            IReadOnlyList<TestDocument> orderedCases,
+            Func<int, TestDocument, CancellationToken, Task>? beforeCase,
+            Func<int, TestDocument, RealRunResult,
+                InspectionCaseAssessment, CancellationToken, Task>? onCaseCompleted,
+            CancellationToken ct = default)
+        {
+            ArgumentNullException.ThrowIfNull(orderedCases);
+            if (_disposed || _markedComplete || _next != 0 ||
+                orderedCases.Count != _pinnedCases.Length)
+                throw new InvalidOperationException(
+                    "整组 TEST 必须从冻结的完整顺序开始，不能重复或跳过用例。");
+            for (var i = 0; i < orderedCases.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (_assessmentLedger.Stopped)
+                    throw new InvalidOperationException(
+                        "上一项 TEST 已阻断连续执行；禁止下一个物理用例。");
+                var document = orderedCases[i];
+                // Callbacks cannot expand the hardware grant. ExecuteCaseAsync
+                // checks the pinned ID, plan fingerprint, epoch, resources and
+                // active periodic senders after the operator pause boundary.
+                if (beforeCase is not null)
+                    await beforeCase(i, document, ct);
+                var result = await ExecuteCaseAsync(document, ct);
+                var assessment = LastCaseAssessment;
+                if (onCaseCompleted is not null)
+                    await onCaseCompleted(i, document, result, assessment, ct);
+                if (assessment.Continuation == InspectionCaseContinuation.Stop)
+                {
+                    var problem = InspectionRunFacts.FirstProblematicStep(result.Facts);
+                    var detail = assessment.BlockingBoundaryFailure is { } boundary
+                        ? InspectionRunFacts.DescribeBlockingStep(document, boundary)
+                        : result.Facts.Length == 0 && result.Verdict is
+                            (RealTestVerdict.Passed or RealTestVerdict.CompletedNoAssertion)
+                            ? "没有任何实际步骤记录，不能接受本次成功汇总。"
+                            : InspectionRunFacts.DescribeCaseResultProblem(
+                                document, result, problem);
+                    throw new InvalidDataException("用例未能继续：" +
+                        document.Name + "；" + detail);
+                }
+            }
+            return CompleteCaseAssessments();
+        }
+
         public ProductionCaseProgress CompleteCaseAssessments()
         {
             if (_disposed || _next != _pinnedCases.Length)
