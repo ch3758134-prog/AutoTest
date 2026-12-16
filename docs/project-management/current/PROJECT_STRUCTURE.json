@@ -184,7 +184,8 @@
         "HOST/src/AutoTest.Desktop/Shell/WaveCropStore.cs",
         "HOST/src/AutoTest.Desktop/Shell/WaveStimulusRecipe.cs",
         "HOST/src/AutoTest.Desktop/Shell/WaveWorkbenchViewModel.Workspace.cs",
-        "HOST/src/AutoTest.Desktop/Shell/UdsWorkbenchWindow.xaml.cs"
+        "HOST/src/AutoTest.Desktop/Shell/UdsWorkbenchWindow.xaml.cs",
+        "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsWorkbenchTests.cs"
       ]
     },
     {
@@ -211,7 +212,8 @@
         "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsWorkbenchTests.cs",
         "HOST/tests/AutoTest.Specialists.Tests/Wave/WaveFeatureAnalysisTests.cs",
         "HOST/tests/AutoTest.Application.Tests/ProductionBarcodeContractTests.cs",
-        "HOST/tests/AutoTest.Desktop.Tests/Projects/HidBarcodeFrameTests.cs"
+        "HOST/tests/AutoTest.Desktop.Tests/Projects/HidBarcodeFrameTests.cs",
+        "HOST/src/AutoTest.Specialists/Uds/Workbench/UdsToolDocumentStore.cs"
       ]
     }
   ]
