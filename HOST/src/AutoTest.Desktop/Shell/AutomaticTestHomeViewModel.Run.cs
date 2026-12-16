@@ -1400,133 +1400,133 @@ public sealed partial class AutomaticTestHomeViewModel
                 programs.OrderedExecutions().Select(x => x.Program).ToArray(),
                 async (i, document, caseCt) =>
                 {
-                caseCt.ThrowIfCancellationRequested();
-                await WaitAtPauseBoundaryAsync("用例间", caseCt);
-                _hardware.RequireFrozenEcuCanSession(
-                    sessionEpoch, frozen.EcuCanKbps, ct);
-                var item = programs.Cases[i];
-                activeCaseIndex = i;
-                _operatorActiveCaseIndex = i;
-                _operatorActiveStepId = null;
-                OperatorCurrentCase = (i + 1) + "/" + programs.Cases.Count +
-                    " · " + item.Entry.DisplayName;
-                OperatorCurrentStep = "正在准备...";
-                _productionRunStage = InspectionStage.Test;
-                OperatorRunState = "正在测试 · " + OperatorCurrentCase;
-                ChangeCaseState(i, "执行中");
-                AddProductionTimelineRow(new ProductionExecutionRow(
-                    i, null, DateTime.Now.ToString("HH:mm:ss"),
-                    (i + 1).ToString("D2") + " · " + item.Entry.DisplayName,
-                    "执行中", true));
-                AddOperatorEvent("用例开始 · " + item.Entry.DisplayName);
-                var prepared = projectScope.PrepareNextCase(item.Program);
-                if (!prepared.Diagnostics.IsEmpty)
-                    throw new InvalidDataException("用例编译诊断：" +
-                        string.Join("；", prepared.Diagnostics));
-                // Scope was authorized once, with every permitted CAN ID and
-                // action frozen BEFORE the first case began.
-                _operatorCaseAcceptsEvents = true;
+                    caseCt.ThrowIfCancellationRequested();
+                    await WaitAtPauseBoundaryAsync("用例间", caseCt);
+                    _hardware.RequireFrozenEcuCanSession(
+                        sessionEpoch, frozen.EcuCanKbps, ct);
+                    var item = programs.Cases[i];
+                    activeCaseIndex = i;
+                    _operatorActiveCaseIndex = i;
+                    _operatorActiveStepId = null;
+                    OperatorCurrentCase = (i + 1) + "/" + programs.Cases.Count +
+                        " · " + item.Entry.DisplayName;
+                    OperatorCurrentStep = "正在准备...";
+                    _productionRunStage = InspectionStage.Test;
+                    OperatorRunState = "正在测试 · " + OperatorCurrentCase;
+                    ChangeCaseState(i, "执行中");
+                    AddProductionTimelineRow(new ProductionExecutionRow(
+                        i, null, DateTime.Now.ToString("HH:mm:ss"),
+                        (i + 1).ToString("D2") + " · " + item.Entry.DisplayName,
+                        "执行中", true));
+                    AddOperatorEvent("用例开始 · " + item.Entry.DisplayName);
+                    var prepared = projectScope.PrepareNextCase(item.Program);
+                    if (!prepared.Diagnostics.IsEmpty)
+                        throw new InvalidDataException("用例编译诊断：" +
+                            string.Join("；", prepared.Diagnostics));
+                    // Scope was authorized once, with every permitted CAN ID and
+                    // action frozen BEFORE the first case began.
+                    _operatorCaseAcceptsEvents = true;
                 },
                 async (i, document, run, assessment, caseCt) =>
                 {
-                var item = programs.Cases[i];
-                // Delayed dispatcher callbacks can never reopen a finished
-                // case. The immutable facts below reconcile any missed rows.
-                _operatorCaseAcceptsEvents = false;
-                // Close the event/UI dispatch race using the executor's
-                // immutable final facts. UI callbacks can be queued when the
-                // engine finishes on a non-UI thread; never lose the last
-                // real step solely because the run has already transitioned.
-                foreach (var fact in run.Facts)
-                    ChangeStepState(fact.Step, InspectionRunFacts.StepStatusName(fact));
-                ReconcileProductionTimeline(i, run.Facts);
-                var lastMeasured = run.Facts.LastOrDefault(fact =>
-                    !string.IsNullOrWhiteSpace(fact.Actual) ||
-                    !string.IsNullOrWhiteSpace(fact.Expected));
-                if (lastMeasured is not null)
-                {
-                    OperatorStepStatus = InspectionRunFacts.StepStatusName(lastMeasured);
-                    OperatorActual = string.IsNullOrWhiteSpace(lastMeasured.Actual)
-                        ? "—" : lastMeasured.Actual;
-                    OperatorExpected = string.IsNullOrWhiteSpace(lastMeasured.Expected)
-                        ? "—" : lastMeasured.Expected;
-                    if (lastMeasured.Status is not (RealStepStatus.Completed or
-                        RealStepStatus.Skipped or RealStepStatus.ConditionFalse) ||
-                        InspectionRunFacts.IsAssertionMismatch(lastMeasured))
-                        OperatorFailure = lastMeasured.Detail;
-                }
-                // Application owns the one projection from immutable TEST
-                // facts; WPF only displays it and keeps full RECORD links.
-                var findings = InspectionRunFacts.ProjectCaseFindings(
-                    item.Program, run.Facts);
-                results.Add(new RealOperatorCaseEvidence(item.Entry.DisplayName,
-                    run.Run.Value, run.Verdict.ToString(), run.EvidencePath ?? "")
-                {
-                    Findings = findings
-                });
-                progress = projectScope.CaseProgress;
-                _productionCaseProgress = progress;
-                var caseState = assessment.DisplayState;
-                var highlighted = assessment.Continuation == InspectionCaseContinuation.Stop ||
-                    run.Verdict == RealTestVerdict.Failed
-                    ? InspectionRunFacts.FirstProblematicStep(run.Facts)
-                    : null;
-                highlighted ??= lastMeasured;
-                if (highlighted is not null)
-                    _operatorCaseSummaryFacts[i] = highlighted;
-                ChangeCaseState(i, caseState);
-                FinishProductionTimelineCase(i, caseState);
-                if (_selectedOperatorCaseIndex == i &&
-                    _selectedOperatorStepId is null)
-                    RefreshSelectedOperatorEvidence();
-                _operatorActiveStepId = null;
-                Snapshot();
-                AddOperatorEvent("用例完成 · " + item.Entry.DisplayName +
-                    " · " + run.Verdict + " · Record " + run.Run.Value.ToString("N")[..8]);
-                if (assessment.Continuation ==
-                    InspectionCaseContinuation.ContinueAfterFunctionalFailure)
-                {
-                    // A normal functional FAIL remains in the shared TEST
-                    // session; it must not mask a boundary failure.
-                    if (_productionFunctionalFailure.Length == 0)
+                    var item = programs.Cases[i];
+                    // Delayed dispatcher callbacks can never reopen a finished
+                    // case. The immutable facts below reconcile any missed rows.
+                    _operatorCaseAcceptsEvents = false;
+                    // Close the event/UI dispatch race using the executor's
+                    // immutable final facts. UI callbacks can be queued when the
+                    // engine finishes on a non-UI thread; never lose the last
+                    // real step solely because the run has already transitioned.
+                    foreach (var fact in run.Facts)
+                        ChangeStepState(fact.Step, InspectionRunFacts.StepStatusName(fact));
+                    ReconcileProductionTimeline(i, run.Facts);
+                    var lastMeasured = run.Facts.LastOrDefault(fact =>
+                        !string.IsNullOrWhiteSpace(fact.Actual) ||
+                        !string.IsNullOrWhiteSpace(fact.Expected));
+                    if (lastMeasured is not null)
                     {
-                        var failedFact = InspectionRunFacts.FirstProblematicStep(run.Facts);
-                        _productionFunctionalFailure = "第 " + (i + 1) + " 项 · " +
-                            item.Entry.DisplayName + "；" +
-                            InspectionRunFacts.DescribeBlockingStep(item.Program, failedFact);
-                        RaisePropertyChanged(nameof(ProductionFunctionalFailure));
-                        RaisePropertyChanged(nameof(ProductionTaskFailure));
-                        RaisePropertyChanged(nameof(ShowProductionTaskFailure));
+                        OperatorStepStatus = InspectionRunFacts.StepStatusName(lastMeasured);
+                        OperatorActual = string.IsNullOrWhiteSpace(lastMeasured.Actual)
+                            ? "—" : lastMeasured.Actual;
+                        OperatorExpected = string.IsNullOrWhiteSpace(lastMeasured.Expected)
+                            ? "—" : lastMeasured.Expected;
+                        if (lastMeasured.Status is not (RealStepStatus.Completed or
+                            RealStepStatus.Skipped or RealStepStatus.ConditionFalse) ||
+                            InspectionRunFacts.IsAssertionMismatch(lastMeasured))
+                            OperatorFailure = lastMeasured.Detail;
                     }
-                    AddOperatorEvent("功能 FAIL 已记录；继续执行后续已冻结用例，" +
-                        "不会将本项目最终结果覆盖为 PASS。");
-                }
-                // The physical session enforces STOP after this final UI
-                // projection, before authorizing any later case. Do not issue
-                // another board query after an inconclusive case.
-                if (assessment.Continuation == InspectionCaseContinuation.Stop)
-                    return;
-                // Periodic senders are still owned by projectScope here.
-                await projectScope.Actions.CheckHealthAsync(ct);
-                var board = await _hardware.ReadMcuBroadcastAsync(ct);
-                var stoppedInCase = projectScope.LastCaseStoppedPeriodic;
-                OperatorPeriodicStatus = !board.Running
-                    ? "主控周期 CAN：当前未运行"
-                    : "主控周期 CAN：" + board.Frames.Count + " 条 · " +
-                      string.Join("；", board.Frames.Take(4).Select(x =>
-                          "0x" + x.Id.ToString("X") + " / " + x.PeriodMs + "ms"));
-                if (stoppedInCase.Count > 0)
-                {
-                    var stoppedText = string.Join("；", stoppedInCase.Take(6).Select(x =>
-                        "0x" + x.CanId.ToString("X") + " " + x.StopReason +
-                        "（源用例 " + x.SourceCaseId + "）"));
-                    OperatorPeriodicStatus += " · 本用例停止 " + stoppedInCase.Count + " 条";
-                    AddOperatorEvent("周期 CAN 停止原因 · " + stoppedText +
-                        "；如果它是下一个用例需要的环境报文，请检查 TEST 的" +
-                        "持续时长、CanStopPeriodic 和运行入口。");
-                }
-                AddOperatorEvent("项目 MCU 周期 CAN · " + OperatorPeriodicStatus +
-                    "（帧表回读不等于物理总线 TX 证据）");
+                    // Application owns the one projection from immutable TEST
+                    // facts; WPF only displays it and keeps full RECORD links.
+                    var findings = InspectionRunFacts.ProjectCaseFindings(
+                        item.Program, run.Facts);
+                    results.Add(new RealOperatorCaseEvidence(item.Entry.DisplayName,
+                        run.Run.Value, run.Verdict.ToString(), run.EvidencePath ?? "")
+                    {
+                        Findings = findings
+                    });
+                    progress = projectScope.CaseProgress;
+                    _productionCaseProgress = progress;
+                    var caseState = assessment.DisplayState;
+                    var highlighted = assessment.Continuation == InspectionCaseContinuation.Stop ||
+                        run.Verdict == RealTestVerdict.Failed
+                        ? InspectionRunFacts.FirstProblematicStep(run.Facts)
+                        : null;
+                    highlighted ??= lastMeasured;
+                    if (highlighted is not null)
+                        _operatorCaseSummaryFacts[i] = highlighted;
+                    ChangeCaseState(i, caseState);
+                    FinishProductionTimelineCase(i, caseState);
+                    if (_selectedOperatorCaseIndex == i &&
+                        _selectedOperatorStepId is null)
+                        RefreshSelectedOperatorEvidence();
+                    _operatorActiveStepId = null;
+                    Snapshot();
+                    AddOperatorEvent("用例完成 · " + item.Entry.DisplayName +
+                        " · " + run.Verdict + " · Record " + run.Run.Value.ToString("N")[..8]);
+                    if (assessment.Continuation ==
+                        InspectionCaseContinuation.ContinueAfterFunctionalFailure)
+                    {
+                        // A normal functional FAIL remains in the shared TEST
+                        // session; it must not mask a boundary failure.
+                        if (_productionFunctionalFailure.Length == 0)
+                        {
+                            var failedFact = InspectionRunFacts.FirstProblematicStep(run.Facts);
+                            _productionFunctionalFailure = "第 " + (i + 1) + " 项 · " +
+                                item.Entry.DisplayName + "；" +
+                                InspectionRunFacts.DescribeBlockingStep(item.Program, failedFact);
+                            RaisePropertyChanged(nameof(ProductionFunctionalFailure));
+                            RaisePropertyChanged(nameof(ProductionTaskFailure));
+                            RaisePropertyChanged(nameof(ShowProductionTaskFailure));
+                        }
+                        AddOperatorEvent("功能 FAIL 已记录；继续执行后续已冻结用例，" +
+                            "不会将本项目最终结果覆盖为 PASS。");
+                    }
+                    // The physical session enforces STOP after this final UI
+                    // projection, before authorizing any later case. Do not issue
+                    // another board query after an inconclusive case.
+                    if (assessment.Continuation == InspectionCaseContinuation.Stop)
+                        return;
+                    // Periodic senders are still owned by projectScope here.
+                    await projectScope.Actions.CheckHealthAsync(ct);
+                    var board = await _hardware.ReadMcuBroadcastAsync(ct);
+                    var stoppedInCase = projectScope.LastCaseStoppedPeriodic;
+                    OperatorPeriodicStatus = !board.Running
+                        ? "主控周期 CAN：当前未运行"
+                        : "主控周期 CAN：" + board.Frames.Count + " 条 · " +
+                          string.Join("；", board.Frames.Take(4).Select(x =>
+                              "0x" + x.Id.ToString("X") + " / " + x.PeriodMs + "ms"));
+                    if (stoppedInCase.Count > 0)
+                    {
+                        var stoppedText = string.Join("；", stoppedInCase.Take(6).Select(x =>
+                            "0x" + x.CanId.ToString("X") + " " + x.StopReason +
+                            "（源用例 " + x.SourceCaseId + "）"));
+                        OperatorPeriodicStatus += " · 本用例停止 " + stoppedInCase.Count + " 条";
+                        AddOperatorEvent("周期 CAN 停止原因 · " + stoppedText +
+                            "；如果它是下一个用例需要的环境报文，请检查 TEST 的" +
+                            "持续时长、CanStopPeriodic 和运行入口。");
+                    }
+                    AddOperatorEvent("项目 MCU 周期 CAN · " + OperatorPeriodicStatus +
+                        "（帧表回读不等于物理总线 TX 证据）");
                 },
                 ct);
             _productionCaseProgress = progress;
