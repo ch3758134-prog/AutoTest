@@ -67,6 +67,54 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void AllTrueTestOutputsRetainAuthorizedUsbEpoch()
+    {
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.cs"));
+        var actions = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ConfiguredStationActionPort.cs"));
+        foreach (var name in new[] { "SendTestCanAsync(", "SendTestIgnAsync(" })
+        {
+            var method = hardware.IndexOf("public async Task " + name,
+                StringComparison.Ordinal);
+            var end = hardware.IndexOf("    }", method, StringComparison.Ordinal);
+            Assert.True(method >= 0 && end > method);
+            var body = hardware[method..end];
+            Assert.Contains("expectedStationEpoch", body);
+            Assert.Contains("CurrentStationEpoch != requestedEpoch", body);
+            Assert.Contains("ReferenceEquals(_usb, session)", body);
+        }
+        var calls = System.Text.RegularExpressions.Regex.Matches(
+            actions, @"_hardware\.SendTest(?:Can|Ign)Async\([\s\S]*?\);");
+        Assert.Equal(8, calls.Count);
+        Assert.All(calls.Cast<System.Text.RegularExpressions.Match>(),
+            call => Assert.Contains(
+                "expectedStationEpoch: _authorizedStationEpoch", call.Value));
+    }
+
+    [Fact]
+    public void ManualActuationUsesUsbEpochAtRequestTime()
+    {
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.cs"));
+        foreach (var signature in new[]
+        {
+            "SendManualLedAsync(", "SendManualClampAsync(",
+            "SendManualIgnAsync("
+        })
+        {
+            var begin = hardware.IndexOf("public async Task " + signature,
+                StringComparison.Ordinal);
+            var end = hardware.IndexOf("    }", begin, StringComparison.Ordinal);
+            Assert.True(begin >= 0 && end > begin);
+            var body = hardware[begin..end];
+            Assert.Contains("var requestedEpoch = CurrentStationEpoch;", body);
+            Assert.Contains("CurrentStationEpoch != requestedEpoch", body);
+            Assert.Contains("ReferenceEquals(_usb, session)", body);
+        }
+    }
+
+    [Fact]
     public void DestructiveFlashUsesOriginalControllerAndStreamedFirmwareHash()
     {
         var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
