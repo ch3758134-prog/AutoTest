@@ -48,6 +48,29 @@ public sealed class HidBarcodeFrameTests
     }
 
     [Fact]
+    public void OversizedHidFrameCannotPublishTrailingValidLookingEcuBarcode()
+    {
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        for (var i = 0; i < 520; i++)
+            decoder.Push(0x41, false, now.AddMilliseconds(i));
+        var tailAt = now.AddMilliseconds(530);
+        const string tail = "HYDEPB-LvTong-20261130-00001";
+        foreach (var character in tail)
+        {
+            decoder.Push((ushort)char.ToUpperInvariant(character),
+                false, tailAt);
+            tailAt = tailAt.AddMilliseconds(1);
+        }
+        Assert.Null(decoder.Flush(tailAt.AddMilliseconds(600)));
+        Assert.Null(decoder.Push(0x0D, false, tailAt.AddMilliseconds(650)));
+        // The next independent physical scan may still succeed.
+        decoder.Push(0x31, false, tailAt.AddMilliseconds(660));
+        Assert.Equal("1", decoder.Push(0x0D, false,
+            tailAt.AddMilliseconds(670)));
+    }
+
+    [Fact]
     public void NewShiftAfterAbandonedFramePreservesUppercaseFirstCharacter()
     {
         var decoder = new HidBarcodeFrameAssembler();
