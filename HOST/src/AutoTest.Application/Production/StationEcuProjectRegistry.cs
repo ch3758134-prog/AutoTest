@@ -363,9 +363,22 @@ public sealed class StationEcuProjectRegistry
     private async Task<Document> ReadAsync(CancellationToken ct)
     {
         if (!File.Exists(_file)) return Document.Empty;
-        var bytes = await File.ReadAllBytesAsync(_file, ct);
-        if (bytes.Length is < 2 or > 1_000_000)
+        await using var input = new FileStream(_file, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 8192,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (input.Length is < 2 or > 1_000_000)
             throw new InvalidDataException("工位工程列表文件长度无效。");
+        using var output = new MemoryStream((int)input.Length);
+        var chunk = new byte[8192];
+        int read;
+        while ((read = await input.ReadAsync(chunk, ct)) != 0)
+        {
+            if (output.Length + read > 1_000_000)
+                throw new InvalidDataException(
+                    "工位工程列表在读取期间超过允许大小；原始文件保持不变。");
+            await output.WriteAsync(chunk.AsMemory(0, read), ct);
+        }
+        var bytes = output.ToArray();
         try
         {
             using var json = JsonDocument.Parse(bytes);
@@ -417,8 +430,11 @@ public sealed class StationEcuProjectRegistry
             var temp = _file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                await File.WriteAllBytesAsync(temp,
-                    JsonSerializer.SerializeToUtf8Bytes(next, Json), ct);
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
+                if (bytes.Length is < 2 or > 1_000_000)
+                    throw new InvalidDataException(
+                        "工位工程列表已超出可打开的文件大小，拒绝保存。");
+                await File.WriteAllBytesAsync(temp, bytes, ct);
                 if (File.Exists(_file))
                     File.Copy(_file, _file + ".bak", overwrite: true);
                 File.Move(temp, _file, overwrite: true);
