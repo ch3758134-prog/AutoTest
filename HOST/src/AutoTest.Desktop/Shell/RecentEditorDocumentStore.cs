@@ -32,7 +32,7 @@ public sealed class RecentEditorDocumentStore
         }
         catch (Exception error) when (error is IOException or
             UnauthorizedAccessException or JsonException or InvalidDataException or
-            ArgumentException or System.Text.DecoderFallbackException)
+            ArgumentException)
         {
             // Last-editor navigation is a preference, never an ECU project
             // authority. A damaged preference must not break opening an
