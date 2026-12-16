@@ -70,7 +70,8 @@ public static class ProjectResourceOverviewReader
             if (plans.Length != 1)
                 throw new InvalidDataException("缺少唯一的正式 TEST 顺序。");
             var path = ProjectPathPolicy.Normalize(root, plans[0].RelativePath);
-            var bytes = await File.ReadAllBytesAsync(path, ct);
+            var bytes = await BoundedProjectFileReader.ReadAsync(
+                path, BoundedProjectFileReader.MaximumForKind(plans[0].Kind), ct);
             if (!plans[0].VerifyHash(bytes))
                 throw new InvalidDataException("正式 TEST 顺序与工程登记不一致。");
             count = TestProjectCodec.Decode(bytes).AutomaticRunEntries().Count;
