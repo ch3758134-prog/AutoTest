@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using AutoTest.Desktop.Projects;
+using AutoTest.Application.Production;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -19,12 +20,14 @@ public sealed partial class AutomaticTestHomeViewModel
     /// engineering resources belong to the matched saved project. Physical
     /// fixture, IGN, FLASH, TEST and inspection records begin with START.
     /// </summary>
-    private async Task InspectCatalogBarcodeAsync(string raw)
+    private async Task InspectCatalogBarcodeAsync(
+        PhysicalBarcodeObservation observation)
     {
+        var raw = observation.RawBarcode;
         var revision = Interlocked.Increment(ref _scanRevision);
         var activeRevision = revision;
-        var observedAt = DateTimeOffset.UtcNow;
-        var port = _scanner.LastBarcodePort;
+        var observedAt = observation.CapturedAtUtc;
+        var port = observation.SourcePort;
         var epoch = _hardware.CurrentStationEpoch;
         await _catalogScanGate.WaitAsync();
         try
@@ -32,7 +35,8 @@ public sealed partial class AutomaticTestHomeViewModel
             bool CurrentScan() =>
                 _isProductionWorkspace() && !_productionImportInProgress &&
                 revision == _scanRevision && !IsOperatorRunning &&
-                _scanner.MatchesSource(port) &&
+                ProductionScanSourcePolicy.IsSelectedCom(
+                    observation, _scanner.ConnectedPort, _scanner.IsConnected) &&
                 string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal);
             if (!CurrentScan())
             {
@@ -85,7 +89,8 @@ public sealed partial class AutomaticTestHomeViewModel
             // Loading the project raises the shared plan-changed event;
             // the newest physical observation remains the identity authority.
             if (!_isProductionWorkspace() ||
-                !_scanner.MatchesSource(port) ||
+                !ProductionScanSourcePolicy.IsSelectedCom(
+                    observation, _scanner.ConnectedPort, _scanner.IsConnected) ||
                 !string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal))
             {
                 if (revision == _scanRevision && !IsOperatorRunning)
@@ -137,7 +142,8 @@ public sealed partial class AutomaticTestHomeViewModel
             if (acceptedRevision != _scanRevision ||
                 _hardware.CurrentStationEpoch != epoch ||
                 !string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal) ||
-                !_scanner.MatchesSource(port))
+                !ProductionScanSourcePolicy.IsSelectedCom(
+                    observation, _scanner.ConnectedPort, _scanner.IsConnected))
             {
                 Reject("扫码或主控连接在资源读取时发生变化，请重新扫码。");
                 return;

@@ -163,8 +163,8 @@ public sealed class StandaloneProductionHostTests
         Assert.Null(typeof(ProductionStationHostViewModel).GetMethod("AttachScanner"));
         var operatorSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Scanner.cs"));
-        Assert.Contains("_scanner.LastBarcodePort, _scanner.ConnectedPort", operatorSource);
-        Assert.Contains("_scanner.MatchesSource(_scanner.LastBarcodePort)", operatorSource);
+        Assert.Contains("ProductionScanSourcePolicy.IsSelectedCom(", operatorSource);
+        Assert.Contains("observation, _scanner.ConnectedPort", operatorSource);
         Assert.Contains("输入来源未确认", operatorSource);
     }
 
@@ -184,6 +184,21 @@ public sealed class StandaloneProductionHostTests
         Assert.DoesNotContain("HidDeviceStatus", document);
         Assert.DoesNotContain("HidInputDiagnostic", document);
         Assert.DoesNotContain("串口模式（高级）", document);
+    }
+
+    [Fact]
+    public void ScannerObservationIsAtomicAcrossDelayedStationRouting()
+    {
+        var type = typeof(SerialScannerWorkbenchViewModel);
+        var barcodeEvent = type.GetEvent("BarcodeReceived");
+        Assert.Equal(typeof(Action<PhysicalBarcodeObservation>),
+            barcodeEvent?.EventHandlerType);
+        Assert.Equal(typeof(string),
+            typeof(PhysicalBarcodeObservation)
+                .GetProperty(nameof(PhysicalBarcodeObservation.SourcePort))?.PropertyType);
+        Assert.Equal(typeof(DateTimeOffset),
+            typeof(PhysicalBarcodeObservation)
+                .GetProperty(nameof(PhysicalBarcodeObservation.CapturedAtUtc))?.PropertyType);
     }
 
 }

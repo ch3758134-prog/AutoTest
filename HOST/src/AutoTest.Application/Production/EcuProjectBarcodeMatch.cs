@@ -3,6 +3,34 @@ using AutoTest.Projects.Project;
 namespace AutoTest.Application.Production;
 
 /// <summary>
+/// A complete barcode and its physical input origin are ONE observation.
+/// Neither a delayed WPF callback nor a second incoming barcode may swap
+/// the source after the real scanner event was captured.
+/// </summary>
+public sealed record PhysicalBarcodeObservation(
+    string RawBarcode, string SourcePort, DateTimeOffset CapturedAtUtc);
+
+/// <summary>
+/// Production identity is accepted only from the explicitly connected COM
+/// scanner, never an automatically enumerated HID keyboard or typed input.
+/// Engineering tools can have their own explicit, non-production sources.
+/// </summary>
+public static class ProductionScanSourcePolicy
+{
+    public static bool IsSelectedCom(
+        PhysicalBarcodeObservation observation, string? selectedPort,
+        bool isConnected) =>
+        observation is not null && isConnected &&
+        !string.IsNullOrWhiteSpace(selectedPort) &&
+        selectedPort.StartsWith("COM", StringComparison.OrdinalIgnoreCase) &&
+        selectedPort.Length > 3 &&
+        int.TryParse(selectedPort.AsSpan(3), out var portNumber) &&
+        portNumber > 0 &&
+        string.Equals(observation.SourcePort, selectedPort,
+            StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
 /// The complete scanned barcode is the physical DUT identity; the project
 /// model/customer fields select the frozen ECU project. Do not impose a
 /// developer-invented date, separator or serial-length format on the factory.

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Windows;
 using AutoTest.Specialists.Scan;
+using AutoTest.Application.Production;
 using Prism.Commands;
 using Prism.Mvvm;
 
@@ -99,7 +100,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     public event Action<string>? UnboundBarcodeObserved;
     // One event per complete scan, independent of barcode interpretation.
     // A scan never grants physical START or authorizes a fixture operation.
-    public event Action<string>? BarcodeReceived;
+    public event Action<PhysicalBarcodeObservation>? BarcodeReceived;
 
     public ObservableCollection<string> AvailablePorts { get; } = new();
     public IReadOnlyList<int> SupportedBaudRates { get; } =
@@ -399,7 +400,9 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             return;
         }
         Status = "收到编号：" + raw;
-        try { BarcodeReceived?.Invoke(raw); }
+        var observation = new PhysicalBarcodeObservation(
+            raw, source, DateTimeOffset.UtcNow);
+        try { BarcodeReceived?.Invoke(observation); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             ReportSubscriberFailure("complete barcode", error);

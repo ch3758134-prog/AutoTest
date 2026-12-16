@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using AutoTest.Desktop.Projects;
+using AutoTest.Application.Production;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -102,8 +103,10 @@ public sealed partial class AutomaticTestHomeViewModel
         Notify();
     });
 
-    private void OnCompleteBarcodeReceived(string raw) => OnUi(() =>
+    private void OnCompleteBarcodeReceived(PhysicalBarcodeObservation observation) =>
+        OnUi(() =>
     {
+        var raw = observation.RawBarcode;
         if (string.IsNullOrEmpty(raw)) return;
         // First show exactly what arrived, then consider matching.
         // Even an active run cannot hide a new scan.
@@ -117,10 +120,8 @@ public sealed partial class AutomaticTestHomeViewModel
             return;
         }
         if (_isProductionWorkspace() &&
-            (!_scanner.IsConnected ||
-             !string.Equals(_scanner.LastBarcodePort, _scanner.ConnectedPort,
-                 StringComparison.OrdinalIgnoreCase) ||
-             !_scanner.MatchesSource(_scanner.LastBarcodePort)))
+            !ProductionScanSourcePolicy.IsSelectedCom(
+                observation, _scanner.ConnectedPort, _scanner.IsConnected))
         {
             // Receiving a syntactically valid barcode is NOT sufficient:
             // only bytes from the explicitly configured physical COM reader
@@ -183,7 +184,7 @@ public sealed partial class AutomaticTestHomeViewModel
             _scanAlertRequired = false;
             _scanStatus = "正在根据扫码内容查找检测工程。";
             Notify();
-            _ = InspectCatalogBarcodeAsync(raw);
+            _ = InspectCatalogBarcodeAsync(observation);
             return;
         }
         if (_plans.Current is null)
@@ -196,7 +197,7 @@ public sealed partial class AutomaticTestHomeViewModel
         _scanAlertRequired = false;
         _scanStatus = "已收到扫码，正在核对 ECU 编号与检测工程。";
         Notify();
-        _ = InspectRealBarcodeAsync(raw);
+        _ = InspectRealBarcodeAsync(observation);
     });
 
     private static void OnUi(Action action)
@@ -229,11 +230,13 @@ public sealed partial class AutomaticTestHomeViewModel
         Notify();
     }
 
-    private async Task InspectRealBarcodeAsync(string raw)
+    private async Task InspectRealBarcodeAsync(
+        PhysicalBarcodeObservation observation)
     {
+        var raw = observation.RawBarcode;
         var revision = Interlocked.Increment(ref _scanRevision);
-        var scannedAt = DateTimeOffset.UtcNow;
-        var scannerPort = _scanner.LastBarcodePort;
+        var scannedAt = observation.CapturedAtUtc;
+        var scannerPort = observation.SourcePort;
         var initialCanTarget = _hardware.RequestedEcuCanBitrateKbps;
         var initialStationEpoch = _hardware.CurrentStationEpoch;
         var plan = _plans.Current;

@@ -131,4 +131,22 @@ public sealed class ProductionBarcodeContractTests
             "HYDEPB-LvTong-20261130-00001", project));
     }
 
+    [Theory]
+    [InlineData("COM4", "COM4", true, true)]
+    [InlineData("com14", "COM14", true, true)]
+    [InlineData("COM4", "COM4", false, false)]
+    [InlineData("HID:VID_0001", "COM4", true, false)]
+    [InlineData("KEYBOARD", "COM4", true, false)]
+    [InlineData("COM5", "COM4", true, false)]
+    [InlineData("COM4", "COM", true, false)]
+    [InlineData("COM4", "COM0", true, false)]
+    public void ProductionScanRequiresAnExactOpenVirtualComEndpoint(
+        string received, string selected, bool connected, bool accepted)
+    {
+        var observation = new PhysicalBarcodeObservation(
+            "HYDEPB-LvTong-20261130-00001", received, DateTimeOffset.UtcNow);
+        Assert.Equal(accepted, ProductionScanSourcePolicy.IsSelectedCom(
+            observation, selected, connected));
+    }
+
 }

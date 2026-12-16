@@ -530,7 +530,13 @@ public sealed partial class AutomaticTestHomeViewModel
         string.Equals(scan.RawBarcode, _lastObservedBarcode, StringComparison.Ordinal) &&
         scan.Source == (_isProductionWorkspace()
             ? FrozenScanSource.ProductionFixedMarker : FrozenScanSource.EngineeringRaw) &&
-        _scanner.MatchesSource(scan.ScannerPort) && _hardware.IsConnected &&
+        (_isProductionWorkspace()
+            ? ProductionScanSourcePolicy.IsSelectedCom(
+                new PhysicalBarcodeObservation(scan.RawBarcode,
+                    scan.ScannerPort, scan.CapturedAtUtc),
+                _scanner.ConnectedPort, _scanner.IsConnected)
+            : _scanner.MatchesSource(scan.ScannerPort)) &&
+        _hardware.IsConnected &&
         _hardware.IsEcuCanBitrateApplied &&
         _hardware.ConfirmedEcuCanBitrateKbps == _prepared.EcuCanKbps &&
         (_isProductionWorkspace() ||
