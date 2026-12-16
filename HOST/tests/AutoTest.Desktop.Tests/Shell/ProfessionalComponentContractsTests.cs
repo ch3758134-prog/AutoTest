@@ -152,6 +152,29 @@ public sealed class ProfessionalComponentContractsTests
     }
 
     [Fact]
+    public void LegacyCanEditorCannotSilentlyReplaceBadStoredPayloadWithZeroBytes()
+    {
+        var editor = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "RecordLocationContracts",
+            "TestStepInspector.xaml.cs"));
+        var start = editor.IndexOf("if (bytesText.Length == 0 && stored.Length > 0)",
+            StringComparison.Ordinal);
+        var end = editor.IndexOf("UpdateCanFramePreview();", start,
+            StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var restoration = editor[start..end];
+        Assert.Contains("bytesText = stored.StartsWith(\"HEX:\"", restoration);
+        Assert.Contains("原 DATA 格式无效，已保留原文", restoration);
+        Assert.Contains("if (bytesText.Length == 0 && stored.Length == 0)",
+            restoration);
+        Assert.DoesNotContain("旧 DATA 未能解析，已按当前报文长度填充 00", restoration);
+        // The only value persisted to a real ECU CAN step is re-parsed and
+        // rejected unless it is actual bounded HEX, never a preview guess.
+        Assert.Contains("var bytes = ParseHex(RawCanDataInput.Text, 8);", editor);
+        Assert.Contains("\"HEX:\" + Convert.ToHexString(bytes)", editor);
+    }
+
+    [Fact]
     public void DecodedCanSignalsStayBoundAndViewDoesNotOverlayStaleEmptyHint()
     {
         var monitor = View("EngineeringCanMonitorView.xaml");
