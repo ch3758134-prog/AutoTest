@@ -1,0 +1,277 @@
+{
+  "schema": "project-ai-sys/management/1",
+  "projectId": "autotest-r1",
+  "name": "AutoTest · R1",
+  "source": {
+    "repo": "ch3758134-prog/AutoTest",
+    "ref": "R1"
+  },
+  "entries": [
+    {
+      "id": "r1-definition",
+      "at": "2026-12-16T05:13:15.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "define",
+        "purpose": "完成 AutoTest EPB 首样 Windows 工程开发与生产检测双应用的统一架构、真实运行和产品验收。",
+        "scope": "AutoTest R1 唯一源码分支；工程资源、TEST、生产流程、USB/CAN、KEY_SIM、UDS、FLASH、波形、记录报告及双 EXE UI。",
+        "success": "从 ECU 工程维护到扫码生产检测、异常处理、报告回读的完整产品闭环在相同准确 SHA 的 Windows 和真实台架上验收。",
+        "owner": "项目负责人",
+        "constraints": "只在 AutoTest R1 实施；main 为正式基线，不新开平行源码分支，不新增无关文档、兼容层或重复架构；不更改既定 MCU USB/CAN 0x40/0x50-0x53、KEY_SIM 保持、夹具/IGN 和实体按键规则。网页 AI 负责研发与源码；本地 Codex 只负责最终统一同步、Release 编译/测试/双 EXE 启动与现场反馈。源码提交不等于 Windows 构建、ECU 现场或正式产品接受。Project-AI-Sys 仅承担管理，不成为 AutoTest 运行依赖。"
+      }
+    },
+    {
+      "id": "r1-product",
+      "at": "2026-12-16T05:13:16.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "goal",
+        "title": "R1 全产品架构、业务和交互收敛",
+        "expected": "工程、执行、设备、资源、专业工具、记录和 UI 各有单一权威且完整工作。",
+        "conditions": [
+          "C0～C6 的真实成果已审查并可追溯至准确 R1 提交，重复或旧调用链已删除。",
+          "TEST/生产执行/工程资源/记录及两个 EXE 的源级契约一致，回归测试覆盖关键异常。",
+          "真实用户操作路径、专业组件授权与布局符合产品要求，待验证项有明确实测依据。"
+        ],
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "r1-acceptance",
+      "at": "2026-12-16T05:13:17.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "goal",
+        "title": "统一 Windows、工位与产品验收",
+        "expected": "在同一源码版本确认编译、操作、设备、异常归档及正式交付条件。",
+        "conditions": [
+          "同一准确 SHA 的 Windows Release、全自动测试、两个 EXE 实际启动有日志与结果。",
+          "真实设备覆盖 PASS、功能 FAIL、STOP、断连、烧录失败、无数据和归档失败；报告与事实一致。",
+          "负责人完成实际产品操作验收并明确批准正式交付；未经批准不变更 main。"
+        ],
+        "dependsOn": [
+          "r1-product"
+        ]
+      }
+    },
+    {
+      "id": "r1-focus",
+      "at": "2026-12-16T05:13:18.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "focus",
+        "ids": [
+          "r1-product",
+          "r1-acceptance"
+        ]
+      }
+    },
+    {
+      "id": "r1-c0",
+      "at": "2026-12-16T05:13:19.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "work",
+        "title": "C0 · 源码与管理事实统一",
+        "goalId": "r1-product",
+        "requirements": "以 AutoTest R1 最新 HEAD 为研发权威，使用 Project-AI-Sys M2 单一管理记录；保留已有 Issues #81～#88 和历史证据，不同步假进度。",
+        "expected": "可从项目入口追踪实际目标、工作、源码、日志和现场证据。",
+        "completion": "管理记录可被 Desktop 和网页 AI 正确回读；不改变产品源码运行依赖。",
+        "issue": 81,
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "r1-c1",
+      "at": "2026-12-16T05:13:20.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "work",
+        "title": "C1 · 统一生产执行核心",
+        "goalId": "r1-product",
+        "requirements": "剥离 WPF ViewModel 中的生产业务编排；Application 拥有执行事务，Production 与 Desktop 不重复执行业务；保持真实硬件语义。",
+        "expected": "业务核心与两个 EXE 分层明确，执行终态和设备围栏单一。",
+        "completion": "Production 不依赖 Desktop 业务程序集，真实正常/停止/故障路径契约与测试齐全。",
+        "issue": 82,
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "r1-c2",
+      "at": "2026-12-16T05:13:21.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "work",
+        "title": "C2 · ECU 工程和资源闭环",
+        "goalId": "r1-product",
+        "requirements": "工程定义、TEST、DBC、公共流程、波形标准、FLASH、资源库的加载编辑保存和运行引用统一。",
+        "expected": "资源权属与实际使用同源，打开、编辑、关闭再打开不丢失。",
+        "completion": "HydEPB 与跨工程复用全路径通过真实读写与测试核验。",
+        "issue": 83,
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "r1-c3",
+      "at": "2026-12-16T05:13:22.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "work",
+        "title": "C3 · 生产工位完整生命周期",
+        "goalId": "r1-product",
+        "requirements": "扫码匹配、START、夹具、IGN、CAN、FLASH、连续 TEST、停止、收尾及步骤滚动，失败可定位并且无伪 PASS。",
+        "expected": "单一真实事件与步骤事实驱动现场界面和报告。",
+        "completion": "至少六类正常/异常路径的状态、终态、报告相符。",
+        "issue": 84,
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "r1-c4",
+      "at": "2026-12-16T05:13:23.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "work",
+        "title": "C4 · 记录证据和归档",
+        "goalId": "r1-product",
+        "requirements": "单次 InspectionId/运行 ID 贯穿 CAN、波形、SQLite、JSON、HTML、ZIP，工程参考与运行证据分离，跨存储目录可查。",
+        "expected": "完整可回读且冲突、丢失、失败可解释的生产记录。",
+        "completion": "真实连续多台、跨目录与重启回读校验，不完整证据不放行。",
+        "issue": 85,
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "r1-c5",
+      "at": "2026-12-16T05:13:24.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "work",
+        "title": "C5 · Windows UI 产品化",
+        "goalId": "r1-product",
+        "requirements": "统一两个 EXE 布局、弹窗、表格、中文文字、DPI、专业组件授权和交互路径；不按单张截图打补丁。",
+        "expected": "完整可用的工程调试和生产检测工作区。",
+        "completion": "100/125/150% DPI、窄窗口、长文本、设备视图和操作全路径实际检查。",
+        "issue": 86,
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "r1-c6",
+      "at": "2026-12-16T05:13:25.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "work",
+        "title": "C6 · 专业工具闭环",
+        "goalId": "r1-product",
+        "requirements": "DBC/CAN/UDS/FLASH/WAVE/手动台架共用设备与项目资源；保留真实 USB 和主控周期状态约定。",
+        "expected": "专业工具从配置、运行到证据一致。",
+        "completion": "每项工具实际正常与故障路径都有可复核结果。",
+        "issue": 87,
+        "dependsOn": []
+      }
+    },
+    {
+      "id": "r1-c7",
+      "at": "2026-12-16T05:13:26.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "work",
+        "title": "C7 · Windows 和 ECU 联合验收",
+        "goalId": "r1-acceptance",
+        "requirements": "本地 Codex 最终统一拉取精确 R1 SHA，Release/测试、双 EXE 启动与真实工位验证；集中反馈并修复。",
+        "expected": "基于确切版本的交付判定及用户验收证据。",
+        "completion": "G1～G5 同版本有效，P0 已证据关闭，负责人明确产品接受。",
+        "issue": 88,
+        "dependsOn": [
+          "r1-c0",
+          "r1-c1",
+          "r1-c2",
+          "r1-c3",
+          "r1-c4",
+          "r1-c5",
+          "r1-c6"
+        ]
+      }
+    },
+    {
+      "id": "r1-authorized-start",
+      "at": "2026-12-16T05:13:27.119Z",
+      "actor": {
+        "name": "项目负责人（本次对话明确指令）",
+        "role": "owner"
+      },
+      "command": {
+        "kind": "lifecycle",
+        "target": "active",
+        "note": "负责人在当前对话明确要求接入 Project-AI-Sys 并接续 AutoTest R1 连续实施。本记录仅表示研发继续，不代表正式发布/验收或平台账号身份验证。"
+      }
+    },
+    {
+      "id": "r1-c0-active",
+      "at": "2026-12-16T05:13:28.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "assign",
+        "id": "r1-c0",
+        "responsible": "AutoTest 网页研发 AI",
+        "boundary": "仅 AutoTest/R1 内获准的源码/测试/项目管理改动；不动 main、主控硬件协议、正式发布；真实 Windows/ECU 实测仅由本地 Codex 和负责人完成。",
+        "start": true
+      }
+    },
+    {
+      "id": "r1-c1-active",
+      "at": "2026-12-16T05:13:29.119Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "assign",
+        "id": "r1-c1",
+        "responsible": "AutoTest 网页研发 AI",
+        "boundary": "仅 AutoTest/R1 内获准的源码/测试/项目管理改动；不动 main、主控硬件协议、正式发布；真实 Windows/ECU 实测仅由本地 Codex 和负责人完成。",
+        "start": true
+      }
+    }
+  ]
+}
