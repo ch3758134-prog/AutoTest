@@ -692,6 +692,32 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.InRange(releaseFailure, 0, report - 1);
     }
 
+    [Theory]
+    [InlineData(257, 256)]
+    [InlineData(64 * 1024 * 1024 + 1, 64 * 1024 * 1024)]
+    public async Task RealWaveEvidenceFinalizerRejectsOversizedDiskSource(
+        int fileSize, int maximum)
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-real-wave-evidence-bound-" +
+            Guid.NewGuid().ToString("N") + ".bin");
+        try
+        {
+            using (var file = File.Create(path))
+                file.SetLength(fileSize);
+            var method = typeof(AutoTest.Desktop.Testing.RecordedRealRunEvidenceFinalizer)
+                .GetMethod("ReadEvidenceBytesAsync",
+                    System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Static);
+            Assert.NotNull(method);
+            var task = (Task<byte[]>)method!.Invoke(
+                null, [path, maximum, CancellationToken.None])!;
+            await Assert.ThrowsAsync<InvalidDataException>(() => task);
+            Assert.Equal(fileSize, new FileInfo(path).Length);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void InspectionArchiveChecksBoundedFrozenInputsBeforeStreamingAndWhileGrowing()
     {
