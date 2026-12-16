@@ -5,7 +5,7 @@ using Xunit;
 namespace AutoTest.Desktop.Tests.Shell;
 
 /// <summary>
-/// Production loads a minimal subset of the shared Desktop theme resources.
+/// Production loads a minimal subset of shared operator theme resources.
 /// Every loaded pack URI and nested dictionary must resolve to a real file.
 /// </summary>
 public sealed class StandaloneApplicationResourceTests
@@ -50,11 +50,11 @@ public sealed class StandaloneApplicationResourceTests
 
     private static string NormalizeAppSource(string source, bool production)
     {
-        const string packPrefix = "/AutoTest.Desktop;component/";
+        const string packPrefix = "/AutoTest.OperatorUI;component/";
         if (production)
         {
             Assert.True(source.StartsWith(packPrefix, StringComparison.Ordinal),
-                "Production must load Desktop themes using assembly pack URIs: " + source);
+                "Production must load OperatorUI themes using assembly pack URIs: " + source);
             return source[packPrefix.Length..];
         }
         Assert.False(source.StartsWith("/", StringComparison.Ordinal),
