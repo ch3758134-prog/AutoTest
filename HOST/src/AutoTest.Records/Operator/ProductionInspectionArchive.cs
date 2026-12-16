@@ -887,7 +887,8 @@ public static class ProductionInspectionArchive
     /// masquerading as an exported inspection or destroy a prior export.
     /// This method does not grant a production verdict.
     /// </summary>
-    public static void CopyArchiveWithHashCheck(string source, string destination)
+    public static void CopyArchiveWithHashCheck(string source, string destination,
+        string? expectedArchiveSha256 = null)
     {
         var from = Path.GetFullPath(source);
         var to = Path.GetFullPath(destination);
@@ -896,11 +897,25 @@ public static class ProductionInspectionArchive
         var temporary = to + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.Copy(from, temporary, overwrite: false);
-            using (var original = File.OpenRead(from))
+            // Keep one source handle from copy through hash comparison.
+            // Production export supplies the verified terminal's digest,
+            // not merely the digest of whatever file now occupies this path.
+            using var original = new FileStream(from, FileMode.Open,
+                FileAccess.Read, FileShare.Read);
+            using (var output = new FileStream(temporary, FileMode.CreateNew,
+                FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
+            {
+                original.CopyTo(output);
+                output.Flush(flushToDisk: true);
+            }
+            original.Position = 0;
+            var sourceHash = SHA256.HashData(original);
+            if (expectedArchiveSha256 is not null &&
+                !string.Equals(Convert.ToHexString(sourceHash), expectedArchiveSha256,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new IOException("正式检测档案已发生变化；原导出文件未更改。");
             using (var candidate = File.OpenRead(temporary))
-                if (!SHA256.HashData(original).AsSpan().SequenceEqual(
-                        SHA256.HashData(candidate)))
+                if (!sourceHash.AsSpan().SequenceEqual(SHA256.HashData(candidate)))
                     throw new IOException("检测档案复制校验失败；原导出文件未更改。");
             File.Move(temporary, to, overwrite: true);
         }
@@ -1100,6 +1115,9 @@ public static class ProductionInspectionArchive
         public string FunctionalFailure { get; init; } = "";
         public bool HasCertifiedReport => ReportPath is not null;
         public string? EvidenceArchivePath { get; init; }
+        public string? EvidenceArchiveSha256 { get; init; }
+        internal string? VerifiedReceiptSha256 { get; init; }
+        internal string? VerifiedReportSha256 { get; init; }
         public string InspectionNumber => InspectionId.ToString("N");
         public string StartSourceLabel => StartSource switch
         {
@@ -1185,12 +1203,15 @@ public static class ProductionInspectionArchive
                     var hasMarker = File.Exists(marker);
                     var certified = false;
                     var certificateError = "";
+                    string? receiptHash = null, reportHash = null, archiveHash = null;
                     if (ended.HasValue && hasMarker && File.Exists(html))
                     {
                         try
                         {
+                            receiptHash = Sha(receipt);
+                            reportHash = FileSha(html);
                             certified = VerifyTerminal(day, id, outcome,
-                                Sha(receipt), FileSha(html));
+                                receiptHash, reportHash, out archiveHash);
                         }
                         catch (Exception error) when (error is IOException or
                             UnauthorizedAccessException or JsonException or
@@ -1247,9 +1268,13 @@ public static class ProductionInspectionArchive
                         cases, events, file, certified ? html : null,
                         Field(row, "StartSource"))
                     {
-                        EvidenceArchivePath = certified &&
-                            File.Exists(ArchivePath(day, id))
+                        // A schema-1 incomplete receipt has no certified ZIP,
+                        // even if an uncommitted draft ZIP happens to exist.
+                        EvidenceArchivePath = certified && archiveHash is not null
                             ? ArchivePath(day, id) : null,
+                        EvidenceArchiveSha256 = certified ? archiveHash : null,
+                        VerifiedReceiptSha256 = certified ? receiptHash : null,
+                        VerifiedReportSha256 = certified ? reportHash : null,
                         InterruptionStage = Field(row, "InterruptionStage"),
                         StationDisposition = Field(row, "StationDisposition"),
                         FunctionalFailure = Field(row, "FunctionalFailure")
@@ -1266,13 +1291,10 @@ public static class ProductionInspectionArchive
                         // copies are corrupt, never whichever file was read first.
                         if (entry.Result != previous.Result ||
                             entry.DutSerial != previous.DutSerial ||
-                            FileSha(entry.ReceiptPath) != FileSha(previous.ReceiptPath) ||
-                            FileSha(entry.ReportPath!) != FileSha(previous.ReportPath!) ||
-                            !string.Equals(
-                                entry.EvidenceArchivePath is null ? null :
-                                    FileSha(entry.EvidenceArchivePath),
-                                previous.EvidenceArchivePath is null ? null :
-                                    FileSha(previous.EvidenceArchivePath),
+                            entry.VerifiedReceiptSha256 != previous.VerifiedReceiptSha256 ||
+                            entry.VerifiedReportSha256 != previous.VerifiedReportSha256 ||
+                            !string.Equals(entry.EvidenceArchiveSha256,
+                                previous.EvidenceArchiveSha256,
                                 StringComparison.OrdinalIgnoreCase))
                         {
                             conflictingCertificates.Add(id);
@@ -1281,6 +1303,9 @@ public static class ProductionInspectionArchive
                                 Result = "记录异常",
                                 ReportPath = null,
                                 EvidenceArchivePath = null,
+                                EvidenceArchiveSha256 = null,
+                                VerifiedReceiptSha256 = null,
+                                VerifiedReportSha256 = null,
                                 Error = "同一检测记录在不同保存位置存在冲突，不能确认正式结果。"
                             };
                         }

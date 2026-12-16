@@ -253,7 +253,8 @@ public partial class ProductionInspectionHistoryWindow : Window
                     selected.DutSerial, 500).FirstOrDefault(x =>
                         x.InspectionId == selected.InspectionId));
             if (_selected?.InspectionId != selected.InspectionId) return;
-            if (latest?.EvidenceArchivePath is not { } source || !File.Exists(source))
+            if (latest?.EvidenceArchivePath is not { } source ||
+                latest.EvidenceArchiveSha256 is not { } verifiedSha || !File.Exists(source))
                 throw new InvalidDataException("本次完整检测档案不存在或未通过校验。");
             var dialog = new SaveFileDialog
             {
@@ -271,7 +272,7 @@ public partial class ProductionInspectionHistoryWindow : Window
             var destination = dialog.FileName;
             await Task.Run(() =>
                 ProductionInspectionArchive.CopyArchiveWithHashCheck(
-                    source, destination));
+                    source, destination, verifiedSha));
             StatusText.Text = "检测档案已导出：" + destination;
         }
         catch (Exception error) when (error is IOException or InvalidDataException or

@@ -482,6 +482,16 @@ public sealed class ProductionInspectionArchiveTests
             Assert.Equal(SHA256.HashData(File.ReadAllBytes(source)),
                 SHA256.HashData(File.ReadAllBytes(destination)));
             Assert.Empty(Directory.GetFiles(root, "exported.zip.*.tmp"));
+            var certified = Assert.Single(ProductionInspectionArchive.ReadHistory(
+                "ECU-EXPORT", 20, root));
+            Assert.NotNull(certified.EvidenceArchiveSha256);
+            var originalExport = File.ReadAllBytes(destination);
+            File.AppendAllText(source, "changed after dialog opened");
+            Assert.Throws<IOException>(() =>
+                ProductionInspectionArchive.CopyArchiveWithHashCheck(
+                    source, destination, certified.EvidenceArchiveSha256));
+            Assert.Equal(originalExport, File.ReadAllBytes(destination));
+            Assert.Empty(Directory.GetFiles(root, "exported.zip.*.tmp"));
 
             // A failed new export must keep the previous verified destination.
             File.Delete(source);
@@ -492,6 +502,31 @@ public sealed class ProductionInspectionArchiveTests
             Assert.Throws<InvalidDataException>(() =>
                 ProductionInspectionArchive.CopyArchiveWithHashCheck(
                     destination, destination));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void IncompleteReceiptDoesNotCertifyAnUncommittedZip()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-draft-export-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "检测未完成", started.AddSeconds(3),
+                "ECU-DRAFT-ZIP", false);
+            File.WriteAllText(Path.Combine(folder, id.ToString("N") + ".zip"),
+                "uncommitted evidence");
+            ProductionInspectionArchive.CommitTerminal(started, id,
+                "检测未完成", root, requireArchive: false);
+            var row = Assert.Single(ProductionInspectionArchive.ReadHistory(
+                "ECU-DRAFT-ZIP", 20, root));
+            Assert.True(row.HasCertifiedReport);
+            Assert.Null(row.EvidenceArchivePath);
+            Assert.Null(row.EvidenceArchiveSha256);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
