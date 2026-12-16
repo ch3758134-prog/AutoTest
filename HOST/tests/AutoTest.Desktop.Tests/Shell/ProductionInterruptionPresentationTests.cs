@@ -67,6 +67,51 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void FixtureAndIgnWritesCannotBeRetargetedAcrossUsbReconnect()
+    {
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.cs"));
+        var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+
+        string PhysicalMethod(string signature, string next)
+        {
+            var begin = hardware.IndexOf(signature, StringComparison.Ordinal);
+            var end = hardware.IndexOf(next, begin, StringComparison.Ordinal);
+            Assert.True(begin >= 0 && end > begin);
+            return hardware[begin..end];
+        }
+
+        var grant = PhysicalMethod("public async Task AuthorizeStationFixtureRunAsync(",
+            "public async Task RevokeStationFixtureRunAsync(");
+        var revoke = PhysicalMethod("public async Task RevokeStationFixtureRunAsync(",
+            "public async Task<byte> SendStationFixtureAsync(");
+        var clamp = PhysicalMethod("public async Task<byte> SendStationFixtureAsync(",
+            "public async Task<bool> SendStationIgnAsync(");
+        var ign = PhysicalMethod("public async Task<bool> SendStationIgnAsync(",
+            "public async Task SendManualIgnAsync(");
+
+        Assert.Contains("CurrentStationEpoch != requestedEpoch", grant);
+        Assert.Contains("CurrentStationEpoch != requestedEpoch", revoke);
+        foreach (var method in new[] { clamp, ign })
+        {
+            var write = method.IndexOf("await session.RequestAsync(MainControllerCodec.Set",
+                StringComparison.Ordinal);
+            var read = method.IndexOf("await session.RequestAsync(MainControllerCodec.Get",
+                write, StringComparison.Ordinal);
+            var guard = method.IndexOf("ReferenceEquals(_usb, session)",
+                write, StringComparison.Ordinal);
+            var postRead = method.IndexOf("ReferenceEquals(_usb, session)",
+                read, StringComparison.Ordinal);
+            Assert.True(write >= 0 && read > write &&
+                guard > write && guard < read && postRead > read,
+                "A replaced USB device must not accept a queued clamp or IGN command or a stale GPIO readback.");
+        }
+        Assert.Contains("expectedStationEpoch: expectedEpoch", application);
+        Assert.Contains("RevokeFixtureScopeAsync(hardware, frozen, expectedEpoch)", application);
+    }
+
+    [Fact]
     public void NewDutPreflightChecksOriginalUsbAndPreviousFixtureBeforeAnyActuation()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
