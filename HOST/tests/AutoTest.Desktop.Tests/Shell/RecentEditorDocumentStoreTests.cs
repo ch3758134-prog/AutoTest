@@ -62,6 +62,35 @@ public sealed class RecentEditorDocumentStoreTests
     }
 
     [Fact]
+    public void CaseDuplicateEditorPathsCannotCrashTheWorkbench()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-last-editor-casing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var preference = Path.Combine(root, "last-editor.json");
+            var project = Path.Combine(root, "HydEPB.autotest");
+            File.WriteAllText(preference,
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    Version = 1,
+                    RecentEditors = new Dictionary<string, string>
+                    {
+                        [project] = "test|" + Guid.NewGuid(),
+                        [project.ToUpperInvariant()] = "dbc|" + Guid.NewGuid()
+                    }
+                }));
+            var recent = new RecentEditorDocumentStore(preference);
+            Assert.Null(recent.Read(project));
+            var corrected = "test|" + Guid.NewGuid();
+            recent.Remember(project, corrected);
+            Assert.Equal(corrected, recent.Read(project));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void LatestRealEditorWinsWithoutTouchingOtherProjects()
     {
         var root = Path.Combine(Path.GetTempPath(),
