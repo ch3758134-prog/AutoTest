@@ -288,6 +288,36 @@
         "reference": "https://github.com/ch3758134-prog/AutoTest/commit/8d13b58eaf10a1e634f0900e6e2ee384bf921b50",
         "version": "8d13b58eaf10a1e634f0900e6e2ee384bf921b50"
       }
+    },
+    {
+      "id": "r1-c3-source-start-20261215",
+      "at": "2026-12-16T05:41:15.892Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "assign",
+        "id": "r1-c3",
+        "responsible": "AutoTest 网页研发 AI",
+        "boundary": "继续仅在 AutoTest R1 源码与既有回归测试中实施；保留当前真实设备、协议和生产行为。源码实际提交需回读；未 Windows/ECU 验证的工作不提交接受或放行。",
+        "start": true
+      }
+    },
+    {
+      "id": "r1-c4-source-start-20261215",
+      "at": "2026-12-16T05:41:15.897Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "assign",
+        "id": "r1-c4",
+        "responsible": "AutoTest 网页研发 AI",
+        "boundary": "继续仅在 AutoTest R1 源码与既有回归测试中实施；保留当前真实设备、协议和生产行为。源码实际提交需回读；未 Windows/ECU 验证的工作不提交接受或放行。",
+        "start": true
+      }
     }
   ]
 }
