@@ -49,7 +49,7 @@ public static class ProductionInspectionArchive
     // Inspect the actual ZIP manifest and content before certifying a DUT.
     // A correctly named ZIP alone is not proof of complete CAN/test evidence.
     private static void ValidateArchive(string path, Guid runId,
-        byte[] parentJson, byte[] parentHtml)
+        byte[] parentJson, string parentHtmlSha256)
     {
         using var input = File.OpenRead(path);
         using var zip = new ZipArchive(input, ZipArchiveMode.Read);
@@ -106,7 +106,7 @@ public static class ProductionInspectionArchive
             !checkedFiles.TryGetValue("inspection.json", out var receiptSha) ||
             !string.Equals(receiptSha, Sha(parentJson), StringComparison.Ordinal) ||
             !checkedFiles.TryGetValue("report.html", out var reportSha) ||
-            !string.Equals(reportSha, Sha(parentHtml), StringComparison.Ordinal) ||
+            !string.Equals(reportSha, parentHtmlSha256, StringComparison.OrdinalIgnoreCase) ||
             !checkedFiles.ContainsKey("can/inspection.jsonl") ||
             !checkedFiles.ContainsKey("snapshot/project.autotest") ||
             !checkedFiles.ContainsKey("snapshot/flash-profile.json") ||
@@ -682,8 +682,15 @@ public static class ProductionInspectionArchive
         var folder = FolderFor(startedUtc, root);
         var receiptPath = Path.Combine(folder, runId.ToString("N") + ".json");
         var htmlPath = Path.Combine(folder, runId.ToString("N") + ".html");
+        // History accepts at most 8 MB of parent JSON. Formal publication
+        // must reject the same oversized receipt rather than certifying an
+        // inspection that no history query can later display.
+        var parentSize = new FileInfo(receiptPath).Length;
+        if (parentSize is < 2 or > 8_000_000)
+            throw new InvalidDataException("正式检测父记录大小不合法，禁止归档提交。");
         var json = File.ReadAllBytes(receiptPath);
-        var html = File.ReadAllBytes(htmlPath);
+        if (json.Length is < 2 or > 8_000_000)
+            throw new InvalidDataException("正式检测父记录读取期间大小发生异常。");
         using (var doc = JsonDocument.Parse(json))
         {
             var row = doc.RootElement;
@@ -694,15 +701,18 @@ public static class ProductionInspectionArchive
                 row.GetProperty("StartedUtc").GetDateTimeOffset() != startedUtc)
                 throw new InvalidDataException("检测终态父记录与本次真实检测不一致，禁止提交。");
         }
-        if (html.Length == 0)
+        if (new FileInfo(htmlPath).Length == 0)
             throw new InvalidDataException("单台正式检测 HTML 报告为空，禁止提交。");
+        // Reports can contain large tables; hash by streaming instead of
+        // materializing one copy during commit and another during history.
+        var htmlSha = FileSha(htmlPath);
         var archive = ArchivePath(folder, runId);
         if (requireArchive && !File.Exists(archive))
             throw new IOException("本次检测的完整 CAN/用例档案尚未生成，不能提交结果。");
-        if (requireArchive) ValidateArchive(archive, runId, json, html);
+        if (requireArchive) ValidateArchive(archive, runId, json, htmlSha);
         var archiveSha = requireArchive ? FileSha(archive) : null;
         var commit = new TerminalCommit(requireArchive ? 2 : 1,
-            runId, terminalOutcome, Sha(json), Sha(html), archiveSha);
+            runId, terminalOutcome, Sha(json), htmlSha, archiveSha);
         Directory.CreateDirectory(folder);
         var marker = MarkerPath(folder, runId);
         if (File.Exists(marker))
@@ -723,7 +733,7 @@ public static class ProductionInspectionArchive
             ct.ThrowIfCancellationRequested();
             File.Move(temp, marker);
             if (!VerifyTerminal(folder, runId, terminalOutcome,
-                    Sha(json), Sha(html)))
+                    Sha(json), htmlSha))
                 throw new IOException("正式检测终态回执写入后校验失败，禁止发布结果。");
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -739,6 +749,7 @@ public static class ProductionInspectionArchive
         verifiedArchiveSha = null;
         var path = MarkerPath(folder, id);
         if (!File.Exists(path)) return false;
+        if (new FileInfo(path).Length is < 1 or > 8192) return false;
         var data = File.ReadAllBytes(path);
         if (data.Length is < 1 or > 8192) return false;
         var saved = JsonSerializer.Deserialize<TerminalCommit>(data);
@@ -872,7 +883,7 @@ public static class ProductionInspectionArchive
                 if (!File.Exists(htmlPath))
                     throw new InvalidDataException("检测报告不存在。");
                 var receiptSha = Sha(receipt);
-                var htmlSha = Sha(File.ReadAllBytes(htmlPath));
+                var htmlSha = FileSha(htmlPath);
                 if (!VerifyTerminal(folder, id, outcome, receiptSha, htmlSha,
                         out var certifiedArchiveSha))
                     throw new InvalidDataException("检测终态标记或内容校验失败。");
@@ -1046,7 +1057,7 @@ public static class ProductionInspectionArchive
                         try
                         {
                             certified = VerifyTerminal(day, id, outcome,
-                                Sha(receipt), Sha(File.ReadAllBytes(html)));
+                                Sha(receipt), FileSha(html));
                         }
                         catch (Exception error) when (error is IOException or
                             UnauthorizedAccessException or JsonException or
