@@ -446,6 +446,94 @@ public sealed class InspectionRunFactsTests
             actuated, released, revoked, ignAttempted, ignOff));
     }
 
+    [Theory]
+    [InlineData("生产检测 PASS", "生产检测 PASS")]
+    [InlineData("生产检测 FAIL", "生产检测 FAIL")]
+    public void CompletePhysicalStationCanCommitActualFunctionalResult(
+        string candidate, string expected)
+    {
+        var physical = new StationOutputCloseoutResult(
+            IgnOffConfirmed: true, FixtureReleased: true,
+            FixtureScopeRevoked: true, RecoveryPending: false,
+            ReleaseBlocked: false, Faults: []);
+        var result = InspectionRunFacts.AssessProductionTerminal(
+            candidate, interrupted: false, executionFault: false,
+            periodicCanStopped: true, fixtureActuationAttempted: true,
+            ignOnAttempted: true, station: physical);
+        Assert.Equal(expected, result.Candidate);
+        Assert.Null(result.BlockReason);
+    }
+
+    [Theory]
+    [InlineData(true, false, true, true, true, true, false)]
+    [InlineData(false, true, true, true, true, true, false)]
+    [InlineData(false, false, false, true, true, true, false)]
+    [InlineData(false, false, true, false, true, true, false)]
+    [InlineData(false, false, true, true, false, true, false)]
+    [InlineData(false, false, true, true, true, false, false)]
+    public void FormalResultNeverEscapesStoppedOrUnresolvedPhysicalStation(
+        bool cancelled, bool executionFault, bool periodicStopped,
+        bool releaseConfirmed, bool revoked, bool ignitionOff,
+        bool allowed)
+    {
+        var physical = new StationOutputCloseoutResult(
+            IgnOffConfirmed: ignitionOff, FixtureReleased: releaseConfirmed,
+            FixtureScopeRevoked: revoked, RecoveryPending: false,
+            ReleaseBlocked: !releaseConfirmed, Faults: []);
+        var result = InspectionRunFacts.AssessProductionTerminal(
+            "生产检测 PASS", interrupted: cancelled,
+            executionFault: executionFault,
+            periodicCanStopped: periodicStopped,
+            fixtureActuationAttempted: true, ignOnAttempted: true,
+            station: physical);
+        Assert.Equal(allowed, result.Candidate is not null);
+        Assert.NotNull(result.BlockReason);
+    }
+
+    [Fact]
+    public void UnresolvedDurableRecoveryAndExplicitPhysicalFaultBlockProduction()
+    {
+        var unresolved = new StationOutputCloseoutResult(
+            IgnOffConfirmed: true, FixtureReleased: true,
+            FixtureScopeRevoked: true, RecoveryPending: true,
+            ReleaseBlocked: false, Faults: []);
+        var failedReadback = unresolved with
+        {
+            RecoveryPending = false,
+            Faults = [new StationOutputCloseoutFault(
+                StationOutputCloseoutStage.RecoveryReadback, "0x19 读回错误")]
+        };
+        foreach (var physical in new[] { unresolved, failedReadback })
+        {
+            var result = InspectionRunFacts.AssessProductionTerminal(
+                "生产检测 FAIL", interrupted: false, executionFault: false,
+                periodicCanStopped: true, fixtureActuationAttempted: true,
+                ignOnAttempted: true, station: physical);
+            Assert.Null(result.Candidate);
+            Assert.NotNull(result.BlockReason);
+        }
+        Assert.Throws<InvalidDataException>(() =>
+            InspectionRunFacts.AssessProductionTerminal(
+                "PASS", interrupted: false, executionFault: false,
+                periodicCanStopped: true, fixtureActuationAttempted: true,
+                ignOnAttempted: true, station: unresolved));
+    }
+
+    [Fact]
+    public void NoFunctionalVerdictNeverInventsAProductionCandidate()
+    {
+        var physical = new StationOutputCloseoutResult(
+            IgnOffConfirmed: true, FixtureReleased: true,
+            FixtureScopeRevoked: true, RecoveryPending: false,
+            ReleaseBlocked: false, Faults: []);
+        var result = InspectionRunFacts.AssessProductionTerminal(
+            null, interrupted: false, executionFault: false,
+            periodicCanStopped: true, fixtureActuationAttempted: true,
+            ignOnAttempted: true, station: physical);
+        Assert.Null(result.Candidate);
+        Assert.Null(result.BlockReason);
+    }
+
     [Fact]
     public void ArchivePresentationRespectsDurableOutcome()
     {
