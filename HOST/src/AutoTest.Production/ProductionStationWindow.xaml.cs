@@ -12,6 +12,7 @@ namespace AutoTest.Production;
 public partial class ProductionStationWindow : Window
 {
     private readonly ProductionStationHostViewModel _host;
+    private ProductionHidScanner? _hidScanner;
     private bool _closeInProgress;
     private bool _allowClose;
 
@@ -25,11 +26,25 @@ public partial class ProductionStationWindow : Window
             DesktopWindowSizing.FitToVisibleWorkspace(this);
             try
             {
-                // Production accepts the explicitly selected USB virtual
-                // COM barcode reader, not arbitrary keyboard HID raw input.
-                // The saved project must finish restoring before a scan
-                // can be routed into physical start preflight.
+                // Restore the saved project first. Then attach the physical
+                // USB HID Raw Input observer to this window's REAL HWND.
+                // Both verified HID and COM use one scanner model; neither
+                // scan starts physical work without the separate START gate.
                 await _host.StartAsync();
+                _hidScanner = new ProductionHidScanner(
+                    _host.PhysicalScanner,
+                    () => _host.CanObservePhysicalScanner);
+                try { _hidScanner.Attach(this); }
+                catch (Exception hidError) when (hidError is not OutOfMemoryException
+                    and not AccessViolationException)
+                {
+                    // COM must remain usable if no HID/Raw Input is available.
+                    _hidScanner.Dispose();
+                    _hidScanner = null;
+                    _host.PhysicalScanner.ReportHidError(
+                        "USB HID 扫码未启用；COM 扫码仍可使用：" +
+                        hidError.Message);
+                }
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
@@ -86,6 +101,10 @@ public partial class ProductionStationWindow : Window
             // One controlled physical stop; it must finish before closing the
             // window, releasing USB ownership, and allowing another station EXE.
             await _host.ShutdownAsync();
+            // The device observer is owned by the production WINDOW, not a
+            // second app-wide subscription. It must not survive window close.
+            _hidScanner?.Dispose();
+            _hidScanner = null;
             cleanupCompleted = true;
             _allowClose = true;
             Close();
