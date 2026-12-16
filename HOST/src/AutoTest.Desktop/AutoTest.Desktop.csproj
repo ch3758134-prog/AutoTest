@@ -33,10 +33,33 @@
     <ProjectReference Include="../AutoTest.Projects/AutoTest.Projects.csproj" />
     <ProjectReference Include="../AutoTest.Testing/AutoTest.Testing.csproj" />
     <ProjectReference Include="../AutoTest.Application/AutoTest.Application.csproj" />
+    <ProjectReference Include="../AutoTest.OperatorUI/AutoTest.OperatorUI.csproj" />
     <ProjectReference Include="../AutoTest.Records/AutoTest.Records.csproj" />
     <ProjectReference Include="../AutoTest.Devices/AutoTest.Devices.csproj" />
     <ProjectReference Include="../AutoTest.Specialists/AutoTest.Specialists.csproj" />
     <ProjectReference Include="../AutoTest.FlashLab/AutoTest.FlashLab.csproj" />
     <ProjectReference Include="../AutoTest.Contracts/AutoTest.Contracts.csproj" />
+  </ItemGroup>
+  <!-- These files compile only in the shared operator WPF library. Source
+       remains at the original path and is linked, not forked. -->
+  <ItemGroup>
+    <Compile Remove="Shell/AutomaticTestHomeViewModel*.cs;
+                     Shell/AutomaticTestHomeView.xaml.cs;
+                     Shell/SerialScannerWorkbenchViewModel.cs;
+                     Shell/SerialScannerSetupView.xaml.cs;
+                     Shell/SerialScannerWindow.xaml.cs;
+                     Shell/StationEcuProjectsWindow.xaml.cs;
+                     Shell/InspectionStorageSettingsWindow.xaml.cs;
+                     Shell/ProductionInspectionHistoryWindow.xaml.cs;
+                     Shell/RecordHistoryWindow.xaml.cs;
+                     Shell/DesktopWindowSizing.cs;
+                     Diagnostics/UiExceptionReporter.cs;
+                     Diagnostics/RuntimeBuildIdentity.cs" />
+    <Page Remove="Shell/AutomaticTestHomeView.xaml;
+                  Shell/SerialScannerSetupView.xaml;
+                  Shell/SerialScannerWindow.xaml;
+                  Shell/InspectionStorageSettingsWindow.xaml;
+                  Shell/ProductionInspectionHistoryWindow.xaml;
+                  Shell/RecordHistoryWindow.xaml" />
   </ItemGroup>
 </Project>
