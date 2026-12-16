@@ -15,6 +15,7 @@ public sealed class ProjectRepositoryContractTests
     [InlineData(".hex", 64L * 1024 * 1024 + 1)]
     [InlineData(".json", 64L * 1024 * 1024 + 1)]
     [InlineData(".flow.json", 8L * 1024 * 1024 + 1)]
+    [InlineData(".test.json", 8L * 1024 * 1024 + 1)]
     public async Task DirectEcuResourceImportRejectsOversizedFileBeforeReading(
         string extension, long oversizedBytes)
     {
@@ -35,6 +36,7 @@ public sealed class ProjectRepositoryContractTests
                 ".hex" => () => workspace.ImportFirmwareAsync(file),
                 ".json" => () => workspace.ImportWaveEvidenceAsync(file),
                 ".flow.json" => () => workspace.ImportPublicFlowAsync(file),
+                ".test.json" => () => workspace.ImportAndAppendTestProgramAsync(file),
                 _ => throw new ArgumentOutOfRangeException(nameof(extension))
             };
             await Assert.ThrowsAsync<InvalidDataException>(import);
@@ -45,6 +47,8 @@ public sealed class ProjectRepositoryContractTests
     [Theory]
     [InlineData("dbc", ".dbc", 4L * 1024 * 1024 + 1)]
     [InlineData("test-program", ".test.json", 8L * 1024 * 1024 + 1)]
+    [InlineData("test-project", ".test-project.json", 8L * 1024 * 1024 + 1)]
+    [InlineData("bench-key-actions", ".key-actions.json", 8L * 1024 * 1024 + 1)]
     [InlineData("public-flow", ".flow.json", 8L * 1024 * 1024 + 1)]
     [InlineData("wave", ".wave.json", 64L * 1024 * 1024 + 1)]
     public async Task PinnedEcuExecutionEvidenceRejectsOversizedFileBeforeHashing(
