@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T08:49:45.670Z",
+  "asOf": "2026-12-16T09:00:24.240Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 接入 Project-AI-Sys M2；C0 候审，C1～C6 在研，C7 待真实验收。本轮在 R1 实改：生产/工程/手动控制的 USB epoch 贯穿授权、CAN 0x40/0x50–0x53、FLASH、夹具、IGN、LED、STOP、异常收尾与下台准入；Application 统一形成正式 PASS/FAIL 的硬件终态判断，真实 USB 换代不会污染当前检测原始身份。系统性审查了 Projects、Application Production/TestExecution 和 Specialists 的外部文件读入、冻结资源 SHA、FLASH 固件与原生 Key DLL、UDS 脚本与回放、WAVE 标准与归档、Records 正式终态与历史。通过现有模块共享有界读取并补稀疏文件回归源码，未新增文件；管理只维护一个 M2 来源。当前未完成 Windows .NET10 Release/xUnit/双 EXE 启动与 ECU/MCU 现场验证，仍为 NO-GO 源码候选，不虚报通过。",
+  "summary": "AutoTest R1 接入 Project-AI-Sys M2；C0 候审，C1～C6 在研，C7 待真实验收。本轮在 R1 实改：生产/工程/手动控制的 USB epoch 贯穿授权、CAN 0x40/0x50–0x53、FLASH、夹具、IGN、LED、STOP、异常收尾与下台准入；Application 统一形成正式 PASS/FAIL 的硬件终态判断，真实 USB 换代不会污染当前检测原始身份。系统性审查了 Projects、Application Production/TestExecution 和 Specialists 的外部文件读入、冻结资源 SHA、FLASH 固件与原生 Key DLL、UDS 脚本与回放、WAVE 标准与归档、Records 正式终态与历史。通过现有模块共享有界读取并补稀疏文件回归源码，未新增文件；管理只维护一个 M2 来源。当前未完成 Windows .NET10 Release/xUnit/双 EXE 启动与 ECU/MCU 现场验证，仍为 NO-GO 源码候选，不虚报通过。 本轮系统审查真实扫码链路发现生产 COM-only 识别与库存 HID Raw Input 实现之间的失配：HID 类原本不在生产 OperatorUI 程序中装配，也未进入型号匹配。现将已存在 Win32 Raw Input 解码器链接至唯一 OperatorUI，在 ProductionStationWindow 主窗口真实 HWND 启用，复用同一 SerialScannerWorkbenchViewModel；严格匹配 USB HID VID/PID PnP 路径和实际完成条码，或原连接 COM。不能用键盘文本/未绑定 HID 授权；异步匹配每一阶段仍复核原设备，冻结完整编号、来源及 HID PnP。扫码不代替 START，COM 回退与窗口关闭异步销毁保留。已提交逻辑与静态回归源码，HID/COM 实物扫码及 Windows 编译仍未验收。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "394fb3cb3d5ac1f838ba3cea01bf643df0322c5a"
+      "sha": "3a62478b01280338e32c576c90ad3c244d3b91dd"
     }
   ],
   "sources": [
@@ -357,6 +357,41 @@
       "id": "record-bound-tests",
       "title": "正式父记录与提交标记大小及不可修改回归源码",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/394fb3cb3d5ac1f838ba3cea01bf643df0322c5a/HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
+    },
+    {
+      "id": "hid-source",
+      "title": "真实 Win32 Raw Input HID 扫码组帧及设备 PnP 识别",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/3a62478b01280338e32c576c90ad3c244d3b91dd/HOST/src/AutoTest.Desktop/Shell/ProductionHidScanner.cs"
+    },
+    {
+      "id": "hid-production-window",
+      "title": "生产主窗口装载/清理单个 HID 扫码监听",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/3a62478b01280338e32c576c90ad3c244d3b91dd/HOST/src/AutoTest.Production/ProductionStationWindow.xaml.cs"
+    },
+    {
+      "id": "com-hid-model",
+      "title": "COM/HID 共用的实体扫码观察与来源保持",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/3a62478b01280338e32c576c90ad3c244d3b91dd/HOST/src/AutoTest.Desktop/Shell/SerialScannerWorkbenchViewModel.cs"
+    },
+    {
+      "id": "scan-origin-policy",
+      "title": "仅当前物理 HID/COM 来源能成为生产 ECU 身份",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/3a62478b01280338e32c576c90ad3c244d3b91dd/HOST/src/AutoTest.Application/Production/EcuProjectBarcodeMatch.cs"
+    },
+    {
+      "id": "production-scan-routing",
+      "title": "扫码匹配期间连续验证来源与型号/客户工程",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/3a62478b01280338e32c576c90ad3c244d3b91dd/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Catalog.cs"
+    },
+    {
+      "id": "hid-contract-tests",
+      "title": "COM/HID 精确设备策略与生产 EXE 装配回归源码",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/3a62478b01280338e32c576c90ad3c244d3b91dd/HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs"
+    },
+    {
+      "id": "hid-device-tests",
+      "title": "生产扫码源 VID/PID/PnP 与未绑定输入拒绝回归源码",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/3a62478b01280338e32c576c90ad3c244d3b91dd/HOST/tests/AutoTest.Application.Tests/ProductionBarcodeContractTests.cs"
     }
   ],
   "topics": [
@@ -420,9 +455,9 @@
         "records"
       ],
       "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
-      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。 进一步统一工程与正式生产的真实 TEST 操作：ConfiguredStationActionPort 在获得授权时已经冻结 _authorizedStationEpoch，本轮把这份会话事实传给 TEST 的停止所有周期任务与停止指定 CAN ID；硬件层分别在 USB 生命周期锁内、命令前及状态回读后核对原会话。按键和主控既有协议保持。 红色 STOP 的即时 0x52 请求会保留触发时的 USB epoch；中止复位读取真实 MCU 0x53、夹具 0x19、IGN 0x13 并确认未切换主控，未确认不解锁。正常或中止后的下一台 ECU，在任何夹具/IGN 命令前验证持久化 UNKNOWN 没有遗留、正式生产 MCU 0x53 STOPPED、当前 GPIO 全部释放及 IGN OFF。实际夹具授权、0x18/0x19、0x12/0x13 回读和撤销全部在硬件生命周期锁内使用同一 session 对象、原 epoch；工位 LED 延迟请求也绑请求时会话。 红色实体/软件 STOP 明确绑定启动时 USB；复位必须读取同一会话 MCU 0x53 STOPPED、夹具 GPIO 释放及 IGN OFF。夹具授权/撤销、IGN 0x12/0x13、夹具 0x18/0x19、LED 0x1B/0x1C、手动 GPIO 与定时周期 CAN 都拒绝重连后改写新设备。工程调试若确实不配置自动夹具，则不强行依赖老固件没有的 0x19 能力；正式生产不能跳过夹具校验。",
+      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。 进一步统一工程与正式生产的真实 TEST 操作：ConfiguredStationActionPort 在获得授权时已经冻结 _authorizedStationEpoch，本轮把这份会话事实传给 TEST 的停止所有周期任务与停止指定 CAN ID；硬件层分别在 USB 生命周期锁内、命令前及状态回读后核对原会话。按键和主控既有协议保持。 红色 STOP 的即时 0x52 请求会保留触发时的 USB epoch；中止复位读取真实 MCU 0x53、夹具 0x19、IGN 0x13 并确认未切换主控，未确认不解锁。正常或中止后的下一台 ECU，在任何夹具/IGN 命令前验证持久化 UNKNOWN 没有遗留、正式生产 MCU 0x53 STOPPED、当前 GPIO 全部释放及 IGN OFF。实际夹具授权、0x18/0x19、0x12/0x13 回读和撤销全部在硬件生命周期锁内使用同一 session 对象、原 epoch；工位 LED 延迟请求也绑请求时会话。 红色实体/软件 STOP 明确绑定启动时 USB；复位必须读取同一会话 MCU 0x53 STOPPED、夹具 GPIO 释放及 IGN OFF。夹具授权/撤销、IGN 0x12/0x13、夹具 0x18/0x19、LED 0x1B/0x1C、手动 GPIO 与定时周期 CAN 都拒绝重连后改写新设备。工程调试若确实不配置自动夹具，则不强行依赖老固件没有的 0x19 能力；正式生产不能跳过夹具校验。 已核查旧版本 Honeywell USB HID Raw Input 源码仍存在，但在当前生产 EXE 构建关系中没有装载，且生产选码只认 COM：本轮修复该系统性退化，在独立 Production 窗口的真实 HWND 装配既有 HID Raw Input，物理 HID PnP 设备与 COM 共用一个扫描事件和项目匹配通路；多次异步资源检查都复核当前来源，拒绝普通 KEYBOARD 与旧 HID 路径，保存真实 HID PnP 身份。真实扫描仍需独立 START。",
       "state": "C3 原 USB 会话隔离、STOP 复位和下台准入源码已加固，ECU 工位现场尚未验证",
-      "gap": "台架优先验证 STOP 在 FLASH 中发生、0x53 RUNNING、USB 换代、夹具释放失败、机械实际状态与 GPIO 观察的差异、红色 STOP 复位和下一台新扫码准入；GPIO ACK 不等于机械安全互锁。",
+      "gap": "台架优先验证 STOP 在 FLASH 中发生、0x53 RUNNING、USB 换代、夹具释放失败、机械实际状态与 GPIO 观察的差异、红色 STOP 复位和下一台新扫码准入；GPIO ACK 不等于机械安全互锁。 在实际部署扫码枪上必须进行 COM/HID 两种模式完整扫码，验证 Honeywell OH430 的 VID/PID/Raw Input 以及 USB 热插拔后旧回调不能替换 DUT；新增源码还没跑 Windows。",
       "evidence": [
         "entry",
         "station-service",
@@ -459,9 +494,9 @@
         "specialists"
       ],
       "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
-      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。 最近工程配置损坏时读取退化为空而不崩溃，下一次可由用户重新选择工程；具体窗口与多 DPI 体验仍未在 Windows 运行验证。 工位状态灯 UI 的排队请求与最后异步错误都绑定原主控 epoch 和单调 revision，不以旧 UI 异步回调覆盖新会话。红色 STOP 复位对话中的换行文本恢复为实际换行符。",
+      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。 最近工程配置损坏时读取退化为空而不崩溃，下一次可由用户重新选择工程；具体窗口与多 DPI 体验仍未在 Windows 运行验证。 工位状态灯 UI 的排队请求与最后异步错误都绑定原主控 epoch 和单调 revision，不以旧 UI 异步回调覆盖新会话。红色 STOP 复位对话中的换行文本恢复为实际换行符。 修复生产扫描模型与视图装配脱节：Raw Input 只由共享 OperatorUI 持有一个类型，Desktop 不再重复编译；ProductionStationWindow 在工程恢复后附加 HID 监听并在退出时清理。无 HID 时原 COM 仍可使用。",
       "state": "结构重组已提交；静态路径核查并非可运行验证",
-      "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。",
+      "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。 需 Windows 双 EXE 运行验证底层 HID 原生消息源、真实扫码输入的完整编号及源属性和各 WPF 组件布局与焦点；源码回归不能代替运行时验证。",
       "evidence": [
         "operator-ui",
         "production-app",
@@ -630,7 +665,8 @@
       "sources": [
         "production-app",
         "engineering-app",
-        "operator-ui"
+        "operator-ui",
+        "com-hid-model"
       ]
     },
     {
@@ -657,7 +693,14 @@
         "physical-journal",
         "flash-physical-epoch",
         "station-ecu-registry",
-        "ordered-test-closure"
+        "ordered-test-closure",
+        "hid-source",
+        "hid-production-window",
+        "com-hid-model",
+        "scan-origin-policy",
+        "production-scan-routing",
+        "hid-contract-tests",
+        "hid-device-tests"
       ]
     },
     {
