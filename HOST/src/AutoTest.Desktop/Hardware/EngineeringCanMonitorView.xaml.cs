@@ -89,7 +89,9 @@ public partial class EngineeringCanMonitorView : UserControl
     private void AutoFollow_Changed(object sender, RoutedEventArgs e)
     {
         _lastFollowedOrder = -1;
-        if (AutoFollow.IsChecked == true)
+        // XAML can raise Checked/Unchecked while InitializeComponent is
+        // still assigning named fields. No live source exists at that point.
+        if (_source is not null && AutoFollow?.IsChecked == true)
             FollowCurrentObservation();
     }
 
