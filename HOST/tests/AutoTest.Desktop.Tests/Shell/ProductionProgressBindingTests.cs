@@ -52,7 +52,7 @@ public sealed class ProductionProgressBindingTests
     {
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
-        Assert.Contains("ProductionPreparationService.ExecuteVerifiedFlashAsync(", source);
+        Assert.Contains("ProductionStationExecutionService.ExecuteVerifiedFlashAsync(", source);
         Assert.DoesNotContain("_hardware.ProgramTestFlashAsync(frozen.Job", source);
         Assert.DoesNotContain("flash.TransferAcknowledged != frozen.Job.PlannedBytes",
             source);
