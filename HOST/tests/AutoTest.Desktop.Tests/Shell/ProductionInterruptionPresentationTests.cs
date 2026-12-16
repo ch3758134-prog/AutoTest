@@ -38,13 +38,13 @@ public sealed class ProductionInterruptionPresentationTests
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "RecordLocationContracts", "ProductionPreparationService.cs"));
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
 
         var preflight = run.IndexOf("ProductionPreparationService.VerifyFrozenStartAsync(",
             StringComparison.Ordinal);
-        var press = run.IndexOf("ProductionPreparationService.PressFixtureWithRecoveryAsync(",
+        var press = run.IndexOf("ProductionStationExecutionService.PressFixtureWithRecoveryAsync(",
             StringComparison.Ordinal);
-        var ignition = run.IndexOf("ProductionPreparationService.EstablishEcuResponseAfterIgnAsync(",
+        var ignition = run.IndexOf("ProductionStationExecutionService.EstablishEcuResponseAfterIgnAsync(",
             StringComparison.Ordinal);
         Assert.True(preflight >= 0 && press > preflight && ignition > press);
         Assert.DoesNotContain("_hardware.SendStationFixtureAsync(", run);
@@ -73,7 +73,7 @@ public sealed class ProductionInterruptionPresentationTests
         var operatorRun = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "RecordLocationContracts", "ProductionPreparationService.cs"));
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
         foreach (var action in new[]
                  {
                      "StopPeriodicForCloseoutAsync(", "RequestIgnOffForCleanupAsync(",
@@ -81,7 +81,7 @@ public sealed class ProductionInterruptionPresentationTests
                      "ConfirmNormalFixtureReleaseAsync("
                  })
         {
-            Assert.Contains("ProductionPreparationService." + action, operatorRun);
+            Assert.Contains("ProductionStationExecutionService." + action, operatorRun);
             Assert.Contains("public static async Task", application);
             Assert.Contains(action, application);
         }
@@ -97,7 +97,7 @@ public sealed class ProductionInterruptionPresentationTests
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         var release = run.IndexOf(
-            "ProductionPreparationService.ConfirmNormalFixtureReleaseAsync(",
+            "ProductionStationExecutionService.ConfirmNormalFixtureReleaseAsync(",
             StringComparison.Ordinal);
         var report = run.IndexOf("OperatorReceiptWriter.SaveHtml(",
             StringComparison.Ordinal);
@@ -197,7 +197,7 @@ public sealed class ProductionInterruptionPresentationTests
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         var match = run.IndexOf("ProductionPreparationService.VerifyFrozenStartAsync(",
             StringComparison.Ordinal);
-        var actuation = run.IndexOf("ProductionPreparationService.PressFixtureWithRecoveryAsync(",
+        var actuation = run.IndexOf("ProductionStationExecutionService.PressFixtureWithRecoveryAsync(",
             StringComparison.Ordinal);
         var test = run.IndexOf("OpenProjectSessionAsync(", StringComparison.Ordinal);
         Assert.True(match >= 0 && actuation > match && test > actuation,
