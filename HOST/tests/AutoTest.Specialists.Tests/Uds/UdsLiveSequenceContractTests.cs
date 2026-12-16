@@ -117,14 +117,14 @@ public sealed class UdsLiveSequenceContractTests
     [InlineData("f4", 244, "F4")]
     [InlineData("0xF9", 249, "F9")]
     public void EditorRoundTripsStandardIsoTpStMinEncodings(
-        string entry, byte raw, string formatted)
+        string entry, int raw, string formatted)
     {
         var parsed = UdsTransportSettings.ParseReceiveStMin(entry);
-        Assert.Equal(raw, parsed);
+        Assert.Equal((byte)raw, parsed);
         Assert.Equal(formatted, UdsTransportSettings.FormatReceiveStMin(parsed));
         var settings = new UdsTransportSettings(ReceiveStMin: parsed);
         settings.Validate();
-        Assert.Equal(IsoTpFrameCodec.DecodeStMin(raw),
+        Assert.Equal(IsoTpFrameCodec.DecodeStMin((byte)raw),
             IsoTpFrameCodec.DecodeStMin(settings.ToIsoTpOptions().ReceiveStMin));
     }
 
