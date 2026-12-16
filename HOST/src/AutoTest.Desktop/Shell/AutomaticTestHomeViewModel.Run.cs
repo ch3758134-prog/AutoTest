@@ -1941,6 +1941,27 @@ public sealed partial class AutomaticTestHomeViewModel
                     SetProductionPostCommitWarning(
                         "本台结果已归档，界面后处理发生异常：" + error.Message);
                 }
+                else if (formalProduction && File.Exists(Path.Combine(
+                    ProductionInspectionArchive.FolderFor(started, productionDataRoot),
+                    _operatorRunId.ToString("N") + ".committed.json")))
+                {
+                    // The file-level commit may have reached its atomic marker
+                    // before a final verification I/O error was returned. The
+                    // original JSON and ZIP must remain byte-for-byte intact
+                    // for forensic verification. Never rewrite them to a
+                    // different outcome after detecting a marker.
+                    _productionVerdict = "记录失败";
+                    CaptureProductionStopPosition(InspectionStage.Archive);
+                    SetProductionStopReason(
+                        "正式归档标记已生成，但完整性核验未确认：" + error.Message);
+                    OperatorRecordState = "归档状态需要核查，本台不能放行";
+                    OperatorRunEvidence = "原始检测记录：" + Path.Combine(
+                        ProductionInspectionArchive.FolderFor(
+                            started, productionDataRoot),
+                        _operatorRunId.ToString("N") + ".json");
+                    AddOperatorEvent("归档回执异常，保留原始证据，禁止覆盖或放行：" +
+                        error.Message);
+                }
                 else
                 {
                 // Cancellation before the durable terminal marker is a
