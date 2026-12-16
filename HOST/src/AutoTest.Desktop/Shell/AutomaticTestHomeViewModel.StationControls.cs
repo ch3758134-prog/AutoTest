@@ -220,10 +220,16 @@ public sealed partial class AutomaticTestHomeViewModel
             if (periodic.Running)
                 throw new IOException(
                     "主控 0x53 仍报告周期 CAN 正在运行，不允许解除停止锁定。");
-            var clamp = await _hardware.ReadClampLevelsAsync();
-            RequireResetSession();
-            if ((clamp & 0x01) != 0)
-                throw new IOException("夹具 1 GPIO 仍有压紧请求。");
+            // Formal production cannot reset without the real clamp
+            // readback. Engineering on an older IGN-only controller has no
+            // 0x19 clamp GPIO to interrogate; do not trap it in STOP forever.
+            if (_isProductionWorkspace() || _hardware.HasV02GpioContract)
+            {
+                var clamp = await _hardware.ReadClampLevelsAsync();
+                RequireResetSession();
+                if ((clamp & 0x01) != 0)
+                    throw new IOException("夹具 1 GPIO 仍有压紧请求。");
+            }
             var ign = await _hardware.ReadIgnLevelAsync();
             RequireResetSession();
             if (ign)
