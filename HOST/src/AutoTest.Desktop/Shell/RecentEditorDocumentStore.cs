@@ -27,8 +27,16 @@ public sealed class RecentEditorDocumentStore
         if (!File.Exists(_path)) return null;
         try
         {
-            return JsonSerializer.Deserialize<Snapshot>(
+            var loaded = JsonSerializer.Deserialize<Snapshot>(
                 ProjectPathPolicy.ReadBoundedText(_path, 64 * 1024));
+            // Windows file paths are case-insensitive. A syntactically valid
+            // JSON with two differently cased copies of one project path is
+            // an ambiguous preference, not a reason to crash the workbench.
+            return loaded?.RecentEditors is null ? loaded : loaded with
+            {
+                RecentEditors = new Dictionary<string, string>(
+                    loaded.RecentEditors, StringComparer.OrdinalIgnoreCase)
+            };
         }
         catch (Exception error) when (error is IOException or
             UnauthorizedAccessException or JsonException or InvalidDataException or
@@ -46,8 +54,7 @@ public sealed class RecentEditorDocumentStore
         var key = Path.GetFullPath(manifest);
         var saved = LoadSnapshot();
         if (saved?.Version != 1 || saved.RecentEditors is null) return null;
-        return new Dictionary<string, string>(saved.RecentEditors, StringComparer.OrdinalIgnoreCase)
-            .TryGetValue(key, out var editor) && IsResourceKey(editor)
+        return saved.RecentEditors.TryGetValue(key, out var editor) && IsResourceKey(editor)
             ? editor : null;
     }
 
