@@ -10,6 +10,30 @@ using Xunit;
 namespace AutoTest.Projects.Tests;
 public sealed class ProjectRepositoryContractTests
 {
+    [Fact]
+    public async Task OversizedEcuManifestFailsBeforeReadAndCannotBeOverwritten()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-manifest-bound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "HydEPB.autotest");
+            const long tooLarge = 16L * 1024 * 1024 + 1;
+            using (var stream = File.Create(path))
+                stream.SetLength(tooLarge);
+            var openError = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                ProjectRepository.OpenWithFingerprintAsync(path));
+            Assert.Equal("PROJECT_TOO_LARGE", openError.Code);
+            var saveError = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                ProjectRepository.SaveDefinitionAsync(
+                    ProjectDefinition.Create("HydEPB"), path));
+            Assert.Equal("PROJECT_TOO_LARGE", saveError.Code);
+            Assert.Equal(tooLarge, new FileInfo(path).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Theory]
     [InlineData(".dbc", 4L * 1024 * 1024 + 1)]
     [InlineData(".hex", 64L * 1024 * 1024 + 1)]
