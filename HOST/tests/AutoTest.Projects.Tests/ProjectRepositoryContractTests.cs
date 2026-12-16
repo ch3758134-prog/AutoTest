@@ -11,6 +11,53 @@ namespace AutoTest.Projects.Tests;
 public sealed class ProjectRepositoryContractTests
 {
     [Fact]
+    public void CorruptOrOversizedRecentProjectPreferenceNeverBlocksStartup()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-recent-bound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "desktop-settings.json");
+            var recent = new RecentProjectStore(path);
+            using (var stream = File.Create(path))
+                stream.SetLength(64L * 1024 + 1);
+            Assert.Null(recent.GetLastProjectManifest());
+            Assert.Null(recent.GetLastBrowseDirectory());
+            File.WriteAllText(path, "{ invalid-json");
+            Assert.Null(recent.GetLastProjectManifest());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task EngineeringResourceOverviewKeepsVisibleErrorForOversizedTestPlan()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-resource-overview-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("HydEPB", root);
+            var asset = created.Definition.Assets.Single(x =>
+                x.Kind == ProjectWorkspaceService.TestProjectKind);
+            var path = ProjectPathPolicy.Normalize(
+                created.RootDirectory, asset.RelativePath);
+            using (var stream = File.Create(path))
+                stream.SetLength(8L * 1024 * 1024 + 1);
+            var overview = await ProjectResourceOverviewReader.ReadAsync(
+                created.Definition, created.ManifestPath);
+            Assert.NotNull(overview.TestIssue);
+            Assert.Contains("无法读取", overview.TestLabel);
+            Assert.Equal(created.Definition.Assets.Count(x =>
+                x.Kind == ProjectWorkspaceService.TestProgramKind),
+                overview.CaseDefinitionCount);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task HistoricalAssetPreservationRejectsOversizedSourceBeforeAllocation()
     {
         var root = Path.Combine(Path.GetTempPath(),
