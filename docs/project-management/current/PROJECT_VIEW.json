@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T09:43:15.707Z",
+  "asOf": "2026-12-16T09:44:20Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。 C6 波形判定增加真实回零区间前后稳定性约束，防止采集末尾的短非零电流被自动截掉后当作有效 TEST 波形。 C6 已提交 UDS 标准服务参数回显与 ISO-TP 连续帧完整性收敛，新增协议回归尚未运行。 C3 COM/HID 拒绝残帧、错误字符、超长整帧及热插拔旧缓存，已提交代码与回归源码，未实测。 源码补齐 Desktop 116 文件扫描中剩余 9 类直接读盘入口：复用 Projects 有界读取或现有 SHA streaming，修复损坏编辑器偏好、超限 CAN 发送表/波形本地文件导致的启动或编辑问题。用户本机 Windows/硬件均未执行，保持候选。 新一轮源级实施还包括 UDS 编辑保存 CAS 防覆盖、FlashLab 固件流式 SHA 与 CanTool JSON 有界读取；新增真实 UDS 文件冲突回归。",
+  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。 C6 波形判定增加真实回零区间前后稳定性约束，防止采集末尾的短非零电流被自动截掉后当作有效 TEST 波形。 C6 已提交 UDS 标准服务参数回显与 ISO-TP 连续帧完整性收敛，新增协议回归尚未运行。 C3 COM/HID 拒绝残帧、错误字符、超长整帧及热插拔旧缓存，已提交代码与回归源码，未实测。 源码补齐 Desktop 116 文件扫描中剩余 9 类直接读盘入口：复用 Projects 有界读取或现有 SHA streaming，修复损坏编辑器偏好、超限 CAN 发送表/波形本地文件导致的启动或编辑问题。用户本机 Windows/硬件均未执行，保持候选。 新一轮源级实施还包括 UDS 编辑保存 CAS 防覆盖、FlashLab 固件流式 SHA 与 CanTool JSON 有界读取；新增真实 UDS 文件冲突回归。 C4 已收敛 CAN 采集关闭边界、正式归档与导出摘要及真实功能 FAIL 校验；C2/C5 TEST 编辑、顺序编辑与统一退出等待同一保存完成任务，失败不循环写入。相关测试源码已提交但未执行。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "02ad793db560386660e6d910d9065b02a07b527e"
+      "sha": "13169136a5766771088a55f212802507f7b03cfe"
     }
   ],
   "sources": [
@@ -552,6 +552,41 @@
       "id": "flashlab-source-evidence",
       "title": "CanTool 设置 XML/JSON 与独立 FLASH 固件 SHA 的安全读取",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/02ad793db560386660e6d910d9065b02a07b527e/HOST/src/AutoTest.FlashLab/Configuration/CanToolXmlProfileReader.cs"
+    },
+    {
+      "id": "capture-close-counters",
+      "title": "单台连续 CAN 采集关闭边界与原始证据防覆盖",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4673b5835ed431feb58cfbd9343a8b0c6ad4a131/HOST/src/AutoTest.Application/Production/ProductionInspectionCapture.cs"
+    },
+    {
+      "id": "archive-export-terminal-sha",
+      "title": "正式检测 ZIP 同一文件校验及导出指纹锁定",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/49b3f0a282cd6891049deb1b0e25f295387cf133/HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs"
+    },
+    {
+      "id": "archive-functional-fail-facts",
+      "title": "正式功能 FAIL 必须与实际 TEST 断言及完整用例证据一致",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/b7d002ca629f7f9dfdad4e372e2754a367e9dcea/HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs"
+    },
+    {
+      "id": "archive-export-regression",
+      "title": "正式归档、无效草稿 ZIP 与功能失败实际文件回归源码",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/b7d002ca629f7f9dfdad4e372e2754a367e9dcea/HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
+    },
+    {
+      "id": "editor-autosave-completion",
+      "title": "TEST 编辑与顺序编辑实际自动保存完成回执",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/02ad793db560386660e6d910d9065b02a07b527e/HOST/src/AutoTest.Desktop/Testing/TestProjectWorkbenchViewModel.cs"
+    },
+    {
+      "id": "editor-close-guard",
+      "title": "主窗口统一关闭检查等待已启动保存而不等待实体运行",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/13169136a5766771088a55f212802507f7b03cfe/HOST/src/AutoTest.Desktop/Shell/CloseDraftGuard.cs"
+    },
+    {
+      "id": "editor-close-regression",
+      "title": "真实关闭协调任务的成功、失败及工位忙回归源码",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/13169136a5766771088a55f212802507f7b03cfe/HOST/tests/AutoTest.Desktop.Tests/Shell/CloseDraftGuardTests.cs"
     }
   ],
   "topics": [
@@ -638,9 +673,9 @@
         "station"
       ],
       "goal": "单一 Inspection 身份贯穿原始事实、CAN/波形证据、JSON/HTML/ZIP 和历史查询。",
-      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。 工位夹具的 UNKNOWN 恢复记录与正式 PASS 准出现在共同参与 Application 收尾判断，损坏文件不会被自动清除或推定夹具安全。 正式归档沿用原 ProductionInspectionCapture→Records 的已存在 SHA/ZIP/marker 发布流程。本轮在 ZIP AddAsync 流式拷贝中新增冻结工程资产、manifest、firmware、Profile、参考波形、HTML/JSON 结构化证据长度限制，发生增长/外部替换不得无界填充；保留真实 CAN 连续采集作为长运行原始证据。新增源契约测试，未冒称已运行。 完整归档仍沿用 Records 的 ZIP/SHA+immutable marker，不创建第二终态系统。正式父记录/marker 的读取在历史、日统计与提交中共用流式限额，禁止文件增长内存风险；工程代码及连续 TEST/CAN 事实使用流式 SHA；波形证据与 256 字节旁证使用当前证据大小约束。运行 Receipt 记录冻结的主控身份而非重连后的设备名称。 对正式 Inspection ZIP 的结构化 JSON/旁证新增流式解压上界，全部证据按 archive-manifest 的期望字节数哈希并验证实际解压长度，拒绝声明大小不符或异常增长的归档，不仅仅信任 ZIP 条目元数据；未改持续 CAN 的原始内容和端到端提交协议。 本轮已对 Records 17 个 C# 源码完成无界 File.ReadAllText/Bytes 调用排查并消除源级残留：用户指定的数据保存位置配置采用上限 1MiB 的逐块读取，保留当前存储位置严格校验，坏旧目录路径不会阻止其它已核实历史。父检测 JSON 保存前按终态历史同一 8,000,000 字节上限验证，写后用流式 SHA 回读，避免写出无法查询或放行的过大记录；新增真实超限父记录测试源码。",
+      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。 工位夹具的 UNKNOWN 恢复记录与正式 PASS 准出现在共同参与 Application 收尾判断，损坏文件不会被自动清除或推定夹具安全。 正式归档沿用原 ProductionInspectionCapture→Records 的已存在 SHA/ZIP/marker 发布流程。本轮在 ZIP AddAsync 流式拷贝中新增冻结工程资产、manifest、firmware、Profile、参考波形、HTML/JSON 结构化证据长度限制，发生增长/外部替换不得无界填充；保留真实 CAN 连续采集作为长运行原始证据。新增源契约测试，未冒称已运行。 完整归档仍沿用 Records 的 ZIP/SHA+immutable marker，不创建第二终态系统。正式父记录/marker 的读取在历史、日统计与提交中共用流式限额，禁止文件增长内存风险；工程代码及连续 TEST/CAN 事实使用流式 SHA；波形证据与 256 字节旁证使用当前证据大小约束。运行 Receipt 记录冻结的主控身份而非重连后的设备名称。 对正式 Inspection ZIP 的结构化 JSON/旁证新增流式解压上界，全部证据按 archive-manifest 的期望字节数哈希并验证实际解压长度，拒绝声明大小不符或异常增长的归档，不仅仅信任 ZIP 条目元数据；未改持续 CAN 的原始内容和端到端提交协议。 本轮已对 Records 17 个 C# 源码完成无界 File.ReadAllText/Bytes 调用排查并消除源级残留：用户指定的数据保存位置配置采用上限 1MiB 的逐块读取，保留当前存储位置严格校验，坏旧目录路径不会阻止其它已核实历史。父检测 JSON 保存前按终态历史同一 8,000,000 字节上限验证，写后用流式 SHA 回读，避免写出无法查询或放行的过大记录；新增真实超限父记录测试源码。 单台 CAN 关闭固定丢帧计数；归档 ZIP 语义验证、SHA 和终态提交使用同一打开文件，导出以正式证书 SHA 为准，未提交 ZIP 不被历史认作正式档案；功能 FAIL 必须有实际 TEST 断言失败并匹配原始判定。",
       "state": "C4 检测父记录、周期 CAN/TEST 与波形证据的有界读写和身份同源继续收敛，未实测",
-      "gap": "必须在同 SHA Windows 证据库测试和实物工位重启、多台 PASS、功能 FAIL、STOP、0x53 故障、拔 USB、磁盘满、记录文件损坏、历史跨目录查询中验证 ZIP/HTML/JSON/标记一致性。 新增真实 ZIP 正确/错误长度回归测试源码，未实际在 Windows 执行；仍须实测损坏 ZIP、数据量大、磁盘满、报告内容损坏及历史检索。 验收应覆盖：保存位置配置损坏后手动选择新目录、历史多根目录仍可检索、同 SHA 的父记录异常大/正常写盘、HTML/ZIP hash 和 Windows 真实数据；本轮仅源码未运行。",
+      "gap": "必须在同 SHA Windows 证据库测试和实物工位重启、多台 PASS、功能 FAIL、STOP、0x53 故障、拔 USB、磁盘满、记录文件损坏、历史跨目录查询中验证 ZIP/HTML/JSON/标记一致性。 新增真实 ZIP 正确/错误长度回归测试源码，未实际在 Windows 执行；仍须实测损坏 ZIP、数据量大、磁盘满、报告内容损坏及历史检索。 验收应覆盖：保存位置配置损坏后手动选择新目录、历史多根目录仍可检索、同 SHA 的父记录异常大/正常写盘、HTML/ZIP hash 和 Windows 真实数据；本轮仅源码未运行。 统一验收需运行正式 FAIL、实际原始证据与草稿 ZIP、导出时原文件变化及原目标保留的回归。",
       "evidence": [
         "records",
         "validation",
@@ -648,7 +683,11 @@
         "archive-validator",
         "archive-regression",
         "wave-evidence-codec",
-        "inspection-history-ui"
+        "inspection-history-ui",
+        "capture-close-counters",
+        "archive-export-terminal-sha",
+        "archive-functional-fail-facts",
+        "archive-export-regression"
       ]
     },
     {
@@ -659,16 +698,19 @@
         "specialists"
       ],
       "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
-      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。 最近工程配置损坏时读取退化为空而不崩溃，下一次可由用户重新选择工程；具体窗口与多 DPI 体验仍未在 Windows 运行验证。 工位状态灯 UI 的排队请求与最后异步错误都绑定原主控 epoch 和单调 revision，不以旧 UI 异步回调覆盖新会话。红色 STOP 复位对话中的换行文本恢复为实际换行符。 修复生产扫描模型与视图装配脱节：Raw Input 只由共享 OperatorUI 持有一个类型，Desktop 不再重复编译；ProductionStationWindow 在工程恢复后附加 HID 监听并在退出时清理。无 HID 时原 COM 仍可使用。 已打通生产 HID/COM 的 START 来源条件，不再只在扫码匹配处支持 HID；接收过程中撤销旧设备的确认状态防止显示已匹配但不可启动。 生产首页完整 ECU 条码由文字省略改成自动换行，在较窄窗口上不把身份只藏在 ToolTip；已补 XAML 契约。 逐文件核查 Desktop 116 个 C# 源码发现 9 处仍直接整文件读取；现已统一改为有界输入或 UDS 流式 SHA。包括工程界面布局、上次编辑资源偏好、扫码 COM 设置、Syncfusion 本地授权文件、手动 CAN 发送表、波形截取/采集历史与 UDS 文档。无效上次资源键、过大或损坏的布局/最近编辑器偏好不阻塞软件打开或 ECU 工程读取，大小错误会在具体文件上显式呈现。",
+      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。 最近工程配置损坏时读取退化为空而不崩溃，下一次可由用户重新选择工程；具体窗口与多 DPI 体验仍未在 Windows 运行验证。 工位状态灯 UI 的排队请求与最后异步错误都绑定原主控 epoch 和单调 revision，不以旧 UI 异步回调覆盖新会话。红色 STOP 复位对话中的换行文本恢复为实际换行符。 修复生产扫描模型与视图装配脱节：Raw Input 只由共享 OperatorUI 持有一个类型，Desktop 不再重复编译；ProductionStationWindow 在工程恢复后附加 HID 监听并在退出时清理。无 HID 时原 COM 仍可使用。 已打通生产 HID/COM 的 START 来源条件，不再只在扫码匹配处支持 HID；接收过程中撤销旧设备的确认状态防止显示已匹配但不可启动。 生产首页完整 ECU 条码由文字省略改成自动换行，在较窄窗口上不把身份只藏在 ToolTip；已补 XAML 契约。 逐文件核查 Desktop 116 个 C# 源码发现 9 处仍直接整文件读取；现已统一改为有界输入或 UDS 流式 SHA。包括工程界面布局、上次编辑资源偏好、扫码 COM 设置、Syncfusion 本地授权文件、手动 CAN 发送表、波形截取/采集历史与 UDS 文档。无效上次资源键、过大或损坏的布局/最近编辑器偏好不阻塞软件打开或 ECU 工程读取，大小错误会在具体文件上显式呈现。 TEST 单用例与项目顺序编辑返回真实保存任务结果，关闭协调器先阻断物理操作，再等待已有保存并复核草稿，不反复触发失败保存。",
       "state": "结构重组已提交；静态路径核查并非可运行验证",
-      "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。 需 Windows 双 EXE 运行验证底层 HID 原生消息源、真实扫码输入的完整编号及源属性和各 WPF 组件布局与焦点；源码回归不能代替运行时验证。 目前只是源码复核和文件输入回归用例，Windows 双 EXE 启动、不同 DPI、编辑自动保存及实体扫码尚未运行；需要实测。",
+      "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。 需 Windows 双 EXE 运行验证底层 HID 原生消息源、真实扫码输入的完整编号及源属性和各 WPF 组件布局与焦点；源码回归不能代替运行时验证。 目前只是源码复核和文件输入回归用例，Windows 双 EXE 启动、不同 DPI、编辑自动保存及实体扫码尚未运行；需要实测。 真实 WPF 需验证自动保存期间切换工程、关闭页签、退出及运行所选用例一次操作完成，保存异常保留原稿、真实运行中拒绝关闭。",
       "evidence": [
         "operator-ui",
         "production-app",
         "engineering-app",
         "ui-contracts",
         "validation",
-        "inspection-history-ui"
+        "inspection-history-ui",
+        "editor-autosave-completion",
+        "editor-close-guard",
+        "editor-close-regression"
       ]
     },
     {
@@ -837,7 +879,10 @@
         "operator-ui",
         "com-hid-model",
         "last-editor-restore",
-        "bounded-desktop-reader"
+        "bounded-desktop-reader",
+        "editor-autosave-completion",
+        "editor-close-guard",
+        "editor-close-regression"
       ]
     },
     {
@@ -959,7 +1004,11 @@
         "ordered-test-closure",
         "production-record-reader",
         "record-bound-tests",
-        "verified-periodic-ui"
+        "verified-periodic-ui",
+        "capture-close-counters",
+        "archive-export-terminal-sha",
+        "archive-functional-fail-facts",
+        "archive-export-regression"
       ]
     }
   ]
