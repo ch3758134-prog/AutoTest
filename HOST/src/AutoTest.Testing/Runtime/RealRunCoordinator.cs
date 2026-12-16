@@ -321,7 +321,14 @@ public sealed class RealRunCoordinator
                         lock (_gate) { _pause = true; _singleStep = false; }
                     }
                 }
-                var debugSkipped = await Boundary(node, phase, ct);
+                // Disabled steps are already skipped by authored policy.
+                // They must never steal the engineering debugger's pause
+                // boundary after a real single-step or paused run-to.
+                // Cancellation and hardware health are still checked before
+                // recording their skipped occurrence.
+                ct.ThrowIfCancellationRequested();
+                var isEnabled = StepExecutionPolicy.IsEnabled(node);
+                var debugSkipped = isEnabled && await Boundary(node, phase, ct);
                 await _actions.CheckHealthAsync(ct);
                 var startedUtc = DateTimeOffset.UtcNow;
                 var startedTick = Stopwatch.GetTimestamp();

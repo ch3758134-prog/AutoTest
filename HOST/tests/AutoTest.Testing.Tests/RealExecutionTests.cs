@@ -675,4 +675,40 @@ public sealed class RealExecutionTests
         Assert.Equal(0, actions.Written);
         Assert.True(actions.CleanupCalled);
     }
+    [Fact]
+    public async Task DebugSingleStepSkipsDisabledNodeWithoutExtraPause()
+    {
+        var first = N("Wait", ("milliseconds", "0"),
+            ("editor.breakpoint", "true"));
+        var disabled = N("Wait", ("milliseconds", "0"), ("enabled", "false"));
+        var after = N("Wait", ("milliseconds", "0"));
+        var document = TestDocument.Create("调试跳过禁用步骤");
+        document = document with
+        {
+            Phases = document.Phases.SetItem(TestPhase.Test,
+                [first, disabled, after])
+        };
+        var plan = new PlanCompiler().Prepare(document, allowRealOperations: true);
+        Assert.Empty(plan.Diagnostics);
+        var coordinator = new RealRunCoordinator(
+            new SignalPort(new TestSignalResult(TestSignalStatus.NoFrame, null, "")),
+            new ActuationPort(), new WavePort());
+        var pauses = new List<StepId>();
+        coordinator.StepPaused += (id, _, _) =>
+        {
+            pauses.Add(id);
+            if (id == first.Id)
+                coordinator.Step();
+            else
+                coordinator.Resume();
+        };
+        var result = await coordinator.StartAsync(plan, RunId.New(), null,
+            enableEngineeringBreakpoints: true);
+        Assert.Equal(new[] { first.Id, after.Id }, pauses);
+        Assert.Contains(result.Facts, fact =>
+            fact.Step == disabled.Id && fact.Status == RealStepStatus.Skipped);
+        Assert.DoesNotContain(result.Facts, fact =>
+            fact.Step == disabled.Id && fact.Status == RealStepStatus.Completed);
+    }
+
 }
