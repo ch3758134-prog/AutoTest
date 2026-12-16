@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using AutoTest.Projects.Project;
 using AutoTest.Core;
 using AutoTest.Contracts;
 using AutoTest.Desktop.Testing;
@@ -686,7 +687,7 @@ public sealed partial class WaveWorkbenchViewModel
             try
             {
                 if (new FileInfo(path).Length is <= 0 or > 1_048_576) continue;
-                var item = JsonSerializer.Deserialize<SessionWire>(File.ReadAllBytes(path));
+                var item = JsonSerializer.Deserialize<SessionWire>(ProjectPathPolicy.ReadBounded(path, 1_048_576));
                 if (item is null || item.Schema != 1 || item.Id == Guid.Empty ||
                     item.EvidenceIds is null || item.Names is null ||
                     item.EvidenceIds.Length is < 1 or > 16 ||
