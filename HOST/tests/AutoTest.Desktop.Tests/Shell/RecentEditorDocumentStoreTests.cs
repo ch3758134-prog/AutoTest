@@ -37,6 +37,31 @@ public sealed class RecentEditorDocumentStoreTests
     }
 
     [Fact]
+    public void DamagedLastEditorPreferenceCannotBlockOpeningAnEcuProject()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-recent-editor-bounded-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "last-editor.json");
+            var store = new RecentEditorDocumentStore(path);
+            var manifest = Path.Combine(root, "HydEPB.autotest");
+            using (var oversized = File.Create(path))
+                oversized.SetLength(64 * 1024 + 1);
+            Assert.Null(store.Read(manifest));
+            // A new editor selection replaces the damaged UI preference,
+            // without requiring changes to the ECU manifest or TEST files.
+            var selected = "test|" + Guid.NewGuid().ToString("D");
+            store.Remember(manifest, selected);
+            Assert.Equal(selected, store.Read(manifest));
+            File.WriteAllText(path, "{bad-json");
+            Assert.Null(store.Read(manifest));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void LatestRealEditorWinsWithoutTouchingOtherProjects()
     {
         var root = Path.Combine(Path.GetTempPath(),
