@@ -1,0 +1,130 @@
+{
+  "schema": "project-ai-sys/structure/1",
+  "repo": "ch3758134-prog/AutoTest",
+  "managementRef": "R1",
+  "nodes": [
+    {
+      "id": "governance",
+      "title": "项目目标与研发治理",
+      "issues": [
+        81
+      ],
+      "workIds": [
+        "r1-c0"
+      ],
+      "documents": [
+        "AGENTS.md",
+        "docs/project-management/current/README.md",
+        "docs/project-management/current/PROJECT_MANAGEMENT.json",
+        "docs/project-management/current/17_R1_SOURCE_TRUTH_AND_MATURITY_20261209.md",
+        "docs/project-management/current/18_R1_CONVERGENCE_EXECUTION_REGISTER_20261209.md"
+      ]
+    },
+    {
+      "id": "execution",
+      "title": "双程序与业务执行核心",
+      "issues": [
+        82
+      ],
+      "workIds": [
+        "r1-c1"
+      ],
+      "documents": [
+        "HOST/AutoTest.sln",
+        "HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs",
+        "HOST/src/AutoTest.Application/TestExecution/RealTestWorkbenchService.Project.cs",
+        "HOST/src/AutoTest.OperatorUI/AutoTest.OperatorUI.csproj"
+      ]
+    },
+    {
+      "id": "resources",
+      "title": "ECU 工程、资源与测试编辑",
+      "issues": [
+        83
+      ],
+      "workIds": [
+        "r1-c2"
+      ],
+      "documents": [
+        "HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.cs",
+        "HOST/src/AutoTest.Projects/Workspace/LocalResourceLibrary.cs",
+        "HOST/src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs"
+      ]
+    },
+    {
+      "id": "station",
+      "title": "扫码与生产工位闭环",
+      "issues": [
+        84
+      ],
+      "workIds": [
+        "r1-c3"
+      ],
+      "documents": [
+        "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs",
+        "HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs",
+        "HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
+      ]
+    },
+    {
+      "id": "records",
+      "title": "检测证据、记录与报告",
+      "issues": [
+        85
+      ],
+      "workIds": [
+        "r1-c4"
+      ],
+      "documents": [
+        "HOST/src/AutoTest.Application/Production/ProductionInspectionCapture.cs",
+        "docs/project-management/current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md"
+      ]
+    },
+    {
+      "id": "interaction",
+      "title": "Windows 界面、交互与组件",
+      "issues": [
+        86
+      ],
+      "workIds": [
+        "r1-c5"
+      ],
+      "documents": [
+        "HOST/src/AutoTest.OperatorUI/AutoTest.OperatorUI.csproj",
+        "HOST/src/AutoTest.Desktop/AutoTest.Desktop.csproj",
+        "HOST/src/AutoTest.Production/AutoTest.Production.csproj",
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs"
+      ]
+    },
+    {
+      "id": "specialists",
+      "title": "DBC、CAN、UDS、烧录、波形、台架",
+      "issues": [
+        87
+      ],
+      "workIds": [
+        "r1-c6"
+      ],
+      "documents": [
+        "HOST/src/AutoTest.Specialists/Wave/WaveCropAnalysis.cs",
+        "HOST/src/AutoTest.Specialists/Uds/Workbench/UdsToolDocumentStore.cs",
+        "HOST/src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs"
+      ]
+    },
+    {
+      "id": "acceptance",
+      "title": "Windows 与 ECU 联合验收",
+      "issues": [
+        88
+      ],
+      "workIds": [
+        "r1-c7"
+      ],
+      "documents": [
+        "docs/project-management/current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md",
+        "HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs",
+        "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsLiveSequenceContractTests.cs"
+      ]
+    }
+  ]
+}
