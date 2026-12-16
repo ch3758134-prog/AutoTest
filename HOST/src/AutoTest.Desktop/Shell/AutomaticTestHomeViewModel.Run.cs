@@ -1258,41 +1258,30 @@ public sealed partial class AutomaticTestHomeViewModel
                 _productionRunStage = InspectionStage.Clamp;
                 OperatorRunState = "正在压紧夹具";
                 ProductionFixtureState = "正在压紧夹具";
-                foreach (var action in fixturePlan.Press)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    ProductionFixtureState = "正在压紧夹具 " + action.Clamp;
-                    if (!fixtureRecoveryArmed)
+                await ProductionPreparationService.PressFixtureWithRecoveryAsync(
+                    _hardware, fixturePlan, frozen, sessionEpoch, _operatorRunId,
+                    scan.RawBarcode, currentDraft.Fixture.StationSlotId,
+                    (action, level) =>
                     {
-                        // Scope authorization is non-actuating. Persist UNKNOWN
-                        // immediately before the FIRST actual GPIO command,
-                        // not when a preflight or authorization was rejected.
-                        StationActuationRecoveryStore.Begin(_operatorRunId,
-                            scan.RawBarcode, currentDraft.Fixture.StationSlotId,
-                            "夹具首次压紧命令即将发送；受控释放前视为待核查。");
+                        // The Application has durably armed the station
+                        // recovery before this non-actuating UI callback.
                         fixtureRecoveryArmed = true;
-                    }
-                    fixtureActuationAttempted = true;
-                    using var movement = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    movement.CancelAfter(fixturePlan.MovementTimeoutMs);
-                    AddOperatorEvent("夹具" + action.Clamp + " 请求压紧 · 输出 " +
-                        (fixturePlan.OutputLevelHigh(action) ? "HIGH" : "LOW") +
-                        " · USB 反馈限时 " + fixturePlan.MovementTimeoutMs + "ms");
-                    Snapshot(); // durable intent before energized output command
-                    var bits = await _hardware.SendStationFixtureAsync(
-                        action.Clamp, fixturePlan.OutputLevelHigh(action),
-                        frozen.PreparationFingerprint, movement.Token,
-                        logicalPress: true);
-                    AddOperatorEvent("夹具" + action.Clamp + " MCU GPIO 回读 0x" +
-                        bits.ToString("X2") + "；机械位置未验证（非生产到位证据）");
-                    Snapshot();
-                    if (fixturePlan.SettleDelayMs > 0)
+                        fixtureActuationAttempted = true;
+                        ProductionFixtureState = "正在压紧夹具 " + action.Clamp;
+                        AddOperatorEvent("夹具" + action.Clamp + " 请求压紧 · 输出 " +
+                            (level ? "HIGH" : "LOW") +
+                            " · USB 反馈限时 " + fixturePlan.MovementTimeoutMs + "ms");
+                        Snapshot(); // durable UI receipt before energized GPIO
+                    },
+                    (action, bits) =>
                     {
-                        AddOperatorEvent("装夹稳定等待 " + fixturePlan.SettleDelayMs +
-                            "ms（仅已配置延时，不代表机械到位）");
-                        await Task.Delay(fixturePlan.SettleDelayMs, ct);
-                    }
-                }
+                        AddOperatorEvent("夹具" + action.Clamp + " MCU GPIO 回读 0x" +
+                            bits.ToString("X2") + "；机械位置未验证（非生产到位证据）");
+                        Snapshot();
+                    },
+                    delay => AddOperatorEvent("装夹稳定等待 " + delay +
+                        "ms（仅已配置延时，不代表机械到位）"),
+                    ct);
                 fixturePressComplete = true;
                 // Full-cycle engineering verification and formal production
                 // share the SAME physical sequence. A bench trial must never
