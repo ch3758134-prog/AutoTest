@@ -58,6 +58,15 @@ public sealed record InspectionCaseAssessment(
     InspectionCaseContinuation Continuation, string DisplayState,
     RealStepFact? BlockingBoundaryFailure);
 
+/// <summary>
+/// Application verdict gate for one completed physical production attempt.
+/// A TEST PASS/FAIL can become a candidate only after station disposition,
+/// STOP and cancellation have all been resolved. No UI label grants it.
+/// </summary>
+public sealed record ProductionTerminalDecision(
+    string? Candidate, string? BlockReason);
+
+
 
 
 /**
@@ -439,6 +448,31 @@ public static class InspectionRunFacts
         StationReadyForTerminal(
             fixtureActuationAttempted, fixtureReleased, fixtureScopeRevoked,
             ignOnAttempted, ignOffConfirmed);
+
+    public static ProductionTerminalDecision AssessProductionTerminal(
+        string? functionalCandidate, bool interrupted, bool executionFault,
+        bool periodicCanStopped, bool fixtureRecoveryPending,
+        bool fixtureActuationAttempted, bool fixtureReleased,
+        bool fixtureScopeRevoked, bool ignOnAttempted, bool ignOffConfirmed)
+    {
+        if (functionalCandidate is null)
+            return new(null, null);
+        if (functionalCandidate is not ("生产检测 PASS" or "生产检测 FAIL"))
+            throw new InvalidDataException(
+                "TEST 判定没有形成受支持的正式生产结果。");
+        if (interrupted)
+            return new(null, "检测已收到 STOP，不能发布正常生产结果。");
+        if (executionFault)
+            return new(null, "实际执行或证据记录存在异常，不能发布正常生产结果。");
+        if (!ReadyForProductionTerminal(
+                periodicCanStopped, fixtureRecoveryPending,
+                fixtureActuationAttempted, fixtureReleased,
+                fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed))
+            return new(null,
+                "周期 CAN 停止、夹具释放、权限撤销、IGN OFF 或" +
+                "夹具恢复状态仍有未确认事项；本台不能放行。");
+        return new(functionalCandidate, null);
+    }
 
     public static InspectionFunctionalResult Interpret(
         bool fullyExecuted, bool anyFunctionalFailure, bool hasVerifiedPass)
