@@ -1243,10 +1243,8 @@ public sealed partial class AutomaticTestHomeViewModel
             // station preparation or release script can run here.
             await WaitAtPauseBoundaryAsync("夹具动作前", ct);
             stationOperationsMayHaveStarted = true;
-            // Subscribe before pressing; accept only an ECU frame received after all clamp commands.
-            using var fixtureCanFeedback = fixturePlan.Press.Count != 0
-                ? new EcuCanFixtureFeedback(_hardware)
-                : null;
+            // Application subscribes after clamp completion and before IGN
+            // dispatch, so the ECU's first startup CAN cannot be missed.
             if (fixturePlan.Press.Count != 0)
             {
                 _hardware.RequireFrozenEcuCanSession(
@@ -1287,32 +1285,29 @@ public sealed partial class AutomaticTestHomeViewModel
                 // share the SAME physical sequence. A bench trial must never
                 // burn FLASH with IGN still OFF solely because it is not
                 // counted as an official production Inspection.
-                ignOnAttempted = true;
-                ignOffConfirmed = false;
-                _productionRunStage = InspectionStage.Ign;
-                OperatorRunState = "夹具压紧完成 · 正在打开 IGN";
-                AddOperatorEvent("准备发送 IGN ON；实际电气状态由硬件观测。");
-                Snapshot();
-                // Listen from BEFORE sending IGN ON. The ECU can transmit its
-                // only boot announcement while the USB GPIO ACK is pending.
-                // Arming after that ACK silently loses this first real CAN
-                // observation and creates a false fixture/ECU timeout.
-                // The timestamp still excludes every frame before clamp
-                // completed and before this exact IGN attempt.
-                fixtureCanFeedback!.ArmAfterPress();
-                await _hardware.SendStationIgnAsync(
-                    true, frozen.PreparationFingerprint, ct);
-                AddOperatorEvent("IGN ON 已收到 USB ACK 及 MCU GPIO 回读。");
-                Snapshot();
-                ProductionFixtureState =
-                    "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应";
-                _productionRunStage = InspectionStage.EcuResponse;
-                OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
-                AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
-                var verifiedFrame = await fixtureCanFeedback.WaitAsync(
-                    TimeSpan.FromSeconds(10), ct);
-                _hardware.RequireFrozenEcuCanSession(
-                    sessionEpoch, frozen.EcuCanKbps, ct);
+                var verifiedFrame =
+                    await ProductionPreparationService.EstablishEcuResponseAfterIgnAsync(
+                        _hardware, frozen, sessionEpoch,
+                        () =>
+                        {
+                            ignOnAttempted = true;
+                            ignOffConfirmed = false;
+                            _productionRunStage = InspectionStage.Ign;
+                            OperatorRunState = "夹具压紧完成 · 正在打开 IGN";
+                            AddOperatorEvent("准备发送 IGN ON；实际电气状态由硬件观测。");
+                            Snapshot();
+                        },
+                        () =>
+                        {
+                            AddOperatorEvent("IGN ON 已收到 USB ACK 及 MCU GPIO 回读。");
+                            Snapshot();
+                            ProductionFixtureState =
+                                "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应";
+                            _productionRunStage = InspectionStage.EcuResponse;
+                            OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
+                            AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
+                        },
+                        ct);
                 ProductionFixtureState = "ECU CAN 已响应 · 夹具通信就绪";
                 AddOperatorEvent("夹具功能就绪 · ECU CAN 0x" +
                     verifiedFrame.Frame.Id.ToString("X") +
