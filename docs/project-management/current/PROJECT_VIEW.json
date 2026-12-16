@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T07:43:37.601Z",
+  "asOf": "2026-12-16T07:45:25.515Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 已建立 Project-AI-Sys M2 管理来源，C0 候审、C1～C6 在研、C7 待验收。C2 工程/资源输入与保存边界已形成源码候选。本轮继续 C1/C3：Application 统一执行周期 CAN 0x52/0x53 停止结果、相同 USB epoch 核验、IGN OFF→夹具释放→授权撤销→真实 GPIO 恢复记录，WPF 从物理关闭编排改为接收结构化回执；正式生产 PASS/FAIL 必须满足硬件终态。回归测试已提交但 Windows Release、双 EXE、实际 ECU 台架及完整工位验收均未执行，仍属 NO-GO 候选。",
+  "summary": "AutoTest R1 已建立 Project-AI-Sys M2 管理来源，C0 候审、C1～C6 在研、C7 待验收。C2 工程/资源输入与保存边界已形成源码候选。本轮继续 C1/C3：Application 统一执行周期 CAN 0x52/0x53 停止结果、相同 USB epoch 核验、IGN OFF→夹具释放→授权撤销→真实 GPIO 恢复记录，WPF 从物理关闭编排改为接收结构化回执；正式生产 PASS/FAIL 必须满足硬件终态。回归测试已提交但 Windows Release、双 EXE、实际 ECU 台架及完整工位验收均未执行，仍属 NO-GO 候选。 C1/C3 补充安全限制：要求周期 STOP 的流程，未获真实 MCU 停止确认不能自动松夹。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "0a4added8facd22b23b0dd007a7c87c24f0be04e"
+      "sha": "4d6d5777973c8c7260ad6a86dbb86759417c530b"
     }
   ],
   "sources": [
@@ -51,7 +51,7 @@
     {
       "id": "production-run",
       "title": "双程序共用的实际工位运行界面编排",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/0a4added8facd22b23b0dd007a7c87c24f0be04e/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
     },
     {
       "id": "operator-ui",
@@ -176,22 +176,22 @@
     {
       "id": "station-state-contract",
       "title": "Application MCU 0x53/USB epoch、物理收尾结构化回执与全工位 GPIO 操作",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/0a4added8facd22b23b0dd007a7c87c24f0be04e/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
     },
     {
       "id": "terminal-rule",
       "title": "Application 正式生产终态与物理收尾条件",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/0a4added8facd22b23b0dd007a7c87c24f0be04e/HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/src/AutoTest.Application/Production/InspectionRunFacts.cs"
     },
     {
       "id": "station-shutdown-tests",
       "title": "正式终态/周期发送失败的可执行 Application 单元回归",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/0a4added8facd22b23b0dd007a7c87c24f0be04e/HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
     },
     {
       "id": "station-flow-tests",
       "title": "工程与生产共用的真实收尾顺序及报告先后契约",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/0a4added8facd22b23b0dd007a7c87c24f0be04e/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4d6d5777973c8c7260ad6a86dbb86759417c530b/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
     },
     {
       "id": "fixture-unknown-journal",
@@ -260,9 +260,9 @@
         "records"
       ],
       "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
-      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。",
+      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。",
       "state": "C3 STOP 与物理收尾恢复已更新为 Application 源码候选，未执行 ECU 实物验证",
-      "gap": "尚需真实台架验证周期 CAN 0x53 仍 RUNNING/STOP 超时、USB 换代、IGN OFF 失败、释放命令失败、夹具恢复标记冲突、文件损坏与收尾后重新扫码；源码单元测试与静态顺序回归不是硬件实测。",
+      "gap": "尚需真实台架验证周期 CAN 0x53 仍 RUNNING/STOP 超时、USB 换代、IGN OFF 失败、释放命令失败、夹具恢复标记冲突、文件损坏与收尾后重新扫码；源码单元测试与静态顺序回归不是硬件实测。 新增必要台架场景：强制 0x52/0x53 失败时先核查 IGN OFF 的尝试证据，再证明自动释放被阻断并保留人工恢复标记。",
       "evidence": [
         "entry",
         "station-service",
