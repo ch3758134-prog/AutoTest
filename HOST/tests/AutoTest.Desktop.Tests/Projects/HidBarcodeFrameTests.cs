@@ -70,6 +70,38 @@ public sealed class HidBarcodeFrameTests
             tailAt.AddMilliseconds(670)));
     }
 
+    [Theory]
+    [InlineData(0x08)]
+    [InlineData(0x25)]
+    [InlineData(0x70)]
+    public void UnsupportedKeyInsideHidBarcodeRejectsTheWholeFrame(int key)
+    {
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        decoder.Push(0x31, false, now);
+        decoder.Push((ushort)key, false, now.AddMilliseconds(10));
+        Assert.Equal("HID_FRAME_UNSUPPORTED_KEY", decoder.TakeRejection());
+        Assert.Null(decoder.TakeRejection());
+        decoder.Push(0x32, false, now.AddMilliseconds(20));
+        Assert.Null(decoder.Push(0x0D, false, now.AddMilliseconds(30)));
+        decoder.Push(0x33, false, now.AddMilliseconds(40));
+        Assert.Equal("3", decoder.Push(0x0D, false, now.AddMilliseconds(50)));
+    }
+
+    [Fact]
+    public void ModifiedInputInsideBarcodeCannotBeSilentlyRemoved()
+    {
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        decoder.Push(0x31, false, now);
+        decoder.Push(0x11, false, now.AddMilliseconds(10));
+        decoder.Push(0x32, false, now.AddMilliseconds(20));
+        Assert.Equal("HID_FRAME_MODIFIED", decoder.TakeRejection());
+        decoder.Push(0x11, true, now.AddMilliseconds(30));
+        decoder.Push(0x33, false, now.AddMilliseconds(40));
+        Assert.Null(decoder.Push(0x0D, false, now.AddMilliseconds(50)));
+    }
+
     [Fact]
     public void NewShiftAfterAbandonedFramePreservesUppercaseFirstCharacter()
     {

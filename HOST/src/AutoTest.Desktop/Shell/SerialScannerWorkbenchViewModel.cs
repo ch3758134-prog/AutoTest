@@ -197,6 +197,19 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         Status = message;
     }
 
+    public void ReportRejectedBarcode(string reason)
+    {
+        if (_disposed) return;
+        LastRaw = "";
+        LastHex = "";
+        Status = "收到无效的 HID 扫码数据：" + reason;
+        try { RejectedBarcodeObserved?.Invoke(reason); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            ReportSubscriberFailure("rejected HID barcode", error);
+        }
+    }
+
     public void AcceptHidBarcode(string raw, string devicePath)
     {
         if (_disposed || !HasHidCandidate ||

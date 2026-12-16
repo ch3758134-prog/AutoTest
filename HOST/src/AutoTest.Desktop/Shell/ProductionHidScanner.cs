@@ -17,23 +17,44 @@ public sealed class HidBarcodeFrameAssembler
     private bool _shift;
     private bool _ctrl;
     private bool _alt;
-    private bool _discardOverflow;
+    private bool _discardFrame;
+    private string? _rejection;
 
     public int PendingLength => _text.Length;
+
+    // A rejected frame is an observation, not a candidate barcode.
+    public string? TakeRejection()
+    {
+        var reason = _rejection;
+        _rejection = null;
+        return reason;
+    }
+
+    private void RejectFrame(string reason, DateTimeOffset time)
+    {
+        _text.Clear();
+        StartedAt = null;
+        _discardFrame = true;
+        _last = time;
+        _rejection = reason;
+    }
 
     public string? Push(ushort key, bool released, DateTimeOffset time)
     {
         // Clear a stale frame BEFORE modifier handling: a new shifted
         // uppercase first character must not lose its freshly pressed Shift.
-        if (_last is { } last && time - last > TimeSpan.FromSeconds(2)) Clear();
+        if (_last is { } last && time - last > TimeSpan.FromSeconds(2))
+        {
+            if (_text.Length > 0) _rejection = "HID_FRAME_GAP";
+            Clear();
+        }
         if (key is 0x10 or 0xA0 or 0xA1) { _shift = !released; return null; }
         if (key is 0x11 or 0xA2 or 0xA3) { _ctrl = !released; return null; }
         if (key is 0x12 or 0xA4 or 0xA5) { _alt = !released; return null; }
         if (released) return null;
-        // A scanner frame exceeding the assembler bound must be discarded
-        // WHOLE. Restarting after overflow would let its final bytes
-        // masquerade as a different ECU's complete barcode.
-        if (_discardOverflow)
+        // A malformed scanner frame must be discarded WHOLE. Restarting
+        // inside it would let its final bytes masquerade as another ECU.
+        if (_discardFrame)
         {
             if (key is 0x0D or 0x09) Clear();
             else _last = time;
@@ -41,8 +62,21 @@ public sealed class HidBarcodeFrameAssembler
         }
         // Enter/Tab only terminates a non-stale frame. The time gap was
         // already checked before handling this key or its modifier state.
-        if (key is 0x0D or 0x09) return Finish();
-        if (_ctrl || _alt) return null;
+        if (key is 0x0D or 0x09)
+        {
+            if ((_ctrl || _alt) && _text.Length > 0)
+            {
+                _rejection = "HID_FRAME_MODIFIED";
+                Clear();
+                return null;
+            }
+            return Finish();
+        }
+        if (_ctrl || _alt)
+        {
+            if (_text.Length > 0) RejectFrame("HID_FRAME_MODIFIED", time);
+            return null;
+        }
         char? character = key switch
         {
             >= 0x41 and <= 0x5A => (char)(key + (_shift ? 0 : 32)),
@@ -58,13 +92,16 @@ public sealed class HidBarcodeFrameAssembler
             0xDD => _shift ? '}' : ']', 0xDE => _shift ? '"' : '\'',
             _ => null
         };
-        if (character is null) return null;
+        if (character is null)
+        {
+            // Ignore idle keyboard events, but never silently remove an
+            // unsupported key in the middle of a barcode.
+            if (_text.Length > 0) RejectFrame("HID_FRAME_UNSUPPORTED_KEY", time);
+            return null;
+        }
         if (_text.Length == 512)
         {
-            _text.Clear();
-            StartedAt = null;
-            _discardOverflow = true;
-            _last = time;
+            RejectFrame("HID_FRAME_TOO_LONG", time);
             return null;
         }
         StartedAt ??= time;
@@ -75,10 +112,10 @@ public sealed class HidBarcodeFrameAssembler
 
     public string? Flush(DateTimeOffset time)
     {
-        if (_discardOverflow)
+        if (_discardFrame)
         {
-            // Ordinary inter-character idle cannot rehabilitate an
-            // oversized frame; require terminator or a fresh 2s boundary.
+            // Ordinary inter-character idle cannot rehabilitate a malformed
+            // frame; require terminator or a fresh 2s boundary.
             if (_last is { } last &&
                 time - last >= TimeSpan.FromSeconds(2)) Clear();
             return null;
@@ -105,7 +142,7 @@ public sealed class HidBarcodeFrameAssembler
         _shift = false;
         _ctrl = false;
         _alt = false;
-        _discardOverflow = false;
+        _discardFrame = false;
     }
 }
 
@@ -326,6 +363,12 @@ public sealed class ProductionHidScanner : IDisposable
             }
             var now = DateTimeOffset.UtcNow;
             var barcode = frame.Push(key.Key, (key.Flags & 1) != 0, now);
+            // Only the active reader's malformed frame is meaningful here:
+            // arbitrary USB keyboards may also produce Raw Input.
+            if (frame.TakeRejection() is { } rejection &&
+                header.Device == _activeHandle &&
+                string.Equals(device, _activeDevice, StringComparison.Ordinal))
+                _scanner.ReportRejectedBarcode(rejection);
             if (device == _activeDevice ||
                 (IsPhysicalUsb(device) && frame.PendingLength >= 5 &&
                  frame.StartedAt is { } started &&
