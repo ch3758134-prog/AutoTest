@@ -76,8 +76,20 @@ public static class InspectionOutputStorage
         {
             var saved = ReadSetting();
             foreach (var old in saved?.PreviousDirectories ?? [])
-                if (!string.IsNullOrWhiteSpace(old))
+            {
+                if (string.IsNullOrWhiteSpace(old)) continue;
+                try
+                {
                     roots.Add(Normalize(old));
+                }
+                catch (Exception error) when (error is ArgumentException or
+                    NotSupportedException or PathTooLongException)
+                {
+                    // A malformed retired location must not hide otherwise
+                    // verified inspection history on the currently chosen disk.
+                    // Only the CURRENT destination is a write authority.
+                }
+            }
         }
         roots.Add(DefaultRoot);
         return roots.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
