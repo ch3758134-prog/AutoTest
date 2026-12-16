@@ -144,9 +144,9 @@ public sealed class ProductionInterruptionPresentationTests
         var station = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "RecordLocationContracts", "ProductionStationExecutionService.cs"));
         var stationStop = station.IndexOf(
-            "public static async Task<bool> StopPeriodicForCloseoutAsync(",
+            "public static async Task<StationPeriodicCloseout> TryStopPeriodicForCloseoutAsync(",
             StringComparison.Ordinal);
-        var next = station.IndexOf("TryStopPeriodicForCloseoutAsync(",
+        var next = station.IndexOf("RequireProductionPeriodicStopped(",
             stationStop, StringComparison.Ordinal);
         Assert.True(stationStop >= 0 && next > stationStop);
         var body = station[stationStop..next];
