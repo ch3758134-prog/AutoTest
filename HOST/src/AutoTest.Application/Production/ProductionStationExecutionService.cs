@@ -104,7 +104,8 @@ public static class ProductionStationExecutionService
             expectedEpoch, frozen.EcuCanKbps, ct);
         await hardware.AuthorizeStationFixtureRunAsync(
             frozen.PreparationFingerprint, plan.AllowedOutputMask,
-            allowIgn: true, ct: ct);
+            allowIgn: true, ct: ct,
+            expectedStationEpoch: expectedEpoch);
         // This callback ONLY records authority; it does not issue a command.
         onAuthorized();
         hardware.RequireFrozenEcuCanSession(
@@ -113,11 +114,13 @@ public static class ProductionStationExecutionService
 
     /// <summary>Revocation never performs GPIO/IGN actions.</summary>
     public static Task RevokeFixtureScopeAsync(
-        HardwareConnectionService hardware, FrozenProductionPreparation frozen)
+        HardwareConnectionService hardware, FrozenProductionPreparation frozen,
+        long expectedEpoch)
     {
         ArgumentNullException.ThrowIfNull(hardware);
         ArgumentNullException.ThrowIfNull(frozen);
-        return hardware.RevokeStationFixtureRunAsync(frozen.PreparationFingerprint);
+        return hardware.RevokeStationFixtureRunAsync(
+            frozen.PreparationFingerprint, expectedEpoch);
     }
 
     /// <summary>
@@ -165,7 +168,8 @@ public static class ProductionStationExecutionService
             movement.CancelAfter(plan.MovementTimeoutMs);
             var bits = await hardware.SendStationFixtureAsync(
                 action.Clamp, level, frozen.PreparationFingerprint,
-                movement.Token, logicalPress: true);
+                movement.Token, logicalPress: true,
+                expectedStationEpoch: expectedEpoch);
             hardware.RequireFrozenEcuCanSession(
                 expectedEpoch, frozen.EcuCanKbps, ct);
             afterAcknowledgement(action, bits);
@@ -341,7 +345,7 @@ public static class ProductionStationExecutionService
         {
             try
             {
-                await RevokeFixtureScopeAsync(hardware, frozen);
+                await RevokeFixtureScopeAsync(hardware, frozen, expectedEpoch);
                 revoked = true;
             }
             catch (Exception error) when (error is not OutOfMemoryException and
@@ -407,7 +411,8 @@ public static class ProductionStationExecutionService
                 "FLASH/TEST 尚占用工位或 USB 已断开，IGN OFF 未确认。");
         beforePhysicalWrite();
         await hardware.SendStationIgnAsync(
-            false, frozen.PreparationFingerprint);
+            false, frozen.PreparationFingerprint,
+            expectedStationEpoch: expectedEpoch);
         if (!hardware.IsConnected || hardware.CurrentStationEpoch != expectedEpoch)
             throw new IOException("IGN OFF 回读期间主控 USB 会话已改变，状态未知。");
         afterAcknowledgement();
@@ -451,7 +456,8 @@ public static class ProductionStationExecutionService
             var bits = await hardware.SendStationFixtureAsync(
                 action.Clamp, plan.OutputLevelHigh(action),
                 frozen.PreparationFingerprint, movement.Token,
-                logicalPress: false);
+                logicalPress: false,
+                expectedStationEpoch: expectedEpoch);
             if (!hardware.IsConnected ||
                 hardware.CurrentStationEpoch != expectedEpoch)
                 throw new IOException("夹具释放回读期间 USB 会话改变，工位待核查。");
@@ -514,7 +520,8 @@ public static class ProductionStationExecutionService
         // its USB write, not earlier during an unrelated CAN RX interval.
         await hardware.SendStationIgnAsync(
             true, frozen.PreparationFingerprint, ct,
-            immediatelyBeforeDispatch: feedback.ArmAfterPress);
+            immediatelyBeforeDispatch: feedback.ArmAfterPress,
+            expectedStationEpoch: expectedEpoch);
         onIgnAcknowledged();
         var received = await feedback.WaitAsync(TimeSpan.FromSeconds(10), ct);
         hardware.RequireFrozenEcuCanSession(
