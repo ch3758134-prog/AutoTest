@@ -84,6 +84,34 @@ public sealed class WaveFeatureAnalysisTests
     }
 
     [Fact]
+    public void TwoFinalNonzeroSamplesCannotBeCutAwayAsACompletedMotorResponse()
+    {
+        // The last two CAN observations are again above the real 4% zero
+        // threshold. They are not a three-frame activity run, but they also
+        // are NOT proof that the actuator returned to zero.
+        var captured = Series(t =>
+            t >= 1 && t < 3 ? 2 :
+            t >= 5.95 ? 2 : 0);
+        var cropped = WaveCropAnalysis.SelectForTest(captured);
+        Assert.False(cropped.CanCompare);
+        Assert.False(cropped.PhysicalFailure);
+        Assert.Equal("INCOMPLETE_RETURN_BASELINE", cropped.Code);
+        Assert.False(WaveCropAnalysis.Suggest([captured], []).Reliable);
+    }
+
+    [Fact]
+    public void NonzeroAtCaptureStartCannotPretendToBePreActionZeroBaseline()
+    {
+        var captured = Series(t =>
+            t < .05 ? 2 :
+            t >= 1 && t < 3 ? 2 : 0);
+        var cropped = WaveCropAnalysis.SelectForTest(captured);
+        Assert.False(cropped.CanCompare);
+        Assert.False(cropped.PhysicalFailure);
+        Assert.Equal("MISSING_PRE_ACTION_BASELINE", cropped.Code);
+    }
+
+    [Fact]
     public void IsolatedNoiseWithoutSustainedCurrentStillCannotBecomePass()
     {
         var onlyNoise = Series(t => t >= .1 && t < .125 ? 500 : 0);
