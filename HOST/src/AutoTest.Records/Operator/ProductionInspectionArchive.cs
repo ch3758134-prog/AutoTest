@@ -127,6 +127,34 @@ public static class ProductionInspectionArchive
         return digest;
     }
 
+    // Hash physical ZIP contents without materializing CAN or firmware.
+    // The manifest's length is a claim; enforce it while decompressing and
+    // reject truncated streams before a terminal marker is allowed.
+    private static string HashArchiveEntryExact(
+        ZipArchiveEntry entry, long expectedBytes)
+    {
+        if (expectedBytes < 0 || entry.Length != expectedBytes)
+            throw new InvalidDataException(
+                "归档证据声明长度不一致：" + entry.FullName);
+        using var stream = entry.Open();
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[65536];
+        long total = 0;
+        int size;
+        while ((size = stream.Read(buffer, 0, buffer.Length)) != 0)
+        {
+            if (total > expectedBytes - size)
+                throw new InvalidDataException(
+                    "归档证据解压数据超过声明长度：" + entry.FullName);
+            hasher.AppendData(buffer, 0, size);
+            total += size;
+        }
+        if (total != expectedBytes)
+            throw new InvalidDataException(
+                "归档证据实际长度不足：" + entry.FullName);
+        return Convert.ToHexString(hasher.GetHashAndReset());
+    }
+
     // Inspect the actual ZIP manifest and content before certifying a DUT.
     // A correctly named ZIP alone is not proof of complete CAN/test evidence.
     private static void ValidateArchive(string path, Guid runId,
@@ -175,8 +203,7 @@ public static class ProductionInspectionArchive
                 !entries.TryGetValue(name, out var entry) ||
                 checkedFiles.ContainsKey(name) || entry.Length != bytes)
                 throw new InvalidDataException("检测档案证据项缺失或重复：" + name);
-            using var evidence = entry.Open();
-            var actualSha = Convert.ToHexString(SHA256.HashData(evidence));
+            var actualSha = HashArchiveEntryExact(entry, bytes);
             if (!string.Equals(actualSha, sha, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("检测档案证据校验失败：" + name);
             checkedFiles.Add(name, actualSha);
