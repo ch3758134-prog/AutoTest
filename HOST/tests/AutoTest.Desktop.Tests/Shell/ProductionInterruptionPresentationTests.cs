@@ -229,6 +229,41 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void DelayedCanStopDoesNotRetargetReplacementUsbController()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.McuBroadcast.cs"));
+        var start = source.IndexOf(
+            "private async Task<bool> StopMcuBroadcastOneTimedAsync(",
+            StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var stop = source[start..];
+        var read = stop.IndexOf(
+            "var before = await ReadMcuBroadcastLockedAsync(ct)",
+            StringComparison.Ordinal);
+        var guard = stop.IndexOf("RequireOriginalSession();",
+            read, StringComparison.Ordinal);
+        var firstWrite = stop.IndexOf(
+            "_link.AuthorizeOneBroadcastStop();",
+            guard, StringComparison.Ordinal);
+        var secondWrite = stop.IndexOf(
+            "_link.AuthorizeOneBroadcastReduction(payload);",
+            guard, StringComparison.Ordinal);
+        var restart = stop.IndexOf(
+            "_link.AuthorizeOneBroadcastResume();",
+            secondWrite, StringComparison.Ordinal);
+        var resultRead = stop.IndexOf(
+            "var actual = await ReadMcuBroadcastLockedAsync(ct)",
+            restart, StringComparison.Ordinal);
+        var afterResult = stop.IndexOf("RequireOriginalSession();",
+            resultRead, StringComparison.Ordinal);
+        Assert.True(read >= 0 && guard > read && firstWrite > guard &&
+            secondWrite > guard && restart > secondWrite &&
+            resultRead > restart && afterResult > resultRead,
+            "A late timed STOP must not complete or modify a newly reconnected MCU.");
+    }
+
+    [Fact]
     public void EngineeringTestScopeClosureCannotMasqueradeAsMcuPeriodicStop()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
