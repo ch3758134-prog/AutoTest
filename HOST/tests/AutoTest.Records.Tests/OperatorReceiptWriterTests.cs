@@ -124,6 +124,34 @@ public sealed class OperatorReceiptWriterTests
     }
 
     [Fact]
+    public void OversizedParentReceiptNeverLeavesAnUnreadableProductionJson()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-parent-limit-" + Guid.NewGuid().ToString("N"));
+        var now = DateTimeOffset.UtcNow;
+        var id = Guid.NewGuid();
+        var receipt = new RealOperatorRunReceipt(
+            id, "PRODUCTION", now, now,
+            "HYDEPB-BIG", Guid.NewGuid(), "SCANNER", "project.autotest",
+            "fingerprint", "firmware", "USB", 1,
+            "烧录完成", [], "检测未完成", new string('A', 8_000_000),
+            [], 0, 0, "HydEPB", "SOFTWARE_START");
+        try
+        {
+            Assert.Throws<InvalidDataException>(() =>
+                OperatorReceiptWriter.SaveJson(root, receipt));
+            var path = Path.Combine(
+                InspectionRecordPaths.FolderFor(now, root),
+                id.ToString("N") + ".json");
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void CommittedIncompleteProductionReceiptAndHtmlCannotBeOverwritten()
     {
         var root = Path.Combine(Path.GetTempPath(),
