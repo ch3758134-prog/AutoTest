@@ -30,6 +30,11 @@ public sealed record AutomaticTestResourceSnapshot(
     // Verified, executable TEST closure: these (and ONLY these) project
     // assets are required for this run's independent evidence ZIP.
     public IReadOnlyList<Guid> RequiredAssetIds { get; init; } = Array.Empty<Guid>();
+    // Standards live in the authored wave catalog, outside .autotest assets.
+    // The selected reference identities must be frozen as well as the TEST
+    // and DBC assets; changing a group under the same name/id is not a no-op.
+    public IReadOnlyList<ReferenceRef> RequiredWaveReferences { get; init; } =
+        Array.Empty<ReferenceRef>();
 
     public IReadOnlyList<AutomaticTestCaseBinding> OrderedExecutions() => Cases;
 
@@ -88,6 +93,21 @@ public static class AutomaticTestResourceContract
         // This cache is local to ResolveAsync; the next scan/start rereads
         // the real bytes and checks the manifest again.
         DbcDatabase? verifiedDbc = null;
+        var requiredWaveReferences = new Dictionary<Guid, ReferenceRef>();
+        var checkedStandards = new HashSet<Guid>();
+        WaveReferenceCatalog? waveCatalog = null;
+        void PinReference(ReferenceRef reference)
+        {
+            var id = reference.Asset.Id.Value;
+            if (requiredWaveReferences.TryGetValue(id, out var existing))
+            {
+                if (existing != reference)
+                    throw new InvalidDataException(
+                        "本次 TEST 对同一参考波形资产声明了不同的修订或 SHA。");
+                return;
+            }
+            requiredWaveReferences.Add(id, reference);
+        }
         // TEST runs continuously across ordered cases; the static authoring
         // analysis must see the same guaranteed upstream variable names as
         // ProjectExecutionSession, or the UI will reject a valid project that
@@ -131,6 +151,47 @@ public static class AutomaticTestResourceContract
                         "PLAN:" + entry.PackageAssetId.ToString("N"),
                         "TEST 步骤", "TEST 定义预检失败", entry.DisplayName,
                         error, entry.PackageAssetId, entry.ItemId);
+                // WaveCheck binds a standard GROUP directly by ID, not a
+                // WaveProfile mapping. Validate every physical channel here
+                // so that preparation pins the exact immutable references.
+                foreach (var standardId in WaveCheckScope.Bindings(effective)
+                             .Select(x => x.StandardId).Distinct())
+                {
+                    if (!checkedStandards.Add(standardId)) continue;
+                    try
+                    {
+                        waveCatalog ??= new WaveReferenceCatalog(
+                            ProjectWavePaths.References(project.RootDirectory));
+                        var group = waveCatalog.ListStandards().SingleOrDefault(g =>
+                            WaveReferenceCatalog.Identity(g) == standardId);
+                        if (group is null || group.Channels.Count is < 1 or > 12)
+                            throw new InvalidDataException(
+                                "本次 TEST 引用的标准波形不存在或通道数量无效。");
+                        foreach (var channel in group.Channels)
+                        {
+                            var reference = waveCatalog.Load(channel.Reference);
+                            if (reference.Series.Signal != channel.Signal ||
+                                !WaveTimeQuality.Describe(reference.Series).CanJudge)
+                                throw new InvalidDataException(
+                                    "波形标准的信号身份或真实采集证据不一致。");
+                            _ = await ProjectDbcSignalCompatibility.VerifyAsync(
+                                project, channel.Signal, ct);
+                            PinReference(channel.Reference);
+                        }
+                        if (activeDbc is not null)
+                            evidenceAssetIds.Add(activeDbc.Id.Value);
+                    }
+                    catch (Exception error) when (error is InvalidDataException or
+                        IOException or UnauthorizedAccessException or
+                        ArgumentException or ProjectDataException)
+                    {
+                        Flag("用例「" + entry.DisplayName + "」波形标准：" +
+                                error.Message,
+                            "WAVE:" + standardId.ToString("N"),
+                            "工程资源", "波形标准需核对", entry.DisplayName,
+                            error.Message, null, entry.ItemId);
+                    }
+                }
                 foreach (var mapping in TestRunStepScope.RequiredMappings(effective))
                 {
                     if (mapping.Kind is TestTargetKind.Signal or TestTargetKind.CanMessage or
@@ -154,7 +215,8 @@ public static class AutomaticTestResourceContract
                             verifiedDbc = DbcParserAdapter.Parse(
                                 DbcSource.Load(dbcBytes).Text, activeDbc.Name);
                         }
-                        await ValidateMappingAsync(project, mapping, ct, verifiedDbc);
+                        await ValidateMappingAsync(project, mapping, ct, verifiedDbc,
+                            PinReference);
                     }
                     catch (Exception error) when (error is InvalidDataException or
                         IOException or ArgumentException or ProjectDataException or
@@ -190,7 +252,9 @@ public static class AutomaticTestResourceContract
         return new(projectAsset, cases.AsReadOnly(), issues.AsReadOnly())
         {
             DependencyGroups = ResourceDependencyGroup.Group(details),
-            RequiredAssetIds = evidenceAssetIds.OrderBy(id => id).ToArray()
+            RequiredAssetIds = evidenceAssetIds.OrderBy(id => id).ToArray(),
+            RequiredWaveReferences = requiredWaveReferences.Values
+                .OrderBy(x => x.Asset.Id.Value).ToArray()
         };
     }
 
@@ -226,7 +290,8 @@ public static class AutomaticTestResourceContract
 
     internal static async Task ValidateMappingAsync(OpenProjectContext project,
         TestTargetMapping mapping, CancellationToken ct,
-        DbcDatabase? verifiedDbc = null)
+        DbcDatabase? verifiedDbc = null,
+        Action<ReferenceRef>? onReferencedStandard = null)
     {
         mapping.Validate();
         if (mapping.Kind is TestTargetKind.Ignition or
@@ -300,6 +365,7 @@ public static class AutomaticTestResourceContract
             if (refs.Length != 1)
                 throw new InvalidDataException("标准波形未找到唯一匹配的真实参考版本。");
             _ = catalog.Load(refs[0].Reference); // verify immutable reference bytes
+            onReferencedStandard?.Invoke(refs[0].Reference);
         }
         else if (kind == TestTargetKind.Button)
         {

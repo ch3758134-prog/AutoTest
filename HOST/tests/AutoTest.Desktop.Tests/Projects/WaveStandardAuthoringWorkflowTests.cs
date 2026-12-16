@@ -227,4 +227,60 @@ public sealed class WaveStandardAuthoringWorkflowTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+    [Fact]
+    public async Task WaveCheckProjectClosurePinsActualStandardBytesEvenIfGroupIsReplaced()
+    {
+        var folder = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-freeze-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("FreezeWave", folder);
+            var dbc = await workspace.CreateDbcAsync("ECU");
+            var signal = RealStampedSignal(dbc);
+            var catalog = new WaveReferenceCatalog(
+                ProjectWavePaths.References(workspace.Current!.RootDirectory));
+            var standard = catalog.SaveStandard("电流标准", [signal]);
+            var groupId = WaveReferenceCatalog.Identity(standard);
+            var caseAsset = Assert.Single(workspace.Current.Definition.Assets,
+                asset => asset.Kind == ProjectWorkspaceService.TestProgramKind);
+            var editor = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var anchor = StepNode.Create("Wait", "采集开始")
+                .WithProperty("milliseconds", "10");
+            var check = StepDescriptorCatalog.Builtins()
+                .CreateNodeForAction("wave-check")
+                .WithProperty("standardId", groupId.ToString("D"))
+                .WithProperty("startStepId", anchor.Id.ToString())
+                .WithProperty("tolerances",
+                    System.Text.Json.JsonSerializer.Serialize(
+                        new Dictionary<Guid, double>
+                        { [standard.Channels[0].Reference.Asset.Id.Value] = 0.1 }));
+            await workspace.SaveTestEditorAsync(editor, editor.Document with
+            {
+                Phases = editor.Document.Phases.SetItem(TestPhase.Test,
+                    [anchor, check])
+            });
+            var initial = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.True(initial.CanExecute, string.Join("; ", initial.Issues));
+            Assert.Equal(standard.Channels[0].Reference,
+                Assert.Single(initial.RequiredWaveReferences));
+            Assert.Contains(dbc.Id.Value, initial.RequiredAssetIds);
+
+            // Deliberately bypass the UI's no-replace-while-referenced guard
+            // to prove an external catalog substitution changes the selected
+            // reference identity even when the authored TEST remains untouched.
+            var replaced = catalog.ReplaceStandard(groupId, [RealStampedSignal(dbc)]);
+            var refreshed = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.True(refreshed.CanExecute, string.Join("; ", refreshed.Issues));
+            Assert.NotEqual(Assert.Single(initial.RequiredWaveReferences),
+                Assert.Single(refreshed.RequiredWaveReferences));
+            Assert.Equal(replaced.Channels[0].Reference,
+                Assert.Single(refreshed.RequiredWaveReferences));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
 }

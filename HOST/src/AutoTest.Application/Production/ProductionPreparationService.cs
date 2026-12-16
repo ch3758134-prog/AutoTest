@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
+using AutoTest.Contracts;
 using AutoTest.Specialists.Flash;
 using AutoTest.Projects.Project;
 using AutoTest.Application.Production;
@@ -38,6 +39,8 @@ public sealed record FrozenProductionPreparation(
     CanToolFlashJob Job)
 {
     public FrozenScanIdentity? AcceptedScannerObservation { get; init; }
+    public IReadOnlyList<ReferenceRef> WaveReferences { get; init; } =
+        Array.Empty<ReferenceRef>();
 };
 
 public sealed record ProductionPreparationDecision(
@@ -131,7 +134,8 @@ public static class ProductionPreparationService
         var fingerprint = ComputeFingerprint(marker, barcode, verified.ProjectId,
             verified.ManifestSha256, verified.TestProjectAssetId,
             verified.TestProjectSha256, verified.NativeProfileSha256,
-            verified.JobFingerprint, verified.OrderedCases);
+            verified.JobFingerprint, verified.OrderedCases,
+            verified.WaveReferences);
         return verified with
         {
             RecognitionMarker = marker,
@@ -144,16 +148,22 @@ public static class ProductionPreparationService
     private static string ComputeFingerprint(
         string marker, string barcode, Guid projectId, string manifestSha,
         Guid testProjectId, string testProjectSha, string profileSha,
-        string jobFingerprint, IReadOnlyList<FrozenProductionCase> cases)
+        string jobFingerprint, IReadOnlyList<FrozenProductionCase> cases,
+        IReadOnlyList<ReferenceRef> waveReferences)
     {
         var pinned = string.Join("\n",
-            "AUTOTEST-PRODUCTION-PREPARE-V2",
+            "AUTOTEST-PRODUCTION-PREPARE-V3",
             marker, barcode, projectId.ToString("D"), manifestSha,
             testProjectId.ToString("D"), testProjectSha,
             profileSha, jobFingerprint,
             string.Join("\n", cases.Select(c =>
                 c.EntryId.ToString("D") + ":" + c.TestAssetId.ToString("D") +
-                ":" + c.Revision + ":" + c.Sha256)));
+                ":" + c.Revision + ":" + c.Sha256)),
+            string.Join("\n", waveReferences
+                .OrderBy(x => x.Asset.Id.Value)
+                .Select(x => x.Asset.Id.Value.ToString("D") + ":" +
+                    x.Asset.Revision.Value + ":" +
+                    x.Asset.Fingerprint.Sha256)));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pinned)));
     }
 
@@ -212,7 +222,8 @@ public static class ProductionPreparationService
             ct).ConfigureAwait(false);
         var fingerprint = ComputeFingerprint(recognitionMarker, fullBarcode,
             actual.Id.Value, manifestSha, testAsset.Id.Value, testAsset.Sha256,
-            profileSha, frozenJob.Fingerprint, frozenCases);
+            profileSha, frozenJob.Fingerprint, frozenCases,
+            resolved.RequiredWaveReferences);
         if (!string.Equals(Convert.ToHexString(
                 SHA256.HashData(await File.ReadAllBytesAsync(opened.ManifestPath, ct)
                     .ConfigureAwait(false))),
@@ -222,6 +233,9 @@ public static class ProductionPreparationService
             opened.ManifestPath, manifestSha, testAsset.Id.Value, testAsset.Sha256,
             frozenCases.ToArray(), profileSha, frozenJob.Fingerprint,
             frozenJob.FirmwareSha256, frozenJob.SecuritySha256,
-            profile.EcuCanKbps, fingerprint, frozenJob);
+            profile.EcuCanKbps, fingerprint, frozenJob)
+        {
+            WaveReferences = resolved.RequiredWaveReferences
+        };
     }
 }
