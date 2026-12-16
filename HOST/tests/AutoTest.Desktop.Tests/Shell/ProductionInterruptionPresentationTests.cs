@@ -404,6 +404,9 @@ public sealed class ProductionInterruptionPresentationTests
             fixture > requireStop && ign > fixture && unlock > ign,
             "Red STOP cannot be reset until this exact USB session reports MCU STOPPED, fixture released and IGN OFF.");
         Assert.Contains("RequireResetSession();", source[reset..unlock]);
+        Assert.Contains(
+            "if (_isProductionWorkspace() || _hardware.HasV02GpioContract)",
+            source[reset..unlock]);
     }
 
     [Fact]
