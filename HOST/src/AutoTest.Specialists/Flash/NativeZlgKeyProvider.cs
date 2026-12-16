@@ -26,7 +26,8 @@ public sealed class NativeZlgKeyProvider : IDisposable
         var fileInfo=new FileInfo(full);
         if(fileInfo.Length>16*1024*1024)
             throw new FormatException("Seed/Key DLL 体积超过16MiB离线检查上限。");
-        var bytes=File.ReadAllBytes(full);
+        var bytes=FlashFileReader.Read(
+            full, FlashFileReader.MaximumKeyLibraryBytes);
         string hash=Convert.ToHexString(SHA256.HashData(bytes));
         if(bytes.Length<512 || bytes[0]!='M' || bytes[1]!='Z')
             throw new FormatException("Seed/Key 文件不是有效的 PE DLL。");
@@ -56,7 +57,9 @@ public sealed class NativeZlgKeyProvider : IDisposable
     {
         if(!OperatingSystem.IsWindows() || !Environment.Is64BitProcess || !inspection.NativeX64)
             throw new PlatformNotSupportedException("ZLGKey 原生 Provider 只能运行在 Windows x64。");
-        string current=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(inspection.Path)));
+        string current=Convert.ToHexString(SHA256.HashData(
+            FlashFileReader.Read(inspection.Path,
+                FlashFileReader.MaximumKeyLibraryBytes)));
         if(!string.Equals(current,inspection.Sha256,StringComparison.OrdinalIgnoreCase))
             throw new IOException("DLL 文件在预检后改变，拒绝加载。");
         _library=NativeLibrary.Load(inspection.Path);
