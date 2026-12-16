@@ -32,6 +32,38 @@ public sealed record UdsTransportSettings(
         _ = IsoTpFrameCodec.DecodeStMin(ReceiveStMin);
     }
 
+    /// <summary>
+    /// Operator-facing STmin is either a decimal 0..127 millisecond value
+    /// or the ISO-TP F1..F9 100..900 microsecond encoding. Never silently
+    /// truncate or reinterpret reserved 80..F0 / FA..FF values as milliseconds.
+    /// </summary>
+    public static byte ParseReceiveStMin(string text)
+    {
+        var value = text?.Trim() ?? "";
+        if (byte.TryParse(value, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var milliseconds) && milliseconds <= 0x7F)
+            return milliseconds;
+        if (value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            value = value[2..];
+        if (value.Length == 2 &&
+            byte.TryParse(value,
+                System.Globalization.NumberStyles.AllowHexSpecifier,
+                System.Globalization.CultureInfo.InvariantCulture, out var raw) &&
+            raw is >= 0xF1 and <= 0xF9)
+            return raw;
+        throw new InvalidDataException(
+            "STmin 请填写 0～127 ms，或 F1～F9（100～900 µs）。");
+    }
+
+    public static string FormatReceiveStMin(byte raw)
+    {
+        _ = IsoTpFrameCodec.DecodeStMin(raw);
+        return raw >= 0xF1
+            ? raw.ToString("X2", System.Globalization.CultureInfo.InvariantCulture)
+            : raw.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public IsoTpOptions ToIsoTpOptions() =>
         new(TimeSpan.FromMilliseconds(FrameTimeoutMs), ReceiveBlockSize, ReceiveStMin);
 }
