@@ -363,6 +363,50 @@
         "start": true,
         "boundary": "仅维护 R1 源码现有一套 ECU 工程与资源库；原工程冻结身份、DBC/TEST/WAVE 引用体系保持，外部资源导入进行大小约束和稳定性修复；无实际 Windows 实测，C2 不能验收。"
       }
+    },
+    {
+      "id": "r1-c0-integration-v2-return",
+      "at": "2026-12-16T06:53:09.355Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "transition",
+        "id": "r1-c0",
+        "action": "return",
+        "note": "原 C0 submitted 仅覆盖 M2 事件记录和接入入口；核对 Project-AI-Sys 当前 main 后发现缺少项目结构和整体认识，需把实际业务领域与源码证据接入，不把旧提交冒充完整桌面管理成果。"
+      }
+    },
+    {
+      "id": "r1-c0-integration-v2-start",
+      "at": "2026-12-16T06:53:09.356Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "transition",
+        "id": "r1-c0",
+        "action": "start",
+        "note": "按原授权继续在唯一 R1 补齐 PROJECT_STRUCTURE 和 PROJECT_VIEW，保留 M2 权威事件及现存 Issue、源码与历史。"
+      }
+    },
+    {
+      "id": "r1-c0-integration-v2-submit",
+      "at": "2026-12-16T06:53:09.357Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "transition",
+        "id": "r1-c0",
+        "action": "submit",
+        "note": "已完成最新 Project-AI-Sys 协议适配的三数据入口、业务领域及证据关联，R1 GitHub 源码均已回读；本机 Desktop 加载/共享同步及正式负责人接受尚未验证，本提交仅候审。",
+        "reference": "https://github.com/ch3758134-prog/AutoTest/commit/67e4e9b4f9030362ef4eac79bc4d256563d3462a",
+        "version": "67e4e9b4f9030362ef4eac79bc4d256563d3462a"
+      }
     }
   ]
 }
