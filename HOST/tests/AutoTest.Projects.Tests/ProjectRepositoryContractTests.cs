@@ -10,6 +10,16 @@ using Xunit;
 namespace AutoTest.Projects.Tests;
 public sealed class ProjectRepositoryContractTests
 {
+    [Fact]
+    public void SavedOrderedTestProjectInputMatchesActualCodecLimit()
+    {
+        const int limit = 2 * 1024 * 1024;
+        Assert.Equal(limit,
+            ProjectPathPolicy.MaximumResourceBytes("test-project"));
+        Assert.Throws<InvalidDataException>(() =>
+            TestProjectCodec.Decode(new byte[limit + 1]));
+    }
+
     [Theory]
     [InlineData("controller")]
     [InlineData("wave-settings")]
