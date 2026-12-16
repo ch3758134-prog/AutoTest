@@ -388,6 +388,11 @@ internal static class WaveAtomicFile
 
     public static byte[] ReadVerified(string path)
     {
+        // Keep the existing missing-evidence contract: consumers receive
+        // invalid data rather than a raw FileNotFoundException for a retired
+        // or externally deleted immutable wave artifact.
+        if (!File.Exists(path))
+            throw new InvalidDataException("Wave artifact missing or invalid size.");
         using var source = new FileStream(path, FileMode.Open,
             FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
         if (source.Length is <= 0 or > MaxBytes)
