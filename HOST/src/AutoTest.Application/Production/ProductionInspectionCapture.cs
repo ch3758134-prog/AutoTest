@@ -213,6 +213,32 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         }
     }
 
+    // Run summaries and case facts are structured evidence, not an unlimited
+    // file import. Wave evidence uses the decoder's exact wire-size limit.
+    private const int MaxStructuredReceiptBytes = 64 * 1024 * 1024;
+
+    private static async Task<byte[]> ReadBoundedEvidenceAsync(
+        string path, int maxBytes, CancellationToken ct)
+    {
+        await using var source = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (source.Length is < 1 || source.Length > maxBytes)
+            throw new InvalidDataException(
+                "归档证据为空或超过该证据格式的大小上限：" + Path.GetFileName(path));
+        using var bytes = new MemoryStream((int)source.Length);
+        var chunk = new byte[65536];
+        int read;
+        while ((read = await source.ReadAsync(chunk, ct)) != 0)
+        {
+            if (bytes.Length + read > maxBytes)
+                throw new InvalidDataException(
+                    "归档期间证据文件超过大小上限：" + Path.GetFileName(path));
+            await bytes.WriteAsync(chunk.AsMemory(0, read), ct);
+        }
+        return bytes.ToArray();
+    }
+
     private async Task<string> PackageAsync(string parentJson, string parentHtml,
         ProjectDefinition projectDefinition, string projectRoot, string manifestPath,
         string manifestSha256, IReadOnlyList<(Guid RunId, string ReportFile)> cases,
@@ -297,8 +323,10 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         var projectRun = Path.Combine(_recordRoot, "test-records",
                             "project-runs", _inspectionId.ToString("N"));
                         var summaryPath = projectRun + ".json";
-                        using (var sessionFile = JsonDocument.Parse(
-                            await File.ReadAllBytesAsync(summaryPath, ct)))
+                        var sessionBytes = await ReadBoundedEvidenceAsync(
+                            summaryPath, MaxStructuredReceiptBytes, ct);
+                        var sessionSha = Convert.ToHexString(SHA256.HashData(sessionBytes));
+                        using (var sessionFile = JsonDocument.Parse(sessionBytes))
                         {
                             var session = sessionFile.RootElement;
                             if (session.GetProperty("ProjectRunId").GetGuid() != _inspectionId ||
@@ -329,7 +357,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                                         "连续 TEST 波形标准清单存在重复项。");
                             }
                         }
-                        await AddAsync(summaryPath, "project-run/summary.json");
+                        await AddAsync(summaryPath, "project-run/summary.json",
+                            sessionSha);
                         await AddAsync(projectRun + ".timeline.json",
                             "project-run/can-timeline.json");
                     }
@@ -403,13 +432,13 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         await AddAsync(safeReport, name + "-report.html");
                         var raw = Path.Combine(_recordRoot, "test-records",
                             item.RunId.ToString("N") + ".json");
-                        await AddAsync(raw, name + "-steps-and-can.json");
-
                         // Read only this case's immutable step evidence refs.
                         // Never scan or accidentally import a different DUT's
                         // captured waveforms from the shared project folder.
-                        using var caseFacts = JsonDocument.Parse(
-                            await File.ReadAllBytesAsync(raw, ct));
+                        var caseBytes = await ReadBoundedEvidenceAsync(
+                            raw, MaxStructuredReceiptBytes, ct);
+                        var caseSha = Convert.ToHexString(SHA256.HashData(caseBytes));
+                        using var caseFacts = JsonDocument.Parse(caseBytes);
                         if (!caseFacts.RootElement.TryGetProperty("Facts", out var facts) ||
                             facts.ValueKind != JsonValueKind.Array)
                             throw new InvalidDataException("用例缺少真实步骤事实：" + name);
@@ -435,6 +464,10 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                                         "多个用例不能共同声明同一波形证据：" + name);
                             }
                         }
+                        // The ZIP entry must be byte-for-byte the same source
+                        // that supplied inspected Facts, even if an external
+                        // process edits the file while archiving this DUT.
+                        await AddAsync(raw, name + "-steps-and-can.json", caseSha);
                     }
 
                     // Verified capture/comparison pairs from this run only.
@@ -442,7 +475,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                     {
                         var name = waveId.ToString("N") + ".wave.json";
                         var wavePath = Path.Combine(waveFolder, name);
-                        var bytes = await File.ReadAllBytesAsync(wavePath, ct);
+                        var bytes = await ReadBoundedEvidenceAsync(
+                            wavePath, WaveEvidenceCodec.MaxEvidenceBytes, ct);
                         var verified = WaveEvidenceCodec.Read(bytes);
                         if (!WaveEvidenceCodec.Verify(verified) ||
                             verified.Id.Value != waveId ||
@@ -467,10 +501,15 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                                     filename);
                         }
                         var sidecar = wavePath + ".sha256";
-                        var expectedSha = (await File.ReadAllTextAsync(
-                            sidecar, ct)).Trim();
+                        var sidecarBytes = await ReadBoundedEvidenceAsync(
+                            sidecar, 256, ct);
+                        var expectedSha = Encoding.UTF8.GetString(sidecarBytes).Trim();
+                        if (expectedSha.Length != 64 || !expectedSha.All(Uri.IsHexDigit))
+                            throw new InvalidDataException(
+                                "波形证据校验指纹无效：" + name);
                         await AddAsync(wavePath, "waves/" + name, expectedSha);
-                        await AddAsync(sidecar, "waves/" + name + ".sha256");
+                        await AddAsync(sidecar, "waves/" + name + ".sha256",
+                            Convert.ToHexString(SHA256.HashData(sidecarBytes)));
                     }
 
                     var referenceStore = new WaveReferenceRepository(
