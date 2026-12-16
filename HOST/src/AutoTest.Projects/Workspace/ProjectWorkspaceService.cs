@@ -306,7 +306,8 @@ public sealed partial class ProjectWorkspaceService
         return await Task.Run(async () =>
         {
             var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
-            var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            var bytes = await BoundedProjectFileReader.ReadAsync(
+                path, 8 * 1024 * 1024, ct).ConfigureAwait(false);
             var hash = Convert.ToHexString(SHA256.HashData(bytes));
             var document = TestDocumentCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
             return new TestEditorSession(current.Definition.Id, current.ManifestPath,
@@ -348,7 +349,8 @@ public sealed partial class ProjectWorkspaceService
                 var updated = next.Definition.Assets.Single(a => a.Id == asset.Id);
                 var path = ProjectPathPolicy.Normalize(next.RootDirectory, updated.RelativePath);
                 var reread = TestDocumentCodec.Deserialize(new UTF8Encoding(false, true).GetString(
-                    await File.ReadAllBytesAsync(path, CancellationToken.None).ConfigureAwait(false)));
+                    await BoundedProjectFileReader.ReadAsync(
+                        path, 8 * 1024 * 1024, CancellationToken.None).ConfigureAwait(false)));
                 return (Context: next, Session: new TestEditorSession(next.Definition.Id,
                     next.ManifestPath, asset.Id, updated.Revision, asset.Name, path, updated.Sha256, reread));
             }, ct);
@@ -380,7 +382,8 @@ public sealed partial class ProjectWorkspaceService
             x.Kind == TestProjectKind)
             ?? throw new ProjectDataException("PROJECT_PLAN_MISSING", "测试项目资源不存在。");
         var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
-        var bytes = await File.ReadAllBytesAsync(path, ct);
+        var bytes = await BoundedProjectFileReader.ReadAsync(
+            path, 8 * 1024 * 1024, ct);
         var hash = Convert.ToHexString(SHA256.HashData(bytes));
         return new TestProjectEditorSession(current.Definition.Id, current.ManifestPath,
             asset.Id, asset.Revision, asset.Name, path, hash, TestProjectCodec.Decode(bytes));
@@ -415,7 +418,8 @@ public sealed partial class ProjectWorkspaceService
                 var next = await SaveEditedResourceAsync(current, asset, bytes, opened.FileSha256, ct).ConfigureAwait(false);
                 var updated = next.Definition.Assets.Single(a => a.Id == asset.Id);
                 var path = ProjectPathPolicy.Normalize(next.RootDirectory, updated.RelativePath);
-                var reread = TestProjectCodec.Decode(await File.ReadAllBytesAsync(path, CancellationToken.None).ConfigureAwait(false));
+                var reread = TestProjectCodec.Decode(await BoundedProjectFileReader.ReadAsync(
+                        path, 8 * 1024 * 1024, CancellationToken.None).ConfigureAwait(false));
                 return (Context: next, Session: new TestProjectEditorSession(next.Definition.Id,
                     next.ManifestPath, asset.Id, updated.Revision, asset.Name, path, updated.Sha256, reread));
             }, ct);
@@ -552,7 +556,8 @@ public sealed partial class ProjectWorkspaceService
         return await Task.Run(async () =>
         {
             var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
-            var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            var bytes = await BoundedProjectFileReader.ReadAsync(
+                path, 8 * 1024 * 1024, ct).ConfigureAwait(false);
             var sha = Convert.ToHexString(SHA256.HashData(bytes));
             var decoded = ProjectConfigurationCodec.Decode(asset.Kind, bytes);
             return new ProjectConfigurationSession(current.Definition.Id, current.ManifestPath,
@@ -613,7 +618,8 @@ public sealed partial class ProjectWorkspaceService
                 var updated = next.Definition.Assets.Single(a => a.Id == asset.Id);
                 var path = ProjectPathPolicy.Normalize(next.RootDirectory, updated.RelativePath);
                 var reread = ProjectConfigurationCodec.Decode(asset.Kind,
-                    await File.ReadAllBytesAsync(path, CancellationToken.None).ConfigureAwait(false));
+                    await BoundedProjectFileReader.ReadAsync(
+                        path, 8 * 1024 * 1024, CancellationToken.None).ConfigureAwait(false));
                 return (Context: next, Session: new ProjectConfigurationSession(next.Definition.Id,
                     next.ManifestPath, asset.Id, updated.Revision, asset.Name, asset.Kind,
                     path, updated.Sha256, reread));
@@ -818,7 +824,8 @@ public sealed partial class ProjectWorkspaceService
                     throw new IOException("目标资源文件已经存在，不能覆盖：" + newRel);
                 if (!File.Exists(oldFile))
                     throw new FileNotFoundException("原资源文件已经不存在。", oldFile);
-                var bytes = await File.ReadAllBytesAsync(oldFile, ct);
+                var bytes = await BoundedProjectFileReader.ReadAsync(
+                    oldFile, 64 * 1024 * 1024, ct);
                 if (!asset.VerifyHash(bytes))
                     throw new ProjectDataException("ASSET_CHANGED",
                         "原资源内容与工程记录不一致，不能重命名。");
@@ -971,8 +978,8 @@ public sealed partial class ProjectWorkspaceService
 
     private static async Task<string> HashFileAsync(string path, CancellationToken ct)
     {
-        var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-        return Convert.ToHexString(SHA256.HashData(bytes));
+        await using var input = File.OpenRead(path);
+        return Convert.ToHexString(await SHA256.HashDataAsync(input, ct));
     }
 
 }
