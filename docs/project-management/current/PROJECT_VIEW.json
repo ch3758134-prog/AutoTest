@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-16T08:11:24.696Z",
+  "asOf": "2026-12-16T08:27:16.485Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 采用唯一 Project-AI-Sys M2 项目管理来源，C0 待审、C1～C6 在研、C7 待验证。此轮实改 C1/C3 生产工位 STOP：MCU 0x52/0x53 在设备生命周期锁内绑定冻结 USB epoch，断线重连不把新控制器当旧 DUT；工程 TEST 结束不再误当周期 CAN 停止；正式 PASS/FAIL 在 Application 用真实工位收尾结构化事实单次准出。C2/C4 完成 Projects 61 个 C# 文件中无界磁盘读入口的系统审查与有界读收敛：.autotest 工程入口、生产资源冻结、DBC/WAVE/TEST/公共流程、控制器配置、旧修订以及最近工程设置共用读限制；Inspection ZIP 打包对快照、固件、HTML/JSON、波形证据流式加入长度预算，保留原 CAN 长期连续流。提交了实文件超限/异常状态测试源码；未执行 Windows Release、xUnit、双 EXE 启动和 ECU 台架验证，仍属 NO-GO 研发候选。 本轮扩展同一 USB epoch 约束至真实 TEST 授权内的周期 CAN 单 ID/全部停止，防止旧 TEST 迟到命令作用到新主控。",
+  "summary": "AutoTest R1 基于唯一 Project-AI-Sys M2 管理来源继续真实源码实施；C0 待审、C1～C6 在研、C7 待验。此轮在上轮 C1/C3 正常工位收尾基础上，实际堵住了红色实体/软件 STOP 重连后作用到新主控、STOP 复位缺失真实 0x53 STOPPED、下一台 ECU 缺少 Application 物理就绪预检的漏洞。进而将 USB epoch 一致性应用到周期 CAN 0x50/0x51/0x52/0x53 的配置、全部停止、单 ID 停止、时限停止及手动工具，以及工位 LED 的 0x1B/0x1C 和夹具 0x18/0x19、IGN 0x12/0x13、授权与撤销，逐段保持同一冻结会话。工位配置文件及夹具恢复记录的大小限制/写后校验已统一，测试源码已补充，但 Windows Release、xUnit、双 EXE、真实 MCU/ECU 现场验收仍未执行，仍为 NO-GO 候选。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "5c0ed55454a267e0e8f453c6191343cec617f4f4"
+      "sha": "47e98cf427f4bb1c31025b77f75e1ae50675d55b"
     }
   ],
   "sources": [
@@ -51,7 +51,7 @@
     {
       "id": "production-run",
       "title": "双程序共用的实际工位运行界面编排",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
     },
     {
       "id": "operator-ui",
@@ -176,7 +176,7 @@
     {
       "id": "station-state-contract",
       "title": "Application MCU 0x53/USB epoch、物理收尾结构化回执与全工位 GPIO 操作",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/199f55713fe038b01f26572e18fb5b903f46bad1/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs"
     },
     {
       "id": "terminal-rule",
@@ -191,7 +191,7 @@
     {
       "id": "station-flow-tests",
       "title": "工程与生产共用的真实收尾顺序及报告先后契约",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5c0ed55454a267e0e8f453c6191343cec617f4f4/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
     },
     {
       "id": "fixture-unknown-journal",
@@ -211,7 +211,7 @@
     {
       "id": "mcu-stop-epoch",
       "title": "硬件 0x52/0x53 生命周期锁中检查真实 USB epoch",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5c0ed55454a267e0e8f453c6191343cec617f4f4/HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs"
     },
     {
       "id": "records-zip-bound",
@@ -256,7 +256,37 @@
     {
       "id": "authorized-periodic",
       "title": "真实 TEST 工位授权与 MCU 周期发送停止的 USB epoch 边界",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/5c0ed55454a267e0e8f453c6191343cec617f4f4/HOST/src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/src/AutoTest.Application/TestExecution/ConfiguredStationActionPort.cs"
+    },
+    {
+      "id": "physical-controller",
+      "title": "主控 0x18/0x19、IGN 0x12/0x13 与工位授权严格原会话控制",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/src/AutoTest.Application/Production/HardwareConnectionService.cs"
+    },
+    {
+      "id": "station-led-epoch",
+      "title": "生产工位 MCU LED 0x1B/0x1C 同 USB epoch 输出",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/src/AutoTest.Application/Production/HardwareConnectionService.StationIndicators.cs"
+    },
+    {
+      "id": "red-stop-ui",
+      "title": "实体 STOP、复位、指示灯操作的真实 UI 入口",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.StationControls.cs"
+    },
+    {
+      "id": "device-config",
+      "title": "工位设备夹具设置的有界持久化与重置保护",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/src/AutoTest.Application/Production/StationDeviceConfigurationStore.cs"
+    },
+    {
+      "id": "station-config-tests",
+      "title": "真实站点设备文件有效/过大/为空时的源码回归",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/tests/AutoTest.Desktop.Tests/Projects/StationDeviceConfigurationTests.cs"
+    },
+    {
+      "id": "physical-journal",
+      "title": "夹具 UNKNOWN 实际持久化读/核验",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/47e98cf427f4bb1c31025b77f75e1ae50675d55b/HOST/src/AutoTest.Application/Production/StationActuationRecoveryStore.cs"
     }
   ],
   "topics": [
@@ -284,9 +314,9 @@
         "interaction"
       ],
       "goal": "生产与工程共享一套真实业务核心，不相互依赖另一 EXE。",
-      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。 本轮将完整物理收尾的 IGN OFF、夹具受控释放、授权撤销与持久化 UNKNOWN 恢复校验从 WPF 迁入 Application 单一入口。STOP/MCU 周期状态以 Application 结构化回执传递，终态硬件准出由 Application 组合判定；尚未实现整个 2000 行 ViewModel 的无业务状态化，不能视作 C1 完成。 C1/C3 本轮完成收尾操作的 Application 层单一顺序调用：IGN OFF→夹具释放→授权撤销→持久化 UNKNOWN 读取/最终 GPIO 校验；WPF 只投影各阶段回执、记录与故障原因，保留原物理输出协议。 本轮修复跨 USB epoch 的 0x52 STOP 竞争条件：必须在 _lifecycle 内核对当前会话，再读取 0x53 后复核，才能记录停止完成。工程 TEST 完成并不等于 MCU 周期 CAN 已停，显示/中断使用实际 0x53。Application 通过 ProductionTerminalDecision 统一评估 PASS/FAIL 候选（包括停止、故障、夹具恢复、IGN OFF 与权限撤销），不由 WPF 组合各状态决定正常结果。 TEST 用例内 StopPeriodicAll/StopPeriodicOne 与整台生产异常收尾的 MCU 定时任务操作共享同一个 USB epoch 防重定向原则，不把 App 强制退出当作物理 STOP 回执。",
-      "state": "C1 生命周期核心继续收敛：Application 已负责冻结会话的 MCU STOP 与正式生产结果准出，未完成 Windows 实机验证",
-      "gap": "未完成完整 ViewModel 的业务与显示边界拆分。尚需 Windows xUnit/Release、双程序实际启动、真实工位多次 DUT 生命周期和断线后的权限核验；本轮只证明存在源码与待运行测试。",
+      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。 本轮将完整物理收尾的 IGN OFF、夹具受控释放、授权撤销与持久化 UNKNOWN 恢复校验从 WPF 迁入 Application 单一入口。STOP/MCU 周期状态以 Application 结构化回执传递，终态硬件准出由 Application 组合判定；尚未实现整个 2000 行 ViewModel 的无业务状态化，不能视作 C1 完成。 C1/C3 本轮完成收尾操作的 Application 层单一顺序调用：IGN OFF→夹具释放→授权撤销→持久化 UNKNOWN 读取/最终 GPIO 校验；WPF 只投影各阶段回执、记录与故障原因，保留原物理输出协议。 本轮修复跨 USB epoch 的 0x52 STOP 竞争条件：必须在 _lifecycle 内核对当前会话，再读取 0x53 后复核，才能记录停止完成。工程 TEST 完成并不等于 MCU 周期 CAN 已停，显示/中断使用实际 0x53。Application 通过 ProductionTerminalDecision 统一评估 PASS/FAIL 候选（包括停止、故障、夹具恢复、IGN OFF 与权限撤销），不由 WPF 组合各状态决定正常结果。 TEST 用例内 StopPeriodicAll/StopPeriodicOne 与整台生产异常收尾的 MCU 定时任务操作共享同一个 USB epoch 防重定向原则，不把 App 强制退出当作物理 STOP 回执。 本轮继续将完整工位物理预检与 GPIO/IGN 会话稳定性下沉 Application 和 HardwareConnectionService：START 后真实写之前依次验证当前 USB/CAN、先前夹具恢复事实、独占权限、正式生产 0x53 STOPPED、夹具 GPIO LOW 与 IGN OFF，然后才开始真实夹具授权。测试/工程/手动 MCU 周期操作全部冻结请求时的主控 epoch；WPF 不自行信任晚到状态。",
+      "state": "C1 单工位启动/执行/STOP/收尾会话边界继续收敛，尚未经 Windows 编译与真实主控验证",
+      "gap": "仍需归并 ViewModel 的报告与异常投影职责，真实 Windows xUnit/双 EXE + ECU 工位全流程检查未完成；本轮修改属于已提交且未运行的候选源码。",
       "evidence": [
         "station-service",
         "test-sequence",
@@ -302,9 +332,9 @@
         "specialists"
       ],
       "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
-      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。 当前将共用文件限额读取下沉至 Projects 层，不再驻留在资源库 UI 实现内；已增补真实新建工程后损坏 TEST 资源导致禁止部分打开的回归源码。 工程保存边界也加入同类型大小校验：新增/编辑资产、创建用例和 TEST 顺序、动作库保存，在提交正式工程前拒绝下一次无法打开的过大资源；不因大小超限修改工程资源。 完成 Projects 61 个 C# 文件的读盘入口审查，统一实现异步与同步有界文件读取。16MiB 的 .autotest 清单在解析、保存、快照对比、生产冻结前一致受限且从同一份字节取得工程与 SHA。DBC、控制器配置、WAVE、TEST 顺序、公共流程递归验证/展开、旧修订历史及最近工程设置同样有界；最近工程偏好损坏不阻止正常启动。控制器配置原子替换前二次核验 SHA 防外部编辑。新增真实稀疏超限文件回归源码。",
+      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。 当前将共用文件限额读取下沉至 Projects 层，不再驻留在资源库 UI 实现内；已增补真实新建工程后损坏 TEST 资源导致禁止部分打开的回归源码。 工程保存边界也加入同类型大小校验：新增/编辑资产、创建用例和 TEST 顺序、动作库保存，在提交正式工程前拒绝下一次无法打开的过大资源；不因大小超限修改工程资源。 完成 Projects 61 个 C# 文件的读盘入口审查，统一实现异步与同步有界文件读取。16MiB 的 .autotest 清单在解析、保存、快照对比、生产冻结前一致受限且从同一份字节取得工程与 SHA。DBC、控制器配置、WAVE、TEST 顺序、公共流程递归验证/展开、旧修订历史及最近工程设置同样有界；最近工程偏好损坏不阻止正常启动。控制器配置原子替换前二次核验 SHA 防外部编辑。新增真实稀疏超限文件回归源码。 工位设备配置另采用与实际 64KB 配置大小一致的有界读取；设备设置损坏重置不会无界读取/备份，也不会覆盖备份期间被外部修改的原文件。",
       "state": "C2 资源输入/工程快照读写边界已实现源级收敛；HydEPB 工程与 Windows 运行待验",
-      "gap": "需要 Windows 上对真实 HydEPB 项目、跨工程切换、编辑自动保存与完整 TEST/DBC/FLASH/WAVE 冻结进行验证；新增文件限额和并发修改用例须实际执行。",
+      "gap": "需要 Windows 上对真实 HydEPB 项目、跨工程切换、编辑自动保存与完整 TEST/DBC/FLASH/WAVE 冻结进行验证；新增文件限额和并发修改用例须实际执行。 需验证现场现有 station-device.json 与工位夹具/按键实物映射，特别是人为损坏或外部并发编辑时的保护行为。",
       "evidence": [
         "library",
         "can-editor",
@@ -320,9 +350,9 @@
         "records"
       ],
       "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
-      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。 进一步统一工程与正式生产的真实 TEST 操作：ConfiguredStationActionPort 在获得授权时已经冻结 _authorizedStationEpoch，本轮把这份会话事实传给 TEST 的停止所有周期任务与停止指定 CAN ID；硬件层分别在 USB 生命周期锁内、命令前及状态回读后核对原会话。按键和主控既有协议保持。",
-      "state": "C3 STOP/USB 会话及夹具收尾源码继续收敛，真实主控/ECU 台架未验证",
-      "gap": "台架须分别模拟 STOP 0x52/0x53 失败、USB 热插拔/换设备、IGN OFF 中断、夹具 GPIO 释放和恢复日志异常；不能用新增源码单测替代现场验证。 需要实物覆盖周期停止指定 ID 后主控 USB 断开重连，以及 0x50 更新表和 0x51 重启期间拔插的恢复流程。",
+      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。 进一步统一工程与正式生产的真实 TEST 操作：ConfiguredStationActionPort 在获得授权时已经冻结 _authorizedStationEpoch，本轮把这份会话事实传给 TEST 的停止所有周期任务与停止指定 CAN ID；硬件层分别在 USB 生命周期锁内、命令前及状态回读后核对原会话。按键和主控既有协议保持。 红色 STOP 的即时 0x52 请求会保留触发时的 USB epoch；中止复位读取真实 MCU 0x53、夹具 0x19、IGN 0x13 并确认未切换主控，未确认不解锁。正常或中止后的下一台 ECU，在任何夹具/IGN 命令前验证持久化 UNKNOWN 没有遗留、正式生产 MCU 0x53 STOPPED、当前 GPIO 全部释放及 IGN OFF。实际夹具授权、0x18/0x19、0x12/0x13 回读和撤销全部在硬件生命周期锁内使用同一 session 对象、原 epoch；工位 LED 延迟请求也绑请求时会话。",
+      "state": "C3 主控生命周期、物理输出和下一台准入的会话一致性源码已加固；实体 STOP/ECU 台架待验",
+      "gap": "必须用真实 MCU/ECU 验证断线/换代、周期表启动-停止、定时 STOP、红色实体键、软件 STOP、START/暂停、IGN ON/OFF、夹具 GPIO 回读、LED、恢复记录损坏和未完成收尾；当前没有硬件通过证据。",
       "evidence": [
         "entry",
         "station-service",
@@ -359,7 +389,7 @@
         "specialists"
       ],
       "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
-      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。 最近工程配置损坏时读取退化为空而不崩溃，下一次可由用户重新选择工程；具体窗口与多 DPI 体验仍未在 Windows 运行验证。",
+      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。 最近工程配置损坏时读取退化为空而不崩溃，下一次可由用户重新选择工程；具体窗口与多 DPI 体验仍未在 Windows 运行验证。 工位状态灯 UI 的排队请求与最后异步错误都绑定原主控 epoch 和单调 revision，不以旧 UI 异步回调覆盖新会话。红色 STOP 复位对话中的换行文本恢复为实际换行符。",
       "state": "结构重组已提交；静态路径核查并非可运行验证",
       "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。",
       "evidence": [
@@ -404,7 +434,7 @@
       "goal": "同一个准确 SHA 构建两 EXE，在真实 Windows 和 ECU 工位上完成正常与异常路径，由负责人接受。",
       "understanding": "现有 M2 C7 明确依赖 C0～C6 正式接受；此前静态检查及新增测试源码不能取代 Release 构建、自动测试、实际启动和 ECU 联合验收。",
       "state": "NO-GO · 当前 R1 尚无同版本完整 Windows/ECU 通过证据",
-      "gap": "NO-GO。完成最新 SHA 的 Windows Release 编译、xUnit、双 EXE 启动和实物台架前不能宣称功能完成。重点验证同 USB epoch STOP、多场景正式 PASS/FAIL、无界读修复、冻结工程、边界 ZIP 和真实连续 CAN。",
+      "gap": "仍是 NO-GO。未运行任何同 SHA Windows .NET10 Release/xUnit、两 EXE 实际 GUI 或主控 MCU/ECU 台架。新增必须验收项：中途 USB 切换时 0x50/0x51/0x52/0x53 不重定向，0x18/0x19 与 0x12/0x13 不能影响新主控，实体 STOP 复位必须读取真实周期 STOPPED/IGN OFF/夹具释放，夹具恢复记录在断电与重连后阻止下一台；真实电气/机械位置仍需人工及独立硬件证据。",
       "evidence": [
         "management",
         "validation",
@@ -548,7 +578,13 @@
         "fixture-unknown-journal",
         "mcu-stop-epoch",
         "frozen-production-bound",
-        "authorized-periodic"
+        "authorized-periodic",
+        "physical-controller",
+        "station-led-epoch",
+        "red-stop-ui",
+        "device-config",
+        "station-config-tests",
+        "physical-journal"
       ]
     },
     {
@@ -592,7 +628,9 @@
         "ecu-manifest-bound",
         "resource-closure-tests",
         "real-flow-tests",
-        "controller-limit-tests"
+        "controller-limit-tests",
+        "station-config-tests",
+        "physical-journal"
       ]
     }
   ]
