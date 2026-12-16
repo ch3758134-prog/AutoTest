@@ -48,6 +48,18 @@ public sealed class HidBarcodeFrameTests
     }
 
     [Fact]
+    public void DelayedEnterCannotPublishAnAbandonedHidPartialBarcode()
+    {
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        decoder.Push(0x41, false, now);
+        decoder.Push(0x42, false, now.AddMilliseconds(12));
+        Assert.Null(decoder.Push(0x0D, false, now.AddSeconds(4)));
+        decoder.Push(0x31, false, now.AddSeconds(4.1));
+        Assert.Equal("1", decoder.Push(0x0D, false, now.AddSeconds(4.2)));
+    }
+
+    [Fact]
     public void SlowIncompleteInputIsNotCombinedWithNextFrame()
     {
         var decoder = new HidBarcodeFrameAssembler();
