@@ -7,6 +7,8 @@ using AutoTest.Specialists.Flash;
 using AutoTest.Projects.Project;
 using AutoTest.Application.Production;
 using AutoTest.Testing.Authoring;
+using AutoTest.Devices.Can;
+using AutoTest.Desktop.Hardware;
 
 namespace AutoTest.Desktop.Projects;
 
@@ -111,6 +113,38 @@ public static class ProductionPreparationService
                 await Task.Delay(plan.SettleDelayMs, ct);
             }
         }
+    }
+
+    /// <summary>
+    /// IGN ON and the first new ECU CAN frame form one application-owned
+    /// physical readiness boundary. Subscribe before the IGN write; the ECU
+    /// may transmit a one-shot boot frame before the USB GPIO ACK returns.
+    /// The observed CAN frame proves communication only, not mechanical
+    /// fixture closure or a safety interlock.
+    /// </summary>
+    public static async Task<CanObservation> EstablishEcuResponseAfterIgnAsync(
+        HardwareConnectionService hardware, FrozenProductionPreparation frozen,
+        long expectedEpoch, Action beforeIgnWrite, Action onIgnAcknowledged,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(beforeIgnWrite);
+        ArgumentNullException.ThrowIfNull(onIgnAcknowledged);
+        hardware.RequireFrozenEcuCanSession(
+            expectedEpoch, frozen.EcuCanKbps, ct);
+        using var feedback = new EcuCanFixtureFeedback(hardware);
+        // The UI records an IGN-attempt intent before energizing anything.
+        // Failure of that receipt prevents the command from being sent.
+        beforeIgnWrite();
+        feedback.ArmAfterPress();
+        await hardware.SendStationIgnAsync(
+            true, frozen.PreparationFingerprint, ct);
+        onIgnAcknowledged();
+        var received = await feedback.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        hardware.RequireFrozenEcuCanSession(
+            expectedEpoch, frozen.EcuCanKbps, ct);
+        return received;
     }
 
     /// <summary>
