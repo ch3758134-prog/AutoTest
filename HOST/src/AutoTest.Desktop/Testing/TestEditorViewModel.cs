@@ -1771,8 +1771,10 @@ public sealed class TestEditorViewModel : BindableBase
                 return;
             }
         }
-        if (!await SaveForCloseAsync()) return;
+        if (_runLaunchCancelled || !await SaveForCloseAsync()) return;
+        if (_runLaunchCancelled) return;
         await SynchronizeSavedRevisionAsync();
+        if (_runLaunchCancelled) return;
         if (IsBusy || IsDirty || _workspace.Current?.Definition.Assets.SingleOrDefault(a => a.Id == _session.AssetId)?.Revision != _session.AssetRevision) return;
         if (selected is not null && SelectedItem?.Step?.Id != selected) { StatusMessage = "用例已更新，请重新选择运行步骤。"; return; }
         if (SelectedItem?.Step is not { } step) return;
@@ -1815,6 +1817,11 @@ public sealed class TestEditorViewModel : BindableBase
         }
         finally
         {
+            if (_runLaunchCancelled && !IsBusy)
+            {
+                RunVisualStatus = "已取消";
+                RunCurrentStep = "本次运行未启动";
+            }
             _runLaunchPending = false;
             RefreshCommands();
         }
