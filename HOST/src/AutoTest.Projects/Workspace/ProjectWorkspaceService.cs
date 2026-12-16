@@ -433,9 +433,8 @@ public sealed partial class ProjectWorkspaceService
         var source = Path.GetFullPath(sourcePath);
         var info = new FileInfo(source);
         if (!info.Exists) throw new FileNotFoundException("找不到所选 DBC 文件。", source);
-        if (info.Length > 4 * 1024 * 1024)
-            throw new InvalidDataException("现有 DBC 工作台仅支持打开最大 4 MB 的文件。请先精简或拆分 DBC。");
-        var bytes = await File.ReadAllBytesAsync(source, ct);
+        var bytes = await BoundedProjectFileReader.ReadAsync(
+            source, 4 * 1024 * 1024, ct);
         var name = Path.GetFileNameWithoutExtension(source);
         // Do not register a resource that the existing Projects parser cannot open.
         // Rich directives remain importable but are explicitly read-only if unsafe to export.
@@ -490,9 +489,8 @@ public sealed partial class ProjectWorkspaceService
             throw new ArgumentException("固件资源仅支持 Intel HEX 或 S19/S28/S37。BIN 必须先配置基地址。");
         var info = new FileInfo(source);
         if (!info.Exists) throw new FileNotFoundException("固件文件不存在。", source);
-        if (info.Length > 64L * 1024 * 1024)
-            throw new InvalidDataException("固件源文件超过 64 MB，已拒绝导入。");
-        var bytes = await File.ReadAllBytesAsync(source, ct);
+        var bytes = await BoundedProjectFileReader.ReadAsync(
+            source, 64 * 1024 * 1024, ct);
         var text = Encoding.UTF8.GetString(bytes);
         await Task.Run(() =>
         {
@@ -510,9 +508,8 @@ public sealed partial class ProjectWorkspaceService
             throw new ArgumentException("请选择波形证据 JSON 文件。");
         var info = new FileInfo(source);
         if (!info.Exists) throw new FileNotFoundException("波形文件不存在。", source);
-        if (info.Length > 64L * 1024 * 1024)
-            throw new InvalidDataException("波形证据超过 64 MB，已拒绝导入。");
-        var bytes = await File.ReadAllBytesAsync(source, ct);
+        var bytes = await BoundedProjectFileReader.ReadAsync(
+            source, 64 * 1024 * 1024, ct);
         await Task.Run(() =>
         {
             var document = WaveEvidenceCodec.Read(bytes);
