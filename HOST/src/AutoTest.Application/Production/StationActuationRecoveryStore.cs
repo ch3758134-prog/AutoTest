@@ -28,15 +28,8 @@ public static class StationActuationRecoveryStore
         // The durable UNKNOWN journal is small. A corrupt externally
         // extended file must not allocate arbitrary memory during STOP
         // recovery or while admitting a new physical ECU.
-        using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
-            FileShare.Read, 8192, FileOptions.SequentialScan);
-        if (input.Length is < 1 or > 8192)
-            throw new InvalidDataException("工位夹具物理状态日志损坏；禁止下一台 ECU 自动装夹。");
-        var bytes = new byte[(int)input.Length];
-        input.ReadExactly(bytes);
-        if (input.ReadByte() != -1)
-            throw new InvalidDataException("工位夹具状态日志读取期间发生变化，禁止自动恢复。");
-        var pending = JsonSerializer.Deserialize<PendingActuation>(bytes);
+        var pending = JsonSerializer.Deserialize<PendingActuation>(
+            ReadEvidenceBytes(path));
         if (pending is null || pending.AttemptId == Guid.Empty ||
             string.IsNullOrWhiteSpace(pending.Dut))
             throw new InvalidDataException("工位夹具记录无效；需要现场恢复后才能检测下一台。");
@@ -117,6 +110,24 @@ public static class StationActuationRecoveryStore
             Guid.NewGuid().ToString("N") + ".json"), item);
     }
 
+    private static byte[] ReadEvidenceBytes(string path)
+    {
+        // The physical recovery marker and its write-verification path share
+        // the SAME on-disk bound. A modified external file must not cause
+        // unbounded allocation during either STOP or station startup.
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.Read, 8192, FileOptions.SequentialScan);
+        if (input.Length is < 1 or > 8192)
+            throw new InvalidDataException(
+                "工位夹具物理状态日志大小非法，必须现场核查。");
+        var bytes = new byte[(int)input.Length];
+        input.ReadExactly(bytes);
+        if (input.ReadByte() != -1)
+            throw new InvalidDataException(
+                "工位夹具状态日志读取期间变化，禁止自动恢复。");
+        return bytes;
+    }
+
     private static void WriteOnce(string path, byte[] bytes)
     {
         if (bytes.Length is < 1 or > 8192)
@@ -132,7 +143,7 @@ public static class StationActuationRecoveryStore
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temp, path);
-            if (!SHA256.HashData(File.ReadAllBytes(path)).AsSpan()
+            if (!SHA256.HashData(ReadEvidenceBytes(path)).AsSpan()
                     .SequenceEqual(SHA256.HashData(bytes)))
                 throw new IOException("工位物理状态证据写后回读失败，禁止真实设备动作。");
         }
