@@ -68,6 +68,25 @@ public sealed class ProductionOperatorViewContractTests
     }
 
     [Fact]
+    public void OrderedCaseVerdictIsOwnedByApplicationPhysicalSession()
+    {
+        var session = typeof(
+            AutoTest.Desktop.Testing.RealTestWorkbenchService.ProjectExecutionSession);
+        Assert.Equal(typeof(AutoTest.Application.Production.ProductionTestCaseLedger),
+            session.GetProperty("AssessmentLedger")?.PropertyType);
+        Assert.Equal(typeof(AutoTest.Application.Production.InspectionCaseAssessment),
+            session.GetProperty("LastCaseAssessment")?.PropertyType);
+
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        Assert.Contains("projectScope.AssessmentLedger", run);
+        Assert.Contains("projectScope.LastCaseAssessment", run);
+        Assert.DoesNotContain("new ProductionTestCaseLedger(", run);
+        Assert.DoesNotContain("InspectionRunFacts.AssessCase(", run);
+        Assert.DoesNotContain("ledger.Record(", run);
+    }
+
+    [Fact]
     public void ProductionFlashProgressUsesExistingOperatorSignals()
     {
         var vm = typeof(AutomaticTestHomeViewModel);
