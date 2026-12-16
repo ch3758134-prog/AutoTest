@@ -1360,18 +1360,13 @@ public sealed partial class AutomaticTestHomeViewModel
             AddOperatorEvent("FLASH 开始 · HEX/S19=" + frozen.FirmwareSha256[..12]);
             try
             {
-                var flash = await _hardware.ProgramTestFlashAsync(frozen.Job,
-                    frozen.Job.Consent, ct);
+                var flash = await ProductionPreparationService.ExecuteVerifiedFlashAsync(
+                    _hardware, frozen, sessionEpoch, ct);
                 // The returned FLASH result is the authoritative final counter,
                 // including callbacks that were queued behind WPF dispatcher.
                 _flashAckedBytes = flash.TransferAcknowledged;
                 _flashVerifiedBytes = flash.VerifiedBytes;
                 _flashTotalBytes = frozen.Job.PlannedBytes;
-                if (!flash.ResetAcknowledged || !flash.AppSessionObserved ||
-                    flash.TransferAcknowledged != frozen.Job.PlannedBytes ||
-                    flash.VerifiedBytes != frozen.Job.PlannedBytes)
-                    throw new InvalidDataException("FLASH 未完成 APP 复位与传输验证：" +
-                        flash.Outcome);
                 flashState = "烧录完成 · APP 诊断会话已确认（非固件版本验收）";
                 flashAttemptStarted = false;
                 OperatorFlashState = flashState;
