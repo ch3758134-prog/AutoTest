@@ -243,6 +243,12 @@ public sealed class LocalResourceLibrary
             var path = Path.Combine(dir, candidate + extension);
             if (File.Exists(path))
             {
+                // Do not compare through a linked resource file: a reparse
+                // point could redirect reads outside the user library and
+                // invalidate the meaning of this saved library identity.
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException(
+                        "资源库中存在链接文件，请先移除该异常资源：" + candidate);
                 // A damaged or oversized existing library entry must not
                 // allocate its entire contents just to compare it against
                 // one already validated candidate. Stream and compare only
