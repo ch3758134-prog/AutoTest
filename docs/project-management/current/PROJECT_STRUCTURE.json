@@ -48,7 +48,12 @@
       "documents": [
         "HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.cs",
         "HOST/src/AutoTest.Projects/Workspace/LocalResourceLibrary.cs",
-        "HOST/src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs"
+        "HOST/src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs",
+        "HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.OpenContract.cs",
+        "HOST/src/AutoTest.Projects/Workspace/AutomaticTestResourceContract.cs",
+        "HOST/src/AutoTest.Projects/Workspace/ProjectBundleContractAudit.cs",
+        "HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.TestCaseCreation.cs",
+        "HOST/tests/AutoTest.Projects.Tests/ProjectRepositoryContractTests.cs"
       ]
     },
     {
