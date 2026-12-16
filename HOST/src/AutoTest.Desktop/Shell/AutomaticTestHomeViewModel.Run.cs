@@ -1776,10 +1776,9 @@ public sealed partial class AutomaticTestHomeViewModel
                 var terminal = InspectionRunFacts.AssessProductionTerminal(
                     productionOutcomeCandidate,
                     ct.IsCancellationRequested || _emergencyStopLatched,
-                    failure is not null,
-                    periodicSessionClosed, fixtureRecoveryArmed,
-                    fixtureActuationAttempted, fixtureReleaseComplete,
-                    fixtureScopeRevoked, ignOnAttempted, ignOffConfirmed);
+                    failure is not null, periodicSessionClosed,
+                    fixtureActuationAttempted, ignOnAttempted,
+                    physicalCloseout);
                 productionOutcomeCandidate = terminal.Candidate;
                 if (terminal.BlockReason is not null)
                 {
