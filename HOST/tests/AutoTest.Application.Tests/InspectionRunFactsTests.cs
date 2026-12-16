@@ -578,6 +578,21 @@ public sealed class InspectionRunFactsTests
             ledger.FunctionalResult);
     }
 
+    [Fact]
+    public async Task NormalEngineeringCaseCloseoutNeverImplicitlyStopsMcuPeriodic()
+    {
+        await using var disconnectedController = new HardwareConnectionService();
+        // No USB is present: choosing NOT to stop must not issue any transport
+        // request. Only explicit user STOP or an interrupted run can send 0x52.
+        var stopped = await ProductionStationExecutionService.StopPeriodicForCloseoutAsync(
+            disconnectedController,
+            stationAttempted: true, periodicAlreadyStopped: false,
+            formalProduction: false, operatorCancelled: false,
+            cancellationRequested: false, executionFault: false,
+            emergencyStop: false);
+        Assert.False(stopped);
+    }
+
     [Theory]
     [InlineData(true, false, true, false, false, false, false, true)]
     [InlineData(true, false, false, false, false, false, false, false)]
