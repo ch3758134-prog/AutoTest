@@ -1603,7 +1603,8 @@ public sealed partial class AutomaticTestHomeViewModel
             // safe IGN OFF and fixture release on the same USB session.
             var periodicCloseout =
                 await ProductionStationExecutionService.TryStopPeriodicForCloseoutAsync(
-                    _hardware, stationOperationsMayHaveStarted,
+                    _hardware, sessionEpoch, frozen.EcuCanKbps,
+                    stationOperationsMayHaveStarted,
                     periodicSessionClosed, formalProduction,
                     operatorCancelled, ct.IsCancellationRequested,
                     failure is not null, _emergencyStopLatched);
