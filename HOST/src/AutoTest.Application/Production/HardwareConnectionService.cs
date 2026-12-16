@@ -1226,17 +1226,23 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     /// <summary>R1 Flash uses this exact connected WinUSB session and the existing
     /// CanTool/ISO-TP backend; it never creates a second USB connection.</summary>
     public async Task<FlashExecutionResult> ProgramTestFlashAsync(
-        CanToolFlashJob job, string typedConsent, CancellationToken ct)
+        CanToolFlashJob job, string typedConsent, CancellationToken ct,
+        long expectedStationEpoch = 0)
     {
+        var requestedEpoch = expectedStationEpoch > 0
+            ? expectedStationEpoch : CurrentStationEpoch;
         await _lifecycle.WaitAsync(ct);
         Guid permit = Guid.Empty;
+        WinUsbByteLink? flashLink = null;
         CanFrameHub? flashHub = null;
         HardwareCanReceiveBridge? flashBridge = null;
         try
         {
             var usb = _usb;
             var link = _link;
-            if (usb?.State != UsbSessionState.Connected || link is null ||
+            flashLink = link;
+            if (requestedEpoch <= 0 || CurrentStationEpoch != requestedEpoch ||
+                usb?.State != UsbSessionState.Connected || link is null ||
                 _hub is null || _testRunApproved || _manualCanBatchApproved ||
                 _manualKeyActionApproved || CurrentStationEpoch <= 0)
                 throw new InvalidOperationException(
@@ -1248,6 +1254,10 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             var broadcastState = await usb.RequestAsync(
                 StationBroadcastProtocol.Status, ReadOnlyMemory<byte>.Empty,
                 TimeSpan.FromSeconds(3), ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, usb) || !ReferenceEquals(_link, link))
+                throw new IOException(
+                    "FLASH 前 MCU 0x53 查询期间 USB 主控发生切换，拒绝烧录其他 ECU。");
             if (StationBroadcastProtocol.ParseStatus(broadcastState.Payload).Running)
                 throw new InvalidOperationException(
                     "主控板仍在自主发送周期 CAN。请先明确点击「停止周期 CAN」或在 TEST 中执行 StopPeriodic，再开始 FLASH。");
@@ -1259,15 +1269,27 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
                     "k。请先结束 TEST，在主界面应用/读回匹配的波特率。");
             if (!string.Equals(typedConsent, job.Consent, StringComparison.Ordinal))
                 throw new UnauthorizedAccessException("必须输入准确 ECU FLASH SHA256 授权。");
-            if (!string.Equals(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(job.FirmwarePath))),
-                    job.FirmwareSha256, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("固件内容变化，禁止烧录。");
+            // Hash large HEX/S19/firmware input as a stream. The immutable
+            // FLASH job must never trigger an unbounded disk allocation.
+            await using (var firmware = new FileStream(job.FirmwarePath,
+                FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
+                FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                var digest = await SHA256.HashDataAsync(firmware, ct);
+                if (!string.Equals(Convert.ToHexString(digest),
+                        job.FirmwareSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("固件内容变化，禁止烧录。");
+            }
             var security = CanToolSecurityProvider.Inspect(job.SecurityLibraryPath);
             if (!string.Equals(security.Sha256, job.SecuritySha256,
                     StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(security.Kind.ToString(), job.SecurityProviderKind,
                     StringComparison.Ordinal))
                 throw new IOException("安全算法与冻结计划不一致。");
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, usb) || !ReferenceEquals(_link, link))
+                throw new IOException(
+                    "固件/安全算法校验期间主控已变更，禁止把旧 FLASH 计划送往新设备。");
             long frames = (job.PlannedBytes / 6L) * 3L + 5000L + job.Blocks.Length * 50L;
             if (frames is < 1 or > 500000L)
                 throw new FormatException("FLASH 帧预算超出安全上限。");
@@ -1305,6 +1327,10 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
                 });
             var result = await workflow.ExecuteAsync(
                 verifyApplicationSession: true, ct: ct);
+            if (!IsConnected || CurrentStationEpoch != requestedEpoch ||
+                !ReferenceEquals(_usb, usb) || !ReferenceEquals(_link, link))
+                throw new IOException(
+                    "FLASH 传输期间 USB 主控会话变化；不能确认本台 ECU 烧录完成。");
             Record("FLASH_TERMINAL " + result.Outcome +
                 (result.AppSessionObserved
                     ? "；APP 诊断会话已观察到，软件版本仍须通过 TEST 判据核对。"
@@ -1320,7 +1346,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
         finally
         {
             Interlocked.Exchange(ref _flashSecuritySensitive, 0);
-            if (permit != Guid.Empty) _link?.RevokeFlashJob(permit);
+            if (permit != Guid.Empty) flashLink?.RevokeFlashJob(permit);
             if (flashBridge is not null) await flashBridge.DisposeAsync();
             flashHub?.Dispose();
             _lifecycle.Release();
