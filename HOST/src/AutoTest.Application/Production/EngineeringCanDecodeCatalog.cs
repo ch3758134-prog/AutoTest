@@ -53,11 +53,10 @@ public static class EngineeringCanDecodeCatalog
             a.Kind == ProjectWorkspaceService.DbcKind))
         {
             ct.ThrowIfCancellationRequested();
-            var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
-            var bytes = await File.ReadAllBytesAsync(path, ct);
-            if (!asset.VerifyHash(bytes))
-                throw new ProjectDataException("MONITOR_DBC_CHANGED",
-                    "CAN 监视 DBC 文件内容与当前工程资源记录不一致。");
+            // The monitor and TEST freeze the exact same bounded, SHA-pinned
+            // DBC resource; no separate unbounded reader or revision cache.
+            var bytes = await AutomaticTestResourceContract.ReadPinnedAsync(
+                current, asset, ct);
             var source = DbcSource.Load(bytes);
             var dbc = source.Parse(asset.Name);
             var aliases = DbcDisplayNames.Parse(source.Text);
