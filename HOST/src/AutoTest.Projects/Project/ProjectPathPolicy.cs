@@ -57,6 +57,25 @@ internal static class BoundedProjectFileReader
                 "工程资源为空或超过当前类型允许的大小，不能保存。");
     }
 
+    internal static byte[] Read(string path, int maximumBytes)
+    {
+        using var input = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.SequentialScan);
+        if (input.Length is < 1 || input.Length > maximumBytes)
+            throw new InvalidDataException("工程资源为空或超过该类型允许的大小。");
+        using var memory = new MemoryStream((int)input.Length);
+        var buffer = new byte[65536];
+        int read;
+        while ((read = input.Read(buffer, 0, buffer.Length)) != 0)
+        {
+            if (memory.Length + read > maximumBytes)
+                throw new InvalidDataException("读取期间工程文件超过允许大小。");
+            memory.Write(buffer, 0, read);
+        }
+        return memory.ToArray();
+    }
+
     internal static async Task<byte[]> ReadAsync(
         string path, int maximumBytes, CancellationToken ct)
     {
