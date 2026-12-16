@@ -67,6 +67,38 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void DestructiveFlashUsesOriginalControllerAndStreamedFirmwareHash()
+    {
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "HardwareConnectionService.cs"));
+        var station = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+        var begin = hardware.IndexOf(
+            "public async Task<FlashExecutionResult> ProgramTestFlashAsync(",
+            StringComparison.Ordinal);
+        var end = hardware.IndexOf("public async Task DisconnectAsync(",
+            begin, StringComparison.Ordinal);
+        Assert.True(begin >= 0 && end > begin);
+        var body = hardware[begin..end];
+        var pinned = body.IndexOf("var requestedEpoch =", StringComparison.Ordinal);
+        var acquisition = body.IndexOf("await _lifecycle.WaitAsync(ct)", StringComparison.Ordinal);
+        var status = body.IndexOf("StationBroadcastProtocol.Status", acquisition,
+            StringComparison.Ordinal);
+        var firmware = body.IndexOf("SHA256.HashDataAsync(firmware, ct)",
+            status, StringComparison.Ordinal);
+        var flash = body.IndexOf("await workflow.ExecuteAsync(", firmware,
+            StringComparison.Ordinal);
+        var postRead = body.IndexOf("CurrentStationEpoch != requestedEpoch",
+            flash, StringComparison.Ordinal);
+        Assert.True(pinned >= 0 && acquisition > pinned && status > acquisition &&
+            firmware > status && flash > firmware && postRead > flash,
+            "FLASH must pin the original controller before physical erase and verify the same session afterward.");
+        Assert.DoesNotContain("File.ReadAllBytes(job.FirmwarePath)", body);
+        Assert.Contains("flashLink?.RevokeFlashJob(permit)", body);
+        Assert.Contains("expectedStationEpoch: expectedStationEpoch", station);
+    }
+
+    [Fact]
     public void FixtureAndIgnWritesCannotBeRetargetedAcrossUsbReconnect()
     {
         var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
