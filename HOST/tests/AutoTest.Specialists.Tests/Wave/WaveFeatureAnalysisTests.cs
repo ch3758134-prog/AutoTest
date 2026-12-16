@@ -34,6 +34,33 @@ public sealed class WaveFeatureAnalysisTests
         t < 1 || t >= 4.5 ? 0 : 2 + 2 * (t - 1));
 
     [Fact]
+    public void OneIsolatedCanSpikeCannotHideTheRealMotorCurrentAction()
+    {
+        var physical = Series(t =>
+            t >= .1 && t < .125 ? 500 :
+            t >= 1 && t < 4.5 ? 2 : 0);
+        var selected = WaveCropAnalysis.SelectForTest(physical);
+        Assert.True(selected.CanCompare, selected.Reason);
+        Assert.False(selected.PhysicalFailure);
+        Assert.Equal("READY", selected.Code);
+        Assert.True(selected.Section!.Samples.Length > 20);
+        // The actual action starts at 1s. The noisy single frame at 0.1s
+        // must not become the beginning of the canonical test waveform.
+        Assert.True((selected.Section.Samples[0].Sample.Time.Utc -
+            physical.Origin.Utc).TotalSeconds > 0.5);
+    }
+
+    [Fact]
+    public void IsolatedNoiseWithoutSustainedCurrentStillCannotBecomePass()
+    {
+        var onlyNoise = Series(t => t >= .1 && t < .125 ? 500 : 0);
+        var selected = WaveCropAnalysis.SelectForTest(onlyNoise);
+        Assert.False(selected.CanCompare);
+        Assert.True(selected.PhysicalFailure);
+        Assert.Equal("NO_CURRENT_ACTIVITY", selected.Code);
+    }
+
+    [Fact]
     public void FeatureRulesAreComposedAndDoNotRequirePointwiseEquality()
     {
         var captured = Action();
