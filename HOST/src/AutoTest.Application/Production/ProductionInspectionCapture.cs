@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
+using AutoTest.Contracts;
 using AutoTest.Devices.Can;
 using AutoTest.Projects.Project;
 using AutoTest.Desktop.Projects;
