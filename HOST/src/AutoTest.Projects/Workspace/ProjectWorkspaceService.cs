@@ -653,6 +653,7 @@ public sealed partial class ProjectWorkspaceService
         string kind, string name, string extension, byte[] bytes, CancellationToken ct)
     {
         ValidateResourceName(name);
+        BoundedProjectFileReader.RequireStorable(kind, bytes.LongLength);
         await _writeLock.WaitAsync(ct);
         try
         {
