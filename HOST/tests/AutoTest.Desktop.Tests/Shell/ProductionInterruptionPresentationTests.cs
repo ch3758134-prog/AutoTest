@@ -85,6 +85,23 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
+    public void ClampRecoveryRecordCannotBeClearedOnStalePostReadUsbEpoch()
+    {
+        var physical = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionStationExecutionService.cs"));
+        var method = physical.IndexOf("public static async Task ConfirmNormalFixtureReleaseAsync(",
+            StringComparison.Ordinal);
+        var read = physical.IndexOf("var confirmedBits = await hardware.ReadClampLevelsAsync();",
+            method, StringComparison.Ordinal);
+        var epoch = physical.IndexOf("hardware.CurrentStationEpoch != expectedEpoch",
+            read, StringComparison.Ordinal);
+        var clear = physical.IndexOf("StationActuationRecoveryStore.CompleteNormalRelease(",
+            read, StringComparison.Ordinal);
+        Assert.True(method >= 0 && read > method && epoch > read && clear > epoch,
+            "A fresh controller session check must happen AFTER the actual GPIO read and BEFORE clearing recovery.");
+    }
+
+    [Fact]
     public void AllProductionPhysicalCloseoutWritesBelongToApplication()
     {
         var operatorRun = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
