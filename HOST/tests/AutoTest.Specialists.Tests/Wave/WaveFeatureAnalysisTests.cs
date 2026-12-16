@@ -51,6 +51,18 @@ public sealed class WaveFeatureAnalysisTests
     }
 
     [Fact]
+    public void OneLateCanSpikeWithoutReturnBaselineIsInconclusiveNotPhysicalFail()
+    {
+        var lastSampleNoise = Series(t =>
+            t >= 5.975 ? 500 :
+            t >= 1 && t < 5.95 ? 2 : 0);
+        var result = WaveCropAnalysis.SelectForTest(lastSampleNoise);
+        Assert.False(result.CanCompare);
+        Assert.False(result.PhysicalFailure);
+        Assert.Equal("INCOMPLETE_RETURN_BASELINE", result.Code);
+    }
+
+    [Fact]
     public void IsolatedNoiseWithoutSustainedCurrentStillCannotBecomePass()
     {
         var onlyNoise = Series(t => t >= .1 && t < .125 ? 500 : 0);
