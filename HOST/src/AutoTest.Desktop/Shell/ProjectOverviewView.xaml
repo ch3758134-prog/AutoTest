@@ -117,7 +117,7 @@
       <StackPanel Grid.Column="2">
        <TextBlock Text="公共流程" FontWeight="SemiBold" Foreground="#375B78"/>
        <TextBlock Text="{Binding EngineeringFlowStatus}" Style="{StaticResource WorkDetail}"/>
-       <TextBlock Text="FLASH 固件" FontWeight="SemiBold" Foreground="#375B78" Margin="0,13,0,0"/>
+       <TextBlock Text="烧录固件" FontWeight="SemiBold" Foreground="#375B78" Margin="0,13,0,0"/>
        <TextBlock Text="{Binding EngineeringFlashStatus}" Style="{StaticResource WorkDetail}"/>
       </StackPanel>
      </Grid>
