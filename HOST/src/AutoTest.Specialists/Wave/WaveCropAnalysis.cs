@@ -30,6 +30,20 @@ public sealed record WaveTestSelection(WaveSeries? Section, bool PhysicalFailure
 public static class WaveCropAnalysis
 {
     /// <summary>
+    /// Use the strongest current magnitude sustained for three consecutive
+    /// real observations. An isolated CAN spike must not raise a relative
+    /// threshold enough to hide an otherwise valid motor-current response.
+    /// </summary>
+    private static double SustainedPeak(IReadOnlyList<double> magnitudes)
+    {
+        var peak = 0d;
+        for (var i = 0; i + 2 < magnitudes.Count; i++)
+            peak = Math.Max(peak, Math.Min(magnitudes[i],
+                Math.Min(magnitudes[i + 1], magnitudes[i + 2])));
+        return peak;
+    }
+
+    /// <summary>
     /// Run the SAME automatic current-activity locator used when authoring
     /// the standard. Return a physical FAIL only when genuine, good-quality
     /// samples prove no sustained current or sustained current at window end.
@@ -58,7 +72,7 @@ public static class WaveCropAnalysis
         }
 
         var values = captured.Samples.Select(x => Math.Abs(x.Sample.Value)).ToArray();
-        var peak = values.Max();
+        var peak = SustainedPeak(values);
         var threshold = Math.Max(1e-8, peak * 0.04);
         var active = values.Select(x => x > threshold).ToArray();
         const int stableCount = 3;
@@ -138,17 +152,18 @@ public static class WaveCropAnalysis
             return new(null, null, "保留完整波形，可直接调整 A/B。");
 
         var samples = signal.Samples;
-        var peak = samples.Max(sample => Math.Abs(sample.Sample.Value));
+        var magnitudes = samples.Select(sample =>
+            Math.Abs(sample.Sample.Value)).ToArray();
+        var peak = SustainedPeak(magnitudes);
         if (!double.IsFinite(peak) || peak <= 1e-8)
             return new(null, null, "保留完整波形，可直接调整 A/B。");
 
         // The current value is interpreted relative to physical zero, not
         // to the first reading (which may already be within an action).
-        // 4% of observed peak removes small zero-level jitter without fixed
-        // device-specific amperage thresholds.
+        // 4% of sustained peak removes near-zero jitter. A single high
+        // outlier cannot erase the real action by inflating the threshold.
         var threshold = Math.Max(1e-8, peak * 0.04);
-        var active = samples.Select(sample =>
-            Math.Abs(sample.Sample.Value) > threshold).ToArray();
+        var active = magnitudes.Select(value => value > threshold).ToArray();
 
         // Consecutive samples suppress isolated CAN noise. Keep all
         // intervening low/zero sections between the first and last runs.
