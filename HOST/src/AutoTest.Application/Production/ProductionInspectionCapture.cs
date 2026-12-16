@@ -174,7 +174,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     /// it does not acquire hardware permissions or alter station outputs.
     /// A failed or cancelled commit retains the original raw CAN capture.
     /// </summary>
-    public async Task<string> PackageAndCommitTerminalAsync(
+    public async Task<string?> PackageAndCommitTerminalAsync(
         string terminalOutcome, string parentJson, string parentHtml,
         ProjectDefinition projectDefinition, string projectRoot, string manifestPath,
         string manifestSha256, IReadOnlyList<(Guid RunId, string ReportFile)> cases,
@@ -185,7 +185,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(terminalOutcome))
             throw new InvalidDataException("检测结果尚未确定，禁止提交正式归档。");
         ct.ThrowIfCancellationRequested();
-        var archive = await PackageAsync(parentJson, parentHtml,
+        _ = await PackageAsync(parentJson, parentHtml,
             projectDefinition, projectRoot, manifestPath, manifestSha256,
             cases, requiredAssetIds, testFingerprint, firmwareSha,
             flashProfilePath, flashProfileSha256, waveEvidenceDirectory,
@@ -197,8 +197,19 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
             _inspectionId, terminalOutcome, _recordRoot, requireArchive: true);
         // Do not erase raw CAN evidence before the archive's terminal marker
         // has been durably created and independently verified.
-        File.Delete(_rawPath);
-        return archive;
+        try
+        {
+            File.Delete(_rawPath);
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The marker is already verified and immutable. A failed
+            // post-commit deletion must never turn a certified PASS into an
+            // incomplete parent receipt; retain raw CAN for later cleanup.
+            return "归档已完成，但多余的原始 CAN 文件未能清理：" +
+                error.Message;
+        }
     }
 
     private async Task<string> PackageAsync(string parentJson, string parentHtml,
