@@ -47,10 +47,10 @@ internal static class BoundedProjectFileReader
         // for each configuration kind, including controller. An imported
         // project resource must never exceed the decoder's actual limit.
         "controller" or "wave-settings" or "flash-settings" or
-            "inspection-station" => 2 * 1024 * 1024,
+            "inspection-station" or "bench-key-actions" => 2 * 1024 * 1024,
         "manifest" => 16 * 1024 * 1024,
-        "test-program" or "test-project" or "public-flow" or
-            "bench-key-actions" => 8 * 1024 * 1024,
+        "test-program" or "test-project" or "public-flow" =>
+            8 * 1024 * 1024,
         _ => 64 * 1024 * 1024
     };
 
