@@ -17,6 +17,25 @@ public sealed record PhysicalBarcodeObservation(
 /// </summary>
 public static class ProductionScanSourcePolicy
 {
+    // Production has two REAL device transports: an explicitly opened COM
+    // scanner, or a Win32 Raw Input keyboard-class USB HID with the exact
+    // currently verified PnP path. Neither typed KEYBOARD text nor an
+    // unbound HID observation may promote a DUT to START readiness.
+    public static bool IsSelectedPhysicalSource(
+        PhysicalBarcodeObservation observation, string? selectedCom,
+        bool comConnected, string? connectedHidPath, bool hidVerified)
+    {
+        if (IsSelectedCom(observation, selectedCom, comConnected))
+            return true;
+        if (observation is null || !hidVerified ||
+            string.IsNullOrWhiteSpace(connectedHidPath) ||
+            !connectedHidPath.Contains("VID_", StringComparison.OrdinalIgnoreCase) ||
+            !connectedHidPath.Contains("PID_", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return string.Equals(observation.SourcePort,
+            "HID:" + connectedHidPath, StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool IsSelectedCom(
         PhysicalBarcodeObservation observation, string? selectedPort,
         bool isConnected) =>
