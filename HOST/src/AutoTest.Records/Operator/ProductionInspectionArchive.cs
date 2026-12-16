@@ -532,7 +532,11 @@ public static class ProductionInspectionArchive
             !string.Equals(saved.HtmlSha256, htmlSha,
                 StringComparison.OrdinalIgnoreCase))
             return false;
-        if (saved.SchemaVersion == 1) return true;
+        // Schema 1 is reserved for incomplete attempts without a ZIP.
+        // Old or externally supplied schema-1 PASS/FAIL markers are NOT a
+        // certified production release. Display them as record anomalies.
+        if (saved.SchemaVersion == 1)
+            return outcome is not ("生产检测 PASS" or "生产检测 FAIL");
         var archive = ArchivePath(folder, id);
         if (!File.Exists(archive) || string.IsNullOrWhiteSpace(saved.ArchiveSha256))
             return false;

@@ -844,4 +844,38 @@ public sealed class ProductionInspectionArchiveTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public void OldReceiptOnlyMarkerCannotCertifyAProductionPass()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-legacy-pass-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(5), "ECU-UNVERIFIED", false);
+            var stem = id.ToString("N");
+            var receipt = File.ReadAllBytes(Path.Combine(folder, stem + ".json"));
+            var html = File.ReadAllBytes(Path.Combine(folder, stem + ".html"));
+            File.WriteAllText(Path.Combine(folder, stem + ".committed.json"),
+                JsonSerializer.Serialize(new
+                {
+                    SchemaVersion = 1, VerificationId = id, Outcome = "生产检测 PASS",
+                    ReceiptSha256 = Convert.ToHexString(SHA256.HashData(receipt)),
+                    HtmlSha256 = Convert.ToHexString(SHA256.HashData(html))
+                }));
+
+            var history = Assert.Single(ProductionInspectionArchive.ReadHistory(
+                archiveRoot: root));
+            Assert.Equal("记录异常", history.Result);
+            Assert.False(history.HasCertifiedReport);
+            var day = ProductionInspectionArchive.ReadDay(started.LocalDateTime.Date, root);
+            Assert.Equal(0, day.Passed);
+            Assert.Equal(1, day.Corrupt);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }
