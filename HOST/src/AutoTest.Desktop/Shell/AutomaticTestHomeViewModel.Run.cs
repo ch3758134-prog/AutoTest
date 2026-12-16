@@ -1633,7 +1633,7 @@ public sealed partial class AutomaticTestHomeViewModel
             var physicalCloseout =
                 await ProductionStationExecutionService.CloseStationPhysicalOutputsAsync(
                     _hardware, fixturePlan, frozen, sessionEpoch, _operatorRunId,
-                    stationOperationsMayHaveStarted, fixtureScopeGranted,
+                    periodicCloseout, stationOperationsMayHaveStarted, fixtureScopeGranted,
                     fixturePressComplete, fixtureActuationAttempted,
                     ignOnAttempted, ignOffConfirmed, fixtureRecoveryArmed,
                     () =>
@@ -1685,8 +1685,8 @@ public sealed partial class AutomaticTestHomeViewModel
             else if (physicalCloseout.ReleaseBlocked)
             {
                 ProductionFixtureState = "夹具释放条件未满足 · 需现场核查";
-                AddOperatorEvent("IGN、USB 会话或独占工位条件未满足，" +
-                    "未发送不安全的夹具释放命令；请核查实际机械状态。");
+                AddOperatorEvent("周期 CAN 停止确认、IGN、USB 会话或独占工位条件未满足，" +
+                    "没有发送不安全的夹具释放命令；请核查实际机械状态。");
             }
             else if (fixtureActuationAttempted)
             {
