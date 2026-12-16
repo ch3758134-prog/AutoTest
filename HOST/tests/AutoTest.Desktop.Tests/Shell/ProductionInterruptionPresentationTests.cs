@@ -155,7 +155,7 @@ public sealed class ProductionInterruptionPresentationTests
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         var match = run.IndexOf("ProductionPreparationService.VerifyFrozenStartAsync(",
             StringComparison.Ordinal);
-        var actuation = run.IndexOf("StationActuationRecoveryStore.Begin(",
+        var actuation = run.IndexOf("ProductionPreparationService.PressFixtureWithRecoveryAsync(",
             StringComparison.Ordinal);
         var test = run.IndexOf("OpenProjectSessionAsync(", StringComparison.Ordinal);
         Assert.True(match >= 0 && actuation > match && test > actuation,
