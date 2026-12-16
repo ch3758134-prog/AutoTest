@@ -217,10 +217,11 @@ public sealed class RealRunEvidenceRecorder : IDisposable
                 output.Flush(flushToDisk: true);
             }
             File.Move(temporary, path, overwrite: true);
-            if (!System.Security.Cryptography.SHA256.HashData(
-                    File.ReadAllBytes(path)).AsSpan().SequenceEqual(
-                    System.Security.Cryptography.SHA256.HashData(bytes)))
-                throw new IOException("整组 CAN 时间线归档哈希回读不一致。");
+            using (var verification = File.OpenRead(path))
+                if (!System.Security.Cryptography.SHA256.HashData(verification)
+                        .AsSpan().SequenceEqual(
+                            System.Security.Cryptography.SHA256.HashData(bytes)))
+                    throw new IOException("整组 CAN 时间线归档哈希回读不一致。");
             return path;
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
