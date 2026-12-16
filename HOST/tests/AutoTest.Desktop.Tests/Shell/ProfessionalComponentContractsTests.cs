@@ -210,6 +210,9 @@ public sealed class ProfessionalComponentContractsTests
             AppContext.BaseDirectory, "RecordLocationContracts",
             "DbcReferencePicker.xaml.cs"));
         Assert.Contains("DesktopWindowSizing.VisibleWorkArea(SelectionButton)", picker);
+        Assert.Contains("Math.Max(180, work.Width - 36)", picker);
+        Assert.Contains("Math.Max(200, work.Height - 72)", picker);
+        Assert.DoesNotContain("Math.Max(350,", picker);
         Assert.DoesNotContain("var work = SystemParameters.WorkArea;", picker);
         Assert.NotNull(typeof(AutoTest.Desktop.Shell.DesktopWindowSizing)
             .GetMethod("VisibleWorkArea",
