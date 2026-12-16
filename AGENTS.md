@@ -3,8 +3,8 @@
 
 ## Project-AI-Sys 管理接入（R1）
 
-- **管理项目**：本仓库 `R1`，接入索引 `docs/project-management/current/README.md`；Project-AI-Sys 统一管理记录为 [`docs/project-management/current/PROJECT_MANAGEMENT.json`](docs/project-management/current/PROJECT_MANAGEMENT.json)。正式工作目标、责任、状态、成果检查及决定由该 M2 事件记录承载；原 [Issues #81～#88](https://github.com/ch3758134-prog/AutoTest/issues/81) 与现存 17～21 文档保留为需求、讨论、旧计划和证据来源，**不得并行维护另一份工作状态台账**。其他文件中的旧状态不自动覆盖事件记录，远端实际提交和现场日志始终是工程证据权威。
-- **固定框架版本**：[`Project-AI-Sys@6c7d0b2dd8e46825eb8010d09dd869115335f5be`](https://github.com/ch3758134-prog/Project-AI-Sys/tree/6c7d0b2dd8e46825eb8010d09dd869115335f5be)（方案 B 的候选管理协议，尚不代表框架正式 main 发布）。网页研发接管时先读该提交的 `AGENTS.md`、`skills/INDEX.md`、`skills/project-context/SKILL.md`、`skills/project-progression/SKILL.md`、`skills/delivery-engineering/SKILL.md`、`skills/desktop-engineering/SKILL.md` 及管理内核合同；本项目只使用和反馈框架，不直接修改公共框架。
+- **管理项目**：本仓库 `R1`，接入索引 `docs/project-management/current/README.md`；Project-AI-Sys 统一管理记录为 [`docs/project-management/current/PROJECT_MANAGEMENT.json`](docs/project-management/current/PROJECT_MANAGEMENT.json)。正式工作目标、责任、状态、成果检查及决定由该 M2 事件记录承载；领域、内容组织及项目理解分别由本目录的 `PROJECT_STRUCTURE.json` 与 `PROJECT_VIEW.json` 投影，**二者只存实际文件和证据关系，不另建工作状态**；原 [Issues #81～#88](https://github.com/ch3758134-prog/AutoTest/issues/81) 与现存 17～21 文档保留为需求、讨论、旧计划和证据来源，**不得并行维护另一份工作状态台账**。其他文件中的旧状态不自动覆盖事件记录，远端实际提交和现场日志始终是工程证据权威。
+- **固定框架版本**：[`Project-AI-Sys@9c89cfe898c074fe393bdc235bf1640a9e05b789`](https://github.com/ch3758134-prog/Project-AI-Sys/tree/9c89cfe898c074fe393bdc235bf1640a9e05b789)（2026-12-16 已核对 Project-AI-Sys 唯一 main 的固定源码快照；M2 management/1 协议与该版本兼容，系统仍为未正式验收的研发候选）。网页研发接管时先读该提交的 `AGENTS.md`、`skills/INDEX.md`、`skills/project-context/SKILL.md`、`skills/project-progression/SKILL.md`、`skills/delivery-engineering/SKILL.md`、`skills/desktop-engineering/SKILL.md` 及管理内核合同；本项目只使用和反馈框架，不直接修改公共框架。
 - **工程与管理边界**：研发代码仍仅写入 AutoTest `R1`；`main` 受控，旧管理分支作历史；不为 M2 建另一套产品配置、服务或运行时依赖。任何管理事件写入前回读最新 Git blob，追加合法事件并回读，不伪造本地构建/ECU 验收，也不把同一 GitHub 身份当作独立权限隔离。本地 Desktop 项目登记选择 `ch3758134-prog/AutoTest` / `R1` / `docs/project-management/current/README.md`，实际本机项目路径由用户本地保管，本次网页操作未触及本地配置。
 
 ## 唯一源码与正式入口
