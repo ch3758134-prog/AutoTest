@@ -4,6 +4,31 @@ namespace AutoTest.Desktop.Projects;
 
 public sealed partial class ProjectWorkspaceService
 {
+    // The project identity and its barcode match fields are ONE authored
+    // contract. Never publish a new model/customer with the old scanner
+    // expectation, and never silently shift a fixed-position label layout.
+    private static ProjectBarcodeExpectation? RebindBarcodeIdentity(
+        ProjectBarcodeExpectation? existing, string? model, string? customer)
+    {
+        if (existing is null) return null;
+        var updated = existing with
+        {
+            Fields = [.. existing.Fields.Select(field =>
+                field.Name == ProjectBarcodeExpectation.Model &&
+                    field.Purpose == ProjectBarcodeExpectation.Match
+                    ? field with { Expected = model ?? "" }
+                    : field.Name == ProjectBarcodeExpectation.Customer &&
+                        field.Purpose == ProjectBarcodeExpectation.Match
+                        ? field with { Expected = customer ?? "" }
+                        : field)]
+        };
+        // Fixed-position field lengths must still match the new identity.
+        // Refuse the edit before the manifest write rather than registering
+        // a project whose saved barcode rules can never match a DUT.
+        updated.Validate(model, customer);
+        return updated;
+    }
+
     /// <summary>One atomic project revision for model identity and barcode expectation.
     /// The expectation is portable with the project and never depends on COM settings.</summary>
     public async Task SaveBarcodeExpectationAsync(Guid projectId, string manifestPath,
@@ -55,8 +80,16 @@ public sealed partial class ProjectWorkspaceService
         try
         {
             var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
-            var candidate = (current.Definition with { EcuModelCode = modelCode })
-                .WithRevision().Validate();
+            if (string.Equals(modelCode, current.Definition.EcuModelCode,
+                    StringComparison.Ordinal))
+                return;
+            var candidate = (current.Definition with
+            {
+                EcuModelCode = modelCode,
+                BarcodeExpectation = RebindBarcodeIdentity(
+                    current.Definition.BarcodeExpectation, modelCode,
+                    current.Definition.CustomerCode)
+            }).WithRevision().Validate();
             await EnsureManifestUnchangedAsync(current, ct);
             await ProjectRepository.SaveDefinitionAsync(candidate, current.ManifestPath,
                     ct, expectedManifestSha256: current.ManifestSha256)
