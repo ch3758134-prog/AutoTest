@@ -55,6 +55,22 @@ public sealed class ProjectWorkspaceThreadingContractsTests
     }
 
     [Fact]
+    public void ResourceRefreshUsesCurrentGenerationAndIndependentFailureBoundaries()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "MainWindowViewModel.Resources.cs"));
+        Assert.Contains("generation == _engineeringResourcesRefreshGeneration", source);
+        Assert.Contains("EngineeringResourcesFingerprint(_workspace.Current)", source);
+        Assert.Equal(4, source.Split("if (!IsCurrentRefresh()) return;",
+            StringSplitOptions.None).Length - 1);
+        var flashLoad = source.IndexOf("await NativeFlashProfileStore.LoadAsync(root)",
+            StringComparison.Ordinal);
+        Assert.True(flashLoad > 0);
+        Assert.Contains("标准波形读取失败", source[..flashLoad]);
+        Assert.DoesNotContain("EngineeringWaveStandards.Clear()", source[flashLoad..]);
+    }
+
+    [Fact]
     public void EngineeringPresentationMarshalsWorkspaceChangesToItsDispatcher()
     {
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,

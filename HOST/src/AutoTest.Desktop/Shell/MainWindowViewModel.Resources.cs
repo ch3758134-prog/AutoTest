@@ -65,6 +65,7 @@ public sealed partial class MainWindowViewModel
         : "已有 " + PublicFlowNodes.Count + " 个公共流程";
 
     private string? _lastEngineeringResourcesFingerprint;
+    private long _engineeringResourcesRefreshGeneration;
 
     private static string EngineeringResourcesFingerprint(OpenProjectContext? context)
     {
@@ -74,7 +75,7 @@ public sealed partial class MainWindowViewModel
                 ProjectWorkspaceService.WaveKind or
                 ProjectWorkspaceService.WaveSettingsKind or
                 ProjectWorkspaceService.FlashSettingsKind);
-        return context.ManifestPath + "|" + string.Join("|",
+        return context.Definition.Id + "|" + context.ManifestPath + "|" + string.Join("|",
             assets.OrderBy(a => a.Id.Value).Select(a =>
                 a.Id.Value + ":" + a.Revision + ":" + a.Sha256 + ":" + a.Name));
     }
@@ -105,6 +106,9 @@ public sealed partial class MainWindowViewModel
     /// </summary>
     private void RefreshEngineeringResourceWorkspaceState()
     {
+        // Public-flow count belongs to the resource tree, not the disk I/O
+        // fingerprint of WAVE/FLASH/DBC.
+        RaisePropertyChanged(nameof(EngineeringFlowStatus));
         var fingerprint = EngineeringResourcesFingerprint(_workspace.Current);
         if (string.Equals(fingerprint, _lastEngineeringResourcesFingerprint,
             StringComparison.Ordinal)) return;
@@ -173,7 +177,12 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var project = _workspace.Current;
-        _lastEngineeringResourcesFingerprint = EngineeringResourcesFingerprint(project);
+        var fingerprint = EngineeringResourcesFingerprint(project);
+        var generation = ++_engineeringResourcesRefreshGeneration;
+        _lastEngineeringResourcesFingerprint = fingerprint;
+        bool IsCurrentRefresh() => generation == _engineeringResourcesRefreshGeneration &&
+            string.Equals(fingerprint, EngineeringResourcesFingerprint(_workspace.Current),
+                StringComparison.Ordinal);
         if (project is null)
         {
             EngineeringWaveStandards.Clear();
@@ -182,20 +191,35 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        var root = project.RootDirectory;
+        // Independent resources must fail independently. A broken FLASH
+        // profile must not hide valid standard waveforms, or vice versa.
         try
         {
-            var root = project.RootDirectory;
             var standards = await Task.Run(() =>
                 new WaveReferenceCatalog(ProjectWavePaths.References(root))
                     .ListStandards().ToArray());
-            var flash = await NativeFlashProfileStore.LoadAsync(root);
-            if (_workspace.Current?.ManifestPath != project.ManifestPath) return;
+            if (!IsCurrentRefresh()) return;
             EngineeringWaveStandards.Clear();
             foreach (var standard in standards)
                 EngineeringWaveStandards.Add(standard);
             EngineeringWaveStatus = standards.Length == 0
                 ? "尚无标准波形"
                 : standards.Length + " 项标准波形";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or FormatException or ArgumentException or
+            System.Text.Json.JsonException)
+        {
+            if (!IsCurrentRefresh()) return;
+            EngineeringWaveStandards.Clear();
+            EngineeringWaveStatus = "标准波形读取失败：" + ex.Message;
+        }
+
+        try
+        {
+            var flash = await NativeFlashProfileStore.LoadAsync(root);
+            if (!IsCurrentRefresh()) return;
             EngineeringFlashStatus = flash is null
                 ? "尚未设置 HEX 与烧录参数"
                 : flash.Profile.FirmwareRelativePath is null
@@ -204,12 +228,11 @@ public sealed partial class MainWindowViewModel
                       " · ECU CAN " + flash.Profile.EcuCanKbps + " kbit/s";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
-            InvalidDataException or FormatException or ArgumentException)
+            InvalidDataException or FormatException or ArgumentException or
+            System.Text.Json.JsonException)
         {
-            if (_workspace.Current?.ManifestPath != project.ManifestPath) return;
-            EngineeringWaveStandards.Clear();
-            EngineeringWaveStatus = "工程资源读取失败：" + ex.Message;
-            EngineeringFlashStatus = "请在 FLASH 工具中检查当前参数";
+            if (!IsCurrentRefresh()) return;
+            EngineeringFlashStatus = "烧录参数读取失败：" + ex.Message;
         }
         RaisePropertyChanged(nameof(EngineeringDbcName));
         RaisePropertyChanged(nameof(CanCreateEngineeringDbc));
