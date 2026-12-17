@@ -327,7 +327,10 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
         " / 视图处理异常=" + Interlocked.Read(ref _canMonitorObserverErrors);
     public long RawCanIndicationCount => _usb?.ReceivedCanIndications ?? 0;
     public long CanIngressDropped => _bridge?.DroppedBeforeDecode ?? 0;
-    public long CanSubscriptionDropped => _hub?.TotalDropped ?? 0;
+    // Only physical station observer loss invalidates Inspection/TEST.
+    // Optional DBC tools and display subscribers own their independent
+    // per-subscription loss facts and never poison another physical consumer.
+    public long CanSubscriptionDropped => _hub?.EvidenceDropped ?? 0;
     private long _epochCounter;
     private long _currentEpoch;
     public long CurrentStationEpoch => Interlocked.Read(ref _currentEpoch);
@@ -582,7 +585,10 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
         try
         {
             var spec = new CanSubscriptionSpec(role, ImmutableArray<uint>.Empty,
-                CanBackpressurePolicy.DropWithLossFact, 1024);
+                CanBackpressurePolicy.DropWithLossFact, 1024)
+            {
+                EvidenceCritical = true
+            };
             await foreach (var frame in hub.SubscribeAsync(spec, ct).ConfigureAwait(false))
             {
                 // Canceled/old CAN traffic is neither a fresh ECU observation
