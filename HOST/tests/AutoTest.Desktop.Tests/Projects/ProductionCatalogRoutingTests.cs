@@ -96,6 +96,28 @@ public sealed class ProductionCatalogRoutingTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("{\"Schema\":\"x\",\"Projects\":[]}")]
+    public async Task MalformedStationRegistryPreservesOriginalBytesAndReportsFormatError(
+        string content)
+    {
+        var root = TempDirectory();
+        try
+        {
+            var file = Path.Combine(root, "station.json");
+            await File.WriteAllTextAsync(file, content);
+            var registry = new StationEcuProjectRegistry(file);
+            var error = await Assert.ThrowsAsync<InvalidDataException>(
+                () => registry.ListAsync());
+            Assert.Contains("格式版本", error.Message);
+            Assert.Equal(content, await File.ReadAllTextAsync(file));
+            Assert.False(File.Exists(file + ".bak"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task AddingProjectDoesNotGuessModelOrCustomer()
     {
