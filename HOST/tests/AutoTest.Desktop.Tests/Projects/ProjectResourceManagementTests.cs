@@ -525,6 +525,31 @@ public sealed class ProjectResourceManagementTests
     }
 
     [Theory]
+    [InlineData("CONIN$")]
+    [InlineData("CONOUT$")]
+    [InlineData("part:variant")]
+    [InlineData("LPT1.")]
+    public async Task ProjectNameRejectedAtAuthoringInsteadOfFailingDuringExport(
+        string invalidName)
+    {
+        var root = TemporaryDirectory();
+        try
+        {
+            Assert.NotEqual("", ProjectWorkspaceService.ValidateInput(
+                invalidName, root));
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            var manifest = workspace.Current!.ManifestPath;
+            var bytes = File.ReadAllBytes(manifest);
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                workspace.SaveProjectInfoAsync(invalidName, null, null));
+            Assert.Equal(bytes, File.ReadAllBytes(manifest));
+            Assert.Equal("ECU", workspace.Current!.Definition.Name);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
     [InlineData("CON")]
     [InlineData("CONIN$")]
     [InlineData("CONOUT$")]
