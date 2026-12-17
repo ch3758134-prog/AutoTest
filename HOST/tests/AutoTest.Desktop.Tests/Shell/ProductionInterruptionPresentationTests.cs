@@ -9,6 +9,20 @@ namespace AutoTest.Desktop.Tests.Shell;
 public sealed class ProductionInterruptionPresentationTests
 {
     [Fact]
+    public void FlashSecurityGateFiltersOperatorCanButNotRealFlashTransport()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "HardwareConnectionService.cs"));
+        Assert.Contains("_bridge = new HardwareCanReceiveBridge(pending, _hub,",
+            source);
+        Assert.Contains("suppressObservation: () => IsFlashSecuritySensitive",
+            source);
+        Assert.Contains("flashBridge = new HardwareCanReceiveBridge(usb, flashHub);",
+            source);
+        Assert.Contains("if (IsFlashSecuritySensitive) continue;", source);
+    }
+
+    [Fact]
     public void EveryPhysicalTerminalMustShowGreenOnlyForCompletePassElseRed()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
