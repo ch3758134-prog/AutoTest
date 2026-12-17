@@ -615,6 +615,35 @@ public sealed class ProjectResourceManagementTests
             Assert.False(structuralOnly.CanExecute);
             Assert.Contains(structuralOnly.Issues, issue =>
                 issue.Contains("尚未编写启用的 TEST 步骤", StringComparison.Ordinal));
+
+            var zeroLoopEditor = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var zeroLoop = StepNode.Create("Loop")
+                .WithProperty("count", "0")
+                .WithSlot("body", StepNode.Create("Wait")
+                    .WithProperty("milliseconds", "10"));
+            var neverExecuted = zeroLoopEditor.Document with
+            {
+                Phases = zeroLoopEditor.Document.Phases.SetItem(
+                    TestPhase.Test, ImmutableArray.Create(zeroLoop))
+            };
+            await workspace.SaveTestEditorAsync(zeroLoopEditor, neverExecuted);
+            var loopNotRun = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.False(loopNotRun.CanExecute);
+            Assert.Contains(loopNotRun.Issues, issue =>
+                issue.Contains("尚未编写启用的 TEST 步骤", StringComparison.Ordinal));
+
+            var activeLoopEditor = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var once = activeLoopEditor.Document with
+            {
+                Phases = activeLoopEditor.Document.Phases.SetItem(
+                    TestPhase.Test, ImmutableArray.Create(
+                        zeroLoop.WithProperty("count", "1")))
+            };
+            await workspace.SaveTestEditorAsync(activeLoopEditor, once);
+            var active = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.True(active.CanExecute, string.Join("；", active.Issues));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
