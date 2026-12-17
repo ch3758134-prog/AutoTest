@@ -64,8 +64,9 @@ public sealed partial class ProjectWorkspaceService
             await EnsureManifestUnchangedAsync(current, ct);
             await ProjectRepository.SaveDefinitionAsync(candidate, current.ManifestPath,
                     ct, expectedManifestSha256: current.ManifestSha256);
-            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
-            var hash = await HashFileAsync(current.ManifestPath, ct);
+            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath,
+                CancellationToken.None);
+            var hash = await HashFileAsync(current.ManifestPath, CancellationToken.None);
             Current = new OpenProjectContext(verified, current.ManifestPath, hash);
             NotifyCurrentChanged();
         }
@@ -98,9 +99,10 @@ public sealed partial class ProjectWorkspaceService
             await ProjectRepository.SaveDefinitionAsync(candidate, current.ManifestPath,
                     ct, expectedManifestSha256: current.ManifestSha256)
                 ;
-            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct)
+            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath,
+                CancellationToken.None)
                 ;
-            var hash = await HashFileAsync(current.ManifestPath, ct);
+            var hash = await HashFileAsync(current.ManifestPath, CancellationToken.None);
             Current = new OpenProjectContext(verified, current.ManifestPath, hash);
             NotifyCurrentChanged();
         }
