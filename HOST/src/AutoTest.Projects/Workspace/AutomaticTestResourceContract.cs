@@ -123,6 +123,15 @@ public static class AutomaticTestResourceContract
             foreach (var node in nodes)
             {
                 if (!StepExecutionPolicy.IsEnabled(node)) continue;
+                // A zero-iteration loop can contain valid steps on disk
+                // while executing none of them. Do not classify it as a
+                // physical TEST action for production admission.
+                if (node.Type == "Loop" &&
+                    int.TryParse(node.Properties.GetValueOrDefault("count"),
+                        System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var iterations) && iterations == 0)
+                    continue;
                 // Sequence, If, Loop and Switch are containers, not
                 // physical evidence. A container whose entire subtree is
                 // disabled or empty cannot authorize a production cycle.
