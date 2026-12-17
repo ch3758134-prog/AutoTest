@@ -344,6 +344,30 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public async Task OptionalMcuStatusReadNeverQueuesBehindPhysicalStationOperation()
+    {
+        await using var hardware = new HardwareConnectionService();
+        var field = typeof(HardwareConnectionService).GetField("_lifecycle",
+            System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance);
+        var physicalGate = Assert.IsType<SemaphoreSlim>(field!.GetValue(hardware));
+        await physicalGate.WaitAsync();
+        try
+        {
+            // A deterministic lock-contention test with no USB device and
+            // no fake status reply. Optional display work must yield the
+            // lease immediately, not sit behind an active physical command.
+            using var cancel = new CancellationTokenSource(
+                TimeSpan.FromSeconds(2));
+            var status = await hardware.TryReadMcuBroadcastForMonitorAsync(
+                cancel.Token);
+            Assert.Null(status);
+            Assert.Equal(0, physicalGate.CurrentCount);
+        }
+        finally { physicalGate.Release(); }
+    }
+
+    [Fact]
     public async Task DisconnectedHardwareCannotSatisfyAFrozenStationEpoch()
     {
         await using var hardware = new HardwareConnectionService();
