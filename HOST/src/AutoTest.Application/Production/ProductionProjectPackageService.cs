@@ -128,6 +128,16 @@ public static class ProductionProjectPackageService
                 StringComparison.OrdinalIgnoreCase))
             throw new IOException(
                 "导出期间工程烧录参数已更新；请重新导出当前工程。");
+        // An edited firmware can be hashed into a structurally valid ZIP
+        // after the job was frozen from the old bytes. Compare the actual
+        // archived firmware pin to the exact image used by the job builder.
+        var firmwareRelative = SafeRelative(draft.Profile.FirmwareRelativePath!);
+        var firmwareFile = files.Single(x => string.Equals(
+            x.RelativePath, firmwareRelative, StringComparison.OrdinalIgnoreCase));
+        if (!string.Equals(firmwareFile.Sha256, job.FirmwareSha256,
+                StringComparison.OrdinalIgnoreCase))
+            throw new IOException(
+                "导出期间固件内容已更新，与冻结烧录任务不一致；请重新导出。");
         var package = new ProductionPackageManifest(
             ProductionPackageManifest.CurrentSchema, project.Id.Value,
             project.Revision, project.Name, manifestFile.Sha256,
