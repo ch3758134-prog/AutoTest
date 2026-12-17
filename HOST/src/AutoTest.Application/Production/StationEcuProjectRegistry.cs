@@ -398,7 +398,12 @@ public sealed class StationEcuProjectRegistry
         try
         {
             using var json = JsonDocument.Parse(bytes);
-            var schema = json.RootElement.GetProperty("Schema").GetInt32();
+            if (json.RootElement.ValueKind != JsonValueKind.Object ||
+                !json.RootElement.TryGetProperty("Schema", out var version) ||
+                version.ValueKind != JsonValueKind.Number ||
+                !version.TryGetInt32(out var schema))
+                throw new InvalidDataException(
+                    "工位工程列表缺少有效的格式版本；原始文件未修改。");
             if (schema == 1)
             {
                 // 只保留已经关联的实际工程路径；旧关键词不影响新的生产匹配。
@@ -419,6 +424,9 @@ public sealed class StationEcuProjectRegistry
             var document = JsonSerializer.Deserialize<Document>(bytes)
                 ?? throw new InvalidDataException("工位工程列表为空。");
             if (document.Projects is null ||
+                document.Selected is { } selected &&
+                    (selected.ProjectId == Guid.Empty ||
+                     string.IsNullOrWhiteSpace(selected.ManifestPath)) ||
                 document.Projects.Any(p => p is null || p.ProjectId == Guid.Empty ||
                     string.IsNullOrWhiteSpace(p.ManifestPath)) ||
                 document.Projects.Select(p => p.ProjectId).Distinct().Count() !=
