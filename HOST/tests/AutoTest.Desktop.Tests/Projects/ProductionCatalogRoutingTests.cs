@@ -44,6 +44,43 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task CancelledWaitForAnotherStationOwnerDoesNotWriteOrStrandRegistry()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("ECU", root);
+            var project = await StationEcuProjectRegistry.OpenProjectAsync(
+                created.ManifestPath);
+            var registryFile = Path.Combine(root, "station.json");
+            var registry = new StationEcuProjectRegistry(registryFile);
+            var gateName = (string)typeof(StationEcuProjectRegistry)
+                .GetProperty("CrossProcessGateName",
+                    System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Instance)!
+                .GetValue(registry)!;
+            using var otherWindow = new Semaphore(1, 1, gateName);
+            Assert.True(otherWindow.WaitOne(0));
+            try
+            {
+                using var deadline = new CancellationTokenSource(
+                    TimeSpan.FromMilliseconds(250));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    registry.AddAsync(project, deadline.Token));
+                Assert.False(File.Exists(registryFile));
+                Assert.Empty(Directory.EnumerateFiles(root,
+                    "station.json.*.tmp"));
+            }
+            finally { otherWindow.Release(); }
+            await registry.AddAsync(project);
+            Assert.Equal(project.ProjectId,
+                Assert.Single(await registry.ListAsync()).ProjectId);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task EngineeringAndProductionRegistryInstancesCannotLoseConcurrentRoutes()
     {
         var root = TempDirectory();
