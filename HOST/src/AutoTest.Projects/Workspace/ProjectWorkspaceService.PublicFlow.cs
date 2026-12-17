@@ -89,7 +89,13 @@ public sealed partial class ProjectWorkspaceService
         var decoded = PublicFlowCodec.Deserialize(serialized);
         if (decoded.FlowId != opened.Document.FlowId)
             throw new ProjectDataException("FLOW_ID_CHANGED", "公共流程身份不允许变化。");
-        if (serialized == PublicFlowCodec.Serialize(opened.Document)) return opened;
+        if (serialized == PublicFlowCodec.Serialize(opened.Document))
+        {
+            await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
+                opened.ManifestPath, opened.AssetId, opened.AssetRevision,
+                opened.FileHash, ct);
+            return opened;
+        }
         var bytes = new UTF8Encoding(false).GetBytes(serialized);
         await _writeLock.WaitAsync(ct);
         try
