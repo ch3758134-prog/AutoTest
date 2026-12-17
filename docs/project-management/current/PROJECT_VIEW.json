@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-17T09:43:12Z",
+  "asOf": "2026-12-17T09:53:33Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 是 GitHub 上唯一活跃研发源码基线，Engineering/Production 双 EXE 共用 OperatorUI、单一 ECU 工程、正式顺序 TEST、原生 FLASH、DBC、WAVE、真实 USB/CAN/KEY_SIM 和生产归档。C0 Project-AI-Sys M2 管理接入已提交候审，C1～C6 源码持续收敛；C7 产品验收仍为 NO-GO。本阶段已真实提交工程包导出-隔离安装与 TEST/波形/固件版本闭包、跨 EXE 工位工程路由事务、FLASH 型号一致性、生产空白 TEST 禁止执行、实体工位终态灯与报告异常区分等修改及相关回归源码。GitHub 提交不等于测试通过：Windows Release、xUnit、双 EXE 启动、USB/MCU/ECU 实物与扫码现场闭环均未在最新 SHA 获取通过证据，不允许宣告生产可放行或更改 main。",
+  "summary": "AutoTest · R1 是唯一活跃源码基线；GitHub 管理日志仍是正式项目状态的唯一记录，C0 管理接入候审，C1～C6 源码持续收敛，C7 正式交付验收 NO-GO。当前真实源码已覆盖双 EXE 共享 OperatorUI、单一工程有序 TEST/DBC/WAVE/FLASH、扫码绑定、真实 USB/CAN/KEY_SIM/夹具/IGN、烧录和逐台归档。最近连续源改包括工程包导出隔离安装验证和固件指纹闭包、跨进程工位工程目录原子事务及崩溃恢复、型号-烧录一致性、空白或零次 TEST 阻止生产、报告及工位灯终态一致性、损坏历史隔离，以及 FLASH 安全 Seed/Key 入队抑制与发送日志载荷隐藏。相关回归均仅已提交源码，未经 Windows Release、xUnit、双 EXE 启动和实际主控/ECU/扫码/气动夹具的同 SHA 验证；产品没有达到可放行或正式交付条件。不修改 main，不伪造测试与接受。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "e9d340ff3a90da3745aeae07f5f702bab1e5d35e"
+      "sha": "68f054e5ec699a3c895756e99d2304222da66aa6"
     }
   ],
   "sources": [
@@ -1171,37 +1171,62 @@
     {
       "id": "r1-dec17-station-atomic",
       "title": "工程/生产双 EXE 工位扫码路由原子保存",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Application/Production/StationEcuProjectRegistry.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/src/AutoTest.Application/Production/StationEcuProjectRegistry.cs"
     },
     {
       "id": "r1-dec17-test-gate",
       "title": "生产 TEST 空白步骤/控制流容器执行准入",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Projects/Workspace/AutomaticTestResourceContract.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/src/AutoTest.Projects/Workspace/AutomaticTestResourceContract.cs"
     },
     {
       "id": "r1-dec17-package",
       "title": "完整工程包导出-安装同源校验",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Application/Production/ProductionProjectPackageService.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/src/AutoTest.Application/Production/ProductionProjectPackageService.cs"
     },
     {
       "id": "r1-dec17-activation",
       "title": "扫码激活前 FLASH 型号与 ECU CAN 配置边界",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Application/Production/ProductionStationProjectActivationService.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/src/AutoTest.Application/Production/ProductionStationProjectActivationService.cs"
     },
     {
       "id": "r1-dec17-operator",
       "title": "正式终态结果灯、归档异常与操作员状态",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
     },
     {
       "id": "r1-dec17-regressions",
       "title": "真实工程包和跨窗口工位目录事务回归源码",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/tests/AutoTest.Desktop.Tests/Projects/ProductionCatalogRoutingTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/tests/AutoTest.Desktop.Tests/Projects/ProductionCatalogRoutingTests.cs"
     },
     {
       "id": "r1-dec17-test-regressions",
       "title": "TEST 空白/禁用/空容器的保存和生产准入测试",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/tests/AutoTest.Desktop.Tests/Projects/ProjectResourceManagementTests.cs"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/tests/AutoTest.Desktop.Tests/Projects/ProjectResourceManagementTests.cs"
+    },
+    {
+      "id": "r1-dec17-secure-can-bridge",
+      "title": "普通 CAN 观察桥在 FLASH 安全阶段的接收入口过滤",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/src/AutoTest.Devices/Can/HardwareCanReceiveBridge.cs"
+    },
+    {
+      "id": "r1-dec17-flash-redaction",
+      "title": "独立 FLASH 传输原始 TX 数据隐藏与通道隔离",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/src/AutoTest.Application/Production/HardwareConnectionService.cs"
+    },
+    {
+      "id": "r1-dec17-history",
+      "title": "正式生产历史坏记录隔离",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs"
+    },
+    {
+      "id": "r1-dec17-security-tests",
+      "title": "物理主控的 CAN 安全观察入口软件契约测试",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/tests/AutoTest.Devices.Tests/UsbCanProtocolTests.cs"
+    },
+    {
+      "id": "r1-dec17-records-tests",
+      "title": "混合损坏与正常生产历史记录回归",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
     }
   ],
   "topics": [
@@ -1836,6 +1861,17 @@
         "r1-dec17-operator",
         "r1-dec17-regressions",
         "r1-dec17-test-regressions"
+      ]
+    },
+    {
+      "title": "R1 12-17 接续：安全访问观察过滤、Windows 异常退出目录锁恢复与历史坏记录隔离",
+      "detail": "R1 实际代码提交且均未在 Windows/实物主控执行：工位工程目录跨 EXE 命名 Mutex 允许被遗弃锁恢复，等待取消和 ABA 风险继续由单份 SHA+原子发布约束；TEST 零次 Loop 即使包含步骤也不授权正式生产。FLASH Seed/Key 回调隔离在普通 CAN 观察桥入队前实施，不拦截 FLASH 专用 ISO-TP 应答；FLASH TX 日志始终隐藏原始数据并保留 ID/DLC/传输结果。正式记录历史对损坏、截断父记录独立隔离；新建、改名与工程包导出共用 Windows 有效文件名规则。新增源码测试覆盖事务、窗口忙碌、正式终态灯、工程资源闭包、真实 ZIP 文件、CAN 安全观察队列。未执行 Windows Release/xUnit/双 EXE/MCU/ECU/扫码与用户验收，不得变更 C7 NO-GO 或 main。",
+      "evidence": [
+        "r1-dec17-secure-can-bridge",
+        "r1-dec17-flash-redaction",
+        "r1-dec17-history",
+        "r1-dec17-security-tests",
+        "r1-dec17-records-tests"
       ]
     }
   ],
