@@ -5,6 +5,7 @@ using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Shell;
+using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
 using Xunit;
 
@@ -51,6 +52,48 @@ public sealed class ProjectCompositionContractsTests
             var opened = workspace.Current!;
             await ProjectBundleContractAudit.ValidateAsync(
                 opened.Definition, opened.ManifestPath);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
+    public async Task SharedTestDefinitionIsVerifiedByAuditEvenWhenInvokedMoreThanOnce()
+    {
+        var parent = Path.Combine(Path.GetTempPath(),
+            "at-test-audit-repeated-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(parent);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var plan = Assert.Single(workspace.Current!.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+            var editor = await workspace.OpenTestProjectEditorAsync(plan.Id);
+            var first = Assert.Single(editor.Document.Packages);
+            await workspace.SaveTestProjectEditorAsync(editor,
+                editor.Document with
+                {
+                    Packages =
+                    [
+                        first,
+                        first with { ItemId = Guid.NewGuid(), DisplayName = "复核" }
+                    ]
+                });
+            var context = workspace.Current!;
+            await ProjectBundleContractAudit.ValidateAsync(
+                context.Definition, context.ManifestPath);
+
+            // Removing the shared TEST after a successful repeated-invocation
+            // audit must not be overlooked merely because it is referenced
+            // more than once in the execution order.
+            var referenced = Assert.Single(context.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+            var file = ProjectPathPolicy.Normalize(
+                context.RootDirectory, referenced.RelativePath);
+            File.Delete(file);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProjectBundleContractAudit.ValidateAsync(
+                    context.Definition, context.ManifestPath));
         }
         finally { Directory.Delete(parent, recursive: true); }
     }
