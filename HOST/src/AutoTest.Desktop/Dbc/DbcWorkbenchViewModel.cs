@@ -901,24 +901,12 @@ public sealed class DbcWorkbenchViewModel : BindableBase
                 throw new ArgumentException("请选择 .dbc 文件名。");
             if (string.Equals(target, FilePath, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("这就是当前文件。请直接保存。");
-            var bytes = new System.Text.UTF8Encoding(false).GetBytes(
-                _session.Document.ExportText());
-            // Parse before touching the destination. No unknown DBC constructs
-            // are silently discarded by export.
-            _ = DbcWorkbenchDocument.Import(
-                Path.GetFileNameWithoutExtension(target),
-                new System.Text.UTF8Encoding(false, true).GetString(bytes));
-            var folder = Path.GetDirectoryName(target)
-                ?? throw new ArgumentException("无效保存目录。");
-            Directory.CreateDirectory(folder);
-            var temporary = Path.Combine(folder, "." + Path.GetFileName(target) +
-                "." + Guid.NewGuid().ToString("N") + ".tmp");
-            try
-            {
-                await File.WriteAllBytesAsync(temporary, bytes);
-                File.Move(temporary, target, overwrite: true);
-            }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            // Save As / Export creates an independent new DBC. Use the SAME
+            // verified standalone DBC store as ordinary editing; never
+            // overwrite another ECU project's file at a chosen output path.
+            // A conflicting destination is reported, not replaced.
+            await DbcDocumentStore.SaveAsync(
+                _session.Document, target, expectedFileHash: null);
             var reopened = await DbcDocumentStore.OpenAsync(target);
             if (IsIndependentFile)
             {
