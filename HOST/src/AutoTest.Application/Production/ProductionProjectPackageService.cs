@@ -434,7 +434,8 @@ public static class ProductionProjectPackageService
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains(':') ||
             path.StartsWith('/') || path.StartsWith('\\') ||
-            path.Contains('\\') || path.Split('/').Any(x => x is "" or "." or ".."))
+            path.Contains('\\') ||
+            path.Split('/').Any(ProjectPathPolicy.IsInvalidWindowsSegment))
             throw new InvalidDataException("工程包内含非法文件路径。");
         return path;
     }
