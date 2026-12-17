@@ -3,6 +3,7 @@ using AutoTest.Testing.Authoring;
 using AutoTest.Specialists.Flash;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Hardware;
+using AutoTest.Records.Operator;
 using AutoTest.Testing.Runtime;
 using Xunit;
 
@@ -23,6 +24,83 @@ public sealed class InspectionRunFactsTests
         Assert.Throws<IOException>(() => keys.MarkRunAccepted());
         keys.Dispose();
         Assert.False(keys.IsReadyForRun);
+    }
+
+    [Theory]
+    [InlineData("检测未完成", true)]
+    [InlineData("生产检测 PASS", false)]
+    public async Task MissingZipEvidenceCanOnlyCertifyAnExplicitlyIncompleteAttempt(
+        string requestedOutcome, bool isIncomplete)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-no-false-production-release-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var project = await workspace.CreateAsync("HydEPB", root);
+            var evidenceRoot = Path.Combine(root, "records");
+            var started = DateTimeOffset.UtcNow;
+            var id = Guid.NewGuid();
+            await using var hardware = new HardwareConnectionService();
+            await using var capture = new ProductionInspectionCapture(
+                hardware, started, id, evidenceRoot);
+            await capture.CloseAsync();
+            var receipt = new RealOperatorRunReceipt(
+                id, "PRODUCTION", started, started.AddSeconds(1),
+                "ECU-NO-ARCHIVE", Guid.NewGuid(), "HID:test",
+                project.ManifestPath, "unverified-preparation",
+                "unverified-firmware", "unconnected", 0,
+                "烧录未执行", [], requestedOutcome,
+                "工位已中断，工程快照无法归档", [],
+                0, 0, "HydEPB", "SOFTWARE_START");
+            OperatorReceiptWriter.SaveJson(evidenceRoot, receipt);
+            var html = OperatorReceiptWriter.SaveHtml(evidenceRoot, receipt);
+            var parent = Path.Combine(
+                ProductionInspectionArchive.FolderFor(started, evidenceRoot),
+                id.ToString("N") + ".json");
+
+            // This created ECU project has NO FLASH profile. ZIP sealing
+            // cannot be complete. These are file-level admission tests,
+            // not a simulated ECU, mock controller or a fake CAN result.
+            Task<string?> Complete() => capture.PackageAndCommitTerminalAsync(
+                requestedOutcome, parent, html,
+                project.Definition, project.RootDirectory,
+                project.ManifestPath, project.ManifestSha256,
+                Array.Empty<(Guid RunId, string ReportFile)>(),
+                Array.Empty<Guid>(), "unverified-preparation",
+                "unverified-firmware",
+                NativeFlashProfileStore.FullProfilePath(project.RootDirectory),
+                "unverified-profile",
+                InspectionOutputStorage.WaveEvidenceDirectory(evidenceRoot));
+            var markerFile = Path.Combine(Path.GetDirectoryName(parent)!,
+                id.ToString("N") + ".committed.json");
+            var raw = Path.ChangeExtension(capture.ArchivePath, ".can.jsonl");
+
+            if (isIncomplete)
+            {
+                var warning = await Complete();
+                Assert.Contains("完整 ZIP 未能归档", warning);
+                Assert.True(File.Exists(markerFile));
+                Assert.True(File.Exists(raw));
+                Assert.False(File.Exists(capture.ArchivePath));
+                using var markerDocument = System.Text.Json.JsonDocument.Parse(
+                    File.ReadAllBytes(markerFile));
+                Assert.Equal(1, markerDocument.RootElement
+                    .GetProperty("SchemaVersion").GetInt32());
+                var history = Assert.Single(ProductionInspectionArchive.ReadHistory(
+                    archiveRoot: evidenceRoot));
+                Assert.Equal("未完成", history.Result);
+                Assert.Null(history.EvidenceArchivePath);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<InvalidDataException>(Complete);
+                Assert.False(File.Exists(markerFile));
+                Assert.True(File.Exists(raw));
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     [Fact]
