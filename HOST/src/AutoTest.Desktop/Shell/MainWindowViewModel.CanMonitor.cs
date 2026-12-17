@@ -49,6 +49,7 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<(string Port, string Direction, string Format, string Id),
         CanIdMonitorRow> _canIdIndex = new();
     private long _canIdObservationOrder;
+    private long _displayUsbEpoch = -1;
     private readonly Queue<(string Name, TestSignalResult Result)> _pendingDecodedUi = new();
     private readonly Dictionary<(uint CanId, bool Extended),
         EngineeringCanMessageDisplay[]> _monitorMessagesByFrame = new();
@@ -254,6 +255,40 @@ public sealed partial class MainWindowViewModel
     {
         get => _mcuBroadcastMonitorStatus;
         private set => SetProperty(ref _mcuBroadcastMonitorStatus, value);
+    }
+
+    /// <summary>
+    /// Only a real USB generation change invalidates displayed CAN facts.
+    /// TEST case switches retain their live ID counts and period senders.
+    /// This is strictly a WPF projection reset, not a CAN control request.
+    /// </summary>
+    private void ResetCanMonitorForUsbEpoch(long nextEpoch)
+    {
+        if (_displayUsbEpoch == nextEpoch) return;
+        _displayUsbEpoch = nextEpoch;
+        lock (_monitorDisplayGate)
+        {
+            _pendingCanUi.Clear();
+            _pendingCanIdUi.Clear();
+            _pendingDecodedUi.Clear();
+            _displaySkippedCan = 0;
+            _displaySkippedDecoded = 0;
+            _pendingHardwareStatusUi = null;
+        }
+        CanRecords.Clear();
+        DecodedCanRecords.Clear();
+        _canIdIndex.Clear();
+        CanIdRecords.Clear();
+        _monitorSignalLatest.Clear();
+        SelectCanMonitorFrame(null);
+        CanIdMonitorDisplayStatus = "0 个 ID";
+        CanMonitorDisplayStatus = nextEpoch <= 0
+            ? "USB 已断开 · 等待新 CAN 会话"
+            : "USB 已连接 · 等待当前会话的 CAN 帧";
+        _lastMonitorStatusUpdate = DateTimeOffset.UtcNow;
+        // Observation order is intentionally monotonic across reconnects.
+        // An engineering auto-follow view must not confuse a new row with
+        // an identically numbered previous-generation row.
     }
 
     /// <summary>
