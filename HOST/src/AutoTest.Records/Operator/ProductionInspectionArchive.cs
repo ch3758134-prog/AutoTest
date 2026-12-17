@@ -513,94 +513,104 @@ public static class ProductionInspectionArchive
                     "CAN 原始记录 JSON 已损坏，不能认定为有效检测证据。", error);
             }
         }
-        using (var canStream = new StreamReader(rawCan.Open()))
+        try
         {
-            // StreamReader.ReadLine() allocates the ENTIRE line before a
-            // caller can check its length. A corrupt ZIP can otherwise
-            // allocate arbitrarily large strings on the history screen.
-            // The fixed buffer includes one optional Windows CR character.
-            var buffer = new char[8193];
-            var used = 0;
-            void AcceptLine()
+            using (var canStream = new StreamReader(rawCan.Open(),
+                new System.Text.UTF8Encoding(false, true),
+                detectEncodingFromByteOrderMarks: false))
             {
-                var count = used > 0 && buffer[used - 1] == '\r'
-                    ? used - 1 : used;
-                if (count is < 2 or > 8192)
-                    throw new InvalidDataException("CAN 记录行大小无效。");
-                using var record = ReadCanRow(new string(buffer, 0, count));
-                var entry = record.RootElement;
-                // A JSON object with only {Kind} is not a real CAN
-                // observation. Preserve the physical frame's typed envelope,
-                // while distinguishing a USB acknowledgement from bus RX.
-                if (entry.ValueKind != JsonValueKind.Object ||
-                    !entry.TryGetProperty("Kind", out var kindField) ||
-                    kindField.ValueKind != JsonValueKind.String ||
-                    !entry.TryGetProperty("TimeUtc", out var time) ||
-                    time.ValueKind != JsonValueKind.String ||
-                    !time.TryGetDateTimeOffset(out _) ||
-                    !entry.TryGetProperty("Bus", out var bus) ||
-                    bus.ValueKind != JsonValueKind.String ||
-                    bus.GetString() is not ("DutCan" or "KeypadCan") ||
-                    !entry.TryGetProperty("Id", out var idField) ||
-                    idField.ValueKind != JsonValueKind.Number ||
-                    !idField.TryGetUInt32(out var canId) ||
-                    !entry.TryGetProperty("ExtendedId", out var extendedField) ||
-                    extendedField.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
-                    !entry.TryGetProperty("Dlc", out var dlcField) ||
-                    dlcField.ValueKind != JsonValueKind.Number ||
-                    !dlcField.TryGetByte(out var dlc) || dlc > 8 ||
-                    canId > (extendedField.GetBoolean() ? 0x1FFFFFFFu : 0x7FFu) ||
-                    !entry.TryGetProperty("Data", out var dataField) ||
-                    dataField.ValueKind != JsonValueKind.String ||
-                    dataField.GetString() is not { } data ||
-                    data.Length < 2 * dlc || data.Length > 16 ||
-                    data.Length % 2 != 0 || !data.All(Uri.IsHexDigit))
-                    throw new InvalidDataException("CAN 记录缺少有效时间、总线或帧字段。");
-                var kind = kindField.GetString();
-                if (kind == "CAN_RX_OBSERVED")
+                // StreamReader.ReadLine() allocates the ENTIRE line before a
+                // caller can check its length. A corrupt ZIP can otherwise
+                // allocate arbitrarily large strings on the history screen.
+                // The fixed buffer includes one optional Windows CR character.
+                var buffer = new char[8193];
+                var used = 0;
+                void AcceptLine()
                 {
-                    if (!entry.TryGetProperty("LostFrames", out var lostField) ||
-                        lostField.ValueKind != JsonValueKind.Number ||
-                        !lostField.TryGetInt64(out var lost) || lost < 0)
-                        throw new InvalidDataException("CAN 接收记录丢帧字段无效。");
-                    if (formalOutcome && lost > 0)
-                        throw new InvalidDataException(
-                            "正式检测的 CAN 接收事实包含丢帧，禁止发布 PASS/FAIL。");
-                    observedCan++;
-                }
-                else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF")
-                    acknowledgedTx++;
-                else
-                    throw new InvalidDataException("CAN 记录含未知事件类型。");
-                used = 0;
-            }
-            // Buffered decoding prevents a per-character TextReader call
-            // on long, high-rate station CAN traces.
-            var chunk = new char[4096];
-            int read;
-            while ((read = canStream.Read(chunk, 0, chunk.Length)) > 0)
-            {
-                for (var i = 0; i < read; i++)
-                {
-                    var character = chunk[i];
-                    if (character == '\n')
+                    var count = used > 0 && buffer[used - 1] == '\r'
+                        ? used - 1 : used;
+                    if (count is < 2 or > 8192)
+                        throw new InvalidDataException("CAN 记录行大小无效。");
+                    using var record = ReadCanRow(new string(buffer, 0, count));
+                    var entry = record.RootElement;
+                    // A JSON object with only {Kind} is not a real CAN
+                    // observation. Preserve the physical frame's typed envelope,
+                    // while distinguishing a USB acknowledgement from bus RX.
+                    if (entry.ValueKind != JsonValueKind.Object ||
+                        !entry.TryGetProperty("Kind", out var kindField) ||
+                        kindField.ValueKind != JsonValueKind.String ||
+                        !entry.TryGetProperty("TimeUtc", out var time) ||
+                        time.ValueKind != JsonValueKind.String ||
+                        !time.TryGetDateTimeOffset(out _) ||
+                        !entry.TryGetProperty("Bus", out var bus) ||
+                        bus.ValueKind != JsonValueKind.String ||
+                        bus.GetString() is not ("DutCan" or "KeypadCan") ||
+                        !entry.TryGetProperty("Id", out var idField) ||
+                        idField.ValueKind != JsonValueKind.Number ||
+                        !idField.TryGetUInt32(out var canId) ||
+                        !entry.TryGetProperty("ExtendedId", out var extendedField) ||
+                        extendedField.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                        !entry.TryGetProperty("Dlc", out var dlcField) ||
+                        dlcField.ValueKind != JsonValueKind.Number ||
+                        !dlcField.TryGetByte(out var dlc) || dlc > 8 ||
+                        canId > (extendedField.GetBoolean() ? 0x1FFFFFFFu : 0x7FFu) ||
+                        !entry.TryGetProperty("Data", out var dataField) ||
+                        dataField.ValueKind != JsonValueKind.String ||
+                        dataField.GetString() is not { } data ||
+                        data.Length < 2 * dlc || data.Length > 16 ||
+                        data.Length % 2 != 0 || !data.All(Uri.IsHexDigit))
+                        throw new InvalidDataException("CAN 记录缺少有效时间、总线或帧字段。");
+                    var kind = kindField.GetString();
+                    if (kind == "CAN_RX_OBSERVED")
                     {
-                        AcceptLine();
-                        continue;
+                        if (!entry.TryGetProperty("LostFrames", out var lostField) ||
+                            lostField.ValueKind != JsonValueKind.Number ||
+                            !lostField.TryGetInt64(out var lost) || lost < 0)
+                            throw new InvalidDataException("CAN 接收记录丢帧字段无效。");
+                        if (formalOutcome && lost > 0)
+                            throw new InvalidDataException(
+                                "正式检测的 CAN 接收事实包含丢帧，禁止发布 PASS/FAIL。");
+                        observedCan++;
                     }
-                    if (used >= buffer.Length)
-                        throw new InvalidDataException(
-                            "CAN 原始日志含超限单行，不允许无界读入。");
-                    buffer[used++] = character;
+                    else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF")
+                        acknowledgedTx++;
+                    else
+                        throw new InvalidDataException("CAN 记录含未知事件类型。");
+                    used = 0;
                 }
+                // Buffered decoding prevents a per-character TextReader call
+                // on long, high-rate station CAN traces.
+                var chunk = new char[4096];
+                int read;
+                while ((read = canStream.Read(chunk, 0, chunk.Length)) > 0)
+                {
+                    for (var i = 0; i < read; i++)
+                    {
+                        var character = chunk[i];
+                        if (character == '\n')
+                        {
+                            AcceptLine();
+                            continue;
+                        }
+                        if (used >= buffer.Length)
+                            throw new InvalidDataException(
+                                "CAN 原始日志含超限单行，不允许无界读入。");
+                        buffer[used++] = character;
+                    }
+                }
+                // The real station capture writes one complete newline-
+                // terminated JSON object per event. A partial trailing line is
+                // not evidence of another observed CAN frame, even when its JSON
+                // happens to parse. Do not certify truncation as a full run.
+                if (used != 0)
+                    throw new InvalidDataException(
+                        "连续 CAN 原始记录末行未完整写入，不允许归档为有效证据。");
             }
-            // The real station capture writes one complete newline-
-            // terminated JSON object per event. A partial trailing line is
-            // not evidence of another observed CAN frame, even when its JSON
-            // happens to parse. Do not certify truncation as a full run.
-            if (used != 0)
-                throw new InvalidDataException(
-                    "连续 CAN 原始记录末行未完整写入，不允许归档为有效证据。");
+        }
+        catch (System.Text.DecoderFallbackException error)
+        {
+            throw new InvalidDataException(
+                "CAN 原始记录包含损坏的 UTF-8 字节，不允许发布检测结果。", error);
         }
         // Even a stopped or failed inspection must not publish incorrect
         // CAN counts. Only the additional requirement of at least one real
