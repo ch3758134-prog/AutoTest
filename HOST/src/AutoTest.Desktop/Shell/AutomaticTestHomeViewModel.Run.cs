@@ -909,6 +909,31 @@ public sealed partial class AutomaticTestHomeViewModel
         Cases[_operatorActiveCaseIndex] = item with { Children = children };
     }
 
+    private async Task ObserveProductionCanWriterAsync(
+        ProductionInspectionCapture capture, Guid attemptId)
+    {
+        try
+        {
+            // No polling or extra capture thread: observe the one already
+            // running disk writer. Normal completion happens during close;
+            // a full disk or failed write faults it while the ECU is live.
+            await capture.WriterCompletion.ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException and
+            not AccessViolationException)
+        {
+            OnUi(() =>
+            {
+                if (!IsOperatorRunning || _operatorRunId != attemptId)
+                    return;
+                // Use the already established stop/0x52/cleanup workflow.
+                // A capture failure must never be labelled an operator red
+                // button press, but must block the next ECU until inspected.
+                RequestEmergencyStop("生产记录写入失败：" + error.Message);
+            });
+        }
+    }
+
     private async Task StartOperatorVerificationAsync()
     {
         if (!CanStartOperatorVerification ||
@@ -1160,8 +1185,12 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             // Begin full-DUT capture before any clamp, IGN, FLASH or TEST action.
             if (formalProduction)
+            {
                 inspectionCapture = new ProductionInspectionCapture(
                     _hardware, started, _operatorRunId, productionDataRoot);
+                _ = ObserveProductionCanWriterAsync(
+                    inspectionCapture, _operatorRunId);
+            }
             outcome = "执行中";
             Snapshot();
             OperatorRecordState = "已创建本台 ECU 过程记录";
