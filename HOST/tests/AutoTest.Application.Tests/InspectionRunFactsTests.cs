@@ -1,4 +1,6 @@
 using AutoTest.Application.Production;
+using AutoTest.Contracts;
+using AutoTest.Devices.Can;
 using AutoTest.Testing.Authoring;
 using AutoTest.Specialists.Flash;
 using AutoTest.Desktop.Projects;
@@ -203,6 +205,46 @@ public sealed class InspectionRunFactsTests
             Assert.Equal(bytes, await task);
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task MalformedCanIndicationsAreScopedToOneInspectionAndFrozenAtClose()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-can-integrity-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            // Counter-only file-level contract. No simulated ECU, CAN frames
+            // or physical PASS result are created by this test.
+            var source = new CounterOnlyCanEvidenceSource { CanMalformedIndications = 7 };
+            await using var capture = new ProductionInspectionCapture(
+                source, DateTimeOffset.UtcNow, Guid.NewGuid(), root);
+            Assert.Equal(0, capture.Dropped);
+            source.CanMalformedIndications = 9;
+            Assert.Equal(2, capture.Dropped);
+            await capture.CloseAsync();
+            source.CanMalformedIndications = 10;
+            Assert.Equal(2, capture.Dropped);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class CounterOnlyCanEvidenceSource : ICanObservationSource
+    {
+        public event Action<CanObservation>? FrameObserved
+        {
+            add { }
+            remove { }
+        }
+        public event Action<CanFrame>? FrameTransmitAcknowledged
+        {
+            add { }
+            remove { }
+        }
+        public long CanIngressDropped => 0;
+        public long CanSubscriptionDropped => 0;
+        public long CanMalformedIndications { get; set; }
     }
 
     [Fact]
