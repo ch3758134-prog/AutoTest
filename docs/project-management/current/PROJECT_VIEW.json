@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-17T04:05:00Z",
+  "asOf": "2026-12-17T04:08:56Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。 C6 波形判定增加真实回零区间前后稳定性约束，防止采集末尾的短非零电流被自动截掉后当作有效 TEST 波形。 C6 已提交 UDS 标准服务参数回显与 ISO-TP 连续帧完整性收敛，新增协议回归尚未运行。 C3 COM/HID 拒绝残帧、错误字符、超长整帧及热插拔旧缓存，已提交代码与回归源码，未实测。 源码补齐 Desktop 116 文件扫描中剩余 9 类直接读盘入口：复用 Projects 有界读取或现有 SHA streaming，修复损坏编辑器偏好、超限 CAN 发送表/波形本地文件导致的启动或编辑问题。用户本机 Windows/硬件均未执行，保持候选。 新一轮源级实施还包括 UDS 编辑保存 CAS 防覆盖、FlashLab 固件流式 SHA 与 CanTool JSON 有界读取；新增真实 UDS 文件冲突回归。 C4 已收敛 CAN 采集关闭边界、正式归档与导出摘要及真实功能 FAIL 校验；C2/C5 TEST 编辑、顺序编辑与统一退出等待同一保存完成任务，失败不循环写入。相关测试源码已提交但未执行。 C2/C5 TEST 编辑器关闭释放定时器及共享选择事件，调试选择不触发结构树重建，工程资源刷新检查代次并隔离波形/烧录错误。测试源码已提交未运行。 C2 本轮补齐配置引用的实际修订校验、编辑器与源文件指纹检查，以及基于最新工程清单的资源提交失败回滚；相应 Windows 文件锁回归已加入但未执行，产品仍 NO-GO。 新一轮 C2/C4 已提交无修改保存守卫、旧修订重现相同 SHA 防覆盖，以及 CAN 原件关闭封存与 ZIP SHA 对照；相关单元测试源码存在但未执行，本地 Windows 和真实 ECU 仍保持 NO-GO。 C4 归档核验也已覆盖损坏 ZIP 的 CAN 超长单行与未完成结果的真实 CAN 计数一致性；回归源码未运行，NO-GO 维持。 此轮 C4/C5/C6 添加实际 CAN 帧结构与末行/丢帧验证，DBC/UDS/FLASH 专业工具导出共用无覆盖事务理念，TEST 多格式报告单一 SQLite 快照；未构建或上机，维持 C7 NO-GO。",
+  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。 C6 波形判定增加真实回零区间前后稳定性约束，防止采集末尾的短非零电流被自动截掉后当作有效 TEST 波形。 C6 已提交 UDS 标准服务参数回显与 ISO-TP 连续帧完整性收敛，新增协议回归尚未运行。 C3 COM/HID 拒绝残帧、错误字符、超长整帧及热插拔旧缓存，已提交代码与回归源码，未实测。 源码补齐 Desktop 116 文件扫描中剩余 9 类直接读盘入口：复用 Projects 有界读取或现有 SHA streaming，修复损坏编辑器偏好、超限 CAN 发送表/波形本地文件导致的启动或编辑问题。用户本机 Windows/硬件均未执行，保持候选。 新一轮源级实施还包括 UDS 编辑保存 CAS 防覆盖、FlashLab 固件流式 SHA 与 CanTool JSON 有界读取；新增真实 UDS 文件冲突回归。 C4 已收敛 CAN 采集关闭边界、正式归档与导出摘要及真实功能 FAIL 校验；C2/C5 TEST 编辑、顺序编辑与统一退出等待同一保存完成任务，失败不循环写入。相关测试源码已提交但未执行。 C2/C5 TEST 编辑器关闭释放定时器及共享选择事件，调试选择不触发结构树重建，工程资源刷新检查代次并隔离波形/烧录错误。测试源码已提交未运行。 C2 本轮补齐配置引用的实际修订校验、编辑器与源文件指纹检查，以及基于最新工程清单的资源提交失败回滚；相应 Windows 文件锁回归已加入但未执行，产品仍 NO-GO。 新一轮 C2/C4 已提交无修改保存守卫、旧修订重现相同 SHA 防覆盖，以及 CAN 原件关闭封存与 ZIP SHA 对照；相关单元测试源码存在但未执行，本地 Windows 和真实 ECU 仍保持 NO-GO。 C4 归档核验也已覆盖损坏 ZIP 的 CAN 超长单行与未完成结果的真实 CAN 计数一致性；回归源码未运行，NO-GO 维持。 此轮 C4/C5/C6 添加实际 CAN 帧结构与末行/丢帧验证，DBC/UDS/FLASH 专业工具导出共用无覆盖事务理念，TEST 多格式报告单一 SQLite 快照；未构建或上机，维持 C7 NO-GO。 C2 最新增加大型资源工程打开与合同审查的有界流式 SHA，以及重复用例实例预检共享已验证原件；仍保留真实执行前冻结。新增回归未经本地 Windows/ECU 执行，不改变 NO-GO。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "b1a875e768cd72972563df4b823bd3ee4952fd2d"
+      "sha": "c6294184e22b08c3c1af3dcff4819753b4ec02ee"
     }
   ],
   "sources": [
@@ -722,6 +722,41 @@
       "id": "r1-run-report-snapshot",
       "title": "C4 SQLite TEST 一次真实快照生成 HTML、JSON、CSV 运行报告",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/cedcacf36e335a57890fe64f60da6f5d644e2805/HOST/src/AutoTest.Records/Exports/RunReportExporter.cs"
+    },
+    {
+      "id": "r1-bounded-hash-reader",
+      "title": "大型工程资源有界 SHA 流式核验（不载入整份二进制）",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/926e4543c5aa815ce9f01ec8df1fba8125014077/HOST/src/AutoTest.Projects/Project/ProjectPathPolicy.cs"
+    },
+    {
+      "id": "r1-streaming-project-admission",
+      "title": "C2 工程打开大型固件与波形资源流式核验路径",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/9ca3b99445fdee45c65a970116ccea24a18dfec6/HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.OpenContract.cs"
+    },
+    {
+      "id": "r1-streaming-closure-audit",
+      "title": "C2 工程合同审查按类型流式核验且重复 TEST 用例只检查一次文件",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/32816e3e2a9c7d753890826b2ff6aec579e8b080/HOST/src/AutoTest.Projects/Workspace/ProjectBundleContractAudit.cs"
+    },
+    {
+      "id": "r1-test-case-preflight-cache",
+      "title": "C2 连续 TEST 预检按真实资源身份缓存已验证的用例定义",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/a83f80cda8f79f854b4cac55ab428dc46ce92243/HOST/src/AutoTest.Projects/Workspace/AutomaticTestResourceContract.cs"
+    },
+    {
+      "id": "r1-large-resource-admission-test",
+      "title": "C2 5 MiB 固件工程打开、外部改写和真实文件超限回归",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/466c6c1a8886fb985575118bb6f19b71ebce8235/HOST/tests/AutoTest.Desktop.Tests/Projects/ProjectCreationSmokeTests.cs"
+    },
+    {
+      "id": "r1-repeat-test-closure-test",
+      "title": "C2 多次调用同一 TEST 仍拒绝文件丢失的工程审查测试",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/1cfc9890cd1e5bf4594e0eab4d59e1b34275a0c7/HOST/tests/AutoTest.Desktop.Tests/Projects/ProjectCompositionContractsTests.cs"
+    },
+    {
+      "id": "r1-repeat-test-preflight-test",
+      "title": "C2 重复 TEST 实际编译预检、实例区分与单一资源冻结回归",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/c6294184e22b08c3c1af3dcff4819753b4ec02ee/HOST/tests/AutoTest.Desktop.Tests/Projects/TestProjectPlanWorkflowTests.cs"
     }
   ],
   "topics": [
@@ -767,9 +802,9 @@
         "specialists"
       ],
       "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
-      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。 当前将共用文件限额读取下沉至 Projects 层，不再驻留在资源库 UI 实现内；已增补真实新建工程后损坏 TEST 资源导致禁止部分打开的回归源码。 工程保存边界也加入同类型大小校验：新增/编辑资产、创建用例和 TEST 顺序、动作库保存，在提交正式工程前拒绝下一次无法打开的过大资源；不因大小超限修改工程资源。 完成 Projects 61 个 C# 文件的读盘入口审查，统一实现异步与同步有界文件读取。16MiB 的 .autotest 清单在解析、保存、快照对比、生产冻结前一致受限且从同一份字节取得工程与 SHA。DBC、控制器配置、WAVE、TEST 顺序、公共流程递归验证/展开、旧修订历史及最近工程设置同样有界；最近工程偏好损坏不阻止正常启动。控制器配置原子替换前二次核验 SHA 防外部编辑。新增真实稀疏超限文件回归源码。 工位设备配置另采用与实际 64KB 配置大小一致的有界读取；设备设置损坏重置不会无界读取/备份，也不会覆盖备份期间被外部修改的原文件。 工位工程登记 station-ecu-projects.json 仅记录实际 ECU ProjectId/路径，现具有与保存端一致的 1MiB 读写限制，输入损坏不能被悄悄覆盖；冻结项目文件始终使用单份 SHA/定义并在 CASE 边界对同一 manifest 有上限流式复核。 `.autotest` 编辑时的原工程 SHA 现在随实际保存请求进入 ProjectRepository：写入临时文件前与原盘校验，替换前再次核查，外部更新不再只依赖相同 ProjectId 便被覆盖；同一现有保存路径涵盖资源、型号、扫码规则与 TEST。最近工程中格式正确但路径非法的历史偏好也忽略而不崩溃。 专项核查各实际 Codec 发现此前笼统的 8MiB 资源大小与实际 2MiB 解码器契约不一致，涉及 controller/4 种配置、bench-key-actions 和 test-project。已令 ProjectPathPolicy/BoundedProjectFileReader 最大输入与 Codec Decode/Encode 对齐，不允许保存下次不能打开的资源。 TestProjectCodec 也限定 TEST 项目顺序最大 2MiB，KeyActionCatalogCodec 限制 KEY_SIM 动作库最大 2MiB；现此两类也加入共享工程文件写入上限，已补对应 xUnit 源码防止未来不一致。 已将 Projects 原有同步/异步有界读盘能力以单一公开调用暴露给实际 Desktop，避免每个手动 CAN 草稿、工程编辑器、波形记录再重复做一个入口。旧的可编辑资源读入和前后大小约束继续保留，跨磁盘偏好文件不可成为工程授权。 上次编辑器偏好中大小写仅不同的同一工程路径也视作损坏的非权威导航记录，不会因为字典构造冲突崩溃或影响当前工程，用户重新打开资源可重建偏好。 工程资源投影校验项目身份、资源指纹和最新刷新代次，波形与烧录独立处理读取异常；TEST 步数缓存检查真实文件版本及 SHA。 R1 本轮新增编辑器打开/保存时工程清单与实际文件双向校验；WAVE 配置保存会核对 DBC 和证据资产的当前修订/指纹，TEST 顺序与配置读取按真实 2MiB 解码上限约束。按键动作、TEST 与创建用例时的资源/清单事务回滚避免在并发改动后覆盖其他版本。以上仅为已回读源码，不代表运行通过。 新一轮源码将五类编辑器的无修改/有修改保存都冻结到实际工程身份、manifest、文件 SHA、资产修订号及文件位置；旧窗口即使遇到另一个会话把新修订恢复成同样字节，也不得覆盖。KEY_SIM 无修改保存也验证 Controller 引用。",
+      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。 当前将共用文件限额读取下沉至 Projects 层，不再驻留在资源库 UI 实现内；已增补真实新建工程后损坏 TEST 资源导致禁止部分打开的回归源码。 工程保存边界也加入同类型大小校验：新增/编辑资产、创建用例和 TEST 顺序、动作库保存，在提交正式工程前拒绝下一次无法打开的过大资源；不因大小超限修改工程资源。 完成 Projects 61 个 C# 文件的读盘入口审查，统一实现异步与同步有界文件读取。16MiB 的 .autotest 清单在解析、保存、快照对比、生产冻结前一致受限且从同一份字节取得工程与 SHA。DBC、控制器配置、WAVE、TEST 顺序、公共流程递归验证/展开、旧修订历史及最近工程设置同样有界；最近工程偏好损坏不阻止正常启动。控制器配置原子替换前二次核验 SHA 防外部编辑。新增真实稀疏超限文件回归源码。 工位设备配置另采用与实际 64KB 配置大小一致的有界读取；设备设置损坏重置不会无界读取/备份，也不会覆盖备份期间被外部修改的原文件。 工位工程登记 station-ecu-projects.json 仅记录实际 ECU ProjectId/路径，现具有与保存端一致的 1MiB 读写限制，输入损坏不能被悄悄覆盖；冻结项目文件始终使用单份 SHA/定义并在 CASE 边界对同一 manifest 有上限流式复核。 `.autotest` 编辑时的原工程 SHA 现在随实际保存请求进入 ProjectRepository：写入临时文件前与原盘校验，替换前再次核查，外部更新不再只依赖相同 ProjectId 便被覆盖；同一现有保存路径涵盖资源、型号、扫码规则与 TEST。最近工程中格式正确但路径非法的历史偏好也忽略而不崩溃。 专项核查各实际 Codec 发现此前笼统的 8MiB 资源大小与实际 2MiB 解码器契约不一致，涉及 controller/4 种配置、bench-key-actions 和 test-project。已令 ProjectPathPolicy/BoundedProjectFileReader 最大输入与 Codec Decode/Encode 对齐，不允许保存下次不能打开的资源。 TestProjectCodec 也限定 TEST 项目顺序最大 2MiB，KeyActionCatalogCodec 限制 KEY_SIM 动作库最大 2MiB；现此两类也加入共享工程文件写入上限，已补对应 xUnit 源码防止未来不一致。 已将 Projects 原有同步/异步有界读盘能力以单一公开调用暴露给实际 Desktop，避免每个手动 CAN 草稿、工程编辑器、波形记录再重复做一个入口。旧的可编辑资源读入和前后大小约束继续保留，跨磁盘偏好文件不可成为工程授权。 上次编辑器偏好中大小写仅不同的同一工程路径也视作损坏的非权威导航记录，不会因为字典构造冲突崩溃或影响当前工程，用户重新打开资源可重建偏好。 工程资源投影校验项目身份、资源指纹和最新刷新代次，波形与烧录独立处理读取异常；TEST 步数缓存检查真实文件版本及 SHA。 R1 本轮新增编辑器打开/保存时工程清单与实际文件双向校验；WAVE 配置保存会核对 DBC 和证据资产的当前修订/指纹，TEST 顺序与配置读取按真实 2MiB 解码上限约束。按键动作、TEST 与创建用例时的资源/清单事务回滚避免在并发改动后覆盖其他版本。以上仅为已回读源码，不代表运行通过。 新一轮源码将五类编辑器的无修改/有修改保存都冻结到实际工程身份、manifest、文件 SHA、资产修订号及文件位置；旧窗口即使遇到另一个会话把新修订恢复成同样字节，也不得覆盖。KEY_SIM 无修改保存也验证 Controller 引用。 最新 C2 资源规模收敛：大型非 TEST 资源工程打开时只做有界流式 SHA，不再分配完整二进制副本；正式资源合同审查按文件类型解码必需资源、其他仅校验流式哈希。重复 TEST 调用同一用例文件时，一次预检只读取解析该定义一次，保留不同实例的独立编译/变量继承和最终冻结验收。",
       "state": "C2 资源输入/工程快照读写边界已实现源级收敛；HydEPB 工程与 Windows 运行待验",
-      "gap": "需在 Windows 真实 HydEPB 项目、旧版工程、参考 DBC/TEST/波形/FLASH 配置上做保存、重新打开与自动测试资源检查，运行新增超限真实文件测试。 验证两个软件或外部进程同时修改同一工程时的冲突错误与原件保持；实际本机自动保存及旧 HydEPB 工程需完整回归。 真实 HydEPB 工程里包含的旧资源须核查各 Codec 的最大大小以及资源实际负载；新增 xUnit 源码需 Windows 运行验证。 需现场验证同工程连续修改、切换和波形/FLASH 单侧异常的显示。 本轮新增锁定工程清单触发真实文件替换失败的 Windows 回滚测试，须由本地按同 SHA 执行。 同 SHA 旧修订与资源重命名回归代码已提交，尚无 Windows xUnit 实际执行结果。",
+      "gap": "需在 Windows 真实 HydEPB 项目、旧版工程、参考 DBC/TEST/波形/FLASH 配置上做保存、重新打开与自动测试资源检查，运行新增超限真实文件测试。 验证两个软件或外部进程同时修改同一工程时的冲突错误与原件保持；实际本机自动保存及旧 HydEPB 工程需完整回归。 真实 HydEPB 工程里包含的旧资源须核查各 Codec 的最大大小以及资源实际负载；新增 xUnit 源码需 Windows 运行验证。 需现场验证同工程连续修改、切换和波形/FLASH 单侧异常的显示。 本轮新增锁定工程清单触发真实文件替换失败的 Windows 回滚测试，须由本地按同 SHA 执行。 同 SHA 旧修订与资源重命名回归代码已提交，尚无 Windows xUnit 实际执行结果。 必须在 Windows 运行大文件工程、新旧 HydEPB 实际用例数、重复调用实际连续运行及源文件外部改写的 xUnit/现场验证；源码已提交，尚未实测。",
       "evidence": [
         "library",
         "can-editor",
@@ -786,7 +821,14 @@
         "r1-test-append-regression",
         "r1-noop-editor-pins",
         "r1-shared-session-guard",
-        "r1-editor-session-regressions"
+        "r1-editor-session-regressions",
+        "r1-bounded-hash-reader",
+        "r1-streaming-project-admission",
+        "r1-streaming-closure-audit",
+        "r1-test-case-preflight-cache",
+        "r1-large-resource-admission-test",
+        "r1-repeat-test-closure-test",
+        "r1-repeat-test-preflight-test"
       ]
     },
     {
@@ -915,7 +957,7 @@
       "goal": "同一个准确 SHA 构建两 EXE，在真实 Windows 和 ECU 工位上完成正常与异常路径，由负责人接受。",
       "understanding": "现有 M2 C7 明确依赖 C0～C6 正式接受；此前静态检查及新增测试源码不能取代 Release 构建、自动测试、实际启动和 ECU 联合验收。",
       "state": "NO-GO · 未取得本轮代码的 Windows Release/xUnit、双 EXE、真实 MCU/ECU 工位证据",
-      "gap": "统一以本轮最新确切 R1 SHA 进行一次 Windows Release、全量测试与双程序启动，然后实测扫码→START→夹具→IGN→ECU CAN1→FLASH→TEST→STOP/收尾→完整 ZIP/历史。按异常类型覆盖断线、0x53 仍 RUNNING、FLASH verify 失败、夹具 UNKNOWN、文件超限和磁盘满，不可用源级静态检查冒充现场验收。 必测 USB HID Raw Input 的匹配成功后实际 START，扫码枪拔插后旧 START 不能运行，新码重新扫描可运行；此项代码已提交但未验证。 此轮代码仍未经同 SHA Windows Release/xUnit、双 EXE 启动与 ECU 台架，不能声称交付验收。重点覆盖失效 UI observer 不阻断真实安全收尾、旧 manifest 防覆盖及 ZIP 实际字节校验。 补充实际扫码测试：同一编号由两支扫描枪先后扫描、HID 延迟 Enter 尾码、串口/USB 设备源切换，验证老 START 不能复用；TEST 用例间周期 CAN 活动且长帧表情况下界面不会再额外提交 0x53 请求。 新增真实工程边界回归：六类 2MiB 配置 / TEST Codec 与资源读写上限一致，HID 残帧后新 Shift 大写正确；均尚未运行。 需运行有序 TEST 工程/动作库配置的 2MiB 边界测试，并验证旧工程的实际文件均可被新约束读取。 新增 HID 超长完整帧及尾部伪有效条码防漏检场景，实际 OH430 需现场复核。 本轮所有 Desktop 文件读盘修改及回归须由本地在同 SHA 的 Windows Release/xUnit 完整执行，再启动工程/生产两 EXE 进行现场操作；未得到真实通过凭据前仍为 NO-GO。 此轮 UDS 保存冲突和 FlashLab 数据源流式修复增加了待执行验收点；Windows Release/双 EXE/真实 USB ECU 核查仍完全未取得。 必须执行新增工程引用失效、超限解码以及 Windows 文件共享锁失败时的实际回滚测试；目前为 NOT_RUN。 新增必须执行的 C2 场景：无修改保存的工程切换/外部文件漂移、旧修订复现同样 SHA 后保存、资源更名之后保存；C4 场景：关闭后的 CAN JSONL 被改变时 ZIP 禁止正式提交。 新增必须验证：大 CAN 归档在固定单行限额下的性能、Windows CRLF 格式及未完成检测原始数量合同。 C4/C5/C6 本轮新增待跑项目：生产 CAN 非法帧拒绝、JSONL 末行/丢帧、独立 DBC 保存和另存冲突、UDS 真实文件锁、FLASH 诊断大 ZIP 不覆盖及 WPF 不阻塞 STOP、三格式报告同一快照。全部只有源码和回归用例，未验证。",
+      "gap": "统一以本轮最新确切 R1 SHA 进行一次 Windows Release、全量测试与双程序启动，然后实测扫码→START→夹具→IGN→ECU CAN1→FLASH→TEST→STOP/收尾→完整 ZIP/历史。按异常类型覆盖断线、0x53 仍 RUNNING、FLASH verify 失败、夹具 UNKNOWN、文件超限和磁盘满，不可用源级静态检查冒充现场验收。 必测 USB HID Raw Input 的匹配成功后实际 START，扫码枪拔插后旧 START 不能运行，新码重新扫描可运行；此项代码已提交但未验证。 此轮代码仍未经同 SHA Windows Release/xUnit、双 EXE 启动与 ECU 台架，不能声称交付验收。重点覆盖失效 UI observer 不阻断真实安全收尾、旧 manifest 防覆盖及 ZIP 实际字节校验。 补充实际扫码测试：同一编号由两支扫描枪先后扫描、HID 延迟 Enter 尾码、串口/USB 设备源切换，验证老 START 不能复用；TEST 用例间周期 CAN 活动且长帧表情况下界面不会再额外提交 0x53 请求。 新增真实工程边界回归：六类 2MiB 配置 / TEST Codec 与资源读写上限一致，HID 残帧后新 Shift 大写正确；均尚未运行。 需运行有序 TEST 工程/动作库配置的 2MiB 边界测试，并验证旧工程的实际文件均可被新约束读取。 新增 HID 超长完整帧及尾部伪有效条码防漏检场景，实际 OH430 需现场复核。 本轮所有 Desktop 文件读盘修改及回归须由本地在同 SHA 的 Windows Release/xUnit 完整执行，再启动工程/生产两 EXE 进行现场操作；未得到真实通过凭据前仍为 NO-GO。 此轮 UDS 保存冲突和 FlashLab 数据源流式修复增加了待执行验收点；Windows Release/双 EXE/真实 USB ECU 核查仍完全未取得。 必须执行新增工程引用失效、超限解码以及 Windows 文件共享锁失败时的实际回滚测试；目前为 NOT_RUN。 新增必须执行的 C2 场景：无修改保存的工程切换/外部文件漂移、旧修订复现同样 SHA 后保存、资源更名之后保存；C4 场景：关闭后的 CAN JSONL 被改变时 ZIP 禁止正式提交。 新增必须验证：大 CAN 归档在固定单行限额下的性能、Windows CRLF 格式及未完成检测原始数量合同。 C4/C5/C6 本轮新增待跑项目：生产 CAN 非法帧拒绝、JSONL 末行/丢帧、独立 DBC 保存和另存冲突、UDS 真实文件锁、FLASH 诊断大 ZIP 不覆盖及 WPF 不阻塞 STOP、三格式报告同一快照。全部只有源码和回归用例，未验证。 C2 工程大资源流式打开、资产合同及重复 TEST 预检回归仍待同 SHA Windows 运行；未提高验收状态。",
       "evidence": [
         "management",
         "validation",
@@ -929,7 +971,10 @@
         "r1-can-history-regressions",
         "r1-can-envelope-tests",
         "r1-uds-save-regressions",
-        "r1-flashlab-export-window"
+        "r1-flashlab-export-window",
+        "r1-large-resource-admission-test",
+        "r1-repeat-test-closure-test",
+        "r1-repeat-test-preflight-test"
       ]
     }
   ],
@@ -1086,6 +1131,19 @@
         "r1-uds-save-regressions",
         "r1-run-report-snapshot"
       ]
+    },
+    {
+      "title": "C2 大资源工程打开和重复 TEST 预检性能收敛",
+      "detail": "针对一台 ECU 的工程，在不弱化 SHA 指纹、2/4/64 MiB 文件上限及必需 TEST 真实解码的前提下，将无需解析的资源改为有界流式哈希，正式合同审查避免重复读取同一用例，预检按资产身份缓存用例原件；真实文件级测试已写但未在 Windows 运行。",
+      "evidence": [
+        "r1-bounded-hash-reader",
+        "r1-streaming-project-admission",
+        "r1-streaming-closure-audit",
+        "r1-test-case-preflight-cache",
+        "r1-large-resource-admission-test",
+        "r1-repeat-test-closure-test",
+        "r1-repeat-test-preflight-test"
+      ]
     }
   ],
   "outputs": [
@@ -1219,7 +1277,14 @@
         "r1-flashlab-archive-export",
         "r1-flashlab-export-window",
         "r1-uds-atomic-save",
-        "r1-uds-save-regressions"
+        "r1-uds-save-regressions",
+        "r1-bounded-hash-reader",
+        "r1-streaming-project-admission",
+        "r1-streaming-closure-audit",
+        "r1-test-case-preflight-cache",
+        "r1-large-resource-admission-test",
+        "r1-repeat-test-closure-test",
+        "r1-repeat-test-preflight-test"
       ]
     },
     {
