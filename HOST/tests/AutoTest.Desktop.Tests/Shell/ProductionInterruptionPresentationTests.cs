@@ -9,6 +9,23 @@ namespace AutoTest.Desktop.Tests.Shell;
 public sealed class ProductionInterruptionPresentationTests
 {
     [Fact]
+    public void EveryPhysicalTerminalMustShowGreenOnlyForCompletePassElseRed()
+    {
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+        var offset = run.IndexOf(
+            "var completedNormally = _productionVerdict == \"PASS\"",
+            StringComparison.Ordinal);
+        Assert.True(offset > 0);
+        var closeout = run[offset..Math.Min(offset + 1100, run.Length)];
+        Assert.Contains("fixtureReleaseComplete && ignOffConfirmed", closeout);
+        Assert.Contains("ShowProductionLamp(completedNormally ? (byte)4 : (byte)1,",
+            closeout);
+        Assert.Contains("工位状态待核查", closeout);
+        Assert.DoesNotContain("(byte)0", closeout);
+    }
+
+    [Fact]
     public void RepluggedHidMustInvalidateThePreviousDutEvenWhenPnpPathMatches()
     {
         var reader = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
