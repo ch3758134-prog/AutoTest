@@ -154,6 +154,11 @@ public sealed class ProjectConfigurationWorkflowTests
             Assert.Equal(dbc.Id, revisedDbc.Id);
             Assert.True(revisedDbc.Revision > dbc.Revision);
 
+            // A no-op 'Save' must not claim this obsolete DBC binding is valid.
+            var noOp = await Assert.ThrowsAsync<ProjectDataException>(
+                () => workspace.SaveConfigurationAsync(saved, saved.Document));
+            Assert.Equal("CONFIG_ASSET_STALE", noOp.Code);
+
             var beforeRevision = workspace.Current!.Definition.Revision;
             var beforeBytes = await File.ReadAllBytesAsync(saved.FilePath);
             var obsolete = selected with { Name = "旧指纹草稿" };
