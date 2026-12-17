@@ -518,9 +518,40 @@ public static class ProductionInspectionArchive
                     new string(buffer, 0, count),
                     new JsonDocumentOptions { MaxDepth = 12 });
                 var entry = record.RootElement;
-                var kind = entry.GetProperty("Kind").GetString();
-                if (kind == "CAN_RX_OBSERVED") observedCan++;
-                else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF") acknowledgedTx++;
+                // A JSON object with only {Kind} is not a real CAN
+                // observation. Preserve the physical frame's typed envelope,
+                // while distinguishing a USB acknowledgement from bus RX.
+                if (entry.ValueKind != JsonValueKind.Object ||
+                    !entry.TryGetProperty("Kind", out var kindField) ||
+                    kindField.ValueKind != JsonValueKind.String ||
+                    !entry.TryGetProperty("TimeUtc", out var time) ||
+                    !time.TryGetDateTimeOffset(out _) ||
+                    !entry.TryGetProperty("Bus", out var bus) ||
+                    bus.ValueKind != JsonValueKind.String ||
+                    bus.GetString() is not ("DutCan" or "KeypadCan") ||
+                    !entry.TryGetProperty("Id", out var idField) ||
+                    !idField.TryGetUInt32(out var canId) ||
+                    !entry.TryGetProperty("ExtendedId", out var extendedField) ||
+                    extendedField.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                    !entry.TryGetProperty("Dlc", out var dlcField) ||
+                    !dlcField.TryGetByte(out var dlc) || dlc > 8 ||
+                    canId > (extendedField.GetBoolean() ? 0x1FFFFFFFu : 0x7FFu) ||
+                    !entry.TryGetProperty("Data", out var dataField) ||
+                    dataField.ValueKind != JsonValueKind.String ||
+                    dataField.GetString() is not { } data ||
+                    data.Length < 2 * dlc || data.Length > 16 ||
+                    data.Length % 2 != 0 || !data.All(Uri.IsHexDigit))
+                    throw new InvalidDataException("CAN 记录缺少有效时间、总线或帧字段。");
+                var kind = kindField.GetString();
+                if (kind == "CAN_RX_OBSERVED")
+                {
+                    if (!entry.TryGetProperty("LostFrames", out var lostField) ||
+                        !lostField.TryGetInt64(out var lost) || lost < 0)
+                        throw new InvalidDataException("CAN 接收记录丢帧字段无效。");
+                    observedCan++;
+                }
+                else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF")
+                    acknowledgedTx++;
                 else
                     throw new InvalidDataException("CAN 记录含未知事件类型。");
                 used = 0;
