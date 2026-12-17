@@ -42,7 +42,8 @@ public sealed class InspectionRunFactsTests
             System.Reflection.BindingFlags.NonPublic);
         Assert.NotNull(publish);
         publish!.Invoke(hardware, [0L]);
-        Assert.Equal([0L], receivedEpochs);
+        Assert.Collection(receivedEpochs,
+            epoch => Assert.Equal(0L, epoch));
     }
 
     [Fact]
