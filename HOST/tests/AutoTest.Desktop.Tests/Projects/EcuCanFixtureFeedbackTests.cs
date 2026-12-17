@@ -8,6 +8,20 @@ namespace AutoTest.Desktop.Tests.Projects;
 public sealed class EcuCanFixtureFeedbackTests
 {
     [Fact]
+    public void UsbDisconnectIsAnImmediateReadinessFailureNotAnEcuTimeout()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "EcuCanFixtureFeedback.cs"));
+        Assert.Contains("hardware.ConnectionChanged += OnConnectionChanged;", source);
+        Assert.Contains("_hardware.ConnectionChanged -= OnConnectionChanged;", source);
+        Assert.Contains("_received.TrySetException(new IOException(", source);
+        Assert.Contains("if (epoch == _epoch) return;", source);
+        // The 10-second no-response timeout remains independent of a real
+        // USB loss; failure must not be presented as an ECU CAN judgement.
+        Assert.Contains("deadline.CancelAfter(timeout)", source);
+    }
+
+    [Fact]
     public void OnlyFreshObservedEcuCanFrameCanConfirmFunctionalFixtureReadiness()
     {
         var afterPress = DateTimeOffset.UtcNow;
