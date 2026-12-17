@@ -39,6 +39,9 @@ public sealed class DeviceEvidenceArchiveWriterTests
             Assert.Equal(Convert.ToHexString(SHA256.HashData(raw)), result.Files[0].Sha256);
             Assert.Equal(Convert.ToHexString(SHA256.HashData(ops)), result.Files[1].Sha256);
             Assert.Equal(64, result.Sha256.Length);
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(output))), result.Sha256);
+            Assert.Equal(output, result.ArchivePath);
+            Assert.Empty(Directory.GetFiles(dir, ".device-export-*.tmp"));
         }
         finally { Directory.Delete(dir, true); }
     }
