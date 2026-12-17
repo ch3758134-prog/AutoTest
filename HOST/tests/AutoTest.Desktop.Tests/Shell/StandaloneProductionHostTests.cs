@@ -165,20 +165,41 @@ public sealed class StandaloneProductionHostTests
     }
 
     [Fact]
-    public void ProductionScannerUsesOnlySelectedComAndCannotArmFromHidKeyboard()
+    public void ProductionScannerUsesRealComOrBoundHidButNeverUnboundKeyboard()
     {
-        // No injected mock barcode or hardware PASS. The deployed production
-        // composition root must not register all USB keyboard HID devices as
-        // a second physical ECU-identity authority.
-        Assert.DoesNotContain(typeof(ProductionStationHostViewModel).GetFields(
-            BindingFlags.Instance | BindingFlags.NonPublic),
-            field => field.FieldType == typeof(ProductionHidScanner));
+        // The production WINDOW owns the actual Raw Input hook; the host
+        // exposes one physical scanner model shared with a selected COM port.
+        // Neither input grants START by itself, and typed keyboard text is
+        // not an authorized production source.
+        var window = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "ProductionStationWindow.xaml.cs"));
+        Assert.Contains("new ProductionHidScanner(", window);
+        Assert.Contains("_hidScanner.Attach(this);", window);
         Assert.Null(typeof(ProductionStationHostViewModel).GetMethod("AttachScanner"));
         var operatorSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Scanner.cs"));
-        Assert.Contains("ProductionScanSourcePolicy.IsSelectedCom(", operatorSource);
+        Assert.Contains("ProductionScanSourcePolicy.IsSelectedPhysicalSource(", operatorSource);
         Assert.Contains("observation, _scanner.ConnectedPort", operatorSource);
-        Assert.Contains("输入来源未确认", operatorSource);
+        Assert.Contains("_scanner.ConnectedHidPath, _scanner.IsHidConnected", operatorSource);
+
+        const string hid = @"\\?\HID#VID_1234&PID_5678#A";
+        var acceptedHid = new PhysicalBarcodeObservation("HYDEPB-LvTong-00001",
+            "HID:" + hid, DateTimeOffset.UtcNow);
+        Assert.True(ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+            acceptedHid, null, false, hid, hidVerified: true));
+        Assert.False(ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+            acceptedHid, null, false, hid, hidVerified: false));
+        Assert.False(ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+            new PhysicalBarcodeObservation(acceptedHid.RawBarcode,
+                "KEYBOARD", acceptedHid.CapturedAtUtc),
+            null, false, hid, hidVerified: true));
+        Assert.False(ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+            acceptedHid, null, false,
+            @"\\?\HID#VID_1234&PID_5678#B", hidVerified: true));
+        Assert.True(ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+            new PhysicalBarcodeObservation(acceptedHid.RawBarcode,
+                "COM5", acceptedHid.CapturedAtUtc),
+            "COM5", true, null, false));
     }
 
     [Fact]
