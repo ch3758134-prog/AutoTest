@@ -141,18 +141,17 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
         {
             _autosaveTimer.Stop();
             if (_disposed) return;
-            if (IsBusy || HasNewStepDraft || _realTest.IsRunning ||
-                CanAutoPersist?.Invoke() == false)
-            {
-                // A transient busy state or open step-property overlay
-                // cannot silently drop auto-save forever. Retry the pending
-                // immutable TEST snapshot once the editor is available;
-                // never save a provisional mapping/STEP draft.
-                if (IsDirty) _autosaveTimer.Start();
-                return;
-            }
             try
             {
+                if (IsBusy || HasNewStepDraft || _realTest.IsRunning ||
+                    CanAutoPersist?.Invoke() == false)
+                {
+                    // A transient busy state or open property overlay cannot
+                    // drop pending autosave, and an uncommitted STEP draft
+                    // must never be written to the saved engineering project.
+                    if (IsDirty) _autosaveTimer.Start();
+                    return;
+                }
                 if (IsDirty) await SaveAsync(silent: true);
             }
             catch (Exception error) when (error is not OutOfMemoryException)
