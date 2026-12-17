@@ -130,8 +130,17 @@ public sealed class StationEcuProjectRegistry
 
     public async Task<StationEcuProject?> GetSelectedAsync(CancellationToken ct = default)
     {
-        var saved = (await ReadAsync(ct)).Selected;
-        return saved is null ? null : await OpenSameProjectAsync(saved, ct);
+        var saved = await ReadAsync(ct);
+        if (saved.Selected is not { } selected) return null;
+        // Selection identifies a registered ProjectId, not an independent
+        // manifest route. An older saved selection may point to a location
+        // superseded by Add/Relocate; always open the catalog's one path.
+        var registered = saved.Projects.SingleOrDefault(
+            project => project.ProjectId == selected.ProjectId);
+        if (registered is null)
+            throw new InvalidDataException(
+                "上次选中的 ECU 工程不在工位工程列表中，请重新选择。");
+        return await OpenSameProjectAsync(registered, ct);
     }
 
     private static bool SameKey(string modelA, string customerA,
