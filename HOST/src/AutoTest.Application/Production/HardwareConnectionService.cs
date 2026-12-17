@@ -511,13 +511,18 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             {
                 if (!trace.Valid) Record("CAN RX 异常：" + trace.Detail);
             };
+            // Bind every CAN observer to the exact connected USB generation
+            // BEFORE scheduling its asynchronous hub reader. Old buffered
+            // frames may be drained by a canceled reader, but must never
+            // reach a new station capture or the engineering CAN monitor.
+            var observationEpoch = Interlocked.Increment(ref _epochCounter);
+            Interlocked.Exchange(ref _currentEpoch, observationEpoch);
             _monitorStop = new CancellationTokenSource();
             _monitorTasks = new[]
             {
-                ObserveBusAsync(_hub, BusRole.DutCan, _monitorStop.Token),
-                ObserveBusAsync(_hub, BusRole.KeypadCan, _monitorStop.Token)
+                ObserveBusAsync(_hub, BusRole.DutCan, observationEpoch, _monitorStop.Token),
+                ObserveBusAsync(_hub, BusRole.KeypadCan, observationEpoch, _monitorStop.Token)
             };
-            Interlocked.Exchange(ref _currentEpoch, Interlocked.Increment(ref _epochCounter));
             Interlocked.Exchange(ref _clampCapabilityEpoch,
                 hasClampReadback ? CurrentStationEpoch : 0);
             MarkKeyRequestUnknown();
@@ -553,7 +558,8 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
         return snapshot;
     }
 
-    private async Task ObserveBusAsync(CanFrameHub hub, BusRole role, CancellationToken ct)
+    private async Task ObserveBusAsync(CanFrameHub hub, BusRole role,
+        long observationEpoch, CancellationToken ct)
     {
         try
         {
@@ -561,6 +567,13 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
                 CanBackpressurePolicy.DropWithLossFact, 1024);
             await foreach (var frame in hub.SubscribeAsync(spec, ct).ConfigureAwait(false))
             {
+                // Canceled/old CAN traffic is neither a fresh ECU observation
+                // nor evidence for the new inspection, even when the same
+                // physical USB path reconnects with a different generation.
+                if (ct.IsCancellationRequested ||
+                    CurrentStationEpoch != observationEpoch ||
+                    !ReferenceEquals(_hub, hub))
+                    break;
                 if (IsFlashSecuritySensitive) continue; // Do not publish raw Seed/Key frames.
                 // A closed window or bad UI observer must never terminate the
                 // long-lived CAN receiver for all tools and tests.
