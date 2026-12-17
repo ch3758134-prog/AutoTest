@@ -96,9 +96,39 @@ public sealed partial class ProjectWorkspaceService
         }
         catch
         {
-            if (replaced && !committed && File.Exists(backup) &&
-                (await HashFileAsync(path, CancellationToken.None).ConfigureAwait(false)).Equals(hash, StringComparison.OrdinalIgnoreCase))
-                File.Replace(backup, path, null);
+            if (replaced && !committed && File.Exists(backup) && File.Exists(path))
+            {
+                // The original commit may have failed because another process
+                // advanced the manifest. Restore the prior asset only when the
+                // latest readable manifest STILL references those prior bytes;
+                // otherwise a stale rollback could destroy the other writer's
+                // newly committed file. Keep the backup for explicit recovery.
+                try
+                {
+                    var observed = await HashFileAsync(
+                        path, CancellationToken.None).ConfigureAwait(false);
+                    if (string.Equals(observed, hash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var latest = await ProjectRepository.OpenDefinitionAsync(
+                            current.ManifestPath, CancellationToken.None).ConfigureAwait(false);
+                        var pinned = latest.Assets.SingleOrDefault(a => a.Id == source.Id);
+                        if (pinned is not null && pinned.Kind == source.Kind &&
+                            pinned.Revision == source.Revision &&
+                            string.Equals(pinned.RelativePath, source.RelativePath,
+                                StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(pinned.Sha256, source.Sha256,
+                                StringComparison.OrdinalIgnoreCase))
+                            File.Replace(backup, path, null);
+                    }
+                }
+                catch (Exception recoveryError) when (
+                    recoveryError is IOException or UnauthorizedAccessException or
+                    InvalidDataException or ProjectDataException)
+                {
+                    // The original failed save is authoritative. Never guess
+                    // another process's manifest or erase the recovery backup.
+                }
+            }
             throw;
         }
         finally
