@@ -270,20 +270,33 @@ details{display:none}}
                 receipt.StartSource == "SOFTWARE_START" ? "软件开始" : "工程启动"))
             .Append("</div></details></footer></main></body></html>");
 
+        // The production ZIP verifier accepts at most 64 MiB of a
+        // structured HTML report. Do not publish a report the same run can
+        // never archive, or leave an oversized partial result on disk.
+        var reportBytes = System.Text.Encoding.UTF8.GetBytes(html.ToString());
+        if (reportBytes.Length is < 32 or > 64 * 1024 * 1024)
+            throw new InvalidDataException(
+                "检测报告大小异常，无法保存为可归档的正式记录。");
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew,
                 FileAccess.Write, FileShare.None, 65536,
                 FileOptions.WriteThrough))
-            using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false)))
             {
-                writer.Write(html.ToString());
-                writer.Flush();
+                stream.Write(reportBytes);
                 stream.Flush(flushToDisk: true);
             }
             RequireUncommitted(receipt, folder);
             File.Move(temp, path, overwrite: true);
+            // The parent's JSON and HTML are the exact bytes certified by
+            // the final marker. Detect a damaged HTML write now, not after
+            // the fixture has already released and the ZIP is assembled.
+            using var verification = File.OpenRead(path);
+            if (verification.Length != reportBytes.Length ||
+                !SHA256.HashData(verification).AsSpan().SequenceEqual(
+                    SHA256.HashData(reportBytes)))
+                throw new IOException("本次检测报告写入后 SHA256 回读不一致。");
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
         return path;
