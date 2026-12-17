@@ -50,6 +50,36 @@ public sealed class ProductionInspectionArchiveTests
         return id;
     }
 
+    [Fact]
+    public void OneDamagedParentReceiptDoesNotHideOtherFinishedStationHistory()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-history-corrupt-isolation-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var validId = Save(folder, started, "检测未完成",
+                started.AddMinutes(1), "DUT-VALID", commit: true);
+            var corrupt = Guid.NewGuid().ToString("N");
+            File.WriteAllText(Path.Combine(folder, corrupt + ".json"),
+                "{broken-json");
+            var empty = Guid.NewGuid().ToString("N");
+            File.WriteAllText(Path.Combine(folder, empty + ".json"), " ");
+
+            var rows = ProductionInspectionArchive.ReadHistory(archiveRoot: root);
+            var valid = Assert.Single(rows);
+            Assert.Equal(validId, valid.InspectionId);
+            Assert.Equal("DUT-VALID", valid.DutSerial);
+            Assert.Equal("未完成", valid.Result);
+            Assert.Null(valid.EvidenceArchivePath);
+            Assert.Equal("{broken-json",
+                File.ReadAllText(Path.Combine(folder, corrupt + ".json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Theory]
     [InlineData(0L, 0L, true)]
     [InlineData(2L, 3L, true)]
