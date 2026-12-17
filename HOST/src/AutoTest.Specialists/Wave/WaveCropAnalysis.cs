@@ -120,17 +120,27 @@ public static class WaveCropAnalysis
                     "有效波形采样质量不足：" + sectionQuality.Reason);
         }
 
-        var values = captured.Samples.Select(x => Math.Abs(x.Sample.Value)).ToArray();
-        var peak = SustainedPeak(values);
+        var samples = captured.Samples;
+        var peak = SustainedPeak(captured);
+        if (!double.IsFinite(peak))
+            return new(null, false, "INVALID_CURRENT_SAMPLES",
+                "电流采样存在非有限数值，不能判定执行结果。");
         var threshold = Math.Max(1e-8, peak * 0.04);
-        var active = values.Select(x => x > threshold).ToArray();
+        bool ActiveAt(int index) =>
+            Math.Abs(samples[index].Sample.Value) > threshold;
         const int stableCount = 3;
-        var stableActivity = Enumerable.Range(0, active.Length - stableCount + 1)
-            .Any(index => active[index] && active[index + 1] && active[index + 2]);
+        var stableActivity = false;
+        for (var i = 0; i + stableCount <= samples.Length; i++)
+        {
+            if (!ActiveAt(i) || !ActiveAt(i + 1) || !ActiveAt(i + 2))
+                continue;
+            stableActivity = true;
+            break;
+        }
         // Missing pre-action zero is an acquisition boundary problem,
         // even when only one or two initial observations are nonzero. Do
         // not call it a proved physical no-current FAIL before this check.
-        if (active.Take(stableCount).Any(x => x))
+        if (ActiveAt(0) || ActiveAt(1) || ActiveAt(2))
             return new(null, false, "MISSING_PRE_ACTION_BASELINE",
                 "采集开始时电流已在变化；请将采集起点提前。");
         if (!stableActivity)
@@ -139,7 +149,8 @@ public static class WaveCropAnalysis
         // A single late CAN outlier is not proof that the actuator never
         // returned to zero. Require sustained nonzero current at the end
         // before declaring a physical functional failure.
-        if (active.TakeLast(stableCount).All(x => x))
+        if (ActiveAt(samples.Length - 3) &&
+            ActiveAt(samples.Length - 2) && ActiveAt(samples.Length - 1))
             return new(null, true, "CURRENT_NOT_RETURNED_ZERO",
                 "采集窗口结束时电机电流仍未回到零点。");
         return new(null, false, "INCOMPLETE_RETURN_BASELINE",
@@ -238,9 +249,7 @@ public static class WaveCropAnalysis
             return new(null, null, "保留完整波形，可直接调整 A/B。");
 
         var samples = signal.Samples;
-        var magnitudes = samples.Select(sample =>
-            Math.Abs(sample.Sample.Value)).ToArray();
-        var peak = SustainedPeak(magnitudes);
+        var peak = SustainedPeak(signal);
         if (!double.IsFinite(peak) || peak <= 1e-8)
             return new(null, null, "保留完整波形，可直接调整 A/B。");
 
@@ -249,16 +258,17 @@ public static class WaveCropAnalysis
         // 4% of sustained peak removes near-zero jitter. A single high
         // outlier cannot erase the real action by inflating the threshold.
         var threshold = Math.Max(1e-8, peak * 0.04);
-        var active = magnitudes.Select(value => value > threshold).ToArray();
+        bool ActiveAt(int index) =>
+            Math.Abs(samples[index].Sample.Value) > threshold;
 
         // Consecutive samples suppress isolated CAN noise. Keep all
         // intervening low/zero sections between the first and last runs.
         const int stableSamples = 3;
         int firstActive = -1;
         int lastActive = -1;
-        for (var i = 0; i <= active.Length - stableSamples; i++)
+        for (var i = 0; i <= samples.Length - stableSamples; i++)
         {
-            if (!active[i] || !active[i + 1] || !active[i + 2])
+            if (!ActiveAt(i) || !ActiveAt(i + 1) || !ActiveAt(i + 2))
                 continue;
             if (firstActive < 0) firstActive = i;
             lastActive = i + stableSamples - 1;
@@ -267,9 +277,11 @@ public static class WaveCropAnalysis
         // Auto-boundaries require actual zero-level samples both BEFORE the
         // departure and AFTER the final return. Otherwise use the full range.
         if (firstActive < stableSamples || lastActive < 0 ||
-            active.Length - lastActive - 1 < stableSamples ||
-            active.Take(stableSamples).Any(x => x) ||
-            active.TakeLast(stableSamples).Any(x => x))
+            samples.Length - lastActive - 1 < stableSamples ||
+            ActiveAt(0) || ActiveAt(1) || ActiveAt(2) ||
+            ActiveAt(samples.Length - 3) ||
+            ActiveAt(samples.Length - 2) ||
+            ActiveAt(samples.Length - 1))
             return new(null, null, "保留完整波形，可直接调整 A/B。");
 
         // The first sample after a sustained run need NOT be a genuine
@@ -277,11 +289,11 @@ public static class WaveCropAnalysis
         // forming another three-sample run. Require a fresh stable zero
         // window and never crop away an unfinished end-of-capture response.
         var returnedIndex = lastActive + 1;
-        while (returnedIndex + stableSamples <= active.Length &&
-            (active[returnedIndex] || active[returnedIndex + 1] ||
-             active[returnedIndex + 2]))
+        while (returnedIndex + stableSamples <= samples.Length &&
+            (ActiveAt(returnedIndex) || ActiveAt(returnedIndex + 1) ||
+             ActiveAt(returnedIndex + 2)))
             returnedIndex++;
-        if (returnedIndex + stableSamples > active.Length)
+        if (returnedIndex + stableSamples > samples.Length)
             return new(null, null, "未取得完整连续回零采样，保留原始波形。");
 
         var origin = signal.Origin.Utc;
