@@ -55,6 +55,56 @@ public sealed class WaveFeatureAnalysisTests
     }
 
     [Fact]
+    public void TwoMotorCaptureCanLocateActiveCurrentEvenWhenOtherMotorRemainsAtZero()
+    {
+        var active = Action();
+        var resting = Series(_ => 0);
+        var suggestion = WaveCropAnalysis.Suggest([active, resting], []);
+        Assert.True(suggestion.Reliable, suggestion.Reason);
+        Assert.InRange(suggestion.StartSeconds!.Value, .5, 1.2);
+        Assert.InRange(suggestion.EndSeconds!.Value, 4.3, 5.0);
+        Assert.True(WaveCropAnalysis.HasSamplesInInterval(
+            [active, resting], suggestion.StartSeconds.Value,
+            suggestion.EndSeconds.Value));
+        var twoChannels = WaveCropAnalysis.ForStandard(
+            [active, resting], suggestion.StartSeconds.Value,
+            suggestion.EndSeconds.Value);
+        Assert.Equal(2, twoChannels.Length);
+        Assert.All(twoChannels, wave => Assert.True(wave.Samples.Length > 2));
+    }
+
+    [Fact]
+    public void TwoMotorCaptureStillRejectsUnfinishedCompanionMotorAction()
+    {
+        var active = Action();
+        var unfinished = Series(t => t >= 2.5 ? 3 : 0);
+        var suggestion = WaveCropAnalysis.Suggest([active, unfinished], []);
+        Assert.False(suggestion.Reliable);
+        Assert.Null(suggestion.StartSeconds);
+        Assert.Null(suggestion.EndSeconds);
+    }
+
+    [Fact]
+    public void TwoMotorsWithNoCurrentMustNotInventAnAutomaticSelection()
+    {
+        var first = Series(_ => 0);
+        var second = Series(_ => 0);
+        var result = WaveCropAnalysis.Suggest([first, second], []);
+        Assert.False(result.Reliable);
+    }
+
+    [Fact]
+    public void StaggeredMotorActivityUsesFirstDepartureAndLastReturn()
+    {
+        var left = Series(t => t >= 1 && t < 2.5 ? 2 : 0);
+        var right = Series(t => t >= 3 && t < 4.5 ? 2 : 0);
+        var cut = WaveCropAnalysis.Suggest([left, right], []);
+        Assert.True(cut.Reliable, cut.Reason);
+        Assert.InRange(cut.StartSeconds!.Value, .5, 1.2);
+        Assert.InRange(cut.EndSeconds!.Value, 4.3, 5.0);
+    }
+
+    [Fact]
     public void OneIsolatedCanSpikeCannotHideTheRealMotorCurrentAction()
     {
         var physical = Series(t =>
