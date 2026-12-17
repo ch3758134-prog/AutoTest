@@ -23,6 +23,9 @@ public sealed partial class ProjectWorkspaceService
         var bytes = await BoundedProjectFileReader.ReadAsync(
             full, BoundedProjectFileReader.MaximumForKind(KeyActionsKind), ct);
         var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        if (!string.Equals(sha, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new ProjectDataException("KEY_CATALOG_FILE_CONFLICT",
+                "按键动作库文件已偏离工程清单，不能将外部修改当作已保存资源。");
         var document = KeyActionCatalogCodec.Decode(bytes);
         return new KeyActionCatalogSession(project.Definition.Id, project.ManifestPath,
             asset.Id, asset.Revision, sha, document);
@@ -60,8 +63,11 @@ public sealed partial class ProjectWorkspaceService
                 if (current.Definition.Assets[i].Id == opened.AssetId) { index = i; break; }
             if (index < 0) throw new ProjectDataException("KEY_CATALOG_REMOVED", "动作库已被移除。");
             var asset = current.Definition.Assets[index];
-            if (asset.Kind != KeyActionsKind)
-                throw new ProjectDataException("KEY_CATALOG_STALE", "动作库修订已变化，请重新打开。");
+            if (asset.Kind != KeyActionsKind ||
+                asset.Revision != opened.AssetRevision ||
+                !string.Equals(asset.Sha256, opened.FileSha256, StringComparison.OrdinalIgnoreCase))
+                throw new ProjectDataException("KEY_CATALOG_STALE",
+                    "动作库修订或工程引用已变化，请重新打开，不能覆盖现有资源。");
             await EnsureManifestUnchangedAsync(current, ct);
             var file = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
             var actual = await HashFileAsync(file, ct);
@@ -82,8 +88,9 @@ public sealed partial class ProjectWorkspaceService
                     throw new ProjectDataException("KEY_CONTROLLER_STALE", "Controller 文件已变化。");
             }
             var tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            var bak = file + ".bak";
-            var manifestAttempted = false;
+            var bak = file + "." + Guid.NewGuid().ToString("N") + ".bak";
+            var replaced = false;
+            var manifestCommitted = false;
             try
             {
                 await File.WriteAllBytesAsync(tmp, bytes, ct);
@@ -94,6 +101,7 @@ public sealed partial class ProjectWorkspaceService
                     StringComparison.OrdinalIgnoreCase))
                     throw new ProjectDataException("KEY_CATALOG_FILE_CONFLICT", "保存前动作库发生变化。");
                 File.Replace(tmp, file, bak);
+                replaced = true;
                 var reloaded = KeyActionCatalogCodec.Decode(
                     await BoundedProjectFileReader.ReadAsync(
                         file, BoundedProjectFileReader.MaximumForKind(KeyActionsKind), ct));
@@ -103,9 +111,9 @@ public sealed partial class ProjectWorkspaceService
                 var nextProject = (current.Definition with
                 { Assets = current.Definition.Assets.SetItem(index, nextAsset) }).WithRevision().Validate();
                 await EnsureManifestUnchangedAsync(current, ct);
-                manifestAttempted = true;
                 await ProjectRepository.SaveDefinitionAsync(nextProject, current.ManifestPath,
                     ct, expectedManifestSha256: current.ManifestSha256);
+                manifestCommitted = true;
                 var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
                 var hash = await HashFileAsync(current.ManifestPath, ct);
                 Current = new OpenProjectContext(verified, current.ManifestPath, hash);
@@ -116,13 +124,30 @@ public sealed partial class ProjectWorkspaceService
             }
             catch
             {
-                if (!manifestAttempted && File.Exists(bak) && File.Exists(file) &&
-                    (await HashFileAsync(file, CancellationToken.None)).Equals(newSha,
+                // A failed manifest compare-and-swap must not strand the new
+                // asset bytes under the old project revision. Only restore the
+                // transaction's own backup while both files still have the
+                // exact byte identities observed before replacement.
+                if (replaced && !manifestCommitted &&
+                    File.Exists(bak) && File.Exists(file) &&
+                    string.Equals(await HashFileAsync(file, CancellationToken.None),
+                        newSha, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(await HashFileAsync(current.ManifestPath,
+                        CancellationToken.None), current.ManifestSha256,
                         StringComparison.OrdinalIgnoreCase))
-                    File.Copy(bak, file, true);
+                    File.Replace(bak, file, null);
                 throw;
             }
-            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            finally
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+                if (manifestCommitted && File.Exists(bak))
+                {
+                    try { File.Delete(bak); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
         }
         finally { _writeLock.Release(); }
     }
