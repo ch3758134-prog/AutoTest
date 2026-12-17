@@ -117,6 +117,92 @@ public sealed class ProjectConfigurationWorkflowTests
     }
 
     [Fact]
+    public async Task WaveSettingsCannotSaveObsoleteDbcPinAfterActualProjectDbcReplacement()
+    {
+        var parent = Parent();
+        try
+        {
+            var source = Path.Combine(parent, "motor.dbc");
+            const string firstDbc = """
+                VERSION "1.0"
+                BU_: ECU Tester
+                BO_ 291 MotorStatus: 8 ECU
+                 SG_ Current : 0|16@1+ (0.1,0) [0|6553.5] "A" Tester
+                """;
+            await File.WriteAllTextAsync(source, firstDbc);
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("EPB", parent);
+            var dbc = await workspace.ImportDbcAsync(source);
+            var wave = await workspace.CreateConfigurationAsync(
+                ProjectWorkspaceService.WaveSettingsKind, "左电机");
+            var opened = await workspace.OpenConfigurationAsync(wave.Id);
+            var selected = ((WaveSettingsDocument)opened.Document) with
+            {
+                DbcAssetId = dbc.Id.Value, DbcAssetRevision = dbc.Revision,
+                DbcAssetFingerprint = dbc.Sha256,
+                CanId = 291, SignalName = "Current", Unit = "A"
+            };
+            var saved = await workspace.SaveConfigurationAsync(opened, selected);
+            Assert.Equal(dbc.Id.Value,
+                ((WaveSettingsDocument)saved.Document).DbcAssetId);
+
+            // Replacing the real project DBC advances its pinned revision;
+            // the configuration must not silently keep the old fingerprint.
+            await File.WriteAllTextAsync(source,
+                firstDbc.Replace("(0.1,0)", "(0.2,0)"));
+            var revisedDbc = await workspace.ImportDbcAsync(source);
+            Assert.Equal(dbc.Id, revisedDbc.Id);
+            Assert.True(revisedDbc.Revision > dbc.Revision);
+
+            var beforeRevision = workspace.Current!.Definition.Revision;
+            var beforeBytes = await File.ReadAllBytesAsync(saved.FilePath);
+            var obsolete = selected with { Name = "旧指纹草稿" };
+            var error = await Assert.ThrowsAsync<ProjectDataException>(
+                () => workspace.SaveConfigurationAsync(saved, obsolete));
+            Assert.Equal("CONFIG_ASSET_STALE", error.Code);
+            Assert.Equal(beforeRevision, workspace.Current!.Definition.Revision);
+            Assert.Equal(beforeBytes, await File.ReadAllBytesAsync(saved.FilePath));
+
+            var rebound = obsolete with
+            {
+                DbcAssetRevision = revisedDbc.Revision,
+                DbcAssetFingerprint = revisedDbc.Sha256
+            };
+            var current = await workspace.SaveConfigurationAsync(saved, rebound);
+            Assert.Equal(saved.AssetRevision + 1, current.AssetRevision);
+            Assert.Equal(revisedDbc.Sha256,
+                ((WaveSettingsDocument)current.Document).DbcAssetFingerprint);
+        }
+        finally { Directory.Delete(parent, true); }
+    }
+
+    [Fact]
+    public async Task WaveSettingsCannotSaveMissingOrForgedEvidencePin()
+    {
+        var parent = Parent();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("EPB", parent);
+            var asset = await workspace.CreateConfigurationAsync(
+                ProjectWorkspaceService.WaveSettingsKind, "电流分析");
+            var opened = await workspace.OpenConfigurationAsync(asset.Id);
+            var modified = ((WaveSettingsDocument)opened.Document) with
+            {
+                EvidenceAssetId = Guid.NewGuid(),
+                EvidenceAssetRevision = 1,
+                EvidenceAssetFingerprint = new string('A', 64)
+            };
+            var previous = workspace.Current!.Definition.Revision;
+            var error = await Assert.ThrowsAsync<ProjectDataException>(
+                () => workspace.SaveConfigurationAsync(opened, modified));
+            Assert.Equal("CONFIG_ASSET_STALE", error.Code);
+            Assert.Equal(previous, workspace.Current!.Definition.Revision);
+        }
+        finally { Directory.Delete(parent, true); }
+    }
+
+    [Fact]
     public void FlashSettings_DoNotContainExecutablePhysicalAuthorization()
     {
         var profile = FlashSettingsDocument.Create("Flash");
