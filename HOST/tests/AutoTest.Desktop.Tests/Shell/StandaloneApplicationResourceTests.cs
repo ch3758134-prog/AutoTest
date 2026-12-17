@@ -54,6 +54,30 @@ public sealed class StandaloneApplicationResourceTests
     }
 
     [Fact]
+    public void ProductionCanReceiveObserverOnlyEnqueuesImmutableRows()
+    {
+        var file = Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionInspectionCapture.cs");
+        var source = File.ReadAllText(file);
+        var append = source.IndexOf("private void Append(object row", StringComparison.Ordinal);
+        var observe = source.IndexOf("private void OnFrame(", append, StringComparison.Ordinal);
+        var writer = source.IndexOf("private async Task WriteAsync()", observe,
+            StringComparison.Ordinal);
+        var close = source.IndexOf("public async Task CloseAsync()", writer,
+            StringComparison.Ordinal);
+        Assert.True(append >= 0 && observe > append && writer > observe &&
+            close > writer, "Production capture source structure changed.");
+        Assert.Contains("Channel<object> _queue", source);
+        // Ingress counters are reserved only for actually enqueued events.
+        Assert.Contains("_queue.Writer.TryWrite(row)", source[append..observe]);
+        Assert.DoesNotContain("JsonSerializer.Serialize(", source[append..writer]);
+        // The sole existing disk writer serializes those immutable envelopes.
+        Assert.Contains("JsonSerializer.Serialize(row)", source[writer..close]);
+        Assert.Contains("stream.Flush(flushToDisk: true)", source[writer..close]);
+        Assert.Contains("rows != accepted", source);
+    }
+
+    [Fact]
     public void ProductionLoadsOnlyRelevantSharedThemeResources()
     {
         var desktopApp = Path.Combine(Root, "Desktop", "App.xaml");
