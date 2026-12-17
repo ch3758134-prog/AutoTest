@@ -172,6 +172,44 @@ public sealed class StationBarcodeMatcherTests
     }
 
     [Fact]
+    public async Task LegacyBrokenScanRuleReportsRepairableErrorWithoutOverwritingProject()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-legacy-scan-draft-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var editor = new ProjectWorkspaceService();
+            await editor.CreateAsync("Hyd", root);
+            await editor.SaveProjectInfoAsync("Hyd", "HYDEPB", "LvTong");
+            var valid = editor.Current!;
+            // An old authoring draft can be opened even if its optional
+            // barcode rule is incomplete; that draft is never physical
+            // production authority until it has been repaired.
+            var broken = (valid.Definition with
+            {
+                BarcodeExpectation = new AutoTest.Projects.Project.ProjectBarcodeExpectation(
+                    "-", [null!])
+            }).WithRevision().Validate();
+            await AutoTest.Projects.Project.ProjectRepository.SaveDefinitionAsync(
+                broken, valid.ManifestPath,
+                expectedManifestSha256: valid.ManifestSha256);
+            var reopen = new ProjectWorkspaceService();
+            await reopen.OpenAsync(valid.ManifestPath);
+            var original = File.ReadAllBytes(valid.ManifestPath);
+
+            var error = await Assert.ThrowsAsync<
+                AutoTest.Projects.Project.ProjectDataException>(() =>
+                reopen.SetEcuModelCodeAsync("HYDEPC"));
+            Assert.Equal("PROJECT_SCAN_EXPECTATION", error.Code);
+            Assert.Contains("扫码字段规则不完整", error.Message);
+            Assert.Equal(original, File.ReadAllBytes(valid.ManifestPath));
+            Assert.Equal("HYDEPB", reopen.Current!.Definition.EcuModelCode);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task FixedPositionRuleRejectsModelWidthChangeWithoutChangingSavedProject()
     {
         var root = Path.Combine(Path.GetTempPath(),
