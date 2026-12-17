@@ -26,6 +26,26 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public async Task OneFailingUsbStatusListenerCannotBlockAnotherObserver()
+    {
+        await using var hardware = new HardwareConnectionService();
+        var receivedEpochs = new List<long>();
+        hardware.ConnectionChanged += _ =>
+            throw new InvalidOperationException("An unrelated UI listener failed");
+        hardware.ConnectionChanged += epoch => receivedEpochs.Add(epoch);
+
+        // Exercise the actual event dispatcher without injecting fake CAN,
+        // pretending a USB device connected or changing the MCU protocol.
+        var publish = typeof(HardwareConnectionService).GetMethod(
+            "PublishConnectionChanged",
+            System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(publish);
+        publish!.Invoke(hardware, [0L]);
+        Assert.Equal([0L], receivedEpochs);
+    }
+
+    [Fact]
     public async Task UsbEpochChangeTerminatesPendingPhysicalStartAndStopsAcceptedRun()
     {
         await using var hardware = new HardwareConnectionService();
