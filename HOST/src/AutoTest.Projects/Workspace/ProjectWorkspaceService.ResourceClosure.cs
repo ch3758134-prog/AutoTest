@@ -46,6 +46,10 @@ public sealed partial class ProjectWorkspaceService
         var actual = await HashFileAsync(path, ct).ConfigureAwait(false);
         if (!actual.Equals(expectedFileHash, StringComparison.OrdinalIgnoreCase))
             throw new ProjectDataException("FILE_CHANGED", "文件在编辑期间被其他操作修改，请重新打开：" + source.Name);
+        // A caller's edit-session fingerprint is not an authorization to
+        // replace arbitrary bytes. The manifest is the single authority for
+        // every resource save, including programmatically supplied sessions.
+        VerifyEditorAssetReceipt(source, actual);
         var hash = Convert.ToHexString(SHA256.HashData(replacement)).ToLowerInvariant();
         if (actual.Equals(hash, StringComparison.OrdinalIgnoreCase)) return current;
         var updated = source with { Revision = checked(source.Revision + 1), Sha256 = hash };
