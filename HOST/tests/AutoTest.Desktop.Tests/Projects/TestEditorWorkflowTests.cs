@@ -94,7 +94,7 @@ public sealed class TestEditorWorkflowTests
 
             var error = await Assert.ThrowsAsync<ProjectDataException>(
                 () => workspace.SaveTestEditorAsync(editor, tx.Current));
-            Assert.Equal("TEST_FILE_CONFLICT", error.Code);
+            Assert.Equal("FILE_CHANGED", error.Code);
             Assert.Equal(revision, workspace.Current!.Definition.Revision);
             Assert.Contains(" ", await File.ReadAllTextAsync(editor.FilePath));
         }
