@@ -35,54 +35,54 @@ public static class FlashLabEvidenceExporter
                 using (var zip = new ZipArchive(output,
                     ZipArchiveMode.Create, leaveOpen: true))
                 {
-                var traceIncluded = !string.IsNullOrWhiteSpace(rawJsonl) && File.Exists(rawJsonl);
-                var summary = new
-                {
-                    Product = "AutoTest FlashLab",
-                    ExportedUtc = DateTimeOffset.UtcNow,
-                    Scope = "REAL_SESSION_DIAGNOSTICS",
-                    ResultPolicy = "A prepared plan alone is not a successful ECU flash. Use actual CAN/UDS evidence, per-block acknowledgments, reset and APP verification.",
-                    Profile = profile is null ? null : new
+                    var traceIncluded = !string.IsNullOrWhiteSpace(rawJsonl) && File.Exists(rawJsonl);
+                    var summary = new
                     {
-                        profile.EcuModelCode,
-                        profile.ProgrammingMethodId,
-                        profile.FirmwareDisplayName,
-                        profile.FirmwareSha256,
-                        profile.EcuCanKbps,
-                        profile.AppRequestCanId,
-                        profile.AppResponseCanId,
-                        profile.BootRequestCanId,
-                        profile.BootResponseCanId,
-                        profile.FlashStart,
-                        profile.FlashEndInclusive,
-                        profile.BlockLength
-                    },
-                    PreparedPlan = prepared is null ? null : new
+                        Product = "AutoTest FlashLab",
+                        ExportedUtc = DateTimeOffset.UtcNow,
+                        Scope = "REAL_SESSION_DIAGNOSTICS",
+                        ResultPolicy = "A prepared plan alone is not a successful ECU flash. Use actual CAN/UDS evidence, per-block acknowledgments, reset and APP verification.",
+                        Profile = profile is null ? null : new
+                        {
+                            profile.EcuModelCode,
+                            profile.ProgrammingMethodId,
+                            profile.FirmwareDisplayName,
+                            profile.FirmwareSha256,
+                            profile.EcuCanKbps,
+                            profile.AppRequestCanId,
+                            profile.AppResponseCanId,
+                            profile.BootRequestCanId,
+                            profile.BootResponseCanId,
+                            profile.FlashStart,
+                            profile.FlashEndInclusive,
+                            profile.BlockLength
+                        },
+                        PreparedPlan = prepared is null ? null : new
+                        {
+                            prepared.Fingerprint,
+                            prepared.FirmwareSha256,
+                            prepared.SecuritySha256,
+                            prepared.SecurityProviderKind,
+                            prepared.FlashStart,
+                            prepared.FlashEndInclusive,
+                            prepared.PlannedBytes,
+                            BlockCount = prepared.Blocks.Length
+                        },
+                        StageDisplayAtExport = stageText,
+                        RawDeviceTraceIncluded = traceIncluded,
+                        Important = "Only raw hardware observations are evidence of actual ECU behavior. Operator must confirm power, target identity and station safety."
+                    };
+                    Write(zip, "session.json", JsonSerializer.Serialize(summary,
+                        new JsonSerializerOptions { WriteIndented = true }));
+                    Write(zip, "ui-log.txt", string.Join(Environment.NewLine, visibleLog));
+                    if (traceIncluded)
                     {
-                        prepared.Fingerprint,
-                        prepared.FirmwareSha256,
-                        prepared.SecuritySha256,
-                        prepared.SecurityProviderKind,
-                        prepared.FlashStart,
-                        prepared.FlashEndInclusive,
-                        prepared.PlannedBytes,
-                        BlockCount = prepared.Blocks.Length
-                    },
-                    StageDisplayAtExport = stageText,
-                    RawDeviceTraceIncluded = traceIncluded,
-                    Important = "Only raw hardware observations are evidence of actual ECU behavior. Operator must confirm power, target identity and station safety."
-                };
-                Write(zip, "session.json", JsonSerializer.Serialize(summary,
-                    new JsonSerializerOptions { WriteIndented = true }));
-                Write(zip, "ui-log.txt", string.Join(Environment.NewLine, visibleLog));
-                if (traceIncluded)
-                {
-                    var entry = zip.CreateEntry("device-raw.jsonl", CompressionLevel.Optimal);
-                    using var dest = entry.Open();
-                    using var src = new FileStream(rawJsonl!, FileMode.Open, FileAccess.Read,
-                        FileShare.ReadWrite);
-                    src.CopyTo(dest);
-                }
+                        var entry = zip.CreateEntry("device-raw.jsonl", CompressionLevel.Optimal);
+                        using var dest = entry.Open();
+                        using var src = new FileStream(rawJsonl!, FileMode.Open, FileAccess.Read,
+                            FileShare.ReadWrite);
+                        src.CopyTo(dest);
+                    }
                 }
                 output.Flush(flushToDisk: true);
             }
