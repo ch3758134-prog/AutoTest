@@ -499,7 +499,7 @@ public static class ProductionInspectionArchive
         // distinguishing MCU RX observations from USB-only TX ACKs.
         if (!entries.TryGetValue("can/inspection.jsonl", out var rawCan))
             throw new InvalidDataException("检测档案缺少真实 CAN 原始记录。");
-        long observedCan = 0, acknowledgedTx = 0;
+        long observedCan = 0, observedDutCan = 0, acknowledgedTx = 0;
         static JsonDocument ReadCanRow(string text)
         {
             try
@@ -573,6 +573,7 @@ public static class ProductionInspectionArchive
                             throw new InvalidDataException(
                                 "正式检测的 CAN 接收事实包含丢帧，禁止发布 PASS/FAIL。");
                         observedCan++;
+                        if (bus.GetString() == "DutCan") observedDutCan++;
                     }
                     else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF")
                         acknowledgedTx++;
@@ -614,9 +615,15 @@ public static class ProductionInspectionArchive
             throw new InvalidDataException(
                 "CAN 原始记录包含损坏的 UTF-8 字节，不允许发布检测结果。", error);
         }
+        // A KEY-board CAN observation is not an ECU response. Formal
+        // production requires a physically observed DUT CAN bus frame, not
+        // a USB transmit acknowledgement or a frame from the KEY simulator.
+        if (formalOutcome && observedDutCan == 0)
+            throw new InvalidDataException(
+                "正式检测没有任何 ECU CAN 实际接收帧；KEY CAN 和发送 ACK 不能代替 DUT 总线证据。");
         // Even a stopped or failed inspection must not publish incorrect
-        // CAN counts. Only the additional requirement of at least one real
-        // RX frame is exclusive to a formal PASS/functional FAIL.
+        // CAN counts. Only the additional requirement of actual ECU RX
+        // is exclusive to a formal PASS/functional FAIL.
         if (!root.TryGetProperty("CanReceived", out var expectedRx) ||
             !expectedRx.TryGetInt64(out var received) || received < 0 ||
             !root.TryGetProperty("CanTxUsbAcknowledged", out var expectedTx) ||
