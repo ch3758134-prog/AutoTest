@@ -508,10 +508,13 @@ public sealed partial class MainWindowViewModel
             if (now - _lastMonitorStatusUpdate >= TimeSpan.FromSeconds(1))
             {
                 _lastMonitorStatusUpdate = now;
-                CanMonitorDisplayStatus = skippedCan + skippedDecoded == 0
-                    ? "RX / TX-ACK · 8 次/秒 · 最近 500 条"
-                    : "显示限流：CAN " + skippedCan + " / DBC " + skippedDecoded +
-                      " 条未入列表（不代表硬件丢帧）";
+                CanMonitorDisplayStatus = _displayUsbEpoch <= 0 ||
+                    !_hardware.IsConnected
+                    ? "USB 已断开 · 等待新 CAN 会话"
+                    : skippedCan + skippedDecoded == 0
+                        ? "RX / TX-ACK · 8 次/秒 · 最近 500 条"
+                        : "显示限流：CAN " + skippedCan + " / DBC " +
+                          skippedDecoded + " 条未入列表（不代表硬件丢帧）";
                 CanIdMonitorDisplayStatus = CanIdRecords.Count + " 个 ID";
             }
         }
