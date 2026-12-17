@@ -60,6 +60,10 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     private Task<string>? _sealedCanSha256;
 
     public string ArchivePath => _archivePath;
+    // Monitored by the existing operator execution: a disk writer failure
+    // must request a controlled STOP immediately, not remain latent until
+    // the final ZIP is assembled after physical actions finish.
+    public Task WriterCompletion => _writer;
     // MCU bridge drop counts are cumulative over the USB session, not over
     // this inspection. Subtract the counter captured at physical START.
     public long Dropped
