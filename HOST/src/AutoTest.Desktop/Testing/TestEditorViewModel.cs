@@ -268,17 +268,22 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
             _pausedDebugPhase == TestPhase.Test);
         StopRunCommand = new DelegateCommand(() =>
         {
-            // Stop must also cancel USB/DBC/RECORD preparation, before the
-            // step runner exists and can accept RequestStop().
+            // Editor autosave, project loading and inspector changes also
+            // set IsBusy. They do not own a physical TEST lease, so a click
+            // during those activities must never stop another real executor.
+            if (!_runLaunchPending && _singleRunCancellation is null)
+                return;
             _runLaunchCancelled = true;
             _singleRunCancellation?.Cancel();
-            _realTest.RequestStop();
-            if (_runLaunchPending && !IsBusy)
+            if (_singleRunCancellation is not null)
+                _realTest.RequestStop();
+            if (_runLaunchPending && _singleRunCancellation is null)
             {
                 RunVisualStatus = "已取消";
-                RunCurrentStep = "当前步骤：—";
+                RunCurrentStep = "本次运行未启动";
             }
-        }, () => IsBusy || _runLaunchPending);
+        }, () => _runLaunchPending ||
+            (_singleRunCancellation is not null && IsBusy));
         RefreshMappings();
         RefreshTree(null);
         ReportResourceIssuesOnOpen();
