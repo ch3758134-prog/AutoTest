@@ -62,6 +62,11 @@ public sealed class OperatorReceiptWriterTests
                 .GetProperty("Findings")[0].GetProperty("Actual").GetString());
 
             var html = File.ReadAllText(htmlPath);
+            var htmlBytes = File.ReadAllBytes(htmlPath);
+            Assert.Equal(System.Text.Encoding.UTF8.GetBytes(html), htmlBytes);
+            Assert.False(htmlBytes.AsSpan().StartsWith(
+                System.Text.Encoding.UTF8.GetPreamble()));
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
             Assert.Contains("ECU 工程验证报告", html);
             Assert.Contains("静态驻车 &lt;验证&gt;", html);
             Assert.Contains("实测：1", html);
