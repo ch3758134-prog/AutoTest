@@ -32,6 +32,42 @@ public sealed partial class ProjectWorkspaceService
         };
     }
 
+    /// <summary>
+    /// An unchanged document is still an editor SAVE request. It must not
+    /// report success after a project switch, a newer asset revision, an
+    /// external manifest replacement or a file change on disk.
+    /// This path performs no writes and shares the active writer's lock.
+    /// </summary>
+    private async Task VerifyUnchangedEditorSessionAsync(
+        ProjectId projectId, string manifestPath, AssetId assetId,
+        int revision, string savedSha256, CancellationToken ct)
+    {
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            var current = Current ??
+                throw new InvalidOperationException("当前 ECU 工程已经关闭。");
+            if (current.Definition.Id != projectId ||
+                !string.Equals(current.ManifestPath, manifestPath,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new ProjectDataException("EDITOR_PROJECT_CHANGED",
+                    "工程已经切换，请重新打开对应资源。");
+            await EnsureManifestUnchangedAsync(current, ct).ConfigureAwait(false);
+            var asset = current.Definition.Assets.SingleOrDefault(
+                a => a.Id == assetId);
+            if (asset is null || asset.Revision != revision ||
+                !string.Equals(asset.Sha256, savedSha256,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new ProjectDataException("EDITOR_SESSION_STALE",
+                    "该资源在其他位置已经更新，请重新打开后保存。");
+            var path = ProjectPathPolicy.Normalize(current.RootDirectory,
+                asset.RelativePath);
+            var actual = await HashFileAsync(path, ct).ConfigureAwait(false);
+            VerifyEditorAssetReceipt(asset, actual);
+        }
+        finally { _writeLock.Release(); }
+    }
+
     // Save one edited file, not a recursive rewrite of the project.
     // The editor's observed content is used only to prevent lost updates.
     private static async Task<OpenProjectContext> SaveEditedResourceAsync(
