@@ -699,6 +699,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         CanReceived = Received,
                         CanTxUsbAcknowledged = Interlocked.Read(ref _transmitAcknowledged),
                         DroppedEvents = Dropped,
+                        CanMalformedIndications = MalformedIndications,
                         TimestampNote = "Host arrival timestamps; TX USB ACK is not bus TX proof",
                         CaptureScope = "MCU observed ECU/KEY CAN frames excluding security-sensitive FLASH frames suppressed by the hardware monitor",
                         Files = files
