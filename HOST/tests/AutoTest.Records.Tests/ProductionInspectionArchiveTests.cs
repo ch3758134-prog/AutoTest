@@ -69,7 +69,8 @@ public sealed class ProductionInspectionArchiveTests
         bool contradictContinuation = false,
         bool falseFunctionalFailure = false, bool mismatchRawFail = false,
         long caseDroppedEvents = 0,
-        string? rawCanOverride = null)
+        string? rawCanOverride = null,
+        bool omitFinalCanNewline = false)
     {
         var caseAssetId = Guid.NewGuid();
         const string caseRelativePath = "assets/current.test.json";
@@ -83,7 +84,8 @@ public sealed class ProductionInspectionArchiveTests
             ["report.html"] = File.ReadAllBytes(html),
             ["can/inspection.jsonl"] = emptyCanStream ? Array.Empty<byte>() :
                 rawCanOverride is not null ?
-                    Encoding.UTF8.GetBytes(rawCanOverride + "\n") :
+                    Encoding.UTF8.GetBytes(rawCanOverride +
+                        (omitFinalCanNewline ? "" : "\n")) :
                 Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
                 {
                     TimeUtc = DateTimeOffset.UtcNow,
@@ -99,7 +101,7 @@ public sealed class ProductionInspectionArchiveTests
                         Convert.ToHexString(Encoding.UTF8.GetBytes(canContents)
                             .Take(8).ToArray()),
                     LostFrames = 0L
-                }) + "\n"),
+                }) + (omitFinalCanNewline ? "" : "\n")),
             ["snapshot/project.autotest"] = Encoding.UTF8.GetBytes("test-project"),
             ["snapshot/flash-profile.json"] = JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -506,6 +508,33 @@ public sealed class ProductionInspectionArchiveTests
                 ProductionInspectionArchive.CommitTerminal(started, id,
                     "检测未完成", root, requireArchive: true));
             Assert.Contains("CAN 原始帧数", error.Message);
+            Assert.False(File.Exists(Path.Combine(folder,
+                stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void ProductionArchiveCannotCertifyALastCanRowWithoutNewline()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-can-eof-boundary-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(3), "ECU-TRUNCATED-CAN", commit: false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN_RX",
+                omitFinalCanNewline: true);
+            var failure = Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.Contains("末行", failure.Message);
             Assert.False(File.Exists(Path.Combine(folder,
                 stem + ".committed.json")));
         }
