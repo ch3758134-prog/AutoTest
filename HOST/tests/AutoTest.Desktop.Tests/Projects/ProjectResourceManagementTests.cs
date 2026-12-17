@@ -1,8 +1,10 @@
 using System.IO;
+using System.Collections.Immutable;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using AutoTest.Projects.Resources;
 using AutoTest.Projects.KeyActions;
+using AutoTest.Testing.Authoring;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Projects;
@@ -550,6 +552,53 @@ public sealed class ProjectResourceManagementTests
                 ProjectPathPolicy.Normalize(root, relative));
             Assert.Equal("PATH_OUTSIDE_ROOT", failure.Code);
             Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task InitialBlankCaseCanBeEditedButDoesNotAuthorizePhysicalProduction()
+    {
+        var root = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("ECU", root);
+            var draft = await AutomaticTestResourceContract.ResolveAsync(created);
+            Assert.Single(draft.Cases);
+            Assert.False(draft.CanExecute);
+            Assert.Contains(draft.Issues, issue =>
+                issue.Contains("尚未编写启用的 TEST 步骤", StringComparison.Ordinal));
+            Assert.Throws<InvalidDataException>(draft.RequireExecutable);
+
+            var caseAsset = Assert.Single(created.Definition.Assets,
+                asset => asset.Kind == ProjectWorkspaceService.TestProgramKind);
+            var session = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var enabledStep = StepNode.Create("Wait", "等待采集")
+                .WithProperty("milliseconds", "10");
+            var withStep = session.Document with
+            {
+                Phases = session.Document.Phases.SetItem(
+                    TestPhase.Test, session.Document.Get(TestPhase.Test).Add(enabledStep))
+            };
+            await workspace.SaveTestEditorAsync(session, withStep);
+            var executable = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.True(executable.CanExecute,
+                string.Join("；", executable.Issues));
+
+            var reopened = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var disabled = reopened.Document with
+            {
+                Phases = reopened.Document.Phases.SetItem(TestPhase.Test,
+                    reopened.Document.Get(TestPhase.Test)
+                        .Select(step => step.WithProperty("enabled", "false"))
+                        .ToImmutableArray())
+            };
+            await workspace.SaveTestEditorAsync(reopened, disabled);
+            var noActiveSteps = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.False(noActiveSteps.CanExecute);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
