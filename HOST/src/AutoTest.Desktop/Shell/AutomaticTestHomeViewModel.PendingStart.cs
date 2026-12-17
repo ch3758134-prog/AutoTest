@@ -63,7 +63,9 @@ public sealed partial class AutomaticTestHomeViewModel
             gate = new ProductionPhysicalKeyGate(_hardware,
                 station.Fixture.StartInput, station.Fixture.PauseInput,
                 station.Fixture.StopInput, _hardware.CurrentStationEpoch,
-                (message, pressedLevel) => OnUi(() => RequestEmergencyStop(message, pressedLevel)),
+                (message, pressedLevel) => OnUi(() => RequestEmergencyStop(
+                    message, pressedLevel,
+                    systemFault: !pressedLevel.HasValue)),
                 () => OnUi(RequestOperatorPause),
                 () => OnUi(RequestOperatorResume));
             _pendingPhysicalStart = gate;
