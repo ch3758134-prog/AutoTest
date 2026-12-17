@@ -56,6 +56,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     private long _transmitAcknowledged;
     private int _closed;
     private long _closedDropped;
+    private long _closedMalformedIndications;
     // This task is installed exactly once at close and pins the last
     // successfully flushed JSONL bytes before packaging can begin.
     private Task<string>? _sealedCanSha256;
@@ -76,13 +77,25 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         }
     }
 
+    public long MalformedIndications
+    {
+        get
+        {
+            lock (_captureGate)
+                return _closed != 0
+                    ? _closedMalformedIndications : ReadMalformedIndications();
+        }
+    }
+
+    private long ReadMalformedIndications() =>
+        Math.Max(0, _hardware.CanMalformedIndications - _initialMalformedIndications);
+
     private long ReadLiveDropped() => _dropped +
         Math.Max(_sourceLostFrames,
             Math.Max(0, _hardware.CanIngressDropped - _initialIngressDropped) +
             Math.Max(0, _hardware.CanSubscriptionDropped -
                 _initialSubscriptionDropped)) +
-        Math.Max(0, _hardware.CanMalformedIndications -
-            _initialMalformedIndications);
+        ReadMalformedIndications();
     public long Received => Interlocked.Read(ref _received);
     // A KEY-board observation is not evidence that the ECU CAN bus
     // actually returned a frame. Formal release requires DUT CAN itself.
@@ -214,6 +227,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                 // Freeze source deltas at the same boundary as the queued
                 // CAN rows. Later station traffic is not this inspection.
                 _closedDropped = ReadLiveDropped();
+                _closedMalformedIndications = ReadMalformedIndications();
                 _closed = 1;
                 _hardware.FrameObserved -= OnFrame;
                 _hardware.FrameTransmitAcknowledged -= OnTransmitAcknowledged;
