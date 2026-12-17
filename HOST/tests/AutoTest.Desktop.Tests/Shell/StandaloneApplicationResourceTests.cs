@@ -73,6 +73,8 @@ public sealed class StandaloneApplicationResourceTests
         Assert.DoesNotContain("JsonSerializer.Serialize(", source[append..writer]);
         // The sole existing disk writer serializes those immutable envelopes.
         Assert.Contains("JsonSerializer.Serialize(row)", source[writer..close]);
+        Assert.Contains("_queue.Reader.ReadAllAsync()", source[writer..close]);
+        Assert.Contains(".ConfigureAwait(false)", source[writer..close]);
         Assert.Contains("stream.Flush(flushToDisk: true)", source[writer..close]);
         Assert.Contains("rows != accepted", source);
     }
