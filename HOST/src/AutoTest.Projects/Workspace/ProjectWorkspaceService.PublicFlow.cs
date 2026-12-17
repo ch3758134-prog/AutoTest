@@ -93,7 +93,7 @@ public sealed partial class ProjectWorkspaceService
         {
             await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
                 opened.ManifestPath, opened.AssetId, opened.AssetRevision,
-                opened.FileHash, ct);
+                opened.FileHash, opened.FilePath, ct);
             return opened;
         }
         var bytes = new UTF8Encoding(false).GetBytes(serialized);
@@ -112,6 +112,8 @@ public sealed partial class ProjectWorkspaceService
             if (asset.Kind != PublicFlowKind)
                 throw new ProjectDataException("FLOW_REVISION_CONFLICT",
                     "公共流程修订发生变化，请重新加载；不得覆盖旧修订。");
+            RequireCurrentEditorAsset(current, asset, opened.AssetRevision,
+                opened.FileHash, opened.FilePath);
             // Apply the existing graph validator to the actual proposed
             // document BEFORE any file or project revision is written.
             // A pinned child may have been changed outside this editor.
