@@ -188,6 +188,72 @@ public sealed class ProjectResourceManagementTests
         finally { Directory.Delete(parent, recursive: true); }
     }
 
+    [Fact]
+    public async Task OpenEditorsRejectExternalTestCaseAndExecutionOrderChangesInLiveWorkspace()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var context = workspace.Current!;
+            var testCase = Assert.Single(context.Definition.Assets,
+                x => x.Kind == ProjectWorkspaceService.TestProgramKind);
+            var order = Assert.Single(context.Definition.Assets,
+                x => x.Kind == ProjectWorkspaceService.TestProjectKind);
+
+            // These are syntactically valid changes after the whole project
+            // was opened. Editor admission must still reject both SHA drifts.
+            await File.AppendAllTextAsync(ProjectPathPolicy.Normalize(
+                context.RootDirectory, testCase.RelativePath), " ");
+            await File.AppendAllTextAsync(ProjectPathPolicy.Normalize(
+                context.RootDirectory, order.RelativePath), " ");
+
+            var caseError = await Assert.ThrowsAsync<ProjectDataException>(
+                () => workspace.OpenTestEditorAsync(testCase.Id));
+            var orderError = await Assert.ThrowsAsync<ProjectDataException>(
+                () => workspace.OpenTestProjectEditorAsync(order.Id));
+            Assert.Equal("RESOURCE_CHANGED", caseError.Code);
+            Assert.Equal("RESOURCE_CHANGED", orderError.Code);
+            Assert.Equal(context.Definition.Id, workspace.Current!.Definition.Id);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
+    public async Task DbcAndConfigurationEditorsRejectExternalFileChangesWithoutReopeningProject()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var source = Path.Combine(parent, "known.dbc");
+            await File.WriteAllTextAsync(source, """
+                VERSION "1.0"
+                BU_: ECU Tester
+                BO_ 291 Status: 8 ECU
+                 SG_ Speed : 0|16@1+ (0.1,0) [0|6553.5] "km/h" Tester
+                """);
+            var dbc = await workspace.ImportDbcAsync(source);
+            var controller = await workspace.CreateConfigurationAsync(
+                ProjectWorkspaceService.ControllerKind, "按键板");
+            var context = workspace.Current!;
+            await File.AppendAllTextAsync(ProjectPathPolicy.Normalize(
+                context.RootDirectory, dbc.RelativePath), "\n");
+            await File.AppendAllTextAsync(ProjectPathPolicy.Normalize(
+                context.RootDirectory, controller.RelativePath), " ");
+
+            var dbcError = await Assert.ThrowsAsync<ProjectDataException>(
+                () => workspace.OpenDbcEditorAsync(dbc.Id));
+            var configError = await Assert.ThrowsAsync<ProjectDataException>(
+                () => workspace.OpenConfigurationAsync(controller.Id));
+            Assert.Equal("RESOURCE_CHANGED", dbcError.Code);
+            Assert.Equal("RESOURCE_CHANGED", configError.Code);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
     private static string TemporaryDirectory()
     {
         var p = Path.Combine(Path.GetTempPath(), "autotest-resources-" + Guid.NewGuid().ToString("N"));
