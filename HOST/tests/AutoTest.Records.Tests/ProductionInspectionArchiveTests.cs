@@ -470,6 +470,34 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void InterruptedInspectionArchiveCannotClaimUnobservedCanFrames()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-incomplete-can-count-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "检测未完成",
+                started.AddSeconds(2), "ECU-STOPPED", commit: false);
+            var stem = id.ToString("N");
+            // One real JSONL row in this file fixture, never two.
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN_RX",
+                claimedCanReceived: 2, includeProjectClosure: true);
+            var error = Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "检测未完成", root, requireArchive: true));
+            Assert.Contains("CAN 原始帧数", error.Message);
+            Assert.False(File.Exists(Path.Combine(folder,
+                stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void OversizedSingleCanJsonlRowCannotBeAllocatedBeforeLengthIsChecked()
     {
         var root = Path.Combine(Path.GetTempPath(),
