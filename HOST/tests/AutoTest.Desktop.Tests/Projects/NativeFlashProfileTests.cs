@@ -107,6 +107,11 @@ public sealed class NativeFlashProfileTests
     [InlineData("../outside.dll")]
     [InlineData("assets/../../unsafe.dll")]
     [InlineData("/root/absolute.hex")]
+    [InlineData("FLASH/固件/HEX.hex:old")]
+    [InlineData("FLASH/固件/CON.hex")]
+    [InlineData("FLASH/固件/LPT1.bin")]
+    [InlineData("FLASH/固件/firmware.hex. ")]
+    [InlineData("FLASH/固件/payload?.hex")]
     public void ProjectAssetsMustNotEscapeProjectRoot(string path)
     {
         Assert.Throws<InvalidDataException>(() =>
