@@ -142,7 +142,7 @@ public sealed class ProjectResourceManagementTests
                 workspace.Current.RootDirectory, asset.RelativePath);
             // A valid JSON document with different bytes is still not the
             // project-approved resource. It must not become a new edit base.
-            await File.AppendAllTextAsync(file, "\\n ");
+            await File.AppendAllTextAsync(file, " ");
             var error = await Assert.ThrowsAsync<ProjectDataException>(
                 () => workspace.OpenKeyActionsAsync());
             Assert.Equal("KEY_CATALOG_FILE_CONFLICT", error.Code);
