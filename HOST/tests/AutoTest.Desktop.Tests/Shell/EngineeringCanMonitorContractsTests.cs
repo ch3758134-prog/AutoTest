@@ -58,6 +58,18 @@ public sealed class EngineeringCanMonitorContractsTests
     }
 
     [Fact]
+    public void LiveDbcRowsAndSelectedIdUseSameChineseSignalState()
+    {
+        var monitor = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "MainWindowViewModel.CanMonitor.cs"));
+        Assert.Contains("Quality = SignalStatusLabel(reading.Status);", monitor);
+        Assert.Contains("SignalStatusLabel(reading.Status));", monitor);
+        Assert.Contains("TestSignalStatus.LostFrames => \"有缺口\"", monitor);
+        Assert.Contains("TestSignalStatus.DecodeError => \"解码失败\"", monitor);
+        Assert.DoesNotContain("reading.Status.ToString()", monitor);
+    }
+
+    [Fact]
     public void CanTxAckMonitorTimestampIsCapturedBeforeDispatcherBatch()
     {
         var monitor = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
