@@ -9,6 +9,34 @@ namespace AutoTest.Desktop.Tests.Testing;
 public sealed class TestEditorInteractionStateTests
 {
     [Fact]
+    public void TestEditorDirtyCacheTracksImmutableUndoRedoAndSavedSnapshot()
+    {
+        var saved = TestDocument.Create("large TEST");
+        var transaction = new StepEditTransaction(saved);
+        Assert.Same(saved, transaction.Current);
+        transaction.Insert(TestPhase.Test, null, null, 0,
+            StepNode.Create("Wait"));
+        var changed = transaction.Current;
+        Assert.NotSame(saved, changed);
+        Assert.NotEqual(TestDocumentCodec.Serialize(saved),
+            TestDocumentCodec.Serialize(changed));
+        transaction.Undo();
+        Assert.Same(saved, transaction.Current);
+        transaction.Redo();
+        Assert.Same(changed, transaction.Current);
+
+        // The WPF property reads the same immutable instances until a
+        // genuine authoring edit/undo/save. This prevents repeated full
+        // serialization on selection, scroll or command CanExecute.
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorViewModel.cs"));
+        Assert.Contains("ReferenceEquals(saved, _dirtySavedInstance)", source);
+        Assert.Contains("ReferenceEquals(current, _dirtyCurrentInstance)", source);
+        Assert.Contains("_dirtySavedBytes = TestDocumentCodec.Serialize(saved)", source);
+        Assert.Contains("TestDocumentCodec.Serialize(current)", source);
+    }
+
+    [Fact]
     public void StableStepAndBranchIdentitySurviveTreeRebuild()
     {
         var phase = new StepTreeItem(StepTreeItemKind.Phase, TestPhase.Test, "测试");
