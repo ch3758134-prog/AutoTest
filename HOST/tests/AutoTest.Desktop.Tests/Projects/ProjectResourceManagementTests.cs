@@ -254,6 +254,40 @@ public sealed class ProjectResourceManagementTests
         finally { Directory.Delete(parent, recursive: true); }
     }
 
+    [Fact]
+    public async Task EngineeringEditorsRejectOversizedProjectPlanAndConfigurationBeforeDecoding()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var plan = Assert.Single(workspace.Current!.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+            var wave = await workspace.CreateConfigurationAsync(
+                ProjectWorkspaceService.WaveSettingsKind, "电流设置");
+            var context = workspace.Current!;
+            foreach (var asset in new[] { plan, wave })
+            {
+                var path = ProjectPathPolicy.Normalize(
+                    context.RootDirectory, asset.RelativePath);
+                // Valid assets in both formats have a 2 MiB decoder bound.
+                // The editor must reject growth before allocating 8 MiB.
+                await using (var stream = new FileStream(
+                    path, FileMode.Open, FileAccess.Write, FileShare.Read))
+                    stream.SetLength(ProjectPathPolicy.MaximumResourceBytes(asset.Kind) + 1);
+            }
+
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => workspace.OpenTestProjectEditorAsync(plan.Id));
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => workspace.OpenConfigurationAsync(wave.Id));
+            Assert.Equal(context.Definition.Revision,
+                workspace.Current!.Definition.Revision);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
     private static string TemporaryDirectory()
     {
         var p = Path.Combine(Path.GetTempPath(), "autotest-resources-" + Guid.NewGuid().ToString("N"));
