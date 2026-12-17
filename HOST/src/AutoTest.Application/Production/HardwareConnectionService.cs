@@ -540,7 +540,8 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             _link = link;
             _usb = pending;
             _hub = new CanFrameHub();
-            _bridge = new HardwareCanReceiveBridge(pending, _hub);
+            _bridge = new HardwareCanReceiveBridge(pending, _hub,
+                suppressObservation: () => IsFlashSecuritySensitive);
             _bridge.Trace += trace =>
             {
                 if (!trace.Valid) Record("CAN RX 异常：" + trace.Detail);
