@@ -153,6 +153,47 @@ public sealed class ProductionCatalogRoutingTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Theory]
+    [InlineData("CON.hex")]
+    [InlineData("DEVICE/LPT1.json")]
+    [InlineData("FLASH/固件/firmware.bin:shadow")]
+    [InlineData("WAVE/采集/record.json. ")]
+    public async Task PackagePreflightRejectsReservedWindowsResourcePaths(
+        string invalidEntry)
+    {
+        var root = TempDirectory();
+        try
+        {
+            var archivePath = Path.Combine(root, "invalid-path.atpkg");
+            var manifestName = ProductionProjectPackageService.ProjectManifestName("HydEPB");
+            var bytes = new byte[] { 0x12, 0x34 };
+            var sha = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(bytes));
+            var package = new ProductionPackageManifest(
+                ProductionPackageManifest.CurrentSchema,
+                Guid.NewGuid(), 1, "HydEPB", sha, new string('B', 64),
+                [
+                    new ProductionPackageFile(manifestName, sha, bytes.Length),
+                    new ProductionPackageFile(invalidEntry, sha, bytes.Length)
+                ]);
+            using (var zip = System.IO.Compression.ZipFile.Open(
+                       archivePath, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var header = zip.CreateEntry(
+                           ProductionProjectPackageService.MetadataEntry).Open())
+                    System.Text.Json.JsonSerializer.Serialize(header, package);
+                using (var manifest = zip.CreateEntry(manifestName).Open())
+                    manifest.Write(bytes);
+                using (var resource = zip.CreateEntry(invalidEntry).Open())
+                    resource.Write(bytes);
+            }
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProductionProjectPackageService.ValidateArchiveAsync(archivePath));
+            Assert.False(Directory.Exists(Path.Combine(root, "installed")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task ValidPackageHeaderButCorruptPayloadLeavesNoProjectDirectory()
     {
