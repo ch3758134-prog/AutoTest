@@ -74,6 +74,7 @@ public sealed partial class ProjectWorkspaceService
             var bytes = await BoundedProjectFileReader.ReadAsync(
                 path, 8 * 1024 * 1024, ct).ConfigureAwait(false);
             var hash = Convert.ToHexString(SHA256.HashData(bytes));
+            VerifyEditorAssetReceipt(asset, hash);
             var document = PublicFlowCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
             return new PublicFlowEditorSession(current.Definition.Id, current.ManifestPath,
                 asset.Id, asset.Revision, asset.Name, path, hash, document);
