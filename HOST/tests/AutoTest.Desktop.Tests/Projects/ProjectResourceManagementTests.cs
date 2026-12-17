@@ -255,6 +255,48 @@ public sealed class ProjectResourceManagementTests
     }
 
     [Fact]
+    public async Task FailedKeyActionManifestReplacementRestoresOriginalResource()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var opened = await workspace.CreateKeyActionsAsync();
+            var context = workspace.Current!;
+            var asset = Assert.Single(context.Definition.Assets,
+                x => x.Id == opened.AssetId);
+            var path = ProjectPathPolicy.Normalize(
+                context.RootDirectory, asset.RelativePath);
+            var before = await File.ReadAllBytesAsync(path);
+            var manifestBefore = await File.ReadAllBytesAsync(context.ManifestPath);
+            var edited = opened.Document with
+            {
+                Actions = opened.Document.Actions.Add(
+                    KeyActionDefinition.Create("需回滚", 0))
+            };
+
+            // The manifest can be read but must not be replaced while open
+            // without FileShare.Delete. This forces a real Windows filesystem
+            // commit failure AFTER the action file has been replaced.
+            using (var manifestLease = new FileStream(context.ManifestPath,
+                       FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await Assert.ThrowsAnyAsync<IOException>(() =>
+                    workspace.SaveKeyActionsAsync(opened, edited));
+            }
+
+            Assert.Equal(before, await File.ReadAllBytesAsync(path));
+            Assert.Equal(manifestBefore,
+                await File.ReadAllBytesAsync(context.ManifestPath));
+            Assert.Equal(context.Definition.Revision,
+                workspace.Current!.Definition.Revision);
+            Assert.Empty((await workspace.OpenKeyActionsAsync()).Document.Actions);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
     public async Task EngineeringEditorsRejectOversizedProjectPlanAndConfigurationBeforeDecoding()
     {
         var parent = TemporaryDirectory();
