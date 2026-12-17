@@ -618,7 +618,8 @@ public sealed partial class ProjectWorkspaceService
         {
             await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
                 opened.ManifestPath, opened.AssetId, opened.AssetRevision,
-                opened.FileSha256, ct);
+                opened.FileSha256, ct,
+                project => ValidateConfigurationReferences(opened.Kind, document, project));
             return opened;
         }
         await _writeLock.WaitAsync(ct);
