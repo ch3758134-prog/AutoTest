@@ -32,6 +32,13 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
             SingleWriter = false,
             FullMode = BoundedChannelFullMode.Wait
         });
+    // Immutable CAN payloads are retained as received. Formatted hex and
+    // JSON are strictly writer-side work; neither the USB receive callback
+    // nor the WPF dispatcher ever allocates the full text representation.
+    private sealed record CapturedRx(DateTimeOffset TimeUtc,
+        CanFrame Frame, long LostFrames);
+    private sealed record CapturedTxAck(DateTimeOffset TimeUtc,
+        CanFrame Frame);
     private readonly Task _writer;
     private readonly string _rawPath;
     private readonly string _archivePath;
@@ -130,32 +137,16 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         // MCU/bridge LostFrames can repeat the ingress/subscription counters.
         // Dropped reconciles the observed delta with those source counters.
         var frame = observation.Frame;
-        Append(new
-        {
-            TimeUtc = observation.Time.Utc,
-            Kind = "CAN_RX_OBSERVED",
-            Bus = frame.Role.ToString(),
-            frame.Id,
-            frame.ExtendedId,
-            frame.Dlc,
-            Data = Convert.ToHexString(frame.Data.ToArray()),
-            observation.LostFrames
-        }, isReceived: true, lostFrames: observation.LostFrames,
+        Append(new CapturedRx(observation.Time.Utc, frame,
+            observation.LostFrames), isReceived: true,
+            lostFrames: observation.LostFrames,
             isDutReceived: frame.Role == BusRole.DutCan);
     }
 
     private void OnTransmitAcknowledged(CanFrame frame)
     {
-        Append(new
-        {
-            TimeUtc = DateTimeOffset.UtcNow,
-            Kind = "CAN_TX_USB_ACK_NOT_BUS_PROOF",
-            Bus = frame.Role.ToString(),
-            frame.Id,
-            frame.ExtendedId,
-            frame.Dlc,
-            Data = Convert.ToHexString(frame.Data.ToArray())
-        }, isTransmitAcknowledgement: true);
+        Append(new CapturedTxAck(DateTimeOffset.UtcNow, frame),
+            isTransmitAcknowledgement: true);
     }
 
     private async Task WriteAsync()
@@ -169,8 +160,38 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         // threads, not freeze the inspection screen at bus frame rate.
         await foreach (var row in _queue.Reader.ReadAllAsync()
             .ConfigureAwait(false))
-            await writer.WriteLineAsync(JsonSerializer.Serialize(row))
-                .ConfigureAwait(false);
+        {
+            // Render the original immutable CAN observation here, on the
+            // single disk writer. Preserve the exact JSONL field names and
+            // semantic DLC-byte payload used by the archive verifier.
+            var serialized = row switch
+            {
+                CapturedRx rx => JsonSerializer.Serialize(new
+                {
+                    rx.TimeUtc,
+                    Kind = "CAN_RX_OBSERVED",
+                    Bus = rx.Frame.Role.ToString(),
+                    rx.Frame.Id,
+                    rx.Frame.ExtendedId,
+                    rx.Frame.Dlc,
+                    Data = Convert.ToHexString(rx.Frame.Data.AsSpan()),
+                    rx.LostFrames
+                }),
+                CapturedTxAck tx => JsonSerializer.Serialize(new
+                {
+                    tx.TimeUtc,
+                    Kind = "CAN_TX_USB_ACK_NOT_BUS_PROOF",
+                    Bus = tx.Frame.Role.ToString(),
+                    tx.Frame.Id,
+                    tx.Frame.ExtendedId,
+                    tx.Frame.Dlc,
+                    Data = Convert.ToHexString(tx.Frame.Data.AsSpan())
+                }),
+                _ => throw new InvalidDataException(
+                    "生产 CAN 采集遇到未知的写盘帧类型。")
+            };
+            await writer.WriteLineAsync(serialized).ConfigureAwait(false);
+        }
         await writer.FlushAsync().ConfigureAwait(false);
         stream.Flush(flushToDisk: true);
     }
