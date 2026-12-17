@@ -49,6 +49,8 @@ public sealed class StandaloneApplicationResourceTests
         Assert.Contains("inspectionCapture.PackageAndCommitTerminalAsync(",
             source);
         Assert.Contains("productionOutcomeCandidate = null;", source);
+        Assert.Contains("if (!IsOperatorRunning)", source);
+        Assert.Contains("_requestedProductionStartSource = null;", source);
     }
 
     [Fact]
