@@ -502,12 +502,20 @@ public static class ProductionInspectionArchive
         long observedCan = 0, acknowledgedTx = 0;
         using (var canStream = new StreamReader(rawCan.Open()))
         {
-            string? line;
-            while ((line = canStream.ReadLine()) is not null)
+            // StreamReader.ReadLine() allocates the ENTIRE line before a
+            // caller can check its length. A corrupt ZIP can otherwise
+            // allocate arbitrarily large strings on the history screen.
+            // The fixed buffer includes one optional Windows CR character.
+            var buffer = new char[8193];
+            var used = 0;
+            void AcceptLine()
             {
-                if (line.Length is < 2 or > 8192)
+                var count = used > 0 && buffer[used - 1] == '\r'
+                    ? used - 1 : used;
+                if (count is < 2 or > 8192)
                     throw new InvalidDataException("CAN 记录行大小无效。");
-                using var record = JsonDocument.Parse(line,
+                using var record = JsonDocument.Parse(
+                    new string(buffer, 0, count),
                     new JsonDocumentOptions { MaxDepth = 12 });
                 var entry = record.RootElement;
                 var kind = entry.GetProperty("Kind").GetString();
@@ -515,7 +523,23 @@ public static class ProductionInspectionArchive
                 else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF") acknowledgedTx++;
                 else
                     throw new InvalidDataException("CAN 记录含未知事件类型。");
+                used = 0;
             }
+            int character;
+            while ((character = canStream.Read()) != -1)
+            {
+                if (character == '\n')
+                {
+                    AcceptLine();
+                    continue;
+                }
+                if (used >= buffer.Length)
+                    throw new InvalidDataException(
+                        "CAN 原始日志含超限单行，不允许无界读入。");
+                buffer[used++] = (char)character;
+            }
+            // Preserve historical ReadLine EOF semantics for old archives.
+            if (used != 0) AcceptLine();
         }
         if (formalOutcome &&
             (observedCan <= 0 ||
