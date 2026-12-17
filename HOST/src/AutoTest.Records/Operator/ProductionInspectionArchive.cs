@@ -580,8 +580,13 @@ public static class ProductionInspectionArchive
                     buffer[used++] = character;
                 }
             }
-            // Preserve historical ReadLine EOF semantics for old archives.
-            if (used != 0) AcceptLine();
+            // The real station capture writes one complete newline-
+            // terminated JSON object per event. A partial trailing line is
+            // not evidence of another observed CAN frame, even when its JSON
+            // happens to parse. Do not certify truncation as a full run.
+            if (used != 0)
+                throw new InvalidDataException(
+                    "连续 CAN 原始记录末行未完整写入，不允许归档为有效证据。");
         }
         // Even a stopped or failed inspection must not publish incorrect
         // CAN counts. Only the additional requirement of at least one real
