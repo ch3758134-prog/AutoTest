@@ -1381,7 +1381,7 @@ public sealed partial class AutomaticTestHomeViewModel
             flashState = "烧录已启动 · 后续若中断 ECU 状态可能未知";
             OperatorFlashState = flashState;
             Snapshot();
-            AddOperatorEvent("FLASH 开始 · HEX/S19=" + frozen.FirmwareSha256[..12]);
+            AddOperatorEvent("烧录开始");
             try
             {
                 var flash = await ProductionStationExecutionService.ExecuteVerifiedFlashAsync(
@@ -2046,13 +2046,15 @@ public sealed partial class AutomaticTestHomeViewModel
                     // with a candidate PASS after an archive failure or STOP.
                     OperatorRecordState = stoppedBeforeCommit
                         ? "检测已停止，保留未提交的过程记录"
-                        : "测试记录已保存，但报告生成失败：" + error.Message;
+                        : "测试记录已保存，但报告或正式归档未完成：" + error.Message;
                     OperatorRunEvidence = "原始 JSON：" +
                         Path.Combine(formalProduction
                                 ? ProductionInspectionArchive.FolderFor(started, productionDataRoot)
                                 : Path.Combine(receiptDataRoot, "test-records", "operator-verifications"),
                             _operatorRunId.ToString("N") + ".json");
-                    AddOperatorEvent("检测报告或归档失败；原始记录仍可查看：" + error.Message);
+                    AddOperatorEvent(stoppedBeforeCommit
+                        ? "本次检测已停止，正式结果未发布；原始记录已保留。"
+                        : "检测报告或归档失败；原始记录仍可查看：" + error.Message);
                 }
                 else
                 {
