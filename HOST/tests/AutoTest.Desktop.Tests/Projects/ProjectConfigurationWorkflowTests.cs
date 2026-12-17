@@ -24,8 +24,7 @@ public sealed class ProjectConfigurationWorkflowTests
     [Theory]
     [InlineData(ProjectWorkspaceService.ControllerKind)]
     [InlineData(ProjectWorkspaceService.WaveSettingsKind)]
-    [InlineData(ProjectWorkspaceService.FlashSettingsKind)]
-    public async Task CreateReopen_AllConfigKinds_AreFormalAssets(string kind)
+    public async Task CreateReopen_CurrentConfigurationKinds_AreFormalAssets(string kind)
     {
         var parent = Parent();
         try
@@ -41,6 +40,27 @@ public sealed class ProjectConfigurationWorkflowTests
             var reloaded = await other.OpenConfigurationAsync(created.Id);
             Assert.Equal(opened.FileSha256, reloaded.FileSha256);
             Assert.Equal(opened.AssetRevision, reloaded.AssetRevision);
+        }
+        finally { Directory.Delete(parent, true); }
+    }
+
+    [Theory]
+    [InlineData(ProjectWorkspaceService.FlashSettingsKind)]
+    [InlineData(ProjectWorkspaceService.InspectionKind)]
+    public async Task RetiredParallelFlashAndStationConfigurationsAreNotCreated(string kind)
+    {
+        var parent = Parent();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Lab", parent);
+            var before = workspace.Current!.Definition.Revision;
+            var error = await Assert.ThrowsAsync<ProjectDataException>(
+                () => workspace.CreateConfigurationAsync(kind, "旧配置"));
+            Assert.Equal("LEGACY_CONFIGURATION_RETIRED", error.Code);
+            Assert.Equal(before, workspace.Current!.Definition.Revision);
+            Assert.DoesNotContain(workspace.Current.Definition.Assets,
+                asset => asset.Kind == kind);
         }
         finally { Directory.Delete(parent, true); }
     }
@@ -90,7 +110,7 @@ public sealed class ProjectConfigurationWorkflowTests
             var before = workspace.Current!.Definition.Revision;
             var error = await Assert.ThrowsAsync<ProjectDataException>(
                 () => workspace.SaveConfigurationAsync(opened, edited));
-            Assert.Equal("CONFIG_FILE_CONFLICT", error.Code);
+            Assert.Equal("FILE_CHANGED", error.Code);
             Assert.Equal(before, workspace.Current!.Definition.Revision);
         }
         finally { Directory.Delete(parent, true); }
