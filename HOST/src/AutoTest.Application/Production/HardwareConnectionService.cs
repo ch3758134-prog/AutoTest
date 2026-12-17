@@ -1428,10 +1428,14 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             var transmitter = new CanToolCan1Transport(usb, link, gate,
                 () => permit, (direction, frame, outcome) =>
                 {
+                    // FLASH callbacks may arrive after the synchronous
+                    // 0x27 security window has closed. Never emit raw FLASH
+                    // payloads from an asynchronous TX completion: retaining
+                    // CAN ID, DLC and the actual ACK/error is sufficient for
+                    // transport diagnostics and cannot reveal a late Key.
                     Record("FLASH CAN " + direction + " 0x" +
-                        frame.Id.ToString("X") + " DLC=" + frame.Dlc + " " +
-                        (IsFlashSecuritySensitive ? "[SECURITY_REDACTED]" :
-                            Convert.ToHexString(frame.Data.AsSpan())) + " " + outcome);
+                        frame.Id.ToString("X") + " DLC=" + frame.Dlc +
+                        " [PAYLOAD_REDACTED] " + outcome);
                 });
             flashHub = new CanFrameHub(transmitter.TransmitAsync);
             flashBridge = new HardwareCanReceiveBridge(usb, flashHub);
