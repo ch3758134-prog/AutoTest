@@ -77,6 +77,17 @@ public sealed class CanToolCan1Transport(
                 physical.PrepareExactFlashFrame(token,data);
             await session.RequestAsync(MainControllerCodec.CanSend,data,
                 TimeSpan.FromSeconds(3),ct).ConfigureAwait(false);
+            // A late ACK belongs to neither the reconnected controller nor
+            // a revoked FLASH/F1 frame authority. Unlike a retryable read,
+            // a programming frame may already have changed ECU flash memory:
+            // classify the resulting state UNKNOWN and never claim success.
+            if(session.State!=UsbSessionState.Connected ||
+                session.Generation!=lease.SessionGeneration ||
+                !leases.Validate(BusRole.DutCan,lease) ||
+                activeProgrammingPermit()!=token)
+                throw new IOException(
+                    "CAN1 0x40 应答到达时 USB 会话或物理刷写授权已改变；" +
+                    "烧录发送效果未知，不允许沿用旧 ACK。");
             // ONE visible CAN TX row per physical 0x40 request. USB ACK is a
             // result field, not another CAN frame or an ECU acknowledgement.
             trace("TX",onWire,"主控 USB ACK（非 ECU 回复）");
