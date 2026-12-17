@@ -327,6 +327,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
         " / 视图处理异常=" + Interlocked.Read(ref _canMonitorObserverErrors);
     public long RawCanIndicationCount => _usb?.ReceivedCanIndications ?? 0;
     public long CanIngressDropped => _bridge?.DroppedBeforeDecode ?? 0;
+    public long CanMalformedIndications => _bridge?.InvalidFrames ?? 0;
     // Only physical station observer loss invalidates Inspection/TEST.
     // Optional DBC tools and display subscribers own their independent
     // per-subscription loss facts and never poison another physical consumer.
