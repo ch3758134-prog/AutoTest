@@ -58,6 +58,32 @@ public sealed class EngineeringCanMonitorContractsTests
     }
 
     [Fact]
+    public void SharedMcuStatusReadbackCannotPoisonHardwareCacheAfterUsbFault()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "HardwareConnectionService.McuBroadcast.cs"));
+        var start = source.IndexOf(
+            "private async Task<McuBroadcastSnapshot> ReadMcuBroadcastLockedAsync(",
+            StringComparison.Ordinal);
+        var end = source.IndexOf("public async Task<McuBroadcastSnapshot> ReadMcuBroadcastAsync(",
+            start, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var body = source[start..end];
+        Assert.Contains("var requestedEpoch = CurrentStationEpoch;", body);
+        Assert.Contains("var requestedUsb = _usb;", body);
+        Assert.Contains("await requestedUsb.RequestAsync(StationBroadcastProtocol.Status", body);
+        Assert.Contains("requestedEpoch != CurrentStationEpoch", body);
+        Assert.Contains("!ReferenceEquals(_usb, requestedUsb)", body);
+        var post = body.IndexOf("requestedEpoch != CurrentStationEpoch",
+            StringComparison.Ordinal);
+        var cache = body.IndexOf("ObserveMcuBroadcastTable(",
+            StringComparison.Ordinal);
+        Assert.True(post >= 0 && cache > post,
+            "Former USB 0x53 replies must be rejected before MCU cache mutation.");
+        Assert.DoesNotContain("StationBroadcastProtocol.Stop", body);
+    }
+
+    [Fact]
     public void McuPeriodicReadbackCannotRefreshTheWrongUsbGeneration()
     {
         var monitor = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
