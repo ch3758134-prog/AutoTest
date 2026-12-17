@@ -44,6 +44,12 @@
     <None Include="../../src/AutoTest.Desktop/Shell/MainWindowViewModel.AutoUsb.cs"
           Link="SourceContracts/EngineeringAutoUsb.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/MainWindowViewModel.CanMonitor.cs"
+          Link="SourceContracts/MainWindowViewModel.CanMonitor.cs"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Application/Production/HardwareConnectionService.cs"
+          Link="SourceContracts/HardwareConnectionService.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Production/ProductionStationHostViewModel.cs"
           Link="SourceContracts/ProductionStationHost.cs"
           CopyToOutputDirectory="PreserveNewest" />
