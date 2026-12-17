@@ -69,7 +69,8 @@ public static class DeviceEvidenceArchiveWriter
                         .ConfigureAwait(false));
 
                     bool rawLoss = context.TransportDropped > 0 || context.CanIngressDropped > 0 ||
-                                   context.HubDropped > 0 || context.TransportError is not null ||
+                                   context.CanMalformed > 0 || context.HubDropped > 0 ||
+                                   context.TransportError is not null ||
                                    context.OperationLogError is not null;
                     var manifest = new
                     {
