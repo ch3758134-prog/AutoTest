@@ -118,6 +118,20 @@ public static class AutomaticTestResourceContract
         // ProjectExecutionSession, or the UI will reject a valid project that
         // the real shared executor is designed to run.
         var inheritedVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static bool HasEnabledTestAction(IEnumerable<StepNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                if (!StepExecutionPolicy.IsEnabled(node)) continue;
+                // Sequence, If, Loop and Switch are containers, not
+                // physical evidence. A container whose entire subtree is
+                // disabled or empty cannot authorize a production cycle.
+                if (node.Slots.Count == 0 ||
+                    node.Slots.Values.Any(HasEnabledTestAction))
+                    return true;
+            }
+            return false;
+        }
         if (included.Count == 0)
             Flag("自动测试项目没有参与本次执行的用例。", "PROJECT:EMPTY",
                 "项目结构", "缺少有序测试用例", tree.Name,
@@ -159,7 +173,7 @@ public static class AutomaticTestResourceContract
                 // and flashes an ECU without running a TEST operation.
                 // Only the TEST phase counts; IGN setup/cleanup alone is not
                 // evidence that this case has inspected the DUT.
-                if (!effective.Get(TestPhase.Test).Any(StepExecutionPolicy.IsEnabled))
+                if (!HasEnabledTestAction(effective.Get(TestPhase.Test)))
                     Flag("用例「" + entry.DisplayName + "」尚未编写启用的 TEST 步骤。",
                         "PLAN:EMPTY:" + entry.ItemId.ToString("N"),
                         "TEST 步骤", "缺少正式检测步骤", entry.DisplayName,
