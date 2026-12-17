@@ -11,4 +11,8 @@ public interface ICanObservationSource
     event Action<CanFrame>? FrameTransmitAcknowledged;
     long CanIngressDropped { get; }
     long CanSubscriptionDropped { get; }
+    // A malformed physical USB CAN indication is an unobserved frame, not
+    // a valid RX envelope. Production cannot certify complete CAN evidence
+    // while the MCU bridge reports these errors during its own inspection.
+    long CanMalformedIndications { get; }
 }
