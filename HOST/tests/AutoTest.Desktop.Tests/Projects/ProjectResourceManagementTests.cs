@@ -254,6 +254,101 @@ public sealed class ProjectResourceManagementTests
         finally { Directory.Delete(parent, recursive: true); }
     }
 
+    [Theory]
+    [InlineData("test-program")]
+    [InlineData("test-project")]
+    [InlineData("dbc")]
+    [InlineData("wave-settings")]
+    [InlineData("public-flow")]
+    public async Task UnchangedEditorSaveCannotAcknowledgeModifiedDiskResource(
+        string kind)
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            AssetEntry asset;
+            Func<Task> saveUnchanged;
+            switch (kind)
+            {
+                case "test-program":
+                    asset = Assert.Single(workspace.Current!.Definition.Assets,
+                        a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+                    var test = await workspace.OpenTestEditorAsync(asset.Id);
+                    saveUnchanged = async () =>
+                        { _ = await workspace.SaveTestEditorAsync(test, test.Document); };
+                    break;
+                case "test-project":
+                    asset = Assert.Single(workspace.Current!.Definition.Assets,
+                        a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+                    var plan = await workspace.OpenTestProjectEditorAsync(asset.Id);
+                    saveUnchanged = async () =>
+                        { _ = await workspace.SaveTestProjectEditorAsync(plan, plan.Document); };
+                    break;
+                case "dbc":
+                    var source = Path.Combine(parent, "demo.dbc");
+                    await File.WriteAllTextAsync(source, """
+                        VERSION "1"
+                        BU_: ECU Tester
+                        BO_ 291 Status: 8 ECU
+                         SG_ Speed : 0|16@1+ (0.1,0) [0|6553.5] "km/h" Tester
+                        """);
+                    asset = await workspace.ImportDbcAsync(source);
+                    var dbc = await workspace.OpenDbcEditorAsync(asset.Id);
+                    saveUnchanged = async () =>
+                        { _ = await workspace.SaveDbcEditorAsync(dbc); };
+                    break;
+                case "wave-settings":
+                    asset = await workspace.CreateConfigurationAsync(
+                        ProjectWorkspaceService.WaveSettingsKind, "电流配置");
+                    var config = await workspace.OpenConfigurationAsync(asset.Id);
+                    saveUnchanged = async () =>
+                        { _ = await workspace.SaveConfigurationAsync(config, config.Document); };
+                    break;
+                case "public-flow":
+                    asset = await workspace.CreatePublicFlowAsync("公共流程");
+                    var flow = await workspace.OpenPublicFlowEditorAsync(asset.Id);
+                    saveUnchanged = async () =>
+                        { _ = await workspace.SavePublicFlowEditorAsync(flow, flow.Document); };
+                    break;
+                default:
+                    throw new InvalidOperationException("Unexpected test kind");
+            }
+
+            var resource = ProjectPathPolicy.Normalize(
+                workspace.Current!.RootDirectory, asset.RelativePath);
+            var revision = workspace.Current.Definition.Revision;
+            // Still valid UTF-8/JSON/DBC, but no longer the indexed bytes.
+            await File.AppendAllTextAsync(resource, " ");
+            var error = await Assert.ThrowsAsync<ProjectDataException>(
+                saveUnchanged);
+            Assert.Equal("RESOURCE_CHANGED", error.Code);
+            Assert.Equal(revision, workspace.Current.Definition.Revision);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
+    public async Task NoOpSaveOfPreviousProjectCannotClaimCurrentProjectWasSaved()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("First ECU", parent);
+            var first = Assert.Single(workspace.Current!.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+            var editor = await workspace.OpenTestEditorAsync(first.Id);
+            var second = await workspace.CreateAsync("Second ECU", parent);
+            var error = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                workspace.SaveTestEditorAsync(editor, editor.Document));
+            Assert.Equal("EDITOR_PROJECT_CHANGED", error.Code);
+            Assert.Equal(second.Definition.Id, workspace.Current!.Definition.Id);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
     [Fact]
     public async Task FailedKeyActionManifestReplacementRestoresOriginalResource()
     {
