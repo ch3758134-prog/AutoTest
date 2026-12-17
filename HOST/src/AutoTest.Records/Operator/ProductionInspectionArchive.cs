@@ -552,6 +552,9 @@ public static class ProductionInspectionArchive
                         lostField.ValueKind != JsonValueKind.Number ||
                         !lostField.TryGetInt64(out var lost) || lost < 0)
                         throw new InvalidDataException("CAN 接收记录丢帧字段无效。");
+                    if (formalOutcome && lost > 0)
+                        throw new InvalidDataException(
+                            "正式检测的 CAN 接收事实包含丢帧，禁止发布 PASS/FAIL。");
                     observedCan++;
                 }
                 else if (kind == "CAN_TX_USB_ACK_NOT_BUS_PROOF")
