@@ -154,6 +154,54 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task ValidPackageHeaderButCorruptPayloadLeavesNoProjectDirectory()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var destination = Path.Combine(root, "installed");
+            var archivePath = Path.Combine(root, "bad-payload.atpkg");
+            var manifestName = ProductionProjectPackageService.ProjectManifestName("HydEPB");
+            var manifestBytes = System.Text.Encoding.UTF8.GetBytes("{broken");
+            var manifestSha = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(manifestBytes));
+            var profileBytes = new byte[] { 0x12, 0x34 };
+            var package = new ProductionPackageManifest(
+                ProductionPackageManifest.CurrentSchema, Guid.NewGuid(), 1,
+                "HydEPB", manifestSha, new string('A', 64),
+                [
+                    new ProductionPackageFile(manifestName, manifestSha,
+                        manifestBytes.Length),
+                    // The expected hash intentionally does not match the
+                    // actual ZIP member, although length and header are valid.
+                    new ProductionPackageFile(
+                        AutoTest.Specialists.Flash.NativeFlashProfileStore.RelativeProfilePath,
+                        new string('B', 64), profileBytes.Length)
+                ]);
+            using (var zip = System.IO.Compression.ZipFile.Open(
+                       archivePath, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var header = zip.CreateEntry(
+                           ProductionProjectPackageService.MetadataEntry).Open())
+                    System.Text.Json.JsonSerializer.Serialize(header, package);
+                using (var manifest = zip.CreateEntry(manifestName).Open())
+                    manifest.Write(manifestBytes);
+                using (var profile = zip.CreateEntry(
+                           AutoTest.Specialists.Flash.NativeFlashProfileStore
+                               .RelativeProfilePath).Open())
+                    profile.Write(profileBytes);
+            }
+            var original = File.ReadAllBytes(archivePath);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProductionProjectPackageService.InstallAsync(
+                    archivePath, destination));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(destination));
+            Assert.Equal(original, File.ReadAllBytes(archivePath));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task MalformedImportedPackageNeverCreatesAnInstalledProject()
     {
         var root = TempDirectory();
