@@ -101,6 +101,27 @@ public sealed partial class HardwareConnectionService
         finally { _lifecycle.Release(); }
     }
 
+    // The engineering monitor is an optional observer, not a station task.
+    // It must never queue a 0x53 read behind a real CAN/KEY/TEST/FLASH
+    // operation or start probing once physical ownership is granted.
+    // Production preflight and closeout continue to use the mandatory
+    // ReadMcuBroadcastAsync path above.
+    public async Task<McuBroadcastSnapshot?> TryReadMcuBroadcastForMonitorAsync(
+        CancellationToken ct = default)
+    {
+        if (!await _lifecycle.WaitAsync(0, ct).ConfigureAwait(false))
+            return null;
+        try
+        {
+            if (_testRunApproved || _manualCanBatchApproved ||
+                _manualKeyActionApproved || HasManualCanRowLeases ||
+                IsFlashSecuritySensitive)
+                return null;
+            return await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);
+        }
+        finally { _lifecycle.Release(); }
+    }
+
     private void RequireApprovedMcuBroadcast(string fingerprint)
     {
         if (!_testRunApproved || _approvedPlan != fingerprint ||
