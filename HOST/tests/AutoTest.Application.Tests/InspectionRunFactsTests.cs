@@ -2,6 +2,7 @@ using AutoTest.Application.Production;
 using AutoTest.Testing.Authoring;
 using AutoTest.Specialists.Flash;
 using AutoTest.Desktop.Projects;
+using AutoTest.Desktop.Hardware;
 using AutoTest.Testing.Runtime;
 using Xunit;
 
@@ -9,6 +10,21 @@ namespace AutoTest.Application.Tests;
 
 public sealed class InspectionRunFactsTests
 {
+    [Fact]
+    public async Task UnarmedPhysicalKeyObserverCannotBePromotedToLiveProductionStop()
+    {
+        await using var hardware = new HardwareConnectionService();
+        using var keys = new ProductionPhysicalKeyGate(hardware,
+            "MCU:KEY1", "MCU:KEY2", "MCU:KEY3", 1,
+            (_, _) => { }, () => { }, () => { });
+        // No fabricated key state and no mock USB connection: the GUI must
+        // re-arm this observer before any station actuation.
+        Assert.False(keys.IsReadyForRun);
+        Assert.Throws<IOException>(() => keys.MarkRunAccepted());
+        keys.Dispose();
+        Assert.False(keys.IsReadyForRun);
+    }
+
     [Theory]
     [InlineData(0, 64)]
     [InlineData(65, 64)]
