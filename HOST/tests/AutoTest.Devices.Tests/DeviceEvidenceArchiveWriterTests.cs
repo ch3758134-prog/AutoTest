@@ -106,8 +106,8 @@ public sealed class DeviceEvidenceArchiveWriterTests
         {
             var tx = Path.Combine(dir, "tx.jsonl");
             var audit = Path.Combine(dir, "audit.jsonl");
-            await File.WriteAllTextAsync(tx, "{}\\n");
-            await File.WriteAllTextAsync(audit, "{}\\n");
+            await File.WriteAllTextAsync(tx, "{}\n");
+            await File.WriteAllTextAsync(audit, "{}\n");
             var zipPath = Path.Combine(dir, "out.zip");
             await DeviceEvidenceArchiveWriter.ExportAsync(
                 tx, audit, zipPath, Context() with { CanMalformed = 1 });
