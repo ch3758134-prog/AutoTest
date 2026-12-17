@@ -98,6 +98,29 @@ public sealed class DeviceEvidenceArchiveWriterTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Fact]
+    public async Task Malformed_can_records_degrade_evidence_without_claiming_physical_pass()
+    {
+        string dir = NewDir();
+        try
+        {
+            var tx = Path.Combine(dir, "tx.jsonl");
+            var audit = Path.Combine(dir, "audit.jsonl");
+            await File.WriteAllTextAsync(tx, "{}\\n");
+            await File.WriteAllTextAsync(audit, "{}\\n");
+            var zipPath = Path.Combine(dir, "out.zip");
+            await DeviceEvidenceArchiveWriter.ExportAsync(
+                tx, audit, zipPath, Context() with { CanMalformed = 1 });
+            using var zip = ZipFile.OpenRead(zipPath);
+            using var doc = JsonDocument.Parse(ReadEntry(zip, "manifest.json"));
+            Assert.Equal("DEGRADED_OR_UNKNOWN",
+                doc.RootElement.GetProperty("EvidenceCompleteness").GetString());
+            Assert.False(doc.RootElement.GetProperty("PhysicalTestPassed").GetBoolean());
+            Assert.Equal(1, doc.RootElement.GetProperty("CanMalformed").GetInt64());
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Theory]
     [InlineData("USB", "SEQ=4 RAW=A501", "raw=a501", true)]
     [InlineData("NATIVE", "Win32 6", "win32 6", true)]
