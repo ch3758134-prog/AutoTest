@@ -29,20 +29,6 @@ public sealed record WaveTestSelection(WaveSeries? Section, bool PhysicalFailure
 
 public static class WaveCropAnalysis
 {
-    /// <summary>
-    /// Use the strongest current magnitude sustained for three consecutive
-    /// real observations. An isolated CAN spike must not raise a relative
-    /// threshold enough to hide an otherwise valid motor-current response.
-    /// </summary>
-    private static double SustainedPeak(IReadOnlyList<double> magnitudes)
-    {
-        var peak = 0d;
-        for (var i = 0; i + 2 < magnitudes.Count; i++)
-            peak = Math.Max(peak, Math.Min(magnitudes[i],
-                Math.Min(magnitudes[i + 1], magnitudes[i + 2])));
-        return peak;
-    }
-
     // A long multi-channel capture can contain millions of samples per
     // signal. The crop locator only needs a 3-point moving minimum: do not
     // allocate a second double[] for every selected waveform just to compute
