@@ -134,14 +134,17 @@ public sealed partial class AutomaticTestHomeViewModel
     /// <summary>Requests cancel immediately, then existing FLASH/TEST cleanup
     /// decides the actual safe state. This USB software input is NOT a certified
     /// hardwired E-stop, nor evidence of mechanical release.</summary>
-    private void RequestEmergencyStop(string source, byte? pressedLevel = null)
+    private void RequestEmergencyStop(string source, byte? pressedLevel = null,
+        bool evidenceFailure = false)
     {
         if (pressedLevel.HasValue) _lastPhysicalStopPressedLevel = pressedLevel;
         if (_emergencyStopLatched) return;
         if (_operatorCancellationReason.Length == 0)
             _operatorCancellationReason = source + "：已请求停止检测";
         _emergencyStopLatched = true;
-        AddOperatorEvent(source + " · 已锁定工位，正在请求中止与受控收尾；不保证机械急停。");
+        AddOperatorEvent(source + (evidenceFailure
+            ? " · 记录故障已锁定工位，正在中止运行与受控收尾；不是实体红色按钮输入。"
+            : " · 已锁定工位，正在请求中止与受控收尾；不保证机械急停。"));
         _resumeSignal?.TrySetResult(true);
         _operatorStop?.Cancel();
         _operatorEngine.RequestStop();
@@ -152,10 +155,14 @@ public sealed partial class AutomaticTestHomeViewModel
         var stopEpoch = _hardware.CurrentStationEpoch;
         _ = StopMcuBroadcastOnEmergencyAsync(stopEpoch);
         if (IsOperatorRunning)
-            OperatorRunState = "红色紧急中止 · 正在处理 FLASH/TEST 和夹具收尾";
+            OperatorRunState = evidenceFailure
+                ? "证据记录故障 · 正在处理 FLASH/TEST 和夹具受控收尾"
+                : "红色紧急中止 · 正在处理 FLASH/TEST 和夹具收尾";
         else
-            InvalidateScan("紧急中止锁定：确认现场状态、复位后重新扫码。");
-        ShowProductionLamp(1, "紧急中止");
+            InvalidateScan(evidenceFailure
+                ? "证据记录故障已锁定工位：核查存储和现场状态后复位重扫。"
+                : "紧急中止锁定：确认现场状态、复位后重新扫码。");
+        ShowProductionLamp(1, evidenceFailure ? "记录故障锁定" : "紧急中止");
         RefreshStationControls();
     }
 
@@ -172,7 +179,7 @@ public sealed partial class AutomaticTestHomeViewModel
             await _hardware.StopMcuBroadcastAllAsync(
                 ct: stop.Token, expectedStationEpoch: requestedEpoch);
             OperatorPeriodicStatus = "主控 MCU 周期 CAN 已收到显式 STOP";
-            AddOperatorEvent("实体/软件 STOP：原 USB 会话中周期 CAN 0x52 停止并回读确认。");
+            AddOperatorEvent("工位 STOP：原 USB 会话中周期 CAN 0x52 停止并回读确认。");
         }
         catch (Exception error) when (error is not OutOfMemoryException and
             not AccessViolationException)
