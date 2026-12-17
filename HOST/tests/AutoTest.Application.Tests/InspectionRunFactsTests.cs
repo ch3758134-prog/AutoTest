@@ -25,6 +25,41 @@ public sealed class InspectionRunFactsTests
         Assert.False(keys.IsReadyForRun);
     }
 
+    [Fact]
+    public async Task UsbEpochChangeTerminatesPendingPhysicalStartAndStopsAcceptedRun()
+    {
+        await using var hardware = new HardwareConnectionService();
+        var type = typeof(ProductionPhysicalKeyGate);
+        var binding = System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance;
+        var connectionChanged = type.GetMethod("OnConnectionChanged", binding);
+        var startField = type.GetField("_start", binding);
+        var acceptedField = type.GetField("_runAccepted", binding);
+        Assert.NotNull(connectionChanged);
+        Assert.NotNull(startField);
+        Assert.NotNull(acceptedField);
+
+        var requestedStops = 0;
+        using var waiting = new ProductionPhysicalKeyGate(hardware,
+            "MCU:KEY1", "MCU:KEY2", "MCU:KEY3", 1,
+            (_, _) => requestedStops++, () => { }, () => { });
+        connectionChanged!.Invoke(waiting, [0L]);
+        var pending = (TaskCompletionSource<bool>)startField!.GetValue(waiting)!;
+        Assert.True(pending.Task.IsFaulted);
+        Assert.IsType<IOException>(pending.Task.Exception!.GetBaseException());
+        Assert.Equal(0, requestedStops); // Never report an accepted run.
+
+        using var running = new ProductionPhysicalKeyGate(hardware,
+            "MCU:KEY1", "MCU:KEY2", "MCU:KEY3", 1,
+            (_, _) => requestedStops++, () => { }, () => { });
+        // Contract-level state transition without a fake MCU or CAN frame.
+        acceptedField!.SetValue(running, true);
+        connectionChanged.Invoke(running, [0L]);
+        connectionChanged.Invoke(running, [0L]);
+        Assert.Equal(1, requestedStops);
+        Assert.Throws<IOException>(() => running.MarkRunAccepted());
+    }
+
     [Theory]
     [InlineData(0, 64)]
     [InlineData(65, 64)]
