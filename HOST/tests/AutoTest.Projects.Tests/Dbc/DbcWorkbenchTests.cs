@@ -367,6 +367,29 @@ public sealed class DbcWorkbenchTests
     }
 
     [Fact]
+    public async Task DbcSaveAsMustNeverOverwriteAnotherExistingDbc()
+    {
+        var folder = Path.Combine(Path.GetTempPath(),
+            "at-dbc-copy-conflict-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "another-project.dbc");
+        try
+        {
+            await File.WriteAllTextAsync(path, Basic);
+            var originalBytes = await File.ReadAllBytesAsync(path);
+            var document = DbcWorkbenchDocument.Import("new-copy", Basic);
+            document.SetSignalAlias(291, "Speed", "不同工程的速度");
+            var failure = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                DbcDocumentStore.SaveAsync(document, path, expectedFileHash: null));
+            Assert.Equal("DBC_FILE_CONFLICT", failure.Code);
+            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(path));
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.bak"));
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.tmp"));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public async Task StandaloneDbcCannotReplaceExternallyLockedOriginal()
     {
         var folder = Path.Combine(Path.GetTempPath(),
