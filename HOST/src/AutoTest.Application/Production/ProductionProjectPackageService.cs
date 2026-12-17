@@ -276,13 +276,23 @@ public static class ProductionProjectPackageService
         var entries = archive.Entries;
         if (entries.Count is < 2 or > MaxEntries + 1)
             throw new InvalidDataException("工程包文件数量无效。");
-        var metadata = entries.SingleOrDefault(x => x.FullName == MetadataEntry)
-            ?? throw new InvalidDataException("不是 AutoTest 工程包。");
+        var headers = entries.Where(x => x.FullName == MetadataEntry).ToArray();
+        if (headers.Length != 1)
+            throw new InvalidDataException("工程包目录文件缺失或重复。");
+        var metadata = headers[0];
         if (metadata.Length is < 1 or > 2_000_000)
             throw new InvalidDataException("工程包目录无效。");
-        await using var stream = metadata.Open();
-        var header = await JsonSerializer.DeserializeAsync<ProductionPackageManifest>(
-            stream, Json, ct) ?? throw new InvalidDataException("工程包目录为空。");
+        ProductionPackageManifest header;
+        try
+        {
+            await using var stream = metadata.Open();
+            header = await JsonSerializer.DeserializeAsync<ProductionPackageManifest>(
+                stream, Json, ct) ?? throw new InvalidDataException("工程包目录为空。");
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("工程包目录内容损坏，未导入任何工程。", error);
+        }
         if (header.SchemaVersion != ProductionPackageManifest.CurrentSchema ||
             header.ProjectId == Guid.Empty || header.ProjectRevision < 1 ||
             string.IsNullOrWhiteSpace(header.ProjectName) ||
@@ -299,7 +309,12 @@ public static class ProductionProjectPackageService
                 checked(size += file.Length) > MaxTotalBytes)
                 throw new InvalidDataException("工程包资源目录无效。");
         }
-        var projectFile = ProjectManifestName(header.ProjectName);
+        string projectFile;
+        try { projectFile = ProjectManifestName(header.ProjectName); }
+        catch (ArgumentException error)
+        {
+            throw new InvalidDataException("工程包内的 ECU 工程名称不合法。", error);
+        }
         if (!unique.Contains(projectFile) ||
             !string.Equals(header.Files.Single(x =>
                 string.Equals(x.RelativePath, projectFile,
