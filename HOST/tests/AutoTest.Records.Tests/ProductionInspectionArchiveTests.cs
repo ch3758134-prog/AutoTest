@@ -515,6 +515,44 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void RawCanLossCannotBeHiddenByZeroDroppedEventsInArchiveManifest()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-can-hidden-loss-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(3), "ECU-LOSS", commit: false);
+            var row = JsonSerializer.Serialize(new
+            {
+                TimeUtc = DateTimeOffset.UtcNow,
+                Kind = "CAN_RX_OBSERVED",
+                Bus = "DutCan",
+                Id = 291u,
+                ExtendedId = false,
+                Dlc = (byte)1,
+                Data = "00",
+                LostFrames = 1L
+            });
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN_RX",
+                rawCanOverride: row, captureDropped: 0);
+            var failure = Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.Contains("丢帧", failure.Message);
+            Assert.False(File.Exists(Path.Combine(folder,
+                stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ProductionArchiveCannotCertifyALastCanRowWithoutNewline()
     {
         var root = Path.Combine(Path.GetTempPath(),
