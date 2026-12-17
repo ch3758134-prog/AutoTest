@@ -119,6 +119,83 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task RealSavedTestAndFirmwareExportInstallAndReopenAsOneProject()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("Hyd", root);
+            await workspace.SaveProjectInfoAsync("Hyd", "HYDEPB", "LvTong");
+            var caseAsset = Assert.Single(workspace.Current!.Definition.Assets,
+                item => item.Kind == ProjectWorkspaceService.TestProgramKind);
+            var opened = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var actualStep = AutoTest.Testing.Authoring.StepNode.Create("Wait")
+                .WithProperty("milliseconds", "10");
+            var authored = opened.Document with
+            {
+                Phases = opened.Document.Phases.SetItem(
+                    AutoTest.Testing.Authoring.TestPhase.Test,
+                    opened.Document.Get(AutoTest.Testing.Authoring.TestPhase.Test)
+                        .Add(actualStep))
+            };
+            await workspace.SaveTestEditorAsync(opened, authored);
+            var source = workspace.Current!;
+            var sourceExecution = await AutomaticTestResourceContract.ResolveAsync(source);
+            Assert.True(sourceExecution.CanExecute,
+                string.Join("；", sourceExecution.Issues));
+
+            const string relative = "FLASH/固件/production-test.bin";
+            var firmware = new byte[] { 0x10, 0x20, 0x30, 0x40 };
+            var firmwarePath = Path.Combine(source.RootDirectory, "FLASH",
+                "固件", "production-test.bin");
+            Directory.CreateDirectory(Path.GetDirectoryName(firmwarePath)!);
+            await File.WriteAllBytesAsync(firmwarePath, firmware);
+            var firmwareHash = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(firmware));
+            var flash = AutoTest.Specialists.Flash.NativeFlashProfileDocument
+                .CreateHydEpbReferenceDraft() with
+            {
+                FirmwareRelativePath = relative,
+                FirmwareSha256 = firmwareHash,
+                BinBaseAddress = "0x10008000"
+            };
+            await AutoTest.Specialists.Flash.NativeFlashProfileStore.SaveDraftAsync(
+                source.RootDirectory, flash, expectedSha256: null);
+
+            var archivePath = Path.Combine(root, "release.atpkg");
+            var exported = await ProductionProjectPackageService.ExportAsync(
+                source.ManifestPath, archivePath);
+            Assert.True(File.Exists(archivePath));
+            Assert.Equal(source.Definition.Id.Value, exported.ProjectId);
+            var installed = await ProductionProjectPackageService.InstallAsync(
+                archivePath, Path.Combine(root, "installed"));
+            Assert.Equal(exported.ProjectId, installed.ProjectId);
+            Assert.True(File.Exists(installed.ManifestPath));
+            var definition = await ProjectRepository.OpenDefinitionAsync(
+                installed.ManifestPath);
+            Assert.Equal("HYDEPB", definition.EcuModelCode);
+            Assert.Equal("LvTong", definition.CustomerCode);
+            var installedContext = new OpenProjectContext(definition,
+                installed.ManifestPath, exported.ManifestSha256);
+            var installedExecution = await AutomaticTestResourceContract.ResolveAsync(
+                installedContext);
+            Assert.True(installedExecution.CanExecute,
+                string.Join("；", installedExecution.Issues));
+            Assert.Equal(sourceExecution.Cases.Select(x => x.Entry.ItemId),
+                installedExecution.Cases.Select(x => x.Entry.ItemId));
+            var installedProfile =
+                await AutoTest.Specialists.Flash.NativeFlashProfileStore.LoadAsync(
+                    installedContext.RootDirectory);
+            Assert.NotNull(installedProfile);
+            Assert.Equal(firmwareHash, installedProfile.Profile.FirmwareSha256);
+            await ProductionProjectPackageService.ValidateInstalledAsync(
+                installedContext.RootDirectory, exported);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task WrongFlashModelCannotActivateProjectOrChangeControllerCanRate()
     {
         var root = TempDirectory();
