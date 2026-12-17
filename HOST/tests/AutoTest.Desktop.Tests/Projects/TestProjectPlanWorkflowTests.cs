@@ -121,6 +121,17 @@ public sealed class TestProjectPlanWorkflowTests
         {
             var workspace = new ProjectWorkspaceService();
             await workspace.CreateAsync("ECU", root);
+            var caseAsset = Assert.Single(workspace.Current!.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+            var caseEditor = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var actualCheck = StepUiCatalog.NewNode("Expect")
+                .WithProperty("left", "1").WithProperty("right", "1");
+            await workspace.SaveTestEditorAsync(caseEditor,
+                caseEditor.Document with
+                {
+                    Phases = caseEditor.Document.Phases.SetItem(
+                        TestPhase.Test, [actualCheck])
+                });
             var plan = Assert.Single(workspace.Current!.Definition.Assets,
                 a => a.Kind == ProjectWorkspaceService.TestProjectKind);
             var original = await workspace.OpenTestProjectEditorAsync(plan.Id);
