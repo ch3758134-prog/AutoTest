@@ -112,15 +112,21 @@ public sealed class ProductionCatalogRoutingTests
                     System.Reflection.BindingFlags.NonPublic |
                     System.Reflection.BindingFlags.Instance)!
                 .GetValue(registry)!;
+            // Keep one kernel handle alive while the owner thread exits:
+            // otherwise the named mutex object could disappear and the test
+            // would exercise a fresh lock instead of abandoned ownership.
+            using var persistentHandle = new Mutex(false, name);
             // The owner thread terminates without releasing its mutex,
             // just as a production process can crash during a registry edit.
+            var acquired = false;
             var owner = new Thread(() =>
             {
                 using var gate = new Mutex(false, name);
-                Assert.True(gate.WaitOne(0));
+                acquired = gate.WaitOne(0);
             });
             owner.Start();
             Assert.True(owner.Join(TimeSpan.FromSeconds(5)));
+            Assert.True(acquired);
 
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await registry.AddAsync(project, limit.Token);
