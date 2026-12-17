@@ -599,6 +599,22 @@ public sealed class ProjectResourceManagementTests
             var noActiveSteps = await AutomaticTestResourceContract.ResolveAsync(
                 workspace.Current!);
             Assert.False(noActiveSteps.CanExecute);
+
+            // A saved empty flow container is still editable, but it is not
+            // an executed TEST action even though its root node is enabled.
+            var emptyContainerEditor = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var onlyEmptySequence = emptyContainerEditor.Document with
+            {
+                Phases = emptyContainerEditor.Document.Phases.SetItem(
+                    TestPhase.Test, ImmutableArray.Create(
+                        StepNode.Create("Sequence").WithSlot("body")))
+            };
+            await workspace.SaveTestEditorAsync(emptyContainerEditor, onlyEmptySequence);
+            var structuralOnly = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.False(structuralOnly.CanExecute);
+            Assert.Contains(structuralOnly.Issues, issue =>
+                issue.Contains("尚未编写启用的 TEST 步骤", StringComparison.Ordinal));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
