@@ -41,6 +41,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     private long _dropped;
     private long _sourceLostFrames;
     private long _received;
+    private long _dutReceived;
     private long _transmitAcknowledged;
     private int _closed;
     private long _closedDropped;
@@ -66,6 +67,9 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
             Math.Max(0, _hardware.CanSubscriptionDropped -
                 _initialSubscriptionDropped));
     public long Received => Interlocked.Read(ref _received);
+    // A KEY-board observation is not evidence that the ECU CAN bus
+    // actually returned a frame. Formal release requires DUT CAN itself.
+    public long DutReceived => Interlocked.Read(ref _dutReceived);
 
     public ProductionInspectionCapture(ICanObservationSource hardware,
         DateTimeOffset startedUtc, Guid inspectionId, string archiveRoot)
@@ -94,7 +98,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     }
 
     private void Append(object row, bool isReceived = false, long lostFrames = 0,
-        bool isTransmitAcknowledgement = false)
+        bool isTransmitAcknowledgement = false, bool isDutReceived = false)
     {
         var serialized = JsonSerializer.Serialize(row);
         // Exactly one capture-close boundary. A frame either enters the
@@ -112,6 +116,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
             if (isReceived)
             {
                 _received++;
+                if (isDutReceived) _dutReceived++;
                 if (lostFrames > 0) _sourceLostFrames += lostFrames;
             }
             if (isTransmitAcknowledgement) _transmitAcknowledged++;
@@ -133,7 +138,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
             frame.Dlc,
             Data = Convert.ToHexString(frame.Data.ToArray()),
             observation.LostFrames
-        }, isReceived: true, lostFrames: observation.LostFrames);
+        }, isReceived: true, lostFrames: observation.LostFrames,
+            isDutReceived: frame.Role == BusRole.DutCan);
     }
 
     private void OnTransmitAcknowledged(CanFrame frame)
