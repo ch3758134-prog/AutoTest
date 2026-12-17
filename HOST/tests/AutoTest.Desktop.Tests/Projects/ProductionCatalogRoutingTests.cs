@@ -44,6 +44,33 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task ExportRejectsProjectModelDifferentFromSavedFlashProfile()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Hyd", root);
+            await workspace.SaveProjectInfoAsync("Hyd", "HYDEPC", "LvTong");
+            await AutoTest.Specialists.Flash.NativeFlashProfileStore.SaveDraftAsync(
+                workspace.Current!.RootDirectory,
+                AutoTest.Specialists.Flash.NativeFlashProfileDocument
+                    .CreateHydEpbReferenceDraft(),
+                expectedSha256: null);
+            var archive = Path.Combine(root, "wrong-model.atpkg");
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProductionProjectPackageService.ExportAsync(
+                    workspace.Current.ManifestPath, archive));
+            Assert.Contains("工程型号与烧录配置型号不一致", error.Message);
+            Assert.False(File.Exists(archive));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root,
+                "wrong-model.atpkg.*"));
+            Assert.Equal("HYDEPC", workspace.Current.Definition.EcuModelCode);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ExportRejectsHashValidArchiveWithNonExecutableTestPlan()
     {
         var root = TempDirectory();
