@@ -101,6 +101,49 @@ public sealed class WaveCropStoreTests
     }
 
     [Fact]
+    public void ABLargeEscapedMarkerCannotOverwritePreviouslyReadableSelection()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-oversize-crop-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var session = Guid.NewGuid();
+            var evidence = Guid.NewGuid();
+            var original = new WaveCropRecord(1, session, [evidence],
+                -0.1, 4.2, false, true, true, "已确认的 A/B",
+                [], DateTimeOffset.UtcNow);
+            WaveCropStore.Save(root, original);
+            var file = Path.Combine(root, "cuts", session.ToString("N") + ".json");
+            var bytes = File.ReadAllBytes(file);
+
+            // 100 valid 160-character markers containing escaped control
+            // characters exceed the 64 KiB admission bound after JSON
+            // serialization, even though their in-memory names are short.
+            var expanded = original with
+            {
+                Actions = Enumerable.Range(0, 100)
+                    .Select(i => new WaveActionMarker(i, i + 1,
+                        new string('\u0001', 160))).ToArray()
+            };
+            Assert.Throws<InvalidDataException>(() =>
+                WaveCropStore.Save(root, expanded));
+            Assert.Equal(bytes, File.ReadAllBytes(file));
+            var reopened = WaveCropStore.Read(root, session, [evidence]);
+            Assert.NotNull(reopened);
+            Assert.True(reopened.ManuallyAdjusted);
+            Assert.Equal(-0.1, reopened.StartSeconds);
+            Assert.Equal(4.2, reopened.EndSeconds);
+            Assert.Empty(Directory.EnumerateFiles(
+                Path.Combine(root, "cuts"), "*.tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void NegativePlotTimeCanBeSavedAsAnEditableCrop()
     {
         var root = Path.Combine(Path.GetTempPath(),
