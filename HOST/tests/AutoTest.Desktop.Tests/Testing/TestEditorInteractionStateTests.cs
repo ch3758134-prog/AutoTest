@@ -9,6 +9,27 @@ namespace AutoTest.Desktop.Tests.Testing;
 public sealed class TestEditorInteractionStateTests
 {
     [Fact]
+    public void DeferredTestAutosaveNeverPersistsUnappliedStepProperties()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorViewModel.cs"));
+        var start = source.IndexOf("_autosaveTimer.Tick += async", StringComparison.Ordinal);
+        var end = source.IndexOf("_session = session;", start, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var tick = source[start..end];
+        Assert.Contains("_autosaveTimer.Stop();", tick);
+        Assert.Contains("HasNewStepDraft", tick);
+        Assert.Contains("CanAutoPersist?.Invoke() == false", tick);
+        Assert.Contains("if (IsDirty) _autosaveTimer.Start();", tick);
+        Assert.Contains("if (IsDirty) await SaveAsync(silent: true);", tick);
+        // Both the permission check and SaveAsync are inside the existing
+        // async-void exception boundary instead of crashing WPF.
+        Assert.True(tick.IndexOf("try", StringComparison.Ordinal) <
+            tick.IndexOf("CanAutoPersist?.Invoke()", StringComparison.Ordinal));
+        Assert.Contains("catch (Exception error)", tick);
+    }
+
+    [Fact]
     public void TestEditorDirtyCacheTracksImmutableUndoRedoAndSavedSnapshot()
     {
         var saved = TestDocument.Create("large TEST");
