@@ -137,8 +137,9 @@ public static class WaveCropAnalysis
             // numeric value in mA cannot be compared to another channel in A.
             // Only the AUTO-CROP suggestion treats a proven minor jitter as
             // a quiet companion; TEST waveform verdicts remain independent.
-            var unit = signals.FirstOrDefault(s => s.Samples.Length > 0)?
-                .Samples[0].Sample.Unit;
+            var firstWithSamples = signals.FirstOrDefault(s => s.Samples.Length > 0);
+            var unit = firstWithSamples is null
+                ? null : firstWithSamples.Samples[0].Sample.Unit;
             var sameUnits = unit is not null && signals.All(s =>
                 s.Samples.Length > 0 && s.Samples.All(x =>
                     string.Equals(x.Sample.Unit, unit, StringComparison.Ordinal)));
