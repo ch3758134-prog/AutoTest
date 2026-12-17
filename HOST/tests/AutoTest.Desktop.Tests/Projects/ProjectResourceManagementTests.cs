@@ -523,6 +523,17 @@ public sealed class ProjectResourceManagementTests
     }
 
     [Theory]
+    [InlineData("CON")]
+    [InlineData("CONIN$")]
+    [InlineData("CONOUT$")]
+    [InlineData("LPT1.test")]
+    public void ProjectResourceNamesRejectReservedWin32DeviceStems(string name)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            ProjectStorageLayout.TestCasePath(name));
+    }
+
+    [Theory]
     [InlineData("DBC/curve.dbc:shadow")]
     [InlineData("TEST/用例/CON.test.json")]
     [InlineData("FLOW/LPT1.flow.json")]
