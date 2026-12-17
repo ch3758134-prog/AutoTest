@@ -74,6 +74,44 @@ public sealed class TestProjectPlanWorkflowTests
     }
 
     [Fact]
+    public async Task FailedManifestAppendRollsBackOrderedTestAndNewCaseTogether()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-test-append-recovery-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("ECU", root);
+            var plan = Assert.Single(created.Definition.Assets,
+                x => x.Kind == ProjectWorkspaceService.TestProjectKind);
+            var planPath = AutoTest.Projects.Project.ProjectPathPolicy.Normalize(
+                created.RootDirectory, plan.RelativePath);
+            var originalPlan = await File.ReadAllBytesAsync(planPath);
+            var originalManifest = await File.ReadAllBytesAsync(created.ManifestPath);
+
+            using (var manifestLease = new FileStream(created.ManifestPath,
+                       FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await Assert.ThrowsAnyAsync<IOException>(() =>
+                    workspace.CreateAndAppendTestProgramAsync(
+                        plan.Id, plan.Revision, "回滚的新用例"));
+            }
+            Assert.Equal(originalPlan, await File.ReadAllBytesAsync(planPath));
+            Assert.Equal(originalManifest,
+                await File.ReadAllBytesAsync(created.ManifestPath));
+            Assert.Equal(created.Definition.Revision,
+                workspace.Current!.Definition.Revision);
+            Assert.Single(Directory.EnumerateFiles(created.RootDirectory,
+                "*.test.json", SearchOption.AllDirectories));
+            var reopened = await new ProjectWorkspaceService()
+                .OpenAsync(created.ManifestPath);
+            Assert.Equal(2, reopened.Definition.Assets.Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ProjectContainsOnlyOrderedCasesAndCanInvokeSameDefinitionTwice()
     {
         var target = Guid.NewGuid();
