@@ -384,7 +384,7 @@ public sealed partial class HardwareConnectionService
                 throw new IOException("诊断接收通路已关闭或存在 CAN 丢帧。");
             try
             {
-                return await _frames.Reader.ReadAsync(ct);
+                return await _frames.Reader.ReadAsync(ct).ConfigureAwait(false);
             }
             catch (ChannelClosedException failure)
             {
