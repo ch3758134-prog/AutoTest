@@ -154,6 +154,17 @@ public static class AutomaticTestResourceContract
                 // infer a successful test from absence of execution errors.
                 var effective = PublicFlowRuntimeExpander.Expand(project, program,
                     asset => evidenceAssetIds.Add(asset.Id.Value));
+                // An empty initial case is a valid engineering draft, but
+                // must not become a physical production recipe that clamps
+                // and flashes an ECU without running a TEST operation.
+                // Only the TEST phase counts; IGN setup/cleanup alone is not
+                // evidence that this case has inspected the DUT.
+                if (!effective.Get(TestPhase.Test).Any(StepExecutionPolicy.IsEnabled))
+                    Flag("用例「" + entry.DisplayName + "」尚未编写启用的 TEST 步骤。",
+                        "PLAN:EMPTY:" + entry.ItemId.ToString("N"),
+                        "TEST 步骤", "缺少正式检测步骤", entry.DisplayName,
+                        "请在用例的 TEST 阶段添加实际检测步骤。",
+                        entry.PackageAssetId, entry.ItemId);
                 var prepared = new PlanCompiler().Prepare(effective,
                     allowRealOperations: true, inheritedVariables: inheritedVariables);
                 foreach (var error in prepared.Diagnostics)
