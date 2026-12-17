@@ -334,6 +334,67 @@ public sealed class DbcWorkbenchTests
         var error = Assert.Throws<ProjectDataException>(() => DbcReplayDecoder.Decode(doc, 42, new byte[] { 0x21 }, DateTimeOffset.UtcNow));
         Assert.Equal("DBC_MUX_REPLAY", error.Code);
     }
+    [Fact]
+    public async Task StandaloneDbcSaveVerifiesEditedBytesAndLeavesNoHistoricalBackup()
+    {
+        var folder = Path.Combine(Path.GetTempPath(),
+            "at-standalone-dbc-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "matrix.dbc");
+        try
+        {
+            var source = DbcWorkbenchDocument.Import("matrix", Basic);
+            var created = await DbcDocumentStore.SaveAsync(source, path, null);
+            var opened = await DbcDocumentStore.OpenAsync(path);
+            opened.Document.SetSignalAlias(291, "Speed", "车速");
+            var saved = await DbcDocumentStore.SaveAsync(opened.Document,
+                path, created.Sha256);
+            Assert.NotEqual(created.Sha256, saved.Sha256);
+            Assert.Equal(saved.Sha256,
+                (await DbcDocumentStore.OpenAsync(path)).Receipt.Sha256);
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.bak",
+                SearchOption.TopDirectoryOnly));
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.tmp",
+                SearchOption.TopDirectoryOnly));
+            var noChange = await DbcDocumentStore.SaveAsync(
+                (await DbcDocumentStore.OpenAsync(path)).Document,
+                path, saved.Sha256);
+            Assert.Equal(saved.Sha256, noChange.Sha256);
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.bak",
+                SearchOption.TopDirectoryOnly));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public async Task StandaloneDbcCannotReplaceExternallyLockedOriginal()
+    {
+        var folder = Path.Combine(Path.GetTempPath(),
+            "at-standalone-dbc-lock-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "matrix.dbc");
+        try
+        {
+            var original = DbcWorkbenchDocument.Import("matrix", Basic);
+            var saved = await DbcDocumentStore.SaveAsync(original, path, null);
+            var before = await File.ReadAllBytesAsync(path);
+            var editing = await DbcDocumentStore.OpenAsync(path);
+            editing.Document.SetSignalAlias(291, "Speed", "速度");
+            using (var lease = new FileStream(path, FileMode.Open,
+                       FileAccess.Read, FileShare.Read))
+            {
+                await Assert.ThrowsAnyAsync<IOException>(() =>
+                    DbcDocumentStore.SaveAsync(editing.Document,
+                        path, saved.Sha256));
+            }
+            Assert.Equal(before, await File.ReadAllBytesAsync(path));
+            Assert.Equal(saved.Sha256,
+                (await DbcDocumentStore.OpenAsync(path)).Receipt.Sha256);
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.bak"));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     [Fact] public async Task SaveReopen_RejectsExternalConflict()
     {
         var directory = Path.Combine(Path.GetTempPath(), "Autotest_DBC_" + Guid.NewGuid().ToString("N"));
