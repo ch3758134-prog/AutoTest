@@ -269,7 +269,7 @@ public sealed partial class HardwareConnectionService
             _generation = usbGeneration;
             _stationEpoch = owner.CurrentStationEpoch;
             _originalBridgeDrops = owner._bridge!.DroppedBeforeDecode;
-            _originalHubDrops = owner._hub!.TotalDropped;
+            _originalHubDrops = owner.CanSubscriptionDropped;
             // Subscribe before physical authorization/send. The long-lived
             // station monitor already consumes the real shared CAN hub.
             owner.FrameObserved += OnObserved;
@@ -278,7 +278,7 @@ public sealed partial class HardwareConnectionService
 
         public bool HasLostFrames => Volatile.Read(ref _failed) != 0 ||
             _owner._bridge?.DroppedBeforeDecode != _originalBridgeDrops ||
-            _owner._hub?.TotalDropped != _originalHubDrops;
+            _owner.CanSubscriptionDropped != _originalHubDrops;
 
         public IReadOnlyList<string> TraceSnapshot() => _trace.ToArray();
 
