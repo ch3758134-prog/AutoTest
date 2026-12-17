@@ -777,24 +777,20 @@ public sealed partial class ProjectWorkspaceService
         try
         {
             var current = Current ?? throw new InvalidOperationException("请先打开 ECU 工程。");
+            var identityChanged =
+                !string.Equals(modelCode, current.Definition.EcuModelCode,
+                    StringComparison.Ordinal) ||
+                !string.Equals(customerCode, current.Definition.CustomerCode,
+                    StringComparison.Ordinal);
             var next = (current.Definition with
             {
                 Name = name,
                 EcuModelCode = modelCode,
                 CustomerCode = customerCode,
-                BarcodeExpectation = current.Definition.BarcodeExpectation is { } rule
-                    ? rule with
-                    {
-                        Fields = [.. rule.Fields.Select(field =>
-                            field.Name == ProjectBarcodeExpectation.Model &&
-                                field.Purpose == ProjectBarcodeExpectation.Match
-                                ? field with { Expected = modelCode ?? "" }
-                                : field.Name == ProjectBarcodeExpectation.Customer &&
-                                    field.Purpose == ProjectBarcodeExpectation.Match
-                                    ? field with { Expected = customerCode ?? "" }
-                                    : field)]
-                    }
-                    : null
+                BarcodeExpectation = identityChanged
+                    ? RebindBarcodeIdentity(current.Definition.BarcodeExpectation,
+                        modelCode, customerCode)
+                    : current.Definition.BarcodeExpectation
             }).Validate();
             if (next.Name == current.Definition.Name &&
                 next.EcuModelCode == current.Definition.EcuModelCode &&
