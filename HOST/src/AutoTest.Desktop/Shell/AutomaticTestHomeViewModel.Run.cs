@@ -1861,6 +1861,13 @@ public sealed partial class AutomaticTestHomeViewModel
                     // evidence, checks STOP before the marker, and commits the
                     // immutable parent verdict. Do not let WPF choose the gap
                     // between ZIP creation and formal result publication.
+                    // STOP cancels physical execution and vetoes a formal
+                    // PASS/FAIL marker. It must not also cancel archiving the
+                    // already-stopped attempt as an explicitly INCOMPLETE run.
+                    // This token governs file-only evidence publication, not
+                    // permission to send USB, IGN, clamp, CAN or FLASH commands.
+                    var archiveToken = outcome is "生产检测 PASS" or "生产检测 FAIL"
+                        ? ct : CancellationToken.None;
                     var rawCleanupWarning = await Task.Run(() =>
                         inspectionCapture.PackageAndCommitTerminalAsync(
                             outcome,
@@ -1874,7 +1881,7 @@ public sealed partial class AutomaticTestHomeViewModel
                             NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
                             frozen.NativeProfileSha256,
                             InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot),
-                            ct));
+                            archiveToken));
                     terminalCommitted = true;
                     if (!string.IsNullOrWhiteSpace(rawCleanupWarning))
                         SetProductionPostCommitWarning(rawCleanupWarning);
