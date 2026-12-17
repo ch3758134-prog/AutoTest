@@ -118,6 +118,21 @@ public sealed class NativeFlashProfileTests
             NativeFlashProfileStore.InsideRoot(Path.GetTempPath(), path));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("HYDEPC")]
+    [InlineData("OTHER")]
+    public void NativeFlashProfileCannotAuthorizeDifferentEcuProjectModel(
+        string? model)
+    {
+        var profile = NativeFlashProfileDocument.CreateHydEpbReferenceDraft();
+        var error = Assert.Throws<InvalidDataException>(
+            () => profile.RequireProjectModel(model));
+        Assert.Contains("工程型号与烧录配置型号不一致", error.Message);
+        profile.RequireProjectModel("HYDEPB");
+    }
+
     [Fact]
     public void DraftNeverAuthorizesUnknownProgrammingGeometry()
     {
