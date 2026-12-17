@@ -51,7 +51,14 @@ public sealed record CanFrame(BusRole Role, bool ExtendedId, uint Id, byte Dlc,
 public sealed record CanObservation(CanFrame Frame, TimePoint Time, EvidenceQuality EvidenceQuality,
     long SessionGeneration, long LostFrames, EvidenceRef Evidence);
 public sealed record CanSubscriptionSpec(BusRole Role, ImmutableArray<uint> AllowedIds,
-    CanBackpressurePolicy Backpressure, int Capacity);
+    CanBackpressurePolicy Backpressure, int Capacity)
+{
+    // Only the station's two canonical real CAN receive subscriptions are
+    // evidence-critical. UI/diagnostic listeners still receive per-subscription
+    // LostFrames, but their display backpressure cannot invalidate the
+    // physically captured ECU test or production Inspection.
+    public bool EvidenceCritical { get; init; }
+}
 public readonly record struct LeaseToken(Guid Value, string Owner, long SessionGeneration,
     DateTimeOffset ExpiresUtc);
 public sealed record CanTxRequest(CanFrame Frame, Guid CorrelationId);
