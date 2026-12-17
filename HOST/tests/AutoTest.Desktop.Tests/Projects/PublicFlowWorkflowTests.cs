@@ -96,6 +96,41 @@ public sealed class PublicFlowWorkflowTests
     }
 
     [Fact]
+    public async Task ForgedEditorFingerprintCannotPromoteUnapprovedFlowFileIntoProject()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-public-flow-unauthorized-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            var flow = await workspace.CreatePublicFlowAsync("流程");
+            var opened = await workspace.OpenPublicFlowEditorAsync(flow.Id);
+            await File.AppendAllTextAsync(opened.FilePath, " ");
+            var externalBytes = await File.ReadAllBytesAsync(opened.FilePath);
+            var externalSha = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(externalBytes));
+
+            // Even if a caller presents the drifted bytes as its own edit
+            // session, the saved project SHA remains the sole write authority.
+            var unauthorisedSession = opened with { FileHash = externalSha };
+            var edited = opened.Document with { Name = "不得接纳的外部草稿" };
+            var originalRevision = workspace.Current!.Definition.Revision;
+            var error = await Assert.ThrowsAsync<AutoTest.Projects.Project.ProjectDataException>(
+                () => workspace.SavePublicFlowEditorAsync(unauthorisedSession, edited));
+            Assert.Equal("RESOURCE_CHANGED", error.Code);
+            Assert.Equal(originalRevision, workspace.Current!.Definition.Revision);
+            Assert.Equal(flow.Sha256, Assert.Single(
+                workspace.Current.Definition.Assets, a => a.Id == flow.Id).Sha256);
+            Assert.Equal(externalSha, Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(
+                    await File.ReadAllBytesAsync(opened.FilePath))), ignoreCase: true);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ExternalFileChangeRejectsStaleSave()
     {
         var root = Path.Combine(Path.GetTempPath(), "at-public-flow-" + Guid.NewGuid().ToString("N"));
