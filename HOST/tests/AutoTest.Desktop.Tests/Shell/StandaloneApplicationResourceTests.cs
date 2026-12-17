@@ -105,6 +105,31 @@ public sealed class StandaloneApplicationResourceTests
     }
 
     [Fact]
+    public void FlashCan1TransportCannotAcceptAckFromRevokedUsbSessionOrPermit()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "SourceContracts",
+            "CanToolCan1Transport.cs"));
+        var send = source.IndexOf(
+            "await session.RequestAsync(MainControllerCodec.CanSend",
+            StringComparison.Ordinal);
+        var success = source.IndexOf(
+            "OperationResult<CanTxReceipt>.Accepted", send,
+            StringComparison.Ordinal);
+        Assert.True(send >= 0 && success > send);
+        var afterWrite = source[send..success];
+        // A physical CAN1 frame may already have been transmitted when the
+        // USB 0x40 response is lost. Never report Accepted across reconnect
+        // or after a flash job has revoked its per-frame permission.
+        Assert.Contains("session.Generation!=lease.SessionGeneration", afterWrite);
+        Assert.Contains("!leases.Validate(BusRole.DutCan,lease)", afterWrite);
+        Assert.Contains("activeProgrammingPermit()!=token", afterWrite);
+        Assert.Contains("throw new IOException(", afterWrite);
+        Assert.Contains("OperationResult<CanTxReceipt>.Uncertain", source);
+        Assert.DoesNotContain("Task.Delay(", afterWrite);
+    }
+
+    [Fact]
     public void ProductionLoadsOnlyRelevantSharedThemeResources()
     {
         var desktopApp = Path.Combine(Root, "Desktop", "App.xaml");
