@@ -304,7 +304,7 @@ public sealed class DbcEditorWorkflowTests
             await File.AppendAllTextAsync(opened.FileReceipt.Path, "\nCM_ \"external\";\n");
             var manifestRevision = workspace.Current!.Definition.Revision;
             var error = await Assert.ThrowsAsync<ProjectDataException>(() => workspace.SaveDbcEditorAsync(opened));
-            Assert.Equal("DBC_FILE_CONFLICT", error.Code);
+            Assert.Equal("FILE_CHANGED", error.Code);
             Assert.Equal(manifestRevision, workspace.Current!.Definition.Revision);
             Assert.Contains("external", await File.ReadAllTextAsync(opened.FileReceipt.Path));
         }
