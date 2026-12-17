@@ -54,6 +54,27 @@ public sealed class StandaloneApplicationResourceTests
     }
 
     [Fact]
+    public void ProductionCaptureDiskFailureRequestsImmediateExistingStationStop()
+    {
+        var capture = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "RecordLocationContracts",
+            "ProductionInspectionCapture.cs"));
+        var station = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "OperatorContracts",
+            "AutomaticTestHomeViewModel.Run.cs"));
+        Assert.Contains("public Task WriterCompletion => _writer;", capture);
+        Assert.Contains("await capture.WriterCompletion.ConfigureAwait(false);", station);
+        Assert.Contains("if (!IsOperatorRunning || _operatorRunId != attemptId)", station);
+        Assert.Contains("RequestEmergencyStop(\"生产记录写入失败：\" + error.Message)", station);
+        Assert.Contains("_ = ObserveProductionCanWriterAsync(", station);
+        // A disk fault is not an allowed alternate PASS/FAIL evidence path.
+        Assert.DoesNotContain("ProductionInspectionArchive.CommitTerminal(", 
+            station.Substring(station.IndexOf(
+                "private async Task ObserveProductionCanWriterAsync(",
+                StringComparison.Ordinal), 1150));
+    }
+
+    [Fact]
     public void ProductionCanReceiveObserverOnlyEnqueuesImmutableRows()
     {
         var file = Path.Combine(AppContext.BaseDirectory,
