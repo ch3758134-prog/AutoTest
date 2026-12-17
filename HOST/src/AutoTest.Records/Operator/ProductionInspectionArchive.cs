@@ -875,6 +875,18 @@ public static class ProductionInspectionArchive
         string terminalOutcome, string? root = null,
         bool requireArchive = true, CancellationToken ct = default)
     {
+        // This exact gate is also held by OperatorReceiptWriter.SaveJson and
+        // SaveHtml. A late UI receipt update cannot race between checking
+        // the marker and replacing the immutable bytes the marker certifies.
+        lock (InspectionRecordPaths.TerminalPublicationGate)
+            CommitTerminalCore(startedUtc, runId, terminalOutcome,
+                root, requireArchive, ct);
+    }
+
+    private static void CommitTerminalCore(DateTimeOffset startedUtc, Guid runId,
+        string terminalOutcome, string? root, bool requireArchive,
+        CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
         if (runId == Guid.Empty || string.IsNullOrWhiteSpace(terminalOutcome) ||
             terminalOutcome == "执行中")
