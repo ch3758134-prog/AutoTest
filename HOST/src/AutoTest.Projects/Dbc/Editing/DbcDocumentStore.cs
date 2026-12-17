@@ -122,12 +122,12 @@ public static class DbcDocumentStore
             {
                 if ((replaced || created) && File.Exists(path))
                 {
-                    await using var check = new FileStream(path, FileMode.Open,
+                    string actual;
+                    await using (var check = new FileStream(path, FileMode.Open,
                         FileAccess.Read, FileShare.Read, 65536,
-                        FileOptions.Asynchronous);
-                    var actual = Convert.ToHexString(
-                        await SHA256.HashDataAsync(check, CancellationToken.None));
-                    await check.DisposeAsync();
+                        FileOptions.Asynchronous))
+                        actual = Convert.ToHexString(
+                            await SHA256.HashDataAsync(check, CancellationToken.None));
                     if (string.Equals(actual, nextSha,
                             StringComparison.OrdinalIgnoreCase))
                     {
