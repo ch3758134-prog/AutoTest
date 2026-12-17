@@ -106,12 +106,19 @@ public static class DeviceEvidenceArchiveWriter
                 }
                 await output.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
-            // No replaced/partial files at the declared destination.
+            // Hash and validate the complete temporary archive before publishing it.
+            // Cancellation or a read failure must not leave a destination ZIP that
+            // callers mistake for a successfully exported evidence package.
+            string sha;
+            await using (var verify = new FileStream(partial, FileMode.Open, FileAccess.Read,
+                             FileShare.Read, 64 * 1024, FileOptions.Asynchronous))
+            {
+                sha = Convert.ToHexString(await SHA256.HashDataAsync(verify, cancellationToken)
+                    .ConfigureAwait(false));
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            // Atomic publication in the destination directory; never replace evidence.
             File.Move(partial, destination);
-            await using var verify = new FileStream(destination, FileMode.Open, FileAccess.Read,
-                FileShare.Read, 64 * 1024, FileOptions.Asynchronous);
-            string sha = Convert.ToHexString(await SHA256.HashDataAsync(verify, cancellationToken)
-                .ConfigureAwait(false));
             return new DeviceEvidenceArchiveResult(destination, sha, files);
         }
         catch
