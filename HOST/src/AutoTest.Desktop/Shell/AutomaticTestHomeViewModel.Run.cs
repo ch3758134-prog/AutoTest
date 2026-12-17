@@ -620,7 +620,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 // an active station must not admit a new ECU without a physical
                 // check. Request the same controlled stop as the red button.
                 if (IsOperatorRunning)
-                    RequestEmergencyStop("运行入口异常");
+                    RequestEmergencyStop("运行入口异常", systemFault: true);
                 OperatorFailure = error.Message;
                 OperatorRunState = "执行异常 · 工位状态待核查";
                 StartRequestStatus = "运行异常：" + error.Message;
@@ -930,7 +930,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 // A capture failure must never be labelled an operator red
                 // button press, but must block the next ECU until inspected.
                 RequestEmergencyStop("生产记录写入失败：" + error.Message,
-                    evidenceFailure: true);
+                    systemFault: true);
             });
         }
     }
@@ -1208,7 +1208,9 @@ public sealed partial class AutomaticTestHomeViewModel
                     physicalInputs = new ProductionPhysicalKeyGate(_hardware,
                         stationFixture.StartInput, stationFixture.PauseInput,
                         stationFixture.StopInput, sessionEpoch,
-                        (reason, pressedLevel) => OnUi(() => RequestEmergencyStop(reason, pressedLevel)),
+                        (reason, pressedLevel) => OnUi(() => RequestEmergencyStop(
+                            reason, pressedLevel,
+                            systemFault: !pressedLevel.HasValue)),
                         () => OnUi(RequestOperatorPause),
                         () => OnUi(RequestOperatorResume));
                     await physicalInputs.ArmAsync(ct);
