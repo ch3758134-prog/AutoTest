@@ -68,7 +68,8 @@ public sealed class ProductionInspectionArchiveTests
         bool modernAssessment = false, bool contradictAssessment = false,
         bool contradictContinuation = false,
         bool falseFunctionalFailure = false, bool mismatchRawFail = false,
-        long caseDroppedEvents = 0)
+        long caseDroppedEvents = 0,
+        string? rawCanOverride = null)
     {
         var caseAssetId = Guid.NewGuid();
         const string caseRelativePath = "assets/current.test.json";
@@ -81,6 +82,8 @@ public sealed class ProductionInspectionArchiveTests
             ["inspection.json"] = File.ReadAllBytes(receipt),
             ["report.html"] = File.ReadAllBytes(html),
             ["can/inspection.jsonl"] = emptyCanStream ? Array.Empty<byte>() :
+                rawCanOverride is not null ?
+                    Encoding.UTF8.GetBytes(rawCanOverride + "\n") :
                 Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
                 {
                     TimeUtc = DateTimeOffset.UtcNow,
@@ -503,6 +506,40 @@ public sealed class ProductionInspectionArchiveTests
                 ProductionInspectionArchive.CommitTerminal(started, id,
                     "检测未完成", root, requireArchive: true));
             Assert.Contains("CAN 原始帧数", error.Message);
+            Assert.False(File.Exists(Path.Combine(folder,
+                stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("{\"Kind\":\"CAN_RX_OBSERVED\"}")]
+    [InlineData("{\"Kind\":\"CAN_RX_OBSERVED\",\"TimeUtc\":\"2026-12-16T00:00:00Z\",\"Bus\":\"Unknown\",\"Id\":291,\"ExtendedId\":false,\"Dlc\":1,\"Data\":\"00\",\"LostFrames\":0}")]
+    [InlineData("{\"Kind\":\"CAN_RX_OBSERVED\",\"TimeUtc\":\"2026-12-16T00:00:00Z\",\"Bus\":\"DutCan\",\"Id\":2048,\"ExtendedId\":false,\"Dlc\":1,\"Data\":\"00\",\"LostFrames\":0}")]
+    [InlineData("{\"Kind\":\"CAN_RX_OBSERVED\",\"TimeUtc\":\"2026-12-16T00:00:00Z\",\"Bus\":\"DutCan\",\"Id\":291,\"ExtendedId\":false,\"Dlc\":2,\"Data\":\"00\",\"LostFrames\":0}")]
+    [InlineData("{\"Kind\":\"CAN_RX_OBSERVED\",\"TimeUtc\":\"2026-12-16T00:00:00Z\",\"Bus\":\"DutCan\",\"Id\":291,\"ExtendedId\":false,\"Dlc\":1,\"Data\":\"ZZ\",\"LostFrames\":0}")]
+    [InlineData("{\"Kind\":\"CAN_RX_OBSERVED\",\"TimeUtc\":\"2026-12-16T00:00:00Z\",\"Bus\":\"DutCan\",\"Id\":291,\"ExtendedId\":false,\"Dlc\":1,\"Data\":\"00\"}")]
+    public void ACanKindClaimWithoutARealFrameEnvelopeCannotCertifyAnInspection(
+        string row)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-invalid-can-envelope-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(3), "ECU-FAKE-RX", commit: false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "RX",
+                rawCanOverride: row);
+            var error = Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.Contains("CAN", error.Message);
             Assert.False(File.Exists(Path.Combine(folder,
                 stem + ".committed.json")));
         }
