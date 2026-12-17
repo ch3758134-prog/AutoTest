@@ -43,6 +43,42 @@ public sealed class ProductionCatalogRoutingTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DamagedOrDuplicatedPackageHeaderCannotBeAccepted(bool duplicateHeader)
+    {
+        var root = TempDirectory();
+        try
+        {
+            var archive = Path.Combine(root, "invalid-header.atpkg");
+            var target = Path.Combine(root, "installed");
+            using (var zip = System.IO.Compression.ZipFile.Open(
+                       archive, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var data = zip.CreateEntry(
+                           ProductionProjectPackageService.MetadataEntry).Open())
+                {
+                    var bytes = System.Text.Encoding.UTF8.GetBytes("{broken");
+                    data.Write(bytes);
+                }
+                if (duplicateHeader)
+                    using (var other = zip.CreateEntry(
+                               ProductionProjectPackageService.MetadataEntry).Open())
+                        other.WriteByte(0x7B);
+                else
+                    using (var other = zip.CreateEntry("unrelated.bin").Open())
+                        other.WriteByte(0x42);
+            }
+            var before = File.ReadAllBytes(archive);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProductionProjectPackageService.InstallAsync(archive, target));
+            Assert.Equal(before, File.ReadAllBytes(archive));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(target));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task MalformedImportedPackageNeverCreatesAnInstalledProject()
     {
