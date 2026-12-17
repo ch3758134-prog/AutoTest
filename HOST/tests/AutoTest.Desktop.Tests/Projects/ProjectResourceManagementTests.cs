@@ -1,6 +1,7 @@
 using System.IO;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
+using AutoTest.Projects.Resources;
 using AutoTest.Projects.KeyActions;
 using Xunit;
 
