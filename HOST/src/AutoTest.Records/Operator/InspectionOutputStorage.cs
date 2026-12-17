@@ -172,11 +172,22 @@ public static class InspectionOutputStorage
         var temp = location + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temp,
-                JsonSerializer.Serialize(new Setting(root)
-                    { PreviousDirectories = previous },
-                    new JsonSerializerOptions { WriteIndented = true }),
-                new UTF8Encoding(false));
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(
+                new Setting(root) { PreviousDirectories = previous },
+                new JsonSerializerOptions { WriteIndented = true });
+            if (bytes.Length is < 1 or > MaxSettingsBytes)
+                throw new InvalidDataException(
+                    "检测数据位置历史过长，不能保存无法重新读取的目录设置。");
+            // The previous path must remain intact until the new complete,
+            // bounded JSON has reached the filesystem. No parallel history
+            // file or alternate settings format is introduced.
+            using (var output = new FileStream(temp, FileMode.CreateNew,
+                FileAccess.Write, FileShare.None, 16384,
+                FileOptions.WriteThrough))
+            {
+                output.Write(bytes);
+                output.Flush(flushToDisk: true);
+            }
             File.Move(temp, location, overwrite: true);
         }
         finally
