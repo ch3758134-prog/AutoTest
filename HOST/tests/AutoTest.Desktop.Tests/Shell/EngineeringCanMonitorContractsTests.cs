@@ -153,7 +153,19 @@ public sealed class EngineeringCanMonitorContractsTests
         // or reconfigure the MCU. A stale completion after replug must
         // never populate the new station's periodic CAN table.
         Assert.Contains("var requestedEpoch = _hardware.CurrentStationEpoch;", query);
-        Assert.Contains("var board = await _hardware.ReadMcuBroadcastAsync();", query);
+        Assert.Contains("var board = await _hardware.TryReadMcuBroadcastForMonitorAsync();", query);
+        Assert.Contains("if (board is null)", query);
+        var transport = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "HardwareConnectionService.McuBroadcast.cs"));
+        var optional = transport.IndexOf(
+            "public async Task<McuBroadcastSnapshot?> TryReadMcuBroadcastForMonitorAsync(",
+            StringComparison.Ordinal);
+        Assert.True(optional >= 0);
+        var optionalBody = transport[optional..Math.Min(transport.Length, optional + 850)];
+        Assert.Contains("_lifecycle.WaitAsync(0, ct)", optionalBody);
+        Assert.Contains("return null;", optionalBody);
+        Assert.Contains("ReadMcuBroadcastLockedAsync(ct)", optionalBody);
+        Assert.DoesNotContain("StationBroadcastProtocol.Stop", optionalBody);
         Assert.Contains("_hardware.CurrentStationEpoch != requestedEpoch", query);
         var guardAt = monitor.IndexOf(
             "private bool StationBusyForOptionalMcuReadback",
