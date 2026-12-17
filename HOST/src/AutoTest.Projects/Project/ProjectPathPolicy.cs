@@ -27,7 +27,7 @@ public static class ProjectPathPolicy
     {
         if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative))
             throw new ProjectDataException("PATH_OUTSIDE_ROOT", "A relative path within the project is required.");
-        if (relative.Split('/', '\\').Any(InvalidWindowsSegment))
+        if (relative.Split('/', '\\').Any(IsInvalidWindowsSegment))
             throw new ProjectDataException("PATH_OUTSIDE_ROOT",
                 "工程资源路径包含非法文件名、设备名或备用数据流。");
         var fullRoot = Path.GetFullPath(root);
@@ -47,7 +47,7 @@ public static class ProjectPathPolicy
     // from ordinary project files. No resource may use a DOS device alias,
     // alternate data stream, or trailing space/dot normalisation to bypass
     // the project's exact path and SHA-based identity.
-    private static bool InvalidWindowsSegment(string segment)
+    public static bool IsInvalidWindowsSegment(string segment)
     {
         if (segment is "" or "." or ".." ||
             segment.EndsWith(' ') || segment.EndsWith('.') ||
