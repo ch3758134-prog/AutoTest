@@ -41,7 +41,8 @@ public static class ProductionProjectPackageService
     {
         var manifestPath = Path.GetFullPath(projectManifestPath);
         var root = Path.GetDirectoryName(manifestPath)!;
-        var project = await ProjectRepository.OpenDefinitionAsync(manifestPath, ct);
+        var (project, frozenManifestSha256) =
+            await ProjectRepository.OpenWithFingerprintAsync(manifestPath, ct);
         // Project display name may change without renaming the physical entry
         // file. Normalize only the archived name; never modify source files.
         if (!string.Equals(Path.GetExtension(manifestPath),
@@ -113,6 +114,20 @@ public static class ProductionProjectPackageService
             files.Add(new(safe, sha, info.Length));
         }
         var manifestFile = files.Single(x => x.RelativePath == manifestName);
+        // Export must describe the SAME project revision that was parsed
+        // before the resource closure audit. Otherwise an engineer's save
+        // during export can produce a hash-valid but uninstallable package.
+        if (!string.Equals(manifestFile.Sha256, frozenManifestSha256,
+                StringComparison.OrdinalIgnoreCase))
+            throw new IOException(
+                "导出期间工程定义已更新；请重新导出当前工程。");
+        var profileFile = files.Single(x => string.Equals(
+            x.RelativePath, NativeFlashProfileStore.RelativeProfilePath,
+            StringComparison.OrdinalIgnoreCase));
+        if (!string.Equals(profileFile.Sha256, draft.ProfileSha256,
+                StringComparison.OrdinalIgnoreCase))
+            throw new IOException(
+                "导出期间工程烧录参数已更新；请重新导出当前工程。");
         var package = new ProductionPackageManifest(
             ProductionPackageManifest.CurrentSchema, project.Id.Value,
             project.Revision, project.Name, manifestFile.Sha256,
