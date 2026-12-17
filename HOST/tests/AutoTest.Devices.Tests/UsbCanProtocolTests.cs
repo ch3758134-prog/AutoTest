@@ -247,3 +247,37 @@ public sealed class CanHubContractTests
         await reader.DisposeAsync();Assert.Equal(0,hub.SubscriberCount);
     }
 }
+
+public sealed class FlashSecurityCanObserverBoundaryTests
+{
+    [Fact]
+    public async Task OrdinaryCanHubCannotQueueSecurityStageUsbIndications()
+    {
+        // Exercise only the synchronous USB indication admission boundary.
+        // No fake ECU, WinUSB session, FLASH ACK or production verdict exists.
+        var session = new UsbSessionService(null!);
+        using var hub = new CanFrameHub();
+        var sensitive = true;
+        await using var bridge = new HardwareCanReceiveBridge(session, hub,
+            suppressObservation: () => sensitive);
+        var receive = typeof(HardwareCanReceiveBridge).GetMethod(
+            "OnAsyncResponse",
+            System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(receive);
+        var indication = new UsbResponse(0, MainControllerCodec.CanRxIndication,
+            0, Array.Empty<byte>());
+
+        receive!.Invoke(bridge, [indication]);
+        Assert.Equal(0, bridge.Queued);
+        sensitive = false;
+        receive.Invoke(bridge, [indication]);
+        Assert.Equal(1, bridge.Queued);
+        sensitive = true;
+        receive.Invoke(bridge, [indication]);
+        Assert.Equal(1, bridge.Queued);
+
+        // The independent real FLASH bridge deliberately has no suppression
+        // callback, so its UDS response path remains unaltered.
+    }
+}
