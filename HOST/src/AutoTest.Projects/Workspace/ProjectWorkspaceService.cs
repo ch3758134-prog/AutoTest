@@ -308,7 +308,7 @@ public sealed partial class ProjectWorkspaceService
         {
             var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
             var bytes = await BoundedProjectFileReader.ReadAsync(
-                path, 8 * 1024 * 1024, ct).ConfigureAwait(false);
+                path, BoundedProjectFileReader.MaximumForKind(asset.Kind), ct).ConfigureAwait(false);
             var hash = Convert.ToHexString(SHA256.HashData(bytes));
             VerifyEditorAssetReceipt(asset, hash);
             var document = TestDocumentCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
@@ -352,7 +352,7 @@ public sealed partial class ProjectWorkspaceService
                 var path = ProjectPathPolicy.Normalize(next.RootDirectory, updated.RelativePath);
                 var reread = TestDocumentCodec.Deserialize(new UTF8Encoding(false, true).GetString(
                     await BoundedProjectFileReader.ReadAsync(
-                        path, 8 * 1024 * 1024, CancellationToken.None).ConfigureAwait(false)));
+                        path, BoundedProjectFileReader.MaximumForKind(asset.Kind), CancellationToken.None).ConfigureAwait(false)));
                 return (Context: next, Session: new TestEditorSession(next.Definition.Id,
                     next.ManifestPath, asset.Id, updated.Revision, asset.Name, path, updated.Sha256, reread));
             }, ct);
@@ -385,7 +385,7 @@ public sealed partial class ProjectWorkspaceService
             ?? throw new ProjectDataException("PROJECT_PLAN_MISSING", "测试项目资源不存在。");
         var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
         var bytes = await BoundedProjectFileReader.ReadAsync(
-            path, 8 * 1024 * 1024, ct);
+            path, BoundedProjectFileReader.MaximumForKind(asset.Kind), ct);
         var hash = Convert.ToHexString(SHA256.HashData(bytes));
         VerifyEditorAssetReceipt(asset, hash);
         return new TestProjectEditorSession(current.Definition.Id, current.ManifestPath,
@@ -422,7 +422,7 @@ public sealed partial class ProjectWorkspaceService
                 var updated = next.Definition.Assets.Single(a => a.Id == asset.Id);
                 var path = ProjectPathPolicy.Normalize(next.RootDirectory, updated.RelativePath);
                 var reread = TestProjectCodec.Decode(await BoundedProjectFileReader.ReadAsync(
-                        path, 8 * 1024 * 1024, CancellationToken.None).ConfigureAwait(false));
+                        path, BoundedProjectFileReader.MaximumForKind(asset.Kind), CancellationToken.None).ConfigureAwait(false));
                 return (Context: next, Session: new TestProjectEditorSession(next.Definition.Id,
                     next.ManifestPath, asset.Id, updated.Revision, asset.Name, path, updated.Sha256, reread));
             }, ct);
@@ -560,7 +560,7 @@ public sealed partial class ProjectWorkspaceService
         {
             var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
             var bytes = await BoundedProjectFileReader.ReadAsync(
-                path, 8 * 1024 * 1024, ct).ConfigureAwait(false);
+                path, BoundedProjectFileReader.MaximumForKind(asset.Kind), ct).ConfigureAwait(false);
             var sha = Convert.ToHexString(SHA256.HashData(bytes));
             VerifyEditorAssetReceipt(asset, sha);
             var decoded = ProjectConfigurationCodec.Decode(asset.Kind, bytes);
@@ -629,7 +629,7 @@ public sealed partial class ProjectWorkspaceService
                 var path = ProjectPathPolicy.Normalize(next.RootDirectory, updated.RelativePath);
                 var reread = ProjectConfigurationCodec.Decode(asset.Kind,
                     await BoundedProjectFileReader.ReadAsync(
-                        path, 8 * 1024 * 1024, CancellationToken.None).ConfigureAwait(false));
+                        path, BoundedProjectFileReader.MaximumForKind(asset.Kind), CancellationToken.None).ConfigureAwait(false));
                 return (Context: next, Session: new ProjectConfigurationSession(next.Definition.Id,
                     next.ManifestPath, asset.Id, updated.Revision, asset.Name, asset.Kind,
                     path, updated.Sha256, reread));
