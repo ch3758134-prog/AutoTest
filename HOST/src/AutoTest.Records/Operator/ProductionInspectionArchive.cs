@@ -548,13 +548,17 @@ public static class ProductionInspectionArchive
             // Preserve historical ReadLine EOF semantics for old archives.
             if (used != 0) AcceptLine();
         }
-        if (formalOutcome &&
-            (observedCan <= 0 ||
-             observedCan != root.GetProperty("CanReceived").GetInt64() ||
-             !root.TryGetProperty("CanTxUsbAcknowledged", out var expectedTx) ||
-             acknowledgedTx != expectedTx.GetInt64()))
+        // Even a stopped or failed inspection must not publish incorrect
+        // CAN counts. Only the additional requirement of at least one real
+        // RX frame is exclusive to a formal PASS/functional FAIL.
+        if (!root.TryGetProperty("CanReceived", out var expectedRx) ||
+            !expectedRx.TryGetInt64(out var received) || received < 0 ||
+            !root.TryGetProperty("CanTxUsbAcknowledged", out var expectedTx) ||
+            !expectedTx.TryGetInt64(out var transmitted) || transmitted < 0 ||
+            observedCan != received || acknowledgedTx != transmitted ||
+            formalOutcome && observedCan <= 0)
             throw new InvalidDataException(
-                "正式检测 CAN 原始帧数与清单接收/USB 确认计数不一致。");
+                "检测档案 CAN 原始帧数与清单接收/USB 确认计数不一致。");
 
     }
 
