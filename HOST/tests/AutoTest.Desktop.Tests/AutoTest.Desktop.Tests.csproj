@@ -50,6 +50,9 @@
     <None Include="../../src/AutoTest.Application/Production/HardwareConnectionService.cs"
           Link="SourceContracts/HardwareConnectionService.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs"
+          Link="SourceContracts/HardwareConnectionService.McuBroadcast.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Application/Production/EcuCanFixtureFeedback.cs"
           Link="SourceContracts/EcuCanFixtureFeedback.cs"
           CopyToOutputDirectory="PreserveNewest" />
