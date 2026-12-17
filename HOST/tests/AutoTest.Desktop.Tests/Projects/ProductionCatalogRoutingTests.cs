@@ -11,6 +11,39 @@ namespace AutoTest.Desktop.Tests.Projects;
 public sealed class ProductionCatalogRoutingTests
 {
     [Fact]
+    public async Task StationModelSelectionPersistsOneCompleteRegistryAcrossRestart()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("ECU", root);
+            var registryPath = Path.Combine(root, "station.json");
+            var registry = new StationEcuProjectRegistry(registryPath);
+            var project = await StationEcuProjectRegistry.OpenProjectAsync(
+                created.ManifestPath);
+            await registry.AddAsync(project);
+            var before = File.ReadAllBytes(registryPath);
+
+            await registry.SelectAsync(project);
+            using (var document = System.Text.Json.JsonDocument.Parse(
+                File.ReadAllBytes(registryPath)))
+            {
+                Assert.Equal(project.ProjectId,
+                    document.RootElement.GetProperty("Selected")
+                        .GetProperty("ProjectId").GetGuid());
+            }
+            Assert.Equal(before, File.ReadAllBytes(registryPath + ".bak"));
+            Assert.Empty(Directory.EnumerateFiles(root, "station.json.*.tmp"));
+            var reopened = new StationEcuProjectRegistry(registryPath);
+            Assert.Equal(project.ProjectId,
+                (await reopened.GetSelectedAsync())?.ProjectId);
+            Assert.Single(await reopened.ListAsync());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task InvalidTextDisguisedAsProjectIsRejected()
     {
         var root = TempDirectory();
