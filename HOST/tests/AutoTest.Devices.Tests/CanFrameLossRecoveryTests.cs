@@ -55,6 +55,64 @@ public sealed class CanFrameLossRecoveryTests
     }
 
     [Fact]
+    public async Task OptionalDisplayOverflowCannotInvalidateHealthyStationReceiver()
+    {
+        using var hub = new CanFrameHub();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await using var station = hub.SubscribeAsync(
+            Spec with { Capacity = 8, EvidenceCritical = true },
+            deadline.Token).GetAsyncEnumerator();
+        await using var display = hub.SubscribeAsync(
+            Spec, deadline.Token).GetAsyncEnumerator();
+        var stationFirst = station.MoveNextAsync().AsTask();
+        var displayFirst = display.MoveNextAsync().AsTask();
+        hub.Publish(Frame(1));
+        Assert.True(await stationFirst.WaitAsync(deadline.Token));
+        Assert.True(await displayFirst.WaitAsync(deadline.Token));
+        hub.Publish(Frame(2));
+        hub.Publish(Frame(3)); // The optional one-row display overflows.
+        Assert.Equal(1, hub.TotalDropped);
+        Assert.Equal(0, hub.EvidenceDropped);
+        Assert.True(await station.MoveNextAsync());
+        Assert.Equal((byte)2, station.Current.Frame.Data[0]);
+        Assert.Equal(0, station.Current.LostFrames);
+        Assert.True(await station.MoveNextAsync());
+        Assert.Equal((byte)3, station.Current.Frame.Data[0]);
+        Assert.Equal(0, station.Current.LostFrames);
+        Assert.True(await display.MoveNextAsync());
+        Assert.Equal((byte)2, display.Current.Frame.Data[0]);
+        hub.Publish(Frame(4));
+        Assert.True(await display.MoveNextAsync());
+        Assert.Equal(1, display.Current.LostFrames);
+        Assert.True(await station.MoveNextAsync());
+        Assert.Equal(0, station.Current.LostFrames);
+        Assert.Equal(0, hub.EvidenceDropped);
+    }
+
+    [Fact]
+    public async Task RealStationOverflowRemainsFailClosedEvenWithoutFollowupFrame()
+    {
+        using var hub = new CanFrameHub();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await using var station = hub.SubscribeAsync(
+            Spec with { EvidenceCritical = true }, deadline.Token).GetAsyncEnumerator();
+        var first = station.MoveNextAsync().AsTask();
+        hub.Publish(Frame(1));
+        Assert.True(await first.WaitAsync(deadline.Token));
+        hub.Publish(Frame(2));
+        hub.Publish(Frame(3)); // Lost at station before a later successful frame.
+        Assert.Equal(1, hub.TotalDropped);
+        Assert.Equal(1, hub.EvidenceDropped);
+        Assert.True(await station.MoveNextAsync());
+        Assert.Equal((byte)2, station.Current.Frame.Data[0]);
+        hub.Publish(Frame(4));
+        Assert.True(await station.MoveNextAsync());
+        Assert.Equal((byte)4, station.Current.Frame.Data[0]);
+        Assert.Equal(1, station.Current.LostFrames);
+        Assert.Equal(1, hub.EvidenceDropped);
+    }
+
+    [Fact]
     public async Task CanHubReaderDoesNotDependOnAnUnpumpedUiSynchronizationContext()
     {
         using var hub = new CanFrameHub();
