@@ -87,6 +87,29 @@ public sealed class EngineeringCanMonitorContractsTests
     }
 
     [Fact]
+    public void PhysicalCanEvidenceLossCannotBeCausedByOptionalMonitorBackpressure()
+    {
+        var hardware = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "HardwareConnectionService.cs"));
+        var uds = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "HardwareConnectionService.Uds.cs"));
+        Assert.Contains(
+            "CanSubscriptionDropped => _hub?.EvidenceDropped ?? 0", hardware);
+        var observer = hardware.IndexOf("private async Task ObserveBusAsync(",
+            StringComparison.Ordinal);
+        Assert.True(observer >= 0);
+        Assert.Contains("EvidenceCritical = true",
+            hardware[observer..Math.Min(hardware.Length, observer + 1100)]);
+        Assert.Contains("_originalHubDrops = owner.CanSubscriptionDropped;", uds);
+        Assert.Contains("_owner.CanSubscriptionDropped != _originalHubDrops", uds);
+        // Other hub subscribers still report their own LostFrames;
+        // the production certificate and DID read use the physical station
+        // subscription, never a WPF grid's queue overflow as ECU loss.
+        Assert.DoesNotContain("CanSubscriptionDropped => _hub?.TotalDropped",
+            hardware);
+    }
+
+    [Fact]
     public void SharedMcuStatusReadbackCannotPoisonHardwareCacheAfterUsbFault()
     {
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
