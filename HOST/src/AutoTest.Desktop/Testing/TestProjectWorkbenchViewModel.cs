@@ -404,14 +404,29 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase, IDisposable
     {
         for (var i = 0; i < Packages.Count; i++) Packages[i].Order = i + 1;
     }
+    private bool _syncingRunSelection;
     private void OnNavigationSelectionChanged(Guid projectId)
     {
-        if (_disposed || projectId != _session.AssetId.Value) return;
-        foreach (var row in Packages)
+        if (_disposed || projectId != _session.AssetId.Value || _syncingRunSelection) return;
+        _syncingRunSelection = true;
+        try
         {
-            var value = _selection!.Get(projectId, row.ItemId, true).IsSelected;
-            if (row.RunSelected != value) row.RunSelected = value;
+            foreach (var row in Packages)
+            {
+                var value = _selection!.Get(projectId, row.ItemId, true).IsSelected;
+                if (row.RunSelected != value) row.RunSelected = value;
+            }
         }
+        finally { _syncingRunSelection = false; }
+        NotifyRunSelectionChanged();
+    }
+
+    private void NotifyRunSelectionChanged()
+    {
+        if (!IsBusy) ResetFrozenSelection();
+        RaisePropertyChanged(nameof(SelectedCount));
+        RaisePropertyChanged(nameof(SelectionSummary));
+        RunSelectedCommand?.RaiseCanExecuteChanged();
     }
 
     private void LoadRows(TestProjectDocument doc)
@@ -460,15 +475,27 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase, IDisposable
             nameof(TestProjectPackageRow.ResourceAvailable) or
             nameof(TestProjectPackageRow.Order))
             return;
-        if (!IsBusy) ResetFrozenSelection();
         if (e.PropertyName == nameof(TestProjectPackageRow.RunSelected))
         {
+            if (_syncingRunSelection) return;
             if (sender is TestProjectPackageRow row && _selection is not null)
-                _selection.Get(_session.AssetId.Value, row.ItemId, true).IsSelected = row.RunSelected;
-            RaisePropertyChanged(nameof(SelectedCount));
+            {
+                _syncingRunSelection = true;
+                try
+                {
+                    _selection.Get(_session.AssetId.Value, row.ItemId, true).IsSelected =
+                        row.RunSelected;
+                }
+                finally { _syncingRunSelection = false; }
+            }
+            // A temporary debug checkbox is not a structural edit. The
+            // navigation already shares the same selection item.
+            NotifyRunSelectionChanged();
+            return;
         }
-        else if (e.PropertyName is nameof(TestProjectPackageRow.FolderId) or
-                 nameof(TestProjectPackageRow.Position))
+        if (!IsBusy) ResetFrozenSelection();
+        if (e.PropertyName is nameof(TestProjectPackageRow.FolderId) or
+            nameof(TestProjectPackageRow.Position))
             RebuildTree();
         RaisePropertyChanged(nameof(SelectionSummary));
         RefreshCommands();
@@ -687,10 +714,19 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase, IDisposable
     }
     private void SetSelection(bool select)
     {
-        foreach (var row in Packages) row.RunSelected = select;
+        if (_selection is not null)
+        {
+            _selection.SetAll(_session.AssetId.Value, Packages.Select(x => x.ItemId), select);
+        }
+        else
+        {
+            _syncingRunSelection = true;
+            try { foreach (var row in Packages) row.RunSelected = select; }
+            finally { _syncingRunSelection = false; }
+            NotifyRunSelectionChanged();
+        }
         StatusMessage = select ? "已选择本项目所有用例，仅影响本次检查。" :
             "已清空本次检查选择；工程默认未修改。";
-        PackageRowsChanged?.Invoke();
     }
     private void ResetFrozenSelection()
     {
@@ -1319,6 +1355,8 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase, IDisposable
         foreach (var folder in Folders) folder.PropertyChanged -= FolderChanged;
         foreach (var row in Packages) row.PropertyChanged -= RowChanged;
         PackageRowsChanged = null;
+        OpenPackageRequested = null;
+        CreateNewPackageRequested = null;
         _stepCountCache.Clear();
     }
 

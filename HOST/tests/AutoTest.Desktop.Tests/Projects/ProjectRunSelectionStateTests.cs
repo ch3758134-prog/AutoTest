@@ -32,6 +32,26 @@ public sealed class ProjectRunSelectionStateTests
     }
 
     [Fact]
+    public void BulkSelectionUpdatesEverySharedRowButNotifiesProjectOnlyOnce()
+    {
+        var model = new ProjectRunSelectionState();
+        var project = Guid.NewGuid();
+        var ids = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToArray();
+        var items = ids.Select(id => model.Get(project, id, true)).ToArray();
+        var changes = new List<Guid>();
+        model.Changed += id =>
+        {
+            Assert.All(items, item => Assert.False(item.IsSelected));
+            changes.Add(id);
+        };
+        model.SetAll(project, ids, false);
+        Assert.Equal(new[] { project }, changes);
+        model.SetAll(project, ids, false);
+        Assert.Single(changes);
+        Assert.All(ids, id => Assert.False(model.Get(project, id, true).IsSelected));
+    }
+
+    [Fact]
     public void UnselectedEntryDefaultInitializesAsOff_AndDoesNotRaiseAnEventOnRead()
     {
         var model = new ProjectRunSelectionState();
