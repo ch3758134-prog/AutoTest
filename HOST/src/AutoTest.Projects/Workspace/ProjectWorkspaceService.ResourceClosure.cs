@@ -40,7 +40,8 @@ public sealed partial class ProjectWorkspaceService
     /// </summary>
     private async Task VerifyUnchangedEditorSessionAsync(
         ProjectId projectId, string manifestPath, AssetId assetId,
-        int revision, string savedSha256, CancellationToken ct)
+        int revision, string savedSha256, CancellationToken ct,
+        Action<ProjectDefinition>? validateReferences = null)
     {
         await _writeLock.WaitAsync(ct);
         try
@@ -64,6 +65,7 @@ public sealed partial class ProjectWorkspaceService
                 asset.RelativePath);
             var actual = await HashFileAsync(path, ct).ConfigureAwait(false);
             VerifyEditorAssetReceipt(asset, actual);
+            validateReferences?.Invoke(current.Definition);
         }
         finally { _writeLock.Release(); }
     }
