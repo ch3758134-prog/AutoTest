@@ -33,6 +33,7 @@ public partial class FlashLabWindow : Window
     public string? NativeProjectModelCode { get; set; }
     private bool _closingApproved;
     private bool _closingInProgress;
+    private bool _exportInProgress;
     private bool? _compactFlashLayout;
 
     private void ApplyResponsiveLayout()
@@ -542,6 +543,7 @@ public partial class FlashLabWindow : Window
 
     private async void Export_Click(object sender,RoutedEventArgs e)
     {
+        if (_exportInProgress) return;
         var dlg = new SaveFileDialog
         {
             Title = "导出真实 ECU 烧录诊断记录",
@@ -550,16 +552,27 @@ public partial class FlashLabWindow : Window
             OverwritePrompt = false
         };
         if (dlg.ShowDialog(this) != true) return;
+        _exportInProgress = true;
         try
         {
             NativeFlashProfileStore.Snapshot? snapshot = _nativeProfileRoot is null
                 ? null : await NativeFlashProfileStore.LoadAsync(_nativeProfileRoot);
-            FlashLabEvidenceExporter.Export(dlg.FileName, _device.EvidencePath,
-                snapshot?.Profile, _previewFlash, FlashStageLabel.Text, _vm.Logs.ToArray());
+            // Freeze UI state on its dispatcher, then package large CAN/USB
+            // diagnostics on a worker. STOP and the actual flash controls
+            // must remain responsive while the ZIP stream is written.
+            var trace = _device.EvidencePath;
+            var profile = snapshot?.Profile;
+            var preview = _previewFlash;
+            var stage = FlashStageLabel.Text;
+            var logs = _vm.Logs.ToArray();
+            var destination = dlg.FileName;
+            await Task.Run(() => FlashLabEvidenceExporter.Export(destination,
+                trace, profile, preview, stage, logs));
             _vm.Status = "诊断记录已导出。实际烧录结果以硬件日志为准。";
-            AddLog("已导出诊断记录：" + dlg.FileName);
+            AddLog("已导出诊断记录：" + destination);
         }
         catch (Exception ex) { Error("导出诊断 ZIP", ex); }
+        finally { _exportInProgress = false; }
     }
     private void ClearLog_Click(object sender,RoutedEventArgs e)
     {
