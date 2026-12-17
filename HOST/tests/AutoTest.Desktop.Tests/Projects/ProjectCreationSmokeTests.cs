@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
+using AutoTest.Projects.Resources;
 using AutoTest.Testing.Authoring;
 using Xunit;
 
@@ -159,6 +160,63 @@ public sealed class ProjectCreationSmokeTests
             Assert.Null(opener.Current);
             Assert.Equal(plan.Sha256, project.Definition.Assets
                 .Single(a => a.Id == plan.Id).Sha256);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
+    public async Task LargeVerifiedFirmwareAdmissionUsesSameBoundedShaWithoutDecodingIt()
+    {
+        var parent = Path.Combine(Path.GetTempPath(),
+            "at-large-resource-admission-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(parent);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("ECU", parent);
+            var firmware = Enumerable.Repeat((byte)0x5A, 5 * 1024 * 1024).ToArray();
+            const string relative = "assets/flash/firmware/large.hex";
+            var path = ProjectPathPolicy.Normalize(created.RootDirectory, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, firmware);
+            var asset = AssetEntry.Create("firmware", "Large firmware", relative,
+                firmware);
+            var next = (created.Definition with
+            {
+                Assets = created.Definition.Assets.Add(asset)
+            }).WithRevision().Validate();
+            await ProjectRepository.SaveDefinitionAsync(next,
+                created.ManifestPath,
+                expectedManifestSha256: created.ManifestSha256);
+
+            var reopened = new ProjectWorkspaceService();
+            var loaded = await reopened.OpenAsync(created.ManifestPath);
+            Assert.Contains(loaded.Definition.Assets,
+                x => x.Id == asset.Id && x.Sha256 == asset.Sha256);
+
+            // Both the direct checksum and the no-allocation opening path
+            // must reject changed bytes, not reinterpret them as approved.
+            await using (var stream = new FileStream(path,
+                       FileMode.Open, FileAccess.Write, FileShare.Read))
+            {
+                stream.Position = 2 * 1024 * 1024;
+                stream.WriteByte(0xA5);
+            }
+            var invalid = await Assert.ThrowsAsync<ProjectDataException>(
+                () => new ProjectWorkspaceService().OpenAsync(
+                    created.ManifestPath));
+            Assert.Equal("ECU_ASSET_CHANGED", invalid.Code);
+
+            // A sparse file larger than the format bound must be rejected
+            // before any large allocation or source migration.
+            using (var stream = new FileStream(path,
+                       FileMode.Open, FileAccess.Write, FileShare.Read))
+                stream.SetLength(ProjectPathPolicy.MaximumResourceBytes(
+                    asset.Kind) + 1L);
+            var oversized = await Assert.ThrowsAsync<ProjectDataException>(
+                () => new ProjectWorkspaceService().OpenAsync(
+                    created.ManifestPath));
+            Assert.Equal("ECU_ASSET_SIZE", oversized.Code);
         }
         finally { Directory.Delete(parent, recursive: true); }
     }
