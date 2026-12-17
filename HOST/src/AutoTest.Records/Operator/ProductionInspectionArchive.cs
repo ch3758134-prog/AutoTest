@@ -525,15 +525,18 @@ public static class ProductionInspectionArchive
                     !entry.TryGetProperty("Kind", out var kindField) ||
                     kindField.ValueKind != JsonValueKind.String ||
                     !entry.TryGetProperty("TimeUtc", out var time) ||
+                    time.ValueKind != JsonValueKind.String ||
                     !time.TryGetDateTimeOffset(out _) ||
                     !entry.TryGetProperty("Bus", out var bus) ||
                     bus.ValueKind != JsonValueKind.String ||
                     bus.GetString() is not ("DutCan" or "KeypadCan") ||
                     !entry.TryGetProperty("Id", out var idField) ||
+                    idField.ValueKind != JsonValueKind.Number ||
                     !idField.TryGetUInt32(out var canId) ||
                     !entry.TryGetProperty("ExtendedId", out var extendedField) ||
                     extendedField.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
                     !entry.TryGetProperty("Dlc", out var dlcField) ||
+                    dlcField.ValueKind != JsonValueKind.Number ||
                     !dlcField.TryGetByte(out var dlc) || dlc > 8 ||
                     canId > (extendedField.GetBoolean() ? 0x1FFFFFFFu : 0x7FFu) ||
                     !entry.TryGetProperty("Data", out var dataField) ||
@@ -546,6 +549,7 @@ public static class ProductionInspectionArchive
                 if (kind == "CAN_RX_OBSERVED")
                 {
                     if (!entry.TryGetProperty("LostFrames", out var lostField) ||
+                        lostField.ValueKind != JsonValueKind.Number ||
                         !lostField.TryGetInt64(out var lost) || lost < 0)
                         throw new InvalidDataException("CAN 接收记录丢帧字段无效。");
                     observedCan++;
