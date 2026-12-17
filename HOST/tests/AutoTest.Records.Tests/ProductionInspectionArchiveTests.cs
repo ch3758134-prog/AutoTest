@@ -83,7 +83,19 @@ public sealed class ProductionInspectionArchiveTests
             ["can/inspection.jsonl"] = emptyCanStream ? Array.Empty<byte>() :
                 Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
                 {
-                    Kind = "CAN_RX_OBSERVED", Data = canContents
+                    TimeUtc = DateTimeOffset.UtcNow,
+                    Kind = "CAN_RX_OBSERVED",
+                    Bus = "DutCan",
+                    Id = 0x123u,
+                    ExtendedId = false,
+                    Dlc = (byte)Math.Min(8, Encoding.UTF8.GetByteCount(canContents)),
+                    // Oversized input is deliberately malformed for the
+                    // bounded-line regression; ordinary fixtures use actual
+                    // HEX data, not a synthetic claim of physical traffic.
+                    Data = canContents.Length > 8192 ? canContents :
+                        Convert.ToHexString(Encoding.UTF8.GetBytes(canContents)
+                            .Take(8).ToArray()),
+                    LostFrames = 0L
                 }) + "\n"),
             ["snapshot/project.autotest"] = Encoding.UTF8.GetBytes("test-project"),
             ["snapshot/flash-profile.json"] = JsonSerializer.SerializeToUtf8Bytes(new
