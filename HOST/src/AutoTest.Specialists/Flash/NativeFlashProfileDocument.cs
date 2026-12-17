@@ -155,6 +155,19 @@ public sealed record NativeFlashProfileDocument(
             throw new FormatException(label + " 请求/响应 CAN ID 无效或帧型不一致。");
     }
 
+    /// <summary>
+    /// An ECU project's scanned model is not interchangeable with the
+    /// FLASH method stored beside it. Validate the project-to-profile
+    /// binding before generating an executable job or energizing IGN.
+    /// </summary>
+    public void RequireProjectModel(string? projectModel)
+    {
+        if (string.IsNullOrWhiteSpace(projectModel) ||
+            !string.Equals(EcuModelCode, projectModel, StringComparison.Ordinal))
+            throw new InvalidDataException(
+                "ECU 工程型号与烧录配置型号不一致，必须在工程中核对后才能生产检测或导出。");
+    }
+
     public void ValidateForFreeze()
     {
         ValidateDraft();
