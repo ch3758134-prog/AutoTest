@@ -1707,6 +1707,13 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
                 RunCurrentStep = StatusMessage;
             }
         }
+        catch (OperationCanceledException) when (_runLaunchCancelled)
+        {
+            RunVisualStatus = "已取消";
+            RunCurrentStep = "运行准备已取消，未启动实体操作";
+            RunSummary = "已取消本次运行准备。";
+            StatusMessage = RunSummary;
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             RunVisualStatus = "无法运行";
@@ -1817,6 +1824,12 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
         if (_runLaunchCancelled) return;
         launchedRealRun = true;
         await RunRealAsync(singleStep: true);
+        }
+        catch (OperationCanceledException) when (_runLaunchCancelled)
+        {
+            RunVisualStatus = "已取消";
+            RunCurrentStep = "步骤运行准备已取消";
+            StatusMessage = "已取消本次独立步骤调试。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
