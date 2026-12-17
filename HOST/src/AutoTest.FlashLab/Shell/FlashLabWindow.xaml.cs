@@ -546,8 +546,8 @@ public partial class FlashLabWindow : Window
         {
             Title = "导出真实 ECU 烧录诊断记录",
             Filter = "ZIP 诊断记录 (*.zip)|*.zip",
-            FileName = $"FlashLab_{DateTime.Now:yyyyMMdd_HHmmss}.zip",
-            OverwritePrompt = true
+            FileName = $"FlashLab_{DateTime.Now:yyyyMMdd_HHmmss_fff}.zip",
+            OverwritePrompt = false
         };
         if (dlg.ShowDialog(this) != true) return;
         try
