@@ -522,6 +522,24 @@ public sealed class ProjectResourceManagementTests
         finally { Directory.Delete(parent, recursive: true); }
     }
 
+    [Fact]
+    public void ProjectManifestPublishCannotBeReclassifiedAsCancelledDuringPostCommitReadback()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "ProjectWorkspaceService.cs"));
+        var publish = source.IndexOf("Directory.Move(staging, target);",
+            StringComparison.Ordinal);
+        Assert.True(publish > 0);
+        Assert.Contains("HashFileAsync(finalManifest, CancellationToken.None)",
+            source[publish..Math.Min(source.Length, publish + 400)]);
+
+        // The main resource-creation and general project editor paths must
+        // refresh from committed bytes with an independent completion token.
+        // Pre-commit checks and authoring remain cancellable as before.
+        Assert.Contains("ProjectRepository.OpenDefinitionAsync(current.ManifestPath,\n                        CancellationToken.None)", source);
+        Assert.Contains("ProjectRepository.OpenDefinitionAsync(current.ManifestPath,\n                    CancellationToken.None)", source);
+    }
+
     private static string TemporaryDirectory()
     {
         var p = Path.Combine(Path.GetTempPath(), "autotest-resources-" + Guid.NewGuid().ToString("N"));
