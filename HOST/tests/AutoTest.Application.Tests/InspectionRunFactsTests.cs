@@ -221,11 +221,14 @@ public sealed class InspectionRunFactsTests
             await using var capture = new ProductionInspectionCapture(
                 source, DateTimeOffset.UtcNow, Guid.NewGuid(), root);
             Assert.Equal(0, capture.Dropped);
+            Assert.Equal(0, capture.MalformedIndications);
             source.CanMalformedIndications = 9;
             Assert.Equal(2, capture.Dropped);
+            Assert.Equal(2, capture.MalformedIndications);
             await capture.CloseAsync();
             source.CanMalformedIndications = 10;
             Assert.Equal(2, capture.Dropped);
+            Assert.Equal(2, capture.MalformedIndications);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
