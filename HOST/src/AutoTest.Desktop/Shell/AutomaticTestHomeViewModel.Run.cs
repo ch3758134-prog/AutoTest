@@ -1806,8 +1806,13 @@ public sealed partial class AutomaticTestHomeViewModel
                         throw new IOException("本台未能建立连续 CAN 检测档案。");
                     await inspectionCapture.CloseAsync();
                     if (inspectionCapture.Dropped > 0)
-                        throw new IOException("本台 CAN 记录不完整：丢失 " +
-                            inspectionCapture.Dropped + " 条事件；保留已采集数据。");
+                        throw new IOException("本台 CAN 证据不完整：" +
+                            (inspectionCapture.MalformedIndications > 0
+                                ? "主控收到 " + inspectionCapture.MalformedIndications +
+                                  " 条格式异常的 CAN 通知；"
+                                : "") +
+                            "累计无效或丢失 " + inspectionCapture.Dropped +
+                            " 条接收证据；已保留原始记录，不允许放行。");
                     if (productionOutcomeCandidate is not null &&
                         inspectionCapture.DutReceived == 0)
                         throw new IOException(
