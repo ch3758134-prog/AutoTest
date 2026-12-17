@@ -133,18 +133,33 @@ public static class WaveCropAnalysis
             // The channels may respond at different moments; cropping them
             // independently would destroy the physical timing relationship.
             var sharedOriginUtc = signals.Min(s => s.Origin.Utc);
-            var bounds = signals.Select(s => (Series: s,
-                Suggestion: Suggest([s], markers),
-                // A motor channel that is verifiably zero for the entire
-                // capture has no departure or return to locate. It must not
-                // suppress a complete action measured on the other motor.
-                // Do not generalize "quiet" to arbitrary tiny or noisy
-                // currents without a physical current-unit threshold.
-                Quiet: s.Samples.Length >= 8 &&
-                    WaveTimeQuality.Describe(s).CanJudge &&
-                    s.Samples.All(sample =>
-                        double.IsFinite(sample.Sample.Value) &&
-                        Math.Abs(sample.Sample.Value) <= 1e-8))).ToArray();
+            // Use the actual unit recorded with every observation. A tiny
+            // numeric value in mA cannot be compared to another channel in A.
+            // Only the AUTO-CROP suggestion treats a proven minor jitter as
+            // a quiet companion; TEST waveform verdicts remain independent.
+            var unit = signals.FirstOrDefault(s => s.Samples.Length > 0)?
+                .Samples[0].Sample.Unit;
+            var sameUnits = unit is not null && signals.All(s =>
+                s.Samples.Length > 0 && s.Samples.All(x =>
+                    string.Equals(x.Sample.Unit, unit, StringComparison.Ordinal)));
+            var biggestSustainedPeak = signals.Max(s => SustainedPeak(
+                s.Samples.Select(x => Math.Abs(x.Sample.Value)).ToArray()));
+            // Maximum 0.5% of the dominant motor's sustained response can
+            // be ignored as baseline jitter when current units truly match.
+            // A completed small action remains an ACTION regardless of size;
+            // an incomplete larger response still rejects auto-cropping.
+            var quietLimit = sameUnits && double.IsFinite(biggestSustainedPeak)
+                ? Math.Max(1e-8, biggestSustainedPeak * 0.005)
+                : 1e-8;
+            var bounds = signals.Select(s =>
+            {
+                var suggestion = Suggest([s], markers);
+                return (Series: s, Suggestion: suggestion,
+                    Quiet: !suggestion.Reliable && s.Samples.Length >= 8 &&
+                        WaveTimeQuality.Describe(s).CanJudge &&
+                        s.Samples.All(x => double.IsFinite(x.Sample.Value) &&
+                            Math.Abs(x.Sample.Value) <= quietLimit));
+            }).ToArray();
             var active = bounds.Where(x => x.Suggestion.Reliable).ToArray();
             if (active.Length > 0 &&
                 bounds.All(x => x.Suggestion.Reliable || x.Quiet))
