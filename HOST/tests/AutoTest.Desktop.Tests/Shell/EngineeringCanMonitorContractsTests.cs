@@ -155,8 +155,19 @@ public sealed class EngineeringCanMonitorContractsTests
         Assert.Contains("var requestedEpoch = _hardware.CurrentStationEpoch;", query);
         Assert.Contains("var board = await _hardware.ReadMcuBroadcastAsync();", query);
         Assert.Contains("_hardware.CurrentStationEpoch != requestedEpoch", query);
-        Assert.Contains("_hardware.IsFlashSecuritySensitive", query);
-        Assert.Contains("_hardware.IsTestRunApproved", query);
+        var guardAt = monitor.IndexOf(
+            "private bool StationBusyForOptionalMcuReadback",
+            StringComparison.Ordinal);
+        Assert.True(guardAt >= 0 && guardAt < start);
+        var guard = monitor[guardAt..start];
+        Assert.Contains("_hardware.IsFlashSecuritySensitive", guard);
+        Assert.Contains("_hardware.IsTestRunApproved", guard);
+        Assert.Contains("_hardware.IsManualCanBatchApproved", guard);
+        Assert.Contains("_hardware.HasManualCanRowLeases", guard);
+        Assert.Contains("_hardware.IsManualKeyActionApproved", guard);
+        Assert.Equal(2, query.Split(
+            "if (StationBusyForOptionalMcuReadback)",
+            StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("StopMcuBroadcast", query);
         Assert.DoesNotContain("SetMcuBroadcast", query);
     }
