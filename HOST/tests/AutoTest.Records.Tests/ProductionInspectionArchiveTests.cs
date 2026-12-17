@@ -50,6 +50,51 @@ public sealed class ProductionInspectionArchiveTests
         return id;
     }
 
+    [Theory]
+    [InlineData(0L, 0L, true)]
+    [InlineData(2L, 3L, true)]
+    [InlineData(1L, 0L, false)]
+    [InlineData(4L, 3L, false)]
+    [InlineData(-1L, 3L, false)]
+    public void ArchivedMalformedCanCountsMustAgreeWithRecordedLoss(
+        long malformed, long dropped, bool valid)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-can-loss-manifest-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.Now;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            // These are internally consistent file-format fixtures, never
+            // a claim that an ECU physically passed the production test.
+            var id = Save(folder, started, "检测未完成",
+                started.AddSeconds(2), "ECU-CAN-LOSS-RECORD", false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN_RX",
+                captureDropped: dropped, malformedCanIndications: malformed);
+            if (valid)
+            {
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "检测未完成", root, requireArchive: true);
+                Assert.Equal("未完成", Assert.Single(
+                    ProductionInspectionArchive.ReadHistory(
+                        archiveRoot: root)).Result);
+            }
+            else
+            {
+                Assert.Throws<InvalidDataException>(() =>
+                    ProductionInspectionArchive.CommitTerminal(started, id,
+                        "检测未完成", root, requireArchive: true));
+                Assert.False(File.Exists(Path.Combine(folder,
+                    stem + ".committed.json")));
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void InterruptedInspectionCanCommitAsIncompleteAfterRunTokenIsCanceled()
     {
@@ -110,7 +155,8 @@ public sealed class ProductionInspectionArchiveTests
         long caseDroppedEvents = 0,
         string? rawCanOverride = null,
         bool omitFinalCanNewline = false,
-        byte[]? rawCanBytesOverride = null)
+        byte[]? rawCanBytesOverride = null,
+        long? malformedCanIndications = null)
     {
         var caseAssetId = Guid.NewGuid();
         const string caseRelativePath = "assets/current.test.json";
@@ -315,6 +361,8 @@ public sealed class ProductionInspectionArchiveTests
                 Sha256 = Convert.ToHexString(SHA256.HashData(item.Value))
             }).ToArray()
         };
+        if (malformedCanIndications.HasValue)
+            fields["CanMalformedIndications"] = malformedCanIndications.Value;
         if (includeProjectClosure)
         {
             fields["ProjectManifestSha256"] =
