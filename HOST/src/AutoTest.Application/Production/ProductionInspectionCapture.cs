@@ -44,6 +44,9 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     private long _transmitAcknowledged;
     private int _closed;
     private long _closedDropped;
+    // This task is installed exactly once at close and pins the last
+    // successfully flushed JSONL bytes before packaging can begin.
+    private Task<string>? _sealedCanSha256;
 
     public string ArchivePath => _archivePath;
     // MCU bridge drop counts are cumulative over the USB session, not over
@@ -160,6 +163,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
 
     public async Task CloseAsync()
     {
+        Task<string> seal;
         lock (_captureGate)
         {
             if (_closed == 0)
@@ -172,8 +176,40 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                 _hardware.FrameTransmitAcknowledged -= OnTransmitAcknowledged;
                 _queue.Writer.TryComplete();
             }
+            // Multiple close callers await the SAME proof. No other task can
+            // silently adopt altered JSONL after the first close.
+            seal = _sealedCanSha256 ??= SealCanCaptureAsync();
         }
-        await _writer;
+        _ = await seal.ConfigureAwait(false);
+    }
+
+    private async Task<string> SealCanCaptureAsync()
+    {
+        // The writer must finish its full durable flush before sealing.
+        await _writer.ConfigureAwait(false);
+        await using var input = new FileStream(_rawPath, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[65536];
+        long rows = 0;
+        long length = 0;
+        byte last = 0;
+        int read;
+        while ((read = await input.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) != 0)
+        {
+            sha.AppendData(buffer, 0, read);
+            for (var i = 0; i < read; i++)
+                if (buffer[i] == (byte)'\n') rows++;
+            length += read;
+            last = buffer[read - 1];
+        }
+        var accepted = Interlocked.Read(ref _received) +
+            Interlocked.Read(ref _transmitAcknowledged);
+        if (rows != accepted || length > 0 && last != (byte)'\n')
+            throw new IOException(
+                "连续 CAN 原始记录与已接收/确认事件数不一致或末行不完整，禁止归档为正式检测。");
+        return Convert.ToHexString(sha.GetHashAndReset());
     }
 
     /// <summary>
@@ -261,6 +297,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         CancellationToken ct)
     {
         await CloseAsync();
+        var sealedCanSha256 = await (_sealedCanSha256 ??
+            throw new IOException("连续 CAN 日志没有完成关闭校验。"));
         var temp = _archivePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var sourceRoot = Path.GetFullPath(projectRoot);
         var rootPrefix = Path.TrimEndingDirectorySeparator(sourceRoot) +
@@ -337,7 +375,11 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
                         maximumBytes: 8_000_000);
                     await AddAsync(parentHtml, "report.html",
                         maximumBytes: MaxStructuredReceiptBytes);
-                    await AddAsync(_rawPath, "can/inspection.jsonl");
+                    // The physical run sealed the actual JSONL on Close.
+                    // ZIP streaming must reproduce EXACTLY that file, not
+                    // any content written after the station was closed.
+                    await AddAsync(_rawPath, "can/inspection.jsonl",
+                        expectedSha: sealedCanSha256);
                     // The full session owns cross-case CAN and periodic
                     // sender transitions. Preserve it beside the child TEST
                     // facts whenever any real case was executed. A run stopped
