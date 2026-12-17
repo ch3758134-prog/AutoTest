@@ -19,6 +19,11 @@ public sealed class CanFrameHub : ICanFrameHub, IDisposable
     public CanFrameHub(Func<CanTxRequest,LeaseToken,CancellationToken,ValueTask<OperationResult<CanTxReceipt>>>? transmit=null) => _transmit=transmit;
     public int SubscriberCount { get { lock(_sync) return _subscribers.Count; } }
     public long TotalDropped {get;private set;}
+    private long _evidenceDropped;
+    public long EvidenceDropped
+    {
+        get { lock (_sync) return _evidenceDropped; }
+    }
     public void Publish(CanObservation observation)
     {
         lock(_sync)
@@ -33,7 +38,13 @@ public sealed class CanFrameHub : ICanFrameHub, IDisposable
                 // not every frame for the rest of this USB connection.
                 if(listener.Queue.Writer.TryWrite(observation with { LostFrames=observation.LostFrames+listener.Dropped }))
                     listener.Dropped=0;
-                else { listener.Dropped++; TotalDropped++; }
+                else
+                {
+                    listener.Dropped++;
+                    TotalDropped++;
+                    if (listener.Spec.EvidenceCritical)
+                        _evidenceDropped++;
+                }
             }
         }
     }
