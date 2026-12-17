@@ -91,11 +91,13 @@ public sealed class StandaloneApplicationResourceTests
         Assert.Contains("await capture.WriterCompletion.ConfigureAwait(false);", station);
         Assert.Contains("if (!IsOperatorRunning || _operatorRunId != attemptId)", station);
         Assert.Contains("RequestEmergencyStop(\"生产记录写入失败：\" + error.Message,", station);
-        Assert.Contains("evidenceFailure: true", station);
+        Assert.Contains("systemFault: true", station);
+        Assert.Contains("systemFault: !pressedLevel.HasValue", station);
         var controls = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.StationControls.cs"));
-        Assert.Contains("bool evidenceFailure = false", controls);
-        Assert.Contains("证据记录故障 · 正在处理 FLASH/TEST", controls);
+        Assert.Contains("bool systemFault = false", controls);
+        Assert.Contains("工位异常中止 · 正在处理 FLASH/TEST", controls);
+        Assert.Contains("工位异常已锁定", controls);
         Assert.Contains("工位 STOP：原 USB 会话中周期 CAN 0x52", controls);
         Assert.Contains("_ = ObserveProductionCanWriterAsync(", station);
         // A disk fault is not an allowed alternate PASS/FAIL evidence path.
