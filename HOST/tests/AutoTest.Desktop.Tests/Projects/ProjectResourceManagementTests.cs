@@ -1,6 +1,7 @@
 using System.IO;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
+using AutoTest.Projects.KeyActions;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Projects;
@@ -124,6 +125,67 @@ public sealed class ProjectResourceManagementTests
             Assert.Null(target.Current);
         }
         finally { Directory.Delete(parent, true); }
+    }
+
+    [Fact]
+    public async Task KeyActionCatalogCannotOpenUnregisteredExternalContent()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var opened = await workspace.CreateKeyActionsAsync();
+            var asset = Assert.Single(workspace.Current!.Definition.Assets,
+                x => x.Id == opened.AssetId);
+            var file = ProjectPathPolicy.Normalize(
+                workspace.Current.RootDirectory, asset.RelativePath);
+            // A valid JSON document with different bytes is still not the
+            // project-approved resource. It must not become a new edit base.
+            await File.AppendAllTextAsync(file, "\\n ");
+            var error = await Assert.ThrowsAsync<ProjectDataException>(
+                () => workspace.OpenKeyActionsAsync());
+            Assert.Equal("KEY_CATALOG_FILE_CONFLICT", error.Code);
+            Assert.Equal(asset.Sha256,
+                Assert.Single(workspace.Current.Definition.Assets,
+                    x => x.Id == opened.AssetId).Sha256);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
+    public async Task KeyActionSaveUpdatesManifestAndRemovesOnlyItsTransactionBackup()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var opened = await workspace.CreateKeyActionsAsync();
+            var changed = opened.Document with
+            {
+                Actions = opened.Document.Actions.Add(
+                    KeyActionDefinition.Create("组合按键", 0))
+            };
+            var saved = await workspace.SaveKeyActionsAsync(opened, changed);
+            Assert.Equal(opened.AssetRevision + 1, saved.AssetRevision);
+            Assert.Single(saved.Document.Actions);
+            var project = workspace.Current!;
+            var asset = Assert.Single(project.Definition.Assets,
+                x => x.Id == opened.AssetId);
+            Assert.Equal(saved.AssetRevision, asset.Revision);
+            Assert.Equal(saved.FileSha256, asset.Sha256);
+            Assert.Single((await new ProjectWorkspaceService()
+                .OpenAsync(project.ManifestPath)).Definition.Assets,
+                x => x.Id == opened.AssetId);
+            Assert.Single((await workspace.OpenKeyActionsAsync()).Document.Actions);
+            var file = ProjectPathPolicy.Normalize(project.RootDirectory,
+                asset.RelativePath);
+            Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(file)!,
+                Path.GetFileName(file) + ".*.bak"));
+            Assert.False(File.Exists(file + ".bak"));
+        }
+        finally { Directory.Delete(parent, recursive: true); }
     }
 
     private static string TemporaryDirectory()
