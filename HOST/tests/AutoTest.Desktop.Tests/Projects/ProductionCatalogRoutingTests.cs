@@ -44,6 +44,44 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task EngineeringAndProductionRegistryInstancesCannotLoseConcurrentRoutes()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var firstWorkspace = new ProjectWorkspaceService();
+            var secondWorkspace = new ProjectWorkspaceService();
+            var firstProject = await firstWorkspace.CreateAsync("FirstECU", root);
+            var secondProject = await secondWorkspace.CreateAsync("SecondECU", root);
+            var left = await StationEcuProjectRegistry.OpenProjectAsync(firstProject.ManifestPath);
+            var right = await StationEcuProjectRegistry.OpenProjectAsync(secondProject.ManifestPath);
+            var registryFile = Path.Combine(root, "station.json");
+            var engineer = new StationEcuProjectRegistry(registryFile);
+            var production = new StationEcuProjectRegistry(registryFile);
+
+            // Two independent registry services have no shared instance gate.
+            // Named kernel coordination must preserve BOTH real project IDs.
+            await Task.WhenAll(engineer.AddAsync(left), production.AddAsync(right));
+            for (var i = 0; i < 5; i++)
+            {
+                await Task.WhenAll(engineer.SelectAsync(left),
+                    production.SelectAsync(right));
+                var reopened = new StationEcuProjectRegistry(registryFile);
+                var routes = await reopened.ListAsync();
+                Assert.Equal(2, routes.Count);
+                Assert.Contains(routes, x => x.ProjectId == left.ProjectId);
+                Assert.Contains(routes, x => x.ProjectId == right.ProjectId);
+                var selected = await reopened.GetSelectedAsync();
+                Assert.True(selected?.ProjectId == left.ProjectId ||
+                    selected?.ProjectId == right.ProjectId);
+                Assert.True(new FileInfo(registryFile + ".bak").Length > 2);
+                Assert.Empty(Directory.EnumerateFiles(root, "station.json.*.tmp"));
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ExportRejectsProjectModelDifferentFromSavedFlashProfile()
     {
         var root = TempDirectory();
