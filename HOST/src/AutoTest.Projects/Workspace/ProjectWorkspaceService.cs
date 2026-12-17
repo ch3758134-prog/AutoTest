@@ -258,7 +258,12 @@ public sealed partial class ProjectWorkspaceService
             throw new ProjectDataException("DBC_UNSUPPORTED_READONLY",
                 "该 DBC 的结构修改暂不支持安全保存。中文别名可独立修改，并保留原文件内容。");
         if (!opened.Document.IsDirty)
+        {
+            await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
+                opened.ManifestPath, opened.AssetId, opened.AssetRevision,
+                opened.FileReceipt.Sha256, ct);
             return opened;
+        }
 
         await _writeLock.WaitAsync(ct);
         try
@@ -327,7 +332,12 @@ public sealed partial class ProjectWorkspaceService
         if (opened.Document.Id != decoded.Id)
             throw new ProjectDataException("TEST_ID_CHANGED", "不能替换测试程序的持久身份。");
         if (TestDocumentCodec.Serialize(opened.Document) == serialized)
+        {
+            await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
+                opened.ManifestPath, opened.AssetId, opened.AssetRevision,
+                opened.FileHash, ct);
             return opened;
+        }
         var bytes = new UTF8Encoding(false).GetBytes(serialized);
         await _writeLock.WaitAsync(ct);
         try
@@ -402,7 +412,12 @@ public sealed partial class ProjectWorkspaceService
             throw new ProjectDataException("PROJECT_PLAN_ID", "测试项目持久身份不允许改变。");
         if (string.Equals(opened.FileSha256,
             Convert.ToHexString(SHA256.HashData(bytes)), StringComparison.OrdinalIgnoreCase))
+        {
+            await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
+                opened.ManifestPath, opened.AssetId, opened.AssetRevision,
+                opened.FileSha256, ct);
             return opened;
+        }
         await _writeLock.WaitAsync(ct);
         try
         {
@@ -600,7 +615,12 @@ public sealed partial class ProjectWorkspaceService
         var bytes = ProjectConfigurationCodec.Encode(opened.Kind, document);
         if (string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), opened.FileSha256,
             StringComparison.OrdinalIgnoreCase))
+        {
+            await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
+                opened.ManifestPath, opened.AssetId, opened.AssetRevision,
+                opened.FileSha256, ct);
             return opened;
+        }
         await _writeLock.WaitAsync(ct);
         try
         {
