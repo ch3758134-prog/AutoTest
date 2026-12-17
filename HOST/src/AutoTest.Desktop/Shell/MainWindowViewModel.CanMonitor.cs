@@ -112,16 +112,7 @@ public sealed partial class MainWindowViewModel
                 CultureInfo.InvariantCulture) ?? "—";
             Time = reading.Observation?.Time.Utc.ToLocalTime()
                 .ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "—";
-            Quality = reading.Status switch
-            {
-                TestSignalStatus.Valid => "有效",
-                TestSignalStatus.NoFrame => "未收到",
-                TestSignalStatus.Stale => "已过期",
-                TestSignalStatus.LostFrames => "有缺口",
-                TestSignalStatus.DecodeError => "解码失败",
-                TestSignalStatus.Disconnected => "已断开",
-                _ => reading.Status.ToString()
-            };
+            Quality = SignalStatusLabel(reading.Status);
         }
 
         // No new CAN frame is not evidence that the ECU value is still
@@ -134,6 +125,20 @@ public sealed partial class MainWindowViewModel
                 Quality = "未更新";
         }
     }
+
+    // One localized status vocabulary for both the live CAN/DBC table and
+    // the selected-ID detail. Raw enums are an internal transport contract,
+    // not text an operator should be required to interpret.
+    private static string SignalStatusLabel(TestSignalStatus status) => status switch
+    {
+        TestSignalStatus.Valid => "有效",
+        TestSignalStatus.NoFrame => "未收到",
+        TestSignalStatus.Stale => "已过期",
+        TestSignalStatus.LostFrames => "有缺口",
+        TestSignalStatus.DecodeError => "解码失败",
+        TestSignalStatus.Disconnected => "已断开",
+        _ => "未知状态"
+    };
 
     private void ClearCanDbcPresentation()
     {
@@ -641,7 +646,7 @@ public sealed partial class MainWindowViewModel
                 ? label : entry.Name,
             reading.Observation?.Value?.ToString("G8", CultureInfo.InvariantCulture) ?? "",
             reading.Observation?.Unit ?? "",
-            reading.Status.ToString());
+            SignalStatusLabel(reading.Status));
     }
 
     private void QueueHardwareStatusUi(string status)
