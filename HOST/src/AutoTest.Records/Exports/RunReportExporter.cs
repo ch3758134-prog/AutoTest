@@ -63,9 +63,11 @@ public sealed class RunReportExporter
         return new RunReportDocument(header, facts, stepFacts, status, RenderHtml(header, facts, stepFacts, status));
     }
 
-    public async Task<string> ExportStepFactsAsync(RunId run, CancellationToken ct = default)
+    public async Task<string> ExportStepFactsAsync(RunId run, CancellationToken ct = default) =>
+        RenderStepFacts(await ExportSummaryAsync(run, ct).ConfigureAwait(false));
+
+    private static string RenderStepFacts(RunReportDocument report)
     {
-        var report = await ExportSummaryAsync(run, ct).ConfigureAwait(false);
         var archived = report.Artifacts.Where(a => a.Integrity == ArtifactIntegrity.Present)
             .Select(a => a.ArtifactId).ToHashSet();
         var output = new StringBuilder("sequence,run_id,event_id,step_id,case_attempt_id,attempt,disposition,expected,actual,utc,time_source,time_quality,evidence_quality,evidence_ids,occurrence_id,parent_occurrence_id,phase,loop_iteration,path,started_utc,completed_utc,duration_ms,observation_utc,unit,signal_status,requirement_id,report_note,extra_results_json,failure_code,detail,unarchived_evidence_ids,dbc_asset_id,dbc_revision,dbc_sha256,bus_role,frame_id,signal_name,source_ticks,source_clock,source_time_quality,judgement_evidence_kind\r\n");
@@ -107,9 +109,11 @@ public sealed class RunReportExporter
         return output.ToString();
     }
 
-    public async Task<string> ExportJsonAsync(RunId run, CancellationToken ct = default)
+    public async Task<string> ExportJsonAsync(RunId run, CancellationToken ct = default) =>
+        RenderJson(await ExportSummaryAsync(run, ct).ConfigureAwait(false));
+
+    private static string RenderJson(RunReportDocument report)
     {
-        var report = await ExportSummaryAsync(run, ct).ConfigureAwait(false);
         using var snapshotDocument = JsonDocument.Parse(report.Header.SnapshotJson);
         var archived = report.Artifacts.Where(a => a.Integrity == ArtifactIntegrity.Present)
             .Select(a => a.ArtifactId).ToHashSet();
@@ -179,8 +183,11 @@ public sealed class RunReportExporter
         var report = await ExportSummaryAsync(run, ct).ConfigureAwait(false);
         if (report.Header.Persistence == RecordPersistenceState.Writing)
             throw new InvalidOperationException("A live Writing run cannot produce final report files.");
-        var json = await ExportJsonAsync(run, ct).ConfigureAwait(false);
-        var csv = await ExportStepFactsAsync(run, ct).ConfigureAwait(false);
+        // HTML, JSON and CSV must describe the same immutable database read.
+        // Re-querying separately for each format may mix an old run header,
+        // later step facts and differently verified artifact hashes.
+        var json = RenderJson(report);
+        var csv = RenderStepFacts(report);
         var root = Path.GetFullPath(directory);
         Directory.CreateDirectory(root);
         var stem = run.Value.ToString("N");
