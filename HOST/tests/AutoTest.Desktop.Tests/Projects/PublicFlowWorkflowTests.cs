@@ -73,6 +73,29 @@ public sealed class PublicFlowWorkflowTests
     }
 
     [Fact]
+    public async Task OpenPublicFlowEditorRejectsExternalChangeEvenIfJsonRemainsValid()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-public-flow-drift-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            var flow = await workspace.CreatePublicFlowAsync("流程");
+            var path = AutoTest.Projects.Project.ProjectPathPolicy.Normalize(
+                workspace.Current!.RootDirectory, flow.RelativePath);
+            await File.AppendAllTextAsync(path, " ");
+            var error = await Assert.ThrowsAsync<AutoTest.Projects.Project.ProjectDataException>(
+                () => workspace.OpenPublicFlowEditorAsync(flow.Id));
+            Assert.Equal("RESOURCE_CHANGED", error.Code);
+            Assert.Equal(flow.Sha256, Assert.Single(
+                workspace.Current.Definition.Assets, a => a.Id == flow.Id).Sha256);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ExternalFileChangeRejectsStaleSave()
     {
         var root = Path.Combine(Path.GetTempPath(), "at-public-flow-" + Guid.NewGuid().ToString("N"));
