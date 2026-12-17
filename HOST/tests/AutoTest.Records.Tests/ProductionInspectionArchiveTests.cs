@@ -580,6 +580,7 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Theory]
+    [InlineData("{broken JSON")]
     [InlineData("{\"Kind\":\"CAN_RX_OBSERVED\"}")]
     [InlineData("{\"Kind\":\"CAN_RX_OBSERVED\",\"TimeUtc\":\"2026-12-16T00:00:00Z\",\"Bus\":\"Unknown\",\"Id\":291,\"ExtendedId\":false,\"Dlc\":1,\"Data\":\"00\",\"LostFrames\":0}")]
     [InlineData("{\"Kind\":\"CAN_RX_OBSERVED\",\"TimeUtc\":\"2026-12-16T00:00:00Z\",\"Bus\":\"DutCan\",\"Id\":2048,\"ExtendedId\":false,\"Dlc\":1,\"Data\":\"00\",\"LostFrames\":0}")]
