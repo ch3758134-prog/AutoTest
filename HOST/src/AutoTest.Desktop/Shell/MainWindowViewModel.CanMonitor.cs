@@ -354,7 +354,13 @@ public sealed partial class MainWindowViewModel
                 McuBroadcastMonitorStatus = "工位正在执行任务，暂不查询主控周期状态";
                 return;
             }
-            var board = await _hardware.ReadMcuBroadcastAsync();
+            var board = await _hardware.TryReadMcuBroadcastForMonitorAsync();
+            if (board is null)
+            {
+                ClearMcuIdMonitor();
+                McuBroadcastMonitorStatus = "工位正在执行任务，暂不查询主控周期状态";
+                return;
+            }
             // A delayed 0x53 response cannot install the old controller's
             // sender list after USB reconnect or when TEST/FLASH acquired
             // the physical MCU command stream while our query was pending.
