@@ -60,6 +60,20 @@ public sealed class ProductionPhysicalKeyGate : IDisposable
 
     public bool HasPhysicalStart => true; // A real MCU KEY1 input is required.
 
+    // Software START may arrive while the initial two real GPIO snapshots
+    // are in flight. An unarmed gate must NEVER be transferred to an active
+    // inspection; the run can arm a fresh observer before station actuation.
+    public bool IsReadyForRun
+    {
+        get
+        {
+            lock (_sync)
+                return _armed && !_failed && !_disposed &&
+                    _hardware.IsConnected &&
+                    _hardware.CurrentStationEpoch == _stationEpoch;
+        }
+    }
+
     public async Task ArmAsync(CancellationToken ct)
     {
         _hardware.ExternalKeyObserved += OnObserved;
@@ -131,8 +145,10 @@ public sealed class ProductionPhysicalKeyGate : IDisposable
     {
         lock (_sync)
         {
-            if (_disposed || !_armed || _failed)
-                throw new IOException("实体 KEY 会话不可用，不得继承按键事件。");
+            if (_disposed || !_armed || _failed ||
+                !_hardware.IsConnected ||
+                _hardware.CurrentStationEpoch != _stationEpoch)
+                throw new IOException("实体 KEY 会话不可用或 USB 已切换，不得继承按键事件。");
             _runAccepted = true;
             _waiting = false;
         }
