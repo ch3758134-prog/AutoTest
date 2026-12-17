@@ -74,7 +74,6 @@ public sealed partial class ProjectWorkspaceService
             if (!actual.Equals(opened.FileSha256, StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("KEY_CATALOG_FILE_CONFLICT",
                     "动作库文件已被外部修改，不允许覆盖。");
-            if (newSha.Equals(actual, StringComparison.OrdinalIgnoreCase)) return opened;
             if (updated.Controller is { } pin)
             {
                 var controller = current.Definition.Assets.SingleOrDefault(a =>
@@ -87,6 +86,9 @@ public sealed partial class ProjectWorkspaceService
                 if (!cfg.FileSha256.Equals(pin.Sha256, StringComparison.OrdinalIgnoreCase))
                     throw new ProjectDataException("KEY_CONTROLLER_STALE", "Controller 文件已变化。");
             }
+            // A no-change action catalog must still validate its pinned
+            // controller before reporting a successful editor save.
+            if (newSha.Equals(actual, StringComparison.OrdinalIgnoreCase)) return opened;
             var tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             var bak = file + "." + Guid.NewGuid().ToString("N") + ".bak";
             var replaced = false;
