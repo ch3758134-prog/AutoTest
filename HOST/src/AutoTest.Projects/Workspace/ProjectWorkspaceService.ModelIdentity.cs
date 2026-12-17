@@ -11,6 +11,10 @@ public sealed partial class ProjectWorkspaceService
         ProjectBarcodeExpectation? existing, string? model, string? customer)
     {
         if (existing is null) return null;
+        if (existing.Fields.IsDefaultOrEmpty ||
+            existing.Fields.Any(field => field is null))
+            throw new ProjectDataException("PROJECT_SCAN_EXPECTATION",
+                "本工程的扫码字段规则不完整，请先在工程中重新设置扫码结构。");
         var updated = existing with
         {
             Fields = [.. existing.Fields.Select(field =>
