@@ -306,6 +306,9 @@ public sealed class ProjectResourceManagementTests
                 workspace.SaveTestEditorAsync(original,
                     original.Document with { Name = "过期位置写入" }));
             Assert.Equal("EDITOR_SESSION_STALE", failed.Code);
+            var noOp = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                workspace.SaveTestEditorAsync(original, original.Document));
+            Assert.Equal("EDITOR_SESSION_STALE", noOp.Code);
             Assert.Equal(renamed.Sha256,
                 Assert.Single(workspace.Current!.Definition.Assets,
                     a => a.Id == asset.Id).Sha256);
