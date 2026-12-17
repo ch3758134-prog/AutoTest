@@ -84,6 +84,11 @@ public static class AutomaticTestResourceContract
             details.Add(new(key, category, title, affected, reason, resource, occurrence));
         }
         var cases = new List<AutomaticTestCaseBinding>();
+        // An ordered TEST plan may invoke the same definition many times.
+        // Reuse the already SHA-verified, immutable authored document within
+        // this one preflight, but compile each invocation separately because
+        // the guaranteed variable flow can differ between occurrences.
+        var authoredCases = new Dictionary<AssetId, TestDocument>();
         var evidenceAssetIds = new HashSet<Guid> { projectAsset.Id.Value };
         var activeDbc = assets.SingleOrDefault(a =>
             a.Kind == ProjectWorkspaceService.DbcKind);
@@ -128,12 +133,17 @@ public static class AutomaticTestResourceContract
                     ?? throw new InvalidDataException("用例源资源不存在。");
                 // The current definition is the project source of truth.
                 // A run will freeze these concrete bytes before physical activity.
-                var source = await ReadPinnedAsync(project, target, ct);
+                if (!authoredCases.TryGetValue(target.Id, out var authored))
+                {
+                    var source = await ReadPinnedAsync(project, target, ct);
+                    authored = TestDocumentCodec.Deserialize(
+                        new UTF8Encoding(false, true).GetString(source));
+                    authoredCases.Add(target.Id, authored);
+                }
                 evidenceAssetIds.Add(target.Id.Value);
-                // Freeze TEST program bytes for this run. DBC signal definitions
-                // are read from the current ECU project, not TEST-owned revisions.
-                var authored = TestDocumentCodec.Deserialize(
-                    new UTF8Encoding(false, true).GetString(source));
+                // TEST program bytes were SHA-verified once per asset in this
+                // resolution. DBC signal definitions are always the current
+                // ECU project's version, never TEST-owned revisions.
                 // A Write containing complete literal HEX bytes must run as
                 // raw ECU CAN, even if its authoring target once came from a
                 // DBC picker. Convert only unambiguous literal sends in memory;
