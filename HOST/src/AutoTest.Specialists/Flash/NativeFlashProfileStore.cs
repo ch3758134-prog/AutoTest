@@ -33,7 +33,7 @@ public static class NativeFlashProfileStore
     public static string InsideRoot(string root, string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath) ||
-            relativePath.Split('/', '\\').Any(part => part is "." or ".." or ""))
+            relativePath.Split('/', '\\').Any(InvalidFlashPathSegment))
             throw new InvalidDataException("必须引用工程内合法的相对资源路径。");
         var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
         var full = Path.GetFullPath(Path.Combine(fullRoot,
@@ -58,6 +58,24 @@ public static class NativeFlashProfileStore
             if (probe.Length == 0) break;
         }
         return full;
+    }
+
+    // FLASH pins can also be edited in native project JSON. Use Windows
+    // filename rules before resolving anything: an alternate stream or a
+    // reserved device alias is not a real firmware file inside this project.
+    private static bool InvalidFlashPathSegment(string segment)
+    {
+        if (segment is "" or "." or ".." || segment.EndsWith(' ') ||
+            segment.EndsWith('.') ||
+            segment.Any(ch => ch < ' ' || ch is ':' or '"' or '<' or '>' or
+                '|' or '?' or '*') ||
+            segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            return true;
+        var stem = segment.Split('.')[0].ToUpperInvariant();
+        return stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" ||
+            stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) ||
+                stem.StartsWith("LPT", StringComparison.Ordinal)) &&
+            stem[3] is >= '1' and <= '9';
     }
 
     public static async Task<Snapshot?> LoadAsync(string root,
