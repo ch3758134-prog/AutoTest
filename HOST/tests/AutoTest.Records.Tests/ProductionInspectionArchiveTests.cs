@@ -50,6 +50,45 @@ public sealed class ProductionInspectionArchiveTests
         return id;
     }
 
+    [Fact]
+    public void InterruptedInspectionCanCommitAsIncompleteAfterRunTokenIsCanceled()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-canceled-attempt-evidence-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            const string interrupted = "STOP 已请求 · 检测未完成";
+            var id = Save(folder, started, interrupted, started.AddSeconds(1),
+                "DUT-STOP-001", commit: false);
+            using var canceled = new CancellationTokenSource();
+            canceled.Cancel();
+
+            // Physical STOP still vetoes the canceled execution token;
+            // that token cannot be used to publish any terminal marker.
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    interrupted, root, requireArchive: false, ct: canceled.Token));
+            Assert.False(File.Exists(Path.Combine(folder,
+                id.ToString("N") + ".committed.json")));
+
+            // Archiving a known-incomplete record is independent file IO,
+            // explicitly not a CAN/FLASH/fixture continuation or PASS.
+            ProductionInspectionArchive.CommitTerminal(started, id,
+                interrupted, root, requireArchive: false,
+                ct: CancellationToken.None);
+            var history = Assert.Single(
+                ProductionInspectionArchive.ReadHistory(archiveRoot: root));
+            Assert.Equal("未完成", history.Result);
+            Assert.Null(history.EvidenceArchivePath);
+            Assert.True(File.Exists(Path.Combine(folder,
+                id.ToString("N") + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     // File-level fixture follows the production ZIP schema; it is never
     // presented as evidence of physical ECU testing.
     private static void WritePackage(string path, Guid inspectionId,
