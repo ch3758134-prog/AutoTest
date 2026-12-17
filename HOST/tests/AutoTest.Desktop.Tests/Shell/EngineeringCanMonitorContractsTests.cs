@@ -58,6 +58,32 @@ public sealed class EngineeringCanMonitorContractsTests
     }
 
     [Fact]
+    public void McuPeriodicReadbackCannotRefreshTheWrongUsbGeneration()
+    {
+        var monitor = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "MainWindowViewModel.CanMonitor.cs"));
+        var start = monitor.IndexOf(
+            "public async Task RefreshMcuBroadcastMonitorAsync()",
+            StringComparison.Ordinal);
+        var end = monitor.IndexOf(
+            "private void InitializeCanMonitorUi()", start,
+            StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var query = monitor[start..end];
+
+        // 0x53 readback is informational only, not a permission to stop
+        // or reconfigure the MCU. A stale completion after replug must
+        // never populate the new station's periodic CAN table.
+        Assert.Contains("var requestedEpoch = _hardware.CurrentStationEpoch;", query);
+        Assert.Contains("var board = await _hardware.ReadMcuBroadcastAsync();", query);
+        Assert.Contains("_hardware.CurrentStationEpoch != requestedEpoch", query);
+        Assert.Contains("_hardware.IsFlashSecuritySensitive", query);
+        Assert.Contains("_hardware.IsTestRunApproved", query);
+        Assert.DoesNotContain("StopMcuBroadcast", query);
+        Assert.DoesNotContain("SetMcuBroadcast", query);
+    }
+
+    [Fact]
     public void NarrowDockNeverHidesTimeIdDataOrCount()
     {
         var document = ReadMonitor();
