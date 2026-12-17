@@ -55,12 +55,22 @@ public sealed partial class HardwareConnectionService
     private async Task<McuBroadcastSnapshot> ReadMcuBroadcastLockedAsync(
         CancellationToken ct)
     {
-        if (_usb is null || !IsConnected)
+        var requestedEpoch = CurrentStationEpoch;
+        var requestedUsb = _usb;
+        if (requestedEpoch <= 0 || requestedUsb is null || !IsConnected)
             throw new IOException("主控 USB 未连接，不能读取周期 CAN 状态。");
         EnsureCurrentBroadcastSession();
-        var response = await _usb.RequestAsync(StationBroadcastProtocol.Status,
+        var response = await requestedUsb.RequestAsync(StationBroadcastProtocol.Status,
             ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
             .ConfigureAwait(false);
+        // The lifecycle semaphore serializes manual disconnect, but an
+        // asynchronous WinUSB RX fault may invalidate its epoch while the
+        // 0x53 request is in flight. Never install that former controller's
+        // schedule into the current logical station or TEST authorizer.
+        if (requestedEpoch != CurrentStationEpoch ||
+            !ReferenceEquals(_usb, requestedUsb) || !IsConnected)
+            throw new IOException(
+                "主控 0x53 查询期间 USB 会话失效或更换，周期任务状态不可确认。");
         var status = StationBroadcastProtocol.ParseStatus(response.Payload);
         if (!status.Running)
         {
