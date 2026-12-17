@@ -77,6 +77,52 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public async Task CompletedCanCaptureCannotArchiveBytesAddedAfterTheCloseBoundary()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-can-seal-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var work = new ProjectWorkspaceService();
+            var project = await work.CreateAsync("ECU", root);
+            var outputRoot = Path.Combine(root, "records");
+            var started = DateTimeOffset.UtcNow;
+            await using var hardware = new HardwareConnectionService();
+            await using var capture = new ProductionInspectionCapture(
+                hardware, started, Guid.NewGuid(), outputRoot);
+            await capture.CloseAsync();
+            var raw = Path.ChangeExtension(capture.ArchivePath, ".can.jsonl");
+            Assert.True(File.Exists(raw));
+
+            var parentJson = Path.Combine(root, "inspection.json");
+            var parentHtml = Path.Combine(root, "inspection.html");
+            await File.WriteAllTextAsync(parentJson, "{}");
+            await File.WriteAllTextAsync(parentHtml, "<html>incomplete</html>");
+
+            // This is disk-corruption evidence, NOT a simulated CAN/ECU
+            // measurement. The closed capture had accepted zero rows.
+            await File.AppendAllTextAsync(raw,
+                "{\"Kind\":\"CAN_RX_OBSERVED\"}" + Environment.NewLine);
+            var error = await Assert.ThrowsAsync<IOException>(() =>
+                capture.PackageAndCommitTerminalAsync(
+                    "检测未完成", parentJson, parentHtml, project.Definition,
+                    project.RootDirectory, project.ManifestPath,
+                    project.ManifestSha256,
+                    Array.Empty<(Guid RunId, string ReportFile)>(),
+                    Array.Empty<Guid>(), "not-a-run-fingerprint", "",
+                    NativeFlashProfileStore.FullProfilePath(project.RootDirectory),
+                    "not-a-flash-profile",
+                    AutoTest.Records.Operator.InspectionOutputStorage
+                        .WaveEvidenceDirectory(outputRoot)));
+            Assert.Contains("SHA256", error.Message);
+            Assert.True(File.Exists(raw));
+            Assert.False(File.Exists(capture.ArchivePath));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task DisconnectedHardwareCannotSatisfyAFrozenStationEpoch()
     {
         await using var hardware = new HardwareConnectionService();
