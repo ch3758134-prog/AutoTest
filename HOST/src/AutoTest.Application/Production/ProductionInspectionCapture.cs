@@ -249,11 +249,34 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(terminalOutcome))
             throw new InvalidDataException("检测结果尚未确定，禁止提交正式归档。");
         ct.ThrowIfCancellationRequested();
-        _ = await PackageAsync(parentJson, parentHtml,
-            projectDefinition, projectRoot, manifestPath, manifestSha256,
-            cases, requiredAssetIds, testFingerprint, firmwareSha,
-            flashProfilePath, flashProfileSha256, waveEvidenceDirectory,
-            ct).ConfigureAwait(false);
+        try
+        {
+            _ = await PackageAsync(parentJson, parentHtml,
+                projectDefinition, projectRoot, manifestPath, manifestSha256,
+                cases, requiredAssetIds, testFingerprint, firmwareSha,
+                flashProfilePath, flashProfileSha256, waveEvidenceDirectory,
+                ct).ConfigureAwait(false);
+        }
+        catch (Exception packageError) when (
+            terminalOutcome is not ("生产检测 PASS" or "生产检测 FAIL") &&
+            packageError is IOException or InvalidDataException or
+                UnauthorizedAccessException or System.Text.Json.JsonException or
+                ArgumentException or NotSupportedException)
+        {
+            // The station has already stopped and explicitly classified the
+            // attempt as incomplete. If a project asset, flash profile or
+            // archived case disappears during cleanup, do not lose even its
+            // immutable parent receipt and HTML. The existing schema-1 marker
+            // CERTIFIES AN INCOMPLETE ATTEMPT ONLY, never an ECU PASS/FAIL
+            // and never a complete evidence ZIP. Preserve the raw CAN file.
+            ct.ThrowIfCancellationRequested();
+            ProductionInspectionArchive.CommitTerminal(_startedUtc,
+                _inspectionId, terminalOutcome, _recordRoot,
+                requireArchive: false, ct: ct);
+            return "本台检测未完成；完整 ZIP 未能归档：" +
+                packageError.Message +
+                "。已保留父记录和原始 CAN；不可作为产品放行依据。";
+        }
         // STOP raised while ZIP bytes were streaming cannot be converted to
         // PASS/FAIL by the later synchronous durable marker write.
         ct.ThrowIfCancellationRequested();
