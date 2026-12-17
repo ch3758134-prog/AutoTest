@@ -1463,6 +1463,7 @@ public static class ProductionInspectionArchive
                 }
                 catch (Exception error) when (error is IOException or
                     UnauthorizedAccessException or JsonException or
+                    InvalidDataException or ArgumentException or
                     FormatException or InvalidOperationException or
                     KeyNotFoundException)
                 {
