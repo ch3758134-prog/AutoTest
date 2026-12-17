@@ -3,6 +3,7 @@ using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Shell;
 using AutoTest.Projects.Project;
+using AutoTest.Specialists.Flash;
 
 namespace AutoTest.Application.Production;
 
@@ -33,6 +34,11 @@ public sealed class ProductionStationProjectActivationService
             StationEcuProjectRegistry.OpenProjectContextAsync(selected.ManifestPath, ct);
         if (exact.ProjectId != selected.ProjectId)
             throw new InvalidDataException("路径对应的 ECU 工程已经改变，请重新定位工程。");
+        // A barcode-matched model must never alter a connected MCU's CAN
+        // rate through another ECU model's FLASH profile. Reject before
+        // changing the TEST selection or making any USB configuration call.
+        var flash = await NativeFlashProfileStore.LoadAsync(context.RootDirectory, ct);
+        flash?.Profile.RequireProjectModel(context.Definition.EcuModelCode);
         // Resolve and validate the new TEST plan before changing the
         // connected controller's bitrate. An invalid project must not
         // disturb the CAN configuration of the currently selected ECU.
