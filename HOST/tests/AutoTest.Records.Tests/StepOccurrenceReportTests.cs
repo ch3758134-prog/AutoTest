@@ -73,6 +73,16 @@ public sealed class StepOccurrenceReportTests
         Assert.True(File.Exists(paths.JsonPath));
         Assert.True(File.Exists(paths.CsvPath));
         Assert.Contains("REQ-SIGNAL-01", await File.ReadAllTextAsync(paths.HtmlPath));
+        // The three files are projections of the SAME completed run
+        // snapshot; neither the case identity nor the occurrence ordering
+        // may be silently lost between the formats.
+        var exportedJson = await File.ReadAllTextAsync(paths.JsonPath);
+        var exportedCsv = await File.ReadAllTextAsync(paths.CsvPath);
+        Assert.Contains(record.RunId.ToString(), exportedJson);
+        Assert.Contains(record.RunId.ToString(), exportedCsv);
+        Assert.Contains("REQ-SIGNAL-01", exportedCsv);
+        Assert.Contains("occurrenceId", exportedJson);
+        Assert.Contains("durationMilliseconds", exportedJson);
     }
 
     [Fact]
