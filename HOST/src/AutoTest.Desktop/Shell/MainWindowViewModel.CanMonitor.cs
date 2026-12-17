@@ -451,6 +451,13 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
+            // ConnectionChanged is dispatcher-posted and can be delayed by
+            // a busy WPF frame. Check the live MCU generation at the same
+            // boundary as the monitor batch, so old DATA or counters cannot
+            // be republished after a fast unplug/reconnect transition.
+            var currentEpoch = _hardware.CurrentStationEpoch;
+            if (currentEpoch != _displayUsbEpoch)
+                ResetCanMonitorForUsbEpoch(currentEpoch);
             CanDisplayEvent[] canEvents;
             (CanDisplayEvent Latest, long Count)[] idEvents;
             (string Name, TestSignalResult Result)[] decodedEvents;
