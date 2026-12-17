@@ -99,6 +99,31 @@ public sealed class WaveFeatureAnalysisTests
     }
 
     [Fact]
+    public void SmallUnreturnedMotorCurrentCannotBeHiddenByLargeOtherMotor()
+    {
+        var dominant = Action();
+        // The dominant motor reaches ~9 A; this unfinished 20 mA signal
+        // remains below its 0.5% display-jitter allowance. A stable tail
+        // is still physical uncertainty, never an automatic complete crop.
+        var weakUnfinished = Series(t => t >= 2.5 ? .02 : 0);
+        var suggestion = WaveCropAnalysis.Suggest(
+            [dominant, weakUnfinished], []);
+        Assert.False(suggestion.Reliable);
+        Assert.Null(suggestion.StartSeconds);
+        Assert.Null(suggestion.EndSeconds);
+    }
+
+    [Fact]
+    public void SmallCurrentAlreadyActiveAtCaptureStartCannotBeHidden()
+    {
+        var dominant = Action();
+        var weakStartedEarly = Series(t => t < .6 ? -.02 : 0);
+        var suggestion = WaveCropAnalysis.Suggest(
+            [dominant, weakStartedEarly], []);
+        Assert.False(suggestion.Reliable);
+    }
+
+    [Fact]
     public void TwoMotorCaptureStillRejectsUnfinishedCompanionMotorAction()
     {
         var active = Action();
