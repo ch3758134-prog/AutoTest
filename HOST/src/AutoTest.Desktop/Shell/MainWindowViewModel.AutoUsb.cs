@@ -30,6 +30,10 @@ public sealed partial class MainWindowViewModel
         if (dispatcher is null) return;
         dispatcher.BeginInvoke(new Action(() =>
         {
+            // A queued old disconnect notification must not erase a newer
+            // session's CAN monitor when dispatcher delivery is delayed.
+            if (epoch != _hardware.CurrentStationEpoch) return;
+            ResetCanMonitorForUsbEpoch(epoch);
             RaisePropertyChanged(nameof(MainUsbConnected));
             RaisePropertyChanged(nameof(MainUsbDisplay));
             TransmitCanCommand?.RaiseCanExecuteChanged();
