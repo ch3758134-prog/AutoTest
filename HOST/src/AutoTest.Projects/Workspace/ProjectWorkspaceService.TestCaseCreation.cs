@@ -194,13 +194,47 @@ public sealed partial class ProjectWorkspaceService
             {
                 if (!manifestCommitted)
                 {
-                    if (replaced && File.Exists(planBackup) &&
-                        (await HashFileAsync(planPath, CancellationToken.None))
-                            .Equals(planSha, StringComparison.OrdinalIgnoreCase))
-                        File.Replace(planBackup, planPath, null);
-                    // New case is not reachable from the committed manifest;
-                    // never leave a detached shadow case on failed creation.
-                    if (File.Exists(casePath)) File.Delete(casePath);
+                    // A concurrent manifest replacement may already have
+                    // adopted the new order/case while this transaction was
+                    // awaiting its own compare-and-swap. Never roll back or
+                    // delete files now owned by that external manifest.
+                    try
+                    {
+                        var latest = await ProjectRepository.OpenDefinitionAsync(
+                            current.ManifestPath, CancellationToken.None);
+                        var pinned = latest.Assets.SingleOrDefault(a => a.Id == planId);
+                        var stillOriginal = pinned is not null &&
+                            pinned.Revision == planAsset.Revision &&
+                            string.Equals(pinned.Sha256, planAsset.Sha256,
+                                StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(pinned.RelativePath, planAsset.RelativePath,
+                                StringComparison.OrdinalIgnoreCase) &&
+                            !latest.Assets.Any(a => a.Id == caseAsset.Id);
+                        if (stillOriginal)
+                        {
+                            if (replaced && File.Exists(planBackup) &&
+                                File.Exists(planPath) &&
+                                string.Equals(await HashFileAsync(
+                                    planPath, CancellationToken.None), planSha,
+                                    StringComparison.OrdinalIgnoreCase))
+                                File.Replace(planBackup, planPath, null);
+
+                            // Delete only the bytes this transaction created.
+                            // An external change must survive a failed append.
+                            if (File.Exists(casePath) &&
+                                string.Equals(await HashFileAsync(
+                                    casePath, CancellationToken.None),
+                                    caseAsset.Sha256, StringComparison.OrdinalIgnoreCase))
+                                File.Delete(casePath);
+                        }
+                    }
+                    catch (Exception recoveryError) when (
+                        recoveryError is IOException or UnauthorizedAccessException or
+                        InvalidDataException or ProjectDataException)
+                    {
+                        // Preserve transactional backups if the current
+                        // manifest cannot be proved safe for rollback.
+                    }
                 }
                 throw;
             }
