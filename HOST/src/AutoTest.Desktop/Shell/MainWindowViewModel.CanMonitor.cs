@@ -620,7 +620,7 @@ public sealed partial class MainWindowViewModel
         }
         if (entry.TxAck is { } sent)
             return new CanMonitorRow(
-                (entry.TxAckAtUtc ?? throw new InvalidDataException(
+                (entry.TxAckAtUtc ?? throw new InvalidOperationException(
                     "发送 ACK 事件缺少当时的真实主机观察时间。")).ToLocalTime()
                     .ToString("HH:mm:ss.fff"),
                 sent.Role == BusRole.DutCan
