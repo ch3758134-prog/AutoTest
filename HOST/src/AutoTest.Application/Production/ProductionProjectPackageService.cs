@@ -256,7 +256,20 @@ public static class ProductionProjectPackageService
                 extracted.ProjectRevision, packageHash,
                 Path.Combine(target, ProjectManifestName(extracted.ProjectName)), DateTimeOffset.UtcNow);
         }
-        finally { if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true); }
+        finally
+        {
+            if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true);
+            // Validation failure must not leave a phantom ECU model folder
+            // in the installed-project library. Never recurse into the
+            // stable ProjectId folder: another process may have installed a
+            // valid version while this archive was being checked.
+            if (Directory.Exists(projectDir))
+            {
+                try { Directory.Delete(projectDir, recursive: false); }
+                catch (IOException) { } // non-empty: valid version or another writer
+                catch (UnauthorizedAccessException) { }
+            }
+        }
     }
 
     public static async Task ValidateInstalledAsync(
