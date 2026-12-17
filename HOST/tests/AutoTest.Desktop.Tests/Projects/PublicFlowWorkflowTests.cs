@@ -110,7 +110,7 @@ public sealed class PublicFlowWorkflowTests
             var edited = opened.Document with { Name = "更名草稿" };
             var error = await Assert.ThrowsAsync<AutoTest.Projects.Project.ProjectDataException>(
                 () => workspace.SavePublicFlowEditorAsync(opened, edited));
-            Assert.Equal("FLOW_FILE_CONFLICT", error.Code);
+            Assert.Equal("FILE_CHANGED", error.Code);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
