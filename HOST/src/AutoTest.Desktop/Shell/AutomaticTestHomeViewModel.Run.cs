@@ -1995,12 +1995,42 @@ public sealed partial class AutomaticTestHomeViewModel
                 }
                 failure = "发生位置：" + _productionStopPosition + "；" +
                     _productionStopReason;
-                // The previous snapshot may describe a pending PASS. Never
-                // leave that as the last readable JSON after an archive error.
-                try { Snapshot(); }
+                // Both parent files may already contain a candidate PASS/FAIL.
+                // Without a terminal marker neither is a certified result.
+                // Re-publish the same incomplete outcome in JSON AND HTML;
+                // never leave a stale candidate PASS report beside an updated
+                // incomplete JSON after the archive failed.
+                try
+                {
+                    Snapshot();
+                    if (formalProduction)
+                        _ = OperatorReceiptWriter.SaveHtml(
+                            receiptDataRoot, CurrentReceipt());
+                }
                 catch (Exception saveError)
                 {
-                    AddOperatorEvent("失败原因写入原始记录失败：" + saveError.Message);
+                    AddOperatorEvent("未提交的检测记录或报告更正失败：" +
+                        saveError.Message);
+                    if (formalProduction)
+                    {
+                        // When a failed disk cannot rewrite the old HTML,
+                        // remove its misleading candidate verdict if possible.
+                        // The raw JSON/CAN evidence remains for investigation.
+                        try
+                        {
+                            var staleHtml = Path.Combine(
+                                ProductionInspectionArchive.FolderFor(
+                                    started, productionDataRoot),
+                                _operatorRunId.ToString("N") + ".html");
+                            if (File.Exists(staleHtml)) File.Delete(staleHtml);
+                        }
+                        catch (Exception removeError) when (
+                            removeError is IOException or UnauthorizedAccessException)
+                        {
+                            AddOperatorEvent("候选报告无法清除，须按未提交记录核查：" +
+                                removeError.Message);
+                        }
+                    }
                 }
                 if (jsonSaved)
                 {
