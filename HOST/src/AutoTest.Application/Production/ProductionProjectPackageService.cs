@@ -52,6 +52,7 @@ public static class ProductionProjectPackageService
         await ProjectBundleContractAudit.ValidateAsync(project, manifestPath, ct);
         var draft = await NativeFlashProfileStore.LoadAsync(root, ct)
             ?? throw new InvalidDataException("工程尚未保存原生 FLASH 参数。");
+        draft.Profile.RequireProjectModel(project.EcuModelCode);
         var job = NativeFlashJobBuilder.Freeze(draft.Profile, root);
 
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -288,6 +289,7 @@ public static class ProductionProjectPackageService
         executable.RequireExecutable();
         var profile = await NativeFlashProfileStore.LoadAsync(root, ct)
             ?? throw new InvalidDataException("工程包缺少原生 FLASH 配置。");
+        profile.Profile.RequireProjectModel(definition.EcuModelCode);
         var job = NativeFlashJobBuilder.Freeze(profile.Profile, root);
         if (job.Fingerprint != expected.FlashJobFingerprint)
             throw new InvalidDataException("工程包烧录版本不一致。");
