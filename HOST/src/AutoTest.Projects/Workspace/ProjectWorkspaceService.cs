@@ -577,9 +577,11 @@ public sealed partial class ProjectWorkspaceService
             if (!id.HasValue) return;
             var asset = project.Assets.FirstOrDefault(x => x.Id.Value == id.Value &&
                 x.Kind.Equals(expectedKind, StringComparison.OrdinalIgnoreCase));
-            if (asset is null)
+            if (asset is null || asset.Revision != revision ||
+                !string.Equals(asset.Sha256, fingerprint,
+                    StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("CONFIG_ASSET_STALE",
-                    "引用资源已不存在或发生版本变更，请重新选择并确认：" + expectedKind);
+                    "引用的工程资源已被删除或更新，请重新选择并确认：" + expectedKind);
         }
 
         if (kind == WaveSettingsKind && document is WaveSettingsDocument wave)
@@ -615,6 +617,10 @@ public sealed partial class ProjectWorkspaceService
             if (!string.Equals(asset.Kind, opened.Kind, StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("CONFIG_REVISION_CONFLICT",
                     "工程配置已经更新，请重新打开再编辑。");
+            // A saved configuration must bind the actual project-owned
+            // revision, not a nominally valid but already obsolete pin.
+            // Do not mutate the resource if any dependency is stale.
+            ValidateConfigurationReferences(asset.Kind, document, current.Definition);
 
             var result = await Task.Run(async () =>
             {
