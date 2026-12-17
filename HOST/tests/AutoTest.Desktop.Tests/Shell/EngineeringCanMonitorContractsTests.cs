@@ -14,6 +14,48 @@ public sealed class EngineeringCanMonitorContractsTests
     }
 
     [Fact]
+    public void ANewUsbGenerationCannotDisplayOrRecordAnOldCanSubscription()
+    {
+        var sourceRoot = Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts");
+        var hardware = File.ReadAllText(Path.Combine(sourceRoot,
+            "HardwareConnectionService.cs"));
+        var monitor = File.ReadAllText(Path.Combine(sourceRoot,
+            "MainWindowViewModel.CanMonitor.cs"));
+        var ownership = File.ReadAllText(Path.Combine(sourceRoot,
+            "EngineeringAutoUsb.cs"));
+
+        // The full CAN consumer (including production inspection recording)
+        // must be fenced at the shared physical publish boundary, not merely
+        // hidden with a UI filter after a USB reconnect.
+        Assert.Contains("CurrentStationEpoch != observationEpoch", hardware);
+        Assert.Contains("!ReferenceEquals(_hub, hub)", hardware);
+        Assert.Contains("ct.IsCancellationRequested", hardware);
+        Assert.Contains("ObserveBusAsync(_hub, BusRole.DutCan, observationEpoch",
+            hardware);
+        Assert.Contains("ObserveBusAsync(_hub, BusRole.KeypadCan, observationEpoch",
+            hardware);
+
+        // Display counters and previously decoded values belong to the
+        // retired USB generation. Keep this reset separate from ordinary
+        // TEST case transitions, which must not interrupt periodic CAN.
+        Assert.Contains("ResetCanMonitorForUsbEpoch(epoch)", ownership);
+        Assert.Contains("if (epoch != _hardware.CurrentStationEpoch) return;",
+            ownership);
+        Assert.Contains("_monitorSignalLatest.Clear();", monitor);
+        Assert.Contains("_pendingCanIdUi.Clear();", monitor);
+        var start = monitor.IndexOf("private void ResetCanMonitorForUsbEpoch",
+            StringComparison.Ordinal);
+        var end = monitor.IndexOf("public void ClearCanIdMonitorDisplay",
+            start, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var reset = monitor[start..end];
+        Assert.DoesNotContain("ReadMcuBroadcastAsync", reset);
+        Assert.DoesNotContain("StopPeriodic", reset);
+        Assert.DoesNotContain("DisconnectAsync", reset);
+    }
+
+    [Fact]
     public void NarrowDockNeverHidesTimeIdDataOrCount()
     {
         var document = ReadMonitor();
