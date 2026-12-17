@@ -44,6 +44,44 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task MalformedImportedPackageNeverCreatesAnInstalledProject()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var archivePath = Path.Combine(root, "invalid.atpkg");
+            var destination = Path.Combine(root, "installed");
+            var manifestName = ProductionProjectPackageService.ProjectManifestName("HydEPB");
+            var raw = new byte[] { (byte)'{' };
+            var hash = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(raw));
+            var package = new ProductionPackageManifest(
+                ProductionPackageManifest.CurrentSchema,
+                Guid.NewGuid(), 1, "HydEPB", hash, new string('A', 64),
+                [
+                    new ProductionPackageFile(manifestName, hash, raw.Length),
+                    new ProductionPackageFile("../outside.hex", hash, raw.Length)
+                ]);
+            using (var archive = System.IO.Compression.ZipFile.Open(
+                       archivePath, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var metadata = archive.CreateEntry(
+                           ProductionProjectPackageService.MetadataEntry).Open())
+                    System.Text.Json.JsonSerializer.Serialize(metadata, package);
+                using (var manifest = archive.CreateEntry(manifestName).Open())
+                    manifest.Write(raw);
+                using (var traversal = archive.CreateEntry("../outside.hex").Open())
+                    traversal.Write(raw);
+            }
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProductionProjectPackageService.InstallAsync(archivePath, destination));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(destination));
+            Assert.False(File.Exists(Path.Combine(root, "outside.hex")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task InvalidTextDisguisedAsProjectIsRejected()
     {
         var root = TempDirectory();
