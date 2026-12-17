@@ -43,6 +43,27 @@ public static class WaveCropAnalysis
         return peak;
     }
 
+    // A long multi-channel capture can contain millions of samples per
+    // signal. The crop locator only needs a 3-point moving minimum: do not
+    // allocate a second double[] for every selected waveform just to compute
+    // its relative activity threshold.
+    private static double SustainedPeak(WaveSeries signal)
+    {
+        var peak = 0d;
+        var samples = signal.Samples;
+        for (var i = 0; i + 2 < samples.Length; i++)
+        {
+            var a = Math.Abs(samples[i].Sample.Value);
+            var b = Math.Abs(samples[i + 1].Sample.Value);
+            var c = Math.Abs(samples[i + 2].Sample.Value);
+            if (!double.IsFinite(a) || !double.IsFinite(b) ||
+                !double.IsFinite(c))
+                return double.NaN;
+            peak = Math.Max(peak, Math.Min(a, Math.Min(b, c)));
+        }
+        return peak;
+    }
+
     /// <summary>
     /// A low-amplitude companion may be quiet zero-point jitter, but a
     /// sustained same-polarity plateau at either capture boundary can also
@@ -171,8 +192,7 @@ public static class WaveCropAnalysis
             var sameUnits = unit is not null && signals.All(s =>
                 s.Samples.Length > 0 && s.Samples.All(x =>
                     string.Equals(x.Sample.Unit, unit, StringComparison.Ordinal)));
-            var biggestSustainedPeak = signals.Max(s => SustainedPeak(
-                s.Samples.Select(x => Math.Abs(x.Sample.Value)).ToArray()));
+            var biggestSustainedPeak = signals.Max(SustainedPeak);
             // Maximum 0.5% of the dominant motor's sustained response can
             // be ignored as baseline jitter when current units truly match.
             // A completed small action remains an ACTION regardless of size;
