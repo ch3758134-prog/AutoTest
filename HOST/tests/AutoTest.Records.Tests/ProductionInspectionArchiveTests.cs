@@ -470,6 +470,35 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void OversizedSingleCanJsonlRowCannotBeAllocatedBeforeLengthIsChecked()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-can-line-cap-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(3), "ECU-INVALID-CAN", commit: false);
+            var stem = id.ToString("N");
+            // This is a disk fixture, not physical CAN traffic. An oversized
+            // Data string must not reach an unbounded StreamReader.ReadLine.
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"),
+                new string('A', 16384), includeProjectClosure: true);
+            var error = Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.Contains("超限单行", error.Message);
+            Assert.False(File.Exists(Path.Combine(folder,
+                stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ExportedArchiveIsHashedBeforeReplacingAnExistingDestination()
     {
         var root = Path.Combine(Path.GetTempPath(),
