@@ -221,7 +221,10 @@ public sealed partial class ProjectWorkspaceService
 
                             // Delete only the bytes this transaction created.
                             // An external change must survive a failed append.
-                            if (File.Exists(casePath) &&
+                            if (File.Exists(planPath) && File.Exists(casePath) &&
+                                string.Equals(await HashFileAsync(
+                                    planPath, CancellationToken.None),
+                                    planAsset.Sha256, StringComparison.OrdinalIgnoreCase) &&
                                 string.Equals(await HashFileAsync(
                                     casePath, CancellationToken.None),
                                     caseAsset.Sha256, StringComparison.OrdinalIgnoreCase))
