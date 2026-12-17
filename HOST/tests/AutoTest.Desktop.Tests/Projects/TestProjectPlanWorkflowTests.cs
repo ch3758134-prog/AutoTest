@@ -112,6 +112,39 @@ public sealed class TestProjectPlanWorkflowTests
     }
 
     [Fact]
+    public async Task RepeatedTestInvocationsSharePinnedDefinitionButRetainDistinctExecutionInstances()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-test-resolution-reuse-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", root);
+            var plan = Assert.Single(workspace.Current!.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+            var original = await workspace.OpenTestProjectEditorAsync(plan.Id);
+            var entry = Assert.Single(original.Document.Packages);
+            var second = entry with { ItemId = Guid.NewGuid(), DisplayName = "二次复核" };
+            await workspace.SaveTestProjectEditorAsync(original,
+                original.Document with { Packages = [entry, second] });
+
+            var resolved = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.True(resolved.CanExecute, string.Join("; ", resolved.Issues));
+            Assert.Equal(2, resolved.Cases.Count);
+            Assert.Equal(entry.ItemId, resolved.Cases[0].Entry.ItemId);
+            Assert.Equal(second.ItemId, resolved.Cases[1].Entry.ItemId);
+            Assert.Equal(resolved.Cases[0].Asset.Id, resolved.Cases[1].Asset.Id);
+            Assert.Equal(resolved.Cases[0].ContentSha256,
+                resolved.Cases[1].ContentSha256);
+            Assert.Same(resolved.Cases[0].Program, resolved.Cases[1].Program);
+            Assert.Equal(2, resolved.RequiredAssetIds.Count);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ProjectContainsOnlyOrderedCasesAndCanInvokeSameDefinitionTwice()
     {
         var target = Guid.NewGuid();
