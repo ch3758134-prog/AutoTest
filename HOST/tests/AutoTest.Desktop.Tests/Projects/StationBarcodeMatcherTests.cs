@@ -131,6 +131,79 @@ public sealed class StationBarcodeMatcherTests
     }
 
     [Fact]
+    public async Task BothModelEditorsKeepDelimitedScannerRuleInSyncWithProjectIdentity()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-scanner-identity-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Hyd", root);
+            await workspace.SaveProjectInfoAsync("Hyd", "HYDEPB", "LvTong");
+            var original = workspace.Current!;
+            var rule = AutoTest.Projects.Project.ProjectBarcodeExpectation.FromTemplate(
+                "{DutSerial}|{ModelCode}|{CustomerCode}",
+                "HYDEPB", "LvTong");
+            await workspace.SaveBarcodeExpectationAsync(
+                original.Definition.Id.Value, original.ManifestPath, null, rule);
+
+            await workspace.SaveProjectInfoAsync("Hyd", "HYDEPC", "NewClient");
+            var revised = workspace.Current!;
+            Assert.True(revised.Definition.BarcodeExpectation!.Evaluate(
+                "001|HYDEPC|NewClient", "HYDEPC", "NewClient").Accepted);
+            Assert.False(revised.Definition.BarcodeExpectation!.Evaluate(
+                "001|HYDEPB|LvTong", "HYDEPC", "NewClient").Accepted);
+
+            await workspace.SetEcuModelCodeAsync("HYDEPD");
+            var directEdit = workspace.Current!;
+            Assert.True(directEdit.Definition.BarcodeExpectation!.Evaluate(
+                "002|HYDEPD|NewClient", "HYDEPD", "NewClient").Accepted);
+            Assert.False(directEdit.Definition.BarcodeExpectation!.Evaluate(
+                "002|HYDEPC|NewClient", "HYDEPD", "NewClient").Accepted);
+
+            var reopened = await new ProjectWorkspaceService().OpenAsync(
+                directEdit.ManifestPath);
+            Assert.Equal("HYDEPD", reopened.Definition.EcuModelCode);
+            Assert.True(reopened.Definition.BarcodeExpectation!.Evaluate(
+                "002|HYDEPD|NewClient", "HYDEPD", "NewClient").Accepted);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task FixedPositionRuleRejectsModelWidthChangeWithoutChangingSavedProject()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-scanner-fixed-width-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Hyd", root);
+            await workspace.SaveProjectInfoAsync("Hyd", "HYDEPB", "LvTong");
+            var original = workspace.Current!;
+            var rule = AutoTest.Projects.Project.ProjectBarcodeExpectation.FromTemplate(
+                "fixed:{ModelCode:1:6}{CustomerCode:7:6}{DutSerial:13:5}",
+                "HYDEPB", "LvTong");
+            await workspace.SaveBarcodeExpectationAsync(
+                original.Definition.Id.Value, original.ManifestPath, null, rule);
+            var pinned = workspace.Current!;
+            var bytes = File.ReadAllBytes(pinned.ManifestPath);
+
+            await Assert.ThrowsAsync<AutoTest.Projects.Project.ProjectDataException>(
+                () => workspace.SaveProjectInfoAsync("Hyd", "HYDEPBA", "LvTong"));
+            await Assert.ThrowsAsync<AutoTest.Projects.Project.ProjectDataException>(
+                () => workspace.SetEcuModelCodeAsync("HYDEPBA"));
+            Assert.Equal(bytes, File.ReadAllBytes(pinned.ManifestPath));
+            Assert.True(workspace.Current!.Definition.BarcodeExpectation!.Evaluate(
+                "HYDEPBLvTong00001", "HYDEPB", "LvTong").Accepted);
+            Assert.Equal(pinned.ManifestSha256, workspace.Current!.ManifestSha256);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task RegisteredFixedPositionBarcodeRoutesToOneEcu()
     {
         var root = Path.Combine(Path.GetTempPath(),
