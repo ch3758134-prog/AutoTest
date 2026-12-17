@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-17T06:11:13Z",
+  "asOf": "2026-12-17T09:43:12Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。 C6 波形判定增加真实回零区间前后稳定性约束，防止采集末尾的短非零电流被自动截掉后当作有效 TEST 波形。 C6 已提交 UDS 标准服务参数回显与 ISO-TP 连续帧完整性收敛，新增协议回归尚未运行。 C3 COM/HID 拒绝残帧、错误字符、超长整帧及热插拔旧缓存，已提交代码与回归源码，未实测。 源码补齐 Desktop 116 文件扫描中剩余 9 类直接读盘入口：复用 Projects 有界读取或现有 SHA streaming，修复损坏编辑器偏好、超限 CAN 发送表/波形本地文件导致的启动或编辑问题。用户本机 Windows/硬件均未执行，保持候选。 新一轮源级实施还包括 UDS 编辑保存 CAS 防覆盖、FlashLab 固件流式 SHA 与 CanTool JSON 有界读取；新增真实 UDS 文件冲突回归。 C4 已收敛 CAN 采集关闭边界、正式归档与导出摘要及真实功能 FAIL 校验；C2/C5 TEST 编辑、顺序编辑与统一退出等待同一保存完成任务，失败不循环写入。相关测试源码已提交但未执行。 C2/C5 TEST 编辑器关闭释放定时器及共享选择事件，调试选择不触发结构树重建，工程资源刷新检查代次并隔离波形/烧录错误。测试源码已提交未运行。 C2 本轮补齐配置引用的实际修订校验、编辑器与源文件指纹检查，以及基于最新工程清单的资源提交失败回滚；相应 Windows 文件锁回归已加入但未执行，产品仍 NO-GO。 新一轮 C2/C4 已提交无修改保存守卫、旧修订重现相同 SHA 防覆盖，以及 CAN 原件关闭封存与 ZIP SHA 对照；相关单元测试源码存在但未执行，本地 Windows 和真实 ECU 仍保持 NO-GO。 C4 归档核验也已覆盖损坏 ZIP 的 CAN 超长单行与未完成结果的真实 CAN 计数一致性；回归源码未运行，NO-GO 维持。 此轮 C4/C5/C6 添加实际 CAN 帧结构与末行/丢帧验证，DBC/UDS/FLASH 专业工具导出共用无覆盖事务理念，TEST 多格式报告单一 SQLite 快照；未构建或上机，维持 C7 NO-GO。 C2 最新增加大型资源工程打开与合同审查的有界流式 SHA，以及重复用例实例预检共享已验证原件；仍保留真实执行前冻结。新增回归未经本地 Windows/ECU 执行，不改变 NO-GO。 本轮 C3/C4/C5/C6 继续提交物理 USB 代次隔离、CAN 监视旧值清理、归档 JSONL 严格 UTF-8 和双路 EPB 静止伴随通道波形截取，涉及真实源码及回归测试；无 Windows/ECU 实测，交付依然 NO-GO。 继续 C3/C4/C5：安全保留 STOP 未完成档案而不放行；实体 KEY 输入武装与软件 START 抢占时的竞态修复；CAN 原始 DLC 精确校验、批量监视代次复核及用户指定数据根目录写穿保存。均有 GitHub 真实源码提交但没有 Windows 和 ECU 现场通过证据。 新增 C3/C4 真实 ECU CAN RX 放行围栏及 KEY CAN 排除；C6 双路 EPB 波形对同单位低幅噪声的严格容忍和小电流动作保护。所有新增测试仅为源码，仍需真实构建与台架验收。 继续系统性收敛 R1 源码：主控连接通知和实体 KEY 断线；生产 CAN 高流量采集改为原有工作线程 JSON 序列化；MCU 0x53 会话代次保护；工程 TEST STOP 与自动保存分离；弱电流未回零防错误截取以及工位工程目录持久化。NO-GO 直至真实 Windows 和台架验证。 继续修复 CAN1 FLASH 应答旧会话/授权、禁止 Seed/Key 原始异步日志泄漏、工位中断 ZIP 不可用时保留不放行终态回执、IGN 后 ECU CAN 等待 USB 断线、MCU 0x53 核心缓存会话围栏与多通道波形内存开销。新增源码与回归测试但尚无真实 Windows/ECU 实测。 又连续提交生产 CAN writer 异常主动中止、接收回调零十六进制编排、CAN TX-ACK 原观察时间/DBC 中文状态、父记录与 marker 保存竞态隔离、波形零额外整波数组、UDS/DID 断线与旧 ACK 会话围栏、TEST 大用例 IsDirty 缓存和暂缓自动保存重试。依然 C7 NO-GO，所有测试只新增未运行。 增补实际 CAN Hub 订阅丢帧分域：正式主接收与可降级工程 UI 消费者分开计数、生产和 UDS 使用真实证据流失，含两向溢出队列回归；工位系统/设备/记录故障中止与实体/软件红色 STOP 显示来源分离且沿用同一受控 STOP/夹具收尾。未改变产品验收 NO-GO。",
+  "summary": "AutoTest R1 是 GitHub 上唯一活跃研发源码基线，Engineering/Production 双 EXE 共用 OperatorUI、单一 ECU 工程、正式顺序 TEST、原生 FLASH、DBC、WAVE、真实 USB/CAN/KEY_SIM 和生产归档。C0 Project-AI-Sys M2 管理接入已提交候审，C1～C6 源码持续收敛；C7 产品验收仍为 NO-GO。本阶段已真实提交工程包导出-隔离安装与 TEST/波形/固件版本闭包、跨 EXE 工位工程路由事务、FLASH 型号一致性、生产空白 TEST 禁止执行、实体工位终态灯与报告异常区分等修改及相关回归源码。GitHub 提交不等于测试通过：Windows Release、xUnit、双 EXE 启动、USB/MCU/ECU 实物与扫码现场闭环均未在最新 SHA 获取通过证据，不允许宣告生产可放行或更改 main。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "fce9178af0958f0c03176c7ba4547823476ebc4d"
+      "sha": "e9d340ff3a90da3745aeae07f5f702bab1e5d35e"
     }
   ],
   "sources": [
@@ -1167,6 +1167,41 @@
       "id": "r1-fault-stop-reset-prompt",
       "title": "工位复位确认区分红色实体按钮未松开与记录/设备故障恢复",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/fe9b2f6ee8f0e3cf1f861af15177f4796c17a392/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.StationControls.cs"
+    },
+    {
+      "id": "r1-dec17-station-atomic",
+      "title": "工程/生产双 EXE 工位扫码路由原子保存",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Application/Production/StationEcuProjectRegistry.cs"
+    },
+    {
+      "id": "r1-dec17-test-gate",
+      "title": "生产 TEST 空白步骤/控制流容器执行准入",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Projects/Workspace/AutomaticTestResourceContract.cs"
+    },
+    {
+      "id": "r1-dec17-package",
+      "title": "完整工程包导出-安装同源校验",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Application/Production/ProductionProjectPackageService.cs"
+    },
+    {
+      "id": "r1-dec17-activation",
+      "title": "扫码激活前 FLASH 型号与 ECU CAN 配置边界",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Application/Production/ProductionStationProjectActivationService.cs"
+    },
+    {
+      "id": "r1-dec17-operator",
+      "title": "正式终态结果灯、归档异常与操作员状态",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs"
+    },
+    {
+      "id": "r1-dec17-regressions",
+      "title": "真实工程包和跨窗口工位目录事务回归源码",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/tests/AutoTest.Desktop.Tests/Projects/ProductionCatalogRoutingTests.cs"
+    },
+    {
+      "id": "r1-dec17-test-regressions",
+      "title": "TEST 空白/禁用/空容器的保存和生产准入测试",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/e9d340ff3a90da3745aeae07f5f702bab1e5d35e/HOST/tests/AutoTest.Desktop.Tests/Projects/ProjectResourceManagementTests.cs"
     }
   ],
   "topics": [
@@ -1788,6 +1823,19 @@
         "r1-fault-stop-pending-keys",
         "r1-fault-stop-test",
         "r1-fault-stop-reset-prompt"
+      ]
+    },
+    {
+      "title": "R1 C2/C3/C4/C5 · 跨 EXE 工位目录事务、工程包与真实 TEST 执行围栏",
+      "detail": "在现有 R1 源码里实现：双 EXE 工位扫码目录使用跨进程写协调、文件指纹及原子替换，损坏 ZIP 不遗留空安装项目；导出用生产安装器完整检查 TEST/WAVE/FLASH 资源并核验冻结固件指纹；工程和原生 FLASH 拒绝 Windows 设备别名/备用流；扫码激活在切 TEST、改 CAN 率之前验证工程与 FLASH 型号；正式 TEST 空白、全部禁用或空流程容器均不授权生产；生产工程管理窗操作前再次检查工位运行状态，物理终态灯仅完整 PASS 绿，其余警示红；回归源码包含跨实例路由并发、锁等待取消、正向工程导出-安装-重开和不完整 TEST。所有这些均已真实提交 R1，但 Windows Release、xUnit、双 EXE 启动、主控/ECU 物理闭环没有同 SHA 通过结果；C7 严格 NO-GO。",
+      "evidence": [
+        "r1-dec17-station-atomic",
+        "r1-dec17-test-gate",
+        "r1-dec17-package",
+        "r1-dec17-activation",
+        "r1-dec17-operator",
+        "r1-dec17-regressions",
+        "r1-dec17-test-regressions"
       ]
     }
   ],
