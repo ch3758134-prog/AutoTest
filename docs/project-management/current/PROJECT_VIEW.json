@@ -5,11 +5,11 @@
   "managementRef": "R1",
   "asOf": "2026-12-17T03:43:06Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。 C6 波形判定增加真实回零区间前后稳定性约束，防止采集末尾的短非零电流被自动截掉后当作有效 TEST 波形。 C6 已提交 UDS 标准服务参数回显与 ISO-TP 连续帧完整性收敛，新增协议回归尚未运行。 C3 COM/HID 拒绝残帧、错误字符、超长整帧及热插拔旧缓存，已提交代码与回归源码，未实测。 源码补齐 Desktop 116 文件扫描中剩余 9 类直接读盘入口：复用 Projects 有界读取或现有 SHA streaming，修复损坏编辑器偏好、超限 CAN 发送表/波形本地文件导致的启动或编辑问题。用户本机 Windows/硬件均未执行，保持候选。 新一轮源级实施还包括 UDS 编辑保存 CAS 防覆盖、FlashLab 固件流式 SHA 与 CanTool JSON 有界读取；新增真实 UDS 文件冲突回归。 C4 已收敛 CAN 采集关闭边界、正式归档与导出摘要及真实功能 FAIL 校验；C2/C5 TEST 编辑、顺序编辑与统一退出等待同一保存完成任务，失败不循环写入。相关测试源码已提交但未执行。 C2/C5 TEST 编辑器关闭释放定时器及共享选择事件，调试选择不触发结构树重建，工程资源刷新检查代次并隔离波形/烧录错误。测试源码已提交未运行。 C2 本轮补齐配置引用的实际修订校验、编辑器与源文件指纹检查，以及基于最新工程清单的资源提交失败回滚；相应 Windows 文件锁回归已加入但未执行，产品仍 NO-GO。 新一轮 C2/C4 已提交无修改保存守卫、旧修订重现相同 SHA 防覆盖，以及 CAN 原件关闭封存与 ZIP SHA 对照；相关单元测试源码存在但未执行，本地 Windows 和真实 ECU 仍保持 NO-GO。",
+  "summary": "AutoTest R1 是唯一活跃源码基线，GitHub 已接入 Project-AI-Sys M2 管理记录；C0 候审、C1～C6 在研、C7 待验收。双 EXE/OperatorUI、真实工位执行与正式归档仍在收敛。本轮已提交生产扫码 HID/COM 同源 START、USB 热插拔与异步身份失效保护，TEST 周期 CAN 状态由 Application 负责核验，正式扫码完整编号可换行查看；同时将 controller、WAVE/FLASH/工位配置、KEY_SIM 动作、有序 TEST 项目资源读写上限与真实 2MiB Codec 一致。相关 xUnit 与 UI 源码契约已添加但未执行；Windows Release、双 EXE 启动、实际 MCU/ECU 与 Honeywell 扫码闭环都没有同 SHA 通过证据，项目保持 NO-GO。 C6 波形判定增加真实回零区间前后稳定性约束，防止采集末尾的短非零电流被自动截掉后当作有效 TEST 波形。 C6 已提交 UDS 标准服务参数回显与 ISO-TP 连续帧完整性收敛，新增协议回归尚未运行。 C3 COM/HID 拒绝残帧、错误字符、超长整帧及热插拔旧缓存，已提交代码与回归源码，未实测。 源码补齐 Desktop 116 文件扫描中剩余 9 类直接读盘入口：复用 Projects 有界读取或现有 SHA streaming，修复损坏编辑器偏好、超限 CAN 发送表/波形本地文件导致的启动或编辑问题。用户本机 Windows/硬件均未执行，保持候选。 新一轮源级实施还包括 UDS 编辑保存 CAS 防覆盖、FlashLab 固件流式 SHA 与 CanTool JSON 有界读取；新增真实 UDS 文件冲突回归。 C4 已收敛 CAN 采集关闭边界、正式归档与导出摘要及真实功能 FAIL 校验；C2/C5 TEST 编辑、顺序编辑与统一退出等待同一保存完成任务，失败不循环写入。相关测试源码已提交但未执行。 C2/C5 TEST 编辑器关闭释放定时器及共享选择事件，调试选择不触发结构树重建，工程资源刷新检查代次并隔离波形/烧录错误。测试源码已提交未运行。 C2 本轮补齐配置引用的实际修订校验、编辑器与源文件指纹检查，以及基于最新工程清单的资源提交失败回滚；相应 Windows 文件锁回归已加入但未执行，产品仍 NO-GO。 新一轮 C2/C4 已提交无修改保存守卫、旧修订重现相同 SHA 防覆盖，以及 CAN 原件关闭封存与 ZIP SHA 对照；相关单元测试源码存在但未执行，本地 Windows 和真实 ECU 仍保持 NO-GO。 C4 归档核验也已覆盖损坏 ZIP 的 CAN 超长单行与未完成结果的真实 CAN 计数一致性；回归源码未运行，NO-GO 维持。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "c1d27ac43e2439e5329dce71cfd04f5f4c9d4015"
+      "sha": "680819745ccff784e80d1103a43600511747220d"
     }
   ],
   "sources": [
@@ -667,6 +667,16 @@
       "id": "r1-can-close-regression",
       "title": "正式归档拒绝关闭后篡改 CAN 原件的文件级回归",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/53c4ccb9fd92e2b9e6d1e8d33e59cc7bc975d76b/HOST/tests/AutoTest.Application.Tests/InspectionRunFactsTests.cs"
+    },
+    {
+      "id": "r1-can-history-bounded",
+      "title": "正式/未完成归档均验证 CAN JSONL 计数与有界单行",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4642ad240679f7a83988e0c3a552c3bd3e866754/HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs"
+    },
+    {
+      "id": "r1-can-history-regressions",
+      "title": "历史 ZIP 拒绝超限 CAN 单行与未完成检测虚报的帧数",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/680819745ccff784e80d1103a43600511747220d/HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
     }
   ],
   "topics": [
@@ -765,9 +775,9 @@
         "station"
       ],
       "goal": "单一 Inspection 身份贯穿原始事实、CAN/波形证据、JSON/HTML/ZIP 和历史查询。",
-      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。 工位夹具的 UNKNOWN 恢复记录与正式 PASS 准出现在共同参与 Application 收尾判断，损坏文件不会被自动清除或推定夹具安全。 正式归档沿用原 ProductionInspectionCapture→Records 的已存在 SHA/ZIP/marker 发布流程。本轮在 ZIP AddAsync 流式拷贝中新增冻结工程资产、manifest、firmware、Profile、参考波形、HTML/JSON 结构化证据长度限制，发生增长/外部替换不得无界填充；保留真实 CAN 连续采集作为长运行原始证据。新增源契约测试，未冒称已运行。 完整归档仍沿用 Records 的 ZIP/SHA+immutable marker，不创建第二终态系统。正式父记录/marker 的读取在历史、日统计与提交中共用流式限额，禁止文件增长内存风险；工程代码及连续 TEST/CAN 事实使用流式 SHA；波形证据与 256 字节旁证使用当前证据大小约束。运行 Receipt 记录冻结的主控身份而非重连后的设备名称。 对正式 Inspection ZIP 的结构化 JSON/旁证新增流式解压上界，全部证据按 archive-manifest 的期望字节数哈希并验证实际解压长度，拒绝声明大小不符或异常增长的归档，不仅仅信任 ZIP 条目元数据；未改持续 CAN 的原始内容和端到端提交协议。 本轮已对 Records 17 个 C# 源码完成无界 File.ReadAllText/Bytes 调用排查并消除源级残留：用户指定的数据保存位置配置采用上限 1MiB 的逐块读取，保留当前存储位置严格校验，坏旧目录路径不会阻止其它已核实历史。父检测 JSON 保存前按终态历史同一 8,000,000 字节上限验证，写后用流式 SHA 回读，避免写出无法查询或放行的过大记录；新增真实超限父记录测试源码。 单台 CAN 关闭固定丢帧计数；归档 ZIP 语义验证、SHA 和终态提交使用同一打开文件，导出以正式证书 SHA 为准，未提交 ZIP 不被历史认作正式档案；功能 FAIL 必须有实际 TEST 断言失败并匹配原始判定。 连续 CAN 采集关闭不再只依赖打包时重新计算的文件哈希；读取已刷盘的 JSONL，核对行数与实际已接收/USB 确认次数并冻结 SHA，入 ZIP 时强制复核已封存的同一串字节。",
+      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。 工位夹具的 UNKNOWN 恢复记录与正式 PASS 准出现在共同参与 Application 收尾判断，损坏文件不会被自动清除或推定夹具安全。 正式归档沿用原 ProductionInspectionCapture→Records 的已存在 SHA/ZIP/marker 发布流程。本轮在 ZIP AddAsync 流式拷贝中新增冻结工程资产、manifest、firmware、Profile、参考波形、HTML/JSON 结构化证据长度限制，发生增长/外部替换不得无界填充；保留真实 CAN 连续采集作为长运行原始证据。新增源契约测试，未冒称已运行。 完整归档仍沿用 Records 的 ZIP/SHA+immutable marker，不创建第二终态系统。正式父记录/marker 的读取在历史、日统计与提交中共用流式限额，禁止文件增长内存风险；工程代码及连续 TEST/CAN 事实使用流式 SHA；波形证据与 256 字节旁证使用当前证据大小约束。运行 Receipt 记录冻结的主控身份而非重连后的设备名称。 对正式 Inspection ZIP 的结构化 JSON/旁证新增流式解压上界，全部证据按 archive-manifest 的期望字节数哈希并验证实际解压长度，拒绝声明大小不符或异常增长的归档，不仅仅信任 ZIP 条目元数据；未改持续 CAN 的原始内容和端到端提交协议。 本轮已对 Records 17 个 C# 源码完成无界 File.ReadAllText/Bytes 调用排查并消除源级残留：用户指定的数据保存位置配置采用上限 1MiB 的逐块读取，保留当前存储位置严格校验，坏旧目录路径不会阻止其它已核实历史。父检测 JSON 保存前按终态历史同一 8,000,000 字节上限验证，写后用流式 SHA 回读，避免写出无法查询或放行的过大记录；新增真实超限父记录测试源码。 单台 CAN 关闭固定丢帧计数；归档 ZIP 语义验证、SHA 和终态提交使用同一打开文件，导出以正式证书 SHA 为准，未提交 ZIP 不被历史认作正式档案；功能 FAIL 必须有实际 TEST 断言失败并匹配原始判定。 连续 CAN 采集关闭不再只依赖打包时重新计算的文件哈希；读取已刷盘的 JSONL，核对行数与实际已接收/USB 确认次数并冻结 SHA，入 ZIP 时强制复核已封存的同一串字节。 归档读取的 CAN JSONL 单行不再使用无界 ReadLine，现以固定数组和缓冲读取限制 8KiB 单行；任何正式或未完成检测要求 CAN RX/USB ACK 逐行计数与清单一致，旧未完成档案不能虚报收帧事实。",
       "state": "C4 检测父记录、周期 CAN/TEST 与波形证据的有界读写和身份同源继续收敛，未实测",
-      "gap": "必须在同 SHA Windows 证据库测试和实物工位重启、多台 PASS、功能 FAIL、STOP、0x53 故障、拔 USB、磁盘满、记录文件损坏、历史跨目录查询中验证 ZIP/HTML/JSON/标记一致性。 新增真实 ZIP 正确/错误长度回归测试源码，未实际在 Windows 执行；仍须实测损坏 ZIP、数据量大、磁盘满、报告内容损坏及历史检索。 验收应覆盖：保存位置配置损坏后手动选择新目录、历史多根目录仍可检索、同 SHA 的父记录异常大/正常写盘、HTML/ZIP hash 和 Windows 真实数据；本轮仅源码未运行。 统一验收需运行正式 FAIL、实际原始证据与草稿 ZIP、导出时原文件变化及原目标保留的回归。 关闭后文件增长/篡改回归已提交但未执行，需 Windows 实测稳定采集、丢帧及终态归档。",
+      "gap": "必须在同 SHA Windows 证据库测试和实物工位重启、多台 PASS、功能 FAIL、STOP、0x53 故障、拔 USB、磁盘满、记录文件损坏、历史跨目录查询中验证 ZIP/HTML/JSON/标记一致性。 新增真实 ZIP 正确/错误长度回归测试源码，未实际在 Windows 执行；仍须实测损坏 ZIP、数据量大、磁盘满、报告内容损坏及历史检索。 验收应覆盖：保存位置配置损坏后手动选择新目录、历史多根目录仍可检索、同 SHA 的父记录异常大/正常写盘、HTML/ZIP hash 和 Windows 真实数据；本轮仅源码未运行。 统一验收需运行正式 FAIL、实际原始证据与草稿 ZIP、导出时原文件变化及原目标保留的回归。 关闭后文件增长/篡改回归已提交但未执行，需 Windows 实测稳定采集、丢帧及终态归档。 新增历史 ZIP 超限单行与未完成检验帧数不一致的文件回归，仍待 Windows xUnit 验证。",
       "evidence": [
         "records",
         "validation",
@@ -781,7 +791,9 @@
         "archive-functional-fail-facts",
         "archive-export-regression",
         "r1-can-close-seal",
-        "r1-can-close-regression"
+        "r1-can-close-regression",
+        "r1-can-history-bounded",
+        "r1-can-history-regressions"
       ]
     },
     {
@@ -848,7 +860,7 @@
       "goal": "同一个准确 SHA 构建两 EXE，在真实 Windows 和 ECU 工位上完成正常与异常路径，由负责人接受。",
       "understanding": "现有 M2 C7 明确依赖 C0～C6 正式接受；此前静态检查及新增测试源码不能取代 Release 构建、自动测试、实际启动和 ECU 联合验收。",
       "state": "NO-GO · 未取得本轮代码的 Windows Release/xUnit、双 EXE、真实 MCU/ECU 工位证据",
-      "gap": "统一以本轮最新确切 R1 SHA 进行一次 Windows Release、全量测试与双程序启动，然后实测扫码→START→夹具→IGN→ECU CAN1→FLASH→TEST→STOP/收尾→完整 ZIP/历史。按异常类型覆盖断线、0x53 仍 RUNNING、FLASH verify 失败、夹具 UNKNOWN、文件超限和磁盘满，不可用源级静态检查冒充现场验收。 必测 USB HID Raw Input 的匹配成功后实际 START，扫码枪拔插后旧 START 不能运行，新码重新扫描可运行；此项代码已提交但未验证。 此轮代码仍未经同 SHA Windows Release/xUnit、双 EXE 启动与 ECU 台架，不能声称交付验收。重点覆盖失效 UI observer 不阻断真实安全收尾、旧 manifest 防覆盖及 ZIP 实际字节校验。 补充实际扫码测试：同一编号由两支扫描枪先后扫描、HID 延迟 Enter 尾码、串口/USB 设备源切换，验证老 START 不能复用；TEST 用例间周期 CAN 活动且长帧表情况下界面不会再额外提交 0x53 请求。 新增真实工程边界回归：六类 2MiB 配置 / TEST Codec 与资源读写上限一致，HID 残帧后新 Shift 大写正确；均尚未运行。 需运行有序 TEST 工程/动作库配置的 2MiB 边界测试，并验证旧工程的实际文件均可被新约束读取。 新增 HID 超长完整帧及尾部伪有效条码防漏检场景，实际 OH430 需现场复核。 本轮所有 Desktop 文件读盘修改及回归须由本地在同 SHA 的 Windows Release/xUnit 完整执行，再启动工程/生产两 EXE 进行现场操作；未得到真实通过凭据前仍为 NO-GO。 此轮 UDS 保存冲突和 FlashLab 数据源流式修复增加了待执行验收点；Windows Release/双 EXE/真实 USB ECU 核查仍完全未取得。 必须执行新增工程引用失效、超限解码以及 Windows 文件共享锁失败时的实际回滚测试；目前为 NOT_RUN。 新增必须执行的 C2 场景：无修改保存的工程切换/外部文件漂移、旧修订复现同样 SHA 后保存、资源更名之后保存；C4 场景：关闭后的 CAN JSONL 被改变时 ZIP 禁止正式提交。",
+      "gap": "统一以本轮最新确切 R1 SHA 进行一次 Windows Release、全量测试与双程序启动，然后实测扫码→START→夹具→IGN→ECU CAN1→FLASH→TEST→STOP/收尾→完整 ZIP/历史。按异常类型覆盖断线、0x53 仍 RUNNING、FLASH verify 失败、夹具 UNKNOWN、文件超限和磁盘满，不可用源级静态检查冒充现场验收。 必测 USB HID Raw Input 的匹配成功后实际 START，扫码枪拔插后旧 START 不能运行，新码重新扫描可运行；此项代码已提交但未验证。 此轮代码仍未经同 SHA Windows Release/xUnit、双 EXE 启动与 ECU 台架，不能声称交付验收。重点覆盖失效 UI observer 不阻断真实安全收尾、旧 manifest 防覆盖及 ZIP 实际字节校验。 补充实际扫码测试：同一编号由两支扫描枪先后扫描、HID 延迟 Enter 尾码、串口/USB 设备源切换，验证老 START 不能复用；TEST 用例间周期 CAN 活动且长帧表情况下界面不会再额外提交 0x53 请求。 新增真实工程边界回归：六类 2MiB 配置 / TEST Codec 与资源读写上限一致，HID 残帧后新 Shift 大写正确；均尚未运行。 需运行有序 TEST 工程/动作库配置的 2MiB 边界测试，并验证旧工程的实际文件均可被新约束读取。 新增 HID 超长完整帧及尾部伪有效条码防漏检场景，实际 OH430 需现场复核。 本轮所有 Desktop 文件读盘修改及回归须由本地在同 SHA 的 Windows Release/xUnit 完整执行，再启动工程/生产两 EXE 进行现场操作；未得到真实通过凭据前仍为 NO-GO。 此轮 UDS 保存冲突和 FlashLab 数据源流式修复增加了待执行验收点；Windows Release/双 EXE/真实 USB ECU 核查仍完全未取得。 必须执行新增工程引用失效、超限解码以及 Windows 文件共享锁失败时的实际回滚测试；目前为 NOT_RUN。 新增必须执行的 C2 场景：无修改保存的工程切换/外部文件漂移、旧修订复现同样 SHA 后保存、资源更名之后保存；C4 场景：关闭后的 CAN JSONL 被改变时 ZIP 禁止正式提交。 新增必须验证：大 CAN 归档在固定单行限额下的性能、Windows CRLF 格式及未完成检测原始数量合同。",
       "evidence": [
         "management",
         "validation",
@@ -858,7 +870,8 @@
         "r1-wave-pin-regressions",
         "r1-test-append-regression",
         "r1-editor-session-regressions",
-        "r1-can-close-regression"
+        "r1-can-close-regression",
+        "r1-can-history-regressions"
       ]
     }
   ],
@@ -991,6 +1004,14 @@
         "r1-editor-session-regressions",
         "r1-can-close-seal",
         "r1-can-close-regression"
+      ]
+    },
+    {
+      "title": "C4 单台归档 CAN 原始帧数与历史读取完整性",
+      "detail": "CAN ZIP 校验器使用固定有界单行缓冲及块读取，防损坏档案读入超大字符串；不仅正式 PASS/FAIL，未完成档案的 RX/USB ACK 计数也必须和实际 JSONL 对应。已提交回归测试源码，未运行 Windows 测试。",
+      "evidence": [
+        "r1-can-history-bounded",
+        "r1-can-history-regressions"
       ]
     }
   ],
@@ -1150,7 +1171,9 @@
         "archive-functional-fail-facts",
         "archive-export-regression",
         "r1-can-close-seal",
-        "r1-can-close-regression"
+        "r1-can-close-regression",
+        "r1-can-history-bounded",
+        "r1-can-history-regressions"
       ]
     }
   ]
