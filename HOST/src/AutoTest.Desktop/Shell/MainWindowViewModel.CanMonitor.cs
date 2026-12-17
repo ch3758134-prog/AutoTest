@@ -321,6 +321,16 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    // 0x53 is a real USB request. The engineering monitor may observe
+    // continuous CAN without owning the MCU command stream while a manual
+    // sender, KEY sequence, TEST or FLASH is operating.
+    private bool StationBusyForOptionalMcuReadback =>
+        _hardware.IsTestRunApproved ||
+        _hardware.IsFlashSecuritySensitive ||
+        _hardware.IsManualCanBatchApproved ||
+        _hardware.HasManualCanRowLeases ||
+        _hardware.IsManualKeyActionApproved;
+
     /// <summary>MCU running status from 0x53, configured IDs from HOST.
     /// Not evidence of a physical CAN transmission.</summary>
     public async Task RefreshMcuBroadcastMonitorAsync()
@@ -336,13 +346,12 @@ public sealed partial class MainWindowViewModel
                 McuBroadcastMonitorStatus = "主控未连接";
                 return;
             }
-            // Active TEST and FLASH security operations own the physical USB
-            // request stream. Do not insert optional 0x53 monitor probes into
-            // their control boundary, and never show a stale MCU table as live.
-            if (_hardware.IsTestRunApproved || _hardware.IsFlashSecuritySensitive)
+            // Optional readback must not delay manual CAN/KEY transactions
+            // either. This is display-only; periodic MCU senders persist.
+            if (StationBusyForOptionalMcuReadback)
             {
                 ClearMcuIdMonitor();
-                McuBroadcastMonitorStatus = "真实执行期间不轮询主控周期状态";
+                McuBroadcastMonitorStatus = "工位正在执行任务，暂不查询主控周期状态";
                 return;
             }
             var board = await _hardware.ReadMcuBroadcastAsync();
@@ -352,11 +361,10 @@ public sealed partial class MainWindowViewModel
             if (_hardware.CurrentStationEpoch != requestedEpoch ||
                 !_hardware.IsConnected)
                 return;
-            if (_hardware.IsTestRunApproved ||
-                _hardware.IsFlashSecuritySensitive)
+            if (StationBusyForOptionalMcuReadback)
             {
                 ClearMcuIdMonitor();
-                McuBroadcastMonitorStatus = "真实执行期间不轮询主控周期状态";
+                McuBroadcastMonitorStatus = "工位正在执行任务，暂不查询主控周期状态";
                 return;
             }
             var present = new HashSet<(string Port, string Direction, string Format, string Id)>();
