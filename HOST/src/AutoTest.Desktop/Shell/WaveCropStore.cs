@@ -71,6 +71,14 @@ internal static class WaveCropStore
     public static void Save(string root, WaveCropRecord record)
     {
         Validate(record);
+        // Read accepts at most 64 KiB. Check the EXACT serialized length
+        // before replacing the previous A/B selection: escaping control
+        // characters can expand otherwise valid action labels severalfold.
+        // Never successfully save metadata the same editor cannot reopen.
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(record);
+        if (bytes.Length is < 1 or > 65536)
+            throw new InvalidDataException(
+                "波形截取记录超出允许的大小，原有 A/B 位置保持不变。");
         var file = PathFor(root, record.SessionId);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -79,7 +87,7 @@ internal static class WaveCropStore
             using (var stream = new FileStream(temp, FileMode.CreateNew,
                 FileAccess.Write, FileShare.None, 16384, FileOptions.WriteThrough))
             {
-                JsonSerializer.Serialize(stream, record);
+                stream.Write(bytes);
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temp, file, overwrite: true);
