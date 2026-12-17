@@ -1601,6 +1601,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         // The save/discard decision has already been made. Never run the leave
         // guard again while removing a closed tab.
         if (!_documents.RemoveApproved(tab)) return false;
+        DisposeClosedEditor(tab);
         RaiseActiveEditorChanged();
         RaisePropertyChanged(nameof(HasActiveEditor));
         RaisePropertyChanged(nameof(NoOpenEditors));
@@ -1619,10 +1620,15 @@ public sealed partial class MainWindowViewModel : BindableBase
     }
     private void ActivateEditor(string key, UserControl editor, string title, Func<bool> confirmClose)
     {
-        if (IsAlreadyOpen(key)) return;
+        if (IsAlreadyOpen(key))
+        {
+            DisposeClosedEditor(new EditorTabModel(key, title, editor, confirmClose));
+            return;
+        }
         var tab = new EditorTabModel(key, title, editor, confirmClose);
         if (!_documents.TryOpen(tab, CanLeaveActiveDocument))
         {
+            DisposeClosedEditor(tab);
             StatusMessage = "未能切换：请先完成或取消当前步骤属性编辑。新编辑页未被打开。";
             RaisePropertyChanged(nameof(ActiveEditorTab));
             return;
@@ -1633,11 +1639,21 @@ public sealed partial class MainWindowViewModel : BindableBase
         RaisePropertyChanged(nameof(NoOpenEditors));
     }
 
+    private static void DisposeClosedEditor(EditorTabModel tab)
+    {
+        // Only TEST editor sessions own these timers and selection subscriptions.
+        // Unloading a view on tab switch is not closure; disposal is explicit.
+        if (tab.Editor is TestProjectWorkbenchViewModel project) project.Dispose();
+        else if (tab.Editor is TestEditorViewModel test) test.Dispose();
+    }
+
     private void ClearEditor()
     {
         // CurrentChanged only calls this after an explicitly approved project
         // switch; all tabs and their drafts belong to the old project.
+        var closed = OpenEditors.ToArray();
         _documents.ClearApproved();
+        foreach (var tab in closed) DisposeClosedEditor(tab);
         _activeEditorProjectPath = null;
         RaiseActiveEditorChanged();
         RaisePropertyChanged(nameof(HasActiveEditor));

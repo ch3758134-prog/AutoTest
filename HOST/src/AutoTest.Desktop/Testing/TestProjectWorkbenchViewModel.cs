@@ -98,8 +98,9 @@ public sealed class TestProjectPackageRow : BindableBase
         ResourceAvailable = revision is > 0 && !string.IsNullOrWhiteSpace(sha256);
 }
 
-public sealed class TestProjectWorkbenchViewModel : BindableBase
+public sealed class TestProjectWorkbenchViewModel : BindableBase, IDisposable
 {
+    private bool _disposed;
     private readonly ProjectWorkspaceService _workspace;
     private readonly TestEditorDialogs _dialogs;
     private readonly ProjectRunSelectionState? _selection;
@@ -241,7 +242,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
             _autosaveTimer.Stop();
             // Invalid or transient user input must remain visible; never create
             // an unwanted project revision while the operator is still typing.
-            if (IsBusy || !IsDirty || _realTest?.IsRunning == true ||
+            if (_disposed || IsBusy || !IsDirty || _realTest?.IsRunning == true ||
                 _hardware?.IsTestRunApproved == true || string.IsNullOrWhiteSpace(Name)) return;
             try { await SaveAsync(silent: true); }
             catch (Exception error) when (error is not OutOfMemoryException)
@@ -405,7 +406,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     }
     private void OnNavigationSelectionChanged(Guid projectId)
     {
-        if (projectId != _session.AssetId.Value) return;
+        if (_disposed || projectId != _session.AssetId.Value) return;
         foreach (var row in Packages)
         {
             var value = _selection!.Get(projectId, row.ItemId, true).IsSelected;
@@ -454,8 +455,9 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     private void RowChanged(object? sender, PropertyChangedEventArgs e)
     {
         // Step-count refresh and visual numbering are not authoring changes.
-        if (_rebuildingTree || e.PropertyName is
+        if (_disposed || _rebuildingTree || e.PropertyName is
             nameof(TestProjectPackageRow.StepCountLabel) or
+            nameof(TestProjectPackageRow.ResourceAvailable) or
             nameof(TestProjectPackageRow.Order))
             return;
         if (!IsBusy) ResetFrozenSelection();
@@ -989,7 +991,9 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     /// </summary>
     public void RefreshReferences()
     {
+        if (_disposed) return;
         _ = SynchronizeSavedRevisionAsync();
+        RefreshAvailable();
         var project = _workspace.Current;
         foreach (var row in Packages)
         {
@@ -1015,7 +1019,9 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     {
         var generation = ++_stepCountRefreshGeneration;
         var current = _workspace.Current;
-        if (current is null) return;
+        if (_disposed || current is null || current.Definition.Id != _session.ProjectId ||
+            !string.Equals(current.ManifestPath, _session.ManifestPath,
+                StringComparison.OrdinalIgnoreCase)) return;
         foreach (var row in Packages.ToArray())
         {
             if (!Packages.Contains(row)) continue;
@@ -1037,8 +1043,15 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                     continue;
                 }
                 var document = await _workspace.OpenTestEditorAsync(AssetId.Create(row.AssetId));
-                if (generation != _stepCountRefreshGeneration) return;
+                if (_disposed || generation != _stepCountRefreshGeneration ||
+                    !ReferenceEquals(current, _workspace.Current)) return;
                 if (!Packages.Contains(row)) continue;
+                if (document.AssetRevision != asset.Revision ||
+                    !string.Equals(document.FileHash, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    row.StepCountLabel = "文件已变化";
+                    continue;
+                }
                 var count = document.Document.Walk().Count().ToString();
                 _stepCountCache[asset.Id.Value] = (asset.Revision, asset.Sha256, count);
                 row.StepCountLabel = count;
@@ -1047,21 +1060,29 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
                                           ArgumentException or UnauthorizedAccessException or
                                           AutoTest.Projects.Project.ProjectDataException)
             {
-                row.StepCountLabel = "读取失败";
+                if (_disposed || generation != _stepCountRefreshGeneration ||
+                    !ReferenceEquals(current, _workspace.Current)) return;
+                if (Packages.Contains(row)) row.StepCountLabel = "读取失败";
             }
         }
     }
 
     private void RefreshAvailable()
     {
-        AvailablePackages.Clear();
+        if (_disposed) return;
         var assets = _workspace.Current?.Definition.Assets
             .Where(x => x.Kind == ProjectWorkspaceService.TestProgramKind)
             .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToArray() ?? Array.Empty<AssetEntry>();
+        // A manifest save unrelated to available cases must not reset the
+        // selection, collection or the user's keyboard/dropdown interaction.
+        if (AvailablePackages.Select(x => x.Asset).SequenceEqual(assets)) return;
+        var selectedId = SelectedAvailable?.Asset.Id;
+        AvailablePackages.Clear();
         foreach (var asset in assets)
             AvailablePackages.Add(new TestProjectPackageChoice(asset));
-        SelectedAvailable = AvailablePackages.FirstOrDefault();
+        SelectedAvailable = AvailablePackages.FirstOrDefault(x => x.Asset.Id == selectedId)
+            ?? AvailablePackages.FirstOrDefault();
     }
 
     private TestProjectDocument Compose() =>
@@ -1174,7 +1195,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         MoveFolderDownCommand?.RaiseCanExecuteChanged();
         MoveCaseToFolderCommand?.RaiseCanExecuteChanged();
         MoveFolderToParentCommand?.RaiseCanExecuteChanged();
-        if (!IsBusy && IsDirty)
+        if (!_disposed && !IsBusy && IsDirty)
         {
             _autosaveTimer.Stop();
             _autosaveTimer.Start();
@@ -1197,7 +1218,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
 
     private async Task SaveAsync(bool silent = false)
     {
-        if (!IsDirty || IsBusy) return;
+        if (_disposed || !IsDirty || IsBusy) return;
         ResetFrozenSelection();
         _autosaveTimer.Stop();
         var completion = new TaskCompletionSource<bool>(
@@ -1250,6 +1271,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
     }
     public async Task SynchronizeSavedRevisionAsync()
     {
+        if (_disposed) return;
         var current = _workspace.Current;
         var asset = current?.Definition.Assets.FirstOrDefault(a => a.Id == _session.AssetId);
         if (IsBusy || asset is null || current!.Definition.Id != _session.ProjectId ||
@@ -1286,4 +1308,18 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase
         }
         finally { IsBusy = false; }
     }
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _autosaveTimer.Stop();
+        _periodicStatusTimer.Stop();
+        ++_stepCountRefreshGeneration;
+        if (_selection is not null) _selection.Changed -= OnNavigationSelectionChanged;
+        foreach (var folder in Folders) folder.PropertyChanged -= FolderChanged;
+        foreach (var row in Packages) row.PropertyChanged -= RowChanged;
+        PackageRowsChanged = null;
+        _stepCountCache.Clear();
+    }
+
 }

@@ -33,7 +33,7 @@ public sealed record StepInspectorContext(
 public sealed record OperatorStepRunRow(string Type, string Status, string Actual, string Detail);
 
 /// <summary>One StepEditTransaction per TEST document; no alternate authoring model.</summary>
-public sealed class TestEditorViewModel : BindableBase
+public sealed class TestEditorViewModel : BindableBase, IDisposable
 {
     private readonly ProjectWorkspaceService _workspace;
 
@@ -117,12 +117,13 @@ public sealed class TestEditorViewModel : BindableBase
     private StepUiChoice _selectedType = StepUiCatalog.Choices[0];
     private bool _isBusy;
     private readonly DispatcherTimer _autosaveTimer = new() { Interval = TimeSpan.FromMilliseconds(650) };
+    private bool _disposed;
     private string? _lastProjectedDocument;
     // The view suppresses persistence while a property overlay holds uncommitted inputs.
     public Func<bool>? CanAutoPersist { get; set; }
     public void QueueAutoSave()
     {
-        if (HasNewStepDraft || !IsDirty) return;
+        if (_disposed || HasNewStepDraft || !IsDirty) return;
         _autosaveTimer.Stop();
         _autosaveTimer.Start();
     }
@@ -139,7 +140,7 @@ public sealed class TestEditorViewModel : BindableBase
         _autosaveTimer.Tick += async (_, _) =>
         {
             _autosaveTimer.Stop();
-            if (IsBusy || HasNewStepDraft || _realTest.IsRunning || CanAutoPersist?.Invoke() == false)
+            if (_disposed || IsBusy || HasNewStepDraft || _realTest.IsRunning || CanAutoPersist?.Invoke() == false)
             {
                 // Keep pending document edits until the next valid interaction;
                 // never persist a provisional TEST step or a half-edited overlay.
@@ -2395,7 +2396,7 @@ public sealed class TestEditorViewModel : BindableBase
             StatusMessage = "仍有未完成的步骤，请应用属性或取消。";
             return;
         }
-        if (!IsDirty || IsBusy || !CanProceed()) return;
+        if (_disposed || !IsDirty || IsBusy || !CanProceed()) return;
         // A run click during the ongoing 650ms autosave must be able to
         // await this same save rather than silently requiring a second click.
         var completion = new TaskCompletionSource<bool>(
@@ -2430,7 +2431,7 @@ public sealed class TestEditorViewModel : BindableBase
 
     public async Task SynchronizeSavedRevisionAsync()
     {
-        if (IsBusy || !CanProceed() || HasNewStepDraft) return;
+        if (_disposed || IsBusy || !CanProceed() || HasNewStepDraft) return;
         var context = _workspace.Current;
         var asset = context?.Definition.Assets.FirstOrDefault(a => a.Id == _session.AssetId);
         if (asset is null || context!.Definition.Id != _session.ProjectId ||
@@ -2515,4 +2516,13 @@ public sealed class TestEditorViewModel : BindableBase
         InvalidOperationException or InvalidDataException or FormatException or
         ArgumentException or KeyNotFoundException or NotSupportedException or
         JsonException or OverflowException;
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _autosaveTimer.Stop();
+        CanAutoPersist = null;
+        AllowEditorAction = null;
+    }
+
 }

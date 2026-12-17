@@ -36,6 +36,25 @@ public sealed class ProjectWorkspaceThreadingContractsTests
     }
 
     [Fact]
+    public void ClosedTestEditorsStopTimersAndSharedSelectionSubscriptions()
+    {
+        var shell = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "MainWindowViewModel.cs"));
+        var project = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestProjectWorkbenchViewModel.cs"));
+        var test = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "TestEditorViewModel.cs"));
+        Assert.Contains("DisposeClosedEditor(tab);", shell);
+        Assert.Contains("foreach (var tab in closed) DisposeClosedEditor(tab);", shell);
+        Assert.Contains("_selection.Changed -= OnNavigationSelectionChanged;", project);
+        Assert.Contains("_periodicStatusTimer.Stop();", project);
+        Assert.Contains("_autosaveTimer.Stop();", project.Substring(
+            project.IndexOf("public void Dispose()", StringComparison.Ordinal)));
+        Assert.Contains("_autosaveTimer.Stop();", test.Substring(
+            test.IndexOf("public void Dispose()", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void EngineeringPresentationMarshalsWorkspaceChangesToItsDispatcher()
     {
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
