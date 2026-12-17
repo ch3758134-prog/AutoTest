@@ -39,7 +39,8 @@ public sealed partial class MainWindowViewModel
     private const int CanPerTick = 48;
     private const int DecodedPerTick = 24;
     private readonly object _monitorDisplayGate = new();
-    private readonly record struct CanDisplayEvent(CanObservation? Rx, CanFrame? TxAck);
+    private readonly record struct CanDisplayEvent(
+        CanObservation? Rx, CanFrame? TxAck, DateTimeOffset? TxAckAtUtc);
     private readonly Queue<CanDisplayEvent> _pendingCanUi = new();
     // Coalesce every live ECU RX/TX-ACK by ID BEFORE the 48-frame raw trace
     // display throttle. This view must never display a stale DATA value just
@@ -412,9 +413,9 @@ public sealed partial class MainWindowViewModel
         // Producers do O(1) bounded enqueue only. Hex conversion and WPF
         // projection happen after sampling on the UI dispatcher.
         _hardware.FrameObserved += observation =>
-            QueueCanUi(new CanDisplayEvent(observation, null));
+            QueueCanUi(new CanDisplayEvent(observation, null, null));
         _hardware.FrameTransmitAcknowledged += frame =>
-            QueueCanUi(new CanDisplayEvent(null, frame));
+            QueueCanUi(new CanDisplayEvent(null, frame, DateTimeOffset.UtcNow));
         _canMonitorSignals.SignalReceived += (name, value) =>
         {
             lock (_monitorDisplayGate)
@@ -619,7 +620,9 @@ public sealed partial class MainWindowViewModel
         }
         if (entry.TxAck is { } sent)
             return new CanMonitorRow(
-                DateTimeOffset.Now.ToString("HH:mm:ss.fff"),
+                (entry.TxAckAtUtc ?? throw new InvalidDataException(
+                    "发送 ACK 事件缺少当时的真实主机观察时间。")).ToLocalTime()
+                    .ToString("HH:mm:ss.fff"),
                 sent.Role == BusRole.DutCan
                     ? StationCanWiring.DutDisplayName
                     : StationCanWiring.KeypadDisplayName,
