@@ -261,7 +261,7 @@ public sealed partial class ProjectWorkspaceService
         {
             await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
                 opened.ManifestPath, opened.AssetId, opened.AssetRevision,
-                opened.FileReceipt.Sha256, ct);
+                opened.FileReceipt.Sha256, opened.FileReceipt.Path, ct);
             return opened;
         }
 
@@ -279,6 +279,8 @@ public sealed partial class ProjectWorkspaceService
             var asset = current.Definition.Assets[assetIndex];
             if (asset.Kind != DbcKind)
                 throw new ProjectDataException("DBC_REVISION_CONFLICT", "DBC 内容已在其他位置修改，请重新打开后保存。");
+            RequireCurrentEditorAsset(current, asset, opened.AssetRevision,
+                opened.FileReceipt.Sha256, opened.FileReceipt.Path);
 
             var bytes = new UTF8Encoding(false).GetBytes(opened.Document.ExportText());
             var result = await Task.Run(async () =>
@@ -335,7 +337,7 @@ public sealed partial class ProjectWorkspaceService
         {
             await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
                 opened.ManifestPath, opened.AssetId, opened.AssetRevision,
-                opened.FileHash, ct);
+                opened.FileHash, opened.FilePath, ct);
             return opened;
         }
         var bytes = new UTF8Encoding(false).GetBytes(serialized);
@@ -354,6 +356,8 @@ public sealed partial class ProjectWorkspaceService
             if (!string.Equals(asset.Kind, TestProgramKind, StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("TEST_REVISION_CONFLICT",
                     "测试用例已在其他位置修改，请重新打开，避免覆盖已有内容。");
+            RequireCurrentEditorAsset(current, asset, opened.AssetRevision,
+                opened.FileHash, opened.FilePath);
 
             var result = await Task.Run(async () =>
             {
@@ -415,7 +419,7 @@ public sealed partial class ProjectWorkspaceService
         {
             await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
                 opened.ManifestPath, opened.AssetId, opened.AssetRevision,
-                opened.FileSha256, ct);
+                opened.FileSha256, opened.FilePath, ct);
             return opened;
         }
         await _writeLock.WaitAsync(ct);
@@ -431,6 +435,8 @@ public sealed partial class ProjectWorkspaceService
             var asset = current.Definition.Assets[index];
             if (asset.Kind != TestProjectKind)
                 throw new ProjectDataException("PROJECT_PLAN_CONFLICT", "测试项目版本已变化，请重新打开。");
+            RequireCurrentEditorAsset(current, asset, opened.AssetRevision,
+                opened.FileSha256, opened.FilePath);
             var result = await Task.Run(async () =>
             {
                 var next = await SaveEditedResourceAsync(current, asset, bytes, opened.FileSha256, ct).ConfigureAwait(false);
@@ -618,7 +624,7 @@ public sealed partial class ProjectWorkspaceService
         {
             await VerifyUnchangedEditorSessionAsync(opened.ProjectId,
                 opened.ManifestPath, opened.AssetId, opened.AssetRevision,
-                opened.FileSha256, ct,
+                opened.FileSha256, opened.FilePath, ct,
                 project => ValidateConfigurationReferences(opened.Kind, document, project));
             return opened;
         }
@@ -638,6 +644,8 @@ public sealed partial class ProjectWorkspaceService
             if (!string.Equals(asset.Kind, opened.Kind, StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("CONFIG_REVISION_CONFLICT",
                     "工程配置已经更新，请重新打开再编辑。");
+            RequireCurrentEditorAsset(current, asset, opened.AssetRevision,
+                opened.FileSha256, opened.FilePath);
             // A saved configuration must bind the actual project-owned
             // revision, not a nominally valid but already obsolete pin.
             // Do not mutate the resource if any dependency is stale.
