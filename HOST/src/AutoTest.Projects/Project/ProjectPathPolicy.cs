@@ -27,8 +27,9 @@ public static class ProjectPathPolicy
     {
         if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative))
             throw new ProjectDataException("PATH_OUTSIDE_ROOT", "A relative path within the project is required.");
-        if (relative.Split('/', '\\').Any(s => s is ".." or "." or ""))
-            throw new ProjectDataException("PATH_OUTSIDE_ROOT", "Path traversal or empty path segment is forbidden.");
+        if (relative.Split('/', '\\').Any(InvalidWindowsSegment))
+            throw new ProjectDataException("PATH_OUTSIDE_ROOT",
+                "工程资源路径包含非法文件名、设备名或备用数据流。");
         var fullRoot = Path.GetFullPath(root);
         var full = Path.GetFullPath(Path.Combine(fullRoot, relative));
         ValidateInsideRoot(fullRoot, full);
@@ -42,6 +43,25 @@ public static class ProjectPathPolicy
         }
         return full;
     }
+    // Windows resolves names such as CON, AUX and file:stream differently
+    // from ordinary project files. No resource may use a DOS device alias,
+    // alternate data stream, or trailing space/dot normalisation to bypass
+    // the project's exact path and SHA-based identity.
+    private static bool InvalidWindowsSegment(string segment)
+    {
+        if (segment is "" or "." or ".." ||
+            segment.EndsWith(' ') || segment.EndsWith('.') ||
+            segment.Any(ch => ch < ' ' || ch is ':' or '"' or '<' or '>' or
+                '|' or '?' or '*') ||
+            segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            return true;
+        var stem = segment.Split('.')[0].ToUpperInvariant();
+        return stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" ||
+            stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) ||
+                stem.StartsWith("LPT", StringComparison.Ordinal)) &&
+            stem[3] is >= '1' and <= '9';
+    }
+
     public static void ValidateInsideRoot(string root, string fullPath)
     {
         var canonicalRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
