@@ -140,10 +140,15 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
         _autosaveTimer.Tick += async (_, _) =>
         {
             _autosaveTimer.Stop();
-            if (_disposed || IsBusy || HasNewStepDraft || _realTest.IsRunning || CanAutoPersist?.Invoke() == false)
+            if (_disposed) return;
+            if (IsBusy || HasNewStepDraft || _realTest.IsRunning ||
+                CanAutoPersist?.Invoke() == false)
             {
-                // Keep pending document edits until the next valid interaction;
-                // never persist a provisional TEST step or a half-edited overlay.
+                // A transient busy state or open step-property overlay
+                // cannot silently drop auto-save forever. Retry the pending
+                // immutable TEST snapshot once the editor is available;
+                // never save a provisional mapping/STEP draft.
+                if (IsDirty) _autosaveTimer.Start();
                 return;
             }
             try
