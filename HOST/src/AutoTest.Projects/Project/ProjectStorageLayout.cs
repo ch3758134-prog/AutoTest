@@ -54,7 +54,8 @@ public static class ProjectStorageLayout
             name.Contains('/') || name.Contains('\\') || name.Contains(':'))
             throw new ArgumentException("文件名称不能包含路径字符、前后空格或非法结尾。", nameof(name));
         var leading = name.Split('.')[0].ToUpperInvariant();
-        if (leading is "CON" or "PRN" or "AUX" or "NUL" ||
+        if (leading is "CON" or "PRN" or "AUX" or "NUL" or
+            "CONIN$" or "CONOUT$" ||
             leading.Length == 4 && (leading.StartsWith("COM", StringComparison.Ordinal) ||
                 leading.StartsWith("LPT", StringComparison.Ordinal)) && leading[3] is >= '1' and <= '9')
             throw new ArgumentException("Windows 保留设备名不能作为工程文件名。", nameof(name));
