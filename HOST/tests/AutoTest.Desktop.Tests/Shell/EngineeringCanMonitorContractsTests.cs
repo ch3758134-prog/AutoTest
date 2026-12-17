@@ -44,6 +44,8 @@ public sealed class EngineeringCanMonitorContractsTests
             ownership);
         Assert.Contains("_monitorSignalLatest.Clear();", monitor);
         Assert.Contains("_pendingCanIdUi.Clear();", monitor);
+        Assert.Contains("if (currentEpoch != _displayUsbEpoch)", monitor);
+        Assert.Contains("ResetCanMonitorForUsbEpoch(currentEpoch);", monitor);
         var start = monitor.IndexOf("private void ResetCanMonitorForUsbEpoch",
             StringComparison.Ordinal);
         var end = monitor.IndexOf("public void ClearCanIdMonitorDisplay",
