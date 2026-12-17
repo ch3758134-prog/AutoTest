@@ -120,6 +120,15 @@ public sealed partial class AutomaticTestHomeViewModel
         _pendingPhysicalCancellation = null;
         cancellation?.Cancel();
         cancellation?.Dispose();
+        // A software START can race the two MCU GPIO snapshots. Never claim
+        // that an unarmed observer is an operational STOP input. The run
+        // already has a single explicit ArmAsync path before its first
+        // physical command, so it can safely establish a fresh observer.
+        if (gate is not null && !gate.IsReadyForRun)
+        {
+            gate.Dispose();
+            return null;
+        }
         try
         {
             gate?.MarkRunAccepted();
