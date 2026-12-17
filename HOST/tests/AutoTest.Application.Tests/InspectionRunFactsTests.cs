@@ -318,6 +318,32 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public async Task EcuCanBitrateSelectionCannotInterleaveWithStationLifecycleOperation()
+    {
+        await using var hardware = new HardwareConnectionService();
+        var lockField = typeof(HardwareConnectionService).GetField(
+            "_lifecycle", System.Reflection.BindingFlags.NonPublic |
+                          System.Reflection.BindingFlags.Instance);
+        Assert.NotNull(lockField);
+        var gate = Assert.IsType<SemaphoreSlim>(lockField!.GetValue(hardware));
+        var before = hardware.RequestedEcuCanBitrateKbps;
+        await gate.WaitAsync();
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                hardware.SelectRequestedEcuCanBitrate(250));
+            Assert.Equal(before, hardware.RequestedEcuCanBitrateKbps);
+        }
+        finally { gate.Release(); }
+
+        // Selection is allowed once the same physical operation lock is idle.
+        // No device, controller readback or fabricated CAN traffic is used.
+        hardware.SelectRequestedEcuCanBitrate(250);
+        Assert.Equal(250, hardware.RequestedEcuCanBitrateKbps);
+        Assert.False(hardware.IsEcuCanBitrateApplied);
+    }
+
+    [Fact]
     public async Task DisconnectedHardwareCannotSatisfyAFrozenStationEpoch()
     {
         await using var hardware = new HardwareConnectionService();
