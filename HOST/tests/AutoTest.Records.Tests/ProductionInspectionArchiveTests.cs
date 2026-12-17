@@ -594,6 +594,44 @@ public sealed class ProductionInspectionArchiveTests
     }
 
     [Fact]
+    public void KeypadOnlyCanReceptionCannotCertifyEcuProductionPass()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-keypad-not-ecu-can-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(3), "ECU-NO-DUT-RX", commit: false);
+            var row = JsonSerializer.Serialize(new
+            {
+                TimeUtc = DateTimeOffset.UtcNow,
+                Kind = "CAN_RX_OBSERVED",
+                Bus = "KeypadCan",
+                Id = 0x123u,
+                ExtendedId = false,
+                Dlc = (byte)1,
+                Data = "00",
+                LostFrames = 0L
+            });
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "CAN_RX",
+                rawCanOverride: row);
+            var failure = Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.Contains("ECU CAN", failure.Message);
+            Assert.False(File.Exists(Path.Combine(folder,
+                stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void DamagedUtf8CanRowCannotBecomeCommittedProductionEvidence()
     {
         var root = Path.Combine(Path.GetTempPath(),
