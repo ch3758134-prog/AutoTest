@@ -152,6 +152,60 @@ public sealed class OperatorReceiptWriterTests
     }
 
     [Fact]
+    public async Task ConcurrentReceiptSaveAndTerminalCommitCannotInvalidateMarker()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-commit-race-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var id = Guid.NewGuid();
+        var receipt = new RealOperatorRunReceipt(
+            id, "PRODUCTION", started, started.AddSeconds(1),
+            "ECU-CERTIFIED-STOP", Guid.NewGuid(), "HID:scanner",
+            "project.autotest", "frozen", "not-flashed", "USB", 1,
+            "未执行", [], "检测未完成", "记录收尾检查", [],
+            0, 0, "HydEPB", "SOFTWARE_START");
+        try
+        {
+            OperatorReceiptWriter.SaveJson(root, receipt);
+            OperatorReceiptWriter.SaveHtml(root, receipt);
+            using var release = new ManualResetEventSlim();
+            var lateWriters = Enumerable.Range(0, 12).Select(i =>
+                Task.Run(() =>
+                {
+                    release.Wait();
+                    try
+                    {
+                        OperatorReceiptWriter.SaveJson(root,
+                            receipt with { Error = "同时到达的界面快照 " + i });
+                    }
+                    catch (IOException)
+                    {
+                        // Expected if the immutable terminal marker won.
+                    }
+                })).ToArray();
+            var sealing = Task.Run(() =>
+            {
+                release.Wait();
+                ProductionInspectionArchive.CommitTerminal(
+                    started, id, receipt.Outcome, root, requireArchive: false);
+            });
+            release.Set();
+            await Task.WhenAll(lateWriters.Append(sealing));
+
+            var history = Assert.Single(ProductionInspectionArchive.ReadHistory(
+                "ECU-CERTIFIED-STOP", 10, root));
+            Assert.Equal("检测未完成", history.Result);
+            Assert.Equal(id, history.InspectionId);
+            Assert.Throws<IOException>(() => OperatorReceiptWriter.SaveJson(
+                root, receipt with { Error = "认证后不得更新" }));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void CommittedIncompleteProductionReceiptAndHtmlCannotBeOverwritten()
     {
         var root = Path.Combine(Path.GetTempPath(),
