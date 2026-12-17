@@ -321,9 +321,10 @@ public sealed partial class MainWindowViewModel
     {
         if (_mcuMonitorRefreshing) return;
         _mcuMonitorRefreshing = true;
+        var requestedEpoch = _hardware.CurrentStationEpoch;
         try
         {
-            if (!_hardware.IsConnected)
+            if (!_hardware.IsConnected || requestedEpoch <= 0)
             {
                 ClearMcuIdMonitor();
                 McuBroadcastMonitorStatus = "主控未连接";
@@ -339,6 +340,19 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             var board = await _hardware.ReadMcuBroadcastAsync();
+            // A delayed 0x53 response cannot install the old controller's
+            // sender list after USB reconnect or when TEST/FLASH acquired
+            // the physical MCU command stream while our query was pending.
+            if (_hardware.CurrentStationEpoch != requestedEpoch ||
+                !_hardware.IsConnected)
+                return;
+            if (_hardware.IsTestRunApproved ||
+                _hardware.IsFlashSecuritySensitive)
+            {
+                ClearMcuIdMonitor();
+                McuBroadcastMonitorStatus = "真实执行期间不轮询主控周期状态";
+                return;
+            }
             var present = new HashSet<(string Port, string Direction, string Format, string Id)>();
             for (var i = 0; i < board.Frames.Count; i++)
             {
@@ -380,6 +394,11 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // Ignore an old device's request failure; a reconnect might
+            // already have populated this display with current facts.
+            if (requestedEpoch <= 0 ||
+                requestedEpoch != _hardware.CurrentStationEpoch)
+                return;
             ClearMcuIdMonitor();
             McuBroadcastMonitorStatus = "主控周期状态不可用：" + ex.Message;
             UiExceptionReporter.Record("MCU broadcast status 0x53", ex);
