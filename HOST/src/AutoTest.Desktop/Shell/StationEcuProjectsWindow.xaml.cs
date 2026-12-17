@@ -46,8 +46,22 @@ public sealed class StationEcuProjectsWindow : Window
         BuildWindow();
         Loaded += async (_, _) =>
         {
-            DesktopWindowSizing.FitToVisibleWorkspace(this);
-            await RefreshAsync();
+            try
+            {
+                DesktopWindowSizing.FitToVisibleWorkspace(this);
+                await RefreshAsync();
+            }
+            catch (Exception error) when (error is not OutOfMemoryException and
+                not AccessViolationException)
+            {
+                // A damaged station registry is a repairable data error, not
+                // a global WPF dispatcher crash. Keep the original file and
+                // let the operator reselect/relink when storage is available.
+                _projects.ItemsSource = null;
+                await ShowSelectionAsync();
+                _status.Text = "无法读取工位工程列表：" + error.Message +
+                    "。原始文件未修改，请检查保存位置或恢复有效记录。";
+            }
         };
     }
 
