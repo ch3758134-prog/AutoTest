@@ -27,6 +27,7 @@ public sealed class EcuCanFixtureFeedback : IDisposable
             throw new IOException("主控未连接，不能检测 ECU CAN 夹具反馈。");
         _epoch = hardware.CurrentStationEpoch;
         hardware.FrameObserved += OnFrame;
+        hardware.ConnectionChanged += OnConnectionChanged;
     }
 
     public void ArmAfterPress()
@@ -53,6 +54,21 @@ public sealed class EcuCanFixtureFeedback : IDisposable
         observation.EvidenceQuality == EvidenceQuality.HostObserved &&
         observation.Evidence.Value != Guid.Empty &&
         observation.Time.Utc > afterPressUtc;
+
+    private void OnConnectionChanged(long epoch)
+    {
+        if (epoch == _epoch) return;
+        lock (_sync)
+        {
+            if (_disposed) return;
+            // A disconnect is not the same as no CAN message from an
+            // energized ECU. Complete the existing readiness wait with the
+            // actual USB fault immediately rather than allowing its 10s
+            // deadline to misreport an ECU functional timeout.
+            _received.TrySetException(new IOException(
+                "等待 ECU CAN 就绪反馈时主控 USB 已断开或更换；本台工位状态未知。"));
+        }
+    }
 
     private void OnFrame(CanObservation observation)
     {
@@ -98,6 +114,7 @@ public sealed class EcuCanFixtureFeedback : IDisposable
             if (_disposed) return;
             _disposed = true;
             _hardware.FrameObserved -= OnFrame;
+            _hardware.ConnectionChanged -= OnConnectionChanged;
         }
     }
 }
