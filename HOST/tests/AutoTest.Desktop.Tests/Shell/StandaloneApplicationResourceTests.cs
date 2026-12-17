@@ -105,6 +105,26 @@ public sealed class StandaloneApplicationResourceTests
     }
 
     [Fact]
+    public void FlashReceiveLoggingCannotRevealDelayedSecurityAccessSeedOrKey()
+    {
+        var host = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "RecordLocationContracts",
+            "HardwareConnectionService.cs"));
+        var start = host.IndexOf("flashBridge.Trace += trace =>",
+            StringComparison.Ordinal);
+        var end = host.IndexOf("permit = link.AuthorizeFlashJob(", start,
+            StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var receiver = host[start..end];
+        // Late USB 0x41 frames can finish an async receive trace after the
+        // 0x27 sensitive-stage flag is cleared. No raw response frame is
+        // allowed into ordinary operator logs, even in that race.
+        Assert.DoesNotContain("trace.RawUsbPayloadHex", receiver);
+        Assert.Contains("if (!trace.Valid)", receiver);
+        Assert.DoesNotContain("trace("", receiver);
+    }
+
+    [Fact]
     public void FlashCan1TransportCannotAcceptAckFromRevokedUsbSessionOrPermit()
     {
         var source = File.ReadAllText(Path.Combine(
