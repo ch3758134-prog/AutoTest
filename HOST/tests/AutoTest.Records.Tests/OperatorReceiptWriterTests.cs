@@ -206,6 +206,55 @@ public sealed class OperatorReceiptWriterTests
     }
 
     [Fact]
+    public void FailedArchiveRetractsUncommittedCandidatePassFromBothParentFiles()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-candidate-retract-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var id = Guid.NewGuid();
+        var candidate = new RealOperatorRunReceipt(
+            id, "PRODUCTION", started, started.AddSeconds(5),
+            "HYDEPB-RETRACT", Guid.NewGuid(), "HID:scanner",
+            "project.autotest", "frozen", "firmware", "USB", 1,
+            "烧录完成", [], "生产检测 PASS", null, [], 0, 0,
+            "HydEPB", "SOFTWARE_START");
+        try
+        {
+            OperatorReceiptWriter.SaveJson(root, candidate);
+            var html = OperatorReceiptWriter.SaveHtml(root, candidate);
+            Assert.Contains("class=\"verdict ok\">PASS", File.ReadAllText(html));
+
+            var incomplete = candidate with
+            {
+                Outcome = "检测记录或报告归档失败",
+                Error = "ZIP 校验失败，不能放行",
+                InterruptionStage = "归档"
+            };
+            OperatorReceiptWriter.SaveJson(root, incomplete);
+            OperatorReceiptWriter.SaveHtml(root, incomplete);
+            using (var saved = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(
+                       InspectionRecordPaths.FolderFor(started, root),
+                       id.ToString("N") + ".json"))))
+                Assert.Equal(incomplete.Outcome,
+                    saved.RootElement.GetProperty("Outcome").GetString());
+
+            var updated = File.ReadAllText(html);
+            Assert.Contains("未完成", updated);
+            Assert.Contains("ZIP 校验失败，不能放行", updated);
+            Assert.DoesNotContain("class=\"verdict ok\">PASS", updated);
+            ProductionInspectionArchive.CommitTerminal(started, id,
+                incomplete.Outcome, root, requireArchive: false);
+            var history = Assert.Single(ProductionInspectionArchive.ReadHistory(
+                "HYDEPB-RETRACT", 10, root));
+            Assert.NotEqual("生产检测 PASS", history.Result);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void CommittedIncompleteProductionReceiptAndHtmlCannotBeOverwritten()
     {
         var root = Path.Combine(Path.GetTempPath(),
