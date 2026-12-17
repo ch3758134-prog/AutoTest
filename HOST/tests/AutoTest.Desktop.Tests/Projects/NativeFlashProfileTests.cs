@@ -1,11 +1,63 @@
 using System.IO;
 using AutoTest.Specialists.Flash;
+using AutoTest.FlashLab.Evidence;
+using System.IO.Compression;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Projects;
 
 public sealed class NativeFlashProfileTests
 {
+    [Fact]
+    public void FlashLabEvidenceExportNeverOverwritesAPreviousDiagnosticZip()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-flash-evidence-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var zipFile = Path.Combine(root, "run.zip");
+        try
+        {
+            FlashLabEvidenceExporter.Export(zipFile, null, null, null,
+                "未执行烧录", ["真实界面记录"]);
+            var original = File.ReadAllBytes(zipFile);
+            using (var archive = ZipFile.OpenRead(zipFile))
+            {
+                Assert.NotNull(archive.GetEntry("session.json"));
+                Assert.NotNull(archive.GetEntry("ui-log.txt"));
+                Assert.Null(archive.GetEntry("device-raw.jsonl"));
+            }
+            Assert.Throws<IOException>(() =>
+                FlashLabEvidenceExporter.Export(zipFile, null, null, null,
+                    "另一次检测", ["不允许覆盖"]));
+            Assert.Equal(original, File.ReadAllBytes(zipFile));
+            Assert.Empty(Directory.EnumerateFiles(root, "*.tmp"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void FlashLabEvidenceExportFailureLeavesNoPartialZipOrTemp()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-flash-evidence-failure-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var zipFile = Path.Combine(root, "uncommitted.zip");
+        static IEnumerable<string> BrokenLog()
+        {
+            yield return "first";
+            throw new IOException("日志快照读取期间失效");
+        }
+        try
+        {
+            Assert.Throws<IOException>(() =>
+                FlashLabEvidenceExporter.Export(zipFile, null, null, null,
+                    "未完成", BrokenLog()));
+            Assert.False(File.Exists(zipFile));
+            Assert.Empty(Directory.EnumerateFiles(root, "*.tmp"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void FirmwareDisplayName_UsesOriginalNameAndNeverShowsInternalHash()
     {
