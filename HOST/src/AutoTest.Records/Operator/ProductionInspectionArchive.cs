@@ -500,6 +500,19 @@ public static class ProductionInspectionArchive
         if (!entries.TryGetValue("can/inspection.jsonl", out var rawCan))
             throw new InvalidDataException("检测档案缺少真实 CAN 原始记录。");
         long observedCan = 0, acknowledgedTx = 0;
+        static JsonDocument ReadCanRow(string text)
+        {
+            try
+            {
+                return JsonDocument.Parse(text,
+                    new JsonDocumentOptions { MaxDepth = 12 });
+            }
+            catch (JsonException error)
+            {
+                throw new InvalidDataException(
+                    "CAN 原始记录 JSON 已损坏，不能认定为有效检测证据。", error);
+            }
+        }
         using (var canStream = new StreamReader(rawCan.Open()))
         {
             // StreamReader.ReadLine() allocates the ENTIRE line before a
@@ -514,9 +527,7 @@ public static class ProductionInspectionArchive
                     ? used - 1 : used;
                 if (count is < 2 or > 8192)
                     throw new InvalidDataException("CAN 记录行大小无效。");
-                using var record = JsonDocument.Parse(
-                    new string(buffer, 0, count),
-                    new JsonDocumentOptions { MaxDepth = 12 });
+                using var record = ReadCanRow(new string(buffer, 0, count));
                 var entry = record.RootElement;
                 // A JSON object with only {Kind} is not a real CAN
                 // observation. Preserve the physical frame's typed envelope,
