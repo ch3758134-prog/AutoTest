@@ -106,6 +106,70 @@ public sealed class UdsWorkbenchTests
     }
 
     [Fact]
+    public async Task UdsSaveRequiresOpenedFingerprintToReplaceExistingSequence()
+    {
+        var folder = Path.Combine(Path.GetTempPath(),
+            "at-uds-no-clobber-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "sequence.uds.json");
+        try
+        {
+            var original = new UdsToolDocument(1, Profile(),
+                [new UdsServiceDefinition("VIN", "22 F1 90", "")]);
+            await UdsToolDocumentStore.SaveAsync(path, original);
+            var first = await UdsToolDocumentStore.LoadSnapshotAsync(path);
+            var updated = original with
+            {
+                Services = [new UdsServiceDefinition("Software", "22 F1 88", "")]
+            };
+            // An unspecified fingerprint is an import/new-file intent, never
+            // authorization to destroy an existing UDS diagnostic script.
+            await Assert.ThrowsAsync<IOException>(() =>
+                UdsToolDocumentStore.SaveAsync(path, updated));
+            Assert.Equal(first.Sha256,
+                (await UdsToolDocumentStore.LoadSnapshotAsync(path)).Sha256);
+            await UdsToolDocumentStore.SaveAsync(path, updated,
+                expectedSha256: first.Sha256);
+            var reloaded = await UdsToolDocumentStore.LoadSnapshotAsync(path);
+            Assert.NotEqual(first.Sha256, reloaded.Sha256);
+            Assert.Equal("Software", Assert.Single(reloaded.Document.Services).Name);
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.bak"));
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.tmp"));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public async Task UdsFileLeaseRejectsReplacementWithoutDamagingSource()
+    {
+        var folder = Path.Combine(Path.GetTempPath(),
+            "at-uds-lease-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "sequence.uds.json");
+        try
+        {
+            var document = new UdsToolDocument(1, Profile(),
+                [new UdsServiceDefinition("VIN", "22 F1 90", "")]);
+            await UdsToolDocumentStore.SaveAsync(path, document);
+            var first = await UdsToolDocumentStore.LoadSnapshotAsync(path);
+            var bytes = await File.ReadAllBytesAsync(path);
+            var modified = document with
+            {
+                Services = [new UdsServiceDefinition("Version", "22 F1 87", "")]
+            };
+            using (var lease = new FileStream(path, FileMode.Open,
+                       FileAccess.Read, FileShare.Read))
+                await Assert.ThrowsAnyAsync<IOException>(() =>
+                    UdsToolDocumentStore.SaveAsync(path, modified,
+                        expectedSha256: first.Sha256));
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.bak"));
+            Assert.Empty(Directory.EnumerateFiles(folder, "*.tmp"));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
     public void ReplayRejectsMismatchedRequestWithoutAdvancing()
     {
         var replay = new UdsReplayWorkspace();
