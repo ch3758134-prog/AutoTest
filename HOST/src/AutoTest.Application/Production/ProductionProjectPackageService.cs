@@ -177,8 +177,21 @@ public static class ProductionProjectPackageService
                         throw new IOException("工程资源在导出期间被修改。");
                 }
             }
-            // Reopen and independently validate the finished archive before replacing output.
-            await ValidateArchiveAsync(temporary, ct);
+            // A structurally valid ZIP can still contain a mismatched
+            // TEST/wave/FLASH resource closure. Before exposing it to a
+            // production operator, run the EXACT production installer and
+            // executable-plan validator against an isolated disposable root.
+            // This never registers the project in the station catalog.
+            var validationRoot = target + "." + Guid.NewGuid().ToString("N") + ".verify";
+            try
+            {
+                _ = await InstallAsync(temporary, validationRoot, ct);
+            }
+            finally
+            {
+                if (Directory.Exists(validationRoot))
+                    Directory.Delete(validationRoot, recursive: true);
+            }
             File.Move(temporary, target, overwrite: true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
