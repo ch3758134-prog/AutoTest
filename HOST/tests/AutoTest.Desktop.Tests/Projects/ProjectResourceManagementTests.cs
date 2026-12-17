@@ -297,6 +297,40 @@ public sealed class ProjectResourceManagementTests
     }
 
     [Fact]
+    public async Task FailedTestSaveManifestReplacementDoesNotStrandUnindexedCaseBytes()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var caseAsset = Assert.Single(workspace.Current!.Definition.Assets,
+                x => x.Kind == ProjectWorkspaceService.TestProgramKind);
+            var opened = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var originalBytes = await File.ReadAllBytesAsync(opened.FilePath);
+            var originalManifest = await File.ReadAllBytesAsync(
+                workspace.Current!.ManifestPath);
+            var modified = opened.Document with { Name = "未提交的新名称" };
+
+            using (var manifestLease = new FileStream(
+                       workspace.Current.ManifestPath,
+                       FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await Assert.ThrowsAnyAsync<IOException>(() =>
+                    workspace.SaveTestEditorAsync(opened, modified));
+            }
+            Assert.Equal(originalBytes,
+                await File.ReadAllBytesAsync(opened.FilePath));
+            Assert.Equal(originalManifest, await File.ReadAllBytesAsync(
+                workspace.Current!.ManifestPath));
+            var reopened = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            Assert.Equal(opened.Document.Name, reopened.Document.Name);
+            Assert.Equal(opened.AssetRevision, reopened.AssetRevision);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
     public async Task EngineeringEditorsRejectOversizedProjectPlanAndConfigurationBeforeDecoding()
     {
         var parent = TemporaryDirectory();
