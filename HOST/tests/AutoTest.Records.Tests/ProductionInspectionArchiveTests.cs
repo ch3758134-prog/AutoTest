@@ -70,7 +70,8 @@ public sealed class ProductionInspectionArchiveTests
         bool falseFunctionalFailure = false, bool mismatchRawFail = false,
         long caseDroppedEvents = 0,
         string? rawCanOverride = null,
-        bool omitFinalCanNewline = false)
+        bool omitFinalCanNewline = false,
+        byte[]? rawCanBytesOverride = null)
     {
         var caseAssetId = Guid.NewGuid();
         const string caseRelativePath = "assets/current.test.json";
@@ -83,6 +84,7 @@ public sealed class ProductionInspectionArchiveTests
             ["inspection.json"] = File.ReadAllBytes(receipt),
             ["report.html"] = File.ReadAllBytes(html),
             ["can/inspection.jsonl"] = emptyCanStream ? Array.Empty<byte>() :
+                rawCanBytesOverride is not null ? rawCanBytesOverride :
                 rawCanOverride is not null ?
                     Encoding.UTF8.GetBytes(rawCanOverride +
                         (omitFinalCanNewline ? "" : "\n")) :
@@ -546,6 +548,36 @@ public sealed class ProductionInspectionArchiveTests
                 ProductionInspectionArchive.CommitTerminal(started, id,
                     "生产检测 PASS", root, requireArchive: true));
             Assert.Contains("丢帧", failure.Message);
+            Assert.False(File.Exists(Path.Combine(folder,
+                stem + ".committed.json")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void DamagedUtf8CanRowCannotBecomeCommittedProductionEvidence()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "at-can-invalid-utf8-" + Guid.NewGuid().ToString("N"));
+        var started = DateTimeOffset.UtcNow;
+        var folder = ProductionInspectionArchive.FolderFor(started, root);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var id = Save(folder, started, "生产检测 PASS",
+                started.AddSeconds(3), "ECU-INVALID-UTF8", commit: false);
+            var stem = id.ToString("N");
+            WritePackage(Path.Combine(folder, stem + ".zip"), id,
+                Path.Combine(folder, stem + ".json"),
+                Path.Combine(folder, stem + ".html"), "RX",
+                // This is deliberately not UTF-8. The ZIP builder rehashes
+                // these exact bytes: a matching archive-manifest hash is not
+                // permission to reinterpret corrupted CAN evidence.
+                rawCanBytesOverride: [(byte)0xFF, (byte)'\n']);
+            var error = Assert.Throws<InvalidDataException>(() =>
+                ProductionInspectionArchive.CommitTerminal(started, id,
+                    "生产检测 PASS", root, requireArchive: true));
+            Assert.Contains("UTF-8", error.Message);
             Assert.False(File.Exists(Path.Combine(folder,
                 stem + ".committed.json")));
         }
