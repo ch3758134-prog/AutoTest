@@ -176,10 +176,18 @@ public static class ProductionProjectPackageService
     {
         var root = Path.GetFullPath(libraryRoot);
         Directory.CreateDirectory(root);
-        await using var packageStream = File.OpenRead(archivePath);
+        // Hash and inspect the SAME physical archive handle. The package ID,
+        // verified manifest and extracted bytes must describe one immutable
+        // input, even if a removable drive or another process changes the
+        // pathname between separate opens.
+        await using var packageStream = new FileStream(archivePath,
+            FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
         var packageHash = Convert.ToHexString(
             await SHA256.HashDataAsync(packageStream, ct));
-        using var archive = ZipFile.OpenRead(archivePath);
+        packageStream.Position = 0;
+        using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read,
+            leaveOpen: true);
         var header = await ReadHeaderAsync(archive, ct);
         var projectDir = Path.Combine(root, header.ProjectId.ToString("N"));
         var target = Path.Combine(projectDir, packageHash);
