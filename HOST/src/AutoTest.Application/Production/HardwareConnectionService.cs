@@ -160,13 +160,25 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     public void SelectRequestedEcuCanBitrate(int kbps)
     {
         _ = MainControllerCodec.EcuCanBaudCode(kbps);
-        if (_testRunApproved || _manualCanBatchApproved ||
-            _manualKeyActionApproved || IsFlashSecuritySensitive ||
-            _lifecycle.CurrentCount == 0)
-            throw new InvalidOperationException("工位正在执行硬件操作，禁止改变 ECU CAN 波特率设置。");
-        Volatile.Write(ref _requestedEcuCanBitrateKbps, kbps);
+        // CurrentCount alone is a stale observation: an async FLASH/TEST
+        // grant may acquire the same station lock immediately afterwards.
+        // Selection is synchronous UI intent, so fail fast rather than
+        // waiting on (or blocking) an active physical operation.
+        if (!_lifecycle.Wait(0))
+            throw new InvalidOperationException(
+                "工位正在执行硬件操作，禁止改变 ECU CAN 波特率设置。");
+        try
+        {
+            if (_testRunApproved || _manualCanBatchApproved ||
+                _manualKeyActionApproved || IsFlashSecuritySensitive ||
+                HasManualCanRowLeases)
+                throw new InvalidOperationException(
+                    "工位正在执行硬件操作，禁止改变 ECU CAN 波特率设置。");
+            Volatile.Write(ref _requestedEcuCanBitrateKbps, kbps);
+        }
+        finally { _lifecycle.Release(); }
         // Keep the protocol verification in ApplyRequestedEcuCanBitrateAsync.
-        // The daily operator-facing status only needs the next action.
+        // Device readback remains required before DUT CAN is authorized.
         Record("ECU CAN 目标 " + kbps + " kbit/s · 待应用");
         PublishEcuCanBaudState();
     }
