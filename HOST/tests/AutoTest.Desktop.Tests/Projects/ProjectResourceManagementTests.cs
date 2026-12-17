@@ -254,6 +254,65 @@ public sealed class ProjectResourceManagementTests
         finally { Directory.Delete(parent, recursive: true); }
     }
 
+    [Fact]
+    public async Task OldTestEditorCannotOverwriteNewRevisionWhoseBytesReturnToOriginal()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var asset = Assert.Single(workspace.Current!.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+            var original = await workspace.OpenTestEditorAsync(asset.Id);
+            var first = await workspace.SaveTestEditorAsync(original,
+                original.Document with { Name = "暂时修改" });
+            var restored = await workspace.SaveTestEditorAsync(first,
+                original.Document);
+            Assert.Equal(original.FileHash, restored.FileHash);
+            Assert.True(restored.AssetRevision > original.AssetRevision);
+            var revision = workspace.Current!.Definition.Revision;
+
+            var stale = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                workspace.SaveTestEditorAsync(original,
+                    original.Document with { Name = "旧窗口再次覆盖" }));
+            Assert.Equal("EDITOR_SESSION_STALE", stale.Code);
+            Assert.Equal(revision, workspace.Current!.Definition.Revision);
+            Assert.Equal(original.Document.Name,
+                (await workspace.OpenTestEditorAsync(asset.Id)).Document.Name);
+            var staleNoOp = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                workspace.SaveTestEditorAsync(original, original.Document));
+            Assert.Equal("EDITOR_SESSION_STALE", staleNoOp.Code);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
+    public async Task EditorSessionCannotSaveAfterSameAssetIsMovedWithoutByteChanges()
+    {
+        var parent = TemporaryDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("ECU", parent);
+            var asset = Assert.Single(workspace.Current!.Definition.Assets,
+                a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+            var original = await workspace.OpenTestEditorAsync(asset.Id);
+            await workspace.RenameAssetAsync(asset.Id, "测试用例改名");
+            var renamed = Assert.Single(workspace.Current!.Definition.Assets,
+                a => a.Id == asset.Id);
+            Assert.Equal(asset.Sha256, renamed.Sha256);
+            var failed = await Assert.ThrowsAsync<ProjectDataException>(() =>
+                workspace.SaveTestEditorAsync(original,
+                    original.Document with { Name = "过期位置写入" }));
+            Assert.Equal("EDITOR_SESSION_STALE", failed.Code);
+            Assert.Equal(renamed.Sha256,
+                Assert.Single(workspace.Current!.Definition.Assets,
+                    a => a.Id == asset.Id).Sha256);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
     [Theory]
     [InlineData("test-program")]
     [InlineData("test-project")]
