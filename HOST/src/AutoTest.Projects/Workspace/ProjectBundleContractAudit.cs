@@ -110,6 +110,27 @@ public static class ProjectBundleContractAudit
             ct.ThrowIfCancellationRequested();
             try
             {
+                // Full contract checks must decode authored DBC/TEST/FLOW
+                // documents, but firmware, wave binaries and other pinned
+                // resources only need the same bounded SHA proof. Avoid
+                // allocating every large binary asset as an in-memory array.
+                if (asset.Kind is not (ProjectWorkspaceService.DbcKind or
+                    ProjectWorkspaceService.TestProgramKind or
+                    ProjectWorkspaceService.PublicFlowKind or
+                    ProjectWorkspaceService.InspectionKind or
+                    ProjectWorkspaceService.WaveSettingsKind or
+                    ProjectWorkspaceService.TestProjectKind))
+                {
+                    var path = ProjectPathPolicy.Normalize(root, asset.RelativePath);
+                    var actualSha = await BoundedProjectFileReader.HashAsync(
+                        path, BoundedProjectFileReader.MaximumForKind(asset.Kind),
+                        ct).ConfigureAwait(false);
+                    if (!string.Equals(actualSha, asset.Sha256,
+                            StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException(
+                            "资源文件 SHA256 与工程清单不一致：" + asset.Name);
+                    continue;
+                }
                 var bytes = await Read(asset).ConfigureAwait(false);
                 switch (asset.Kind)
                 {
@@ -149,7 +170,10 @@ public static class ProjectBundleContractAudit
                             if (!assets.TryGetValue(package.PackageAssetId, out var linked) ||
                                 linked.Kind != ProjectWorkspaceService.TestProgramKind)
                                 throw new InvalidDataException("项目用例不存在：" + package.DisplayName);
-                            _ = await Read(linked).ConfigureAwait(false);
+                            // Every asset, including this linked TEST,
+                            // is verified exactly once by the outer audit.
+                            // Re-reading large repeated invocation plans
+                            // here would duplicate disk scans per call site.
                         }
                         break;
                 }
