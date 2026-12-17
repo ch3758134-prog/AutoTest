@@ -39,6 +39,11 @@ namespace AutoTest.Records.Operator;
 
 public static class InspectionRecordPaths
 {
+    // One PC, one physical station: saving a parent receipt and publishing
+    // its terminal certificate share ONE process-local transaction boundary.
+    // This closes the gap between RequireUncommitted and File.Move when an
+    // asynchronous UI save races with final evidence sealing.
+    internal static readonly object TerminalPublicationGate = new();
     public static string Root => InspectionOutputStorage.ProductionRoot;
 
     public static string FolderFor(DateTimeOffset startedUtc, string? root = null) =>
@@ -65,6 +70,12 @@ public static class OperatorReceiptWriter
     }
 
     public static void SaveJson(string root, RealOperatorRunReceipt receipt)
+    {
+        lock (InspectionRecordPaths.TerminalPublicationGate)
+            SaveJsonCore(root, receipt);
+    }
+
+    private static void SaveJsonCore(string root, RealOperatorRunReceipt receipt)
     {
         var folder = receipt.Mode == "PRODUCTION"
             ? InspectionRecordPaths.FolderFor(receipt.StartedUtc, root)
@@ -109,6 +120,13 @@ public static class OperatorReceiptWriter
     /// Complete CAN and occurrence evidence is stored in the sibling ZIP archive.
     /// </summary>
     public static string SaveHtml(
+        string root, RealOperatorRunReceipt receipt)
+    {
+        lock (InspectionRecordPaths.TerminalPublicationGate)
+            return SaveHtmlCore(root, receipt);
+    }
+
+    private static string SaveHtmlCore(
         string root, RealOperatorRunReceipt receipt)
     {
         var folder = receipt.Mode == "PRODUCTION"
