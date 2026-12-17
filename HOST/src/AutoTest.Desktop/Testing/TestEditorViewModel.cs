@@ -547,9 +547,36 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
     public string DocumentName => _session.AssetName;
     public string DocumentPath => _session.FilePath;
     public int AssetRevision => _session.AssetRevision;
-    public bool IsDirty => !string.Equals(
-        TestDocumentCodec.Serialize(_transaction.Current),
-        TestDocumentCodec.Serialize(_session.Document), StringComparison.Ordinal);
+    private TestDocument? _dirtySavedInstance;
+    private TestDocument? _dirtyCurrentInstance;
+    private string? _dirtySavedBytes;
+    private bool _dirtyCached;
+
+    public bool IsDirty
+    {
+        get
+        {
+            // The editor uses immutable TEST records and undo/redo swaps
+            // document instances. A selection change must never serialize
+            // an entire 1000-step TEST twice merely to query a WPF button.
+            var saved = _session.Document;
+            if (!ReferenceEquals(saved, _dirtySavedInstance))
+            {
+                _dirtySavedInstance = saved;
+                _dirtySavedBytes = TestDocumentCodec.Serialize(saved);
+                _dirtyCurrentInstance = null;
+            }
+            var current = _transaction.Current;
+            if (!ReferenceEquals(current, _dirtyCurrentInstance))
+            {
+                _dirtyCurrentInstance = current;
+                _dirtyCached = !ReferenceEquals(current, saved) &&
+                    !string.Equals(TestDocumentCodec.Serialize(current),
+                        _dirtySavedBytes, StringComparison.Ordinal);
+            }
+            return _dirtyCached;
+        }
+    }
     public bool CanAddChild => !IsBusy && StepInsertionTarget.CanAppend(SelectedItem);
     public bool CanEditSelectedStep => !IsBusy &&
         SelectedItem?.Kind == StepTreeItemKind.Step;
