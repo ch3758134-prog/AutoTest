@@ -856,6 +856,15 @@ public sealed class DbcWorkbenchViewModel : BindableBase
                     name + ".dbc");
                 if (File.Exists(destination))
                     throw new IOException("同名 DBC 文件已存在，不能覆盖。");
+                // An unchanged editor may still point at externally modified
+                // bytes. Rename only the DBC actually opened by this tab;
+                // otherwise an unrelated edit could be reidentified as ours.
+                var observed = await DbcDocumentStore.OpenAsync(previous);
+                if (!string.Equals(observed.Receipt.Sha256,
+                        _session.FileReceipt.Sha256,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new ProjectDataException("DBC_FILE_CONFLICT",
+                        "DBC 文件已被其他程序修改，请重新打开后重命名。");
                 File.Move(previous, destination);
                 var reopened = await DbcDocumentStore.OpenAsync(destination);
                 _session = _session with
