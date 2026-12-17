@@ -522,6 +522,27 @@ public sealed class ProjectResourceManagementTests
         finally { Directory.Delete(parent, recursive: true); }
     }
 
+    [Theory]
+    [InlineData("DBC/curve.dbc:shadow")]
+    [InlineData("TEST/用例/CON.test.json")]
+    [InlineData("FLOW/LPT1.flow.json")]
+    [InlineData("WAVE/配置/plan.json. ")]
+    [InlineData("FLASH/固件/test?.hex")]
+    [InlineData("DEVICE/AUX.json")]
+    public void SavedProjectResourcesCannotUseWin32DeviceAliasesOrAlternateStreams(
+        string relative)
+    {
+        var root = TemporaryDirectory();
+        try
+        {
+            var failure = Assert.Throws<ProjectDataException>(() =>
+                ProjectPathPolicy.Normalize(root, relative));
+            Assert.Equal("PATH_OUTSIDE_ROOT", failure.Code);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void ProjectManifestPublishCannotBeReclassifiedAsCancelledDuringPostCommitReadback()
     {
