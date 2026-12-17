@@ -22,7 +22,10 @@ namespace AutoTest.Application.Production;
 public sealed class ProductionInspectionCapture : IAsyncDisposable
 {
     private readonly ICanObservationSource _hardware;
-    private readonly Channel<string> _queue = Channel.CreateBounded<string>(
+    // Queue immutable frame envelopes, not already-serialized JSON. The
+    // MCU receive observer must never wait for JSON allocation or disk I/O;
+    // the existing single writer owns serialization and durable row output.
+    private readonly Channel<object> _queue = Channel.CreateBounded<object>(
         new BoundedChannelOptions(32768)
         {
             SingleReader = true,
@@ -100,7 +103,6 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     private void Append(object row, bool isReceived = false, long lostFrames = 0,
         bool isTransmitAcknowledgement = false, bool isDutReceived = false)
     {
-        var serialized = JsonSerializer.Serialize(row);
         // Exactly one capture-close boundary. A frame either enters the
         // continuous disk queue AND its counters, or belongs after Close.
         // A race between TryWrite and _received++ must not fabricate a
@@ -108,7 +110,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         lock (_captureGate)
         {
             if (_closed != 0) return;
-            if (!_queue.Writer.TryWrite(serialized))
+            if (!_queue.Writer.TryWrite(row))
             {
                 _dropped++;
                 return;
@@ -161,8 +163,8 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         await using var stream = new FileStream(_rawPath, FileMode.Append,
             FileAccess.Write, FileShare.Read, 65536, FileOptions.Asynchronous);
         await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-        await foreach (var line in _queue.Reader.ReadAllAsync())
-            await writer.WriteLineAsync(line);
+        await foreach (var row in _queue.Reader.ReadAllAsync())
+            await writer.WriteLineAsync(JsonSerializer.Serialize(row));
         await writer.FlushAsync();
         stream.Flush(flushToDisk: true);
     }
