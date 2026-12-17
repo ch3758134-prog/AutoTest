@@ -20,6 +20,10 @@ public sealed class HardwareCanReceiveBridge : IAsyncDisposable
     private readonly UsbSessionService _usb;
     private readonly CanFrameHub _hub;
     private readonly BusRoleMap _map;
+    // The station's ordinary monitor must never enqueue Seed/Key traffic
+    // during FLASH security access. The separate FLASH transport bridge
+    // does not use this filter and still receives the required ECU replies.
+    private readonly Func<bool>? _suppressObservation;
     private readonly Channel<Indication> _queue;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _worker;
@@ -32,11 +36,14 @@ public sealed class HardwareCanReceiveBridge : IAsyncDisposable
     public long InvalidFrames => Interlocked.Read(ref _malformed);
     public long Published => Interlocked.Read(ref _published);
 
-    public HardwareCanReceiveBridge(UsbSessionService usb, CanFrameHub hub, BusRoleMap? map = null, int capacity = 4096)
+    public HardwareCanReceiveBridge(UsbSessionService usb, CanFrameHub hub,
+        BusRoleMap? map = null, int capacity = 4096,
+        Func<bool>? suppressObservation = null)
     {
         if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
         _usb = usb;
         _hub = hub;
+        _suppressObservation = suppressObservation;
         // The physical USB port bytes are unchanged; actual station harness is reversed.
         _map = map ?? StationCanWiring.Current;
         if (_map.DutPort != StationCanWiring.DutPort ||
@@ -57,7 +64,8 @@ public sealed class HardwareCanReceiveBridge : IAsyncDisposable
     }
     private void OnAsyncResponse(UsbResponse response)
     {
-        if (response.Command != MainControllerCodec.CanRxIndication) return;
+        if (response.Command != MainControllerCodec.CanRxIndication ||
+            _suppressObservation?.Invoke() == true) return;
         long generation = _usb.Generation;
         var fact = new Indication(response, DateTimeOffset.UtcNow, Stopwatch.GetTimestamp(), generation);
         if (_queue.Writer.TryWrite(fact)) Interlocked.Increment(ref _enqueued);
@@ -73,8 +81,10 @@ public sealed class HardwareCanReceiveBridge : IAsyncDisposable
         {
             await foreach (var item in _queue.Reader.ReadAllAsync(_stop.Token))
             {
-                if (item.Generation != _usb.Generation || _usb.State != UsbSessionState.Connected)
-                    continue; // never publish an indication from a previous connection
+                if (item.Generation != _usb.Generation ||
+                    _usb.State != UsbSessionState.Connected ||
+                    _suppressObservation?.Invoke() == true)
+                    continue; // never publish stale or security-sensitive frames
                 try
                 {
                 var resp = item.Response;
