@@ -163,9 +163,15 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         await using var stream = new FileStream(_rawPath, FileMode.Append,
             FileAccess.Write, FileShare.Read, 65536, FileOptions.Asynchronous);
         await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-        await foreach (var row in _queue.Reader.ReadAllAsync())
-            await writer.WriteLineAsync(JsonSerializer.Serialize(row));
-        await writer.FlushAsync();
+        // Never capture the WPF SynchronizationContext: an inspection
+        // constructs this task on the operator dispatcher. All CAN JSON
+        // serialization and buffered disk writes must resume on worker
+        // threads, not freeze the inspection screen at bus frame rate.
+        await foreach (var row in _queue.Reader.ReadAllAsync()
+            .ConfigureAwait(false))
+            await writer.WriteLineAsync(JsonSerializer.Serialize(row))
+                .ConfigureAwait(false);
+        await writer.FlushAsync().ConfigureAwait(false);
         stream.Flush(flushToDisk: true);
     }
 
