@@ -1417,10 +1417,13 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             flashBridge = new HardwareCanReceiveBridge(usb, flashHub);
             flashBridge.Trace += trace =>
             {
+                // The dedicated FLASH ISO-TP receiver may publish queued
+                // 0x27 Seed/Key frames AFTER the synchronous security stage
+                // cleared its sensitive flag. Never dump raw FLASH RX bytes
+                // to operator diagnostics at any stage. UDS step/ACK logs
+                // and the real ISO-TP response checks remain unchanged.
                 if (IsFlashSecuritySensitive) return;
                 if (!trace.Valid) Record("FLASH RX 异常：" + trace.Detail);
-                else if (trace.Role == BusRole.DutCan)
-                    Record("FLASH CAN RX USB0x41 " + trace.RawUsbPayloadHex);
             };
             permit = link.AuthorizeFlashJob(job.Fingerprint, typedConsent,
                 job.App.RequestCanId, job.Boot.RequestCanId, checked((int)frames));
