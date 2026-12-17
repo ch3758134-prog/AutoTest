@@ -77,6 +77,37 @@ internal static class BoundedProjectFileReader
                 "工程资源为空或超过当前类型允许的大小，不能保存。");
     }
 
+    /// <summary>
+    /// Verify large project-owned binary resources without creating an
+    /// equally large managed byte[] during engineering workspace opening.
+    /// The same size ceiling applies if the source grows while being read.
+    /// </summary>
+    internal static async Task<string> HashAsync(
+        string path, int maximumBytes, CancellationToken ct)
+    {
+        await using var source = new FileStream(path, FileMode.Open,
+            FileAccess.Read, FileShare.Read, 65536,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (source.Length is < 1 || source.Length > maximumBytes)
+            throw new InvalidDataException("工程资源为空或超过该类型允许的大小。");
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(
+            System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var buffer = new byte[65536];
+        long total = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, ct)
+            .ConfigureAwait(false)) > 0)
+        {
+            total += read;
+            if (total > maximumBytes)
+                throw new InvalidDataException("读取期间资源文件超过允许大小。");
+            hash.AppendData(buffer, 0, read);
+        }
+        if (total == 0)
+            throw new InvalidDataException("工程资源为空。");
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
     internal static byte[] Read(string path, int maximumBytes)
     {
         using var input = new FileStream(path, FileMode.Open,
