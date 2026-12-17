@@ -148,38 +148,120 @@ public static class UdsToolDocumentStore
     {
         Validate(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document, JsonOptions);
-        if (bytes.Length > MaxBytes) throw new InvalidDataException("UDS document exceeds 1 MiB.");
-        string absolute = Path.GetFullPath(path);
-        string temp = absolute + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        async Task RequireDestinationUnchangedAsync()
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(document, JsonOptions);
+        if (bytes.Length > MaxBytes)
+            throw new InvalidDataException("UDS document exceeds 1 MiB.");
+        var absolute = Path.GetFullPath(path);
+        var parent = Path.GetDirectoryName(absolute)
+            ?? throw new InvalidDataException("UDS 文件位置无效。");
+        Directory.CreateDirectory(parent);
+        var newSha = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(bytes));
+        // Without a fingerprint the caller has NOT opened an existing file.
+        // A new/Save-As operation must never overwrite another UDS sequence.
+        var creating = requireNew || expectedSha256 is null;
+        async Task VerifyDestinationAsync(CancellationToken token)
         {
-            if (requireNew)
+            if (creating)
             {
                 if (File.Exists(absolute))
-                    throw new IOException("UDS 目标文件在保存期间已被创建，请另选文件名。");
+                    throw new IOException("UDS 目标文件已存在，请另选名称。");
                 return;
             }
-            if (expectedSha256 is null) return; // Explicit standalone export caller.
             if (!File.Exists(absolute))
-                throw new IOException("原 UDS 文件已被删除，禁止重新创建覆盖。");
-            await using var input = File.OpenRead(absolute);
-            var current = Convert.ToHexString(
-                await System.Security.Cryptography.SHA256.HashDataAsync(input, ct));
-            if (!string.Equals(current, expectedSha256,
-                    StringComparison.OrdinalIgnoreCase))
-                throw new IOException("UDS 文件在编辑期间已发生外部修改，请重新打开。");
+                throw new IOException("原 UDS 文件已被删除，请重新打开。");
+            await using var input = new FileStream(absolute, FileMode.Open,
+                FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
+            var sha = Convert.ToHexString(await
+                System.Security.Cryptography.SHA256.HashDataAsync(input, token));
+            if (!string.Equals(sha, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("UDS 文件在编辑期间被其他操作修改，禁止覆盖。");
         }
+        await VerifyDestinationAsync(ct).ConfigureAwait(false);
+        if (!creating && string.Equals(newSha, expectedSha256,
+                StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var temp = absolute + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var backup = absolute + "." + Guid.NewGuid().ToString("N") + ".bak";
+        var replaced = false;
+        var created = false;
+        var committed = false;
         try
         {
-            await RequireDestinationUnchangedAsync().ConfigureAwait(false);
-            await File.WriteAllBytesAsync(temp, bytes, ct).ConfigureAwait(false);
+            await using (var output = new FileStream(temp, FileMode.CreateNew,
+                FileAccess.Write, FileShare.None, 65536,
+                FileOptions.WriteThrough | FileOptions.Asynchronous))
+            {
+                await output.WriteAsync(bytes, ct).ConfigureAwait(false);
+                await output.FlushAsync(ct).ConfigureAwait(false);
+                output.Flush(flushToDisk: true);
+            }
             ct.ThrowIfCancellationRequested();
-            await RequireDestinationUnchangedAsync().ConfigureAwait(false);
-            if (requireNew) File.Move(temp, absolute);
-            else File.Move(temp, absolute, overwrite: true);
+            await VerifyDestinationAsync(ct).ConfigureAwait(false);
+            if (creating)
+            {
+                File.Move(temp, absolute);
+                created = true;
+            }
+            else
+            {
+                File.Replace(temp, absolute, backup);
+                replaced = true;
+            }
+            // Verify the content actually stored, not a separate read from
+            // which a newer SHA might accidentally be paired with old JSON.
+            var loaded = await LoadSnapshotAsync(absolute, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (!string.Equals(loaded.Sha256, newSha,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new IOException("UDS 文件保存后的回读指纹不一致。");
+            committed = true;
         }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
+        catch
+        {
+            // Never overwrite an external writer while trying to undo our own
+            // uncommitted file. Leave a backup if ownership is uncertain.
+            try
+            {
+                if ((replaced || created) && File.Exists(absolute))
+                {
+                    string actual;
+                    await using (var current = new FileStream(absolute,
+                        FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
+                        FileOptions.Asynchronous))
+                        actual = Convert.ToHexString(await
+                            System.Security.Cryptography.SHA256.HashDataAsync(
+                                current, CancellationToken.None));
+                    if (string.Equals(actual, newSha,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (replaced && File.Exists(backup))
+                            File.Replace(backup, absolute, null);
+                        else if (created)
+                            File.Delete(absolute);
+                    }
+                }
+            }
+            catch (Exception recoveryError) when (
+                recoveryError is IOException or UnauthorizedAccessException or
+                InvalidDataException)
+            {
+                // Preserve the original failed-save exception and any
+                // recoverable old file rather than fabricating success.
+            }
+            throw;
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+            if (committed && File.Exists(backup))
+            {
+                try { File.Delete(backup); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
     }
     public static async Task<UdsToolDocumentSnapshot> LoadSnapshotAsync(
         string path, CancellationToken ct = default)
