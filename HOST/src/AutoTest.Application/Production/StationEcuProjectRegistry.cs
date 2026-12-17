@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using AutoTest.Projects.Project;
 using AutoTest.Application.Production;
@@ -376,9 +377,13 @@ public sealed class StationEcuProjectRegistry
             raw, matched.Key, matched.Project);
     }
 
-    private async Task<Document> ReadAsync(CancellationToken ct)
+    private async Task<Document> ReadAsync(CancellationToken ct) =>
+        (await ReadWithFingerprintAsync(ct)).Document;
+
+    private async Task<(Document Document, string? Fingerprint)>
+        ReadWithFingerprintAsync(CancellationToken ct)
     {
-        if (!File.Exists(_file)) return Document.Empty;
+        if (!File.Exists(_file)) return (Document.Empty, null);
         await using var input = new FileStream(_file, FileMode.Open,
             FileAccess.Read, FileShare.Read, 8192,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -395,6 +400,7 @@ public sealed class StationEcuProjectRegistry
             await output.WriteAsync(chunk.AsMemory(0, read), ct);
         }
         var bytes = output.ToArray();
+        var fingerprint = Convert.ToHexString(SHA256.HashData(bytes));
         try
         {
             using var json = JsonDocument.Parse(bytes);
@@ -417,7 +423,8 @@ public sealed class StationEcuProjectRegistry
                     .GroupBy(x => x.ProjectId)
                     .Select(g => g.First())
                     .OrderBy(p => p.ProjectName, StringComparer.Ordinal).ToArray();
-                return new Document(2, previous.Selected, projects) { WasLegacy = true };
+                return (new Document(2, previous.Selected, projects) { WasLegacy = true },
+                    fingerprint);
             }
             if (schema != 2)
                 throw new InvalidDataException("工位工程列表格式无效。");
@@ -432,7 +439,7 @@ public sealed class StationEcuProjectRegistry
                 document.Projects.Select(p => p.ProjectId).Distinct().Count() !=
                     document.Projects.Count)
                 throw new InvalidDataException("工位工程列表存在重复或无效条目。");
-            return document;
+            return (document, fingerprint);
         }
         catch (JsonException error)
         {
@@ -445,7 +452,7 @@ public sealed class StationEcuProjectRegistry
         await _writeGate.WaitAsync(ct);
         try
         {
-            var current = await ReadAsync(ct);
+            var (current, observedSha) = await ReadWithFingerprintAsync(ct);
             var next = change(current);
             if (ReferenceEquals(current, next) && !current.WasLegacy) return;
             next = next with { WasLegacy = false };
@@ -469,10 +476,28 @@ public sealed class StationEcuProjectRegistry
                     output.Flush(flushToDisk: true);
                 }
                 ct.ThrowIfCancellationRequested();
-                if (File.Exists(_file))
-                    File.Copy(_file, _file + ".bak", overwrite: true);
-                ct.ThrowIfCancellationRequested();
-                File.Move(temp, _file, overwrite: true);
+                if (observedSha is null)
+                {
+                    // First registration is an exclusive creation, never a
+                    // blind overwrite of another station operator's entry.
+                    File.Move(temp, _file);
+                }
+                else
+                {
+                    // The in-memory routes were derived from a specific
+                    // bounded file image. Refuse to overwrite another
+                    // editor's newer barcode-to-project selection.
+                    var (_, currentSha) = await ReadWithFingerprintAsync(ct);
+                    if (!string.Equals(observedSha, currentSha,
+                            StringComparison.OrdinalIgnoreCase))
+                        throw new IOException(
+                            "工位工程列表被其他窗口修改，请刷新后重试。");
+                    ct.ThrowIfCancellationRequested();
+                    // Atomically publish the complete new routing table and
+                    // its previous-file backup. A failed write never leaves
+                    // a backup that claims a selection not yet published.
+                    File.Replace(temp, _file, _file + ".bak");
+                }
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
