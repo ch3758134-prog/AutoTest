@@ -54,6 +54,31 @@ public sealed class StandaloneApplicationResourceTests
     }
 
     [Fact]
+    public void UdsAndDidIsoTpCannotReuseLateUsbAckOrWaitAcrossReconnection()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "SourceContracts",
+            "HardwareConnectionService.Uds.cs"));
+        var link = source[source.IndexOf(
+            "private sealed class StationDidIsoTpLink", StringComparison.Ordinal)..];
+        Assert.Contains("owner.ConnectionChanged += OnConnectionChanged;", link);
+        Assert.Contains("_owner.ConnectionChanged -= OnConnectionChanged;", link);
+        Assert.Contains("private void OnConnectionChanged(long currentEpoch)", link);
+        Assert.Contains("Fail(\"UDS/DID 交换期间 USB 主控已断开或更换", link);
+        Assert.Contains("var usb = _owner._usb", link);
+        var sent = link.IndexOf(
+            "await usb.RequestAsync(MainControllerCodec.CanSend", StringComparison.Ordinal);
+        var ack = link.IndexOf(
+            "_trace.Enqueue(\"TX ECU CAN", sent, StringComparison.Ordinal);
+        Assert.True(sent >= 0 && ack > sent);
+        var postAck = link[sent..ack];
+        Assert.Contains("_owner.CurrentStationEpoch != _stationEpoch", postAck);
+        Assert.Contains("!ReferenceEquals(_owner._usb, usb)", postAck);
+        Assert.Contains("HasLostFrames", postAck);
+        Assert.Contains("throw new IOException(", postAck);
+    }
+
+    [Fact]
     public void ProductionCaptureDiskFailureRequestsImmediateExistingStationStop()
     {
         var capture = File.ReadAllText(Path.Combine(
