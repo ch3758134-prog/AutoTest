@@ -77,6 +77,7 @@ public sealed class ProductionPhysicalKeyGate : IDisposable
     public async Task ArmAsync(CancellationToken ct)
     {
         _hardware.ExternalKeyObserved += OnObserved;
+        _hardware.ConnectionChanged += OnConnectionChanged;
         try
         {
             var first = await _hardware.ReadExternalKeyInputsAsync(ct);
@@ -154,6 +155,27 @@ public sealed class ProductionPhysicalKeyGate : IDisposable
         }
     }
 
+    private void OnConnectionChanged(long observedEpoch)
+    {
+        if (observedEpoch == _stationEpoch) return;
+        bool wasAccepted;
+        lock (_sync)
+        {
+            if (_disposed || _failed) return;
+            _failed = true;
+            wasAccepted = _runAccepted;
+            // A physical START pending on a disconnected MCU must finish as
+            // an explicit failure, not wait forever for a different reader's
+            // GPIO sequence or silently inherit its baseline.
+            _start.TrySetException(new IOException(
+                "实体按键 USB 会话已断开或更换；本台必须重新扫码并读取按键状态。"));
+        }
+        if (wasAccepted)
+            _requestStop(
+                "实体按键所属 USB 主控已断开或更换，当前检测必须中止并受控收尾。",
+                null);
+    }
+
     private void OnObserved(ExternalKeyInputEvent evt)
     {
         (string? Stop, bool Pause, bool Resume, byte? StopLevel) action;
@@ -223,5 +245,6 @@ public sealed class ProductionPhysicalKeyGate : IDisposable
             _waiting = false;
         }
         _hardware.ExternalKeyObserved -= OnObserved;
+        _hardware.ConnectionChanged -= OnConnectionChanged;
     }
 }
