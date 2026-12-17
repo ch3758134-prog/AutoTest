@@ -43,6 +43,53 @@ public sealed class ProductionCatalogRoutingTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task ExportRejectsHashValidArchiveWithNonExecutableTestPlan()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Hyd", root);
+            await workspace.SaveProjectInfoAsync("Hyd", "HYDEPB", "LvTong");
+            var plan = Assert.Single(workspace.Current!.Definition.Assets,
+                item => item.Kind == ProjectWorkspaceService.TestProjectKind);
+            var opened = await workspace.OpenTestProjectEditorAsync(plan.Id);
+            // An author may save an incomplete TEST plan for later editing,
+            // but it cannot be installed or exported as a production package.
+            await workspace.SaveTestProjectEditorAsync(opened,
+                opened.Document with { Packages = [] });
+
+            var projectRoot = workspace.Current!.RootDirectory;
+            var firmware = new byte[] { 0x10, 0x20, 0x30, 0x40 };
+            const string firmwareRelative = "FLASH/固件/fixture.bin";
+            var firmwarePath = Path.Combine(projectRoot, "FLASH", "固件", "fixture.bin");
+            Directory.CreateDirectory(Path.GetDirectoryName(firmwarePath)!);
+            await File.WriteAllBytesAsync(firmwarePath, firmware);
+            var profile = AutoTest.Specialists.Flash.NativeFlashProfileDocument
+                .CreateHydEpbReferenceDraft() with
+            {
+                FirmwareRelativePath = firmwareRelative,
+                FirmwareSha256 = Convert.ToHexString(
+                    System.Security.Cryptography.SHA256.HashData(firmware)),
+                BinBaseAddress = "0x10008000"
+            };
+            await AutoTest.Specialists.Flash.NativeFlashProfileStore.SaveDraftAsync(
+                projectRoot, profile, expectedSha256: null);
+            var destination = Path.Combine(root, "release.atpkg");
+
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProductionProjectPackageService.ExportAsync(
+                    workspace.Current.ManifestPath, destination));
+            Assert.Contains("自动测试资源未准备完成", error.Message);
+            Assert.False(File.Exists(destination));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root, "release.atpkg.*"));
+            // Export validation is filesystem-only: no ECU, MCU or successful
+            // real FLASH claim was fabricated for this regression.
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
