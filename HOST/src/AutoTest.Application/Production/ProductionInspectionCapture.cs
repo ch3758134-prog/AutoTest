@@ -47,6 +47,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
     private readonly DateTimeOffset _startedUtc;
     private readonly long _initialIngressDropped;
     private readonly long _initialSubscriptionDropped;
+    private readonly long _initialMalformedIndications;
     private readonly object _captureGate = new();
     private long _dropped;
     private long _sourceLostFrames;
@@ -79,7 +80,9 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         Math.Max(_sourceLostFrames,
             Math.Max(0, _hardware.CanIngressDropped - _initialIngressDropped) +
             Math.Max(0, _hardware.CanSubscriptionDropped -
-                _initialSubscriptionDropped));
+                _initialSubscriptionDropped)) +
+        Math.Max(0, _hardware.CanMalformedIndications -
+            _initialMalformedIndications);
     public long Received => Interlocked.Read(ref _received);
     // A KEY-board observation is not evidence that the ECU CAN bus
     // actually returned a frame. Formal release requires DUT CAN itself.
@@ -91,6 +94,7 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         _hardware = hardware;
         _initialIngressDropped = hardware.CanIngressDropped;
         _initialSubscriptionDropped = hardware.CanSubscriptionDropped;
+        _initialMalformedIndications = hardware.CanMalformedIndications;
         _inspectionId = inspectionId;
         _startedUtc = startedUtc;
         // This is the exact storage root pinned before clamp/IGN/FLASH. Case
