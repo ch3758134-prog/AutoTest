@@ -2104,9 +2104,15 @@ public sealed partial class AutomaticTestHomeViewModel
                 var completedNormally = _productionVerdict == "PASS" && !_emergencyStopLatched &&
                     fixtureReleaseComplete && ignOffConfirmed && _hardware.IsConnected &&
                     _hardware.IsEcuCanBitrateApplied;
-                ShowProductionLamp(_emergencyStopLatched || _productionVerdict is "FAIL" or "检测未完成" or "记录失败"
-                    ? (byte)1 : completedNormally ? (byte)4 : (byte)0,
-                    _emergencyStopLatched ? "紧急中止" : _productionVerdict);
+                // After a physical attempt, neutral is not an acceptable
+                // terminal status. Only a committed PASS with all station
+                // closeout conditions still satisfied may show green.
+                // A late USB fault may require a red station warning while
+                // preserving the immutable PASS certificate on disk.
+                ShowProductionLamp(completedNormally ? (byte)4 : (byte)1,
+                    _emergencyStopLatched ? "紧急中止" :
+                    _productionVerdict == "PASS" && !completedNormally
+                        ? "结果已归档，工位状态待核查" : _productionVerdict);
             }
             // Do not let a later engineering autosave alter the frozen run.
             // Once its real report and fixture disposition are complete,
