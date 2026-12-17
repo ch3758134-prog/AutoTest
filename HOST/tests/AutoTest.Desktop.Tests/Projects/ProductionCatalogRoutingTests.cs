@@ -119,6 +119,37 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task WrongFlashModelCannotActivateProjectOrChangeControllerCanRate()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("Hyd", root);
+            await workspace.SaveProjectInfoAsync("Hyd", "OTHER", "LvTong");
+            await AutoTest.Specialists.Flash.NativeFlashProfileStore.SaveDraftAsync(
+                workspace.Current!.RootDirectory,
+                AutoTest.Specialists.Flash.NativeFlashProfileDocument
+                    .CreateHydEpbReferenceDraft(), expectedSha256: null);
+            var registry = new StationEcuProjectRegistry(Path.Combine(root, "station.json"));
+            var exact = await StationEcuProjectRegistry.OpenProjectAsync(created.ManifestPath);
+            var plans = new AutoTest.Desktop.Shell.AutomaticTestPlanService();
+            await using var hardware =
+                new AutoTest.Desktop.Hardware.HardwareConnectionService();
+            var originalRate = hardware.RequestedEcuCanBitrateKbps;
+            var activation = new AutoTest.Application.Production
+                .ProductionStationProjectActivationService(hardware, plans, registry);
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                activation.ActivateAsync(exact));
+            Assert.Contains("工程型号与烧录配置型号不一致", error.Message);
+            Assert.Null(plans.Current);
+            Assert.Equal(originalRate, hardware.RequestedEcuCanBitrateKbps);
+            Assert.Null(await registry.GetSelectedAsync());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ExportRejectsProjectModelDifferentFromSavedFlashProfile()
     {
         var root = TempDirectory();
