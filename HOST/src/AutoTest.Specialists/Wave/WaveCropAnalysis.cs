@@ -44,6 +44,34 @@ public static class WaveCropAnalysis
     }
 
     /// <summary>
+    /// A low-amplitude companion may be quiet zero-point jitter, but a
+    /// sustained same-polarity plateau at either capture boundary can also
+    /// mean an unfinished small motor response. Do not hide that physical
+    /// uncertainty merely because the other motor has a much larger peak.
+    /// This protects the crop decision only; it makes no TEST verdict.
+    /// </summary>
+    private static bool HasStableCurrentAtEdge(WaveSeries signal, double noiseLimit)
+    {
+        var samples = signal.Samples;
+        if (samples.Length < 6) return true;
+        bool Plateau(int index)
+        {
+            var a = samples[index].Sample.Value;
+            var b = samples[index + 1].Sample.Value;
+            var c = samples[index + 2].Sample.Value;
+            if (!double.IsFinite(a) || !double.IsFinite(b) ||
+                !double.IsFinite(c)) return true;
+            var strength = Math.Max(Math.Abs(a), Math.Max(Math.Abs(b), Math.Abs(c)));
+            return strength > Math.Max(1e-8, noiseLimit * 0.15) &&
+                Math.Sign(a) == Math.Sign(b) &&
+                Math.Sign(b) == Math.Sign(c) &&
+                Math.Min(Math.Abs(a), Math.Min(Math.Abs(b), Math.Abs(c))) >=
+                    strength * 0.90;
+        }
+        return Plateau(0) || Plateau(samples.Length - 3);
+    }
+
+    /// <summary>
     /// Run the SAME automatic current-activity locator used when authoring
     /// the standard. Return a physical FAIL only when genuine, good-quality
     /// samples prove no sustained current or sustained current at window end.
@@ -158,6 +186,7 @@ public static class WaveCropAnalysis
                 return (Series: s, Suggestion: suggestion,
                     Quiet: !suggestion.Reliable && s.Samples.Length >= 8 &&
                         WaveTimeQuality.Describe(s).CanJudge &&
+                        !HasStableCurrentAtEdge(s, quietLimit) &&
                         s.Samples.All(x => double.IsFinite(x.Sample.Value) &&
                             Math.Abs(x.Sample.Value) <= quietLimit));
             }).ToArray();
