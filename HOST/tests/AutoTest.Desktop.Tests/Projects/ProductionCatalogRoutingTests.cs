@@ -204,6 +204,36 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task ReaddingMovedSelectedProjectRefreshesStartupLocationAndRegistry()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("HydEPB", root);
+            var registryPath = Path.Combine(root, "station.json");
+            var registry = new StationEcuProjectRegistry(registryPath);
+            var project = await StationEcuProjectRegistry.OpenProjectAsync(created.ManifestPath);
+            await registry.AddAsync(project);
+            await registry.SelectAsync(project);
+
+            var folder = Path.Combine(root, "relocated-ecu");
+            Directory.Move(created.RootDirectory, folder);
+            var newManifest = Path.Combine(folder, Path.GetFileName(created.ManifestPath));
+            var moved = await StationEcuProjectRegistry.OpenProjectAsync(newManifest);
+            Assert.Equal(project.ProjectId, moved.ProjectId);
+            await registry.AddAsync(moved);
+
+            var reopened = new StationEcuProjectRegistry(registryPath);
+            Assert.Equal(newManifest, (await reopened.GetSelectedAsync())?.ManifestPath);
+            var registered = Assert.Single(await reopened.ListAsync());
+            Assert.Equal(newManifest, registered.ManifestPath);
+            Assert.Equal(project.ProjectId, registered.ProjectId);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task RemovingStationProjectNeverDeletesEngineeringFiles()
     {
         var root = TempDirectory();
