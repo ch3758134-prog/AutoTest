@@ -580,6 +580,13 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
                 foreach (Action<CanObservation> observer in FrameObserved?.GetInvocationList()
                              .Cast<Action<CanObservation>>() ?? Enumerable.Empty<Action<CanObservation>>())
                 {
+                    // Stop even within an already-enumerated observer list if
+                    // a STOP, USB fault or handover changed the physical epoch
+                    // after the hub supplied this observation.
+                    if (ct.IsCancellationRequested ||
+                        CurrentStationEpoch != observationEpoch ||
+                        !ReferenceEquals(_hub, hub))
+                        break;
                     try { observer(frame); Interlocked.Increment(ref _canMonitorDelivered); }
                     catch (Exception e)
                     {
