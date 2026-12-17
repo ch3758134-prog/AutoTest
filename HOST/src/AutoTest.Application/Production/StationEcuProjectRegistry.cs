@@ -37,6 +37,13 @@ public sealed class StationEcuProjectRegistry
 
     private readonly string _file;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
+    // Both Windows EXEs may edit the same station registry. Per-object
+    // SemaphoreSlim is insufficient: pin the entire read/edit/atomic-replace
+    // transaction to one named Windows semaphore without creating lock files.
+    private string CrossProcessGateName => "Local\\AutoTest.StationCatalog." +
+        Convert.ToHexString(SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(
+                Path.GetFullPath(_file).ToUpperInvariant())));
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public StationEcuProjectRegistry(string? filePath = null)
@@ -385,7 +392,7 @@ public sealed class StationEcuProjectRegistry
     {
         if (!File.Exists(_file)) return (Document.Empty, null);
         await using var input = new FileStream(_file, FileMode.Open,
-            FileAccess.Read, FileShare.Read, 8192,
+            FileAccess.Read, FileShare.Read | FileShare.Delete, 8192,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (input.Length is < 2 or > 1_000_000)
             throw new InvalidDataException("工位工程列表文件长度无效。");
@@ -452,6 +459,25 @@ public sealed class StationEcuProjectRegistry
         await _writeGate.WaitAsync(ct);
         try
         {
+            using var processGate = new Semaphore(1, 1, CrossProcessGateName);
+            // Semaphore (unlike Mutex) may be released on a different thread
+            // after an await. Cancellation must never strand a waiter or
+            // cause the next ECU's routing update to run unprotected.
+            var winner = await Task.Run(() =>
+                WaitHandle.WaitAny([processGate, ct.WaitHandle]));
+            if (winner != 0) throw new OperationCanceledException(ct);
+            try
+            {
+                await MutateOwnedAsync(change, ct);
+            }
+            finally { processGate.Release(); }
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    private async Task MutateOwnedAsync(
+        Func<Document, Document> change, CancellationToken ct)
+    {
             var (current, observedSha) = await ReadWithFingerprintAsync(ct);
             var next = change(current);
             if (ReferenceEquals(current, next) && !current.WasLegacy) return;
@@ -500,7 +526,5 @@ public sealed class StationEcuProjectRegistry
                 }
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
-        }
-        finally { _writeGate.Release(); }
     }
 }
