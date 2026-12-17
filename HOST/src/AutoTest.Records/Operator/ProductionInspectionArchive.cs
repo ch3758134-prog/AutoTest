@@ -525,18 +525,25 @@ public static class ProductionInspectionArchive
                     throw new InvalidDataException("CAN 记录含未知事件类型。");
                 used = 0;
             }
-            int character;
-            while ((character = canStream.Read()) != -1)
+            // Buffered decoding prevents a per-character TextReader call
+            // on long, high-rate station CAN traces.
+            var chunk = new char[4096];
+            int read;
+            while ((read = canStream.Read(chunk, 0, chunk.Length)) > 0)
             {
-                if (character == '\n')
+                for (var i = 0; i < read; i++)
                 {
-                    AcceptLine();
-                    continue;
+                    var character = chunk[i];
+                    if (character == '\n')
+                    {
+                        AcceptLine();
+                        continue;
+                    }
+                    if (used >= buffer.Length)
+                        throw new InvalidDataException(
+                            "CAN 原始日志含超限单行，不允许无界读入。");
+                    buffer[used++] = character;
                 }
-                if (used >= buffer.Length)
-                    throw new InvalidDataException(
-                        "CAN 原始日志含超限单行，不允许无界读入。");
-                buffer[used++] = (char)character;
             }
             // Preserve historical ReadLine EOF semantics for old archives.
             if (used != 0) AcceptLine();
