@@ -152,8 +152,15 @@ public sealed class StationEcuProjectRegistry
             var projects = d.Projects.Where(p => p.ProjectId != project.ProjectId)
                 .Append(project).OrderBy(p => p.ProjectName, StringComparer.Ordinal)
                 .ToArray();
-            if (d.Projects.SequenceEqual(projects)) return d;
-            return d with { Projects = projects };
+            // Re-registering the same ECU project at a new manifest path
+            // must also update the saved selection. Otherwise production
+            // startup reopens the stale location while the catalog displays
+            // the correct replacement path.
+            var selected = d.Selected?.ProjectId == project.ProjectId
+                ? project : d.Selected;
+            if (d.Projects.SequenceEqual(projects) && d.Selected == selected)
+                return d;
+            return d with { Projects = projects, Selected = selected };
         }, ct);
     }
 
