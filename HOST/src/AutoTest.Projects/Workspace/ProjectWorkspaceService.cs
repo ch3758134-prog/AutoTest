@@ -56,14 +56,14 @@ public sealed partial class ProjectWorkspaceService
             return "请输入工程名称。";
         if (name != name.Trim() || name.Length > 100)
             return "工程名称不能以空格开头或结尾，长度不得超过 100 个字符。";
-        if (name is "." or ".." || name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            return "工程名称包含不允许的字符或结尾符号。";
-        var stem = name.Split('.')[0].ToUpperInvariant();
-        if (stem is "CON" or "PRN" or "AUX" or "NUL" ||
-            (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) ||
-                                  stem.StartsWith("LPT", StringComparison.Ordinal)) &&
-             stem[3] is >= '1' and <= '9'))
-            return "工程名称不能使用 Windows 保留设备名。";
+        // Creation, editing and production export use one Windows-valid
+        // filename contract; don't let the UI admit a display name that
+        // cannot later become the canonical .autotest package entry.
+        try { ProjectStorageLayout.ValidateFileStem(name); }
+        catch (ArgumentException error)
+        {
+            return "工程名称不合法：" + error.Message;
+        }
         if (string.IsNullOrWhiteSpace(parentDirectory))
             return "请选择工程保存位置。";
         try
@@ -774,6 +774,10 @@ public sealed partial class ProjectWorkspaceService
         customerCode = customerCode?.Trim();
         if (name.Length is < 1 or > 100 || name.Any(char.IsControl))
             throw new ArgumentException("工程名称必须为 1～100 个可见字符。", nameof(name));
+        // The project is allowed to keep its physical filename after a
+        // display rename, but exporting it still uses the NEW display name
+        // as the manifest entry. Reject an impossible Windows name at save.
+        ProjectStorageLayout.ValidateFileStem(name);
         await _writeLock.WaitAsync(ct);
         try
         {
