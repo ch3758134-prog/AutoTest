@@ -134,21 +134,36 @@ public static class WaveCropAnalysis
             // independently would destroy the physical timing relationship.
             var sharedOriginUtc = signals.Min(s => s.Origin.Utc);
             var bounds = signals.Select(s => (Series: s,
-                Suggest([s], markers))).ToArray();
-            if (bounds.All(x => x.Item2.Reliable))
+                Suggestion: Suggest([s], markers),
+                // A motor channel that is verifiably zero for the entire
+                // capture has no departure or return to locate. It must not
+                // suppress a complete action measured on the other motor.
+                // Do not generalize "quiet" to arbitrary tiny or noisy
+                // currents without a physical current-unit threshold.
+                Quiet: s.Samples.Length >= 8 &&
+                    WaveTimeQuality.Describe(s).CanJudge &&
+                    s.Samples.All(sample =>
+                        double.IsFinite(sample.Sample.Value) &&
+                        Math.Abs(sample.Sample.Value) <= 1e-8))).ToArray();
+            var active = bounds.Where(x => x.Suggestion.Reliable).ToArray();
+            if (active.Length > 0 &&
+                bounds.All(x => x.Suggestion.Reliable || x.Quiet))
             {
-                var earliestStartSeconds = bounds.Min(x => x.Item2.StartSeconds!.Value +
+                var earliestStartSeconds = active.Min(x =>
+                    x.Suggestion.StartSeconds!.Value +
                     (x.Series.Origin.Utc - sharedOriginUtc).TotalSeconds);
-                var latestEndSeconds = bounds.Max(x => x.Item2.EndSeconds!.Value +
+                var latestEndSeconds = active.Max(x =>
+                    x.Suggestion.EndSeconds!.Value +
                     (x.Series.Origin.Utc - sharedOriginUtc).TotalSeconds);
                 if (double.IsFinite(earliestStartSeconds) &&
                     double.IsFinite(latestEndSeconds) &&
                     latestEndSeconds > earliestStartSeconds)
                     return new(earliestStartSeconds, latestEndSeconds,
-                        "已截取全部信号从首次电流变化到最后回零的共同区间。");
+                        "已截取全部有效电流活动，从首次离零到最后回零的共同区间。");
             }
-            // If even one channel lacks physical boundaries, do not invent
-            // them. Keep the entire capture available for manual A/B.
+            // An active channel with an incomplete baseline is NOT a quiet
+            // channel. Preserve raw samples rather than mislabel a physical
+            // response as a complete wave or cut away its unfinished tail.
             return new(null, null, "部分信号未识别到完整活动，保留全范围供 A/B 调整。");
         }
         if (signals is not { Count: 1 } ||
