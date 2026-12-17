@@ -332,6 +332,24 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     private long _currentEpoch;
     public long CurrentStationEpoch => Interlocked.Read(ref _currentEpoch);
     public event Action<long>? ConnectionChanged;
+
+    private void PublishConnectionChanged(long epoch)
+    {
+        // A defective or already-disposed UI observer must never prevent the
+        // physical STOP input or another workspace from seeing USB loss.
+        // Each subscriber is independent; this is notification, not a USB
+        // request or a new controller ownership path.
+        foreach (Action<long> observer in ConnectionChanged?.GetInvocationList()
+                     .Cast<Action<long>>() ?? Enumerable.Empty<Action<long>>())
+        {
+            try { observer(epoch); }
+            catch (Exception error) when (error is not OutOfMemoryException and
+                not AccessViolationException)
+            {
+                Record("USB 会话状态观察者异常：" + error.Message);
+            }
+        }
+    }
     private volatile bool _testRunApproved;
     private string? _approvedPlan;
     private int _testRunGrantBudget;
@@ -434,7 +452,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
                 _approvedPlan = null;
                 PublishTestRunAuthorization(false);
                 Record("USB RX 已故障；实体状态 UNKNOWN，需断开旧会话后重新连接。");
-                try { ConnectionChanged?.Invoke(0); } catch { }
+                PublishConnectionChanged(0);
             };
             pending.TraceRecorded += trace =>
             {
@@ -528,7 +546,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             MarkKeyRequestUnknown();
             SetObservedEcuCanBaud(observedRate,
                 observedRate == 0 ? 0 : CurrentStationEpoch, legacy500);
-            try { ConnectionChanged?.Invoke(CurrentStationEpoch); } catch { }
+            PublishConnectionChanged(CurrentStationEpoch);
             Record("主控连接确认；ECU CAN（A1/A12）、KEY CAN（B1/B11）；接收监视已启动。");
         }
         catch
@@ -1456,7 +1474,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
             Interlocked.Exchange(ref _ledCapabilityEpoch, 0);
             Interlocked.Exchange(ref _clampCapabilityEpoch, 0);
             SetObservedEcuCanBaud(0, 0, legacy: false);
-            try { ConnectionChanged?.Invoke(0); } catch { }
+            PublishConnectionChanged(0);
             _link?.RevokePhysicalTestRun();
             _link?.RevokeManualCanBatch();
             _manualCanBatchApproved = false;
