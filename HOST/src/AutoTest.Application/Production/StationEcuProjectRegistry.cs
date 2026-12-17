@@ -37,9 +37,10 @@ public sealed class StationEcuProjectRegistry
 
     private readonly string _file;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
-    // Both Windows EXEs may edit the same station registry. Per-object
-    // SemaphoreSlim is insufficient: pin the entire read/edit/atomic-replace
-    // transaction to one named Windows semaphore without creating lock files.
+    // Both Windows EXEs may edit the same station registry. A named mutex
+    // survives competing processes and detects abandoned ownership if one
+    // crashes during a write. Keep acquisition and release on one worker
+    // thread, as Windows mutex ownership is thread-affine.
     private string CrossProcessGateName => "Local\\AutoTest.StationCatalog." +
         Convert.ToHexString(SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(
@@ -459,18 +460,36 @@ public sealed class StationEcuProjectRegistry
         await _writeGate.WaitAsync(ct);
         try
         {
-            using var processGate = new Semaphore(1, 1, CrossProcessGateName);
-            // Semaphore (unlike Mutex) may be released on a different thread
-            // after an await. Cancellation must never strand a waiter or
-            // cause the next ECU's routing update to run unprotected.
-            var winner = await Task.Run(() =>
-                WaitHandle.WaitAny([processGate, ct.WaitHandle]));
-            if (winner != 0) throw new OperationCanceledException(ct);
-            try
+            // Windows mutex ReleaseMutex must run on the acquiring thread.
+            // One dedicated worker owns the entire bounded disk transaction.
+            // A crashed writer abandons its mutex (rather than permanently
+            // consuming a semaphore count); the next writer then validates
+            // the actual saved registry bytes before making any changes.
+            await Task.Run(() =>
             {
-                await MutateOwnedAsync(change, ct);
-            }
-            finally { processGate.Release(); }
+                using var processGate = new Mutex(false, CrossProcessGateName);
+                var acquired = false;
+                try
+                {
+                    try
+                    {
+                        var winner = WaitHandle.WaitAny([processGate, ct.WaitHandle]);
+                        if (winner != 0)
+                            throw new OperationCanceledException(ct);
+                        acquired = true;
+                    }
+                    catch (AbandonedMutexException error) when (error.MutexIndex == 0)
+                    {
+                        acquired = true;
+                    }
+                    ct.ThrowIfCancellationRequested();
+                    MutateOwnedAsync(change, ct).GetAwaiter().GetResult();
+                }
+                finally
+                {
+                    if (acquired) processGate.ReleaseMutex();
+                }
+            });
         }
         finally { _writeGate.Release(); }
     }
