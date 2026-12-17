@@ -233,6 +233,7 @@ public sealed partial class HardwareConnectionService
         private readonly HardwareConnectionService _owner;
         private readonly UdsEndpointProfile _endpoint;
         private readonly long _generation;
+        private readonly long _stationEpoch;
         private readonly ushort _did;
         private readonly bool _generic;
         private readonly UdsTransportSettings? _transport;
@@ -266,11 +267,13 @@ public sealed partial class HardwareConnectionService
             _endpoint = endpoint;
             _did = did;
             _generation = usbGeneration;
+            _stationEpoch = owner.CurrentStationEpoch;
             _originalBridgeDrops = owner._bridge!.DroppedBeforeDecode;
             _originalHubDrops = owner._hub!.TotalDropped;
             // Subscribe before physical authorization/send. The long-lived
             // station monitor already consumes the real shared CAN hub.
             owner.FrameObserved += OnObserved;
+            owner.ConnectionChanged += OnConnectionChanged;
         }
 
         public bool HasLostFrames => Volatile.Read(ref _failed) != 0 ||
@@ -283,6 +286,12 @@ public sealed partial class HardwareConnectionService
         {
             Interlocked.Exchange(ref _failed, 1);
             _frames.Writer.TryComplete(new IOException(reason));
+        }
+
+        private void OnConnectionChanged(long currentEpoch)
+        {
+            if (currentEpoch != _stationEpoch)
+                Fail("UDS/DID 交换期间 USB 主控已断开或更换；旧会话响应无效。");
         }
 
         private void OnObserved(CanObservation observation)
@@ -351,10 +360,19 @@ public sealed partial class HardwareConnectionService
                 _endpoint.RequestCanId > 0x7FF, _endpoint.RequestCanId, raw);
             var payload = CanFrameCodec.ToUsbPayload(frame, StationCanWiring.Current);
             var usb = _owner._usb ?? throw new IOException("USB 已断开。");
-            if (usb.Generation != _generation || usb.State != UsbSessionState.Connected)
+            if (usb.Generation != _generation ||
+                _owner.CurrentStationEpoch != _stationEpoch ||
+                usb.State != UsbSessionState.Connected)
                 throw new IOException("诊断过程中 USB 会话已改变。");
             await usb.RequestAsync(MainControllerCodec.CanSend, payload,
-                TimeSpan.FromSeconds(3), ct);
+                TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+            if (_owner.CurrentStationEpoch != _stationEpoch ||
+                !ReferenceEquals(_owner._usb, usb) ||
+                usb.Generation != _generation ||
+                usb.State != UsbSessionState.Connected || HasLostFrames)
+                throw new IOException(
+                    "UDS 0x40 回执到达时 USB 主控已断开或 CAN 接收丢失；" +
+                    "原发送效果未知，禁止继续发送后续诊断帧。");
             _trace.Enqueue("TX ECU CAN 0x" + frame.Id.ToString("X") +
                 " [" + frame.Dlc + "] " + Convert.ToHexString(raw) +
                 " · USB ACK（不是 ECU ACK）");
@@ -378,6 +396,7 @@ public sealed partial class HardwareConnectionService
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             _owner.FrameObserved -= OnObserved;
+            _owner.ConnectionChanged -= OnConnectionChanged;
             _frames.Writer.TryComplete();
         }
     }
