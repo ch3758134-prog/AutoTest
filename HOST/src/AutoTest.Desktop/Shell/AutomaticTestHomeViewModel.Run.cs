@@ -629,6 +629,12 @@ public sealed partial class AutomaticTestHomeViewModel
         }
         finally
         {
+            // Preflight can return before it consumes the UI/physical START
+            // provenance (for example a project or device became unavailable
+            // after CanExecute was last evaluated). Never leave that stale
+            // pending request blocking a fresh green/software START.
+            if (!IsOperatorRunning)
+                _requestedProductionStartSource = null;
             Interlocked.Exchange(ref _startRequestInFlight, 0);
             RefreshOperatorCommands();
         }
