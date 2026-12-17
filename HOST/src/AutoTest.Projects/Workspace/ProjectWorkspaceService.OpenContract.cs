@@ -26,12 +26,25 @@ public sealed partial class ProjectWorkspaceService
         {
             ct.ThrowIfCancellationRequested();
             var path = ProjectPathPolicy.Normalize(root, asset.RelativePath);
-            byte[] bytes;
+            // TEST definition/sequence require real decoding here. Other
+            // assets only require an exact manifest SHA at project admission;
+            // do not allocate up to 64 MiB per WAVE/firmware resource just to
+            // compute the same digest while opening a large ECU project.
+            byte[]? bytes = null;
+            string fingerprint;
             try
             {
-                bytes = await BoundedProjectFileReader.ReadAsync(
-                    path, BoundedProjectFileReader.MaximumForKind(asset.Kind), ct)
-                    .ConfigureAwait(false);
+                var limit = BoundedProjectFileReader.MaximumForKind(asset.Kind);
+                if (asset.Kind is TestProjectKind or TestProgramKind)
+                {
+                    bytes = await BoundedProjectFileReader.ReadAsync(
+                        path, limit, ct).ConfigureAwait(false);
+                    fingerprint = Convert.ToHexString(
+                        System.Security.Cryptography.SHA256.HashData(bytes));
+                }
+                else
+                    fingerprint = await BoundedProjectFileReader.HashAsync(
+                        path, limit, ct).ConfigureAwait(false);
             }
             catch (IOException error)
             {
@@ -44,14 +57,15 @@ public sealed partial class ProjectWorkspaceService
                     "工程资源大小无效：" + asset.Name + "（" + error.Message +
                     "）。已取消打开，原有文件保持不变。");
             }
-            if (!asset.VerifyHash(bytes))
+            if (!string.Equals(asset.Sha256, fingerprint,
+                    StringComparison.OrdinalIgnoreCase))
                 throw new ProjectDataException("ECU_ASSET_CHANGED",
                     "工程资源与工程清单不一致：" + asset.Name +
                     "。已取消打开，不会重新标记或覆盖原文件。");
 
             if (asset.Kind == TestProjectKind)
             {
-                try { order = TestProjectCodec.Decode(bytes); }
+                try { order = TestProjectCodec.Decode(bytes!); }
                 catch (Exception error) when (error is InvalidDataException or FormatException)
                 {
                     throw new ProjectDataException("ECU_TEST_FORMAT",
@@ -62,7 +76,7 @@ public sealed partial class ProjectWorkspaceService
             {
                 try
                 {
-                    var raw = new UTF8Encoding(false, true).GetString(bytes);
+                    var raw = new UTF8Encoding(false, true).GetString(bytes!);
                     _ = TestDocumentCodec.Deserialize(raw);
                     cases.Add(asset.Id.Value);
                 }
