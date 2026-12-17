@@ -243,6 +243,7 @@ public sealed partial class ProjectWorkspaceService
         {
             var path = ProjectPathPolicy.Normalize(current.RootDirectory, asset.RelativePath);
             var loaded = await DbcDocumentStore.OpenAsync(path, ct).ConfigureAwait(false);
+            VerifyEditorAssetReceipt(asset, loaded.Receipt.Sha256);
             return new DbcEditorSession(current.Definition.Id, current.ManifestPath,
                 current.ManifestSha256, asset.Id, asset.Revision, asset.Name,
                 loaded.Document, loaded.Receipt);
@@ -309,6 +310,7 @@ public sealed partial class ProjectWorkspaceService
             var bytes = await BoundedProjectFileReader.ReadAsync(
                 path, 8 * 1024 * 1024, ct).ConfigureAwait(false);
             var hash = Convert.ToHexString(SHA256.HashData(bytes));
+            VerifyEditorAssetReceipt(asset, hash);
             var document = TestDocumentCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
             return new TestEditorSession(current.Definition.Id, current.ManifestPath,
                 asset.Id, asset.Revision, asset.Name, path, hash, document);
@@ -385,6 +387,7 @@ public sealed partial class ProjectWorkspaceService
         var bytes = await BoundedProjectFileReader.ReadAsync(
             path, 8 * 1024 * 1024, ct);
         var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        VerifyEditorAssetReceipt(asset, hash);
         return new TestProjectEditorSession(current.Definition.Id, current.ManifestPath,
             asset.Id, asset.Revision, asset.Name, path, hash, TestProjectCodec.Decode(bytes));
     }
@@ -559,6 +562,7 @@ public sealed partial class ProjectWorkspaceService
             var bytes = await BoundedProjectFileReader.ReadAsync(
                 path, 8 * 1024 * 1024, ct).ConfigureAwait(false);
             var sha = Convert.ToHexString(SHA256.HashData(bytes));
+            VerifyEditorAssetReceipt(asset, sha);
             var decoded = ProjectConfigurationCodec.Decode(asset.Kind, bytes);
             return new ProjectConfigurationSession(current.Definition.Id, current.ManifestPath,
                 asset.Id, asset.Revision, asset.Name, asset.Kind, path, sha, decoded);
@@ -972,6 +976,16 @@ public sealed partial class ProjectWorkspaceService
         if (string.IsNullOrWhiteSpace(name) || name.Length > 100 ||
             name != name.Trim() || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new ArgumentException("资源名称不能为空、不能包含文件名非法字符，长度不能超过 100 个字符。");
+    }
+
+    // All engineering editors must start from the SAME resource bytes declared
+    // by the open ECU project, even when another process modifies a file
+    // after admission. The editor must never make the altered file its base.
+    private static void VerifyEditorAssetReceipt(AssetEntry asset, string actualSha)
+    {
+        if (!string.Equals(actualSha, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new ProjectDataException("RESOURCE_CHANGED",
+                "工程资源“" + asset.Name + "”已在外部变化，与工程清单不一致；请重新打开工程。");
     }
 
     private static async Task EnsureManifestUnchangedAsync(OpenProjectContext current, CancellationToken ct)
