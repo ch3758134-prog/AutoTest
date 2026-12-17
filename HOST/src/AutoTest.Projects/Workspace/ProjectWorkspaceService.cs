@@ -181,7 +181,7 @@ public sealed partial class ProjectWorkspaceService
                 cancellationToken.ThrowIfCancellationRequested();
                 Directory.Move(staging, target); // refuses a pre-existing target
                 var finalManifest = ProjectStorageLayout.ManifestPath(target, name);
-                var hash = await HashFileAsync(finalManifest, cancellationToken).ConfigureAwait(false);
+                var hash = await HashFileAsync(finalManifest, CancellationToken.None).ConfigureAwait(false);
                 return new OpenProjectContext(verified, finalManifest, hash);
             }
             finally
@@ -741,9 +741,10 @@ public sealed partial class ProjectWorkspaceService
                     ct, expectedManifestSha256: current.ManifestSha256)
                         .ConfigureAwait(false);
                     committed = true;
-                    var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct)
-                        .ConfigureAwait(false);
-                    var hash = await HashFileAsync(current.ManifestPath, ct).ConfigureAwait(false);
+                    var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath,
+                        CancellationToken.None).ConfigureAwait(false);
+                    var hash = await HashFileAsync(current.ManifestPath,
+                        CancellationToken.None).ConfigureAwait(false);
                     return (Asset: added, Context: new OpenProjectContext(verified, current.ManifestPath, hash));
                 }
                 catch
@@ -801,8 +802,9 @@ public sealed partial class ProjectWorkspaceService
             next = next.WithRevision().Validate();
             await ProjectRepository.SaveDefinitionAsync(next, current.ManifestPath,
                     ct, expectedManifestSha256: current.ManifestSha256);
-            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct);
-            var hash = await HashFileAsync(current.ManifestPath, ct);
+            var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath,
+                CancellationToken.None);
+            var hash = await HashFileAsync(current.ManifestPath, CancellationToken.None);
             Current = new OpenProjectContext(verified, current.ManifestPath, hash);
             NotifyCurrentChanged();
         }
@@ -991,9 +993,10 @@ public sealed partial class ProjectWorkspaceService
                 await ProjectRepository.SaveDefinitionAsync(editor.Current, current.ManifestPath,
                     ct, expectedManifestSha256: current.ManifestSha256)
                     .ConfigureAwait(false);
-                var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath, ct)
-                    .ConfigureAwait(false);
-                var hash = await HashFileAsync(current.ManifestPath, ct).ConfigureAwait(false);
+                var verified = await ProjectRepository.OpenDefinitionAsync(current.ManifestPath,
+                    CancellationToken.None).ConfigureAwait(false);
+                var hash = await HashFileAsync(current.ManifestPath,
+                    CancellationToken.None).ConfigureAwait(false);
                 return new OpenProjectContext(verified, current.ManifestPath, hash);
             }, ct);
             Current = updated;
