@@ -187,6 +187,19 @@ public static class ProductionInspectionArchive
              dropped.GetInt64() != 0))
             throw new InvalidDataException(
                 "正式检测的连续 CAN 采集为空或存在丢帧，禁止提交。");
+        // The capture's malformed 0x41 notifications are part of its
+        // incomplete receive evidence, although they never appear as valid
+        // CAN_RX JSONL rows. Preserve the breakdown without changing the
+        // immutable schema of older verified archives.
+        if (root.TryGetProperty("CanMalformedIndications", out var malformedNode))
+        {
+            if (malformedNode.ValueKind != JsonValueKind.Number ||
+                !malformedNode.TryGetInt64(out var malformed) || malformed < 0 ||
+                !root.TryGetProperty("DroppedEvents", out var lossNode) ||
+                !lossNode.TryGetInt64(out var lost) || lost < malformed)
+                throw new InvalidDataException(
+                    "检测归档的 CAN 格式异常数与不完整证据总数矛盾。");
+        }
         var listed = root.GetProperty("Files");
         if (listed.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("检测档案证据清单无效。");
