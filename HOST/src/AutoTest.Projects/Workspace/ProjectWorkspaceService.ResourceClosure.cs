@@ -33,6 +33,26 @@ public sealed partial class ProjectWorkspaceService
     }
 
     /// <summary>
+    /// The asset's SHA is not a complete editing-session version: another
+    /// user may save a new revision and then restore the original bytes, or
+    /// rename/move an asset without changing its content.
+    /// </summary>
+    private static void RequireCurrentEditorAsset(
+        OpenProjectContext project, AssetEntry asset, int expectedRevision,
+        string expectedSha256, string expectedPath)
+    {
+        var actualPath = ProjectPathPolicy.Normalize(
+            project.RootDirectory, asset.RelativePath);
+        if (asset.Revision != expectedRevision ||
+            !string.Equals(asset.Sha256, expectedSha256,
+                StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(actualPath, Path.GetFullPath(expectedPath),
+                StringComparison.OrdinalIgnoreCase))
+            throw new ProjectDataException("EDITOR_SESSION_STALE",
+                "资源已经更新或移动，请重新打开编辑器再保存。");
+    }
+
+    /// <summary>
     /// An unchanged document is still an editor SAVE request. It must not
     /// report success after a project switch, a newer asset revision, an
     /// external manifest replacement or a file change on disk.
@@ -40,7 +60,7 @@ public sealed partial class ProjectWorkspaceService
     /// </summary>
     private async Task VerifyUnchangedEditorSessionAsync(
         ProjectId projectId, string manifestPath, AssetId assetId,
-        int revision, string savedSha256, CancellationToken ct,
+        int revision, string savedSha256, string expectedPath, CancellationToken ct,
         Action<ProjectDefinition>? validateReferences = null)
     {
         await _writeLock.WaitAsync(ct);
@@ -56,11 +76,11 @@ public sealed partial class ProjectWorkspaceService
             await EnsureManifestUnchangedAsync(current, ct).ConfigureAwait(false);
             var asset = current.Definition.Assets.SingleOrDefault(
                 a => a.Id == assetId);
-            if (asset is null || asset.Revision != revision ||
-                !string.Equals(asset.Sha256, savedSha256,
-                    StringComparison.OrdinalIgnoreCase))
+            if (asset is null)
                 throw new ProjectDataException("EDITOR_SESSION_STALE",
-                    "该资源在其他位置已经更新，请重新打开后保存。");
+                    "该资源已从当前工程移除，请重新打开编辑器。");
+            RequireCurrentEditorAsset(current, asset, revision,
+                savedSha256, expectedPath);
             var path = ProjectPathPolicy.Normalize(current.RootDirectory,
                 asset.RelativePath);
             var actual = await HashFileAsync(path, ct).ConfigureAwait(false);
