@@ -91,6 +91,27 @@ public sealed class StandaloneProductionHostTests
                 Assert.Null(typeof(StationEcuProjectsWindow).GetMethod(
                     "InitializeComponent",
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));
+                // The station may begin physical work while an engineer is
+                // choosing a file. Even if a modal dialog was opened while
+                // idle, the actual registry mutation must recheck ownership.
+                var lockedWindow = new StationEcuProjectsWindow(
+                    registry, () => false, () => { });
+                var modify = typeof(StationEcuProjectsWindow).GetMethod(
+                    "ModifyAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                var executed = false;
+                var rejected = (Task)modify.Invoke(lockedWindow,
+                    [(Func<Task>)(() =>
+                    {
+                        executed = true;
+                        return Task.CompletedTask;
+                    })])!;
+                rejected.GetAwaiter().GetResult();
+                Assert.False(executed);
+                var status = (TextBlock)typeof(StationEcuProjectsWindow)
+                    .GetField("_status", BindingFlags.Instance |
+                        BindingFlags.NonPublic)!.GetValue(lockedWindow)!;
+                Assert.Contains("工位正在执行检测", status.Text);
+                lockedWindow.Close();
                 initialized = true;
                 window.Close();
             }
