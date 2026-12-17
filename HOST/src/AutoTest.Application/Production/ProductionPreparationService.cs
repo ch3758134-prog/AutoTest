@@ -217,6 +217,10 @@ public static class ProductionPreparationService
             .ConfigureAwait(false)
             ?? throw new InvalidDataException("当前工程没有保存原生 FLASH 配置。");
         var profile = draft.Profile;
+        // The physical DUT was selected by this saved project model.
+        // A mismatched native FLASH profile must fail before clamp/IGN,
+        // not after the first destructive programming request.
+        profile.RequireProjectModel(actual.EcuModelCode);
         var profileSha = draft.ProfileSha256;
         var frozenJob = await Task.Run(() =>
             NativeFlashJobBuilder.Freeze(profile, opened.RootDirectory),
