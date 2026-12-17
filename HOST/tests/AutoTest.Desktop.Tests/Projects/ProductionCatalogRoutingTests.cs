@@ -229,6 +229,20 @@ public sealed class ProductionCatalogRoutingTests
             var registered = Assert.Single(await reopened.ListAsync());
             Assert.Equal(newManifest, registered.ManifestPath);
             Assert.Equal(project.ProjectId, registered.ProjectId);
+
+            // A station file written before the route-sync fix may still
+            // contain a selected path that no longer exists. The catalog's
+            // current location is authoritative, including after restart.
+            await File.WriteAllTextAsync(registryPath,
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    Schema = 2,
+                    Selected = project,
+                    Projects = new[] { moved }
+                }));
+            var legacySelection = new StationEcuProjectRegistry(registryPath);
+            Assert.Equal(newManifest,
+                (await legacySelection.GetSelectedAsync())?.ManifestPath);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
