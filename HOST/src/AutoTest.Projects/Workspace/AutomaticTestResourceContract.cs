@@ -136,7 +136,7 @@ public static class AutomaticTestResourceContract
                 // physical evidence. A container whose entire subtree is
                 // disabled or empty cannot authorize a production cycle.
                 if (node.Slots.Count == 0 ||
-                    node.Slots.Values.Any(HasEnabledTestAction))
+                    node.Slots.Values.Any(children => HasEnabledTestAction(children)))
                     return true;
             }
             return false;
