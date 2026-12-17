@@ -60,10 +60,21 @@ public sealed class ProductionCatalogRoutingTests
                     System.Reflection.BindingFlags.NonPublic |
                     System.Reflection.BindingFlags.Instance)!
                 .GetValue(registry)!;
-            using var otherWindow = new Semaphore(1, 1, gateName);
-            Assert.True(otherWindow.WaitOne(0));
+            using var locked = new ManualResetEventSlim();
+            using var released = new ManualResetEventSlim();
+            var owner = Task.Run(() =>
+            {
+                // A different thread represents the other EXE. A Windows
+                // mutex must be released on that SAME owner thread.
+                using var otherWindow = new Mutex(false, gateName);
+                otherWindow.WaitOne();
+                locked.Set();
+                try { released.Wait(); }
+                finally { otherWindow.ReleaseMutex(); }
+            });
             try
             {
+                Assert.True(locked.Wait(TimeSpan.FromSeconds(5)));
                 using var deadline = new CancellationTokenSource(
                     TimeSpan.FromMilliseconds(250));
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
@@ -72,10 +83,50 @@ public sealed class ProductionCatalogRoutingTests
                 Assert.Empty(Directory.EnumerateFiles(root,
                     "station.json.*.tmp"));
             }
-            finally { otherWindow.Release(); }
+            finally
+            {
+                released.Set();
+                await owner;
+            }
             await registry.AddAsync(project);
             Assert.Equal(project.ProjectId,
                 Assert.Single(await registry.ListAsync()).ProjectId);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task StationRegistryRecoversAnAbandonedWindowsWriterMutex()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var created = await workspace.CreateAsync("ECU", root);
+            var project = await StationEcuProjectRegistry.OpenProjectAsync(
+                created.ManifestPath);
+            var file = Path.Combine(root, "station.json");
+            var registry = new StationEcuProjectRegistry(file);
+            var name = (string)typeof(StationEcuProjectRegistry)
+                .GetProperty("CrossProcessGateName",
+                    System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Instance)!
+                .GetValue(registry)!;
+            // The owner thread terminates without releasing its mutex,
+            // just as a production process can crash during a registry edit.
+            var owner = new Thread(() =>
+            {
+                using var gate = new Mutex(false, name);
+                Assert.True(gate.WaitOne(0));
+            });
+            owner.Start();
+            Assert.True(owner.Join(TimeSpan.FromSeconds(5)));
+
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await registry.AddAsync(project, limit.Token);
+            Assert.Equal(project.ProjectId,
+                Assert.Single(await registry.ListAsync()).ProjectId);
+            Assert.False(File.Exists(file + ".bak"));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
