@@ -80,6 +80,25 @@ public sealed class StandaloneApplicationResourceTests
     }
 
     [Fact]
+    public void TestEditorStopButtonCannotRevokeUnrelatedAutosaveOrInspectorActivity()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "WorkbenchContracts",
+            "TestEditorViewModel.cs"));
+        var start = source.IndexOf(
+            "StopRunCommand = new DelegateCommand(", StringComparison.Ordinal);
+        var end = source.IndexOf("RefreshMappings();", start,
+            StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var stop = source[start..end];
+        Assert.Contains("_runLaunchPending ||", stop);
+        Assert.Contains("_singleRunCancellation is not null && IsBusy", stop);
+        Assert.Contains("if (_singleRunCancellation is not null)", stop);
+        Assert.DoesNotContain("() => IsBusy || _runLaunchPending", stop);
+        Assert.Contains("_realTest.RequestStop();", stop);
+    }
+
+    [Fact]
     public void ProductionLoadsOnlyRelevantSharedThemeResources()
     {
         var desktopApp = Path.Combine(Root, "Desktop", "App.xaml");
