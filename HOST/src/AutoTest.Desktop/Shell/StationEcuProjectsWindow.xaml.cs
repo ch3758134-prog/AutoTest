@@ -296,7 +296,7 @@ public sealed class StationEcuProjectsWindow : Window
     private Task ShowSelectionAsync()
     {
         var selected = Selected;
-        var enabled = selected is not null && !_busy;
+        var enabled = selected is not null && !_busy && _canEdit();
         SetEditorEnabled(enabled);
         _name.Text = selected?.Name ?? "";
         _model.Text = selected?.Model ?? "";
@@ -326,6 +326,9 @@ public sealed class StationEcuProjectsWindow : Window
         await ModifyAsync(async () =>
         {
             var project = await _registry.ImportFileAsync(dialog.FileName);
+            if (!_canEdit())
+                throw new InvalidOperationException(
+                    "工位已开始检测，本次导入尚未登记到工程列表。");
             await _registry.AddAsync(project);
             await RefreshAsync(project.ProjectId);
             _status.Text = "工程已添加。型号和客户由工程调试端维护。";
@@ -375,7 +378,13 @@ public sealed class StationEcuProjectsWindow : Window
         _busy = true;
         SetEditorEnabled(false);
         _status.Text = "";
-        try { await action(); }
+        try
+        {
+            if (!_canEdit())
+                throw new InvalidOperationException(
+                    "工位正在执行检测，当前不能修改工程列表。");
+            await action();
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             _status.Text = "操作未保存：" + error.Message;
@@ -383,7 +392,7 @@ public sealed class StationEcuProjectsWindow : Window
         finally
         {
             _busy = false;
-            SetEditorEnabled(Selected is not null);
+            SetEditorEnabled(Selected is not null && _canEdit());
         }
     }
 }
