@@ -929,7 +929,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 // Use the already established stop/0x52/cleanup workflow.
                 // A capture failure must never be labelled an operator red
                 // button press, but must block the next ECU until inspected.
-                RequestEmergencyStop("生产记录写入失败：" + error.Message);
+                RequestEmergencyStop("生产记录写入失败：" + error.Message,
+                    evidenceFailure: true);
             });
         }
     }
