@@ -71,8 +71,13 @@ public sealed class StandaloneApplicationResourceTests
         // Ingress counters are reserved only for actually enqueued events.
         Assert.Contains("_queue.Writer.TryWrite(row)", source[append..observe]);
         Assert.DoesNotContain("JsonSerializer.Serialize(", source[append..writer]);
-        // The sole existing disk writer serializes those immutable envelopes.
-        Assert.Contains("JsonSerializer.Serialize(row)", source[writer..close]);
+        Assert.DoesNotContain("Convert.ToHexString(", source[append..writer]);
+        // The existing single writer renders both physical RX and USB
+        // TX-ACK rows without changing the archived JSONL schema.
+        Assert.Contains("CapturedRx rx => JsonSerializer.Serialize(new", source[writer..close]);
+        Assert.Contains("CapturedTxAck tx => JsonSerializer.Serialize(new", source[writer..close]);
+        Assert.Contains("Convert.ToHexString(rx.Frame.Data.AsSpan())", source[writer..close]);
+        Assert.Contains("Convert.ToHexString(tx.Frame.Data.AsSpan())", source[writer..close]);
         Assert.Contains("_queue.Reader.ReadAllAsync()", source[writer..close]);
         Assert.Contains(".ConfigureAwait(false)", source[writer..close]);
         Assert.Contains("stream.Flush(flushToDisk: true)", source[writer..close]);
