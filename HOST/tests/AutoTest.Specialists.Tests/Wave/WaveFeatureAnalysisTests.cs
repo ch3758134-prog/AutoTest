@@ -74,6 +74,31 @@ public sealed class WaveFeatureAnalysisTests
     }
 
     [Fact]
+    public void SmallSameUnitZeroJitterDoesNotBlockRealOtherMotorCrop()
+    {
+        var active = Action();
+        var quietNoise = Series(t => 0.007 * Math.Sin(t * 17));
+        var proposed = WaveCropAnalysis.Suggest([active, quietNoise], []);
+        Assert.True(proposed.Reliable, proposed.Reason);
+        Assert.InRange(proposed.StartSeconds!.Value, .5, 1.2);
+        Assert.InRange(proposed.EndSeconds!.Value, 4.3, 5.0);
+    }
+
+    [Fact]
+    public void SmallButCompleteSecondMotorActionIsNotDiscardedAsJitter()
+    {
+        var dominant = Action();
+        var smallAction = Series(t => t >= .45 && t < .85 ? .02 : 0);
+        var proposed = WaveCropAnalysis.Suggest([dominant, smallAction], []);
+        Assert.True(proposed.Reliable, proposed.Reason);
+        // Even at far below 0.5% of the larger motor current, a complete
+        // second action has actual departure and return boundaries.
+        Assert.True(proposed.StartSeconds!.Value < .6,
+            "The real smaller motor operation was clipped away.");
+        Assert.True(proposed.EndSeconds!.Value > 4.3);
+    }
+
+    [Fact]
     public void TwoMotorCaptureStillRejectsUnfinishedCompanionMotorAction()
     {
         var active = Action();
