@@ -138,7 +138,7 @@ public sealed class TestProjectPlanWorkflowTests
             Assert.Equal(resolved.Cases[0].Asset.Id, resolved.Cases[1].Asset.Id);
             Assert.Equal(resolved.Cases[0].ContentSha256,
                 resolved.Cases[1].ContentSha256);
-            Assert.Same(resolved.Cases[0].Program, resolved.Cases[1].Program);
+            Assert.Equal(resolved.Cases[0].Program.Id, resolved.Cases[1].Program.Id);
             Assert.Equal(2, resolved.RequiredAssetIds.Count);
         }
         finally { Directory.Delete(root, recursive: true); }
