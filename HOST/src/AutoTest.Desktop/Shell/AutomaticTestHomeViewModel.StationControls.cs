@@ -135,15 +135,15 @@ public sealed partial class AutomaticTestHomeViewModel
     /// decides the actual safe state. This USB software input is NOT a certified
     /// hardwired E-stop, nor evidence of mechanical release.</summary>
     private void RequestEmergencyStop(string source, byte? pressedLevel = null,
-        bool evidenceFailure = false)
+        bool systemFault = false)
     {
         if (pressedLevel.HasValue) _lastPhysicalStopPressedLevel = pressedLevel;
         if (_emergencyStopLatched) return;
         if (_operatorCancellationReason.Length == 0)
             _operatorCancellationReason = source + "：已请求停止检测";
         _emergencyStopLatched = true;
-        AddOperatorEvent(source + (evidenceFailure
-            ? " · 记录故障已锁定工位，正在中止运行与受控收尾；不是实体红色按钮输入。"
+        AddOperatorEvent(source + (systemFault
+            ? " · 工位异常已锁定，正在中止运行与受控收尾；不是实体红色按钮输入。"
             : " · 已锁定工位，正在请求中止与受控收尾；不保证机械急停。"));
         _resumeSignal?.TrySetResult(true);
         _operatorStop?.Cancel();
@@ -155,14 +155,14 @@ public sealed partial class AutomaticTestHomeViewModel
         var stopEpoch = _hardware.CurrentStationEpoch;
         _ = StopMcuBroadcastOnEmergencyAsync(stopEpoch);
         if (IsOperatorRunning)
-            OperatorRunState = evidenceFailure
-                ? "证据记录故障 · 正在处理 FLASH/TEST 和夹具受控收尾"
+            OperatorRunState = systemFault
+                ? "工位异常中止 · 正在处理 FLASH/TEST 和夹具受控收尾"
                 : "红色紧急中止 · 正在处理 FLASH/TEST 和夹具收尾";
         else
-            InvalidateScan(evidenceFailure
-                ? "证据记录故障已锁定工位：核查存储和现场状态后复位重扫。"
+            InvalidateScan(systemFault
+                ? "工位异常已锁定：核查故障原因和现场状态后复位重扫。"
                 : "紧急中止锁定：确认现场状态、复位后重新扫码。");
-        ShowProductionLamp(1, evidenceFailure ? "记录故障锁定" : "紧急中止");
+        ShowProductionLamp(1, systemFault ? "工位异常锁定" : "紧急中止");
         RefreshStationControls();
     }
 
