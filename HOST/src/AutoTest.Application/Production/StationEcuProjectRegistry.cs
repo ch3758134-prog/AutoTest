@@ -434,9 +434,20 @@ public sealed class StationEcuProjectRegistry
                 if (bytes.Length is < 2 or > 1_000_000)
                     throw new InvalidDataException(
                         "工位工程列表已超出可打开的文件大小，拒绝保存。");
-                await File.WriteAllBytesAsync(temp, bytes, ct);
+                // The station barcode routing list is not an ephemeral UI
+                // preference. Persist the complete bounded candidate before
+                // replacing the prior selected ECU and its project routes.
+                await using (var output = new FileStream(temp, FileMode.CreateNew,
+                    FileAccess.Write, FileShare.None, 16384,
+                    FileOptions.Asynchronous | FileOptions.WriteThrough))
+                {
+                    await output.WriteAsync(bytes, ct);
+                    output.Flush(flushToDisk: true);
+                }
+                ct.ThrowIfCancellationRequested();
                 if (File.Exists(_file))
                     File.Copy(_file, _file + ".bak", overwrite: true);
+                ct.ThrowIfCancellationRequested();
                 File.Move(temp, _file, overwrite: true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
