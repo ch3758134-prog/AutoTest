@@ -96,6 +96,12 @@ public sealed class StandaloneApplicationResourceTests
         Assert.Contains("if (_singleRunCancellation is not null)", stop);
         Assert.DoesNotContain("() => IsBusy || _runLaunchPending", stop);
         Assert.Contains("_realTest.RequestStop();", stop);
+        // A STOP during asynchronous preparation should display a canceled
+        // launch, not an ECU execution failure or fabricated TEST verdict.
+        Assert.Contains("catch (OperationCanceledException) when (_runLaunchCancelled)",
+            source);
+        Assert.Contains("步骤运行准备已取消", source);
+        Assert.Contains("运行准备已取消，未启动实体操作", source);
     }
 
     [Fact]
