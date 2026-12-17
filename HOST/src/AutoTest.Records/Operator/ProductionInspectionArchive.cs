@@ -557,8 +557,10 @@ public static class ProductionInspectionArchive
                         !entry.TryGetProperty("Data", out var dataField) ||
                         dataField.ValueKind != JsonValueKind.String ||
                         dataField.GetString() is not { } data ||
-                        data.Length < 2 * dlc || data.Length > 16 ||
-                        data.Length % 2 != 0 || !data.All(Uri.IsHexDigit))
+                        // Classic CAN's payload contains exactly DLC
+                        // bytes. Extra bytes would be a fabricated padded
+                        // frame, not the received ECU/KEY observation.
+                        data.Length != 2 * dlc || !data.All(Uri.IsHexDigit))
                         throw new InvalidDataException("CAN 记录缺少有效时间、总线或帧字段。");
                     var kind = kindField.GetString();
                     if (kind == "CAN_RX_OBSERVED")
