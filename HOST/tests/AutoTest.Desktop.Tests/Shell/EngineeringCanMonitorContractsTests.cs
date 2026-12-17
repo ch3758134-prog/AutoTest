@@ -58,6 +58,23 @@ public sealed class EngineeringCanMonitorContractsTests
     }
 
     [Fact]
+    public void CanTxAckMonitorTimestampIsCapturedBeforeDispatcherBatch()
+    {
+        var monitor = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "SourceContracts", "MainWindowViewModel.CanMonitor.cs"));
+        Assert.Contains("CanFrame? TxAck, DateTimeOffset? TxAckAtUtc", monitor);
+        Assert.Contains(
+            "new CanDisplayEvent(null, frame, DateTimeOffset.UtcNow)", monitor);
+        var row = monitor.IndexOf(
+            "if (entry.TxAck is { } sent)", StringComparison.Ordinal);
+        Assert.True(row >= 0);
+        Assert.Contains("entry.TxAckAtUtc",
+            monitor[row..Math.Min(monitor.Length, row + 650)]);
+        Assert.DoesNotContain("DateTimeOffset.Now.ToString",
+            monitor[row..Math.Min(monitor.Length, row + 650)]);
+    }
+
+    [Fact]
     public void SharedMcuStatusReadbackCannotPoisonHardwareCacheAfterUsbFault()
     {
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
