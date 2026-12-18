@@ -9,6 +9,41 @@ namespace AutoTest.Desktop.Tests.Shell;
 public sealed class ProductionInterruptionPresentationTests
 {
     [Fact]
+    public void PhysicalScannerGenerationIsPinnedAcrossBothWorkspacesAndFinalStart()
+    {
+        Assert.NotNull(typeof(SerialScannerWorkbenchViewModel).GetMethod(
+            nameof(SerialScannerWorkbenchViewModel.CurrentSourceGeneration)));
+        Assert.NotNull(typeof(SerialScannerWorkbenchViewModel).GetProperty(
+            nameof(SerialScannerWorkbenchViewModel.PhysicalSourceGeneration)));
+        var physical = new FrozenScanIdentity(Guid.NewGuid(),
+            DateTimeOffset.UtcNow, "COM5", "HYDEPB-LvTong-001",
+            FrozenScanSource.ProductionFixedMarker, "HYDEPB-LvTong",
+            "slot-1", "", "fixture-hash")
+        {
+            ScannerSourceGeneration = 7
+        };
+        Assert.Equal(7, physical.ScannerSourceGeneration);
+
+        var root = Path.Combine(AppContext.BaseDirectory, "OperatorContracts");
+        var scanner = File.ReadAllText(Path.Combine(root,
+            "AutomaticTestHomeViewModel.Scanner.cs"));
+        var production = File.ReadAllText(Path.Combine(root,
+            "AutomaticTestHomeViewModel.Catalog.cs"));
+        var execution = File.ReadAllText(Path.Combine(root,
+            "AutomaticTestHomeViewModel.Run.cs"));
+        Assert.Contains(
+            "nameof(SerialScannerWorkbenchViewModel.PhysicalSourceGeneration)",
+            scanner);
+        Assert.Contains("ScannerSourceGeneration = sourceGeneration", scanner);
+        Assert.Contains("ScannerSourceGeneration = sourceGeneration", production);
+        Assert.Contains("_scanner.CurrentSourceGeneration(port) != sourceGeneration",
+            production);
+        Assert.Contains("scan.ScannerSourceGeneration !=", execution);
+        Assert.Contains("_scanner.CurrentSourceGeneration(scan.ScannerPort)",
+            execution);
+    }
+
+    [Fact]
     public void FlashSecurityGateFiltersOperatorCanButNotRealFlashTransport()
     {
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
