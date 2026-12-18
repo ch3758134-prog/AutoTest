@@ -118,7 +118,9 @@ public static class AutomaticTestResourceContract
         // ProjectExecutionSession, or the UI will reject a valid project that
         // the real shared executor is designed to run.
         var inheritedVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        static bool HasEnabledTestAction(IEnumerable<StepNode> nodes)
+        var hasFunctionalJudgement = false;
+        static bool HasEnabledTestAction(IEnumerable<StepNode> nodes,
+            bool judgementOnly = false)
         {
             foreach (var node in nodes)
             {
@@ -135,8 +137,12 @@ public static class AutomaticTestResourceContract
                 // Sequence, If, Loop and Switch are containers, not
                 // physical evidence. A container whose entire subtree is
                 // disabled or empty cannot authorize a production cycle.
-                if (node.Slots.Count == 0 ||
-                    node.Slots.Values.Any(children => HasEnabledTestAction(children)))
+                if (node.Slots.Count == 0 &&
+                    (!judgementOnly || node.Type is
+                        ("Expect" or "AssertSignal" or "WaitUntil" or
+                         "WaveCheck" or "WaveCompare")) ||
+                    node.Slots.Values.Any(children =>
+                        HasEnabledTestAction(children, judgementOnly)))
                     return true;
             }
             return false;
@@ -188,6 +194,13 @@ public static class AutomaticTestResourceContract
                         "TEST 步骤", "缺少正式检测步骤", entry.DisplayName,
                         "请在用例的 TEST 阶段添加实际检测步骤。",
                         entry.PackageAssetId, entry.ItemId);
+                // An action-only plan may legitimately run in engineering,
+                // but a formal production cycle must not erase firmware and
+                // finish as NotJudged after hundreds of successful Write/Wait
+                // operations. At least ONE reachable judgement must exist
+                // across the entire ordered TEST (not necessarily each case).
+                hasFunctionalJudgement |= HasEnabledTestAction(
+                    effective.Get(TestPhase.Test), judgementOnly: true);
                 var prepared = new PlanCompiler().Prepare(effective,
                     allowRealOperations: true, inheritedVariables: inheritedVariables);
                 foreach (var error in prepared.Diagnostics)
@@ -301,6 +314,11 @@ public static class AutomaticTestResourceContract
                     entry.ItemId);
             }
         }
+        if (included.Count > 0 && !hasFunctionalJudgement)
+            Flag("整组 TEST 没有启用的功能判定步骤，无法生成正式生产 PASS/FAIL。",
+                "PROJECT:NO_JUDGEMENT", "TEST 步骤", "缺少功能判定", tree.Name,
+                "至少添加一个实际启用的期望判定、信号判定、条件等待或波形比较。",
+                projectAsset.Id.Value);
         return new(projectAsset, cases.AsReadOnly(), issues.AsReadOnly())
         {
             DependencyGroups = ResourceDependencyGroup.Group(details),
