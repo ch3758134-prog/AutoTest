@@ -119,6 +119,29 @@ public sealed class StationEcuProjectRegistry
             definition.CustomerCode ?? "", definition);
     }
 
+    /// <summary>
+    /// START checks the identity of the existing barcode-to-project route
+    /// without resolving a second barcode or selecting a different project.
+    /// The pinned TEST/FLASH bytes are checked separately by the existing
+    /// production freezer. A removed or relocated route invalidates the scan.
+    /// </summary>
+    public async Task RequireUnchangedBindingAsync(
+        Guid projectId, string expectedManifestPath, CancellationToken ct = default)
+    {
+        if (projectId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(expectedManifestPath))
+            throw new InvalidDataException("扫码冻结的工程身份无效，请重新扫码。");
+        var saved = await ReadAsync(ct);
+        var registered = saved.Projects.SingleOrDefault(x =>
+            x.ProjectId == projectId);
+        if (registered is null ||
+            !string.Equals(Path.GetFullPath(registered.ManifestPath),
+                Path.GetFullPath(expectedManifestPath),
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(
+                "扫码后工位工程绑定已被移除或重新定位；当前 START 已取消，请重新扫码。");
+    }
+
     /// <summary>生产界面只显示一行一个 ProjectId，缺失工程保留原路径供重新定位。</summary>
     public async Task<IReadOnlyList<StationEcuProject>> ListAsync(
         CancellationToken ct = default)
