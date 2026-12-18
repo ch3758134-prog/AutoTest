@@ -1239,6 +1239,8 @@ public sealed partial class AutomaticTestHomeViewModel
                     ? FrozenScanSource.ProductionFixedMarker : FrozenScanSource.EngineeringRaw) ||
                 !string.Equals(scan.RawBarcode, _activeRunBarcode,
                     StringComparison.Ordinal) ||
+                scan.ScannerSourceGeneration !=
+                    _scanner.CurrentSourceGeneration(scan.ScannerPort) ||
                 frozen.ProjectId != plan.Project.Definition.Id.Value)
                 throw new InvalidDataException(
                     "工程扫码身份或工位夹具设置已改变，不能复用原物理许可。");
