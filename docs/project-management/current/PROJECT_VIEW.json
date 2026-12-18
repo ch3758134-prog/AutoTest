@@ -3,13 +3,13 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-17T09:53:33Z",
+  "asOf": "2026-12-18T01:25:01Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "AutoTest · R1 是唯一活跃源码基线；GitHub 管理日志仍是正式项目状态的唯一记录，C0 管理接入候审，C1～C6 源码持续收敛，C7 正式交付验收 NO-GO。当前真实源码已覆盖双 EXE 共享 OperatorUI、单一工程有序 TEST/DBC/WAVE/FLASH、扫码绑定、真实 USB/CAN/KEY_SIM/夹具/IGN、烧录和逐台归档。最近连续源改包括工程包导出隔离安装验证和固件指纹闭包、跨进程工位工程目录原子事务及崩溃恢复、型号-烧录一致性、空白或零次 TEST 阻止生产、报告及工位灯终态一致性、损坏历史隔离，以及 FLASH 安全 Seed/Key 入队抑制与发送日志载荷隐藏。相关回归均仅已提交源码，未经 Windows Release、xUnit、双 EXE 启动和实际主控/ECU/扫码/气动夹具的同 SHA 验证；产品没有达到可放行或正式交付条件。不修改 main，不伪造测试与接受。",
+  "summary": "AutoTest R1 唯一源码权威，Project-AI-Sys M2 的 PROJECT_MANAGEMENT.json 仍唯一承载 C0～C7 的正式进展/验收状态；当前 C0 管理接入成果已提交候审，C1～C6 源码持续实施，C7 Windows/ECU 产品验收没有同 SHA PASS 证据（NO-GO）。本阶段已真实推进：双 EXE 共享产品执行和工位路由、生产 TEST 必须具备可执行功能判定而工程动作型调试保留、同 SHA 工程包并发安装与独立校验、物理 START 前核对扫码工程仍被登记、COM/HID 同路径重连必须重新扫码、FLASH 安全访问原始载荷保护、生产 ZIP/历史/坏文件隔离。真实代码修改与回归测试已提交 R1；没有执行最新版本 Windows Release、xUnit、双 EXE 启动或主控/ECU/夹具实物验证。不能把源码合并到 main 或宣称可正式放行。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "68f054e5ec699a3c895756e99d2304222da66aa6"
+      "sha": "efda0803441719087b7d1a52d8995768261a87b5"
     }
   ],
   "sources": [
@@ -1227,6 +1227,41 @@
       "id": "r1-dec17-records-tests",
       "title": "混合损坏与正常生产历史记录回归",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/68f054e5ec699a3c895756e99d2304222da66aa6/HOST/tests/AutoTest.Records.Tests/ProductionInspectionArchiveTests.cs"
+    },
+    {
+      "id": "r1-1217-formal-judgement",
+      "title": "生产整组 TEST 至少一项真正启用的功能判定、工程动作调试仍可执行",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/efda0803441719087b7d1a52d8995768261a87b5/HOST/src/AutoTest.Projects/Workspace/AutomaticTestResourceContract.cs"
+    },
+    {
+      "id": "r1-1217-dual-projection",
+      "title": "Engineering/Production 两 EXE 对同一 TEST 的不同正式执行资格",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/efda0803441719087b7d1a52d8995768261a87b5/HOST/src/AutoTest.Application/Production/AutomaticTestPlanService.cs"
+    },
+    {
+      "id": "r1-1217-atpkg-race",
+      "title": "相同内容工程包并发导入及独立安装校验",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/efda0803441719087b7d1a52d8995768261a87b5/HOST/src/AutoTest.Application/Production/ProductionProjectPackageService.cs"
+    },
+    {
+      "id": "r1-1217-scan-generation",
+      "title": "扫码 COM/HID 物理连接代次与同编号重扫",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/efda0803441719087b7d1a52d8995768261a87b5/HOST/src/AutoTest.Desktop/Shell/SerialScannerWorkbenchViewModel.cs"
+    },
+    {
+      "id": "r1-1217-scan-boundary",
+      "title": "扫码工程绑定在 START 前重新核对 ProjectId/路径",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/efda0803441719087b7d1a52d8995768261a87b5/HOST/src/AutoTest.Application/Production/StationEcuProjectRegistry.cs"
+    },
+    {
+      "id": "r1-1217-test-regression",
+      "title": "TEST 正式判定、包导出并发、旧目录损坏与重新定位回归",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/efda0803441719087b7d1a52d8995768261a87b5/HOST/tests/AutoTest.Desktop.Tests/Projects/ProductionCatalogRoutingTests.cs"
+    },
+    {
+      "id": "r1-1217-scan-regression",
+      "title": "冻结扫码来源代次的软件边界回归",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/efda0803441719087b7d1a52d8995768261a87b5/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
     }
   ],
   "topics": [
@@ -1872,6 +1907,19 @@
         "r1-dec17-history",
         "r1-dec17-security-tests",
         "r1-dec17-records-tests"
+      ]
+    },
+    {
+      "title": "R1 · 生产判定前移、双 EXE 工程路由/导入一致性、HID/COM 会话身份冻结",
+      "detail": "准确 R1 源码改动：原先纯 Write/Wait 的已启用 TEST 能进入正式 FLASH/夹具预检却不能给出 PASS/FAIL；现在正式生产整组至少要求一个可达功能判定节点，工程端动作型 TEST 仍能编辑与单独运行。Production 接入同一 TEST 解析但启用正式约束，工程包导出/安装与扫码/START 重核的规则一致；并发导入相同 .atpkg 经完整资源校验后只发布一个内容地址版本。原 scanner COM/HID 源字符串改为同时冻结真实连接代次：相同 COM/PnP 路径重新连接、同编号重新扫码不继承旧 START 许可；最终夹具写前验证原 ProjectId/工程路径仍为已登记路由。旧 schema-1 损坏工位目录保留原始文件并报告可处理错误。本轮相关源码和软件回归已提交且远端回读，但 Windows Release/xUnit/双 EXE/USB ECU 实物验证未执行，正式管理 C0～C7 原状态不因代码提交而改变，C7 NO-GO。",
+      "evidence": [
+        "r1-1217-formal-judgement",
+        "r1-1217-dual-projection",
+        "r1-1217-atpkg-race",
+        "r1-1217-scan-generation",
+        "r1-1217-scan-boundary",
+        "r1-1217-test-regression",
+        "r1-1217-scan-regression"
       ]
     }
   ],
