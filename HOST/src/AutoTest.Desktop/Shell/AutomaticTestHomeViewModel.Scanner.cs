@@ -157,8 +157,10 @@ public sealed partial class AutomaticTestHomeViewModel
         if (_prepared?.AcceptedScannerObservation is { } previous &&
             (!string.Equals(previous.RawBarcode, raw, StringComparison.Ordinal) ||
              !string.Equals(previous.ScannerPort, observation.SourcePort,
-                 StringComparison.OrdinalIgnoreCase)))
-            InvalidateScan("收到新编号或更换扫码设备，原 ECU 的待启动准备已失效。");
+                 StringComparison.OrdinalIgnoreCase) ||
+             previous.ScannerSourceGeneration !=
+                 _scanner.CurrentSourceGeneration(observation.SourcePort)))
+            InvalidateScan("收到新编号或扫码设备重新连接，原 ECU 的待启动准备已失效。");
         // A new complete scan is a NEW pending DUT, even while its project
         // lookup is in progress. Keep prior TEST rows for inspection, but do
         // not show the previous DUT's PASS as the new DUT's verdict.
@@ -166,7 +168,9 @@ public sealed partial class AutomaticTestHomeViewModel
             _prepared?.AcceptedScannerObservation is { } currentScan &&
             string.Equals(currentScan.RawBarcode, raw, StringComparison.Ordinal) &&
             string.Equals(currentScan.ScannerPort, observation.SourcePort,
-                StringComparison.OrdinalIgnoreCase))
+                StringComparison.OrdinalIgnoreCase) &&
+            currentScan.ScannerSourceGeneration ==
+                _scanner.CurrentSourceGeneration(observation.SourcePort))
         {
             // Only the same barcode from the SAME verified device can reuse
             // its pending START observer. A USB HID/COM source change is a
