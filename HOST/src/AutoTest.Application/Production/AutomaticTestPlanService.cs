@@ -51,6 +51,10 @@ public sealed record AutomaticTestPlan(OpenProjectContext Project,
 /// <summary>Read the currently saved ECU project; no separate station deployment.</summary>
 public sealed class AutomaticTestPlanService
 {
+    private readonly bool _formalProduction;
+    public AutomaticTestPlanService(bool formalProduction = false) =>
+        _formalProduction = formalProduction;
+
     public AutomaticTestPlan? Current { get; private set; }
     public string Issue { get; private set; } = "请先打开 ECU 检测工程";
     public string? ConfiguredPath { get; private set; }
@@ -104,7 +108,8 @@ public sealed class AutomaticTestPlanService
                 AutomaticTestResourceSnapshot test;
                 // The installed package is already complete; there is no
                 // additional station deployment choosing a TEST plan.
-                test = await AutomaticTestResourceContract.ResolveAsync(project, ct);
+                test = await AutomaticTestResourceContract.ResolveAsync(project, ct,
+                    requireProductionJudgement: _formalProduction);
                 Current = Map(project, test);
                 ConfiguredPath = full;
                 Issue = string.Join("；", test.Issues.Take(4));
