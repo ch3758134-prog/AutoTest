@@ -608,8 +608,12 @@ public sealed class ProjectResourceManagementTests
             };
             await workspace.SaveTestEditorAsync(session, withStep);
             var actionOnly = await AutomaticTestResourceContract.ResolveAsync(
-                workspace.Current!);
+                workspace.Current!, requireProductionJudgement: true);
             Assert.False(actionOnly.CanExecute);
+            var engineeringActionOnly = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.True(engineeringActionOnly.CanExecute,
+                string.Join("；", engineeringActionOnly.Issues));
             Assert.Contains(actionOnly.Issues, issue =>
                 issue.Contains("没有启用的功能判定步骤", StringComparison.Ordinal));
             // A draft may contain only instructions to drive or observe an ECU.
@@ -626,7 +630,7 @@ public sealed class ProjectResourceManagementTests
             };
             await workspace.SaveTestEditorAsync(judgementEditor, withPredicate);
             var executable = await AutomaticTestResourceContract.ResolveAsync(
-                workspace.Current!);
+                workspace.Current!, requireProductionJudgement: true);
             Assert.True(executable.CanExecute,
                 string.Join("；", executable.Issues));
 
@@ -640,7 +644,7 @@ public sealed class ProjectResourceManagementTests
             };
             await workspace.SaveTestEditorAsync(reopened, disabled);
             var noActiveSteps = await AutomaticTestResourceContract.ResolveAsync(
-                workspace.Current!);
+                workspace.Current!, requireProductionJudgement: true);
             Assert.False(noActiveSteps.CanExecute);
 
             // A saved empty flow container is still editable, but it is not
@@ -654,7 +658,7 @@ public sealed class ProjectResourceManagementTests
             };
             await workspace.SaveTestEditorAsync(emptyContainerEditor, onlyEmptySequence);
             var structuralOnly = await AutomaticTestResourceContract.ResolveAsync(
-                workspace.Current!);
+                workspace.Current!, requireProductionJudgement: true);
             Assert.False(structuralOnly.CanExecute);
             Assert.Contains(structuralOnly.Issues, issue =>
                 issue.Contains("尚未编写启用的 TEST 步骤", StringComparison.Ordinal));
@@ -673,7 +677,7 @@ public sealed class ProjectResourceManagementTests
             };
             await workspace.SaveTestEditorAsync(zeroLoopEditor, neverExecuted);
             var loopNotRun = await AutomaticTestResourceContract.ResolveAsync(
-                workspace.Current!);
+                workspace.Current!, requireProductionJudgement: true);
             Assert.False(loopNotRun.CanExecute);
             Assert.Contains(loopNotRun.Issues, issue =>
                 issue.Contains("尚未编写启用的 TEST 步骤", StringComparison.Ordinal));
@@ -687,7 +691,7 @@ public sealed class ProjectResourceManagementTests
             };
             await workspace.SaveTestEditorAsync(activeLoopEditor, once);
             var active = await AutomaticTestResourceContract.ResolveAsync(
-                workspace.Current!);
+                workspace.Current!, requireProductionJudgement: true);
             Assert.True(active.CanExecute, string.Join("；", active.Issues));
         }
         finally { Directory.Delete(root, recursive: true); }
