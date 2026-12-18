@@ -28,6 +28,7 @@ public sealed partial class AutomaticTestHomeViewModel
         var activeRevision = revision;
         var observedAt = observation.CapturedAtUtc;
         var port = observation.SourcePort;
+        var sourceGeneration = _scanner.CurrentSourceGeneration(port);
         var epoch = _hardware.CurrentStationEpoch;
         await _catalogScanGate.WaitAsync();
         try
@@ -35,6 +36,7 @@ public sealed partial class AutomaticTestHomeViewModel
             bool CurrentScan() =>
                 _isProductionWorkspace() && !_productionImportInProgress &&
                 revision == _scanRevision && !IsOperatorRunning &&
+                _scanner.CurrentSourceGeneration(port) == sourceGeneration &&
                 ProductionScanSourcePolicy.IsSelectedPhysicalSource(
                     observation, _scanner.ConnectedPort, _scanner.IsConnected,
                     _scanner.ConnectedHidPath, _scanner.IsHidConnected) &&
@@ -150,6 +152,7 @@ public sealed partial class AutomaticTestHomeViewModel
             }
             if (acceptedRevision != _scanRevision ||
                 _hardware.CurrentStationEpoch != epoch ||
+                _scanner.CurrentSourceGeneration(port) != sourceGeneration ||
                 !string.Equals(raw, _lastObservedBarcode, StringComparison.Ordinal) ||
                 !ProductionScanSourcePolicy.IsSelectedPhysicalSource(
                     observation, _scanner.ConnectedPort, _scanner.IsConnected,
@@ -173,6 +176,9 @@ public sealed partial class AutomaticTestHomeViewModel
                     port.StartsWith("HID:", StringComparison.OrdinalIgnoreCase)
                         ? port[4..] : "",
                     FingerprintEngineeringFixture(station.Fixture))
+                {
+                    ScannerSourceGeneration = sourceGeneration
+                }
             };
             _productionVerdict = "等待检测结果";
             _scanAlertRequired = false;
