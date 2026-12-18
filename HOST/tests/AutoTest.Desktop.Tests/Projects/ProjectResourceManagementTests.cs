@@ -607,6 +607,24 @@ public sealed class ProjectResourceManagementTests
                     TestPhase.Test, session.Document.Get(TestPhase.Test).Add(enabledStep))
             };
             await workspace.SaveTestEditorAsync(session, withStep);
+            var actionOnly = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.False(actionOnly.CanExecute);
+            Assert.Contains(actionOnly.Issues, issue =>
+                issue.Contains("没有启用的功能判定步骤", StringComparison.Ordinal));
+            // A draft may contain only instructions to drive or observe an ECU.
+            // The user can add a real predicate later without recreating it.
+            var judgementEditor = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var predicate = StepNode.Create("Expect", "期望值检查")
+                .WithProperty("left", "1")
+                .WithProperty("operator", "==")
+                .WithProperty("right", "1");
+            var withPredicate = judgementEditor.Document with
+            {
+                Phases = judgementEditor.Document.Phases.SetItem(TestPhase.Test,
+                    judgementEditor.Document.Get(TestPhase.Test).Add(predicate))
+            };
+            await workspace.SaveTestEditorAsync(judgementEditor, withPredicate);
             var executable = await AutomaticTestResourceContract.ResolveAsync(
                 workspace.Current!);
             Assert.True(executable.CanExecute,
@@ -644,8 +662,10 @@ public sealed class ProjectResourceManagementTests
             var zeroLoopEditor = await workspace.OpenTestEditorAsync(caseAsset.Id);
             var zeroLoop = StepNode.Create("Loop")
                 .WithProperty("count", "0")
-                .WithSlot("body", StepNode.Create("Wait")
-                    .WithProperty("milliseconds", "10"));
+                .WithSlot("body", StepNode.Create("Expect")
+                    .WithProperty("left", "1")
+                    .WithProperty("operator", "==")
+                    .WithProperty("right", "1"));
             var neverExecuted = zeroLoopEditor.Document with
             {
                 Phases = zeroLoopEditor.Document.Phases.SetItem(
