@@ -681,6 +681,45 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task StartCannotReuseScanAfterProjectRouteIsRemovedOrRelocated()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            var context = await workspace.CreateAsync("ECU", root);
+            var project = await StationEcuProjectRegistry.OpenProjectAsync(
+                context.ManifestPath);
+            var registry = new StationEcuProjectRegistry(
+                Path.Combine(root, "station.json"));
+            await registry.AddAsync(project);
+            await registry.RequireUnchangedBindingAsync(
+                project.ProjectId, project.ManifestPath);
+
+            await registry.RemoveAsync(project.ProjectId);
+            var removed = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                registry.RequireUnchangedBindingAsync(
+                    project.ProjectId, project.ManifestPath));
+            Assert.Contains("绑定已被移除或重新定位", removed.Message);
+
+            await registry.AddAsync(project);
+            var relocatedFolder = Path.Combine(root, "relocated");
+            Directory.CreateDirectory(relocatedFolder);
+            var relocatedManifest = Path.Combine(relocatedFolder,
+                Path.GetFileName(project.ManifestPath));
+            File.Copy(project.ManifestPath, relocatedManifest);
+            await registry.RelocateAsync(project.ProjectId, relocatedManifest);
+            var moved = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                registry.RequireUnchangedBindingAsync(
+                    project.ProjectId, project.ManifestPath));
+            Assert.Contains("重新定位", moved.Message);
+            await registry.RequireUnchangedBindingAsync(
+                project.ProjectId, relocatedManifest);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task FixedModelAndCustomerChooseUniqueEngineeringProject()
     {
         var root = TempDirectory();
