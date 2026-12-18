@@ -35,6 +35,8 @@ public sealed class ProductionInterruptionPresentationTests
             "nameof(SerialScannerWorkbenchViewModel.PhysicalSourceGeneration)",
             scanner);
         Assert.Contains("ScannerSourceGeneration = sourceGeneration", scanner);
+        Assert.Contains("previous.ScannerSourceGeneration !=", scanner);
+        Assert.Contains("currentScan.ScannerSourceGeneration ==", scanner);
         Assert.Contains("ScannerSourceGeneration = sourceGeneration", production);
         Assert.Contains("_scanner.CurrentSourceGeneration(port) != sourceGeneration",
             production);
