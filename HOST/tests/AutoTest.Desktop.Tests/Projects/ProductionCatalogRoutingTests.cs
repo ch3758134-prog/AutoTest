@@ -295,6 +295,25 @@ public sealed class ProductionCatalogRoutingTests
             Assert.Equal(firmwareHash, installedProfile.Profile.FirmwareSha256);
             await ProductionProjectPackageService.ValidateInstalledAsync(
                 installedContext.RootDirectory, exported);
+
+            // Two application EXEs importing this exact package at the
+            // same time must converge to ONE immutable installed version.
+            // The test verifies on-disk identity; it does not operate ECU.
+            var parallelRoot = Path.Combine(root, "installed-concurrently");
+            var concurrent = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+                ProductionProjectPackageService.InstallAsync(
+                    archivePath, parallelRoot)));
+            Assert.All(concurrent, version =>
+            {
+                Assert.Equal(exported.ProjectId, version.ProjectId);
+                Assert.Equal(installed.PackageSha256, version.PackageSha256);
+                Assert.True(File.Exists(version.ManifestPath));
+            });
+            var projectVersions = Path.Combine(parallelRoot,
+                exported.ProjectId.ToString("N"));
+            Assert.Single(Directory.EnumerateDirectories(projectVersions));
+            Assert.Empty(Directory.EnumerateDirectories(projectVersions,
+                ".incoming-*"));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
