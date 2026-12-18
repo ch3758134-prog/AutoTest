@@ -204,6 +204,14 @@ public sealed class ProductionCatalogRoutingTests
             Assert.False(formal.CanExecute);
             Assert.Contains(formal.Issues, x =>
                 x.Contains("没有启用的功能判定步骤", StringComparison.Ordinal));
+            var engineeringPlan = new AutoTest.Desktop.Shell.AutomaticTestPlanService();
+            await engineeringPlan.RestoreAsync(workspace.Current);
+            Assert.True(engineeringPlan.Current?.ResourceReady);
+            var productionPlan = new AutoTest.Desktop.Shell.AutomaticTestPlanService(
+                formalProduction: true);
+            await productionPlan.RestoreAsync(workspace.Current);
+            Assert.False(productionPlan.Current?.ResourceReady);
+            Assert.Contains("没有启用的功能判定步骤", productionPlan.Issue);
 
             var archive = Path.Combine(root, "incomplete.atpkg");
             var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
