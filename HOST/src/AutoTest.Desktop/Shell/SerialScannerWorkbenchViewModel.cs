@@ -35,6 +35,17 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     // from the previous reader must not deliver its barcode, clear the
     // successor's connection state or overwrite its partial-frame display.
     private long _connectionGeneration;
+    private long _hidConnectionGeneration;
+    // A source can disconnect and reconnect at the SAME COM number or PnP
+    // device path. These physical-session generations are distinct from
+    // display strings and cannot be reused for an earlier DUT START.
+    public long PhysicalSourceGeneration =>
+        Interlocked.Read(ref _connectionGeneration) +
+        Interlocked.Read(ref _hidConnectionGeneration);
+    public long CurrentSourceGeneration(string sourcePort) =>
+        sourcePort.StartsWith("HID:", StringComparison.OrdinalIgnoreCase)
+            ? Interlocked.Read(ref _hidConnectionGeneration)
+            : Interlocked.Read(ref _connectionGeneration);
     private int _autoConnecting;
     private bool _autoConnectEnabled = true;
     private bool _disposed;
@@ -182,6 +193,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     {
         if (SetProperty(ref _hidDevicePath, devicePath ?? ""))
         {
+            Interlocked.Increment(ref _hidConnectionGeneration);
+            RaisePropertyChanged(nameof(PhysicalSourceGeneration));
             _hidVerifiedByBarcode = false;
             RaisePropertyChanged(nameof(HasHidCandidate));
             RaisePropertyChanged(nameof(ConnectedHidPath));
@@ -363,6 +376,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             var openedSource = SerialPortBarcodeLineSource.Open(settings);
             _source = openedSource;
             var generation = Interlocked.Increment(ref _connectionGeneration);
+            RaisePropertyChanged(nameof(PhysicalSourceGeneration));
             _serialVerifiedByScan = false;
             RaisePropertyChanged(nameof(IsInputAvailable));
             _sourcePartialHandler = (preview, hex) =>
@@ -552,6 +566,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private async Task StopInsideGateAsync()
     {
         Interlocked.Increment(ref _connectionGeneration);
+        RaisePropertyChanged(nameof(PhysicalSourceGeneration));
         _readStop?.Cancel();
         if (_readTask is not null)
         {
