@@ -189,12 +189,18 @@ public sealed class ProductionCatalogRoutingTests
             var opened = await workspace.OpenTestEditorAsync(caseAsset.Id);
             var actualStep = AutoTest.Testing.Authoring.StepNode.Create("Wait")
                 .WithProperty("milliseconds", "10");
+            var judgment = AutoTest.Testing.Authoring.StepNode.Create("Expect")
+                .WithProperty("left", "1")
+                .WithProperty("operator", "==")
+                .WithProperty("right", "1");
+            // An authored predicate is required for a formal TEST plan.
+            // These file-only tests neither contact an ECU nor claim PASS.
             var authored = opened.Document with
             {
                 Phases = opened.Document.Phases.SetItem(
                     AutoTest.Testing.Authoring.TestPhase.Test,
                     opened.Document.Get(AutoTest.Testing.Authoring.TestPhase.Test)
-                        .Add(actualStep))
+                        .Add(actualStep).Add(judgment))
             };
             await workspace.SaveTestEditorAsync(opened, authored);
             var source = workspace.Current!;
