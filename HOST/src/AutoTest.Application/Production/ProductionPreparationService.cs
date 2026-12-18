@@ -28,7 +28,12 @@ public sealed record FrozenScanIdentity(
     Guid ObservationId, DateTimeOffset CapturedAtUtc,
     string ScannerPort, string RawBarcode, FrozenScanSource Source,
     string RecognitionMarker, string StationSlotId,
-    string ScannerPnpInstanceId, string EngineeringFixtureSha256);
+    string ScannerPnpInstanceId, string EngineeringFixtureSha256)
+{
+    // The physical source session, not merely the COM number or HID PnP
+    // path, authorizes this observation. A reconnect revokes its START.
+    public long ScannerSourceGeneration { get; init; }
+}
 
 public sealed record FrozenProductionPreparation(
     string RecognitionMarker, string FullBarcode, Guid ProjectId, string ManifestPath,
