@@ -176,6 +176,47 @@ public sealed class ProductionCatalogRoutingTests
     }
 
     [Fact]
+    public async Task EngineeringActionOnlyPlanRemainsEditableButCannotBeExportedForProduction()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Hyd", root);
+            await workspace.SaveProjectInfoAsync("Hyd", "HYDEPB", "LvTong");
+            var caseAsset = Assert.Single(workspace.Current!.Definition.Assets,
+                asset => asset.Kind == ProjectWorkspaceService.TestProgramKind);
+            var opened = await workspace.OpenTestEditorAsync(caseAsset.Id);
+            var authored = opened.Document with
+            {
+                Phases = opened.Document.Phases.SetItem(
+                    AutoTest.Testing.Authoring.TestPhase.Test,
+                    opened.Document.Get(AutoTest.Testing.Authoring.TestPhase.Test)
+                        .Add(AutoTest.Testing.Authoring.StepNode.Create("Wait")
+                            .WithProperty("milliseconds", "10")))
+            };
+            await workspace.SaveTestEditorAsync(opened, authored);
+            var engineering = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!);
+            Assert.True(engineering.CanExecute, string.Join("；", engineering.Issues));
+            var formal = await AutomaticTestResourceContract.ResolveAsync(
+                workspace.Current!, requireProductionJudgement: true);
+            Assert.False(formal.CanExecute);
+            Assert.Contains(formal.Issues, x =>
+                x.Contains("没有启用的功能判定步骤", StringComparison.Ordinal));
+
+            var archive = Path.Combine(root, "incomplete.atpkg");
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                ProductionProjectPackageService.ExportAsync(
+                    workspace.Current!.ManifestPath, archive));
+            Assert.Contains("没有启用的功能判定步骤", error.Message);
+            Assert.False(File.Exists(archive));
+            Assert.Empty(Directory.EnumerateFiles(root, "incomplete.atpkg.*"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task RealSavedTestAndFirmwareExportInstallAndReopenAsOneProject()
     {
         var root = TempDirectory();
