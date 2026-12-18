@@ -48,7 +48,8 @@ public sealed partial class AutomaticTestHomeViewModel
             nameof(SerialScannerWorkbenchViewModel.IsInputAvailable) or
             nameof(SerialScannerWorkbenchViewModel.ConnectedPort) or
             nameof(SerialScannerWorkbenchViewModel.IsHidConnected) or
-            nameof(SerialScannerWorkbenchViewModel.ConnectedHidPath))
+            nameof(SerialScannerWorkbenchViewModel.ConnectedHidPath) or
+            nameof(SerialScannerWorkbenchViewModel.PhysicalSourceGeneration))
             OnUi(() =>
             {
                 if (IsOperatorRunning)
@@ -57,8 +58,10 @@ public sealed partial class AutomaticTestHomeViewModel
                     return;
                 }
                 if (_prepared?.AcceptedScannerObservation is { } accepted &&
-                    !_scanner.MatchesSource(accepted.ScannerPort))
-                    InvalidateScan("扫码设备已断开或更换，请重新扫码当前 ECU。");
+                    (!_scanner.MatchesSource(accepted.ScannerPort) ||
+                     accepted.ScannerSourceGeneration !=
+                        _scanner.CurrentSourceGeneration(accepted.ScannerPort)))
+                    InvalidateScan("扫码设备会话已断开或更换，请重新扫码当前 ECU。");
                 else UpdateConnection();
             });
         else if (e.PropertyName is nameof(SerialScannerWorkbenchViewModel.Status) or
@@ -259,6 +262,7 @@ public sealed partial class AutomaticTestHomeViewModel
         var revision = Interlocked.Increment(ref _scanRevision);
         var scannedAt = observation.CapturedAtUtc;
         var scannerPort = observation.SourcePort;
+        var sourceGeneration = _scanner.CurrentSourceGeneration(scannerPort);
         var initialCanTarget = _hardware.RequestedEcuCanBitrateKbps;
         var initialStationEpoch = _hardware.CurrentStationEpoch;
         var plan = _plans.Current;
@@ -297,6 +301,7 @@ public sealed partial class AutomaticTestHomeViewModel
             if (revision != _scanRevision || !_engineeringVerificationArmed ||
                 _isProductionWorkspace() ||
                 !_scanner.MatchesSource(scannerPort) ||
+                _scanner.CurrentSourceGeneration(scannerPort) != sourceGeneration ||
                 !ReferenceEquals(_plans.Current, plan))
                 return;
             if (_hardware.CurrentStationEpoch != initialStationEpoch ||
@@ -316,6 +321,9 @@ public sealed partial class AutomaticTestHomeViewModel
                     Guid.NewGuid(), scannedAt, scannerPort, raw,
                     FrozenScanSource.EngineeringRaw, "",
                     stationDraft.Fixture.StationSlotId, "", fixtureSha)
+                {
+                    ScannerSourceGeneration = sourceGeneration
+                }
             };
             _scanAlertRequired = false;
             _scanStatus = engineeringRepeated
