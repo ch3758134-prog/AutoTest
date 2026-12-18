@@ -256,9 +256,23 @@ public static class ProductionProjectPackageService
             ct.ThrowIfCancellationRequested();
             // Directory rename is atomic on the local Windows volume.
             if (Directory.Exists(target))
+            {
                 await ValidateInstalledAsync(target, extracted, ct);
+            }
             else
-                Directory.Move(stage, target);
+            {
+                try { Directory.Move(stage, target); }
+                catch (IOException) when (Directory.Exists(target))
+                {
+                    // Another engineering/production process published the
+                    // identical immutable package between our existence
+                    // check and atomic directory rename. Accept only if its
+                    // independently hashed contents match this exact header.
+                    // Never suppress unrelated IO failures or a damaged
+                    // already-installed package.
+                    await ValidateInstalledAsync(target, extracted, ct);
+                }
+            }
             return new(extracted.ProjectId, extracted.ProjectName,
                 extracted.ProjectRevision, packageHash,
                 Path.Combine(target, ProjectManifestName(extracted.ProjectName)), DateTimeOffset.UtcNow);
