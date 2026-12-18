@@ -1282,6 +1282,13 @@ public sealed partial class AutomaticTestHomeViewModel
             // TEST may contain its own IGN steps, but no project-defined
             // station preparation or release script can run here.
             await WaitAtPauseBoundaryAsync("夹具动作前", ct);
+            // A second EXE may have removed or relocated this project AFTER
+            // the barcode was matched. Do not re-route the barcode or change
+            // the frozen TEST; just reject a stale catalog binding before the
+            // first physical GPIO/IGN/FLASH request.
+            if (formalProduction)
+                await _stationProjects.RequireUnchangedBindingAsync(
+                    frozen.ProjectId, opened.ManifestPath, ct);
             // Read-only Application gate is the final precondition for a NEW
             // ECU. STOP or reconnect during the pause cannot grant a stale
             // fixture lease; failed preflight cannot send clamp/IGN commands.
