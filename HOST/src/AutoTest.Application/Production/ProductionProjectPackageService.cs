@@ -50,6 +50,13 @@ public static class ProductionProjectPackageService
             throw new InvalidDataException("请选择 .autotest 工程入口文件。");
         var manifestName = ProjectManifestName(project.Name);
         await ProjectBundleContractAudit.ValidateAsync(project, manifestPath, ct);
+        // Every exported package is intended for formal production, not a
+        // developer's action-only bench run. The same closure/semantics will
+        // be verified again after installation and before physical START.
+        var formalTest = await AutomaticTestResourceContract.ResolveAsync(
+            new OpenProjectContext(project, manifestPath, frozenManifestSha256),
+            ct, requireProductionJudgement: true);
+        formalTest.RequireExecutable();
         var draft = await NativeFlashProfileStore.LoadAsync(root, ct)
             ?? throw new InvalidDataException("工程尚未保存原生 FLASH 参数。");
         draft.Profile.RequireProjectModel(project.EcuModelCode);
@@ -298,7 +305,8 @@ public static class ProductionProjectPackageService
         var projectSnapshot = new OpenProjectContext(definition, manifestPath,
             expected.ManifestSha256);
         var executable = await AutomaticTestResourceContract.ResolveAsync(
-            projectSnapshot, ct).ConfigureAwait(false);
+            projectSnapshot, ct, requireProductionJudgement: true)
+            .ConfigureAwait(false);
         executable.RequireExecutable();
         var profile = await NativeFlashProfileStore.LoadAsync(root, ct)
             ?? throw new InvalidDataException("工程包缺少原生 FLASH 配置。");
