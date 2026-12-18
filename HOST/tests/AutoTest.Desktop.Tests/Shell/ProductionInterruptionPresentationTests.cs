@@ -15,6 +15,14 @@ public sealed class ProductionInterruptionPresentationTests
             nameof(SerialScannerWorkbenchViewModel.CurrentSourceGeneration)));
         Assert.NotNull(typeof(SerialScannerWorkbenchViewModel).GetProperty(
             nameof(SerialScannerWorkbenchViewModel.PhysicalSourceGeneration)));
+        var physicalSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "WorkbenchContracts", "SerialScannerWorkbenchViewModel.cs"));
+        Assert.Contains("Interlocked.Increment(ref _hidConnectionGeneration);",
+            physicalSource);
+        Assert.Contains("var generation = Interlocked.Increment(ref _connectionGeneration);",
+            physicalSource);
+        Assert.Contains("RaisePropertyChanged(nameof(PhysicalSourceGeneration));",
+            physicalSource);
         var physical = new FrozenScanIdentity(Guid.NewGuid(),
             DateTimeOffset.UtcNow, "COM5", "HYDEPB-LvTong-001",
             FrozenScanSource.ProductionFixedMarker, "HYDEPB-LvTong",
