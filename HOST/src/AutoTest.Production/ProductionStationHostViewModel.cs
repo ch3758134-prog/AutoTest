@@ -23,7 +23,9 @@ public sealed class ProductionStationHostViewModel : BindableBase
 {
     private readonly HardwareConnectionService _hardware;
     private readonly RealTestWorkbenchService _realTest;
-    private readonly AutomaticTestPlanService _plans = new();
+    // Production alone requires a true functional verdict across ordered TEST.
+    // Engineering action-only diagnostics remain a supported authoring mode.
+    private readonly AutomaticTestPlanService _plans = new(formalProduction: true);
     private readonly StationEcuProjectRegistry _projects = new();
     private readonly ProductionStationProjectActivationService _projectActivation;
     private readonly SerialScannerWorkbenchViewModel _scanner;
