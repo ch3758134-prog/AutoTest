@@ -57,7 +57,8 @@ public sealed record AutomaticTestResourceSnapshot(
 public static class AutomaticTestResourceContract
 {
     public static async Task<AutomaticTestResourceSnapshot> ResolveAsync(
-        OpenProjectContext project, CancellationToken ct = default)
+        OpenProjectContext project, CancellationToken ct = default,
+        bool requireProductionJudgement = false)
     {
         var assets = project.Definition.Assets;
         // No second "active DBC" switch exists in AutoTest. Detect legacy
@@ -314,7 +315,8 @@ public static class AutomaticTestResourceContract
                     entry.ItemId);
             }
         }
-        if (included.Count > 0 && !hasFunctionalJudgement)
+        if (requireProductionJudgement && included.Count > 0 &&
+            !hasFunctionalJudgement)
             Flag("整组 TEST 没有启用的功能判定步骤，无法生成正式生产 PASS/FAIL。",
                 "PROJECT:NO_JUDGEMENT", "TEST 步骤", "缺少功能判定", tree.Name,
                 "至少添加一个实际启用的期望判定、信号判定、条件等待或波形比较。",
