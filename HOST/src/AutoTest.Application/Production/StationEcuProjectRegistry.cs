@@ -423,7 +423,20 @@ public sealed class StationEcuProjectRegistry
                 // 只保留已经关联的实际工程路径；旧关键词不影响新的生产匹配。
                 var previous = JsonSerializer.Deserialize<PreviousDocument>(bytes)
                     ?? throw new InvalidDataException("工位工程列表为空。");
-                var projects = (previous.Routes ?? [])
+                // A schema-1 migration only drops the obsolete scan marker.
+                // Broken/null route records must never crash the production
+                // operator or be silently converted to a different ECU.
+                if (previous.Routes is null ||
+                    previous.Routes.Any(route => route is null ||
+                        route.Project is null ||
+                        route.Project.ProjectId == Guid.Empty ||
+                        string.IsNullOrWhiteSpace(route.Project.ManifestPath)) ||
+                    previous.Selected is { } legacySelected &&
+                        (legacySelected.ProjectId == Guid.Empty ||
+                         string.IsNullOrWhiteSpace(legacySelected.ManifestPath)))
+                    throw new InvalidDataException(
+                        "旧工位工程目录存在损坏的工程引用；原始文件保留供核查。");
+                var projects = previous.Routes
                     .Select(x => x.Project)
                     .Concat(previous.Selected is null
                         ? Enumerable.Empty<StationEcuProject>()
