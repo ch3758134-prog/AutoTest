@@ -58,12 +58,13 @@ public static class ProductionPreparationService
 {
     public static async Task<ProductionPreparationDecision> PrepareAsync(
         OpenProjectContext project, string recognitionMarker, string fullBarcode,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool formalProduction = false)
     {
         try
         {
             return new("PRODUCTION_CONFIG_PREPARED",
-                await FreezeAsync(project, recognitionMarker, fullBarcode, ct)
+                await FreezeAsync(project, recognitionMarker, fullBarcode, ct,
+                    formalProduction)
                     .ConfigureAwait(false),
                 "已加载当前 ECU 工程、固件及有序 TEST；实际设备状态由检测过程反馈。");
         }
@@ -94,7 +95,8 @@ public static class ProductionPreparationService
         if (formalProduction)
             EcuProjectBarcodeMatch.RequireMatch(barcode, recognitionMarker,
                 opened.Definition);
-        var decision = await PrepareAsync(opened, recognitionMarker, barcode, ct)
+        var decision = await PrepareAsync(opened, recognitionMarker, barcode, ct,
+            formalProduction)
             .ConfigureAwait(false);
         if (!decision.ConfigurationReady ||
             !string.Equals(decision.Preparation?.PreparationFingerprint,
@@ -102,8 +104,8 @@ public static class ProductionPreparationService
             throw new InvalidDataException(
                 "真实运行前工程或烧录资源已变化：" + decision.Explanation);
 
-        var programs = await AutomaticTestResourceContract.ResolveAsync(opened, ct)
-            .ConfigureAwait(false);
+        var programs = await AutomaticTestResourceContract.ResolveAsync(opened, ct,
+            requireProductionJudgement: formalProduction).ConfigureAwait(false);
         programs.RequireExecutable();
         if (programs.Cases.Count != frozen.OrderedCases.Count ||
             programs.Cases.Where((item, i) =>
@@ -169,7 +171,7 @@ public static class ProductionPreparationService
 
     private static async Task<FrozenProductionPreparation> FreezeAsync(
         OpenProjectContext opened, string recognitionMarker, string fullBarcode,
-        CancellationToken ct)
+        CancellationToken ct, bool formalProduction)
     {
         if (string.IsNullOrWhiteSpace(fullBarcode))
             throw new InvalidDataException("缺少本次 ECU 完整扫码编号。");
@@ -197,8 +199,8 @@ public static class ProductionPreparationService
         // The operator list and the physical preparation MUST resolve the
         // identical project entry IDs, TEST programs, DBC and waveform pins.
         // A failure never becomes a silent skipped case or a physical PASS.
-        var resolved = await AutomaticTestResourceContract.ResolveAsync(opened, ct)
-            .ConfigureAwait(false);
+        var resolved = await AutomaticTestResourceContract.ResolveAsync(opened, ct,
+            requireProductionJudgement: formalProduction).ConfigureAwait(false);
         resolved.RequireExecutable();
         var testAsset = resolved.TestProjectAsset;
         static FrozenProductionCase FreezeInvocation(AutomaticTestCaseBinding item) =>
