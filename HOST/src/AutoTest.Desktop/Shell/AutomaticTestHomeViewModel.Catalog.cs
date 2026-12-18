@@ -138,7 +138,8 @@ public sealed partial class AutomaticTestHomeViewModel
             else
             {
                 prepared = await ProductionPreparationService.PrepareAsync(
-                    plan.Project, matched.MatchKey, matched.FullBarcode);
+                    plan.Project, matched.MatchKey, matched.FullBarcode,
+                    formalProduction: true);
                 if (prepared.ConfigurationReady)
                     _cachedModelPreparation = prepared.Preparation;
             }
