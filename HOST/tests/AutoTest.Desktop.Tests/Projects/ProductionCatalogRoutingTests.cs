@@ -582,6 +582,33 @@ public sealed class ProductionCatalogRoutingTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task BrokenLegacyStationRoutesNeverCrashOrRewriteOriginalRegistry()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var file = Path.Combine(root, "station.json");
+            var samples = new[]
+            {
+                "{\"Schema\":1,\"Selected\":null,\"Routes\":[null]}",
+                "{\"Schema\":1,\"Selected\":null,\"Routes\":[{\"Marker\":\"OLD\",\"Project\":null}]}",
+                "{\"Schema\":1,\"Selected\":null,\"Routes\":null}"
+            };
+            foreach (var raw in samples)
+            {
+                await File.WriteAllTextAsync(file, raw);
+                var registry = new StationEcuProjectRegistry(file);
+                var failure = await Assert.ThrowsAsync<InvalidDataException>(
+                    () => registry.ListAsync());
+                Assert.Contains("旧工位工程目录", failure.Message);
+                Assert.Equal(raw, await File.ReadAllTextAsync(file));
+                Assert.False(File.Exists(file + ".bak"));
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("[]")]
