@@ -4,9 +4,11 @@
 
 ## 当前接续点
 
-**源码与自动验证候选已形成。** 当前源码候选 SHA 为 [`4645bdc07eb1ba8d4d9be5a492843e63b0a01be2`](https://github.com/ch3758134-prog/AutoTest/commit/4645bdc07eb1ba8d4d9be5a492843e63b0a01be2)，位于分支 `experiment/astra`，基于 [R1@042d179da9a2bd5d1653b4e246427dcd7b9bd407](https://github.com/ch3758134-prog/AutoTest/commit/042d179da9a2bd5d1653b4e246427dcd7b9bd407)。源码候选提交包含 HOST 生产/桌面/应用/领域代码与自动化测试调整，未修改固件、正式 R1、main 或现场工程数据。此 SHA 只表示本地试验分支候选，未推送、未合并、未被负责人接受。
+**源码与自动验证候选已形成。** 当前源码候选 SHA 为 [`ba6f3f09d6c38fa8bda6e054af495273d73e275f`](https://github.com/ch3758134-prog/AutoTest/commit/ba6f3f09d6c38fa8bda6e054af495273d73e275f)，位于分支 `experiment/astra`，基于 [R1@042d179da9a2bd5d1653b4e246427dcd7b9bd407](https://github.com/ch3758134-prog/AutoTest/commit/042d179da9a2bd5d1653b4e246427dcd7b9bd407)。候选由 `4645bdc` 集成收尾和本次 `ba6f3f09` 报告 JSON 合同收尾构成，包含 HOST 生产/桌面/应用/领域代码与自动化测试调整，未修改固件、正式 R1、main 或现场工程数据。此 SHA 只表示本地试验分支候选，未推送、未合并、未被负责人接受。
 
-**2026-12-21 软件验证。** 在 Windows 工作树执行了 `dotnet restore HOST\AutoTest.sln`、`dotnet build HOST\AutoTest.sln -c Release --no-restore` 和完整解决方案测试。Restore 成功。Release Build 成功，0 warning、0 error。全量测试 1544/1544 通过，0 失败：Projects 136、Devices 149、Specialists 185、Testing 117、Records 114、Contracts 5、Desktop 617、Application 221。Desktop 首次回归为 616/617，失败的 `UnifiedCanInteractionContractsTests.MonitorRetainsRawBytesAndInspectsOnlySelectedIdSignals` 证明信号监视器的原始名称未暴露；为信号单元格补充只读 `RawName` tooltip 后，Desktop 617/617，随后全量解决方案复跑 1544/1544。`AutoTest.LabLinkGui` 不在解决方案项目清单中，Desktop.Tests 项目引用构建曾输出 Debug DLL；因此另行执行该工程 Release Build，结果为 0 warning、0 error。最终构建与测试日志分别见：`%TEMP%\AutoTest-Astra-ReleaseBuild-final-20261221-033520.log`、`%TEMP%\AutoTest-Astra-LabLinkGui-Release-20261221-035314.log`、`%TEMP%\AutoTest-Astra-Solution-tests-final-20261221-033544.log`。Restore 日志为 `%TEMP%\AutoTest-Astra-Restore-20261221-033222.log`。
+**2026-12-21 软件验证。** 在 Windows 工作树执行 `dotnet restore HOST\AutoTest.sln`、`dotnet build HOST\AutoTest.sln -c Release --no-restore` 和完整解决方案测试。最终 Restore、Release Build 均成功，Build 为 0 warning、0 error。最终全量测试 1544/1544 通过，0 失败：Testing 136、Devices 149、Specialists 185、Projects 117、Records 114、Contracts 5、Desktop 617、Application 221。Desktop 首轮 616/617 的失败 `UnifiedCanInteractionContractsTests.MonitorRetainsRawBytesAndInspectsOnlySelectedIdSignals` 证明原始信号名称未暴露；增加只读 tooltip 后 Desktop 617/617。报告 JSON 的嵌套 DTO 统一 camelCase 后将 `schema` 升至 2，避免以 schema 1 静默改变既有 PascalCase 形状；WPF 历史读取器继续接受 schema 1 和 schema 2 的大小写形状。导出测试逐项检查 schema、采集完整性、冻结用例元数据及 DBC 信号来源。
+
+`AutoTest.LabLinkGui` 与 `AutoTest.HardwareDebug` 不在 `AutoTest.sln`。两者分别另行 Release Build，均 0 warning、0 error。HardwareDebug 项目首次 `--no-restore` 因自身缺少 `project.assets.json` 返回 NETSDK1004；随后只 restore 了该项目，重试通过。日志：`%TEMP%\AutoTest-Astra-Restore-final-20261221-042726.log`、`%TEMP%\AutoTest-Astra-ReleaseBuild-final-20261221-042604.log`、`%TEMP%\AutoTest-Astra-Solution-tests-final-20261221-042641.log`、`%TEMP%\AutoTest-Astra-LabLinkGui-Release-candidate-20261221-042227.log`、`%TEMP%\AutoTest-Astra-HardwareDebug-Restore-20261221-042249.log`、`%TEMP%\AutoTest-Astra-HardwareDebug-Release-candidate-20261221-042321.log`。
 
 **验证边界。** 本次完成的是 Windows Release 编译和自动化测试。没有启动 `AutoTest.Desktop` 或 `AutoTest.Production`，没有做真实窗口交互、USB、CAN、ECU、扫码、夹具、烧录或现场记录验收。桌面主窗口加载时会启动自动 USB 连接维护，可能打开真实 USB 并配置 ECU CAN 波特率，所以在没有受控工位条件时不启动。自动化结果不能替代表中端到端操作和硬件证据。固件命令对照仅读取已提交的 Main_Control 源码 HEAD `92642b89bbfad85956ada0540c689f342931ac8a`，没有改动该工作树。
 
@@ -25,26 +27,28 @@
 
 每行必须能回答两个问题。正常操作如何被确认？条件改变后，系统最容易在哪里给出错误答案？表内描述验证范围，已有能力经核对后保留。证据栏仅索引试验观察，不改变 R1 正式工作状态。
 
+**当前候选的场景覆盖口径。** `ba6f3f0` 的全量自动化套件及下列代表性测试类均已通过，但本轮没有完整执行任何一条 E/P/T/H/U 端到端场景。表中测试类仅证明其自动化子条件，不能推定窗口操作、连续流程或实物结果通过。`未端到端` 是本候选的明确验证缺口。
+
 | 编号 | 用真实对象完成的任务 | 必查反例与判定 | 证据 |
 |---|---|---|---|
-| E1 | 新建或打开 HydEPB，绑定 DBC、公共流程、波形、烧录与 TEST，保存后重开 | 同一用例被调用两次，定义数、调用数、标准数分别正确。缺资源指向具体引用，不能显示成正常空工程 | — |
-| E2 | 复制到另一工程，替换 DBC 或标准，修改并撤销 | 同名异物、外部修改、写入失败、自动保存期间切换。原工程不被改变，失败保留草稿，执行不读错版 | — |
-| E3 | 多选结构化步骤跨用例粘贴，提取公共流程，配置参数、变量、条件、选择与循环 | 引用冲突、嵌套块、零次循环、重复调用。拒绝非法依赖，独立复制不相互改写，单次撤销恢复完整结构 | — |
-| E4 | 运行到、断点、单步、跳过、暂停恢复，再跑完整工程 | 未到达分支、准备失败、停止后重入。跳过不计通过，准备成功不计功能通过，调试选择不污染生产 | — |
-| P1 | 用已绑定 COM 和 HID 分别扫码，完整原文立即可见、唯一匹配并等待启动 | 无匹配、多匹配、失效路径、残帧、键盘、同路径重连、无效新码及旧回调。不得保留错误启动许可 | — |
-| P2 | 充分准备后以实体键或软件 START 启动，确认同一工程和当次实物 | 记录位置不可写、无可达判定、扫码后工程改变、重复 START、运行中扫码。拒绝无效启动且不重复致动 | — |
-| P3 | 检查夹具、IGN、ECU CAN1 新帧、前置烧录实进度和校验 | 旧帧、CAN0、发送 ACK、超时、校验失败、烧录中 STOP。错误对象不得进入后续阶段 | — |
-| P4 | 全部调用依次执行，跟随当前步骤。合格和真实功能失败各有原始数据 | 准备成功而无有效判定、失败后后续操作成功、波形无数据。不能覆盖失败或误报 PASS | — |
-| P5 | 分阶段检查暂停、恢复、红键及软件停止，验证已执行和未执行部分 | 停止与最后回执同时发生、USB 断开、记录写入失败。首因区分人工与故障，一次受控收尾，不补跑普通步骤 | — |
-| P6 | 收尾确认后重新扫码做下一台及同编号复检 | 周期停止未确认、夹具状态未知、重启后残留、旧设备迟到响应。未满足恢复条件不得放行，复检重新烧录并独立归档 | — |
-| T1 | DBC 搜索编辑和实时解码，同一报文在 TEST、手动台架发送，在监视器查看并离线回放 | 大量 ID、相同名称、删除信号、旧帧以及回放切实时。核对原始字节、物理值、方向、次数和来源 | — |
-| T2 | 周期 CAN 和 KEY_SIM 跨普通用例与窗口保持，明确停止指定周期任务 | 无关 ID 不受影响。工程停止与生产整台收尾分开。设备断开不推断输出，旧操作不得落到新连接 | — |
-| T3 | UDS 多请求序列保存重开，独立及生产烧录核对配置、固件和回执 | NRC、超时、分帧缺失、通道占用、取消、重连及校验失败。无串应答、无遗留占用、无敏感数据泄漏 | — |
-| T4 | 多路电流采集、离零至回零截取、手调 A/B、保存多标准、关闭重开、TEST 整体判定 | 静止伴随通道、弱动作、尖峰、起点已非零、尾部不回零、无数据。保留原迹和相对时间，不以截取替代判定 | — |
-| H1 | 从一次检测回读各实例、原始 CAN、波形、数据库、JSON、HTML 和 ZIP | 磁盘故障、关键帧丢失、附件损坏、终态标记缺失。只允许保留可证明的结论，禁止伪完整 | — |
-| H2 | 连续两台及复检后换存储目录、重启、检索并导出旧报告 | 相同条码不同运行、重名文件、工程后来被编辑、导出失败。各次证据独立，原件和旧导出不被破坏 | — |
-| U1 | 两个程序分别完成各自主任务，覆盖 100%、125%、150% 缩放、窄窗、长中文与长条码 | 按实际窗口核查关键数据、浮窗、键鼠、焦点、回退、当前步骤、停止入口与错误定位。不能靠截图局部美化判通过 | — |
-| U2 | 大量用例连续编辑，CAN 持续刷新时调试、切页，长波形拖动，查询导出历史 | 观察输入反馈、卡顿、订阅释放、旧结果晚到和证据丢失。对比同一设备、数据规模和动作，不用主观流畅度代替测量 | — |
+| E1 | 新建或打开 HydEPB，绑定 DBC、公共流程、波形、烧录与 TEST，保存后重开 | 同一用例被调用两次，定义数、调用数、标准数分别正确。缺资源指向具体引用，不能显示成正常空工程 | 自动子测：ProjectCompositionContracts / ProjectResourceManagement / ProjectDbcCurrentUse；端到端未跑 |
+| E2 | 复制到另一工程，替换 DBC 或标准，修改并撤销 | 同名异物、外部修改、写入失败、自动保存期间切换。原工程不被改变，失败保留草稿，执行不读错版 | 自动子测：ProjectResourceManagement / ProjectWorkspaceChangeClassifier / WaveStandardAuthoring；端到端未跑 |
+| E3 | 多选结构化步骤跨用例粘贴，提取公共流程，配置参数、变量、条件、选择与循环 | 引用冲突、嵌套块、零次循环、重复调用。拒绝非法依赖，独立复制不相互改写，单次撤销恢复完整结构 | 自动子测：FrozenStepEditorInteraction / TestStepReuse / AuthoringAndRuntime；跨用例 UI 未跑 |
+| E4 | 运行到、断点、单步、跳过、暂停恢复，再跑完整工程 | 未到达分支、准备失败、停止后重入。跳过不计通过，准备成功不计功能通过，调试选择不污染生产 | 自动子测：RealExecution / PlanCompiler / ContinuousProjectRun；WPF 调试交互未跑 |
+| P1 | 用已绑定 COM 和 HID 分别扫码，完整原文立即可见、唯一匹配并等待启动 | 无匹配、多匹配、失效路径、残帧、键盘、同路径重连、无效新码及旧回调。不得保留错误启动许可 | 自动子测：StationBarcodeMatcher / HidBarcodeFrame / ScanIdentityPolicy / SerialBarcodeFrameDecoder；实物扫描未跑 |
+| P2 | 充分准备后以实体键或软件 START 启动，确认同一工程和当次实物 | 记录位置不可写、无可达判定、扫码后工程改变、重复 START、运行中扫码。拒绝无效启动且不重复致动 | 自动子测：ProductionBarcodeContract / ProductionCatalogRouting / ProductionOperatorViewContract；真实 START 未跑 |
+| P3 | 检查夹具、IGN、ECU CAN1 新帧、前置烧录实进度和校验 | 旧帧、CAN0、发送 ACK、超时、校验失败、烧录中 STOP。错误对象不得进入后续阶段 | 自动子测：EcuCanFixtureFeedback / DeviceDiagnosticSession / PhysicalCan1FlashFence；USB/CAN/电气未测 |
+| P4 | 全部调用依次执行，跟随当前步骤。合格和真实功能失败各有原始数据 | 准备成功而无有效判定、失败后后续操作成功、波形无数据。不能覆盖失败或误报 PASS | 自动子测：RealTestRecordSession / InspectionRunFacts；真实整台流程未跑 |
+| P5 | 分阶段检查暂停、恢复、红键及软件停止，验证已执行和未执行部分 | 停止与最后回执同时发生、USB 断开、记录写入失败。首因区分人工与故障，一次受控收尾，不补跑普通步骤 | 自动子测：ProductionInterruptionPresentation / StationActuationRecoveryStore / OperatorReceiptWriter；实体 STOP 未跑 |
+| P6 | 收尾确认后重新扫码做下一台及同编号复检 | 周期停止未确认、夹具状态未知、重启后残留、旧设备迟到响应。未满足恢复条件不得放行，复检重新烧录并独立归档 | 自动子测：ProductionCatalogRouting / ProductionIdentityIsolation / OperatorReceiptWriter；跨重启复检未跑 |
+| T1 | DBC 搜索编辑和实时解码，同一报文在 TEST、手动台架发送，在监视器查看并离线回放 | 大量 ID、相同名称、删除信号、旧帧以及回放切实时。核对原始字节、物理值、方向、次数和来源 | 自动子测：DbcWorkbench / DbcEditorWorkflow / UnifiedCanInteraction / LiveDbcSignalDecoder；真实 CAN 与回放连续流程未跑 |
+| T2 | 周期 CAN 和 KEY_SIM 跨普通用例与窗口保持，明确停止指定周期任务 | 无关 ID 不受影响。工程停止与生产整台收尾分开。设备断开不推断输出，旧操作不得落到新连接 | 自动子测：PeriodicCanDeadline / ManualCanBatchFence / PhysicalTestRunFence / KeyActionCatalog；实物发送未跑 |
+| T3 | UDS 多请求序列保存重开，独立及生产烧录核对配置、固件和回执 | NRC、超时、分帧缺失、通道占用、取消、重连及校验失败。无串应答、无遗留占用、无敏感数据泄漏 | 自动子测：IsoTpUds / UdsLiveSequenceContract / UdsDiagnosticFence / PhysicalCan1FlashFence；ECU 诊断和烧录未跑 |
+| T4 | 多路电流采集、离零至回零截取、手调 A/B、保存多标准、关闭重开、TEST 整体判定 | 静止伴随通道、弱动作、尖峰、起点已非零、尾部不回零、无数据。保留原迹和相对时间，不以截取替代判定 | 自动子测：WaveFeatureAnalysis / WaveComparator / WaveCropStore / WaveAnalysisConfig / WaveCheckScope；实测波形未跑 |
+| H1 | 从一次检测回读各实例、原始 CAN、波形、数据库、JSON、HTML 和 ZIP | 磁盘故障、关键帧丢失、附件损坏、终态标记缺失。只允许保留可证明的结论，禁止伪完整 | 自动子测：ProductionInspectionArchive / OperatorReceiptWriter / RunRecordContract / RealTestRecordSession；现场归档未跑 |
+| H2 | 连续两台及复检后换存储目录、重启、检索并导出旧报告 | 相同条码不同运行、重名文件、工程后来被编辑、导出失败。各次证据独立，原件和旧导出不被破坏 | 自动子测：InspectionOutputStorage / RunRecordContract / OperationTraceAndExport；真实跨重启检索未跑 |
+| U1 | 两个程序分别完成各自主任务，覆盖 100%、125%、150% 缩放、窄窗、长中文与长条码 | 按实际窗口核查关键数据、浮窗、键鼠、焦点、回退、当前步骤、停止入口与错误定位。不能靠截图局部美化判通过 | 自动子测：R1ProductWorkflowContracts / StandaloneProductionHost / TableHeaderLayoutContract；未启动窗口，缩放与视觉未测 |
+| U2 | 大量用例连续编辑，CAN 持续刷新时调试、切页，长波形拖动，查询导出历史 | 观察输入反馈、卡顿、订阅释放、旧结果晚到和证据丢失。对比同一设备、数据规模和动作，不用主观流畅度代替测量 | 没有受控 UI/负载实测；订阅、时序单元测试只覆盖子条件 |
 
 ## 用一组因果对照检查方法是否有效
 
