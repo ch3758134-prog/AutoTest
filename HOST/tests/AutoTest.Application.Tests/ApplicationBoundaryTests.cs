@@ -78,6 +78,35 @@ public sealed class ApplicationBoundaryTests
         }
     }
 
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    public async Task NormalProductionRequiresActualDutReceive(
+        bool requireDutEvidence, int received)
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-capture-dut-" + Guid.NewGuid().ToString("N"));
+        var source = new ObservedStationCan();
+        try
+        {
+            await using var capture = new ProductionInspectionCapture(
+                source, DateTimeOffset.UtcNow, Guid.NewGuid(), root);
+            source.Acknowledge();
+            if (received > 0) source.Receive(0);
+            if (requireDutEvidence && received == 0)
+                await Assert.ThrowsAsync<IOException>(() =>
+                    capture.CloseForProductionAsync(requireDutEvidence));
+            else
+                await capture.CloseForProductionAsync(requireDutEvidence);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ConcurrentCloseDoesNotCountCanFramesMissingFromJsonl()
     {

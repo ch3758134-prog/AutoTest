@@ -240,6 +240,28 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         _ = await seal.ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Seal the actual capture and verify the evidence needed for a normal
+    /// production result. An interrupted attempt may be archived without DUT
+    /// traffic, but lost or malformed observations still remain explicit.
+    /// </summary>
+    public async Task CloseForProductionAsync(bool requireDutEvidence)
+    {
+        await CloseAsync().ConfigureAwait(false);
+        if (Dropped > 0)
+            throw new IOException("本台 CAN 证据不完整：" +
+                (MalformedIndications > 0
+                    ? "主控收到 " + MalformedIndications + " 条格式异常的 CAN 通知；"
+                    : "") +
+                "累计无效或丢失 " + Dropped +
+                " 条接收证据；已保留原始记录，不允许放行。");
+        if (requireDutEvidence && DutReceived == 0)
+            throw new IOException(
+                "本台连续 CAN 记录没有实际收到任何 ECU CAN 帧；" +
+                "KEY CAN 或 USB 发送 ACK 不能替代 ECU 总线响应，" +
+                "不允许提交正常生产结果。");
+    }
+
     private async Task<string> SealCanCaptureAsync()
     {
         // The writer must finish its full durable flush before sealing.
@@ -292,6 +314,11 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(terminalOutcome))
             throw new InvalidDataException("检测结果尚未确定，禁止提交正式归档。");
         ct.ThrowIfCancellationRequested();
+        // A normal terminal must independently verify sealed ECU evidence,
+        // even when a caller has already checked it during station closeout.
+        if (terminalOutcome is "生产检测 PASS" or "生产检测 FAIL")
+            await CloseForProductionAsync(requireDutEvidence: true)
+                .ConfigureAwait(false);
         try
         {
             _ = await PackageAsync(parentJson, parentHtml,

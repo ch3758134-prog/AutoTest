@@ -1548,23 +1548,10 @@ public sealed partial class AutomaticTestHomeViewModel
                 AddOperatorEvent("全部 TEST 用例已结束；取消尚未到达边界的暂停请求，执行正常收尾。");
                 EndPauseForCleanup();
             }
-            if (formalProduction &&
-                progress.FunctionalResult == InspectionFunctionalResult.NotJudged)
-                throw new InvalidDataException(
-                    "完整 TEST 没有任何已核实的功能判定，不能生成生产 PASS。");
-            // A late physical/software STOP cannot race the final case and
-            // silently turn an interrupted operation into a completed cycle.
-            ct.ThrowIfCancellationRequested();
-            // Formal production ends the entire DUT cycle here, not at a
-            // normal CASE boundary. Explicitly stop the board BEFORE
-            // releasing clamps / admitting the next ECU. Engineering tests
-            // deliberately retain MCU periodic broadcasting after completion.
+            // Application has completed the ordered session and, for
+            // production, explicitly requested the MCU periodic STOP.
             if (formalProduction)
-            {
-                await projectScope.Actions.StopPeriodicAsync(ct);
                 AddOperatorEvent("检测结束，已请求停止周期 CAN。");
-            }
-            projectScope.MarkCompleted();
             } // Project disposal only revokes TEST authority; does NOT stop CAN.
             ct.ThrowIfCancellationRequested();
             // The MCU status must describe the same USB/CAN session that
@@ -1783,21 +1770,8 @@ public sealed partial class AutomaticTestHomeViewModel
                 {
                     if (inspectionCapture is null)
                         throw new IOException("本台未能建立连续 CAN 检测档案。");
-                    await inspectionCapture.CloseAsync();
-                    if (inspectionCapture.Dropped > 0)
-                        throw new IOException("本台 CAN 证据不完整：" +
-                            (inspectionCapture.MalformedIndications > 0
-                                ? "主控收到 " + inspectionCapture.MalformedIndications +
-                                  " 条格式异常的 CAN 通知；"
-                                : "") +
-                            "累计无效或丢失 " + inspectionCapture.Dropped +
-                            " 条接收证据；已保留原始记录，不允许放行。");
-                    if (productionOutcomeCandidate is not null &&
-                        inspectionCapture.DutReceived == 0)
-                        throw new IOException(
-                            "本台连续 CAN 记录没有实际收到任何 ECU CAN 帧；" +
-                            "KEY CAN 或 USB 发送 ACK 不能替代 ECU 总线响应，" +
-                            "不允许提交正常生产结果。");
+                    await inspectionCapture.CloseForProductionAsync(
+                        requireDutEvidence: productionOutcomeCandidate is not null);
                 }
                 catch (Exception captureError)
                 {

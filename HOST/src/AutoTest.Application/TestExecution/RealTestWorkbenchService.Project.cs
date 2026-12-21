@@ -591,7 +591,20 @@ public sealed partial class RealTestWorkbenchService
                         document.Name + "；" + detail);
                 }
             }
-            return CompleteCaseAssessments();
+            var progress = CompleteCaseAssessments();
+            if (IsProduction &&
+                progress.FunctionalResult == InspectionFunctionalResult.NotJudged)
+                throw new InvalidOperationException(
+                    "冻结 TEST 没有全部完成有效判定，不能结束本次项目会话。");
+            // A formal DUT ends with an explicit MCU periodic STOP. Engineering
+            // sessions retain the authored sender state. Cancellation or a
+            // failed STOP leaves this session uncompleted for station cleanup.
+            ct.ThrowIfCancellationRequested();
+            if (IsProduction)
+                await Actions.StopPeriodicAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            MarkCompleted();
+            return progress;
         }
 
         public ProductionCaseProgress CompleteCaseAssessments()

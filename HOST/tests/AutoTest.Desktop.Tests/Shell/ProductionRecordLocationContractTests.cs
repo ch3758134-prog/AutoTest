@@ -59,9 +59,11 @@ public sealed class ProductionRecordLocationContractTests
         Assert.Contains("await ExecuteCaseAsync(document, ct);", implementation);
         Assert.Contains("assessment.Continuation == InspectionCaseContinuation.Stop",
             implementation);
-        Assert.Contains("return CompleteCaseAssessments();", implementation);
-
+        Assert.Contains("var progress = CompleteCaseAssessments();", implementation);
+        Assert.Contains("await Actions.StopPeriodicAsync(ct);", implementation);
+        Assert.Contains("MarkCompleted();", implementation);
         var view = Source("AutomaticTestHomeViewModel.Run.cs");
+        Assert.DoesNotContain("projectScope.MarkCompleted()", view);
         Assert.Contains("projectScope.ExecuteOrderedCasesAsync(", view);
         Assert.DoesNotContain("projectScope.ExecuteCaseAsync(", view);
         Assert.DoesNotContain("for (var i = 0; i < programs.Cases.Count; i++)", view);
