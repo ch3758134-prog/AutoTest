@@ -1,21 +1,51 @@
-# AutoTest · R1
+# AutoTest · 自主研发试验
 
-> **当前项目管理与成熟度（2026-12-09）：** [唯一管理入口](docs/project-management/current/README.md) · [源码成熟度 M2/5、准出 NO-GO](docs/project-management/current/17_R1_SOURCE_TRUTH_AND_MATURITY_20261209.md) · [全量收敛工作包](docs/project-management/current/18_R1_CONVERGENCE_EXECUTION_REGISTER_20261209.md)。审查的源码为 R1@d51e15a；GitHub 源码提交不代表 Windows/ECU 验收；默认 main 仍是旧的受控交付基线。
+**`experiment/astra`**　从 [R1@042d179d](https://github.com/ch3758134-prog/AutoTest/commit/042d179da9a2bd5d1653b4e246427dcd7b9bd407) 分出。本次试验让后续研发依据已确定的产品需求自主作技术决策，主动发现并解决完整操作中的问题。成效取决于使用者能否更顺利地完成实际任务，研发能否在没有新截图的情况下发现遗漏并纠正。
 
+| 阅读入口 | 用途 |
+|---|---|
+| [AGENTS.md](AGENTS.md) | 分支最高项目级研发规则。明确自主决策范围、选题顺序、重构、反例检查、自我纠正与停止条件 |
+| [AutoTest 系统设计](docs/r1/product-design/AUTOTEST_SYSTEM.md) | 工程、工位、执行、专业工具、交互、异常、记录和交付之间的关系 |
+| [场景与接续](docs/project-management/current/README.md) | 从这里恢复上次工作，执行首轮任务，查验证范围、证据索引和采纳条件 |
 
-Windows ECU 检测与工程调试软件，仓库同时保存主控板和按键板的真实固件源码。
+## 一份工程如何贯穿两套程序
 
-## 当前研发和交付
+```mermaid
+flowchart TD
+    A["工程端编辑与调试"] --> B["已保存的型号工程"]
+    B --> C["生产扫码并唯一匹配"]
+    C --> D["等待独立 START"]
+    D --> E{"启动复核通过"}
+    E -->|否| X["阻止执行并定位原因"]
+    E -->|是| F["夹紧、IGN 与 ECU 就绪"]
+    F -->|就绪| G["前置烧录与有序 TEST"]
+    F -->|异常| H["受控收尾并保留异常首因"]
+    G -->|结束或中止| H
+    H --> I{"收尾、判定与证据满足结案要求"}
+    I -->|是| J["正式 PASS 或 FAIL"]
+    I -->|否| K["未完成及原因"]
+    J --> L["历史回读与原始证据"]
+    K --> L
+    L -->|工程师定位与改进| A
+```
 
-- `R1`：当前唯一活跃的软件收敛与验收分支；`main` 是受控整机基线，未经确认不修改。
-- `HOST/`：.NET 10 / WPF / Prism，上位机包含两个正式入口：`AutoTest.Desktop.exe`（工程开发）与 `AutoTest.Production.exe`（生产检测）。
-- `Main_Control/`：MK20 主控板 Keil 固件；`Key_Sim/`：按键板固件。固件改动与上位机收敛分离。
-- `HOST/tests/`：真实业务规则、工程文件与执行边界的回归测试；不以 mock 结果冒充实体 ECU 实测。
-- 通用项目管理系统独立维护在 [Project-AI-Sys](https://github.com/ch3758134-prog/Project-AI-Sys)。旧 `tools/project-control-v2` 已退出 R1；其原始代码仍可从 AutoTest 历史提交 [`600a6532`](https://github.com/ch3758134-prog/AutoTest/tree/600a65322904a2fb0608049da8ccf0433807e43a/tools/project-control-v2) 追溯，不作为当前产品的构建依赖。
+## 交给 Luna
 
-## Windows 本地构建
+> 接管 ch3758134-prog/AutoTest 的 experiment/astra 分支。读取该分支 AGENTS.md、系统设计和当前接续点。现在进入研发实施，允许看代码和大改上位机。按真实缺口连续研究、实施、验证并更新接续点，直到达到候选条件或只剩无法替代的外部条件。只写试验分支。
 
-在仓库根目录，使用 .NET SDK 10.0.400：
+首个框架提交只调整项目文档。后续实现与验证以试验分支的实际提交和证据为准。会话内连续推进，换会话按远端记录恢复。R1 保持独立，main 为受控交付基线。
+
+## 工程范围
+
+- `HOST/` 包含 .NET 10、WPF、Prism 上位机。工程开发使用 `AutoTest.Desktop.exe`，生产检测使用 `AutoTest.Production.exe`。
+- `Main_Control/` 保存 MK20 主控板 Keil 固件，`Key_Sim/` 保存按键板固件。本试验不改固件。
+- `HOST/tests/` 存放业务规则、工程文件与执行边界的回归测试。软件回归不能替代 ECU 实测。
+
+## 本地验证参考
+
+仅在形成明确的试验候选、确认受测版本和本机目录后使用以下构建入口。构建命令只覆盖两套应用，完整测试和工位验收见[场景页](docs/project-management/current/README.md)。
+
+以下为原 R1 记录的仓库根目录构建方式，使用 .NET SDK 10.0.400。后续按受测提交复核。
 
 ```powershell
 dotnet build HOST/src/AutoTest.Desktop/AutoTest.Desktop.csproj -c Release
@@ -26,8 +56,6 @@ dotnet build HOST/src/AutoTest.Production/AutoTest.Production.csproj -c Release
 
 ## 工程数据
 
-- `.autotest` 位于用户创建/打开的 ECU 工程根目录；TEST、DBC、FLASH、标准波形等是该工程资源，不保存在源码 `src/` 下。
-- 本机工位的工程登记、设备和扫码绑定位于 `%LOCALAPPDATA%/AutoTest`；重新克隆源码不会清除这些个人数据，也不会修复已失效的外部工程路径。
+- `.autotest` 位于用户创建/打开的 ECU 工程根目录。TEST、DBC、FLASH、标准波形等是该工程资源，不保存在源码 `src/` 下。
+- 本机工位的工程登记、设备和扫码绑定位于 `%LOCALAPPDATA%/AutoTest`。重新克隆源码不会清除这些个人数据，也不会修复已失效的外部工程路径。
 - 不要将本地唯一的 ECU 工程、HEX、标准波形、检测记录和报告随源码目录一同删除。
-
-当前源码实施约束：见 [AGENTS.md](AGENTS.md)。主控固件与按键板源码分别见 [Main_Control](Main_Control) 和 [Key_Sim](Key_Sim)。历史方案和变更可在 Git 提交历史查阅，不作为当前程序操作说明。
