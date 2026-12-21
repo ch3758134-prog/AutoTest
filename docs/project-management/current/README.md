@@ -4,14 +4,13 @@
 
 ## 当前接续点
 
-**首轮待接管。** 分支 `experiment/astra` 从 [R1@042d179da9a2bd5d1653b4e246427dcd7b9bd407](https://github.com/ch3758134-prog/AutoTest/commit/042d179da9a2bd5d1653b4e246427dcd7b9bd407) 建立。建框架阶段只核对项目约定、管理资料、需求和版本元数据。没有检查产品源码，没有实施上位机改动。下表所有场景均为本分支待核对，Windows、双 EXE、USB、ECU 和用户接受均无本分支实测结论。禁止将该起点解释为产品从零开始。
+**源码与自动验证候选已形成。** 当前源码候选 SHA 为 [`4645bdc07eb1ba8d4d9be5a492843e63b0a01be2`](https://github.com/ch3758134-prog/AutoTest/commit/4645bdc07eb1ba8d4d9be5a492843e63b0a01be2)，位于分支 `experiment/astra`，基于 [R1@042d179da9a2bd5d1653b4e246427dcd7b9bd407](https://github.com/ch3758134-prog/AutoTest/commit/042d179da9a2bd5d1653b4e246427dcd7b9bd407)。源码候选提交包含 HOST 生产/桌面/应用/领域代码与自动化测试调整，未修改固件、正式 R1、main 或现场工程数据。此 SHA 只表示本地试验分支候选，未推送、未合并、未被负责人接受。
 
-**Luna 首轮直接做以下工作。**
+**2026-12-21 软件验证。** 在 Windows 工作树执行了 `dotnet restore HOST\AutoTest.sln`、`dotnet build HOST\AutoTest.sln -c Release --no-restore` 和完整解决方案测试。Restore 成功。Release Build 成功，0 warning、0 error。全量测试 1544/1544 通过，0 失败：Projects 136、Devices 149、Specialists 185、Testing 117、Records 114、Contracts 5、Desktop 617、Application 221。Desktop 首次回归为 616/617，失败的 `UnifiedCanInteractionContractsTests.MonitorRetainsRawBytesAndInspectsOnlySelectedIdSignals` 证明信号监视器的原始名称未暴露；为信号单元格补充只读 `RawName` tooltip 后，Desktop 617/617，随后全量解决方案复跑 1544/1544。`AutoTest.LabLinkGui` 不在解决方案项目清单中，Desktop.Tests 项目引用构建曾输出 Debug DLL；因此另行执行该工程 Release Build，结果为 0 warning、0 error。最终构建与测试日志分别见：`%TEMP%\AutoTest-Astra-ReleaseBuild-final-20261221-033520.log`、`%TEMP%\AutoTest-Astra-LabLinkGui-Release-20261221-035314.log`、`%TEMP%\AutoTest-Astra-Solution-tests-final-20261221-033544.log`。Restore 日志为 `%TEMP%\AutoTest-Astra-Restore-20261221-033222.log`。
 
-1. 在最新试验 HEAD 上定位两个正式入口和各对象实际拥有者。用已登记的同一工程，从工程端改一项被用例引用的资源，追到保存重开、调试、扫码、START、烧录、有序 TEST、报告和下一台。优先看 E1、E2、P1、P2、P4、H1、H2。核实是否存在重复输入、不同版本、两套判定或两个终态出口。
-2. 反过来，从一条“用例已执行但检测未完成”的结果倒查报告、归档、工位回读、原始信号、步骤及工程版本。分别考察真实功能失败、停止、证据写入失败。看操作员能否分清首因，工程师能否定位原始依据。没有可用真实记录时做静态追踪，明确还缺什么。
-3. 选择实证最强且影响最大的差距，沿完整路径直接修复并补回归。若上述行为已一致，保留实现，转查 E3、E4、T1、T4、U1 的连续操作和工具复用。不要再提交一次相同的接管计划。运行条件不足时继续所有不依赖实物的研发。
-4. 以同一场景检验改动前后，再检查下面未覆盖的场景。已证实的错误优先于这份默认顺序。
+**验证边界。** 本次完成的是 Windows Release 编译和自动化测试。没有启动 `AutoTest.Desktop` 或 `AutoTest.Production`，没有做真实窗口交互、USB、CAN、ECU、扫码、夹具、烧录或现场记录验收。桌面主窗口加载时会启动自动 USB 连接维护，可能打开真实 USB 并配置 ECU CAN 波特率，所以在没有受控工位条件时不启动。自动化结果不能替代表中端到端操作和硬件证据。固件命令对照仅读取已提交的 Main_Control 源码 HEAD `92642b89bbfad85956ada0540c689f342931ac8a`，没有改动该工作树。
+
+**接续动作。** 该候选达到集中 Windows 软件验证条件。后续操作应对同一 SHA 分别启动 Desktop 与 Production，确认真实 EXE 路径、窗口初始化、关闭/重开和错误日志；需要验证自动 USB 路径时，先在隔离且受控的工位进行，并记录 USB ACK、GPIO/电气测量、CAN/DUT 实际响应和运行归档等分层证据。未执行的现场项目保持未验证，不以自动化通过推定。试验分支不得自动合入 R1 或 main。
 
 ## 怎样恢复而不重复劳动
 
