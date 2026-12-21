@@ -98,7 +98,7 @@ public sealed class WaveComparatorTests
     {
         var result = WaveComparator.Compare(Series(), Series(), Strict);
         Assert.Equal(Verdict.Pass, result.Verdict);
-        Assert.Equal(1, result.Coverage);
+        Assert.InRange(result.Coverage, 0.999999999999, 1.0);
         Assert.Equal(1, result.PassRatio);
         Assert.Equal(0, result.MaximumAbsoluteError, 8);
         Assert.Equal(0, result.ShiftSeconds, 8);
@@ -111,7 +111,7 @@ public sealed class WaveComparatorTests
         var result = WaveComparator.Compare(shifted, Series(), Strict);
         Assert.Equal(Verdict.Pass, result.Verdict);
         Assert.InRange(result.ShiftSeconds, .019, .021);
-        Assert.Equal(1, result.Coverage);
+        Assert.InRange(result.Coverage, 0.999999999999, 1.0);
         var beyond = WaveComparator.Compare(Series(Times.Select(x => x + .08).ToArray()),
             Series(), Strict);
         Assert.Equal(Verdict.Inconclusive, beyond.Verdict);

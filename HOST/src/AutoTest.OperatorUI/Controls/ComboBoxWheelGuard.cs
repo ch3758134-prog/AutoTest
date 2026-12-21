@@ -3,7 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace AutoTest.Desktop.Testing;
+namespace AutoTest.OperatorUI.Controls;
 
 /// <summary>
 /// 工程编辑的统一鼠标滚轮约定：封闭的下拉框不能因为滚轮经过而改变值。

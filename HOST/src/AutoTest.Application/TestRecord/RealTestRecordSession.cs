@@ -96,8 +96,9 @@ public sealed class RealTestRecordSession : IRealRunEventSink
         return projectDbcPinned &&
             signal.Role == target.Role && signal.FrameId == target.CanId &&
             string.Equals(signal.SignalName, target.SignalName, StringComparison.Ordinal) &&
-            string.Equals(signal.Unit, target.Unit, StringComparison.Ordinal) &&
-            string.Equals(observed.Unit, target.Unit, StringComparison.Ordinal);
+            string.Equals(observed.Unit, signal.Unit, StringComparison.Ordinal) &&
+            (string.IsNullOrEmpty(target.Unit) ||
+             string.Equals(observed.Unit, target.Unit, StringComparison.Ordinal));
     }
 
     /// <summary>

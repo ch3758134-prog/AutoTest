@@ -56,7 +56,7 @@ public sealed class AuthoringAndRuntimeTests
         var tx = new StepEditTransaction(TestDocument.Create("bad"));
         tx.Insert(TestPhase.Test, null, null, 0, N("Case", ("equals", "1")).WithSlot("body"));
         Assert.Contains(StepTreeValidator.ValidateTree(tx.Current, StepDescriptorCatalog.Builtins()),
-            e => e.Contains("outside Switch"));
+            e => e.Contains("CASE 只能位于 SWITCH 分支中"));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class AuthoringAndRuntimeTests
         var tx = new StepEditTransaction(TestDocument.Create("loop"));
         tx.Insert(TestPhase.Test, null, null, 0, N("Loop", ("count", "1001")).WithSlot("body"));
         Assert.Contains(StepTreeValidator.ValidateTree(tx.Current, StepDescriptorCatalog.Builtins()),
-            e => e.Contains("Loop count"));
+            e => e.Contains("重复次数超出允许范围"));
     }
 
     [Fact]
@@ -159,13 +159,14 @@ public sealed class AuthoringAndRuntimeTests
     }
 
     [Fact]
-    public void MissingResourceBlocksPreparation()
+    public void UnboundSignalTargetBlocksPreparation()
     {
-        var tx = new StepEditTransaction(TestDocument.Create("asset"));
+        var tx = new StepEditTransaction(TestDocument.Create("unbound signal"));
         tx.Insert(TestPhase.Test, null, null, 0,
-            Wait().WithProperty("asset", "missing.dbc"));
+            N("Read", ("target", "missing.dbc"), ("mode", "Next"),
+                ("timeoutMs", "1000"), ("maxAgeMs", "500")));
         Assert.Contains(new PlanCompiler().Prepare(tx.Current).Diagnostics,
-            e => e.Contains("unresolved asset"));
+            e => e.Contains("操作对象未绑定"));
     }
 
     [Fact]
@@ -179,7 +180,7 @@ public sealed class AuthoringAndRuntimeTests
                 .WithProperty("external.note", "any text"));
         var diagnostics = new PlanCompiler().Prepare(tx.Current,
             allowRealOperations: true).Diagnostics;
-        Assert.Empty(diagnostics);
+        Assert.Contains(diagnostics, issue => issue.Contains("未定义的步骤参数"));
     }
 
     [Fact]
@@ -191,7 +192,7 @@ public sealed class AuthoringAndRuntimeTests
                 ("timeoutMs", "5000"), ("maxAgeMs", "1000")));
         var errors = new PlanCompiler().Prepare(tx.Current,
             allowRealOperations: true).Diagnostics;
-        Assert.Contains(errors, error => error.Contains("unmapped target"));
+        Assert.Contains(errors, error => error.Contains("操作对象未绑定"));
     }
 
     [Fact]
@@ -207,7 +208,7 @@ public sealed class AuthoringAndRuntimeTests
             N("AssertSignal", ("target", "not-mapped"), ("operator", "=="),
                 ("expected", "2"), ("timeoutMs", "5000")));
         var errors = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true).Diagnostics;
-        Assert.Contains(errors, item => item.Contains("unmapped target"));
+        Assert.Contains(errors, item => item.Contains("操作对象未绑定"));
     }
 
     [Fact]
@@ -216,6 +217,6 @@ public sealed class AuthoringAndRuntimeTests
         var tx = new StepEditTransaction(TestDocument.Create("unknown"));
         tx.Insert(TestPhase.Test, null, null, 0, N("ObsoleteUnsupportedStep"));
         Assert.Contains(new PlanCompiler().Prepare(tx.Current).Diagnostics,
-            e => e.Contains("unknown node"));
+            e => e.Contains("未知 TEST 步骤类型 ObsoleteUnsupportedStep"));
     }
 }

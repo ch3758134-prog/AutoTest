@@ -74,6 +74,12 @@ public static class StepTreeValidator
                     .ToHashSet(StringComparer.Ordinal);
                 allowed.Add("enabled");
                 allowed.Add("editor.breakpoint");
+                // StepResultRecordingOptions is part of the TEST document
+                // contract and is read by PlanCompiler for every enabled node.
+                allowed.UnionWith([
+                    "result.capture", "result.extraVariables",
+                    "result.requirementId", "result.reportNote",
+                    "result.showEvidence"]);
                 foreach (var key in node.Properties.Keys)
                     if (!allowed.Contains(key))
                         errors.Add($"{location}: 未定义的步骤参数 {key}。");
@@ -115,6 +121,10 @@ public static class StepTreeValidator
                             System.Globalization.CultureInfo.InvariantCulture, out var duration);
                         if (periodValid && durationValid)
                         {
+                            if (period > 0 && period < 20 &&
+                                mapping.Kind is TestTargetKind.RawCan or
+                                    TestTargetKind.CanMessage)
+                                errors.Add($"{location}: ECU CAN 周期必须为 0（单发）或 20～60000ms。");
                             if (period > 0 && mapping.Kind is not
                                 (TestTargetKind.RawCan or TestTargetKind.CanMessage))
                                 errors.Add($"{location}: 只有 ECU CAN 报文允许周期发送。");

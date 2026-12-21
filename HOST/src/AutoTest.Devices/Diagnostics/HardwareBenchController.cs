@@ -82,8 +82,8 @@ public sealed class HardwareBenchController : IAsyncDisposable
     public async Task<UsbResponse> ReadOnlyCommandAsync(byte command, TimeSpan timeout,
         CancellationToken ct = default)
     {
-        if (!PhysicalCommandFence.IsReadOnly(command, ReadOnlySpan<byte>.Empty))
-            throw new UnauthorizedAccessException("Only PING, GET_VERSION and GET_* commands are allowed.");
+        if (!DeviceDiagnosticReadOnlyCommands.IsApproved(command))
+            throw new UnauthorizedAccessException("Only the current firmware's listed read-only diagnostic commands are allowed.");
         if (_session?.State != UsbSessionState.Connected)
             throw new IOException("Controller not connected.");
         if (_log is null || _log.FailureMessage is not null || _log.Dropped != 0)

@@ -38,7 +38,7 @@ public sealed class WaveCompareContractTests
         var legacy = StepTreeValidator.ValidateTree(Document(false),
             StepDescriptorCatalog.Builtins());
         Assert.Contains(legacy, error => error.Contains(
-            "requires an explicitly reviewed and mapped WAVE profile",
+            "波形分析必须绑定当前工程中已复核的波形配置。",
             StringComparison.Ordinal));
     }
 
@@ -48,7 +48,8 @@ public sealed class WaveCompareContractTests
         var doc = Document(true);
         Assert.Empty(new PlanCompiler().Prepare(doc, allowRealOperations: true).Diagnostics);
         Assert.Contains(new PlanCompiler().Prepare(doc).Diagnostics,
-            error => error.Contains("not executable in V1", StringComparison.Ordinal));
+            error => error.Contains("WaveCompare is not available in this execution mode.",
+                StringComparison.Ordinal));
     }
 
     [Fact]
@@ -65,7 +66,8 @@ public sealed class WaveCompareContractTests
         var errors = StepTreeValidator.ValidateTree(doc,
             StepDescriptorCatalog.Builtins());
         Assert.Contains(errors,
-            error => error.Contains("unmapped wave analysis profile", StringComparison.Ordinal));
+            error => error.Contains("波形分析必须绑定当前工程中已复核的波形配置。",
+                StringComparison.Ordinal));
     }
 
     [Fact]

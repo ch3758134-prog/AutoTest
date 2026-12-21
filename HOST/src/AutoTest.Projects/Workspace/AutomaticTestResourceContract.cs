@@ -428,7 +428,7 @@ public static class AutomaticTestResourceContract
               mapping.CanId.ToString("X")
             : "RESOURCE:" + mapping.Asset.Value.ToString("N");
 
-    internal static async Task ValidateMappingAsync(OpenProjectContext project,
+    public static async Task ValidateMappingAsync(OpenProjectContext project,
         TestTargetMapping mapping, CancellationToken ct,
         DbcDatabase? verifiedDbc = null,
         Action<ReferenceRef>? onReferencedStandard = null)

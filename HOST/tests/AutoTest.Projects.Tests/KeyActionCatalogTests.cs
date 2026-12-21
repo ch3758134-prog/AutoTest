@@ -40,9 +40,9 @@ public sealed class KeyActionCatalogTests
         Assert.Equal(new uint[] { 0xA, 0xA, 0 }, decoded.Actions[0].Steps.Select(s => s.KeyMask));
         Assert.Equal(new[] { 300, 500, 100 }, decoded.Actions[0].Steps.Select(s => s.HoldMs));
         var json = Encoding.UTF8.GetString(encoded);
-        Assert.DoesNotContain("Wait", json);
-        Assert.DoesNotContain("SetKeys", json);
-        Assert.DoesNotContain("Release", json);
+        Assert.DoesNotContain("\"Wait\":", json);
+        Assert.DoesNotContain("\"SetKeys\":", json);
+        Assert.DoesNotContain("\"Release\":", json);
     }
 
     [Theory]

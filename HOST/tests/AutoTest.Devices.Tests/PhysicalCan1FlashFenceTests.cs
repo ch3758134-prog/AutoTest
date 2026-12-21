@@ -46,7 +46,7 @@ public sealed class PhysicalCan1FlashFenceTests
     public void FlashScopeNeverGrantsArbitraryCanIdOrCan0OrIgn()
     {
         var (guard,token)=Authorized();
-        Assert.Throws<UnauthorizedAccessException>(()=>
+        Assert.Throws<ArgumentException>(()=>
             guard.PrepareProgrammingCanFrame(token,Frame(0,0x747,0x02,0x10,0x02),Generation));
         Assert.Throws<UnauthorizedAccessException>(()=>
             guard.PrepareProgrammingCanFrame(token,Frame(1,0x746,0x02,0x10,0x02),Generation));

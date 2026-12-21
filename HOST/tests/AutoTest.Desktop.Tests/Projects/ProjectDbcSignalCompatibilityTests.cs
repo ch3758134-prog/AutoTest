@@ -36,7 +36,9 @@ public sealed class ProjectDbcSignalCompatibilityTests
             var input = Path.Combine(folder, "input.dbc");
             await File.WriteAllTextAsync(input, Original);
             var workspace = new ProjectWorkspaceService();
-            await workspace.CreateAsync("ECU", Path.Combine(folder, "project"));
+            var projectDirectory = Path.Combine(folder, "project");
+            Directory.CreateDirectory(projectDirectory);
+            await workspace.CreateAsync("ECU", projectDirectory);
             var asset = await workspace.ImportDbcAsync(input);
             var snapshot = workspace.Current!;
             var signal = new SignalRef(asset.ToReference(), BusRole.DutCan,

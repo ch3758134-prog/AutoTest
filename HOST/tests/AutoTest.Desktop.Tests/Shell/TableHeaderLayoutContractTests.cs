@@ -27,10 +27,10 @@ public sealed class TableHeaderLayoutContractTests
         var path = Path.Combine(AppContext.BaseDirectory,
             "AppResourceContracts", "Desktop", "Themes", "Controls", "Tables.xaml");
         var document = XDocument.Load(path);
-        var style = Assert.Single(document.Descendants().Where(x =>
+        var style = Assert.Single(document.Descendants(), x =>
             x.Name.LocalName == "Style" &&
             ((string?)x.Attribute("TargetType"))?.Contains("DataGridColumnHeader",
-                StringComparison.Ordinal) == true));
+                StringComparison.Ordinal) == true);
         Assert.Equal("Center", Setter(style, "VerticalContentAlignment"));
         Assert.Contains("UiFont", Setter(style, "FontFamily"));
         Assert.Equal("8,3", Setter(style, "Padding"));
@@ -40,10 +40,10 @@ public sealed class TableHeaderLayoutContractTests
     public void CompactCanTableDoesNotClipTimeIdDataOrCountHeaders()
     {
         var document = Workbench("EngineeringCanMonitorView.xaml");
-        var grid = Assert.Single(document.Descendants().Where(x =>
+        var grid = Assert.Single(document.Descendants(), x =>
             x.Name.LocalName == "SfDataGrid" &&
             x.Attributes().Any(a => a.Name.LocalName == "Name" &&
-                a.Value == "CanTable")));
+                a.Value == "CanTable"));
         Assert.True(double.Parse((string?)grid.Attribute("HeaderRowHeight") ?? "0",
             System.Globalization.CultureInfo.InvariantCulture) >= 34);
         Assert.True(double.Parse((string?)grid.Attribute("RowHeight") ?? "0",
@@ -63,9 +63,9 @@ public sealed class TableHeaderLayoutContractTests
     public void FlashHeaderStyleCentersTextEvenWithOwnResourceOverride()
     {
         var doc = Workbench("FlashLabWindow.xaml");
-        var style = Assert.Single(doc.Descendants().Where(x =>
+        var style = Assert.Single(doc.Descendants(), x =>
             x.Name.LocalName == "Style" &&
-            (string?)x.Attribute("TargetType") == "DataGridColumnHeader"));
+            (string?)x.Attribute("TargetType") == "DataGridColumnHeader");
         Assert.Equal("Center", Setter(style, "VerticalContentAlignment"));
     }
 }

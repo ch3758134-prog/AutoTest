@@ -50,7 +50,7 @@ public partial class App : PrismApplication
         }
         // 工程编辑中的封闭下拉框只能通过明确的点击或键盘选择改变值；
         // 鼠标滚轮应滚动属性表单，不应误改 KEY、波形或诊断参数。
-        AutoTest.Desktop.Testing.ComboBoxWheelGuard.Install();
+        AutoTest.OperatorUI.Controls.ComboBoxWheelGuard.Install();
         base.OnStartup(e);
     }
 

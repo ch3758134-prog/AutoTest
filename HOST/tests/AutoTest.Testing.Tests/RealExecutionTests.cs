@@ -351,7 +351,7 @@ public sealed class RealExecutionTests
             actions, new WavePort()).StartAsync(plan);
         Assert.Equal<uint?>(0x160u, actions.StoppedFrame);
         Assert.False(actions.StoppedExtended);
-        Assert.Equal(RealTestVerdict.CompletedNoAssertion, result.Verdict);
+        Assert.Equal(RealTestVerdict.Inconclusive, result.Verdict);
         Assert.Contains(result.Facts, x => x.Type == "CanStopPeriodic" &&
             x.Status == RealStepStatus.Completed);
     }
@@ -380,7 +380,7 @@ public sealed class RealExecutionTests
         var actual = await new RealRunCoordinator(
             new SignalPort(Signal(observedMapping, 2)), actions, new WavePort())
             .StartAsync(plan);
-        Assert.Equal(RealTestVerdict.CompletedNoAssertion, actual.Verdict);
+        Assert.Equal(RealTestVerdict.Inconclusive, actual.Verdict);
         Assert.Contains(actual.Facts, x => x.Step == branch.Id &&
             x.Status == RealStepStatus.Completed);
         Assert.Equal(0, actions.Written);
@@ -466,8 +466,7 @@ public sealed class RealExecutionTests
         { Mappings = ImmutableArray.Create(profile) });
         tx.Insert(TestPhase.Test, null, null, 0, N("WaveAnalyze",
             ("captureKey", "capture1"), ("reference", "approved-reference"),
-            ("profile", profile.Name), ("variable", "analysis"),
-            ("tolerance", "0.5"), ("coverage", "0.90")));
+            ("profile", profile.Name), ("variable", "analysis")));
         var prepared = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
         Assert.Empty(prepared.Diagnostics);
         var wave = new WavePort();
@@ -492,10 +491,9 @@ public sealed class RealExecutionTests
         { Mappings = ImmutableArray.Create(signal) });
         tx.Insert(TestPhase.Test, null, null, 0, N("WaveAnalyze",
             ("captureKey", "capture1"), ("reference", "reference"),
-            ("profile", signal.Name), ("variable", "analysis"),
-            ("tolerance", "0.5"), ("coverage", "0.90")));
+            ("profile", signal.Name), ("variable", "analysis")));
         Assert.Contains(new PlanCompiler().Prepare(tx.Current, allowRealOperations: true).Diagnostics,
-            x => x.Contains("unmapped wave analysis profile", StringComparison.Ordinal));
+            x => x.Contains("波形分析必须绑定当前工程中已复核的波形配置。", StringComparison.Ordinal));
     }
 
 
@@ -544,7 +542,9 @@ public sealed class RealExecutionTests
             N("Read", ("target", mapping.Name), ("variable", "brakeState"),
                 ("mode", "Next"), ("timeoutMs", "100"), ("maxAgeMs", "100")));
         var condition = N("If", ("variable", "brakeState"), ("equals", "1"),
-            ("operator", "==")).WithSlot("then").WithSlot("else");
+            ("operator", "=="))
+            .WithSlot("then", N("Wait", ("milliseconds", "0")))
+            .WithSlot("else", N("Wait", ("milliseconds", "0")));
         tx.Insert(TestPhase.Test, null, null, 1, condition);
         tx.Insert(TestPhase.Test, null, null, 2,
             N("Write", ("target", can.Name), ("value", "HEX:01")));

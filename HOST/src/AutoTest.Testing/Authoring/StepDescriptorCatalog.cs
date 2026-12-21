@@ -140,7 +140,7 @@ public sealed class StepDescriptorCatalog
     // Creation palette shows only operator-facing actions; editing can still
     // reopen executable steps stored before the compact wave-check workflow.
     public IReadOnlyList<StepActionDefinition> Actions =>
-        _actions.Values.Where(x => !x.HiddenFromPalette).ToArray();
+        _actions.Values.Where(x => !x.HiddenFromPalette && !x.ContextualOnly).ToArray();
     public IReadOnlyList<StepActionDefinition> EditingActions => _actions.Values.ToArray();
     public StepActionDefinition? FindAction(string key) => _actions.GetValueOrDefault(key);
 

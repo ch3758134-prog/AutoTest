@@ -265,7 +265,7 @@ public sealed class WaveFeatureAnalysisTests
         Assert.All(result.Findings, row => Assert.NotNull(row.Measured));
 
         var failed = decoded.Select(x => x.Kind == "Peak"
-            ? x with { Maximum = 4 } : x).ToArray();
+            ? x with { Minimum = 0, Maximum = 4 } : x).ToArray();
         var failure = WaveFeatureAnalysis.Evaluate(cropped.Section!,
             cropped.Section, failed);
         Assert.Equal(Verdict.Fail, failure.Verdict);
@@ -291,7 +291,7 @@ public sealed class WaveFeatureAnalysisTests
         Assert.Equal(2, onePasses.PassingGroup);
         Assert.Equal(1, onePasses.Findings.Count(x => x.Verdict == Verdict.Fail));
         var neither = rules.Select(rule => rule.Group == 2 &&
-            rule.Kind == "Peak" ? rule with { Maximum = 5 } : rule).ToArray();
+            rule.Kind == "Peak" ? rule with { Minimum = 0, Maximum = 5 } : rule).ToArray();
         Assert.Equal(Verdict.Fail,
             WaveFeatureAnalysis.Evaluate(actual, actual, neither).Verdict);
     }

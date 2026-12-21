@@ -140,7 +140,7 @@ public sealed class ProductionOperatorViewContractTests
             var expanded = Assert.Single(item.Children);
             Assert.Contains("共享动作", expanded.Name);
             var executedChild = Assert.Single(expanded.Children);
-            Assert.Equal("让 ECU 稳定", executedChild.Name);
+            Assert.Equal("〔子步骤〕 让 ECU 稳定", executedChild.Name);
             Assert.NotNull(executedChild.AuthoredStepId);
             Assert.NotEqual(call.Id, executedChild.AuthoredStepId);
             Assert.Equal("未执行", executedChild.State);

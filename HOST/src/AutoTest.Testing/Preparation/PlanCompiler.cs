@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using AutoTest.Testing.Authoring;
@@ -9,7 +10,13 @@ namespace AutoTest.Testing.Preparation;
 public sealed record PreparedTestPlan(string Fingerprint, string CanonicalJson,
     ImmutableArray<string> Diagnostics)
 {
-    public TestDocument RestoreDocument() => TestDocumentCodec.Deserialize(CanonicalJson);
+    public TestDocument RestoreDocument()
+    {
+        if (!Diagnostics.IsEmpty)
+            throw new InvalidDataException("含有预检诊断的 TEST 计划不可恢复或执行：" +
+                string.Join("；", Diagnostics));
+        return TestDocumentCodec.Deserialize(CanonicalJson);
+    }
     public bool ValidateFingerprint() => string.Equals(Fingerprint,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CanonicalJson))).ToLowerInvariant(),
         StringComparison.Ordinal);
@@ -55,6 +62,18 @@ public sealed class PlanCompiler
         }
         foreach (var phase in Enum.GetValues<TestPhase>())
             CheckEnabledNodes(document.Get(phase));
+        // Authoring/plan validation is a diagnostic API. The strict document
+        // codec intentionally throws when saving invalid content, so do not
+        // call it after validation has already found blockers. Invalid plans
+        // have no executable snapshot and RestoreDocument rejects them.
+        if (errors.Count > 0)
+        {
+            var diagnostics = errors.ToImmutable();
+            var emptyHash = Convert.ToHexString(
+                SHA256.HashData(Encoding.UTF8.GetBytes(string.Empty)))
+                .ToLowerInvariant();
+            return new PreparedTestPlan(emptyHash, string.Empty, diagnostics);
+        }
         var json = TestDocumentCodec.Serialize(document);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
         return new PreparedTestPlan(hash, json, errors.ToImmutable());

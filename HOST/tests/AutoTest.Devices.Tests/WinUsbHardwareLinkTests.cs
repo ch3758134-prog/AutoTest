@@ -40,12 +40,12 @@ public sealed class WinUsbHardwareLinkTests
     public void HW_USB_03_DefaultPhysicalFenceRejectsAllWritesExceptReadOnlyCommands()
     {
         var fence = new PhysicalCommandFence();
-        foreach (byte cmd in new byte[] { 0xF0, 0xF1, 0x11, 0x13, 0x15, 0x17, 0x1F })
+        foreach (byte cmd in DeviceDiagnosticReadOnlyCommands.All.Select(x => x.Command))
         {
             Assert.True(PhysicalCommandFence.IsReadOnly(cmd, ReadOnlySpan<byte>.Empty));
             fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(12, cmd, ReadOnlySpan<byte>.Empty), 1);
         }
-        foreach (byte cmd in new byte[] { 0x10, 0x12, 0x14, 0x16, 0x40, 0x50, 0x51, 0x52, 0x53, 0xFF })
+        foreach (byte cmd in new byte[] { 0x10, 0x11, 0x12, 0x14, 0x15, 0x16, 0x17, 0x1F, 0x40, 0x50, 0x51, 0x52, 0xFF })
             Assert.Throws<UnauthorizedAccessException>(() =>
                 fence.AssertAllowedAndConsume(UsbWireCodec.EncodeRequest(4, cmd, new byte[] { 1 }), 1));
         Assert.Throws<UnauthorizedAccessException>(() =>

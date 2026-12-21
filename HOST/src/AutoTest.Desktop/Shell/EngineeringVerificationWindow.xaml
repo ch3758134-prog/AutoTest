@@ -2,12 +2,14 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:AutoTest.Desktop.Shell"
+ xmlns:app="clr-namespace:AutoTest.Desktop.Shell;assembly=AutoTest.Application"
+ xmlns:operator="clr-namespace:AutoTest.Desktop.Shell;assembly=AutoTest.OperatorUI"
  Title="完整生产流程试运行" Width="1150" Height="780" MinWidth="740" MinHeight="495"
  WindowStartupLocation="CenterOwner" FontFamily="{StaticResource UiFont}"
  FontSize="13" Background="#F6F8FB" Foreground="#24384C"
  UseLayoutRounding="True">
  <Window.Resources>
-  <local:OperatorStateTextConverter x:Key="OperatorStateTextConverter"/>
+  <operator:OperatorStateTextConverter x:Key="OperatorStateTextConverter"/>
   <Style x:Key="EngPanel" TargetType="Border">
    <Setter Property="Background" Value="White"/>
    <Setter Property="BorderBrush" Value="#DAE4EC"/>
@@ -175,7 +177,7 @@
        </Style>
       </TreeView.ItemContainerStyle>
       <TreeView.Resources>
-       <HierarchicalDataTemplate DataType="{x:Type local:AutomaticTestCase}"
+       <HierarchicalDataTemplate DataType="{x:Type app:AutomaticTestCase}"
         ItemsSource="{Binding Children}">
         <Grid Margin="5,4" MinHeight="37">
          <Grid.ColumnDefinitions>
@@ -194,7 +196,7 @@
           VerticalAlignment="Center" ToolTip="{Binding State,Converter={StaticResource OperatorStateTextConverter}}"/>
         </Grid>
        </HierarchicalDataTemplate>
-       <HierarchicalDataTemplate DataType="{x:Type local:AutomaticTestStep}"
+       <HierarchicalDataTemplate DataType="{x:Type app:AutomaticTestStep}"
         ItemsSource="{Binding Children}">
         <Grid Margin="4,3" MinHeight="33">
          <Grid.ColumnDefinitions>

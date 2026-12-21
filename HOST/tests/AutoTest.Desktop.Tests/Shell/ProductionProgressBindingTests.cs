@@ -43,8 +43,8 @@ public sealed class ProductionProgressBindingTests
         var handler = runSource[start..end];
         Assert.Contains("var runId = _operatorRunId;", handler);
         Assert.Contains("runId != _operatorRunId", handler);
-        Assert.Contains("ack < _flashAckedBytes", handler);
-        Assert.Contains("verified < _flashVerifiedBytes", handler);
+        Assert.Contains("progress.AcknowledgedBytes < _flashAckedBytes", handler);
+        Assert.Contains("progress.VerifiedBytes < _flashVerifiedBytes", handler);
     }
 
     [Fact]

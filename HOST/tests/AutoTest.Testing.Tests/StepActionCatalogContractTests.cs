@@ -20,7 +20,7 @@ public sealed class StepActionCatalogContractTests
         }
 
         Assert.DoesNotContain(catalog.Actions, x => x.StepType is "Flash" or "UdsRequest" or
-            "CallPublicFlow" or "TryCatch" or "When");
+            "TryCatch" or "When");
     }
 
     [Fact]
@@ -58,10 +58,11 @@ public sealed class StepActionCatalogContractTests
     public void ContextualCaseIsNotOfferedAsAGlobalAction()
     {
         var catalog = StepDescriptorCatalog.Builtins();
-        var caseAction = Assert.Single(catalog.Actions, x => x.Key == "case");
+        var caseAction = Assert.Single(catalog.EditingActions, x => x.Key == "case");
 
         Assert.True(caseAction.ContextualOnly);
         Assert.Equal("Case", caseAction.StepType);
+        Assert.DoesNotContain(catalog.Actions, x => x.Key == "case");
     }
 
     [Fact]

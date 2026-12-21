@@ -145,7 +145,7 @@ public sealed class ProjectDbcCurrentUseWorkflowTests
 
             // A new authorization cannot reuse any cached DBC parsing from
             // the previous invocation after the real disk source is changed.
-            var currentDbc = Assert.Single(workspace.Current.Definition.Assets,
+            var currentDbc = Assert.Single(workspace.Current!.Definition.Assets,
                 asset => asset.Kind == ProjectWorkspaceService.DbcKind);
             var checkedPath = Path.Combine(workspace.Current.RootDirectory,
                 currentDbc.RelativePath.Replace('/',

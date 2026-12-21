@@ -13,6 +13,29 @@ namespace AutoTest.Desktop.Tests.Projects;
 
 public sealed class WaveStandardAuthoringWorkflowTests
 {
+    private const string WaveDbc = """
+        VERSION ""
+
+        NS_ :
+
+        BS_:
+
+        BU_: ECU
+
+        BO_ 352 MotorData: 8 ECU
+         SG_ MotorCurrent : 0|16@1+ (0.1,0) [0|6553.5] "A" ECU
+        """;
+
+    private static async Task<AutoTest.Projects.Resources.AssetEntry>
+        CreateWaveDbcAsync(ProjectWorkspaceService workspace)
+    {
+        var path = Path.Combine(Path.GetTempPath(),
+            "autotest-wave-dbc-" + Guid.NewGuid().ToString("N") + ".dbc");
+        await File.WriteAllTextAsync(path, WaveDbc);
+        try { return await workspace.ImportDbcAsync(path); }
+        finally { File.Delete(path); }
+    }
+
     private static WaveSeries RealStampedSignal(
         AutoTest.Projects.Resources.AssetEntry dbc, TimeSource source = TimeSource.HostArrival)
     {
@@ -40,7 +63,7 @@ public sealed class WaveStandardAuthoringWorkflowTests
         {
             var project = new ProjectWorkspaceService();
             await project.CreateAsync("WaveECU", root);
-            var dbc = await project.CreateDbcAsync("ECU");
+            var dbc = await CreateWaveDbcAsync(project);
             var recorded = RealStampedSignal(dbc);
             var comparison = new WaveComparisonConfig(0.5, 0.01, 0.9,
                 0.92, 0.05, 1.6, 0, 0);
@@ -108,7 +131,7 @@ public sealed class WaveStandardAuthoringWorkflowTests
         {
             var workspace = new ProjectWorkspaceService();
             await workspace.CreateAsync("Manage", folder);
-            var dbc = await workspace.CreateDbcAsync("ECU");
+            var dbc = await CreateWaveDbcAsync(workspace);
             var source = RealStampedSignal(dbc);
             var catalog = new WaveReferenceCatalog(
                 ProjectWavePaths.References(workspace.Current!.RootDirectory));
@@ -161,7 +184,7 @@ public sealed class WaveStandardAuthoringWorkflowTests
         {
             var workspace = new ProjectWorkspaceService();
             await workspace.CreateAsync("References", folder);
-            var dbc = await workspace.CreateDbcAsync("ECU");
+            var dbc = await CreateWaveDbcAsync(workspace);
             var original = RealStampedSignal(dbc);
             var group = await WaveStandardAuthoringService.SaveReferenceOnlyAsync(
                 workspace, "原名", [original]);
@@ -216,7 +239,7 @@ public sealed class WaveStandardAuthoringWorkflowTests
         {
             var project = new ProjectWorkspaceService();
             await project.CreateAsync("ECU", root);
-            var dbc = await project.CreateDbcAsync("ECU");
+            var dbc = await CreateWaveDbcAsync(project);
             var comparison = new WaveComparisonConfig(0.5, 0, 0.95,
                 0.95, 0.05, 1.6, 0, 0);
             await Assert.ThrowsAsync<InvalidDataException>(() =>
@@ -237,7 +260,7 @@ public sealed class WaveStandardAuthoringWorkflowTests
         {
             var workspace = new ProjectWorkspaceService();
             await workspace.CreateAsync("FreezeWave", folder);
-            var dbc = await workspace.CreateDbcAsync("ECU");
+            var dbc = await CreateWaveDbcAsync(workspace);
             var signal = RealStampedSignal(dbc);
             var catalog = new WaveReferenceCatalog(
                 ProjectWavePaths.References(workspace.Current!.RootDirectory));

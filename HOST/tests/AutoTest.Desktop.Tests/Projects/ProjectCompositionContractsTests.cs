@@ -109,6 +109,18 @@ public sealed class ProjectCompositionContractsTests
             var workspace = new ProjectWorkspaceService();
             var project = await workspace.CreateAsync("Original", root);
             await workspace.SaveProjectInfoAsync("New Display Name", null, null);
+            var testAsset = Assert.Single(workspace.Current!.Definition.Assets,
+                asset => asset.Kind == ProjectWorkspaceService.TestProgramKind);
+            var testEditor = await workspace.OpenTestEditorAsync(testAsset.Id);
+            var executableTest = testEditor.Document with
+            {
+                Phases = testEditor.Document.Phases.SetItem(TestPhase.Test,
+                    [StepNode.Create("Expect", "验证定义")
+                        .WithProperty("left", "1")
+                        .WithProperty("operator", "==")
+                        .WithProperty("right", "1")])
+            };
+            await workspace.SaveTestEditorAsync(testEditor, executableTest);
             Assert.True(File.Exists(project.ManifestPath));
             Assert.Equal("Original.autotest", Path.GetFileName(project.ManifestPath));
 

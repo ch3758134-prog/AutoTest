@@ -18,14 +18,16 @@ public sealed class R1ProductWorkflowContractsTests
 
     private static XDocument Open(string name)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts", name);
+        var primary = Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts", name);
+        var path = File.Exists(primary) ? primary : Path.Combine(
+            AppContext.BaseDirectory, "OperatorContracts", name);
         Assert.True(File.Exists(path), "Missing product contract source: " + name);
         return XDocument.Load(path);
     }
 
     private static XElement Named(XDocument document, string name) =>
-        Assert.Single(document.Descendants().Where(element =>
-            (string?)element.Attribute(Xaml + "Name") == name));
+        Assert.Single(document.Descendants(), element =>
+            (string?)element.Attribute(Xaml + "Name") == name);
 
     [Fact]
     public void ManualWaveCaptureIsThePrimaryFlowAndNeverRequiresARecipe()
@@ -63,14 +65,14 @@ public sealed class R1ProductWorkflowContractsTests
         Assert.Equal("False", (string?)section.Attribute("IsExpanded"));
         Assert.NotNull(section.Descendants().SingleOrDefault(element =>
             (string?)element.Attribute(Xaml + "Name") == "CaseList"));
-        Assert.Single(section.Descendants().Where(element =>
+        Assert.Single(section.Descendants(), element =>
             element.Name.LocalName == "Button" &&
-            (string?)element.Attribute("Command") == "{Binding RunAcquisitionCommand}"));
+            (string?)element.Attribute("Command") == "{Binding RunAcquisitionCommand}");
         Assert.Contains(section.Descendants(), element =>
             (string?)element.Attribute("Text") == "{Binding CapturePreparationText}");
-        Assert.Single(document.Descendants().Where(element =>
+        Assert.Single(document.Descendants(), element =>
             element.Name.LocalName == "Button" &&
-            (string?)element.Attribute("Command") == "{Binding RunAcquisitionCommand}"));
+            (string?)element.Attribute("Command") == "{Binding RunAcquisitionCommand}");
         Assert.NotNull(Named(document, "WaveResultPanel"));
         Assert.NotNull(Named(document, "StandardWaveTab"));
     }

@@ -224,7 +224,8 @@ public sealed class DbcEditorWorkflowTests
             Assert.False(opened.Document.CanEdit);
             Assert.Contains("SG_MUL_VAL_", opened.Document.UnsupportedDirectives);
             Assert.Equal(original, opened.Document.ExportText());
-            var error = await Assert.ThrowsAsync<ProjectDataException>(() => workspace.SaveDbcEditorAsync(opened));
+            var error = Assert.Throws<ProjectDataException>(() =>
+                opened.Document.SetValueDescription(291, "Speed", 0, "零"));
             Assert.Equal("DBC_UNSUPPORTED_READONLY", error.Code);
             Assert.Equal(original, await File.ReadAllTextAsync(opened.FileReceipt.Path));
         }

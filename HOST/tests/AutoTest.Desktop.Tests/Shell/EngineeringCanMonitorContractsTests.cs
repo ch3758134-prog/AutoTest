@@ -196,7 +196,7 @@ public sealed class EngineeringCanMonitorContractsTests
             .Where(x => x.Name.LocalName == "GridTextColumn")
             .Select(x => (string?)x.Attribute("HeaderText"))
             .ToArray();
-        Assert.Equal(new[] { "时间", "ID", "Data", "次数" }, columns);
+        Assert.Equal(new[] { "时间", "ID", "DATA", "次数" }, columns);
         var bindings = grid.Descendants()
             .Where(x => x.Name.LocalName == "GridTextColumn")
             .Select(x => (string?)x.Attribute("MappingName")).ToArray();

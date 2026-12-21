@@ -71,6 +71,12 @@
     <None Include="../../src/AutoTest.Application/Production/ProductionStationProjectActivationService.cs"
           Link="SourceContracts/ProductionStationProjectActivationService.cs"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Application/Production/AutomaticTestPlanService.cs"
+          Link="SourceContracts/AutomaticTestPlanService.cs"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Application/Production/StationEcuProjectRegistry.cs"
+          Link="SourceContracts/StationEcuProjectRegistry.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Projects/Workspace/ProjectWorkspaceService.cs"
           Link="SourceContracts/ProjectWorkspaceService.cs"
           CopyToOutputDirectory="PreserveNewest" />

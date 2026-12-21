@@ -301,14 +301,14 @@ public sealed class ProductionInspectionArchiveTests
         }
         using (var parent = JsonDocument.Parse(evidence["inspection.json"]))
         {
-            var receipt = parent.RootElement;
-            var count = receipt.GetProperty("Cases").GetArrayLength();
+            var inspectionReceipt = parent.RootElement;
+            var count = inspectionReceipt.GetProperty("Cases").GetArrayLength();
             if (count > 0)
             {
                 var sessionBytes = JsonSerializer.SerializeToUtf8Bytes(new
                     {
                         ProjectRunId = inspectionId, CompletedCases = count,
-                        DutSerial = receipt.GetProperty("DutSerial").GetString(),
+                        DutSerial = inspectionReceipt.GetProperty("DutSerial").GetString(),
                         ProjectCanTimelineDropped = timelineDropped,
                         WaveReferences = missingFrozenStandard ? new object[]
                         {
@@ -328,7 +328,7 @@ public sealed class ProductionInspectionArchiveTests
                                 RelativePath = caseRelativePath, Sha256 = caseSha
                             }
                         } : null,
-                        Cases = receipt.GetProperty("Cases").EnumerateArray()
+                        Cases = inspectionReceipt.GetProperty("Cases").EnumerateArray()
                             .Select((child, index) => new
                             {
                                 CaseRunId = mismatchedSessionRun && index == 0
@@ -352,7 +352,7 @@ public sealed class ProductionInspectionArchiveTests
                     summary["VerifiedCompletedCases"] = count;
                     summary["AssessedSequenceStopped"] = false;
                     summary["FunctionalResult"] =
-                        receipt.GetProperty("Outcome").GetString() ==
+                        inspectionReceipt.GetProperty("Outcome").GetString() ==
                             "生产检测 FAIL" ? "Failed" : "Passed";
                     sessionBytes = JsonSerializer.SerializeToUtf8Bytes(summary);
                 }

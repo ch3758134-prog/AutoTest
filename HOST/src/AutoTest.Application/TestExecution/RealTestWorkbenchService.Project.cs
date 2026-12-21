@@ -284,6 +284,12 @@ public sealed partial class RealTestWorkbenchService
         // resulting ledger; its text and UI event ordering cannot authorize IO.
         private readonly ProductionTestCaseLedger _assessmentLedger;
         public ProductionCaseProgress CaseProgress => _assessmentLedger.Snapshot();
+        /// <summary>
+        /// Verifies the currently owned station-action session without exposing
+        /// the mutable action port to presentation assemblies.
+        /// </summary>
+        public Task CheckStationHealthAsync(CancellationToken ct) =>
+            Actions.CheckHealthAsync(ct).AsTask();
         public InspectionCaseAssessment LastCaseAssessment =>
             _lastCaseAssessment ?? throw new InvalidOperationException(
                 "尚无已经持久化的用例判定。");

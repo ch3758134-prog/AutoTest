@@ -31,7 +31,7 @@ public sealed class InspectionRunFactsTests
     [Theory]
     [InlineData("检测未完成", true)]
     [InlineData("生产检测 PASS", false)]
-    public async Task MissingZipEvidenceCanOnlyCertifyAnExplicitlyIncompleteAttempt(
+    public async Task IncompleteAttemptCanBeMarkedWithoutZipButPassNeedsDutFrames(
         string requestedOutcome, bool isIncomplete)
     {
         var root = Path.Combine(Path.GetTempPath(),
@@ -97,7 +97,8 @@ public sealed class InspectionRunFactsTests
             }
             else
             {
-                await Assert.ThrowsAsync<InvalidDataException>(Complete);
+                var error = await Assert.ThrowsAsync<IOException>(Complete);
+                Assert.Contains("没有实际收到任何 ECU CAN 帧", error.Message);
                 Assert.False(File.Exists(markerFile));
                 Assert.True(File.Exists(raw));
             }
@@ -283,24 +284,32 @@ public sealed class InspectionRunFactsTests
             var project = await work.CreateAsync("ECU", root);
             var outputRoot = Path.Combine(root, "records");
             var started = DateTimeOffset.UtcNow;
+            var id = Guid.NewGuid();
             await using var hardware = new HardwareConnectionService();
             await using var capture = new ProductionInspectionCapture(
-                hardware, started, Guid.NewGuid(), outputRoot);
+                hardware, started, id, outputRoot);
             await capture.CloseAsync();
             var raw = Path.ChangeExtension(capture.ArchivePath, ".can.jsonl");
             Assert.True(File.Exists(raw));
 
-            var parentJson = Path.Combine(root, "inspection.json");
-            var parentHtml = Path.Combine(root, "inspection.html");
-            await File.WriteAllTextAsync(parentJson, "{}");
-            await File.WriteAllTextAsync(parentHtml, "<html>incomplete</html>");
+            var incompleteReceipt = new RealOperatorRunReceipt(
+                id, "PRODUCTION", started, started.AddSeconds(1),
+                "ECU-NO-ARCHIVE", Guid.NewGuid(), "HID:test",
+                project.ManifestPath, "unverified-preparation",
+                "unverified-firmware", "unconnected", 0,
+                "烧录未执行", [], "检测未完成",
+                "CAN 证据被封口后修改", [], 0, 0, "HydEPB", "SOFTWARE_START");
+            OperatorReceiptWriter.SaveJson(outputRoot, incompleteReceipt);
+            var parentHtml = OperatorReceiptWriter.SaveHtml(outputRoot, incompleteReceipt);
+            var parentJson = Path.Combine(
+                ProductionInspectionArchive.FolderFor(started, outputRoot),
+                id.ToString("N") + ".json");
 
             // This is disk-corruption evidence, NOT a simulated CAN/ECU
             // measurement. The closed capture had accepted zero rows.
             await File.AppendAllTextAsync(raw,
                 "{\"Kind\":\"CAN_RX_OBSERVED\"}" + Environment.NewLine);
-            var error = await Assert.ThrowsAsync<IOException>(() =>
-                capture.PackageAndCommitTerminalAsync(
+            var warning = await capture.PackageAndCommitTerminalAsync(
                     "检测未完成", parentJson, parentHtml, project.Definition,
                     project.RootDirectory, project.ManifestPath,
                     project.ManifestSha256,
@@ -309,8 +318,11 @@ public sealed class InspectionRunFactsTests
                     NativeFlashProfileStore.FullProfilePath(project.RootDirectory),
                     "not-a-flash-profile",
                     AutoTest.Records.Operator.InspectionOutputStorage
-                        .WaveEvidenceDirectory(outputRoot)));
-            Assert.Contains("SHA256", error.Message);
+                        .WaveEvidenceDirectory(outputRoot));
+            Assert.Contains("SHA", warning);
+            Assert.True(File.Exists(Path.Combine(
+                ProductionInspectionArchive.FolderFor(started, outputRoot),
+                id.ToString("N") + ".committed.json")));
             Assert.True(File.Exists(raw));
             Assert.False(File.Exists(capture.ArchivePath));
         }

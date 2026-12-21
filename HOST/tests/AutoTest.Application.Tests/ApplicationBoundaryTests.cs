@@ -2,6 +2,7 @@ using AutoTest.Application.Production;
 using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Devices.Can;
+using AutoTest.Records.Operator;
 using Xunit;
 
 namespace AutoTest.Application.Tests;
@@ -31,6 +32,7 @@ public sealed class ApplicationBoundaryTests
         public event Action<CanFrame>? FrameTransmitAcknowledged;
         public long CanIngressDropped { get; set; }
         public long CanSubscriptionDropped { get; set; }
+        public long CanMalformedIndications { get; set; }
 
         public void Receive(long lostFrames)
         {

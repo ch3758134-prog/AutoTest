@@ -251,7 +251,7 @@ public sealed partial class MainWindowViewModel : BindableBase
 
     private void OnWorkspaceChanged(object? sender, EventArgs e)
     {
-        var dispatcher = Application.Current?.Dispatcher;
+        var dispatcher = global::System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is not null && !dispatcher.CheckAccess())
         {
             if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)

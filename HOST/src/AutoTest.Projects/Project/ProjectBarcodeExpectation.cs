@@ -60,7 +60,7 @@ public sealed record ProjectBarcodeExpectation(string Separator,
         if (template.StartsWith("fixed:", StringComparison.OrdinalIgnoreCase))
         {
             var body = template[6..];
-            var fields = new List<ProjectBarcodeField>();
+            var fixedFields = new List<ProjectBarcodeField>();
             var matches = Regex.Matches(body,
                 @"\{(?<name>[A-Za-z][A-Za-z0-9_]*):(?<start>[0-9]+):(?<length>[0-9]+)(?:=(?<expected>[^{}]*))?\}",
                 RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
@@ -80,10 +80,10 @@ public sealed record ProjectBarcodeExpectation(string Separator,
                     ? Match : name == Serial ? Identity : Record;
                 var expected = fixedValue.Success ? fixedValue.Value :
                     name == Model ? model : name == Customer ? customer : "";
-                fields.Add(new ProjectBarcodeField(name, purpose, expected,
+                fixedFields.Add(new ProjectBarcodeField(name, purpose, expected,
                     start, length));
             }
-            var positioned = new ProjectBarcodeExpectation("-", [.. fields])
+            var positioned = new ProjectBarcodeExpectation("-", [.. fixedFields])
                 { ParseMode = "Fixed" };
             positioned.Validate(model, customer);
             return positioned;
@@ -121,7 +121,8 @@ public sealed record ProjectBarcodeExpectation(string Separator,
         return rule;
     }
 
-    public string ExpectedModel => Fields.First(x => x.Name == Model).Expected;
+    public string ExpectedModel => Fields.IsDefaultOrEmpty
+        ? "" : Fields.FirstOrDefault(x => x?.Name == Model)?.Expected ?? "";
     public void Validate(string? model, string? customer = null)
     {
         void Bad(string message) => throw new ProjectDataException("PROJECT_SCAN_EXPECTATION", message);

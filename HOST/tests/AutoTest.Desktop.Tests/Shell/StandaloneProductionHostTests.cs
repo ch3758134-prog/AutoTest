@@ -250,7 +250,8 @@ public sealed class StandaloneProductionHostTests
     {
         var file = Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts",
             "SerialScannerWorkbenchViewModel.cs");
-        var source = File.ReadAllText(file);
+        var source = File.ReadAllText(file).Replace("\r\n", "\n",
+            StringComparison.Ordinal);
         Assert.Contains("Interlocked.Increment(ref _connectionGeneration)", source);
         Assert.Contains("ReadLoopAsync(\n                openedSource, settings.PortName, generation", source);
         Assert.Contains("if (!IsCurrentComSession(source, generation)) return;", source);

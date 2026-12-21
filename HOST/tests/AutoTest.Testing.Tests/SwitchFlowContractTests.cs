@@ -30,7 +30,7 @@ public sealed class SwitchFlowContractTests
     {
         var doc = Document(Mode(), Switch());
         Assert.Contains(new PlanCompiler().Prepare(doc).Diagnostics,
-            x => x.Contains("SWITCH 没有启用的 CASE"));
+            x => x.Contains("SWITCH 至少需要一个有效 CASE"));
     }
 
     [Fact]
@@ -50,10 +50,10 @@ public sealed class SwitchFlowContractTests
     {
         var dynamicCase = Document(Mode(), Switch(Case("$anotherVariable", Wait())));
         Assert.Contains(new PlanCompiler().Prepare(dynamicCase).Diagnostics,
-            x => x.Contains("固定字面值"));
+            x => x.Contains("固定值") && x.Contains("运行时变量"));
         var outside = Document(Case("1", Wait()));
         Assert.Contains(new PlanCompiler().Prepare(outside).Diagnostics,
-            x => x.Contains("Case outside Switch"));
+            x => x.Contains("CASE 只能位于 SWITCH 分支中"));
     }
 
     [Fact]

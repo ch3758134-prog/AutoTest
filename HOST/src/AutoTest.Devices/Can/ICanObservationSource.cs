@@ -1,3 +1,5 @@
+using AutoTest.Contracts;
+
 namespace AutoTest.Devices.Can;
 
 /// <summary>

@@ -19,9 +19,9 @@ public sealed class ProfessionalComponentContractsTests
         Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts", file));
 
     private static XElement Named(XDocument document, string name) =>
-        Assert.Single(document.Descendants().Where(x =>
+        Assert.Single(document.Descendants(), x =>
             (string?)x.Attribute(XName.Get("Name",
-                "http://schemas.microsoft.com/winfx/2006/xaml")) == name));
+                "http://schemas.microsoft.com/winfx/2006/xaml")) == name);
 
     [Fact]
     public void InspectionCaseEvidenceOpensFromPinnedStorageBeforeLegacyProject()
@@ -88,9 +88,9 @@ public sealed class ProfessionalComponentContractsTests
         Assert.Equal("0", (string?)search.Attribute("Grid.Column"));
         var add = Named(editor, "AddStepButton");
         Assert.Equal("2", (string?)add.Attribute("Grid.Column"));
-        var overflow = Assert.Single(editor.Descendants().Where(x =>
+        var overflow = Assert.Single(editor.Descendants(), x =>
             x.Name.LocalName == "Button" &&
-            (string?)x.Attribute("Click") == "StepActions_Click"));
+            (string?)x.Attribute("Click") == "StepActions_Click");
         Assert.Equal("3", (string?)overflow.Attribute("Grid.Column"));
         Assert.Contains(overflow.Descendants(), x =>
             x.Name.LocalName == "MenuItem" &&

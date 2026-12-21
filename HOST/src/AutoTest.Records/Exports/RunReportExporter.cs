@@ -172,7 +172,11 @@ public sealed class RunReportExporter
                 id = a.ArtifactId, kind = a.Kind, provenance = a.Provenance,
                 sha256 = a.Sha256, relativePath = a.RelativePath, integrity = a.Integrity.ToString()
             })
-        }, new JsonSerializerOptions { WriteIndented = true });
+        }, new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        });
     }
 
     /// <summary>Writes all human-readable outputs from one committed source, atomically per file.</summary>

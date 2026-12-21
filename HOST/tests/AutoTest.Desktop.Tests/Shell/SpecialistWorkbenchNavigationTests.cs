@@ -19,8 +19,8 @@ public sealed class SpecialistWorkbenchNavigationTests
             "WorkbenchContracts", file));
 
     private static XElement Named(XDocument source, string name) =>
-        Assert.Single(source.Descendants().Where(x =>
-            (string?)x.Attribute(Xaml + "Name") == name));
+        Assert.Single(source.Descendants(), x =>
+            (string?)x.Attribute(Xaml + "Name") == name);
 
     private static string? Command(XElement element) =>
         (string?)element.Attribute("Command");
@@ -28,11 +28,11 @@ public sealed class SpecialistWorkbenchNavigationTests
     [Fact]
     public void MainMenuOpensDbcEditorWithoutPreselectingFileAction()
     {
-        var menu = Assert.Single(Read("MainWindow.xaml").Descendants()
-            .Where(x => x.Name.LocalName == "MenuItem" &&
-                (string?)x.Attribute("Header") == "DBC 编辑器"));
+        var menu = Assert.Single(Read("MainWindow.xaml").Descendants(),
+            x => x.Name.LocalName == "MenuItem" &&
+                (string?)x.Attribute("Header") == "DBC 编辑器");
         Assert.Contains("OpenDbcToolCommand", Command(menu));
-        Assert.Empty(menu.Elements().Where(x => x.Name.LocalName == "MenuItem"));
+        Assert.DoesNotContain(menu.Elements(), x => x.Name.LocalName == "MenuItem");
     }
 
     [Fact]
@@ -62,9 +62,9 @@ public sealed class SpecialistWorkbenchNavigationTests
 
         var optional = Named(wave, "AutoActionsExpander");
         Assert.Equal("False", (string?)optional.Attribute("IsExpanded"));
-        Assert.Single(optional.Descendants().Where(button =>
+        Assert.Single(optional.Descendants(), button =>
             button.Name.LocalName == "Button" &&
-            Command(button) == "{Binding RunAcquisitionCommand}"));
+            Command(button) == "{Binding RunAcquisitionCommand}");
         Assert.Single(buttons, button =>
             Command(button) == "{Binding RunAcquisitionCommand}");
         Assert.NotEqual("{Binding StartCaptureCommand}",
@@ -101,9 +101,9 @@ public sealed class SpecialistWorkbenchNavigationTests
     {
         var wave = Read("WaveWorkbenchWindow.xaml");
         var landing = Named(wave, "WaveLandingSurface");
-        Assert.Single(landing.Descendants().Where(x =>
+        Assert.Single(landing.Descendants(), x =>
             x.Name.LocalName == "Button" &&
-            Command(x) == "{Binding StartCaptureCommand}"));
+            Command(x) == "{Binding StartCaptureCommand}");
         Assert.Contains("CapturePrimaryLabel", landing.ToString());
         var preparation = Named(wave, "CapturePreparationPanel");
         Assert.Contains("CaptureSignalName", preparation.ToString());
@@ -155,9 +155,9 @@ public sealed class SpecialistWorkbenchNavigationTests
         Assert.Contains("WavePlot_MouseLeftButtonUp", raw);
         Assert.Contains("WavePlot_LostMouseCapture", raw);
         Assert.Contains("RestoreAutoCrop_Click", raw);
-        var save = Assert.Single(wave.Descendants().Where(x =>
+        var save = Assert.Single(wave.Descendants(), x =>
             x.Name.LocalName == "Button" &&
-            (string?)x.Attribute("Content") == "保存标准波形"));
+            (string?)x.Attribute("Content") == "保存标准波形");
         Assert.Contains("SaveStandardCommand", Command(save));
     }
 }

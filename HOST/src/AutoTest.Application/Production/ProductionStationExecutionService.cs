@@ -1,4 +1,5 @@
 using System.IO;
+using AutoTest.Contracts;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Can;

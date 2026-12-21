@@ -119,7 +119,7 @@ public sealed class PublicFlowWorkflowTests
             var originalRevision = workspace.Current!.Definition.Revision;
             var error = await Assert.ThrowsAsync<AutoTest.Projects.Project.ProjectDataException>(
                 () => workspace.SavePublicFlowEditorAsync(unauthorisedSession, edited));
-            Assert.Equal("RESOURCE_CHANGED", error.Code);
+            Assert.Equal("EDITOR_SESSION_STALE", error.Code);
             Assert.Equal(originalRevision, workspace.Current!.Definition.Revision);
             Assert.Equal(flow.Sha256, Assert.Single(
                 workspace.Current.Definition.Assets, a => a.Id == flow.Id).Sha256);

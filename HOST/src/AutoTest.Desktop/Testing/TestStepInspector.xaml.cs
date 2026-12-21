@@ -125,7 +125,8 @@ public sealed record WaveCapturePickerOption(
 public partial class TestStepInspector : UserControl
 {
     private static readonly StepDescriptorCatalog Catalog = StepDescriptorCatalog.Builtins();
-    private static readonly HashSet<string> NewActionKeys = Catalog.Actions
+    private static readonly HashSet<string> NewActionKeys = Catalog.EditingActions
+        .Where(action => !action.HiddenFromPalette)
         .Select(action => action.Key).ToHashSet(StringComparer.Ordinal);
     private static readonly IReadOnlyList<TestActionOption> Options =
         Catalog.EditingActions.Select(action => new TestActionOption(

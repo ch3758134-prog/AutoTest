@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using AutoTest.Core;
 using AutoTest.Projects.Project;
+using AutoTest.Projects.Resources;
 using AutoTest.Testing.Authoring;
 
 namespace AutoTest.Desktop.Projects;

@@ -968,7 +968,7 @@ public sealed class TestProjectWorkbenchViewModel : BindableBase, IDisposable
                         item.Entry.DisplayName + " · " + result.Verdict);
                 if (shared is not null)
                 {
-                    await shared.Actions.CheckHealthAsync(token);
+                    await shared.CheckStationHealthAsync(token);
                     var board = await _hardware.ReadMcuBroadcastAsync(token);
                     BatchResults.Add(board.Running
                         ? "主控 MCU 周期 CAN：运行 " + board.Frames.Count + " 条 · " +

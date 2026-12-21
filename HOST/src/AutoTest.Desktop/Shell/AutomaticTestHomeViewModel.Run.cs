@@ -530,6 +530,8 @@ public sealed partial class AutomaticTestHomeViewModel
         string.Equals(scan.RawBarcode, _lastObservedBarcode, StringComparison.Ordinal) &&
         scan.Source == (_isProductionWorkspace()
             ? FrozenScanSource.ProductionFixedMarker : FrozenScanSource.EngineeringRaw) &&
+        scan.ScannerSourceGeneration ==
+            _scanner.CurrentSourceGeneration(scan.ScannerPort) &&
         (_isProductionWorkspace()
             ? ProductionScanSourcePolicy.IsSelectedPhysicalSource(
                 new PhysicalBarcodeObservation(scan.RawBarcode,
@@ -1008,6 +1010,8 @@ public sealed partial class AutomaticTestHomeViewModel
         // An asynchronous scanner observation or project switch must not
         // replace the frozen DUT/fixture identity while that dialog is open.
         if (_prepared?.AcceptedScannerObservation?.ObservationId != scan.ObservationId ||
+            scan.ScannerSourceGeneration !=
+                _scanner.CurrentSourceGeneration(scan.ScannerPort) ||
             _plans.Current?.Project.ManifestSha256 != plan.Project.ManifestSha256)
         {
             StartRequestStatus = "确认过程中扫码身份、工程或设备发生变化；" +

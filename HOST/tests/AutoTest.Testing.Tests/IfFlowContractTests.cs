@@ -94,7 +94,7 @@ public sealed class IfFlowContractTests
     }
 
     [Fact]
-    public void InvalidIfComparatorIsRejectedButOldFileDefaultsToEquality()
+    public void InvalidIfComparatorIsRejected()
     {
         var doc = TestDocument.Create("Comparator");
         var tx = new StepEditTransaction(doc);
@@ -104,7 +104,7 @@ public sealed class IfFlowContractTests
         var condition = StepUiCatalogNotRequired().WithProperty("operator", "<>");
         tx.Insert(TestPhase.Test, null, null, 1, condition);
         Assert.Contains(new PlanCompiler().Prepare(tx.Current).Diagnostics,
-            x => x.Contains("IF 条件比较运算符无效"));
+            x => x.Contains("比较方式不是有效选项"));
     }
 
     private static StepNode StepUiCatalogNotRequired() =>

@@ -51,6 +51,7 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.Contains("scan.ScannerSourceGeneration !=", execution);
         Assert.Contains("_scanner.CurrentSourceGeneration(scan.ScannerPort)",
             execution);
+        Assert.Contains("scan.ScannerSourceGeneration ==", execution);
     }
 
     [Fact]
@@ -151,9 +152,11 @@ public sealed class ProductionInterruptionPresentationTests
     public void CaseCompletionProjectsApplicationVerifiedPeriodicsWithoutNewUsbRead()
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
+            "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
         var service = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "RecordLocationContracts", "RealTestWorkbenchService.Project.cs"));
+            "RecordLocationContracts", "RealTestWorkbenchService.Project.cs"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
         var callback = run.IndexOf("progress = await projectScope.ExecuteOrderedCasesAsync(",
             StringComparison.Ordinal);
         var complete = run.IndexOf("if (assessment.Continuation == InspectionCaseContinuation.Stop)",
@@ -569,15 +572,16 @@ public sealed class ProductionInterruptionPresentationTests
 
         var transport = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "RecordLocationContracts", "HardwareConnectionService.cs"));
-        var grant = transport.IndexOf(
+        var transportGrant = transport.IndexOf(
             "_link.AuthorizeStationIgnChange(runFingerprint, on);",
             StringComparison.Ordinal);
         var dispatch = transport.IndexOf("immediatelyBeforeDispatch?.Invoke();",
-            grant, StringComparison.Ordinal);
+            transportGrant, StringComparison.Ordinal);
         var usbWrite = transport.IndexOf(
             "await session.RequestAsync(MainControllerCodec.SetIgn,",
             dispatch, StringComparison.Ordinal);
-        Assert.True(grant >= 0 && dispatch > grant && usbWrite > dispatch,
+        Assert.True(transportGrant >= 0 && dispatch > transportGrant &&
+            usbWrite > dispatch,
             "Only a validated IGN write can arm first-frame feedback; earlier CAN is not ignition evidence.");
     }
 

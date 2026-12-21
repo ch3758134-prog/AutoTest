@@ -70,11 +70,12 @@ public static class DeviceDiagnosticReadOnlyCommands
     {
         new DeviceDiagnosticCommand("PING", FirmwareReadOnlyProtocol.Ping),
         new DeviceDiagnosticCommand("固件版本", FirmwareReadOnlyProtocol.GetVersion),
-        new DeviceDiagnosticCommand("ECU 电源 GPIO 回读", FirmwareReadOnlyProtocol.GetEcuPower),
-        new DeviceDiagnosticCommand("IGN GPIO 回读", FirmwareReadOnlyProtocol.GetIgn),
-        new DeviceDiagnosticCommand("按键板电源 GPIO 回读", FirmwareReadOnlyProtocol.GetKeyPower),
-        new DeviceDiagnosticCommand("夹具控制 GPIO 回读", FirmwareReadOnlyProtocol.GetSolenoid),
-        new DeviceDiagnosticCommand("电源 GPIO 汇总", FirmwareReadOnlyProtocol.GetAllPower)
+        new DeviceDiagnosticCommand("IGN GPIO 回读（非电压测量）", FirmwareReadOnlyProtocol.GetIgn),
+        new DeviceDiagnosticCommand("夹具1/2 GPIO 回读（非机械到位）", FirmwareReadOnlyProtocol.GetClamps),
+        new DeviceDiagnosticCommand("LED1～6 GPIO 回读（非实际灯态）", FirmwareReadOnlyProtocol.GetLeds),
+        new DeviceDiagnosticCommand("ECU CAN 码率回读", FirmwareReadOnlyProtocol.GetEcuCanBaud),
+        new DeviceDiagnosticCommand("实体 KEY1～3 输入快照（非20 Key）",
+            FirmwareReadOnlyProtocol.GetExternalKeyInputs)
     });
 
     public static bool IsApproved(byte command)

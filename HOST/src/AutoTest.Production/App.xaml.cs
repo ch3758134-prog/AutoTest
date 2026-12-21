@@ -2,10 +2,12 @@ using System.Windows;
 using System.Windows.Threading;
 using AutoTest.Desktop.Diagnostics;
 using AutoTest.Application.TestAuthoring;
+using AutoTest.Application.Production;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Shell;
 using AutoTest.Desktop.Testing;
+using AutoTest.OperatorUI.Controls;
 using Prism.DryIoc;
 using Prism.Ioc;
 

@@ -180,7 +180,7 @@ public sealed class StandaloneApplicationResourceTests
         // allowed into ordinary operator logs, even in that race.
         Assert.DoesNotContain("trace.RawUsbPayloadHex", receiver);
         Assert.Contains("if (!trace.Valid)", receiver);
-        Assert.DoesNotContain("trace("", receiver);
+        Assert.DoesNotContain("trace(\"", receiver);
     }
 
     [Fact]

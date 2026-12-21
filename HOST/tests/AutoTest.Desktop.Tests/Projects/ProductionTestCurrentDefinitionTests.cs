@@ -32,8 +32,9 @@ public sealed class ProductionTestCurrentDefinitionTests
             Packages = [new TestProjectEntry(Guid.NewGuid(), Guid.NewGuid(), "驻车")]
         };
         var json = Encoding.UTF8.GetString(TestProjectCodec.Encode(input));
-        var legacy = json.Replace("\"DisplayName\": \"驻车\"",
-            "\"DisplayName\": \"驻车\", \"PackageSha256\": \"old\"");
+        var legacyDocument = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        legacyDocument["Packages"]!.AsArray()[0]!.AsObject()["PackageSha256"] = "old";
+        var legacy = legacyDocument.ToJsonString();
         Assert.NotEqual(json, legacy);
         Assert.Throws<InvalidDataException>(() =>
             TestProjectCodec.Decode(Encoding.UTF8.GetBytes(legacy)));

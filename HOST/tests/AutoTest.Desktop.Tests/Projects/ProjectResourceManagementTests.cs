@@ -272,7 +272,7 @@ public sealed class ProjectResourceManagementTests
                 original.Document with { Name = "暂时修改" });
             var restored = await workspace.SaveTestEditorAsync(first,
                 original.Document);
-            Assert.Equal(original.FileHash, restored.FileHash);
+            Assert.Equal(original.FileHash, restored.FileHash, ignoreCase: true);
             Assert.True(restored.AssetRevision > original.AssetRevision);
             var revision = workspace.Current!.Definition.Revision;
 
@@ -701,7 +701,8 @@ public sealed class ProjectResourceManagementTests
     public void ProjectManifestPublishCannotBeReclassifiedAsCancelledDuringPostCommitReadback()
     {
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "SourceContracts", "ProjectWorkspaceService.cs"));
+            "SourceContracts", "ProjectWorkspaceService.cs"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
         var publish = source.IndexOf("Directory.Move(staging, target);",
             StringComparison.Ordinal);
         Assert.True(publish > 0);

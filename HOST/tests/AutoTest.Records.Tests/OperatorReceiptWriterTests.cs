@@ -199,7 +199,7 @@ public sealed class OperatorReceiptWriterTests
 
             var history = Assert.Single(ProductionInspectionArchive.ReadHistory(
                 "ECU-CERTIFIED-STOP", 10, root));
-            Assert.Equal("检测未完成", history.Result);
+            Assert.Equal("未完成", history.Result);
             Assert.Equal(id, history.InspectionId);
             Assert.Throws<IOException>(() => OperatorReceiptWriter.SaveJson(
                 root, receipt with { Error = "认证后不得更新" }));
@@ -294,7 +294,7 @@ public sealed class OperatorReceiptWriterTests
                     receipt with { Error = "后到的旧界面回调" }));
             Assert.Equal(originalJson, File.ReadAllBytes(json));
             Assert.Equal(originalHtml, File.ReadAllBytes(html));
-            Assert.Equal("检测未完成", Assert.Single(
+            Assert.Equal("未完成", Assert.Single(
                 ProductionInspectionArchive.ReadHistory(
                     "HYDEPB-IMMUTABLE", 10, root)).Result);
         }

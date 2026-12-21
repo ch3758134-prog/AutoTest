@@ -2,6 +2,7 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:AutoTest.Desktop.Shell"
+ xmlns:app="clr-namespace:AutoTest.Desktop.Shell;assembly=AutoTest.Application"
  xmlns:production="clr-namespace:AutoTest.Application.Production;assembly=AutoTest.Application"
  FontFamily="{StaticResource UiFont}" FontSize="13"
  Background="#F2F6FB" Foreground="#193149" UseLayoutRounding="True">
@@ -496,7 +497,7 @@
        </Style>
       </TreeView.ItemContainerStyle>
       <TreeView.Resources>
-       <HierarchicalDataTemplate DataType="{x:Type local:AutomaticTestCase}"
+       <HierarchicalDataTemplate DataType="{x:Type app:AutomaticTestCase}"
         ItemsSource="{Binding Children}">
         <Border Style="{StaticResource CaseBackground}" MinHeight="52"
          Width="{Binding ActualWidth,ElementName=CasesTree,Converter={StaticResource OperatorRowWidthConverter}}"
@@ -528,7 +529,7 @@
          </Grid>
         </Border>
        </HierarchicalDataTemplate>
-       <HierarchicalDataTemplate DataType="{x:Type local:AutomaticTestStep}"
+       <HierarchicalDataTemplate DataType="{x:Type app:AutomaticTestStep}"
         ItemsSource="{Binding Children}">
         <Border MinHeight="42" BorderBrush="#EAF0F6" BorderThickness="0,0,0,1"
          Width="{Binding ActualWidth,ElementName=CasesTree,Converter={StaticResource OperatorRowWidthConverter}}">

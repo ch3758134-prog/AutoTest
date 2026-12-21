@@ -194,8 +194,8 @@ public sealed class TestMappingContractTests
                 new TestTargetMapping("绿通.缺失的波形配置", TestTargetKind.WaveProfile,
                     default, 1, new string('a', 64)))
         };
-        var error = Assert.Throws<FormatException>(() =>
-            TestDocumentCodec.Deserialize(TestDocumentCodec.Serialize(doc)));
+        var error = Assert.Throws<InvalidDataException>(() =>
+            TestDocumentCodec.Serialize(doc));
         Assert.Contains("绿通.缺失的波形配置", error.Message);
     }
 

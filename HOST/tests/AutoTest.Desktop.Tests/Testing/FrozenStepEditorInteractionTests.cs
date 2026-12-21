@@ -238,7 +238,7 @@ public sealed class FrozenStepEditorInteractionTests
         var rawRow = new StepRowProjection(new StepTreeItem(StepTreeItemKind.Step,
             TestPhase.Test, raw.Name, phase, raw), 0);
         Assert.Contains("DBC.VCU_1", rawRow.Summary);
-        Assert.Contains("原始数据", rawRow.Summary);
+        Assert.Contains("DATA ", rawRow.Summary);
     }
 
     [Fact]

@@ -233,7 +233,6 @@ public static class InspectionRunFacts
             RealTestVerdict.Inconclusive when
                 recordFailureReason == "EVIDENCE_GATE_NOT_MET" => "判定证据未核实",
             RealTestVerdict.Inconclusive => "数据不足 · 未得结论",
-            RealTestVerdict.Aborted => "已停止",
             _ => "执行异常"
         };
         var continuation = verdict switch

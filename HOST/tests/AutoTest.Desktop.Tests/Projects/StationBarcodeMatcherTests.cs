@@ -38,7 +38,7 @@ public sealed class StationBarcodeMatcherTests
         {
             var workspace = new ProjectWorkspaceService();
             await workspace.CreateAsync("ECU_A", root);
-            await workspace.SaveProjectInfoAsync("ECU_A", "MODEL_A", "CUSTOMER_A");
+            await workspace.SaveProjectInfoAsync("ECU_A", "MODELA", "CUSTOMERA");
             var registered = await StationEcuProjectRegistry.OpenProjectAsync(
                 workspace.Current!.ManifestPath);
             var file = Path.Combine(root, "station-ecu-projects.json");

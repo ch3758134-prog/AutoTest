@@ -13,12 +13,36 @@ public sealed class DeviceDiagnosticSessionTests
     public void LAB_DEVICE_01_CommandCatalogIsExactlyFirmwareReadOnlyWhitelist()
     {
         var actual = DeviceDiagnosticReadOnlyCommands.All.Select(c => c.Command).ToArray();
-        Assert.Equal(new byte[] { 0xF0, 0xF1, 0x11, 0x13, 0x15, 0x17, 0x1F }, actual);
+        Assert.Equal(new byte[] { 0xF0, 0xF1, 0x13, 0x19, 0x1B, 0x43, 0x45 }, actual);
         Assert.Equal(actual.Length, actual.Distinct().Count());
         foreach (var command in actual)
+        {
+            Assert.True(DeviceDiagnosticReadOnlyCommands.IsApproved(command));
             Assert.True(PhysicalCommandFence.IsReadOnly(command, ReadOnlySpan<byte>.Empty));
+        }
+        foreach (var retired in new byte[] { 0x11, 0x15, 0x17, 0x1F })
+            Assert.False(DeviceDiagnosticReadOnlyCommands.IsApproved(retired));
         foreach (var hazardous in new byte[] { 0x10, 0x12, 0x14, 0x16, 0x40, 0x50, 0x51, 0x52, 0x53, 0xFF })
             Assert.False(DeviceDiagnosticReadOnlyCommands.IsApproved(hazardous));
+    }
+
+    [Fact]
+    public void CurrentFirmwareReadbackPayloadsAreValidatedWithoutTreatingGpioAsPhysicalProof()
+    {
+        Assert.True(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x13, [1]));
+        Assert.False(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x13, [2]));
+        Assert.True(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x19, [3]));
+        Assert.False(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x19, [4]));
+        Assert.True(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x1B, [0x3F]));
+        Assert.False(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x1B, [0x40]));
+        Assert.True(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x43, [7]));
+        Assert.False(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x43, [8]));
+        Assert.True(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x45, [7, 0xFF, 0xFF]));
+        Assert.False(FirmwareReadOnlyProtocol.ValidReadOnlyPayload(0x45, [8, 0, 0]));
+        Assert.Contains("not measured", FirmwareReadOnlyProtocol.Explain(0x1B, [0x3F]),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("not the 20-key KEY_SIM", FirmwareReadOnlyProtocol.Explain(0x45, [7, 0, 0]),
+            StringComparison.Ordinal);
     }
 
     [Fact]

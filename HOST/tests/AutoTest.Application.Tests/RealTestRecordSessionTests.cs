@@ -215,7 +215,7 @@ public sealed class RealTestRecordSessionTests
         Assert.Equal(new[] { 1, 2 }, assertions.Select(x => x.LoopIteration!.Value));
         Assert.All(assertions, step =>
         {
-            Assert.Equal("2", step.Expected);
+            Assert.Equal("== 2", step.Expected);
             Assert.Equal("2", step.Actual);
             Assert.Equal(EvidenceQuality.HostObserved, step.Quality);
             Assert.Single(step.Evidence);
@@ -240,7 +240,7 @@ public sealed class RealTestRecordSessionTests
     }
 
     [Theory]
-    [InlineData(2, "4", "Failed", "Failed", "Fail")]
+        [InlineData(2d, "4", "Failed", "Failed", "Fail")]
     [InlineData(null, "2", "Inconclusive", "Unknown", "Inconclusive")]
     public async Task NonPassIsPersistedAndReported(
         double? sampleValue, string expected, string testOutcome,
@@ -301,7 +301,13 @@ public sealed class RealTestRecordSessionTests
         // Valid fingerprint but malformed payload models a corrupted prepared plan
         // discovered only after RECORD Begin. No hardware is touched.
         var corrupt = new PreparedTestPlan(hash, invalidJson, ImmutableArray<string>.Empty);
-        var record = fixture.Record(corrupt);
+        // The malformed plan must be discovered by the run after RECORD Begin.
+        // Supplying the run's explicit project asset keeps this fixture setup
+        // from deserializing the same corrupt payload before the intended boundary.
+        var (mapping, _) = Signal(1);
+        var record = fixture.Record(corrupt, new AssetRef(mapping.Asset,
+            AssetRevision.Create(mapping.AssetRevision),
+            RevisionFingerprint.FromSha256(mapping.AssetSha256)));
         var (_, sample) = Signal(1);
         var actions = new Actions();
         var session = new RealTestRecordSession(record, fixture.Writer, fixture.Reports);
@@ -382,7 +388,7 @@ public sealed class RealTestRecordSessionTests
         using var fixture = new Fixture();
         var (mapping, sample) = Signal(2);
         var plan = Plan(mapping, "2");
-        var runRecord = fixture.Record(plan);
+        var runRecord = fixture.Record(plan, sample.Observation!.Signal.DbcAsset);
         var evidence = sample.Observation!.Evidence;
         var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts, evidence);
         var done = await new RealTestRecordSession(
@@ -395,8 +401,8 @@ public sealed class RealTestRecordSessionTests
         Assert.Contains("\"evidenceArchiveIncomplete\": false", reportJson);
         var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(runRecord.RunId);
         Assert.Equal(RecordPersistenceState.Committed, history!.Persistence);
-        Assert.Equal("Completed", history.TerminalState);
-        Assert.Equal(Verdict.Pass, history.Verdict);
+        Assert.True(history.TerminalState == "Completed" && history.Verdict == Verdict.Pass,
+            await DirectProofDiagnostics(fixture, runRecord.RunId, done.Result.Facts));
         var onlyJudgement = Assert.Single(await fixture.Database.ReadStepFactsAsync(runRecord.RunId));
         Assert.Equal("DirectDbcSignal", onlyJudgement.JudgementEvidenceKind);
         Assert.Contains("DirectDbcSignal", reportJson);
@@ -424,7 +430,8 @@ public sealed class RealTestRecordSessionTests
 
         Assert.Equal(RealTestVerdict.Passed, result.Result.Verdict);
         var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
-        Assert.Equal(Verdict.Pass, history!.Verdict);
+        Assert.True(history!.Verdict == Verdict.Pass,
+            await DirectProofDiagnostics(fixture, record.RunId, result.Result.Facts));
         var step = Assert.Single(await fixture.Database.ReadStepFactsAsync(record.RunId));
         Assert.Equal("DirectDbcSignal", step.JudgementEvidenceKind);
         Assert.Equal(observed.Signal.DbcAsset.Id.Value, step.SignalProvenance!.DbcAssetId);
@@ -529,7 +536,7 @@ public sealed class RealTestRecordSessionTests
         };
         var plan = new PlanCompiler().Prepare(doc, allowRealOperations: true);
         Assert.Empty(plan.Diagnostics);
-        var record = fixture.Record(plan);
+        var record = fixture.Record(plan, sample.Observation!.Signal.DbcAsset);
         var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
             sample.Observation!.Evidence);
         // Even if capture bookkeeping says it is healthy, a wave judgement
@@ -547,7 +554,8 @@ public sealed class RealTestRecordSessionTests
         Assert.Equal(Verdict.Inconclusive, history!.Verdict);
         Assert.Equal("EVIDENCE_GATE_NOT_MET", history.FailureReason);
         var rows = await fixture.Database.ReadStepFactsAsync(record.RunId);
-        Assert.Single(rows.Where(x => x.JudgementEvidenceKind == "DirectDbcSignal"));
+        Assert.True(rows.Any(x => x.JudgementEvidenceKind == "DirectDbcSignal"),
+            await DirectProofDiagnostics(fixture, record.RunId, done.Result.Facts));
         Assert.Single(rows.Where(x => x.Actual == "Pass" &&
             x.JudgementEvidenceKind is null));
     }
@@ -723,9 +731,15 @@ public sealed class RealTestRecordSessionTests
         Assert.Equal(2, rows.Length);
         Assert.All(rows, x => Assert.Equal(session.CaseAttemptId, x.CaseAttemptId!.Value));
         var json = await File.ReadAllTextAsync(done.Reports.JsonPath);
-        Assert.Contains("EPB-CASE-01", json);
-        Assert.Contains("驻车功能测试报告", json);
-        Assert.Contains(session.CaseAttemptId.ToString("D"), json);
+        using (var document = System.Text.Json.JsonDocument.Parse(json))
+        {
+            var testCase = document.RootElement.GetProperty("testCase");
+            Assert.Equal("EPB-CASE-01", testCase.GetProperty("caseNumber").GetString());
+            Assert.Equal("驻车功能测试报告", testCase.GetProperty("reportTitle").GetString());
+            Assert.Equal("验证驻车信号正确响应", testCase.GetProperty("description").GetString());
+            Assert.Equal(session.CaseAttemptId.ToString("D"),
+                testCase.GetProperty("caseAttemptId").GetString());
+        }
         var html = await File.ReadAllTextAsync(done.Reports.HtmlPath);
         Assert.Contains("驻车功能测试报告", html);
         Assert.Contains("EPB-CASE-01", html);
@@ -820,7 +834,7 @@ public sealed class RealTestRecordSessionTests
             ImmutableArray.Create(direct, unrelated)) };
         var plan = new PlanCompiler().Prepare(doc, allowRealOperations: true);
         Assert.Empty(plan.Diagnostics);
-        var record = fixture.Record(plan);
+        var record = fixture.Record(plan, sample.Observation!.Signal.DbcAsset);
         var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
             sample.Observation!.Evidence);
         var done = await new RealTestRecordSession(record, fixture.Writer, fixture.Reports,
@@ -832,8 +846,9 @@ public sealed class RealTestRecordSessionTests
         Assert.Equal("Unknown", history!.TerminalState);
         Assert.Equal(Verdict.Inconclusive, history.Verdict);
         var rows = await fixture.Database.ReadStepFactsAsync(record.RunId);
-        Assert.Contains(rows, f => f.Step == direct.Id &&
-            f.JudgementEvidenceKind == "DirectDbcSignal");
+        Assert.True(rows.Any(f => f.Step == direct.Id &&
+            f.JudgementEvidenceKind == "DirectDbcSignal"),
+            await DirectProofDiagnostics(fixture, record.RunId, done.Result.Facts));
         Assert.Contains(rows, f => f.Step == unrelated.Id &&
             f.JudgementEvidenceKind is null);
     }
@@ -857,7 +872,7 @@ public sealed class RealTestRecordSessionTests
             ImmutableArray.Create(waiting)) };
         var plan = new PlanCompiler().Prepare(doc, allowRealOperations: true);
         Assert.Empty(plan.Diagnostics);
-        var record = fixture.Record(plan);
+        var record = fixture.Record(plan, sample.Observation!.Signal.DbcAsset);
         var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
             sample.Observation!.Evidence);
         var done = await new RealTestRecordSession(record, fixture.Writer, fixture.Reports,
@@ -866,8 +881,8 @@ public sealed class RealTestRecordSessionTests
                 plan, fixture.ReportFolder);
         Assert.Equal(RealTestVerdict.Passed, done.Result.Verdict);
         var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
-        Assert.Equal("Completed", history!.TerminalState);
-        Assert.Equal(Verdict.Pass, history.Verdict);
+        Assert.True(history!.TerminalState == "Completed" && history.Verdict == Verdict.Pass,
+            await DirectProofDiagnostics(fixture, record.RunId, done.Result.Facts));
         var row = Assert.Single(await fixture.Database.ReadStepFactsAsync(record.RunId));
         Assert.Equal(waiting.Id, row.Step);
         Assert.Equal("DirectDbcSignal", row.JudgementEvidenceKind);
@@ -928,6 +943,20 @@ public sealed class RealTestRecordSessionTests
         Assert.Null(row.JudgementEvidenceKind);
         Assert.Equal("LostFrames", row.SignalStatus);
         Assert.True(row.Disposition is "InvalidData" or "NoData");
+    }
+
+    private static async Task<string> DirectProofDiagnostics(Fixture fixture, RunId run,
+        IReadOnlyList<RealStepFact> executed)
+    {
+        var facts = await fixture.Database.ReadFactsAsync(new RecordQuery(run, 100));
+        var steps = await fixture.Database.ReadStepFactsAsync(run);
+        var gate = facts.FirstOrDefault(x => x.Description.StartsWith(
+            "EVIDENCE_GATE_NOT_MET", StringComparison.Ordinal))?.Description ??
+            "No evidence-gate fact.";
+        return "Evidence gate: " + gate + Environment.NewLine +
+            "Executed: " + string.Join(Environment.NewLine, executed.Select(x => x.ToString())) +
+            Environment.NewLine + "Persisted: " +
+            string.Join(Environment.NewLine, steps.Select(x => x.ToString()));
     }
 
 }

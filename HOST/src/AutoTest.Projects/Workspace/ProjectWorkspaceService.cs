@@ -5,6 +5,7 @@ using AutoTest.Projects.Dbc.Editing;
 using AutoTest.Projects.Dbc;
 using AutoTest.Core;
 using AutoTest.Testing.Authoring;
+using AutoTest.Specialists.Flash;
 using AutoTest.Specialists.Wave;
 using System.Security.Cryptography;
 using System.Text;

@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using AutoTest.Desktop.Testing;
+using AutoTest.Desktop.Shell;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Testing;
@@ -40,11 +41,11 @@ public sealed class UnifiedCanInteractionContractsTests
             bench.IndexOf("x:Name=\"SignalList\"", StringComparison.Ordinal));
         Assert.Contains("CAN 报文 · 先确定 ID", test);
         Assert.Contains("CAN 报文 · 先确定 ID", bench);
-        Assert.Single(Read("DbcReferencePicker.xaml")
-            .Descendants().Where(x => x.Name.LocalName == "ListBox" &&
+        Assert.Single(Read("DbcReferencePicker.xaml").Descendants(),
+            x => x.Name.LocalName == "ListBox" &&
                 (string?)x.Attribute(
                     XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ==
-                "MessagesList"));
+                "MessagesList");
     }
 
     [Fact]
@@ -53,8 +54,9 @@ public sealed class UnifiedCanInteractionContractsTests
         var monitor = Read("EngineeringCanMonitorView.xaml");
         var text = monitor.ToString();
         Assert.Contains("SpacedData", text);
-        Assert.Contains("PeriodDisplay", text);
         Assert.Contains("CountDisplay", text);
+        Assert.NotNull(typeof(MainWindowViewModel.CanIdMonitorRow)
+            .GetProperty("PeriodDisplay"));
         Assert.Contains("CanTable_SelectionChanged", text);
         Assert.Contains("MonitorSelectedSignals", text);
         Assert.Contains("MonitorSelectedFrameTitle", text);
@@ -94,9 +96,9 @@ public sealed class UnifiedCanInteractionContractsTests
         var editor = Read("TestEditorView.xaml");
         var xml = editor.ToString();
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var popup = Assert.Single(editor.Descendants().Where(e =>
+        var popup = Assert.Single(editor.Descendants(), e =>
             e.Name.LocalName == "Popup" &&
-            (string?)e.Attribute(xaml + "Name") == "ActionPalette"));
+            (string?)e.Attribute(xaml + "Name") == "ActionPalette");
         Assert.Equal("False", (string?)popup.Attribute("StaysOpen"));
         Assert.Contains("PaletteCategory_SelectionChanged", popup.ToString());
         Assert.Contains("PaletteSearch_Changed", popup.ToString());

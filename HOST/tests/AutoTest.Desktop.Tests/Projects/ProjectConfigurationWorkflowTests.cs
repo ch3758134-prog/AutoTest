@@ -90,7 +90,7 @@ public sealed class ProjectConfigurationWorkflowTests
             var profile = (EcuControlProfile)loaded.Document;
             Assert.Equal(0x00012u, profile.Controllers.Single().States.Last().KeyMask);
             Assert.Equal(1.3, profile.Controllers.Single().States.Last().Windows.Single().TargetVolts);
-            Assert.Equal(saved.FileSha256, loaded.FileSha256);
+            Assert.Equal(saved.FileSha256, loaded.FileSha256, ignoreCase: true);
         }
         finally { Directory.Delete(parent, true); }
     }

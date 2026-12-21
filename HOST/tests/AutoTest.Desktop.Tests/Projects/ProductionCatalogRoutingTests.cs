@@ -1,5 +1,6 @@
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
+using AutoTest.Testing.Authoring;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.Projects;
@@ -343,7 +344,7 @@ public sealed class ProductionCatalogRoutingTests
             var exact = await StationEcuProjectRegistry.OpenProjectAsync(created.ManifestPath);
             var plans = new AutoTest.Desktop.Shell.AutomaticTestPlanService();
             await using var hardware =
-                new AutoTest.Desktop.Hardware.HardwareConnectionService();
+                new AutoTest.Application.Production.HardwareConnectionService();
             var originalRate = hardware.RequestedEcuCanBitrateKbps;
             var activation = new AutoTest.Application.Production
                 .ProductionStationProjectActivationService(hardware, plans, registry);
@@ -366,6 +367,18 @@ public sealed class ProductionCatalogRoutingTests
             var workspace = new ProjectWorkspaceService();
             await workspace.CreateAsync("Hyd", root);
             await workspace.SaveProjectInfoAsync("Hyd", "HYDEPC", "LvTong");
+            var testAsset = Assert.Single(workspace.Current!.Definition.Assets,
+                asset => asset.Kind == ProjectWorkspaceService.TestProgramKind);
+            var testEditor = await workspace.OpenTestEditorAsync(testAsset.Id);
+            var executableTest = testEditor.Document with
+            {
+                Phases = testEditor.Document.Phases.SetItem(TestPhase.Test,
+                    [StepNode.Create("Expect", "验证定义")
+                        .WithProperty("left", "1")
+                        .WithProperty("operator", "==")
+                        .WithProperty("right", "1")])
+            };
+            await workspace.SaveTestEditorAsync(testEditor, executableTest);
             await AutoTest.Specialists.Flash.NativeFlashProfileStore.SaveDraftAsync(
                 workspace.Current!.RootDirectory,
                 AutoTest.Specialists.Flash.NativeFlashProfileDocument

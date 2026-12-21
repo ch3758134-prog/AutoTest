@@ -188,9 +188,12 @@ public sealed class DbcWorkbenchTests
     [Fact] public void OverlapAndIllegalField_AreRejected()
     {
         var doc = DbcWorkbenchDocument.Import("example", Basic);
-        Assert.Throws<ProjectDataException>(() => doc.AddSignal(291, new DbcSignal("Overlap", 1, 8,
-            true, false, 1, 0, 0, 255, "", "Tester")));
-        Assert.Throws<ProjectDataException>(() => doc.AddSignal(291, new DbcSignal("Overflow", 63, 2,
+        doc.AddSignal(291, new DbcSignal("Overlap", 1, 8,
+            true, false, 1, 0, 0, 255, "", "Tester"));
+        Assert.Throws<ProjectDataException>(() => doc.ExportText());
+
+        var invalidField = DbcWorkbenchDocument.Import("example", Basic);
+        Assert.Throws<ProjectDataException>(() => invalidField.AddSignal(291, new DbcSignal("Overflow", 63, 2,
             true, false, 1, 0, 0, 255, "", "Tester")));
     }
     [Fact] public void ChineseAliases_RoundTripWithoutChangingCanIdentifiersOrExistingComments()

@@ -14,7 +14,7 @@ Console.WriteLine("AutoTest Hardware Communications · B0/B1/B2 · READ-ONLY");
 Console.WriteLine("DANGER: Firmware initializes IGN/ECU_PWR/KEY_PWR/relay HIGH. Isolate DUT and actuators first.");
 Console.WriteLine("Commands: devices | connect INDEX | ping | version | send CMD | status | reconnect |");
 Console.WriteLine("          disconnect | trace | help | quit");
-Console.WriteLine("Allowed CMD: F0 F1 11 13 15 17 1F (hex, empty payload only). CAN TX always disabled here.");
+Console.WriteLine("Allowed CMD: F0 F1 13 19 1B 43 45 (hex, empty payload only). CAN TX always disabled here.");
 
 await using var bench = new HardwareBenchController();
 var outputLock = new object();
@@ -86,17 +86,14 @@ while (true)
             else if (command == "send" && parts.Length == 2 &&
                      byte.TryParse(parts[1].Replace("0x", "", StringComparison.OrdinalIgnoreCase),
                          NumberStyles.HexNumber, CultureInfo.InvariantCulture, out cmd)) { }
-            else throw new ArgumentException("Use ping | version | send F0/F1/11/13/15/17/1F");
-            if (!PhysicalCommandFence.IsReadOnly(cmd, ReadOnlySpan<byte>.Empty))
+            else throw new ArgumentException("Use ping | version | send F0/F1/13/19/1B/43/45");
+            if (!DeviceDiagnosticReadOnlyCommands.IsApproved(cmd))
                 throw new UnauthorizedAccessException("Physical output command blocked in B0/B1/B2.");
             var response = await bench.ReadOnlyCommandAsync(cmd, TimeSpan.FromSeconds(2));
             WriteLine($"PASS protocol request CMD=0x{Hex(cmd)} SEQ matched, STS=0x{Hex(response.Status)} " +
                 $"payload={Convert.ToHexString(response.Payload)}");
             WriteLine("Decoded: " + FirmwareReadOnlyProtocol.Explain(cmd, response.Payload));
-            if (cmd == 0x1F && response.Payload.Length == 1)
-                WriteLine($"GET_ALL_PWR MCU pin readback: 0x{Hex(response.Payload[0])} " +
-                    "[bit0 ECU_PWR, bit1 IGN, bit2 KEY_PWR]; not a measured voltage.");
-            if (cmd == 0x13 && response.Payload.Length == 1)
+            if (cmd == FirmwareReadOnlyProtocol.GetIgn && response.Payload.Length == 1)
                 WriteLine($"GET_IGN MCU pin readback: {response.Payload[0]} (1=HIGH); not an electrical measurement.");
         }
         else if (command == "status")
@@ -110,7 +107,7 @@ while (true)
         }
         else if (command == "trace") WriteLine(bench.TraceFile ?? "No active trace; connect first.");
         else if (command == "help")
-            WriteLine("devices -> connect INDEX -> ping -> version -> send 13 -> send 1F -> status -> disconnect. " +
+            WriteLine("devices -> connect INDEX -> ping -> version -> send 13/19/1B/43/45 -> status -> disconnect. " +
                 "CAN RX 0x41 appears automatically (passive only). STOP on firmware mismatch, unexpected voltage or loss.");
         else WriteLine("Unknown command; type help. No arbitrary USB payloads are accepted.");
     }
