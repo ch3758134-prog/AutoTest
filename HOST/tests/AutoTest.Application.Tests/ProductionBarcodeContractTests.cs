@@ -6,6 +6,20 @@ namespace AutoTest.Application.Tests;
 public sealed class ProductionBarcodeContractTests
 {
     [Fact]
+    public void FixtureFingerprintTracksTheActualFrozenSettings()
+    {
+        var fixture = AutoTest.Desktop.Projects.ProductionFixtureConfiguration.Draft;
+        var fingerprint = AutoTest.Desktop.Projects.StationDeviceConfigurationStore
+            .FingerprintFixture(fixture);
+        Assert.Equal(fingerprint, AutoTest.Desktop.Projects.StationDeviceConfigurationStore
+            .FingerprintFixture(fixture with { }));
+        Assert.NotEqual(fingerprint, AutoTest.Desktop.Projects.StationDeviceConfigurationStore
+            .FingerprintFixture(fixture with { SettleDelayMs = fixture.SettleDelayMs + 1 }));
+        Assert.NotEqual(fingerprint, AutoTest.Desktop.Projects.StationDeviceConfigurationStore
+            .FingerprintFixture(fixture with { StationSlotId = "SLOT-02" }));
+    }
+
+    [Fact]
     public async Task OversizedStationProjectRegistryCannotLoadOrReplaceSavedRouting()
     {
         var path = Path.Combine(Path.GetTempPath(),

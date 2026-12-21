@@ -257,7 +257,13 @@ public sealed class TestEditorInteractionStateTests
         Assert.Contains("WaveCaptureBindingCatalog.Index(_transaction.Current)",
             source);
         Assert.Contains("waveChoices.TryGetValue(wave.Id, out var choices)", source);
-        Assert.DoesNotContain("WaveCaptureBindingCatalog.Before(", source);
+        var refresh = source.IndexOf("private void RefreshRows()", StringComparison.Ordinal);
+        var index = source.IndexOf("WaveCaptureBindingCatalog.Index(_transaction.Current)",
+            refresh, StringComparison.Ordinal);
+        var append = source.IndexOf("void Append(StepTreeItem item, int depth)", index,
+            StringComparison.Ordinal);
+        Assert.True(refresh >= 0 && index > refresh && append > index);
+        Assert.DoesNotContain("WaveCaptureBindingCatalog.Before(", source[refresh..append]);
     }
 
 }

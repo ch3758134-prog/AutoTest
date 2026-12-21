@@ -598,4 +598,36 @@ public static class ProductionStationExecutionService
         return RequireVerifiedFlashResult(result, frozen.Job.PlannedBytes);
     }
 
+    /// <summary>
+    /// Own the ordered physical startup for both production and full-cycle
+    /// engineering runs. Observers only record intent and project progress.
+    /// The caller retains the grant/actuation facts for its mandatory closeout.
+    /// </summary>
+    public static async Task<CanObservation> StartStationOutputsAsync(
+        HardwareConnectionService hardware, StationFixtureExecutionPlan plan,
+        FrozenProductionPreparation frozen, long expectedEpoch, Guid attemptId,
+        string dutBarcode, string stationSlotId,
+        Action onAuthorized, Action onPressStarted,
+        Action<StationClampAction, bool> beforeFixtureWrite,
+        Action<StationClampAction, byte> onFixtureAcknowledged,
+        Action<int> onSettleDelay, Action onPressed,
+        Action beforeIgnWrite, Action onIgnAcknowledged, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        await AuthorizeFixtureScopeAsync(hardware, plan, frozen, expectedEpoch,
+            onAuthorized, ct);
+        if (plan.Press.Count > 0)
+        {
+            onPressStarted();
+            await PressFixtureWithRecoveryAsync(hardware, plan, frozen, expectedEpoch,
+                attemptId, dutBarcode, stationSlotId, beforeFixtureWrite,
+                onFixtureAcknowledged, onSettleDelay, ct);
+            onPressed();
+        }
+        // IGN authority and ECU communication are required even on an
+        // IGN-only engineering station with no automatic clamp.
+        return await EstablishEcuResponseAfterIgnAsync(hardware, frozen,
+            expectedEpoch, beforeIgnWrite, onIgnAcknowledged, ct);
+    }
+
 }

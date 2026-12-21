@@ -151,6 +151,16 @@ public sealed partial class AutomaticTestHomeViewModel
             Notify();
             return;
         }
+        // A scanner can repeat a frame while the same project is still
+        // loading. Keep that lookup and its START observer bound to the
+        // original physical source session.
+        if (_isProductionWorkspace() && !_productionImportInProgress &&
+            !_emergencyStopLatched && IsCurrentCatalogLookup(observation))
+        {
+            _scanStatus = "已收到相同编号，正在核对检测工程。";
+            Notify();
+            return;
+        }
         // A new complete scan invalidates only the previous pending DUT.
         // This closes the brief interval before asynchronous project lookup:
         // a physical START must never use a prior ECU's preparation.
@@ -294,7 +304,7 @@ public sealed partial class AutomaticTestHomeViewModel
                 await StationDeviceConfigurationStore.LoadAsync();
             stationDraft.Fixture.Validate();
             _ = StationFixtureExecutionPlan.From(stationDraft.Fixture);
-            var fixtureSha = FingerprintEngineeringFixture(stationDraft.Fixture);
+            var fixtureSha = StationDeviceConfigurationStore.FingerprintFixture(stationDraft.Fixture);
             var engineeringDecision = await ProductionPreparationService.PrepareAsync(
                 plan.Project, "", raw);
             if (!engineeringDecision.ConfigurationReady)
@@ -372,9 +382,4 @@ public sealed partial class AutomaticTestHomeViewModel
             Notify();
         }
     }
-    private static string FingerprintEngineeringFixture(
-        ProductionFixtureConfiguration fixture) =>
-        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(fixture)));
-
 }

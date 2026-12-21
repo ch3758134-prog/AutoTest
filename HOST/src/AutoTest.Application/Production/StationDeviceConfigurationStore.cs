@@ -37,6 +37,14 @@ public static class StationDeviceConfigurationStore
         return output.ToArray();
     }
 
+    /// <summary>Identity of the exact fixture settings frozen with a scan.</summary>
+    public static string FingerprintFixture(ProductionFixtureConfiguration fixture)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+        return Convert.ToHexString(SHA256.HashData(
+            JsonSerializer.SerializeToUtf8Bytes(fixture)));
+    }
+
     public static string Root => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "AutoTest", "station-device");

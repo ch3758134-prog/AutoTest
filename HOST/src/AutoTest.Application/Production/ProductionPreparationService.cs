@@ -48,6 +48,10 @@ public sealed record FrozenProductionPreparation(
         Array.Empty<ReferenceRef>();
 };
 
+public sealed record VerifiedStationStart(
+    StationDeviceConfiguration Station,
+    AutomaticTestResourceSnapshot Programs);
+
 public sealed record ProductionPreparationDecision(
     string Code, FrozenProductionPreparation? Preparation, string Explanation)
 {
@@ -82,6 +86,40 @@ public static class ProductionPreparationService
             return new("PRODUCTION_PREFLIGHT_REJECTED", null,
                 "当前 ECU 工程内容无法用于检测：" + error.Message);
         }
+    }
+
+    /// <summary>
+    /// Recheck the frozen scan, actual station settings and saved resource
+    /// closure together before any physical operation. The caller still owns
+    /// live scanner/USB session checks and presentation of any rejection.
+    /// </summary>
+    public static async Task<VerifiedStationStart> VerifyStationStartAsync(
+        OpenProjectContext opened, FrozenProductionPreparation frozen,
+        FrozenScanIdentity scan, string activeBarcode, bool formalProduction,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(opened);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(scan);
+        var station = await StationDeviceConfigurationStore.LoadAsync(ct)
+            .ConfigureAwait(false);
+        station.Fixture.Validate();
+        if (string.IsNullOrEmpty(scan.EngineeringFixtureSha256) ||
+            !string.Equals(StationDeviceConfigurationStore.FingerprintFixture(station.Fixture),
+                scan.EngineeringFixtureSha256, StringComparison.OrdinalIgnoreCase) ||
+            scan.Source != (formalProduction
+                ? FrozenScanSource.ProductionFixedMarker : FrozenScanSource.EngineeringRaw) ||
+            !string.Equals(scan.RawBarcode, activeBarcode, StringComparison.Ordinal) ||
+            !string.Equals(scan.StationSlotId, station.Fixture.StationSlotId,
+                StringComparison.Ordinal) ||
+            frozen.ProjectId != opened.Definition.Id.Value)
+            throw new InvalidDataException(
+                "工程扫码身份或工位夹具设置已改变，不能复用原物理许可。");
+
+        var programs = await VerifyFrozenStartAsync(opened, frozen,
+            scan.RecognitionMarker, scan.RawBarcode, formalProduction, ct)
+            .ConfigureAwait(false);
+        return new(station, programs);
     }
 
     /// <summary>

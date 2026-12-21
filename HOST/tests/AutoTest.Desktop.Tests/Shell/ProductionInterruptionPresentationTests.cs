@@ -184,21 +184,43 @@ public sealed class ProductionInterruptionPresentationTests
             "OperatorContracts", "AutomaticTestHomeViewModel.Scanner.cs"));
         var received = scanner.IndexOf(
             "private void OnCompleteBarcodeReceived(", StringComparison.Ordinal);
-        var invalidate = scanner.IndexOf(
-            "InvalidateScan(\"收到新编号或更换扫码设备", received,
-            StringComparison.Ordinal);
         var source = scanner.IndexOf(
             "previous.ScannerPort, observation.SourcePort", received,
             StringComparison.Ordinal);
-        var reuse = scanner.IndexOf(
-            "currentScan.ScannerPort, observation.SourcePort", source,
+        var generation = scanner.IndexOf(
+            "previous.ScannerSourceGeneration !=", source, StringComparison.Ordinal);
+        var invalidate = scanner.IndexOf(
+            "收到新编号或扫码设备重新连接", generation,
             StringComparison.Ordinal);
-        var pending = scanner.IndexOf(
-            "Repeated pending barcode: keep the original START observer.",
-            reuse, StringComparison.Ordinal);
+        var reuse = scanner.IndexOf(
+            "currentScan.ScannerPort, observation.SourcePort", invalidate,
+            StringComparison.Ordinal);
+        var sameGeneration = scanner.IndexOf(
+            "currentScan.ScannerSourceGeneration ==", reuse, StringComparison.Ordinal);
         Assert.True(received >= 0 && source > received &&
-            invalidate > source && reuse > invalidate && pending > reuse,
+            generation > source && invalidate > generation &&
+            reuse > invalidate && sameGeneration > reuse,
             "Changing a verified scanner must rebind its barcode even when the ECU text is identical.");
+
+    }
+
+    [Fact]
+    public void RepeatedPendingScanKeepsOnlyTheCurrentPhysicalLookup()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "OperatorContracts");
+        var scanner = File.ReadAllText(Path.Combine(root,
+            "AutomaticTestHomeViewModel.Scanner.cs"));
+        var catalog = File.ReadAllText(Path.Combine(root,
+            "AutomaticTestHomeViewModel.Catalog.cs"));
+        var reuse = scanner.IndexOf("IsCurrentCatalogLookup(observation)",
+            StringComparison.Ordinal);
+        var start = scanner.IndexOf("_ = InspectCatalogBarcodeAsync(observation);",
+            StringComparison.Ordinal);
+        Assert.True(reuse >= 0 && start > reuse);
+        Assert.Contains("_catalogLookupRevision == Interlocked.Read(ref _scanRevision)", catalog);
+        Assert.Contains("pending.SourcePort, observation.SourcePort", catalog);
+        Assert.Contains("_catalogLookupGeneration == _scanner.CurrentSourceGeneration(", catalog);
+        Assert.Contains("ReferenceEquals(_catalogLookup, observation)", catalog);
     }
 
     [Fact]
@@ -477,7 +499,7 @@ public sealed class ProductionInterruptionPresentationTests
             "stationOperationsMayHaveStarted = true;",
             boundary, StringComparison.Ordinal);
         var authorize = run.IndexOf(
-            "ProductionStationExecutionService.AuthorizeFixtureScopeAsync(",
+            "ProductionStationExecutionService.StartStationOutputsAsync(",
             physical, StringComparison.Ordinal);
         Assert.True(boundary >= 0 && idle > boundary && physical > idle &&
             authorize > physical, "Idle checks must fail before any fixture/IGN grant.");
@@ -513,13 +535,18 @@ public sealed class ProductionInterruptionPresentationTests
         var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "RecordLocationContracts", "ProductionStationExecutionService.cs"));
 
-        var preflight = run.IndexOf("ProductionPreparationService.VerifyFrozenStartAsync(",
+        var preflight = run.IndexOf("ProductionPreparationService.VerifyStationStartAsync(",
             StringComparison.Ordinal);
-        var press = run.IndexOf("ProductionStationExecutionService.PressFixtureWithRecoveryAsync(",
+        var startup = run.IndexOf("ProductionStationExecutionService.StartStationOutputsAsync(",
             StringComparison.Ordinal);
-        var ignition = run.IndexOf("ProductionStationExecutionService.EstablishEcuResponseAfterIgnAsync(",
+        var grant = application.IndexOf("await AuthorizeFixtureScopeAsync(",
             StringComparison.Ordinal);
-        Assert.True(preflight >= 0 && press > preflight && ignition > press);
+        var press = application.IndexOf("await PressFixtureWithRecoveryAsync(",
+            grant, StringComparison.Ordinal);
+        var ignition = application.IndexOf("return await EstablishEcuResponseAfterIgnAsync(",
+            press, StringComparison.Ordinal);
+        Assert.True(preflight >= 0 && startup > preflight &&
+            grant >= 0 && press > grant && ignition > press);
         Assert.DoesNotContain("_hardware.SendStationFixtureAsync(", run);
         Assert.DoesNotContain("fixtureCanFeedback.WaitAsync(", run);
 
@@ -548,7 +575,7 @@ public sealed class ProductionInterruptionPresentationTests
         var dispatch = transport.IndexOf("immediatelyBeforeDispatch?.Invoke();",
             grant, StringComparison.Ordinal);
         var usbWrite = transport.IndexOf(
-            "await _usb.RequestAsync(MainControllerCodec.SetIgn,",
+            "await session.RequestAsync(MainControllerCodec.SetIgn,",
             dispatch, StringComparison.Ordinal);
         Assert.True(grant >= 0 && dispatch > grant && usbWrite > dispatch,
             "Only a validated IGN write can arm first-frame feedback; earlier CAN is not ignition evidence.");
@@ -879,7 +906,7 @@ public sealed class ProductionInterruptionPresentationTests
             "RecordLocationContracts", "ProductionStationExecutionService.cs"));
         foreach (var action in new[]
                  {
-                     "AuthorizeFixtureScopeAsync(",
+                     "StartStationOutputsAsync(",
                      "TryStopPeriodicForCloseoutAsync(",
                      "CloseStationPhysicalOutputsAsync("
                  })
@@ -1019,7 +1046,7 @@ public sealed class ProductionInterruptionPresentationTests
         var marker = run.IndexOf(".committed.json", StringComparison.Ordinal);
         var blocked = run.IndexOf("_productionVerdict = \"记录失败\";",
             marker, StringComparison.Ordinal);
-        var nextSnapshot = run.IndexOf("try { Snapshot(); }",
+        var nextSnapshot = run.IndexOf("Snapshot();",
             marker, StringComparison.Ordinal);
         Assert.True(marker >= 0 && blocked > marker && nextSnapshot > blocked);
         Assert.Contains("归档状态需要核查，本台不能放行", run);
@@ -1063,7 +1090,8 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.Contains("_productionCaseProgress?.CompletedCases", completed);
         Assert.DoesNotContain("Cases.Count(", completed);
         Assert.DoesNotContain("数据不足 · 未得结论", completed);
-        Assert.Contains("assessment.Continuation is InspectionCaseContinuation.Continue", run);
+        Assert.Contains("InspectionCaseContinuation.ContinueAfterFunctionalFailure", run);
+        Assert.Contains("assessment.Continuation == InspectionCaseContinuation.Stop", run);
         Assert.Contains("projectScope.CaseProgress", run);
         Assert.Contains("projectScope.ExecuteOrderedCasesAsync(", run);
         Assert.DoesNotContain("projectScope.ExecuteCaseAsync(", run);
@@ -1075,9 +1103,9 @@ public sealed class ProductionInterruptionPresentationTests
     {
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
-        var match = run.IndexOf("ProductionPreparationService.VerifyFrozenStartAsync(",
+        var match = run.IndexOf("ProductionPreparationService.VerifyStationStartAsync(",
             StringComparison.Ordinal);
-        var actuation = run.IndexOf("ProductionStationExecutionService.PressFixtureWithRecoveryAsync(",
+        var actuation = run.IndexOf("ProductionStationExecutionService.StartStationOutputsAsync(",
             StringComparison.Ordinal);
         var test = run.IndexOf("OpenProjectSessionAsync(", StringComparison.Ordinal);
         Assert.True(match >= 0 && actuation > match && test > actuation,
@@ -1114,7 +1142,7 @@ public sealed class ProductionInterruptionPresentationTests
         var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Run.cs"));
         Assert.DoesNotContain("programs.Cases.Where((x, i)", run);
-        Assert.Contains("ProductionPreparationService.VerifyFrozenStartAsync(", run);
+        Assert.Contains("ProductionPreparationService.VerifyStationStartAsync(", run);
     }
 
 }

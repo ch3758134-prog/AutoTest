@@ -974,7 +974,7 @@ public sealed partial class AutomaticTestHomeViewModel
             var draft = await StationDeviceConfigurationStore.LoadAsync();
             draft.Fixture.Validate();
             stationFixture = draft.Fixture;
-                if (!string.Equals(FingerprintEngineeringFixture(draft.Fixture),
+                if (!string.Equals(StationDeviceConfigurationStore.FingerprintFixture(draft.Fixture),
                     scan.EngineeringFixtureSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
                     "扫码后工位夹具设置已变化，请重新扫码。");
@@ -1021,7 +1021,7 @@ public sealed partial class AutomaticTestHomeViewModel
         {
             var latest = await StationDeviceConfigurationStore.LoadAsync();
             latest.Fixture.Validate();
-            if (!string.Equals(FingerprintEngineeringFixture(latest.Fixture),
+            if (!string.Equals(StationDeviceConfigurationStore.FingerprintFixture(latest.Fixture),
                     scan.EngineeringFixtureSha256, StringComparison.OrdinalIgnoreCase))
             {
                 StartRequestStatus = "工位设置已改变，请重新扫码后确认。";
@@ -1231,31 +1231,15 @@ public sealed partial class AutomaticTestHomeViewModel
             // Engineering verification is tied only to the actual physical
             // scanner observation and the station fixture snapshot. Product
             // matching belongs exclusively to the production catalog.
-            var currentDraft = await StationDeviceConfigurationStore.LoadAsync(ct);
-            currentDraft.Fixture.Validate();
-            if (!string.Equals(FingerprintEngineeringFixture(currentDraft.Fixture),
-                    scan.EngineeringFixtureSha256, StringComparison.OrdinalIgnoreCase) ||
-                scan.Source != (formalProduction
-                    ? FrozenScanSource.ProductionFixedMarker : FrozenScanSource.EngineeringRaw) ||
-                !string.Equals(scan.RawBarcode, _activeRunBarcode,
-                    StringComparison.Ordinal) ||
-                scan.ScannerSourceGeneration !=
-                    _scanner.CurrentSourceGeneration(scan.ScannerPort) ||
-                frozen.ProjectId != plan.Project.Definition.Id.Value)
-                throw new InvalidDataException(
-                    "工程扫码身份或工位夹具设置已改变，不能复用原物理许可。");
-            // The ECU number was captured before START and is already
-            // frozen into this Inspection. The scanner need not remain
-            // connected during clamp, IGN, FLASH or TEST; disconnection can
-            // never replace the current DUT or silently abort firmware work.
-            // Production uses the same physical execution with the installed
-            // project snapshot; engineering uses its current saved draft.
+            // Application verifies the station snapshot and saved resource
+            // closure together before any physical output.
+            VerifiedStationStart verified;
             AutomaticTestResourceSnapshot programs;
             try
             {
-                programs = await ProductionPreparationService.VerifyFrozenStartAsync(
-                    plan.Project, frozen, scan.RecognitionMarker,
-                    scan.RawBarcode, formalProduction, ct);
+                verified = await ProductionPreparationService.VerifyStationStartAsync(
+                    plan.Project, frozen, scan, _activeRunBarcode, formalProduction, ct);
+                programs = verified.Programs;
                 archiveRequiredAssets = programs.RequiredAssetIds;
             }
             catch (InvalidDataException)
@@ -1298,80 +1282,66 @@ public sealed partial class AutomaticTestHomeViewModel
                 _hardware, frozen, fixturePlan, sessionEpoch,
                 formalProduction, ct);
             stationOperationsMayHaveStarted = true;
-            // Application subscribes after clamp completion and before IGN
-            // dispatch, so the ECU's first startup CAN cannot be missed.
-            if (fixturePlan.Press.Count != 0)
-            {
-                await ProductionStationExecutionService.AuthorizeFixtureScopeAsync(
-                    _hardware, fixturePlan, frozen, sessionEpoch,
-                    () => fixtureScopeGranted = true, ct);
-                _productionRunStage = InspectionStage.Clamp;
-                OperatorRunState = "正在压紧夹具";
-                ProductionFixtureState = "正在压紧夹具";
-                await ProductionStationExecutionService.PressFixtureWithRecoveryAsync(
-                    _hardware, fixturePlan, frozen, sessionEpoch, _operatorRunId,
-                    scan.RawBarcode, currentDraft.Fixture.StationSlotId,
-                    (action, level) =>
-                    {
-                        // The Application has durably armed the station
-                        // recovery before this non-actuating UI callback.
-                        fixtureRecoveryArmed = true;
-                        fixtureActuationAttempted = true;
-                        ProductionFixtureState = "正在压紧夹具 " + action.Clamp;
-                        AddOperatorEvent("夹具" + action.Clamp + " 请求压紧 · 输出 " +
-                            (level ? "HIGH" : "LOW") +
-                            " · USB 反馈限时 " + fixturePlan.MovementTimeoutMs + "ms");
-                        Snapshot(); // durable UI receipt before energized GPIO
-                    },
-                    (action, bits) =>
-                    {
-                        AddOperatorEvent("夹具" + action.Clamp + " MCU GPIO 回读 0x" +
-                            bits.ToString("X2") + "；机械位置未验证（非生产到位证据）");
-                        Snapshot();
-                    },
-                    delay => AddOperatorEvent("装夹稳定等待 " + delay +
-                        "ms（仅已配置延时，不代表机械到位）"),
-                    ct);
-                fixturePressComplete = true;
-                // Full-cycle engineering verification and formal production
-                // share the SAME physical sequence. A bench trial must never
-                // burn FLASH with IGN still OFF solely because it is not
-                // counted as an official production Inspection.
-                var verifiedFrame =
-                    await ProductionStationExecutionService.EstablishEcuResponseAfterIgnAsync(
-                        _hardware, frozen, sessionEpoch,
-                        () =>
-                        {
-                            ignOnAttempted = true;
-                            ignOffConfirmed = false;
-                            _productionRunStage = InspectionStage.Ign;
-                            OperatorRunState = "夹具压紧完成 · 正在打开 IGN";
-                            AddOperatorEvent("准备发送 IGN ON；实际电气状态由硬件观测。");
-                            Snapshot();
-                        },
-                        () =>
-                        {
-                            AddOperatorEvent("IGN ON 已收到 USB ACK 及 MCU GPIO 回读。");
-                            Snapshot();
-                            ProductionFixtureState =
-                                "夹具 GPIO 已回读、IGN ON · 等待 ECU CAN 响应";
-                            _productionRunStage = InspectionStage.EcuResponse;
-                            OperatorRunState = "等待 ECU CAN 确认夹具通信就绪";
-                            AddOperatorEvent("夹具已请求压紧，等待压紧后新收到的 ECU CAN 报文");
-                        },
-                        ct);
-                ProductionFixtureState = "ECU CAN 已响应 · 夹具通信就绪";
-                AddOperatorEvent("夹具功能就绪 · ECU CAN 0x" +
-                    verifiedFrame.Frame.Id.ToString("X") +
-                    " · " + verifiedFrame.Time.Utc.ToString("O") +
-                    " · 这是通信反馈，不是机械传感器或防护联锁");
-                Snapshot();
-            }
-            else
+            // Application owns the ordered grant, clamp and IGN/ECU
+            // readiness sequence. These callbacks record and display facts.
+            if (fixturePlan.Press.Count == 0)
             {
                 ProductionFixtureState = "本次未执行夹具动作";
                 AddOperatorEvent("工位未选择夹具输出，本次不执行自动装夹。");
             }
+            var verifiedFrame = await ProductionStationExecutionService.StartStationOutputsAsync(
+                _hardware, fixturePlan, frozen, sessionEpoch, _operatorRunId,
+                scan.RawBarcode, verified.Station.Fixture.StationSlotId,
+                () => fixtureScopeGranted = true,
+                () =>
+                {
+                    _productionRunStage = InspectionStage.Clamp;
+                    OperatorRunState = "正在压紧夹具";
+                    ProductionFixtureState = "正在压紧夹具";
+                },
+                (action, level) =>
+                {
+                    fixtureRecoveryArmed = true;
+                    fixtureActuationAttempted = true;
+                    ProductionFixtureState = "正在压紧夹具 " + action.Clamp;
+                    AddOperatorEvent("夹具" + action.Clamp + " 请求压紧 · 输出 " +
+                        (level ? "HIGH" : "LOW") +
+                        " · USB 反馈限时 " + fixturePlan.MovementTimeoutMs + "ms");
+                    Snapshot();
+                },
+                (action, bits) =>
+                {
+                    AddOperatorEvent("夹具" + action.Clamp + " MCU GPIO 回读 0x" +
+                        bits.ToString("X2") + "；机械位置未验证（非生产到位证据）");
+                    Snapshot();
+                },
+                delay => AddOperatorEvent("装夹稳定等待 " + delay +
+                    "ms（仅已配置延时，不代表机械到位）"),
+                () => fixturePressComplete = true,
+                () =>
+                {
+                    ignOnAttempted = true;
+                    ignOffConfirmed = false;
+                    _productionRunStage = InspectionStage.Ign;
+                    OperatorRunState = "正在打开 IGN";
+                    AddOperatorEvent("准备发送 IGN ON；实际电气状态由硬件观测。");
+                    Snapshot();
+                },
+                () =>
+                {
+                    AddOperatorEvent("IGN ON 已收到 USB ACK 及 MCU GPIO 回读。");
+                    Snapshot();
+                    ProductionFixtureState = "IGN ON · 等待 ECU CAN 响应";
+                    _productionRunStage = InspectionStage.EcuResponse;
+                    OperatorRunState = "等待 ECU CAN 通信反馈";
+                    AddOperatorEvent("等待 IGN 后新收到的 ECU CAN 报文。");
+                }, ct);
+            ProductionFixtureState = "ECU CAN 已响应 · 通信就绪";
+            AddOperatorEvent("ECU CAN 已响应 · 0x" +
+                verifiedFrame.Frame.Id.ToString("X") +
+                " · " + verifiedFrame.Time.Utc.ToString("O") +
+                " · 这是通信反馈，不是机械传感器或防护联锁");
+            Snapshot();
             OperatorRunState = "正在准备测试环境";
             await WaitAtPauseBoundaryAsync("FLASH 前", ct);
             // START was accepted before the FIRST fixture command.
