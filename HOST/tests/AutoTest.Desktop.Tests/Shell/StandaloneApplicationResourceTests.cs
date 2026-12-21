@@ -39,15 +39,15 @@ public sealed class StandaloneApplicationResourceTests
         var source = File.ReadAllText(Path.Combine(
             AppContext.BaseDirectory, "OperatorContracts",
             "AutomaticTestHomeViewModel.Run.cs"));
+        var publication = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionInspectionCapture.cs"));
         Assert.Contains(
             "var archiveToken = outcome is \"生产检测 PASS\" or \"生产检测 FAIL\"",
-            source);
-        Assert.Contains("? ct : CancellationToken.None;", source);
-        Assert.Contains("archiveToken));", source);
-        // For formal PASS/FAIL, STOP is still checked by the same physical
-        // execution cancellation token right before the durable marker.
-        Assert.Contains("inspectionCapture.PackageAndCommitTerminalAsync(",
-            source);
+            publication);
+        Assert.Contains("? ct : CancellationToken.None;", publication);
+        Assert.Contains("archiveToken).ConfigureAwait(false)", publication);
+        Assert.Contains("ProductionReceiptPublication.PublishAsync(", source);
+        Assert.Contains("capture.PackageAndCommitTerminalAsync(", publication);
         Assert.Contains("productionOutcomeCandidate = null;", source);
         Assert.Contains("if (!IsOperatorRunning)", source);
         Assert.Contains("_requestedProductionStartSource = null;", source);

@@ -48,19 +48,20 @@ public sealed class ProductionEvidencePathContractTests
         Assert.Contains("artifacts, recordRoot);", runner);
         Assert.Contains("projectSession?.Project, recordRoot", runner);
         var operatorRun = Source("AutomaticTestHomeViewModel.Run.cs");
-        Assert.Contains("InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot)",
-            operatorRun);
+        Assert.Contains("ProductionReceiptPublication.PublishAsync(", operatorRun);
+        var publication = Source("ProductionInspectionCapture.cs");
+        Assert.Contains("InspectionOutputStorage.WaveEvidenceDirectory(root)", publication);
     }
     [Fact]
     public void ArchiveHashingIsOffTheWpfDispatcherAndFollowsPhysicalCleanup()
     {
         var operatorRun = Source("AutomaticTestHomeViewModel.Run.cs");
-        var finish = operatorRun.IndexOf("StationActuationRecoveryStore.CompleteNormalRelease(",
+        var finish = operatorRun.IndexOf("ProductionStationExecutionService.CloseStationPhysicalOutputsAsync(",
             StringComparison.Ordinal);
         var backgroundCommit = operatorRun.IndexOf(
-            "var rawCleanupWarning = await Task.Run(() =>", StringComparison.Ordinal);
+            "var publication = await Task.Run(() =>", StringComparison.Ordinal);
         var applicationOperation = operatorRun.IndexOf(
-            "inspectionCapture.PackageAndCommitTerminalAsync(",
+            "ProductionReceiptPublication.PublishAsync(",
             StringComparison.Ordinal);
         var archive = Source("ProductionInspectionCapture.cs");
         var pack = archive.IndexOf("_ = await PackageAsync(",

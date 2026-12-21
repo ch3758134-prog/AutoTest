@@ -946,11 +946,15 @@ public sealed class ProductionInterruptionPresentationTests
         var closeout = run.IndexOf(
             "ProductionStationExecutionService.CloseStationPhysicalOutputsAsync(",
             StringComparison.Ordinal);
-        var report = run.IndexOf("OperatorReceiptWriter.SaveHtml(",
+        var publish = run.IndexOf("ProductionReceiptPublication.PublishAsync(",
             StringComparison.Ordinal);
-        var terminal = run.IndexOf("inspectionCapture.PackageAndCommitTerminalAsync(",
+        var publication = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionInspectionCapture.cs"));
+        var report = publication.IndexOf("OperatorReceiptWriter.SaveHtml(root, finalReceipt)",
             StringComparison.Ordinal);
-        Assert.True(closeout >= 0 && closeout < report && report < terminal,
+        var terminal = publication.IndexOf("capture.PackageAndCommitTerminalAsync(",
+            StringComparison.Ordinal);
+        Assert.True(closeout >= 0 && publish > closeout && report >= 0 && terminal > report,
             "A candidate PASS/FAIL must wait for the entire physical closeout.");
         var application = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "RecordLocationContracts", "ProductionStationExecutionService.cs"));
@@ -964,7 +968,7 @@ public sealed class ProductionInterruptionPresentationTests
             "Application must certify GPIO recovery after revocation before return.");
         var releaseFailure = run.IndexOf(
             "夹具最终释放核对失败", StringComparison.Ordinal);
-        Assert.InRange(releaseFailure, 0, report - 1);
+        Assert.InRange(releaseFailure, 0, publish - 1);
     }
 
     [Theory]
@@ -1032,7 +1036,8 @@ public sealed class ProductionInterruptionPresentationTests
             stop, StringComparison.Ordinal);
         Assert.True(zip >= 0 && stop > zip && marker > stop,
             "STOP during ZIP packaging must be checked before the Application commits a terminal record.");
-        Assert.Contains("PackageAndCommitTerminalAsync(", run);
+        Assert.Contains("ProductionReceiptPublication.PublishAsync(", run);
+        Assert.Contains("capture.PackageAndCommitTerminalAsync(", archive);
         Assert.Contains("var stoppedBeforeCommit = error is OperationCanceledException", run);
         Assert.Contains("outcome = \"执行被取消，检测未完成\";", run);
         Assert.Contains("_productionVerdict = stoppedBeforeCommit", run);
@@ -1121,11 +1126,15 @@ public sealed class ProductionInterruptionPresentationTests
         Assert.Contains("finalizedAt ?? DateTimeOffset.UtcNow", run);
         var freeze = run.IndexOf("finalizedAt = DateTimeOffset.UtcNow;",
             StringComparison.Ordinal);
-        var html = run.IndexOf("OperatorReceiptWriter.SaveHtml(",
+        var publish = run.IndexOf("ProductionReceiptPublication.PublishAsync(",
             StringComparison.Ordinal);
-        var save = run.IndexOf("inspectionCapture.PackageAndCommitTerminalAsync(",
+        var publication = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "RecordLocationContracts", "ProductionInspectionCapture.cs"));
+        var html = publication.IndexOf("OperatorReceiptWriter.SaveHtml(root, finalReceipt)",
             StringComparison.Ordinal);
-        Assert.True(freeze >= 0 && freeze < html && html < save,
+        var save = publication.IndexOf("capture.PackageAndCommitTerminalAsync(",
+            StringComparison.Ordinal);
+        Assert.True(freeze >= 0 && publish > freeze && html >= 0 && save > html,
             "HTML and JSON must not independently choose the physical end time.");
     }
 

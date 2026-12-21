@@ -752,3 +752,57 @@ public sealed class ProductionInspectionCapture : IAsyncDisposable
         await CloseAsync();
     }
 }
+
+/// <summary>Result of publishing one production receipt and its evidence.</summary>
+public sealed record ProductionPublicationResult(string HtmlReport, string? CleanupWarning);
+
+/// <summary>
+/// Publish the parent JSON, HTML and certified archive in order. The caller
+/// supplies an immutable receipt snapshot. No UI or hardware work occurs here.
+/// </summary>
+public static class ProductionReceiptPublication
+{
+    public static async Task<ProductionPublicationResult> PublishAsync(
+        ProductionInspectionCapture? capture, string root,
+        RealOperatorRunReceipt pendingReceipt, string outcome,
+        OpenProjectContext project, FrozenProductionPreparation frozen,
+        IReadOnlyList<(Guid RunId, string ReportFile)> cases,
+        IReadOnlyList<Guid> requiredAssetIds, Action onParentSaved,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(pendingReceipt);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(onParentSaved);
+        if (pendingReceipt.Mode != "PRODUCTION")
+            throw new InvalidDataException("生产归档只能使用正式检测记录。");
+
+        // Persist a non-terminal snapshot first. A crash or HTML failure
+        // must never leave a certified PASS/FAIL without its complete evidence.
+        OperatorReceiptWriter.SaveJson(root, pendingReceipt);
+        onParentSaved();
+        var finalReceipt = pendingReceipt with { Outcome = outcome };
+        var html = OperatorReceiptWriter.SaveHtml(root, finalReceipt);
+        OperatorReceiptWriter.SaveJson(root, finalReceipt);
+        if (capture is null)
+            throw new IOException("本台检测缺少完整归档采集器。");
+
+        // STOP vetoes a normal terminal while an already interrupted attempt
+        // can still publish its explicitly incomplete evidence.
+        var archiveToken = outcome is "生产检测 PASS" or "生产检测 FAIL"
+            ? ct : CancellationToken.None;
+        var warning = await capture.PackageAndCommitTerminalAsync(
+            outcome,
+            Path.Combine(ProductionInspectionArchive.FolderFor(
+                    pendingReceipt.StartedUtc, root),
+                pendingReceipt.VerificationId.ToString("N") + ".json"),
+            html, project.Definition, project.RootDirectory,
+            project.ManifestPath, project.ManifestSha256, cases, requiredAssetIds,
+            frozen.PreparationFingerprint, frozen.FirmwareSha256,
+            NativeFlashProfileStore.FullProfilePath(project.RootDirectory),
+            frozen.NativeProfileSha256,
+            InspectionOutputStorage.WaveEvidenceDirectory(root),
+            archiveToken).ConfigureAwait(false);
+        return new(html, warning);
+    }
+}

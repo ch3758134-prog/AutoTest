@@ -1825,66 +1825,37 @@ public sealed partial class AutomaticTestHomeViewModel
             var terminalCommitted = false;
             try
             {
-                // The snapshot before HTML remains pending, so a process
-                // crash or a report failure cannot leave a stored final PASS.
-                Snapshot();
-                jsonSaved = true;
                 var reportOutcome = formalProduction && failure is null &&
                     productionOutcomeCandidate is not null
                     ? productionOutcomeCandidate : outcome;
-                var htmlReport = OperatorReceiptWriter.SaveHtml(receiptDataRoot,
-                    CurrentReceipt() with { Outcome = reportOutcome });
-                // Final JSON is the single durable parent verdict. Only commit
-                // the candidate AFTER report creation and fixture cleanup.
-                outcome = reportOutcome;
-                Snapshot();
-                // Final physical release was already verified before any
-                // candidate PASS/FAIL report or JSON was written.
-                // Publish the production verdict only when the final parent
-                // JSON and HTML are both verified by one durable terminal
-                // marker. A crash between writes can never count as PASS.
+                string htmlReport;
                 if (formalProduction)
                 {
-                    if (inspectionCapture is null)
-                        throw new IOException("本台检测缺少完整归档采集器。");
+                    // Freeze UI facts before starting file-only publication.
+                    // Application owns the JSON -> HTML -> ZIP -> marker order.
+                    var pendingReceipt = CurrentReceipt();
                     var completedCaseEvidence = results.Select(
                         x => (x.RunId, x.ReportFile)).ToArray();
-                    // Physical execution and UI callbacks have ended. The
-                    // independent ZIP packager and hash verifier are file
-                    // operations only; don't stall the WPF dispatcher while
-                    // reading thousands of CAN rows and large wave payloads.
-                    // The durable marker is still strictly AFTER ZIP close.
-                    // One Application-owned transaction packages the pinned
-                    // evidence, checks STOP before the marker, and commits the
-                    // immutable parent verdict. Do not let WPF choose the gap
-                    // between ZIP creation and formal result publication.
-                    // STOP cancels physical execution and vetoes a formal
-                    // PASS/FAIL marker. It must not also cancel archiving the
-                    // already-stopped attempt as an explicitly INCOMPLETE run.
-                    // This token governs file-only evidence publication, not
-                    // permission to send USB, IGN, clamp, CAN or FLASH commands.
-                    var archiveToken = outcome is "生产检测 PASS" or "生产检测 FAIL"
-                        ? ct : CancellationToken.None;
-                    var rawCleanupWarning = await Task.Run(() =>
-                        inspectionCapture.PackageAndCommitTerminalAsync(
-                            outcome,
-                            Path.Combine(ProductionInspectionArchive.FolderFor(
-                                    started, productionDataRoot),
-                                _operatorRunId.ToString("N") + ".json"),
-                            htmlReport, opened.Definition, opened.RootDirectory,
-                            opened.ManifestPath, opened.ManifestSha256,
-                            completedCaseEvidence, archiveRequiredAssets,
-                            frozen.PreparationFingerprint, frozen.FirmwareSha256,
-                            NativeFlashProfileStore.FullProfilePath(opened.RootDirectory),
-                            frozen.NativeProfileSha256,
-                            InspectionOutputStorage.WaveEvidenceDirectory(receiptDataRoot),
-                            archiveToken));
+                    outcome = reportOutcome;
+                    var publication = await Task.Run(() =>
+                        ProductionReceiptPublication.PublishAsync(
+                            inspectionCapture, receiptDataRoot, pendingReceipt,
+                            reportOutcome, opened, frozen, completedCaseEvidence,
+                            archiveRequiredAssets, () => jsonSaved = true, ct));
                     terminalCommitted = true;
-                    if (!string.IsNullOrWhiteSpace(rawCleanupWarning))
-                        SetProductionPostCommitWarning(rawCleanupWarning);
-                    // Publish the exact committed result before any UI or
-                    // report-link notification can fail.
+                    htmlReport = publication.HtmlReport;
+                    if (!string.IsNullOrWhiteSpace(publication.CleanupWarning))
+                        SetProductionPostCommitWarning(publication.CleanupWarning);
                     _productionVerdict = InspectionRunFacts.ArchivedOperatorLabel(outcome);
+                }
+                else
+                {
+                    Snapshot();
+                    jsonSaved = true;
+                    htmlReport = OperatorReceiptWriter.SaveHtml(receiptDataRoot,
+                        CurrentReceipt() with { Outcome = reportOutcome });
+                    outcome = reportOutcome;
+                    Snapshot();
                 }
                 OperatorHtmlReportPath = htmlReport;
                 OperatorRecordState = formalProduction
