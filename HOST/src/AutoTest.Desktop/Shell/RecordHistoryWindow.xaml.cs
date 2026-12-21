@@ -370,8 +370,9 @@ public partial class RecordHistoryWindow : Window
         if (row.ValueKind != JsonValueKind.Object) return "";
         if (!row.TryGetProperty(key, out var value))
         {
-            // Exporter anonymous rows use camelCase, but strong RECORD DTOs
-            // like ReportCaptureHealth serialize as PascalCase by default.
+            // Exporter anonymous rows use camelCase. Legacy schema-1 reports
+            // serialized nested RECORD DTOs as PascalCase, so keep accepting
+            // both shapes when inspecting saved history.
             var pascal = char.ToUpperInvariant(key[0]) + key[1..];
             if (!row.TryGetProperty(pascal, out value)) return "";
         }

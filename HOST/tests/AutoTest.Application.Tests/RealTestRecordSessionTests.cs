@@ -240,7 +240,7 @@ public sealed class RealTestRecordSessionTests
     }
 
     [Theory]
-        [InlineData(2d, "4", "Failed", "Failed", "Fail")]
+    [InlineData(2d, "4", "Failed", "Failed", "Fail")]
     [InlineData(null, "2", "Inconclusive", "Unknown", "Inconclusive")]
     public async Task NonPassIsPersistedAndReported(
         double? sampleValue, string expected, string testOutcome,
@@ -554,8 +554,12 @@ public sealed class RealTestRecordSessionTests
         Assert.Equal(Verdict.Inconclusive, history!.Verdict);
         Assert.Equal("EVIDENCE_GATE_NOT_MET", history.FailureReason);
         var rows = await fixture.Database.ReadStepFactsAsync(record.RunId);
-        Assert.True(rows.Any(x => x.JudgementEvidenceKind == "DirectDbcSignal"),
-            await DirectProofDiagnostics(fixture, record.RunId, done.Result.Facts));
+        var directProofs = rows.Where(x =>
+            x.JudgementEvidenceKind == "DirectDbcSignal").ToArray();
+        Assert.True(directProofs.Length == 1,
+            "Expected exactly one direct signal proof, found " + directProofs.Length +
+            Environment.NewLine + await DirectProofDiagnostics(
+                fixture, record.RunId, done.Result.Facts));
         Assert.Single(rows.Where(x => x.Actual == "Pass" &&
             x.JudgementEvidenceKind is null));
     }
@@ -733,12 +737,29 @@ public sealed class RealTestRecordSessionTests
         var json = await File.ReadAllTextAsync(done.Reports.JsonPath);
         using (var document = System.Text.Json.JsonDocument.Parse(json))
         {
+            Assert.Equal(2, document.RootElement.GetProperty("schema").GetInt32());
+            var captureHealth = document.RootElement.GetProperty("captureHealth");
+            Assert.True(captureHealth.GetProperty("recordingComplete").GetBoolean());
+            Assert.Equal(0, captureHealth.GetProperty("droppedEvents").GetInt64());
             var testCase = document.RootElement.GetProperty("testCase");
             Assert.Equal("EPB-CASE-01", testCase.GetProperty("caseNumber").GetString());
             Assert.Equal("驻车功能测试报告", testCase.GetProperty("reportTitle").GetString());
             Assert.Equal("验证驻车信号正确响应", testCase.GetProperty("description").GetString());
             Assert.Equal(session.CaseAttemptId.ToString("D"),
                 testCase.GetProperty("caseAttemptId").GetString());
+            var stepFacts = document.RootElement.GetProperty("stepFacts");
+            var signalFacts = stepFacts.EnumerateArray().Where(row =>
+                row.GetProperty("signalProvenance").ValueKind ==
+                    System.Text.Json.JsonValueKind.Object).ToArray();
+            Assert.Equal(2, signalFacts.Length);
+            foreach (var signalFact in signalFacts)
+            {
+                var provenance = signalFact.GetProperty("signalProvenance");
+                Assert.Equal(sample.Observation!.Signal.DbcAsset.Id.Value.ToString("D"),
+                    provenance.GetProperty("dbcAssetId").GetString());
+                Assert.Equal(sample.Observation.Signal.SignalName,
+                    provenance.GetProperty("signalName").GetString());
+            }
         }
         var html = await File.ReadAllTextAsync(done.Reports.HtmlPath);
         Assert.Contains("驻车功能测试报告", html);

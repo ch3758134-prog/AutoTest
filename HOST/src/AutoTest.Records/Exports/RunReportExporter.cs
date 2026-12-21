@@ -123,7 +123,10 @@ public sealed class RunReportExporter
             .Select(e => e.Value).Distinct().ToArray();
         return JsonSerializer.Serialize(new
         {
-            schema = 1,
+            // Schema 2 normalizes typed nested DTOs (case, capture health and
+            // signal provenance) to the same camelCase contract as the
+            // anonymous report fields. Keep schema 1 readers distinguishable.
+            schema = 2,
             run = report.Header.Run.ToString(),
             dut = report.Header.DutId,
             mode = report.Header.Mode.ToString(),
