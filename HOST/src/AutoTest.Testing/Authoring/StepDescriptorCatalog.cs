@@ -286,7 +286,17 @@ public sealed class StepDescriptorCatalog
             null,
             P("flowAssetId", "公共流程资源 ID", StepParameterKind.Text, ""),
             P("flowRevision", "公共流程修订", StepParameterKind.Integer, "", min: 1),
-            P("flowSha", "公共流程 SHA-256", StepParameterKind.Hex, ""));
+            P("flowSha", "公共流程 SHA-256", StepParameterKind.Hex, ""),
+            P("flowInputs", "公共流程输入绑定", StepParameterKind.Text, "", required: false),
+            P("flowOutputs", "公共流程输出绑定", StepParameterKind.Text, "", required: false));
+        // Expansion-only nodes use the same interpreter. They are never offered
+        // in the authoring palette; outputs are validated together before commit.
+        Node("FlowAssign", StepExecutionCapability.Interpreter, StepEditorKind.Scalar,
+            null, P("variable", "局部变量", StepParameterKind.Identifier, ""),
+            P("value", "输入表达式", StepParameterKind.Expression, ""),
+            P("valueType", "参数类型", StepParameterKind.Text, ""));
+        Node("FlowReturn", StepExecutionCapability.Interpreter, StepEditorKind.Scalar,
+            null, P("bindings", "输出绑定", StepParameterKind.Text, ""));
         Node("If", StepExecutionCapability.Interpreter, StepEditorKind.FlowCondition,
             ["then", "else"],
             P("sourceKind", "条件来源", StepParameterKind.Choice, "Variable",

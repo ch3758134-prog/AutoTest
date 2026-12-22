@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { Catalog, Step, TestDocument, MappingPage } from '../core/contracts';
+import type { Catalog, Step, TestDocument, MappingPage, FlowParameter } from '../core/contracts';
 
 type Phase=keyof TestDocument['phases'];
 type Place={phase:Phase;parentId:string|null;slot:string|null;index:number};
@@ -30,8 +30,9 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
 }
 const after=(p:Place):Place=>({...p,index:p.index+1});
 const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
-export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow,describeFlow}:{doc:TestDocument;catalog:Catalog;busy:boolean;
   flows:{assetId:string;name:string;revision:number}[];openFlow:(id:string)=>void;
+  describeFlow:(id:string)=>Promise<{name:string;revision:number;parameters:FlowParameter[]}>;
   queryMappings:(query:string,offset:number)=>Promise<MappingPage>;
   change:(name:string,payload:unknown)=>Promise<boolean>}) {
   const [selected,setSelected]=useState('');
@@ -44,8 +45,25 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
   const [properties,setProperties]=useState<Record<string,string>>({});
   const [binding,setBinding]=useState<Step|null>(null);
   const [flowBinding,setFlowBinding]=useState<Step|null>(null);
-  async function bindFlow(assetId:string) {
-    if(flowBinding && await change('test.apply',{action:'bindFlow',stepId:flowBinding.id,assetId}))setFlowBinding(null);
+  const [flowChoice,setFlowChoice]=useState<{id:string;parameters:FlowParameter[]}|null>(null);
+  const [inputs,setInputs]=useState<Record<string,string>>({});
+  const [outputs,setOutputs]=useState<Record<string,string>>({});
+  const [flowError,setFlowError]=useState('');
+  const [parameterDraft,setParameterDraft]=useState<FlowParameter[]|null>(null);
+  async function bindFlow(assetId:string,ins:Record<string,string>={},outs:Record<string,string>={}) {
+    if(flowBinding && await change('test.apply',{action:'bindFlow',stepId:flowBinding.id,assetId,inputs:ins,outputs:outs})) {
+      setFlowBinding(null);setFlowChoice(null);
+    }
+  }
+  async function chooseFlow(id:string) {
+    try {
+      setFlowError('');
+      const flow=await describeFlow(id);
+      if(!flow.parameters.length){await bindFlow(id);return;}
+      setFlowChoice({id,parameters:flow.parameters});
+      setInputs(Object.fromEntries(flow.parameters.filter(p=>p.direction==='Input'&&p.defaultValue!==null).map(p=>[p.name,p.defaultValue!])));
+      setOutputs({});
+    } catch(e){setFlowError(e instanceof Error?e.message:String(e));}
   }
   const [mappingQuery,setMappingQuery]=useState('');
   const [mappingPage,setMappingPage]=useState<MappingPage|null>(null);
@@ -142,6 +160,7 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
       <button disabled={busy||!selectedRow} onClick={()=>selectedRow&&edit(selectedRow)}>编辑属性</button>
       <button disabled={busy||!selectedRow?.step||!canBind(selectedRow.step)} onClick={()=>selectedRow?.step&&openBinding(selectedRow.step)}>绑定对象</button>
       <button disabled={busy||selectedRow?.step?.type!=='CallPublicFlow'} onClick={()=>setFlowBinding(selectedRow!.step!)}>选择公共流程</button>
+      {doc.kind==='flow'&&<button disabled={busy||doc.dirty} onClick={()=>setParameterDraft(doc.parameters.map(p=>({...p})))}>参数定义</button>}
       <button className="primary" disabled={busy||!doc.dirty} onClick={()=>void change('document.save',null)}>保存</button>
     </div>
     <div className="tablehead step-grid"><span>序号</span><span>步骤</span><span>对象与参数</span><span>时序 / 类型</span></div>
@@ -186,10 +205,37 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
       </div></>}
     {flowBinding&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="选择公共流程" className="dialog">
       <h2>选择公共流程</h2><p>调用固定到所选资源的当前修订。</p>
-      <div className="palette-list">{flows.map(f=><button key={f.assetId} disabled={busy} onClick={()=>void bindFlow(f.assetId)}>
-        {f.name} · r{f.revision}</button>)}{!flows.length&&<p>工程中没有可调用的公共流程。</p>}</div>
-      <div className="dialog-actions"><button onClick={()=>setFlowBinding(null)}>取消</button></div>
+      {flowError&&<p role="alert">{flowError}</p>}
+      {flowChoice ? <form onSubmit={e=>{e.preventDefault();void bindFlow(flowChoice.id,inputs,outputs);}}>
+        {flowChoice.parameters.map(p=><label key={p.name}>{p.name} · {p.direction} · {p.type}
+          <input required={p.direction==='Output'||p.required} value={(p.direction==='Input'?inputs:outputs)[p.name]??''}
+            placeholder={p.direction==='Input'?'字面值或 $变量':'目标变量名'}
+            onChange={e=>(p.direction==='Input'?setInputs:setOutputs)(v=>({...v,[p.name]:e.target.value}))}/></label>)}
+        <button className="primary" disabled={busy}>绑定参数</button>
+        <button type="button" onClick={()=>setFlowChoice(null)}>返回流程列表</button>
+      </form> : <div className="palette-list">{flows.map(f=><button key={f.assetId} disabled={busy} onClick={()=>void chooseFlow(f.assetId)}>
+        {f.name} · r{f.revision}</button>)}{!flows.length&&<p>工程中没有可调用的公共流程。</p>}</div>}
+      <div className="dialog-actions"><button onClick={()=>{setFlowBinding(null);setFlowChoice(null);setFlowError('');}}>取消</button></div>
     </section></div>}
+    {parameterDraft&&<div className="modal-backdrop"><form className="dialog" role="dialog" aria-modal="true" aria-label="公共流程参数定义"
+      onSubmit={e=>{e.preventDefault();void change('document.saveFlowParameters',{parameters:parameterDraft})
+        .then(ok=>{if(ok)setParameterDraft(null);});}}>
+      <h2>公共流程参数定义</h2>
+      <div className="palette-list">{parameterDraft.map((p,i)=><div key={i} className="inspector-fields">
+        <label>名称<input required value={p.name} onChange={e=>setParameterDraft(a=>(a??[]).map((x,j)=>j===i?{...x,name:e.target.value}:x))}/></label>
+        <label>类型<select value={p.type} onChange={e=>setParameterDraft(a=>(a??[]).map((x,j)=>j===i?{...x,type:e.target.value as FlowParameter['type'],defaultValue:null}:x))}>
+          {(['string','number','integer','boolean'] as const).map(t=><option key={t}>{t}</option>)}</select></label>
+        <label>方向<select value={p.direction} onChange={e=>setParameterDraft(a=>(a??[]).map((x,j)=>j===i?{...x,direction:e.target.value as FlowParameter['direction'],defaultValue:null}:x))}>
+          <option>Input</option><option>Output</option></select></label>
+        {p.direction==='Input'&&<label><input type="checkbox" checked={p.required} onChange={e=>setParameterDraft(a=>(a??[]).map((x,j)=>j===i?{...x,required:e.target.checked}:x))}/>必填</label>}
+        {p.direction==='Input'&&<label>默认值（留空表示无）
+          <input value={p.defaultValue??''} onChange={e=>setParameterDraft(a=>(a??[]).map((x,j)=>j===i?{...x,defaultValue:e.target.value||null}:x))}/></label>}
+        <button type="button" onClick={()=>setParameterDraft(a=>a?.filter((_,j)=>j!==i)??null)}>删除参数</button>
+      </div>)}</div>
+      <button type="button" onClick={()=>setParameterDraft(a=>[...(a??[]),{name:'',type:'string',direction:'Input',required:true,defaultValue:null}])}>添加参数</button>
+      <div className="dialog-actions"><button type="button" onClick={()=>setParameterDraft(null)}>取消</button>
+        <button className="primary" disabled={busy}>保存参数定义</button></div>
+    </form></div>}
     {binding&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="绑定测试对象" className="dialog">
       <h2>绑定测试对象 · {binding.name}</h2>
       <label>搜索工程对象<input autoFocus value={mappingQuery} onChange={e=>{setMappingQuery(e.target.value);setMappingOffset(0);}}/></label>

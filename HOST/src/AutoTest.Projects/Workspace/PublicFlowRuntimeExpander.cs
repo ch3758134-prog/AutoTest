@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using AutoTest.Core;
 using AutoTest.Projects.Project;
 using AutoTest.Projects.Resources;
@@ -99,10 +100,6 @@ public static class PublicFlowRuntimeExpander
                 throw new InvalidDataException(
                     "公共流程“" + asset.Name + "”的文件内容或 SHA 不符合工程固定资源。");
             var flow = PublicFlowCodec.Deserialize(new UTF8Encoding(false, true).GetString(bytes));
-            if (flow.Parameters.Length != 0)
-                throw new InvalidDataException(
-                    "公共流程“" + flow.Name +
-                    "”声明了输入/输出参数，当前 TEST 运行未提供明确参数绑定；禁止默默共享变量。");
             // Validate all declared references, including links in disabled
             // child nodes. The immutable document must not hide stale edges.
             foreach (var reference in flow.References)
@@ -162,15 +159,45 @@ public static class PublicFlowRuntimeExpander
                         {
                             Name = ScopedName(childScope + "m_", mapping.Name)
                         });
-                    var body = flow.Body.Select(x => Rewrite(x,
-                        childScope, insideFlow: true, depth: depth + 1)).ToImmutableArray();
+                    var inputs = PublicFlowParameters.ReadBindings(node.Properties.GetValueOrDefault("flowInputs"));
+                    var outputs = PublicFlowParameters.ReadBindings(node.Properties.GetValueOrDefault("flowOutputs"));
+                    PublicFlowParameters.ValidateCall(flow, inputs, outputs);
+                    var body = ImmutableArray.CreateBuilder<StepNode>();
+                    StepId InternalId(string marker)
+                    {
+                        var hash = SHA256.HashData(Encoding.UTF8.GetBytes("AUTOTEST_FLOW_INTERNAL_V1|" + childScope + marker));
+                        return StepId.Create(new Guid(hash.AsSpan(0, 16)));
+                    }
+                    foreach (var parameter in flow.Parameters.Where(p => p.Direction == PublicFlowParameterDirection.Input))
+                    {
+                        var expression = inputs.TryGetValue(parameter.Name, out var supplied) ? supplied : parameter.DefaultValue;
+                        if (expression is null) continue;
+                        if (insideFlow) expression = Value(expression, scope + "v_");
+                        body.Add(new StepNode(InternalId("input:" + parameter.Name), "FlowAssign",
+                            "输入 · " + parameter.Name, ImmutableDictionary<string, string>.Empty
+                                .Add("variable", ScopedName(childScope + "v_", parameter.Name))
+                                .Add("value", expression).Add("valueType", parameter.Type),
+                            ImmutableDictionary<string, ImmutableArray<StepNode>>.Empty));
+                    }
+                    body.AddRange(flow.Body.Select(x => Rewrite(x,
+                        childScope, insideFlow: true, depth: depth + 1)));
+                    var returns = flow.Parameters.Where(p => p.Direction == PublicFlowParameterDirection.Output)
+                        .Select(p => new PublicFlowParameters.ReturnBinding(
+                            ScopedName(childScope + "v_", p.Name),
+                            insideFlow ? ScopedName(scope + "v_", outputs[p.Name]) : outputs[p.Name], p.Type))
+                        .ToArray();
+                    if (returns.Length != 0)
+                        body.Add(new StepNode(InternalId("return"), "FlowReturn", "公共流程输出",
+                            ImmutableDictionary<string, string>.Empty.Add("bindings", JsonSerializer.Serialize(returns)),
+                            ImmutableDictionary<string, ImmutableArray<StepNode>>.Empty));
                     var wrapperProperties = node.Properties
                         .Remove("flowAssetId").Remove("flowRevision").Remove("flowSha")
+                        .Remove("flowInputs").Remove("flowOutputs")
                         .SetItem("sourceFlowSha256", hash);
                     return new StepNode(nodeId, "Sequence",
                         node.Name + " · " + flow.Name + " · " + hash[..10],
                         wrapperProperties, ImmutableDictionary<string, ImmutableArray<StepNode>>.Empty
-                            .Add("body", body));
+                            .Add("body", body.ToImmutable()));
                 }
                 finally { stack.Remove(sourceId); }
             }

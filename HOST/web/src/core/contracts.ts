@@ -21,8 +21,12 @@ export type Project = z.infer<typeof project>;
 export type Step = { id:string; type:string; name:string; properties:Record<string,string>; slots:Record<string,Step[]> };
 export const step: z.ZodType<Step> = z.lazy(() => z.object({id:z.string().uuid(),type:z.string(),name:z.string(),
   properties:z.record(z.string(),z.string()),slots:z.record(z.string(),z.array(step))}));
+export const flowParameter = z.object({name:z.string(),type:z.enum(['string','number','integer','boolean']),
+  direction:z.enum(['Input','Output']),required:z.boolean(),defaultValue:z.string().nullable()});
+export type FlowParameter = z.infer<typeof flowParameter>;
+export const flowDescription = z.object({name:z.string(),revision:z.number().int(),parameters:z.array(flowParameter)});
 export const document = z.object({documentId:z.string().uuid(),name:z.string(),kind:z.enum(['test','flow']),revision:z.string(),dirty:z.boolean(),
-  canUndo:z.boolean(),canRedo:z.boolean(),phases:z.object({prepare:z.array(step),test:z.array(step),cleanup:z.array(step)})});
+  canUndo:z.boolean(),canRedo:z.boolean(),parameters:z.array(flowParameter),phases:z.object({prepare:z.array(step),test:z.array(step),cleanup:z.array(step)})});
 export type TestDocument = z.infer<typeof document>;
 export type Scope = {projectId:string;assetId:string;documentId?:string};
 export function flatten(nodes: Step[], depth=0): {step:Step;depth:number}[] {

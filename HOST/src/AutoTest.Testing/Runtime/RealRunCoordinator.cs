@@ -528,6 +528,33 @@ public sealed class RealRunCoordinator
                         await Task.Delay(Milliseconds(node, "milliseconds", 60000), ct);
                         Fact(node, RealStepStatus.Completed);
                         break;
+                    case "FlowAssign":
+                    {
+                        var type = Property(node, "valueType");
+                        if (!TryEvaluate(Property(node, "value"), out var value) ||
+                            !PublicFlowParameters.IsValue(type, value))
+                            throw new InvalidOperationException("公共流程输入缺失或类型不匹配：" + Property(node, "variable"));
+                        variables[Property(node, "variable")] = new TestDatum(value, null, DateTimeOffset.UtcNow);
+                        Fact(node, RealStepStatus.Completed, type, value);
+                        break;
+                    }
+                    case "FlowReturn":
+                    {
+                        if (failed || incomplete || stopAfterUnknownBranch)
+                            throw new InvalidOperationException("公共流程未正常完成，未回传任何输出。");
+                        var bindings = PublicFlowParameters.ReadReturns(Property(node, "bindings"));
+                        var pending = new List<(string Target, TestDatum Value)>();
+                        foreach (var binding in bindings)
+                        {
+                            if (!TryEvaluate("$" + binding.Source, out var value) ||
+                                !PublicFlowParameters.IsValue(binding.Type, value))
+                                throw new InvalidOperationException("公共流程输出缺失或类型不匹配：" + binding.Source);
+                            pending.Add((binding.Target, new TestDatum(value, null, DateTimeOffset.UtcNow)));
+                        }
+                        foreach (var item in pending) variables[item.Target] = item.Value;
+                        Fact(node, RealStepStatus.Completed, detail: "公共流程输出已回传。");
+                        break;
+                    }
                     case "SetVariable":
                     {
                         if (!TryEvaluate(Property(node, "value"), out var value))

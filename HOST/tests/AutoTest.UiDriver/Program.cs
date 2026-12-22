@@ -69,7 +69,7 @@ try
                         {
                             var doc = await fresh.OpenTestEditorAsync(asset.Id);
                             static object Node(StepNode step) => new { id = step.Id.Value, type = step.Type,
-                                slots = step.Slots.ToDictionary(s => s.Key, s => s.Value.Select(Node).ToArray()) };
+                                properties = step.Properties, slots = step.Slots.ToDictionary(s => s.Key, s => s.Value.Select(Node).ToArray()) };
                             docs.Add(new { name = asset.Name, mappings = doc.Document.Mappings.Select(m => new
                             { name = m.Name, kind = m.Kind.ToString() }).ToArray(), documentId = doc.Document.Id.Value,
                                 phases = doc.Document.Phases.ToDictionary(p => p.Key.ToString(), p => p.Value.Select(Node).ToArray()),
@@ -81,7 +81,7 @@ try
                         {
                             var flow = await fresh.OpenPublicFlowEditorAsync(asset.Id);
                             flows.Add(new { name = asset.Name, id = asset.Id.Value, revision = asset.Revision,
-                                body = flow.Document.Body.Select(n => new { type = n.Type, name = n.Name }).ToArray() });
+                                parameters = flow.Document.Parameters.Select(p => new { name = p.Name, type = p.Type, direction = (int)p.Direction }).ToArray(), body = flow.Document.Body.Select(n => new { type = n.Type, name = n.Name }).ToArray() });
                         }
                         result = new { ok = true, docs, flows };
                         break;

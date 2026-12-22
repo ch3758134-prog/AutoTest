@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bridge, type Role } from '../core/bridge';
-import { canState, document as documentSchema, project as projectSchema, mappingPage, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
+import { canState, document as documentSchema, project as projectSchema, mappingPage, flowDescription, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
 import { TestEditor } from './TestEditor';
 import { WorkspaceLayout, CanMonitor } from './WorkspaceLayout';
 
@@ -74,7 +74,7 @@ export function Workspace({role}:{role:Role}) {
     return await run(async()=>{
       const d=documentSchema.parse(await bridge.current!.request(name,payload,scope(doc),doc.revision,crypto.randomUUID()));
       setDoc(d);setStatus(d.dirty?'已修改，待保存':'已保存');
-      if(name==='document.save')setProject(projectSchema.parse(await bridge.current!.request('workspace.describe')));
+      if(name==='document.save'||name==='document.saveFlowParameters')setProject(projectSchema.parse(await bridge.current!.request('workspace.describe')));
     });
   }
   if(role==='production')return <main className="app"><header className="top"><strong>AutoTest</strong><span>生产检测</span></header>
@@ -108,6 +108,10 @@ export function Workspace({role}:{role:Role}) {
     if(!doc)throw new Error('请先打开用例。');
     return mappingPage.parse(await bridge.current!.request('mapping.list',{query,offset},scope(doc)));
   }
+  async function describeFlow(id:string) {
+    if(!project)throw new Error('工程未打开。');
+    return flowDescription.parse(await bridge.current!.request('flow.describe',undefined,{projectId:project.projectId,assetId:id}));
+  }
   const navigation=<><button disabled={!ready||busy} onClick={()=>void choose()}>打开工程</button>
     <button disabled={!ready||busy} onClick={()=>openCreate('project')}>新建工程</button>
     <h2>{project?.name??'工程资源'}</h2>
@@ -138,7 +142,7 @@ export function Workspace({role}:{role:Role}) {
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
       {doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
-          openFlow={id=>void openAsset(id)}/> :
+          openFlow={id=>void openAsset(id)} describeFlow={describeFlow}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}
     </WorkspaceLayout>
   </main>;

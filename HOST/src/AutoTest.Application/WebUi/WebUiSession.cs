@@ -112,7 +112,12 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
     private sealed record StepRelative(string Action, string StepId, string TargetId, bool After);
     private sealed record MappingQuery(string Query, int Offset);
     private sealed record BindMapping(string Action, string StepId, string ChoiceId);
-    private sealed record BindFlow(string Action, string StepId, string AssetId);
+    private sealed record BindFlow(string Action, string StepId, string AssetId,
+        Dictionary<string, string>? Inputs, Dictionary<string, string>? Outputs);
+    private sealed record FlowParameterEdit(string Name, string Type, string Direction, bool Required, string? DefaultValue);
+    private sealed record FlowParametersEdit(FlowParameterEdit[] Parameters);
+    private static object ParameterView(PublicFlowParameter p) => new { p.Name, p.Type, p.Required,
+        p.DefaultValue, direction = p.Direction.ToString() };
     private async Task<object> MappingListAsync(MappingQuery query, CancellationToken ct)
     {
         Require(query.Offset >= 0 && query.Query is not null && query.Query.Length <= 200,
@@ -215,6 +220,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
         {
             documentId = Id(e.Edit.Current.Id.Value), name = e.Edit.Current.Name,
             kind = e.Flow is null ? "test" : "flow",
+            parameters = e.Flow?.Document.Parameters.Select(ParameterView).ToArray() ?? [],
             revision = e.Revision.ToString(CultureInfo.InvariantCulture),
             dirty = e.Revision != e.Saved, canUndo = e.Edit.CanUndo, canRedo = e.Edit.CanRedo,
             phases = Enum.GetValues<TestPhase>().ToDictionary(
@@ -354,7 +360,16 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                     Require(scope.ProjectId == Id(current.Definition.Id.Value), "STALE_REVISION", "工程已切换。");
                     Require(Guid.TryParseExact(scope.AssetId, "D", out var assetId) && assetId != Guid.Empty
                         && scope.AssetId == Id(assetId), "INVALID_MESSAGE", "资源身份无效。");
-                    if (msg.Name == "document.read")
+                    if (msg.Name == "flow.describe")
+                    {
+                        var asset = current.Definition.Assets.SingleOrDefault(a =>
+                            a.Id.Value == assetId && a.Kind == ProjectWorkspaceService.PublicFlowKind)
+                            ?? throw new UiError("NOT_FOUND", "公共流程不存在。");
+                        var flow = await workspace.OpenPublicFlowEditorAsync(asset.Id, ct);
+                        result = new { name = flow.AssetName, revision = flow.AssetRevision,
+                            parameters = flow.Document.Parameters.Select(ParameterView).ToArray() };
+                    }
+                    else if (msg.Name == "document.read")
                     {
                         if (!_documents.TryGetValue(scope.AssetId, out var existing))
                         {
@@ -387,7 +402,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                         Require(_documents.TryGetValue(scope.AssetId, out var entry), "NOT_FOUND", "文档尚未打开。");
                         var e = entry!;
                         Require(scope.DocumentId == Id(e.Edit.Current.Id.Value), "STALE_REVISION", "文档身份已变化。");
-                        Require(msg.Name is "test.apply" or "document.save" or "document.close",
+                        Require(msg.Name is "test.apply" or "document.save" or "document.close" or "document.saveFlowParameters",
                             "NOT_ALLOWED", "未知命令。");
                         Require(!string.IsNullOrWhiteSpace(msg.OperationId) && msg.OperationId.Length <= 128,
                             "INVALID_MESSAGE", "缺少操作身份。");
@@ -450,7 +465,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                                         Require(descriptor is not null && props.Properties.Keys.All(k =>
                                             descriptor.Parameters.Any(p => p.Key == k)), "INVALID_MESSAGE", "未知步骤参数。");
                                         Require(original.Type != "CallPublicFlow" ||
-                                            !props.Properties.Keys.Any(k => k is "flowAssetId" or "flowRevision" or "flowSha"),
+                                            !props.Properties.Keys.Any(k => k is "flowAssetId" or "flowRevision" or "flowSha" or "flowInputs" or "flowOutputs"),
                                             "NOT_ALLOWED", "请通过公共流程选择器固定引用。");
                                         Require(descriptor!.Parameters.Where(p => p.Kind == StepParameterKind.Mapping)
                                             .All(p => !props.Properties.TryGetValue(p.Key, out var value) ||
@@ -474,11 +489,14 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                                         Require(flowAsset is not null && (e.Flow is null || flowAsset.Id != e.Flow.AssetId),
                                             "NOT_ALLOWED", "公共流程不存在或引用自身。");
                                         var flowSession = await workspace.OpenPublicFlowEditorAsync(flowAsset!.Id, ct);
-                                        Require(flowSession.Document.Parameters.Length == 0, "NOT_ALLOWED",
-                                            "此流程声明了参数，请先配置显式输入输出绑定。");
+                                        var inputs = new Dictionary<string, string>(flowBind.Inputs ?? [], StringComparer.OrdinalIgnoreCase);
+                                        var outputs = new Dictionary<string, string>(flowBind.Outputs ?? [], StringComparer.OrdinalIgnoreCase);
+                                        PublicFlowParameters.ValidateCall(flowSession.Document, inputs, outputs);
                                         var callProperties = call!.Properties.SetItem("flowAssetId", flowBind.AssetId)
                                             .SetItem("flowRevision", flowSession.AssetRevision.ToString(CultureInfo.InvariantCulture))
-                                            .SetItem("flowSha", flowSession.FileHash);
+                                            .SetItem("flowSha", flowSession.FileHash)
+                                            .SetItem("flowInputs", JsonSerializer.Serialize(inputs))
+                                            .SetItem("flowOutputs", JsonSerializer.Serialize(outputs));
                                         e.Edit.ReplaceWithMapping(callId, call with { Properties = callProperties }, null);
                                         break;
                                     case "bindMapping":
@@ -534,6 +552,24 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                                     default: throw new UiError("NOT_ALLOWED", "不支持的编辑操作。");
                                 }
                                 e.Revision++;
+                                result = Snapshot(e);
+                            }
+                            else if (msg.Name == "document.saveFlowParameters")
+                            {
+                                Require(e.Flow is not null && e.Saved == e.Revision, "STALE_REVISION",
+                                    "请先保存公共流程步骤，再修改参数声明。");
+                                var edit = Parse<FlowParametersEdit>(msg.Payload);
+                                Require(edit.Parameters.Length <= 128, "INVALID_MESSAGE", "参数数量超出限制。");
+                                var parameters = edit.Parameters.Select(p =>
+                                {
+                                    Require(Enum.TryParse<PublicFlowParameterDirection>(p.Direction, false, out var direction) &&
+                                        Enum.IsDefined(direction), "INVALID_MESSAGE", "参数方向无效。");
+                                    return new PublicFlowParameter(p.Name, p.Type, p.Required, p.DefaultValue, direction);
+                                }).ToImmutableArray();
+                                e.Flow = await workspace.SavePublicFlowEditorAsync(e.Flow!,
+                                    e.Flow!.Document with { Parameters = parameters }, ct);
+                                e.Revision++;
+                                e.Saved = e.Revision;
                                 result = Snapshot(e);
                             }
                             else if (msg.Name == "document.save")

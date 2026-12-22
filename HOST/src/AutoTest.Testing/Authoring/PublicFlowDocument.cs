@@ -15,7 +15,10 @@ public sealed record PublicFlowReference(Guid AssetId, int Revision, string Sha2
 }
 
 /// <summary>Typed boundary for future input/output bindings; no implicit global variables.</summary>
-public sealed record PublicFlowParameter(string Name, string Type, bool Required, string? DefaultValue = null);
+public enum PublicFlowParameterDirection { Input, Output }
+
+public sealed record PublicFlowParameter(string Name, string Type, bool Required,
+    string? DefaultValue = null, PublicFlowParameterDirection Direction = PublicFlowParameterDirection.Input);
 
 /// <summary>
 /// A public flow is a single continuous StepNode tree, NOT a three-phase TEST

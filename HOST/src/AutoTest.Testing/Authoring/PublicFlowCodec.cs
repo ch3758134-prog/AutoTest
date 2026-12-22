@@ -61,8 +61,10 @@ public static class PublicFlowCodec
         foreach (var reference in flow.References) reference.Validate();
         if (flow.References.Select(x => x.AssetId).Distinct().Count() != flow.References.Length)
             throw new FormatException("公共流程存在重复资源引用。");
-        if (flow.Parameters.Any(p => string.IsNullOrWhiteSpace(p.Name) ||
-            string.IsNullOrWhiteSpace(p.Type)) ||
+        if (flow.Parameters.Any(p => !PublicFlowParameters.IsName(p.Name) ||
+            !PublicFlowParameters.IsType(p.Type) || !Enum.IsDefined(p.Direction) ||
+            (p.DefaultValue is not null && (p.Direction != PublicFlowParameterDirection.Input ||
+                !PublicFlowParameters.IsValue(p.Type, p.DefaultValue)))) ||
             flow.Parameters.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Count() != flow.Parameters.Length)
             throw new FormatException("公共流程参数名称或类型不合法。");

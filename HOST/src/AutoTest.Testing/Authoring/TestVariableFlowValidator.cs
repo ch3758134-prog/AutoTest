@@ -177,6 +177,7 @@ public static class TestVariableFlowValidator
 
             switch (node.Type)
             {
+                case "FlowAssign":
                 case "SetVariable":
                 case "Calculate":
                 case "Read":
@@ -187,6 +188,18 @@ public static class TestVariableFlowValidator
                     Record(values, node, "variable");
                     break;
             }
+            if (node.Type == "FlowReturn" && node.Properties.TryGetValue("bindings", out var returns))
+            {
+                foreach (var binding in PublicFlowParameters.ReadReturns(returns))
+                {
+                    if (!values.ContainsKey(binding.Source))
+                        issues?.Add(node.Name + ": 公共流程输出没有可保证的赋值：" + binding.Source);
+                    values[binding.Target] = node.Name;
+                }
+            }
+            if (node.Type == "CallPublicFlow" && node.Properties.TryGetValue("flowOutputs", out var outputs))
+                foreach (var target in PublicFlowParameters.ReadBindings(outputs).Values)
+                    if (PublicFlowParameters.IsName(target)) values[target] = node.Name;
             if (node.Type == "Read")
             {
                 var key = node.Properties.GetValueOrDefault("variable", "");

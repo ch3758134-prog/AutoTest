@@ -252,7 +252,7 @@ public sealed class PublicFlowRuntimeExpanderTests
             };
             var ex = Assert.Throws<InvalidDataException>(() =>
                 PublicFlowRuntimeExpander.Expand(workspace.Current!, source));
-            Assert.Contains("输入/输出参数", ex.Message);
+            Assert.Contains("缺少输入", ex.Message);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
