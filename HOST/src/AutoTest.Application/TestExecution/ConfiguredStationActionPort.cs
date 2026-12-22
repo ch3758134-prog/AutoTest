@@ -346,16 +346,27 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 // must not interrupt the other running ID timers.
                 if (_authorizedStationEpoch <= 0)
                     throw new IOException("真实 TEST 尚无有效的主控 USB 会话，不能配置周期 CAN。");
-                var board = await _hardware.UpsertMcuBroadcastAsync(frame, period,
-                    _fingerprint, ct,
-                    expectedStationEpoch: _authorizedStationEpoch).ConfigureAwait(false);
+                // Reserve trace capacity before a command can reach the MCU.
+                // A full history must not leave an untracked periodic task running.
+                var meter = BeginPeriodicEvidence(frame, period, duration);
+                HardwareConnectionService.McuBroadcastSnapshot board;
+                try
+                {
+                    board = await _hardware.UpsertMcuBroadcastAsync(frame, period,
+                        _fingerprint, ct,
+                        expectedStationEpoch: _authorizedStationEpoch).ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    meter.RecordFault(error);
+                    throw;
+                }
                 if (_mcuPeriodic.TryGetValue(key, out var previous))
                     previous.StopWith("REPLACED");
-                var meter = BeginPeriodicEvidence(frame, period, duration);
                 meter.RecordAck(); // controller config/readback ACK, not CAN TX
                 _mcuPeriodic[key] = meter;
                 if (duration > 0)
-                    _hardware.ScheduleTimedMcuBroadcastStop(frame, period, duration,
+                    _hardware.ScheduleTimedMcuBroadcastStop(frame, period, duration, board,
                         error => meter.RecordFault(error),
                         () => meter.StopWith("DURATION_ELAPSED"));
                 // This is the actual 0x50 frame image that TEST requested,

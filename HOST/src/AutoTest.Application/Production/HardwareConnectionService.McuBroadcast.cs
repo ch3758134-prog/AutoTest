@@ -29,12 +29,38 @@ public sealed partial class HardwareConnectionService
     private readonly object _mcuTimedStopGate = new();
     private readonly Dictionary<(bool Extended, uint Id), CancellationTokenSource>
         _mcuTimedStops = new();
+    private readonly Dictionary<(bool Extended, uint Id), long> _broadcastRevisions = new();
+    private long _nextBroadcastRevision;
+
+    // Identical bytes and periods can still represent a new task. A late
+    // deadline must identify its own configuration, including after an update
+    // that changed only the requested duration.
+    private long ReplaceBroadcastRevision(bool extended, uint id)
+    {
+        lock (_mcuTimedStopGate)
+        {
+            var key = (extended, id);
+            if (_mcuTimedStops.Remove(key, out var old)) old.Cancel();
+            var revision = checked(++_nextBroadcastRevision);
+            _broadcastRevisions[key] = revision;
+            return revision;
+        }
+    }
+
+    private bool IsCurrentBroadcastRevision(bool extended, uint id, long revision)
+    {
+        lock (_mcuTimedStopGate)
+            return _broadcastRevisions.TryGetValue((extended, id), out var current) &&
+                current == revision;
+    }
 
     private void CancelTimedMcuStop(bool extended, uint id)
     {
         lock (_mcuTimedStopGate)
-            if (_mcuTimedStops.Remove((extended, id), out var old))
-                old.Cancel();
+        {
+            _broadcastRevisions.Remove((extended, id));
+            if (_mcuTimedStops.Remove((extended, id), out var old)) old.Cancel();
+        }
     }
 
     private void CancelAllTimedMcuStops()
@@ -43,6 +69,7 @@ public sealed partial class HardwareConnectionService
         {
             foreach (var old in _mcuTimedStops.Values) old.Cancel();
             _mcuTimedStops.Clear();
+            _broadcastRevisions.Clear();
         }
     }
 
@@ -50,7 +77,11 @@ public sealed partial class HardwareConnectionService
     // current USB session; Running is the real MCU 0x53 status. Do not
     // pretend the host cache is a firmware readback or count actual TX.
     public sealed record McuBroadcastSnapshot(
-        bool Running, IReadOnlyList<StationBroadcastProtocol.Entry> Frames);
+        bool Running, IReadOnlyList<StationBroadcastProtocol.Entry> Frames)
+    {
+        public long TargetRevision { get; init; }
+        public long StationEpoch { get; init; }
+    }
 
     private async Task<McuBroadcastSnapshot> ReadMcuBroadcastLockedAsync(
         CancellationToken ct)
@@ -193,6 +224,9 @@ public sealed partial class HardwareConnectionService
                 _link!.AuthorizePhysicalBroadcast(fingerprint,
                     StationBroadcastProtocol.SetTable, payload,
                     (target.Extended, target.Id));
+            // Once a replacement may reach the controller, the old deadline
+            // cannot safely act, even if SET/START/readback subsequently fails.
+            CancelTimedMcuStop(target.Extended, target.Id);
             await _usb!.RequestAsync(StationBroadcastProtocol.SetTable, payload,
                 TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
             RequireOriginalSession();
@@ -218,7 +252,7 @@ public sealed partial class HardwareConnectionService
             if (!actual.Running || actual.Frames.Count != table.Count)
                 throw new IOException("主控已应答 0x50/0x51，但 0x53 未确认预期的周期任务运行数量。");
 
-            CancelTimedMcuStop(target.Extended, target.Id);
+            var revision = ReplaceBroadcastRevision(target.Extended, target.Id);
             Record("主控 ECU CAN 周期配置：0x50/0x51 ACK；0x53 RUNNING=" +
                 actual.Running + "，COUNT=" + actual.Frames.Count +
                 "；ID=0x" + frame.Id.ToString("X") +
@@ -228,7 +262,7 @@ public sealed partial class HardwareConnectionService
                     frame.Data.Select(value => value.ToString("X2"))) +
                 "；周期=" + periodMs +
                 "ms。主控运行状态不代表 CAN 物理发送完成或 ECU 收到。");
-            return actual;
+            return actual with { TargetRevision = revision, StationEpoch = requestedEpoch };
         }
         finally { _lifecycle.Release(); }
     }
@@ -262,6 +296,9 @@ public sealed partial class HardwareConnectionService
                     StationBroadcastProtocol.Stop, ReadOnlySpan<byte>.Empty);
             }
             else _link.AuthorizeOneBroadcastStop();
+            // A STOP that might reach the MCU retires old deadlines even if
+            // its ACK or subsequent status query is lost.
+            CancelAllTimedMcuStops();
             await _usb.RequestAsync(StationBroadcastProtocol.Stop,
                 ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                 .ConfigureAwait(false);
@@ -277,7 +314,6 @@ public sealed partial class HardwareConnectionService
                     "周期 CAN 0x53 回读期间 USB 会话变化，原设备停止状态未确认。");
             if (result.Running)
                 throw new IOException("主控 0x52 已应答，但 0x53 仍报告周期发送中。");
-            CancelAllTimedMcuStops();
             Record("收到显式 MCU 周期 CAN STOP，所有广播已确认停止。");
             return result;
         }
@@ -334,6 +370,7 @@ public sealed partial class HardwareConnectionService
                 if (fingerprint is null) _link!.AuthorizeOneBroadcastStop();
                 else _link!.AuthorizePhysicalBroadcast(fingerprint,
                     StationBroadcastProtocol.Stop, ReadOnlySpan<byte>.Empty);
+                CancelTimedMcuStop(extended, id);
                 await _usb!.RequestAsync(StationBroadcastProtocol.Stop,
                     ReadOnlyMemory<byte>.Empty, TimeSpan.FromSeconds(3), ct)
                     .ConfigureAwait(false);
@@ -349,6 +386,7 @@ public sealed partial class HardwareConnectionService
                 else
                     _link!.AuthorizePhysicalBroadcast(fingerprint,
                         StationBroadcastProtocol.SetTable, payload);
+                CancelTimedMcuStop(extended, id);
                 await _usb!.RequestAsync(StationBroadcastProtocol.SetTable, payload,
                     TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
                 RequireOriginalSession();
@@ -375,7 +413,6 @@ public sealed partial class HardwareConnectionService
             if (actual.Running != (remaining.Length > 0) ||
                 !StationBroadcastProtocol.SameTable(remaining, actual.Frames))
                 throw new IOException("主控停止指定 CAN ID 后，0x53 状态不符。");
-            CancelTimedMcuStop(extended, id);
             Record("显式停止主控周期 CAN ID=0x" + id.ToString("X") +
                 "；其它 ID 保留在配置表中。");
             return actual;
@@ -388,16 +425,24 @@ public sealed partial class HardwareConnectionService
     /// The scheduled task survives TEST case completion and grant revocation.
     /// </summary>
     public void ScheduleTimedMcuBroadcastStop(CanFrame frame, int periodMs,
-        int durationMs, Action<Exception> onFailure, Action onStopped)
+        int durationMs, McuBroadcastSnapshot configured,
+        Action<Exception> onFailure, Action onStopped)
     {
         if (durationMs is < 1 or > 1800000)
             throw new ArgumentOutOfRangeException(nameof(durationMs));
         var expected = StationBroadcastProtocol.Entry.FromFrame(frame, periodMs);
         var key = (expected.Extended, expected.Id);
-        var generation = CurrentStationEpoch;
+        var generation = configured.StationEpoch;
+        var revision = configured.TargetRevision;
         var cancel = new CancellationTokenSource();
         lock (_mcuTimedStopGate)
         {
+            if (generation <= 0 || generation != CurrentStationEpoch ||
+                !_broadcastRevisions.TryGetValue(key, out var current) || current != revision)
+            {
+                cancel.Dispose();
+                return;
+            }
             if (_mcuTimedStops.Remove(key, out var old)) old.Cancel();
             _mcuTimedStops[key] = cancel;
         }
@@ -407,7 +452,7 @@ public sealed partial class HardwareConnectionService
             {
                 await Task.Delay(durationMs, cancel.Token).ConfigureAwait(false);
                 if (!IsConnected || CurrentStationEpoch != generation) return;
-                if (await StopMcuBroadcastOneTimedAsync(expected, generation,
+                if (await StopMcuBroadcastOneTimedAsync(expected, generation, revision,
                     cancel.Token).ConfigureAwait(false))
                     onStopped();
             }
@@ -430,13 +475,14 @@ public sealed partial class HardwareConnectionService
     }
 
     private async Task<bool> StopMcuBroadcastOneTimedAsync(
-        StationBroadcastProtocol.Entry expected, long generation,
+        StationBroadcastProtocol.Entry expected, long generation, long revision,
         CancellationToken ct)
     {
         await _lifecycle.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (!IsConnected || CurrentStationEpoch != generation ||
+            if (!IsCurrentBroadcastRevision(expected.Extended, expected.Id, revision) ||
+                !IsConnected || CurrentStationEpoch != generation ||
                 _usb is null || _link is null) return false;
             void RequireOriginalSession()
             {
@@ -489,6 +535,7 @@ public sealed partial class HardwareConnectionService
             if (actual.Running != (remaining.Length > 0) ||
                 !StationBroadcastProtocol.SameTable(remaining, actual.Frames))
                 throw new IOException("定时停止后主控帧表回读不符；不能宣称已停止。");
+            CancelTimedMcuStop(expected.Extended, expected.Id);
             Record("按 TEST 显式持续时间停止 MCU 周期 CAN：0x" +
                 expected.Id.ToString("X") + "；其他 ID 不受影响。");
             return true;
