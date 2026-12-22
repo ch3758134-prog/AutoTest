@@ -31,7 +31,7 @@ flowchart TD
 
 ## 继续研发
 
-> 在现有 AutoTest 的 experiment/astra 工作树核对远端并安全快进。读最新 AGENTS.md 和[当前接续点](docs/project-management/current/README.md)，按首项任务直接实施。每次实际改进都运行复查、提交、推送并回读。取得阶段性结果后继续，不能用“软件验证候选”代替用户操作验收。
+> 继续 experiment/astra 的命令行研发，不使用 Computer Use 或接管桌面。保护本地未提交修改，取回远端并核对差异，安全快进后按 [AGENTS.md](AGENTS.md) 和[当前任务](docs/project-management/current/README.md) 连续实施。业务和界面同步接好，自动回归后持续推送，最后提供同一版本集中验收。
 
 首个框架提交只调整项目文档。后续实现与验证以试验分支的实际提交和证据为准。会话内连续推进，换会话按远端记录恢复。R1 保持独立，main 为受控交付基线。
 
@@ -52,7 +52,7 @@ dotnet build HOST/src/AutoTest.Desktop/AutoTest.Desktop.csproj -c Release
 dotnet build HOST/src/AutoTest.Production/AutoTest.Production.csproj -c Release
 ```
 
-各自的 `bin/Release/net10.0-windows/` 为产物目录。UI 检查按接续页确认显式离线入口和外设隔离，再分别启动。不要双击默认入口试运行，不要从另一程序的输出目录或旧快捷方式启动。两程序不能同时占有主控。无须 Publish 或 CI。
+两个程序分别使用各自项目下的 `bin/Release/net10.0-windows/`。研发期间不自动打开窗口。集中验收时给出和受测版本对应的两个准确路径及已核实的显式离线启动方式，防止误启旧副本或默认连接硬件。两个程序不能同时占有主控。无须 Publish 或 CI。
 
 ## 工程数据
 
