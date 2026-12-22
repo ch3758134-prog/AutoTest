@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using Xunit;
+using AutoTest.Desktop.Shell;
+using AutoTest.Records.Storage;
 
 namespace AutoTest.Desktop.Tests.Shell;
 
@@ -78,5 +80,35 @@ public sealed class ProductionRecordLocationContractTests
         Assert.Contains("InspectionOutputStorage.ProductionDirectory(root)", window);
         Assert.Contains("InspectionOutputStorage.EngineeringDirectory(root)", window);
         Assert.Contains("projectRoot, \"test-records\"", window);
+    }
+
+    [Fact]
+    public async Task HistoryDiscoveryOpensAllValidSourcesWithoutChangingInvalidFiles()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "AutoTest-history-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var paths = Enumerable.Range(0, 18)
+                .Select(i => Path.Combine(root, "record-" + i + ".sqlite")).ToArray();
+            foreach (var path in paths)
+                await new RecordDatabase(path).MigrateAsync();
+            var invalid = Path.Combine(root, "invalid.sqlite");
+            await File.WriteAllTextAsync(invalid, "not a record database");
+            var original = await File.ReadAllBytesAsync(invalid);
+            var result = RecordHistoryWindow.OpenKnownSources(
+                paths.Concat(new[] { paths[0], invalid }), CancellationToken.None);
+            Assert.Equal(18, result.Sources.Count);
+            Assert.Contains(invalid, Assert.Single(result.Failures));
+            Assert.Equal(original, await File.ReadAllBytesAsync(invalid));
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            Assert.Throws<OperationCanceledException>(() =>
+                RecordHistoryWindow.OpenKnownSources(paths, cancelled.Token));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 }

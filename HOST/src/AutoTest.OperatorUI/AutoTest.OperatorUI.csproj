@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="AutoTest.Desktop.Tests" />
+  </ItemGroup>
   <PropertyGroup>
     <UseWPF>true</UseWPF>
     <AssemblyName>AutoTest.OperatorUI</AssemblyName>

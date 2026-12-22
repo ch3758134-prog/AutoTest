@@ -96,6 +96,10 @@ public partial class RecordHistoryWindow : Window
     private CancellationTokenSource? _detailCancellation;
     private CancellationTokenSource? _batchCancellation;
     private bool _batchRunning;
+    private bool _closed;
+    private CancellationTokenSource? _sourceLoadCancellation;
+    private CancellationTokenSource? _queryCancellation;
+    private List<string> _sourceDiscoveryFailures = [];
  
 
     public RecordHistoryWindow(string? projectRoot, string? productionDut = null,
@@ -112,39 +116,7 @@ public partial class RecordHistoryWindow : Window
         Loaded += (_, _) => AutoTest.Desktop.Shell.DesktopWindowSizing.FitToVisibleWorkspace(this);
         StepFactsGrid.ItemsSource = null;
         EventFactsGrid.ItemsSource = null;
-        // New TEST records live outside ECU project design files.
-        // Preserve earlier project-local DBs as read-only historical sources.
-        var candidates = InspectionOutputStorage.ReadKnownRoots()
-            .SelectMany(root => new[]
-            {
-                Path.Combine(InspectionOutputStorage.ProductionDirectory(root),
-                    "test-records", "r1-records.sqlite"),
-                Path.Combine(InspectionOutputStorage.EngineeringDirectory(root),
-                    "test-records", "r1-records.sqlite")
-            }).ToList();
-        if (!string.IsNullOrWhiteSpace(projectRoot))
-            candidates.Add(Path.Combine(projectRoot, "test-records",
-                "r1-records.sqlite"));
-        var failed = new List<string>();
-        foreach (var candidate in candidates.Distinct(
-                     StringComparer.OrdinalIgnoreCase))
-        {
-            if (!File.Exists(candidate)) continue;
-            try { SetSource(candidate); }
-            catch (Exception error) when (error is IOException or
-                UnauthorizedAccessException or InvalidDataException or
-                Microsoft.Data.Sqlite.SqliteException)
-            {
-                failed.Add(Path.GetFileName(Path.GetDirectoryName(candidate)) +
-                    "：" + error.Message);
-            }
-        }
-        if (failed.Count > 0)
-            StatusText.Text = "部分旧记录库无法读取：" +
-                string.Join("；", failed.Take(2));
-        if (_sources.Count == 0)
-            StatusText.Text = "当前没有检测记录；完成检测后即可在此查看。";
-        Loaded += async (_, _) => await RefreshAsync();
+        Loaded += async (_, _) => await LoadKnownSourcesAsync(projectRoot);
         Closing += (_, e) =>
         {
             if (!_batchRunning) return;
@@ -154,18 +126,130 @@ public partial class RecordHistoryWindow : Window
         };
         Closed += (_, _) =>
         {
+            _closed = true;
+            _sourceLoadCancellation?.Cancel();
+            _queryCancellation?.Cancel();
             _batchCancellation?.Cancel();
             _detailCancellation?.Cancel();
             _detailCancellation = null;
         };
     }
 
+    private static IEnumerable<string> KnownCandidates(IEnumerable<string> roots, string? projectRoot)
+    {
+        // New TEST records live outside ECU project design files.
+        // Preserve earlier project-local DBs as read-only historical sources.
+        var candidates = roots.SelectMany(root => new[]
+            {
+                Path.Combine(InspectionOutputStorage.ProductionDirectory(root),
+                    "test-records", "r1-records.sqlite"),
+                Path.Combine(InspectionOutputStorage.EngineeringDirectory(root),
+                    "test-records", "r1-records.sqlite")
+            }).ToList();
+        if (!string.IsNullOrWhiteSpace(projectRoot))
+            candidates.Add(Path.Combine(projectRoot, "test-records",
+                "r1-records.sqlite"));
+        return candidates.Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal static (Dictionary<string, IRecordHistoryToolSource> Sources,
+        List<string> Failures) OpenKnownSources(IEnumerable<string> candidates,
+        CancellationToken cancellationToken)
+    {
+        var sources = new Dictionary<string, IRecordHistoryToolSource>(StringComparer.OrdinalIgnoreCase);
+        var failures = new List<string>();
+        foreach (var candidate in candidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                // File.Exists also returns false on access errors. Preserve
+                // those errors so the displayed query scope cannot look complete.
+                _ = File.GetAttributes(candidate);
+                var absolute = Path.GetFullPath(candidate);
+                if (!sources.ContainsKey(absolute))
+                    sources.Add(absolute, OpenSource(absolute));
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // An existing root need not contain both kinds of database.
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                InvalidDataException or ArgumentException or NotSupportedException or
+                Microsoft.Data.Sqlite.SqliteException)
+            {
+                failures.Add(candidate + "： " + error.Message);
+            }
+        }
+        return (sources, failures);
+    }
+
+    private async Task LoadKnownSourcesAsync(string? projectRoot)
+    {
+        if (_busy || _closed) return;
+        _busy = true;
+        using var cancellation = new CancellationTokenSource();
+        _sourceLoadCancellation = cancellation;
+        try
+        {
+            StatusText.Text = "正在检查已有记录库…";
+            var result = await Task.Run(() =>
+            {
+                var roots = InspectionOutputStorage.ReadKnownRoots();
+                var unavailable = roots.Where(root =>
+                    !string.Equals(root, InspectionOutputStorage.DefaultRoot,
+                        StringComparison.OrdinalIgnoreCase) && !Directory.Exists(root))
+                    .Select(root => root + "：存储位置不可访问，查询范围不完整。").ToList();
+                var opened = OpenKnownSources(KnownCandidates(roots, projectRoot), cancellation.Token);
+                opened.Failures.InsertRange(0, unavailable);
+                return opened;
+            }, cancellation.Token);
+            if (_closed) return;
+            foreach (var (path, source) in result.Sources)
+                _sources.TryAdd(path, source);
+            _sourceDiscoveryFailures = result.Failures;
+            SourceLabel.Text = _sources.Count == 0 ? "尚未选择记录库" :
+                "已选择 " + _sources.Count + " 个工程记录库";
+            if (_sources.Count == 0)
+                StatusText.Text = "当前没有检测记录；完成检测后即可在此查看。";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            InvalidDataException or ArgumentException or System.Text.Json.JsonException)
+        {
+            if (!_closed) StatusText.Text = "无法读取记录库位置配置：" + error.Message;
+        }
+        finally
+        {
+            _sourceLoadCancellation = null;
+            _busy = false;
+        }
+        if (_closed) return;
+        if (_sources.Count > 0) await RefreshAsync();
+        if (_sources.Count == 0 && _sourceDiscoveryFailures.Count > 0)
+            StatusText.Text += DiscoveryWarning();
+    }
+
     private void SetSource(string path)
     {
         var absolute = Path.GetFullPath(path);
         if (_sources.ContainsKey(absolute)) return;
-        if (_sources.Count >= 16)
-            throw new InvalidOperationException("最多同时查看 16 个记录库。请清空来源后重新选择。");
+        _sources.Add(absolute, OpenSource(absolute));
+        SourceLabel.Text = "已选择 " + _sources.Count + " 个工程记录库";
+        HistoryGrid.ItemsSource = null;
+        ClearSelectedFacts();
+        SelectionSummary.Text = "选择一条记录查看详情";
+        FailureDetail.Text = "";
+        ViewReport.IsEnabled = false;
+        ExportReport.IsEnabled = false;
+    }
+
+    private string DiscoveryWarning() => _sourceDiscoveryFailures.Count == 0 ? "" :
+        " 查询范围不完整，" + _sourceDiscoveryFailures.Count + " 个来源无法读取：" +
+        string.Join("；", _sourceDiscoveryFailures.Take(2));
+
+    private static IRecordHistoryToolSource OpenSource(string absolute)
+    {
         if (!File.Exists(absolute))
             throw new FileNotFoundException("记录库文件不存在。", absolute);
         // Avoid interpreting an arbitrary file as an editable SQLite database.
@@ -184,7 +268,8 @@ public partial class RecordHistoryWindow : Window
             new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
             {
                 DataSource = absolute,
-                Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly
+                Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly,
+                Pooling = false
             }.ToString()))
         {
             connection.Open();
@@ -202,18 +287,11 @@ public partial class RecordHistoryWindow : Window
         }
         var directory = Path.GetDirectoryName(absolute)!;
         var database = new RecordDatabase(absolute, readOnly: true);
-        _sources.Add(absolute, new RecordHistoryToolSource(
+        return new RecordHistoryToolSource(
             new RunHistoryQuery(database),
             new ProductionStatistics(database),
             new RunReportExporter(database,
-                new ArtifactRepository(Path.Combine(directory, "artifacts")))));
-        SourceLabel.Text = "已选择 " + _sources.Count + " 个工程记录库";
-        HistoryGrid.ItemsSource = null;
-        ClearSelectedFacts();
-        SelectionSummary.Text = "选择一条记录查看详情";
-        FailureDetail.Text = "";
-        ViewReport.IsEnabled = false;
-        ExportReport.IsEnabled = false;
+                new ArtifactRepository(Path.Combine(directory, "artifacts"))));
     }
 
     private static string ProjectLabel(string databasePath)
@@ -273,8 +351,10 @@ public partial class RecordHistoryWindow : Window
 
     private async Task RefreshAsync()
     {
-        if (_busy || _sources.Count == 0) return;
+        if (_busy || _closed || _sources.Count == 0) return;
         _busy = true;
+        using var cancellation = new CancellationTokenSource();
+        _queryCancellation = cancellation;
         try
         {
             StatusText.Text = "正在查询检测记录…";
@@ -291,8 +371,10 @@ public partial class RecordHistoryWindow : Window
                     var found = await Task.Run(async () =>
                         _specificCaseRunIds is { Count: > 0 } &&
                         source is RecordHistoryToolSource actual
-                            ? await actual.FindByRunIdsAsync(_specificCaseRunIds)
-                            : await source.QueryAsync(dut, mode, 500));
+                            ? await actual.FindByRunIdsAsync(_specificCaseRunIds, cancellation.Token)
+                            : await source.QueryAsync(dut, mode, 500, cancellation.Token),
+                        cancellation.Token);
+                    if (_closed) return;
                     rows.AddRange(found
                         .Where(row => (_specificCaseRunIds is null ||
                                 _specificCaseRunIds.Contains(row.RunId)) &&
@@ -301,6 +383,12 @@ public partial class RecordHistoryWindow : Window
                                     StringComparison.OrdinalIgnoreCase)))
                         .Select(row => new RecordHistoryDisplayRow(
                             row, ProjectLabel(path), source)));
+                    // Keep only the globally newest 500 while scanning many
+                    // roots. Each source was already limited to its newest 500.
+                    if (rows.Count > 500)
+                        rows = rows.OrderByDescending(row => row.Source.StartedUtc)
+                            .ThenBy(row => row.Source.RunId, StringComparer.Ordinal)
+                            .Take(500).ToList();
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                     InvalidDataException or ArgumentException or InvalidOperationException or
@@ -328,13 +416,15 @@ public partial class RecordHistoryWindow : Window
                 (_sources.Count - failed.Count) + " 个记录库（最多显示最近 500 条）。" +
                 (failed.Count > 0 ? " 有 " + failed.Count + " 个来源读取失败：" +
                     string.Join("；", failed.Take(2)) : "") +
-                " 未结案或中断记录不视为通过。";
+                " 未结案或中断记录不视为通过。" + DiscoveryWarning();
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                                        InvalidDataException or ArgumentException or
                                        InvalidOperationException or Microsoft.Data.Sqlite.SqliteException or
                                        System.Text.Json.JsonException)
         {
+            if (_closed) return;
             StatusText.Text = "查询失败：" + error.Message;
             HistoryGrid.ItemsSource = null;
             ClearSelectedFacts();
@@ -343,8 +433,9 @@ public partial class RecordHistoryWindow : Window
         }
         finally
         {
+            _queryCancellation = null;
             _busy = false;
-            UpdateBatchExportAvailability();
+            if (!_closed) UpdateBatchExportAvailability();
         }
     }
 

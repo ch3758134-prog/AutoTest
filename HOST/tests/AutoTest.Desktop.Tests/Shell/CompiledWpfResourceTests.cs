@@ -67,6 +67,28 @@ public sealed class CompiledWpfResourceTests
                     var realTest = new RealTestWorkbenchService(hardware, workspace, signals, authoring);
                     using var editor = new TestEditorViewModel(workspace,
                         new TestEditorDialogs(), session, realTest, authoring);
+                    // Exercise the actual editor's immutable document cache,
+                    // dirty state and undo/redo without showing a window.
+                    var serializeCurrent = typeof(TestEditorViewModel).GetMethod(
+                        "SerializeCurrentDocument", System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.NonPublic)!;
+                    var originalJson = serializeCurrent.Invoke(editor, null);
+                    Assert.Same(originalJson, serializeCurrent.Invoke(editor, null));
+                    Assert.False(editor.IsDirty);
+                    var waitRow = Assert.Single(editor.StepRows,
+                        row => row.Item.Step?.Type == "Wait");
+                    waitRow.QuickValue = "250";
+                    Assert.True(editor.TryCommitQuickValue(waitRow));
+                    Assert.True(editor.IsDirty);
+                    var editedJson = serializeCurrent.Invoke(editor, null);
+                    Assert.NotEqual(originalJson, editedJson);
+                    Assert.Same(editedJson, serializeCurrent.Invoke(editor, null));
+                    editor.UndoCommand.Execute();
+                    Assert.False(editor.IsDirty);
+                    editor.RedoCommand.Execute();
+                    Assert.True(editor.IsDirty);
+                    editor.UndoCommand.Execute();
+                    Assert.False(editor.IsDirty);
                     var editorView = new TestEditorView(editor);
                     var step = Assert.Single(StepTreeItem.Walk(editor.StepRoots),
                         item => item.Step?.Type == "Wait");
