@@ -16,13 +16,15 @@ public sealed class RecordDatabase
 {
     public const int CurrentSchemaVersion = 1;
     public string DatabasePath { get; }
+    private readonly bool _readOnly;
 
-    public RecordDatabase(string databasePath)
+    public RecordDatabase(string databasePath, bool readOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         if (databasePath == ":memory:")
             throw new ArgumentException("Historical records require a persistent file", nameof(databasePath));
         DatabasePath = Path.GetFullPath(databasePath);
+        _readOnly = readOnly;
     }
 
     public async Task MigrateAsync(CancellationToken ct = default)
@@ -34,10 +36,13 @@ public sealed class RecordDatabase
 
     internal async Task<SqliteConnection> OpenConnectionAsync(CancellationToken ct)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
+        // Historical sources may be on a read-only archive disk. Opening a
+        // viewer must never create a missing database or change its journal mode.
+        if (!_readOnly) Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = DatabasePath, Mode = SqliteOpenMode.ReadWriteCreate,
+            DataSource = DatabasePath,
+            Mode = _readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate,
             Pooling = false, DefaultTimeout = 10
         }.ToString());
         try
@@ -45,8 +50,13 @@ public sealed class RecordDatabase
             await connection.OpenAsync(ct).ConfigureAwait(false);
             await ExecuteSqlAsync(connection, "PRAGMA foreign_keys=ON;", ct).ConfigureAwait(false);
             await ExecuteSqlAsync(connection, "PRAGMA busy_timeout=10000;", ct).ConfigureAwait(false);
-            await ExecuteSqlAsync(connection, "PRAGMA journal_mode=WAL;", ct).ConfigureAwait(false);
-            await ExecuteSqlAsync(connection, "PRAGMA synchronous=FULL;", ct).ConfigureAwait(false);
+            if (_readOnly)
+                await ExecuteSqlAsync(connection, "PRAGMA query_only=ON;", ct).ConfigureAwait(false);
+            else
+            {
+                await ExecuteSqlAsync(connection, "PRAGMA journal_mode=WAL;", ct).ConfigureAwait(false);
+                await ExecuteSqlAsync(connection, "PRAGMA synchronous=FULL;", ct).ConfigureAwait(false);
+            }
             return connection;
         }
         catch { await connection.DisposeAsync().ConfigureAwait(false); throw; }

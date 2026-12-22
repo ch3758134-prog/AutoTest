@@ -201,7 +201,7 @@ public partial class RecordHistoryWindow : Window
                 throw new InvalidDataException("记录库缺少必要的数据表。");
         }
         var directory = Path.GetDirectoryName(absolute)!;
-        var database = new RecordDatabase(absolute);
+        var database = new RecordDatabase(absolute, readOnly: true);
         _sources.Add(absolute, new RecordHistoryToolSource(
             new RunHistoryQuery(database),
             new ProductionStatistics(database),

@@ -13,6 +13,39 @@ namespace AutoTest.Records.Tests;
 public sealed class RunRecordContractTests
 {
     [Fact]
+    public async Task HistoricalQueriesAndExportDoNotModifyReadOnlySource()
+    {
+        using var fixture = new TempFixture();
+        var run = await fixture.SaveAsync("ARCHIVED-ECU", Verdict.Fail);
+        var path = fixture.Db.DatabasePath;
+        var original = await File.ReadAllBytesAsync(path);
+        File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+        try
+        {
+            var archive = new RecordDatabase(path, readOnly: true);
+            var history = new RunHistoryQuery(archive);
+            Assert.Equal(Verdict.Fail, (await history.FindByRunAsync(run))!.Verdict);
+            Assert.Single(await history.FindByDutAsync("ARCHIVED-ECU"));
+            Assert.Equal(1, (await new ProductionStatistics(archive).GetSummaryAsync()).FailedRuns);
+            var report = await new RunReportExporter(archive, fixture.Artifacts)
+                .ExportSummaryAsync(run);
+            Assert.Single(report.Facts);
+            Assert.Equal(original, await File.ReadAllBytesAsync(path));
+
+            // A retired source disappearing must not create a blank replacement.
+            var missing = Path.Combine(Path.GetDirectoryName(path)!, "missing", "runs.db");
+            await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(async () =>
+                await new RunHistoryQuery(new RecordDatabase(missing, readOnly: true))
+                    .FindByRunAsync(run));
+            Assert.False(Directory.Exists(Path.GetDirectoryName(missing)));
+        }
+        finally
+        {
+            File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
+        }
+    }
+
+    [Fact]
     public async Task Verify_R1_T01()
     {
         using var fixture = new TempFixture();
