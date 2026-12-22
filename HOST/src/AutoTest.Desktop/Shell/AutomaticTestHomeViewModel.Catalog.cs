@@ -8,16 +8,6 @@ namespace AutoTest.Desktop.Shell;
 public sealed partial class AutomaticTestHomeViewModel
 {
     private readonly SemaphoreSlim _catalogScanGate = new(1, 1);
-    private PhysicalBarcodeObservation? _catalogLookup;
-    private long _catalogLookupGeneration;
-    private long _catalogLookupRevision;
-
-    private bool IsCurrentCatalogLookup(PhysicalBarcodeObservation observation) =>
-        _catalogLookup is { } pending &&
-        _catalogLookupRevision == Interlocked.Read(ref _scanRevision) &&
-        string.Equals(pending.RawBarcode, observation.RawBarcode, StringComparison.Ordinal) &&
-        string.Equals(pending.SourcePort, observation.SourcePort, StringComparison.OrdinalIgnoreCase) &&
-        _catalogLookupGeneration == _scanner.CurrentSourceGeneration(observation.SourcePort);
 
     // Loading a different project because of THIS scan is not an external
     // editor change and must not invalidate the scan that requested it.
@@ -41,9 +31,6 @@ public sealed partial class AutomaticTestHomeViewModel
         var port = observation.SourcePort;
         var sourceGeneration = _scanner.CurrentSourceGeneration(port);
         var epoch = _hardware.CurrentStationEpoch;
-        _catalogLookup = observation;
-        _catalogLookupGeneration = sourceGeneration;
-        _catalogLookupRevision = revision;
         await _catalogScanGate.WaitAsync();
         try
         {
@@ -123,8 +110,6 @@ public sealed partial class AutomaticTestHomeViewModel
             }
             var acceptedRevision = Interlocked.Increment(ref _scanRevision);
             activeRevision = acceptedRevision;
-            if (ReferenceEquals(_catalogLookup, observation))
-                _catalogLookupRevision = acceptedRevision;
             var plan = _plans.Current;
             if (plan is not { ResourceReady: true } ||
                 plan.Project.Definition.Id.Value != matched.Project.ProjectId)
@@ -214,8 +199,6 @@ public sealed partial class AutomaticTestHomeViewModel
         }
         finally
         {
-            if (ReferenceEquals(_catalogLookup, observation))
-                _catalogLookup = null;
             _catalogScanGate.Release();
         }
 

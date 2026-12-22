@@ -43,8 +43,9 @@ public sealed class ProductionInterruptionPresentationTests
             "nameof(SerialScannerWorkbenchViewModel.PhysicalSourceGeneration)",
             scanner);
         Assert.Contains("ScannerSourceGeneration = sourceGeneration", scanner);
-        Assert.Contains("previous.ScannerSourceGeneration !=", scanner);
-        Assert.Contains("currentScan.ScannerSourceGeneration ==", scanner);
+        Assert.Contains("accepted.ScannerSourceGeneration !=", scanner);
+        Assert.Contains("_scanner.CurrentSourceGeneration(scannerPort) != sourceGeneration", scanner);
+        Assert.Contains("InvalidateScan(\"收到新的完整扫码", scanner);
         Assert.Contains("ScannerSourceGeneration = sourceGeneration", production);
         Assert.Contains("_scanner.CurrentSourceGeneration(port) != sourceGeneration",
             production);
@@ -181,49 +182,42 @@ public sealed class ProductionInterruptionPresentationTests
     }
 
     [Fact]
-    public void RepeatedBarcodeFromDifferentScannerMustNotInheritOldStart()
+    public void EveryCompletePhysicalScanRevokesPreviousStartBeforeLookup()
     {
         var scanner = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "OperatorContracts", "AutomaticTestHomeViewModel.Scanner.cs"));
         var received = scanner.IndexOf(
             "private void OnCompleteBarcodeReceived(", StringComparison.Ordinal);
-        var source = scanner.IndexOf(
-            "previous.ScannerPort, observation.SourcePort", received,
-            StringComparison.Ordinal);
-        var generation = scanner.IndexOf(
-            "previous.ScannerSourceGeneration !=", source, StringComparison.Ordinal);
         var invalidate = scanner.IndexOf(
-            "收到新编号或扫码设备重新连接", generation,
+            "InvalidateScan(\"收到新的完整扫码", received,
             StringComparison.Ordinal);
-        var reuse = scanner.IndexOf(
-            "currentScan.ScannerPort, observation.SourcePort", invalidate,
+        Assert.True(received >= 0 && invalidate > received);
+        var lookup = scanner.IndexOf("_ = InspectCatalogBarcodeAsync(observation);", invalidate,
             StringComparison.Ordinal);
-        var sameGeneration = scanner.IndexOf(
-            "currentScan.ScannerSourceGeneration ==", reuse, StringComparison.Ordinal);
-        Assert.True(received >= 0 && source > received &&
-            generation > source && invalidate > generation &&
-            reuse > invalidate && sameGeneration > reuse,
-            "Changing a verified scanner must rebind its barcode even when the ECU text is identical.");
+        Assert.True(lookup > invalidate);
+        Assert.DoesNotContain("IsCurrentCatalogLookup(observation)", scanner);
 
     }
 
     [Fact]
-    public void RepeatedPendingScanKeepsOnlyTheCurrentPhysicalLookup()
+    public void PartialFrameRevokesPendingStartAndOldLookupCannotPublish()
     {
         var root = Path.Combine(AppContext.BaseDirectory, "OperatorContracts");
         var scanner = File.ReadAllText(Path.Combine(root,
             "AutomaticTestHomeViewModel.Scanner.cs"));
         var catalog = File.ReadAllText(Path.Combine(root,
             "AutomaticTestHomeViewModel.Catalog.cs"));
-        var reuse = scanner.IndexOf("IsCurrentCatalogLookup(observation)",
+        var partial = scanner.IndexOf("private void OnIncompleteBarcodeObserved(",
             StringComparison.Ordinal);
-        var start = scanner.IndexOf("_ = InspectCatalogBarcodeAsync(observation);",
+        var invalidate = scanner.IndexOf("InvalidateScan(\"新扫码尚未完成", partial,
             StringComparison.Ordinal);
-        Assert.True(reuse >= 0 && start > reuse);
-        Assert.Contains("_catalogLookupRevision == Interlocked.Read(ref _scanRevision)", catalog);
-        Assert.Contains("pending.SourcePort, observation.SourcePort", catalog);
-        Assert.Contains("_catalogLookupGeneration == _scanner.CurrentSourceGeneration(", catalog);
-        Assert.Contains("ReferenceEquals(_catalogLookup, observation)", catalog);
+        var complete = scanner.IndexOf("private void OnCompleteBarcodeReceived(", partial,
+            StringComparison.Ordinal);
+        Assert.True(partial >= 0 && invalidate > partial && complete > invalidate);
+        Assert.Contains("Interlocked.Increment(ref _scanRevision)", scanner);
+        Assert.Contains("revision == _scanRevision", catalog);
+        Assert.Contains("acceptedRevision != _scanRevision", catalog);
+        Assert.Contains("activeRevision != Interlocked.Read(ref _scanRevision)", catalog);
     }
 
     [Fact]

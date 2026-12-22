@@ -21,6 +21,7 @@ public sealed class HidBarcodeFrameAssembler
     private string? _rejection;
 
     public int PendingLength => _text.Length;
+    public string PendingText => _text.ToString();
 
     // A rejected frame is an observation, not a candidate barcode.
     public string? TakeRejection()
@@ -387,7 +388,15 @@ public sealed class ProductionHidScanner : IDisposable
                 _frames.Add(header.Device, frame);
             }
             var now = DateTimeOffset.UtcNow;
+            var previousLength = frame.PendingLength;
             var barcode = frame.Push(key.Key, (key.Flags & 1) != 0, now);
+            // Only the established reader may revoke its pending production
+            // identity while a new frame is being assembled. Other keyboards
+            // remain unbound until a complete physical frame is accepted.
+            if (frame.PendingLength > previousLength &&
+                header.Device == _activeHandle &&
+                string.Equals(device, _activeDevice, StringComparison.Ordinal))
+                _scanner.ObserveHidPartialFrame(frame.PendingText, device);
             // Only the active reader's malformed frame is meaningful here:
             // arbitrary USB keyboards may also produce Raw Input.
             if (frame.TakeRejection() is { } rejection &&

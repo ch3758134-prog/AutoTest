@@ -433,6 +433,17 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         finally { _portGate.Release(); }
     }
 
+    public void ObserveHidPartialFrame(string preview, string device) => OnUi(() =>
+    {
+        if (_disposed || !IsHidConnected ||
+            !string.Equals(ConnectedHidPath, device, StringComparison.Ordinal)) return;
+        try { IncompleteBarcodeObserved?.Invoke(preview); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            ReportSubscriberFailure("incomplete HID barcode", error);
+        }
+    });
+
     private void OnPartialFrame(SerialPortBarcodeLineSource source,
         long generation, string preview, string hex) => OnUi(() =>
     {

@@ -7,6 +7,20 @@ namespace AutoTest.Desktop.Tests.Projects;
 public sealed class HidBarcodeFrameTests
 {
     [Fact]
+    public void PendingTextTracksOnlyTheCurrentUnfinishedFrame()
+    {
+        var decoder = new HidBarcodeFrameAssembler();
+        var now = DateTimeOffset.UtcNow;
+        decoder.Push(0x31, false, now);
+        decoder.Push(0x32, false, now.AddMilliseconds(5));
+        Assert.Equal("12", decoder.PendingText);
+        Assert.Equal("12", decoder.Push(0x0D, false, now.AddMilliseconds(10)));
+        Assert.Empty(decoder.PendingText);
+        decoder.Push(0x33, false, now.AddMilliseconds(20));
+        Assert.Equal("3", decoder.PendingText);
+    }
+
+    [Fact]
     public void HoneywellKeyboardWedgePreservesMixedCaseAndHyphen()
     {
         var decoder = new HidBarcodeFrameAssembler();

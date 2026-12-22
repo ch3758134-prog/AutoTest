@@ -71,11 +71,10 @@ public sealed partial class AutomaticTestHomeViewModel
 
     private void OnIncompleteBarcodeObserved(string raw) => OnUi(() =>
     {
-        // Unterminated bytes are only an input preview; the accepted DUT
-        // is not replaced until a complete barcode has been received.
-        // Partial bytes are a preview, not a failed identity or a START
-        // invalidation. Preserve any accepted pending inspection.
-        if (IsOperatorRunning) return;
+        // A new physical frame has begun. Its identity is still unknown, so
+        // the previous pending DUT cannot authorize START during assembly.
+        if (IsOperatorRunning || _emergencyStopLatched) return;
+        InvalidateScan("新扫码尚未完成，原待启动许可已失效。", requiresAttention: false);
         _scanStatus = "正在接收编号：" + raw;
         _lastObservedBarcode = raw;
         _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss") + " · 接收中";
@@ -151,44 +150,6 @@ public sealed partial class AutomaticTestHomeViewModel
             Notify();
             return;
         }
-        // A scanner can repeat a frame while the same project is still
-        // loading. Keep that lookup and its START observer bound to the
-        // original physical source session.
-        if (_isProductionWorkspace() && !_productionImportInProgress &&
-            !_emergencyStopLatched && IsCurrentCatalogLookup(observation))
-        {
-            _scanStatus = "已收到相同编号，正在核对检测工程。";
-            Notify();
-            return;
-        }
-        // A new complete scan invalidates only the previous pending DUT.
-        // This closes the brief interval before asynchronous project lookup:
-        // a physical START must never use a prior ECU's preparation.
-        if (_prepared?.AcceptedScannerObservation is { } previous &&
-            (!string.Equals(previous.RawBarcode, raw, StringComparison.Ordinal) ||
-             !string.Equals(previous.ScannerPort, observation.SourcePort,
-                 StringComparison.OrdinalIgnoreCase) ||
-             previous.ScannerSourceGeneration !=
-                 _scanner.CurrentSourceGeneration(observation.SourcePort)))
-            InvalidateScan("收到新编号或扫码设备重新连接，原 ECU 的待启动准备已失效。");
-        // A new complete scan is a NEW pending DUT, even while its project
-        // lookup is in progress. Keep prior TEST rows for inspection, but do
-        // not show the previous DUT's PASS as the new DUT's verdict.
-        if (_isProductionWorkspace() &&
-            _prepared?.AcceptedScannerObservation is { } currentScan &&
-            string.Equals(currentScan.RawBarcode, raw, StringComparison.Ordinal) &&
-            string.Equals(currentScan.ScannerPort, observation.SourcePort,
-                StringComparison.OrdinalIgnoreCase) &&
-            currentScan.ScannerSourceGeneration ==
-                _scanner.CurrentSourceGeneration(observation.SourcePort))
-        {
-            // Only the same barcode from the SAME verified device can reuse
-            // its pending START observer. A USB HID/COM source change is a
-            // distinct physical observation and must rebind DUT permission.
-            _scanStatus = "ECU " + raw + " 已匹配，等待 START。";
-            Notify();
-            return;
-        }
         // Red STOP latches physical station authority. Scanning another DUT
         // never clears the red indicator or the stopped inspection display.
         if (_isProductionWorkspace() && _emergencyStopLatched)
@@ -197,6 +158,11 @@ public sealed partial class AutomaticTestHomeViewModel
             Notify();
             return;
         }
+        // Every complete physical frame is a new observation, including an
+        // identical barcode. Revoke the old START before any asynchronous
+        // lookup so its callback cannot authorize this observation.
+        if (_isProductionWorkspace())
+            InvalidateScan("收到新的完整扫码，正在重新核对工程。", requiresAttention: false);
         // New complete observation starts a NEW display scope immediately.
         // Previous DUT's green case rows, step timeline and report must not
         // appear alongside the next barcode, even before pressing START.
