@@ -52,7 +52,9 @@
      <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
       <TextBlock Text="生产检测" FontSize="17"
        FontWeight="Bold" Foreground="#213B54"/>
-      
+      <TextBlock Text="{Binding Status}" FontSize="11"
+       Foreground="#63788C" TextTrimming="CharacterEllipsis"
+       MaxWidth="420"/>
      </StackPanel>
     </StackPanel>
    </DockPanel>

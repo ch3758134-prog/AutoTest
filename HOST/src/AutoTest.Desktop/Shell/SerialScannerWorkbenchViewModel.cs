@@ -20,6 +20,7 @@ namespace AutoTest.Desktop.Shell;
 public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDisposable
 {
     private readonly Action<string> _reportToShell;
+    private readonly bool _physicalConnectionsAllowed;
     private readonly Func<bool> _canRouteBarcode;
     // Input handling is direct: decoded frame -> visible raw -> one event.
     // No parallel event queue or second consumer is involved.
@@ -74,13 +75,17 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         "AutoTest", "scanner-serial-v2.json");
 
     public SerialScannerWorkbenchViewModel(Action<string> reportToShell,
-        bool keyboardCaptureEnabled = false, Func<bool>? canRouteBarcode = null)
+        bool keyboardCaptureEnabled = false, Func<bool>? canRouteBarcode = null,
+        bool physicalConnectionsAllowed = true)
     {
         _reportToShell = reportToShell;
+        _physicalConnectionsAllowed = physicalConnectionsAllowed;
         _canRouteBarcode = canRouteBarcode ?? (() => true);
         _keyboardCaptureEnabled = keyboardCaptureEnabled;
-        RefreshPortsCommand = new DelegateCommand(RefreshPorts);
-        ConnectCommand = new DelegateCommand(async () => await ConnectAsync());
+        RefreshPortsCommand = new DelegateCommand(RefreshPorts,
+            () => _physicalConnectionsAllowed);
+        ConnectCommand = new DelegateCommand(async () => await ConnectAsync(),
+            () => _physicalConnectionsAllowed);
         DisconnectCommand = new DelegateCommand(async () => await DisconnectAsync());
         try
         {
@@ -102,6 +107,11 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             JsonException or ArgumentException or InvalidDataException or UnauthorizedAccessException)
         {
             DeviceStatus = "历史 COM 设置不可用，可直接选择串口：" + error.Message;
+        }
+        if (!_physicalConnectionsAllowed)
+        {
+            DeviceStatus = "离线 UI 验收模式 · COM/HID 扫码已禁用";
+            return;
         }
         RefreshPorts();
         _deviceWatch.Tick += async (_, _) =>
@@ -314,6 +324,12 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     public void RefreshPorts()
     {
+        if (!_physicalConnectionsAllowed)
+        {
+            AvailablePorts.Clear();
+            DeviceStatus = "离线 UI 验收模式 · COM/HID 扫码已禁用";
+            return;
+        }
         try
         {
             var ports = SerialPortBarcodeLineSource.GetAvailablePortNames();
@@ -339,7 +355,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     public async Task RetryAutoConnectAsync()
     {
-        if (_disposed || IsHidConnected) return;
+        if (!_physicalConnectionsAllowed || _disposed || IsHidConnected) return;
         if (IsConnected) { DeviceStatus = "COM 已打开：" + ConnectedPort; return; }
         _autoConnectEnabled = true;
         RefreshPorts();
@@ -348,7 +364,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     private async Task TryAutoConnectAsync()
     {
-        if (!_autoConnectEnabled || Interlocked.Exchange(ref _autoConnecting, 1) != 0)
+        if (!_physicalConnectionsAllowed || !_autoConnectEnabled ||
+            Interlocked.Exchange(ref _autoConnecting, 1) != 0)
             return;
         try
         {
@@ -363,6 +380,11 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     private async Task ConnectAsync()
     {
+        if (!_physicalConnectionsAllowed)
+        {
+            DeviceStatus = "离线 UI 验收模式 · COM/HID 扫码已禁用";
+            return;
+        }
         // Manual connect uses the selected COM directly, even if other COM
         // devices are connected to Windows.
         _autoConnectEnabled = true;

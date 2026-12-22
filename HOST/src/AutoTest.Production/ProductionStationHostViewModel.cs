@@ -58,6 +58,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
         _realTest = realTest;
         _projectActivation = new(hardware, _plans, _projects);
         _scanner = new SerialScannerWorkbenchViewModel(SetStatusOnUi,
+            physicalConnectionsAllowed: hardware.PhysicalHardwareAccessAllowed,
             canRouteBarcode: () => _started && !_closing &&
                 _startupRestoreTask is { IsCompletedSuccessfully: true });
         Operator = new AutomaticTestHomeViewModel(_plans, hardware, _scanner,
@@ -77,7 +78,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     // Attaching a listener is observation only, never physical TEST authority.
     public SerialScannerWorkbenchViewModel PhysicalScanner => _scanner;
     public bool CanObservePhysicalScanner =>
-        _started && !_closing &&
+        _hardware.PhysicalHardwareAccessAllowed && _started && !_closing &&
         _startupRestoreTask is { IsCompletedSuccessfully: true };
 
     public AutomaticTestHomeViewModel Operator { get; }
@@ -104,10 +105,15 @@ public sealed class ProductionStationHostViewModel : BindableBase
     {
         if (_started || _closing) return;
         _started = true;
-        // USB is a device connection, not a project resource. Start it now,
-        // without waiting for the last project's TEST/FLASH files to load.
-        _usbRetry.Start();
-        _ = MaintainUsbAsync();
+        if (_hardware.PhysicalHardwareAccessAllowed)
+        {
+            // USB is a device connection, not a project resource. Start it now,
+            // without waiting for the last project's TEST/FLASH files to load.
+            _usbRetry.Start();
+            _ = MaintainUsbAsync();
+        }
+        else
+            Status = "离线 UI 验收模式 · USB、COM、HID 与实体命令已禁用";
         // The owner must await this restoration before disposing the operator
         // during a fast window close. It never authorizes a scan or START.
         _startupRestoreTask = RestoreStartupProjectAsync();

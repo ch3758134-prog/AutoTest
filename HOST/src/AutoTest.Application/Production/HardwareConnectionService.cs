@@ -19,6 +19,11 @@ namespace AutoTest.Application.Production;
 public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanObservationSource
 {
 
+    public HardwareConnectionService(bool physicalHardwareAccessAllowed = true) =>
+        PhysicalHardwareAccessAllowed = physicalHardwareAccessAllowed;
+
+    public bool PhysicalHardwareAccessAllowed { get; }
+
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _keyRequestGate = new();
     private uint? _acknowledgedKeyMask;
@@ -408,6 +413,9 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
+        if (!PhysicalHardwareAccessAllowed)
+            throw new InvalidOperationException(
+                "离线 UI 验收模式已禁用实体设备操作，未执行：主控 USB 连接。");
         await _lifecycle.WaitAsync(cancellationToken);
         UsbSessionService? pending = null;
         try

@@ -6,6 +6,7 @@ using AutoTest.Desktop.Diagnostics;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Bootstrap;
 using AutoTest.Desktop.Shell;
+using AutoTest.Devices.Station;
 using Prism.DryIoc;
 using Prism.Ioc;
 
@@ -15,6 +16,7 @@ public partial class App : PrismApplication
 {
     private StationProcessLease? _stationLease;
     private string? _productionExecutableAfterExit;
+    private bool _offlineUiReview;
 
     public void StartProductionAfterExit(string executablePath) =>
         _productionExecutableAfterExit = executablePath;
@@ -31,22 +33,26 @@ public partial class App : PrismApplication
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        _offlineUiReview = PhysicalHardwareRuntime.IsOfflineUiReview(e.Args);
         if (!CommunityUiLicense.Register())
         {
             CommunityUiLicense.ShowSetupRequirement();
             Shutdown(-1);
             return;
         }
-        _stationLease = StationProcessLease.TryAcquire();
-        if (_stationLease is null)
+        if (!_offlineUiReview)
         {
-            MessageBox.Show(
-                "独立生产检测程序或另一工程开发程序正在使用当前工位。\n" +
-                "请先停止真实任务并正常退出另一个 AutoTest 程序。\n" +
-                "不会抢占 USB 或强制结束检测。",
-                "工位正在使用", MessageBoxButton.OK, MessageBoxImage.Information);
-            Shutdown(-1);
-            return;
+            _stationLease = StationProcessLease.TryAcquire();
+            if (_stationLease is null)
+            {
+                MessageBox.Show(
+                    "独立生产检测程序或另一工程开发程序正在使用当前工位。\n" +
+                    "请先停止真实任务并正常退出另一个 AutoTest 程序。\n" +
+                    "不会抢占 USB 或强制结束检测。",
+                    "工位正在使用", MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown(-1);
+                return;
+            }
         }
         // 工程编辑中的封闭下拉框只能通过明确的点击或键盘选择改变值；
         // 鼠标滚轮应滚动属性表单，不应误改 KEY、波形或诊断参数。
@@ -66,12 +72,15 @@ public partial class App : PrismApplication
         _productionExecutableAfterExit = null;
         try
         {
-            Process.Start(new ProcessStartInfo
+            var startInfo = new ProcessStartInfo
             {
                 FileName = target,
                 WorkingDirectory = Path.GetDirectoryName(target)!,
                 UseShellExecute = true
-            });
+            };
+            if (_offlineUiReview)
+                startInfo.ArgumentList.Add(PhysicalHardwareRuntime.OfflineUiReviewArgument);
+            Process.Start(startInfo);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -130,7 +139,8 @@ public partial class App : PrismApplication
     }
 
     protected override void RegisterTypes(IContainerRegistry registry) =>
-        PrismRegistration.RegisterTypes(registry);
+        PrismRegistration.RegisterTypes(registry,
+            physicalHardwareAccessAllowed: !_offlineUiReview);
 
     protected override Window CreateShell() => Container.Resolve<MainWindow>();
 }

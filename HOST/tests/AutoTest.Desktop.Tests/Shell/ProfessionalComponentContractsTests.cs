@@ -72,6 +72,12 @@ public sealed class ProfessionalComponentContractsTests
         Assert.Equal("Children", (string?)tree.Attribute("ChildPropertyName"));
         Assert.Equal("Extended", (string?)tree.Attribute("SelectionMode"));
         Assert.Equal("Row", (string?)tree.Attribute("SelectionUnit"));
+        var columnSizer = (string?)tree.Attribute("ColumnSizer");
+        Assert.True(Enum.TryParse<Syncfusion.UI.Xaml.TreeGrid.TreeColumnSizer>(
+            columnSizer, out var parsedSizer),
+            $"'{columnSizer}' is not a supported Syncfusion TreeColumnSizer value.");
+        Assert.Equal(Syncfusion.UI.Xaml.TreeGrid.TreeColumnSizer.AutoFillColumn,
+            parsedSizer);
         Assert.Equal("ProfessionalStepsTree_SelectionChanged",
             (string?)tree.Attribute("SelectionChanged"));
         Assert.Contains(tree.Descendants(),

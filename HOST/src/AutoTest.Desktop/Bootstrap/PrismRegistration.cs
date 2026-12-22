@@ -11,9 +11,10 @@ namespace AutoTest.Desktop.Bootstrap;
 
 public static class PrismRegistration
 {
-    public static void RegisterTypes(IContainerRegistry registry)
+    public static void RegisterTypes(IContainerRegistry registry,
+        bool physicalHardwareAccessAllowed = true)
     {
-        registry.RegisterSingleton<HardwareConnectionService>();
+        registry.RegisterInstance(new HardwareConnectionService(physicalHardwareAccessAllowed));
         registry.RegisterSingleton<LiveDbcSignalService>();
         registry.RegisterSingleton<RealTestWorkbenchService>();
         registry.RegisterSingleton<TestAuthoringUseCases>();

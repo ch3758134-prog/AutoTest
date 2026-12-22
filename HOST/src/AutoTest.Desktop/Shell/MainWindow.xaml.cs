@@ -73,7 +73,10 @@ public partial class MainWindow : Window
             // The separate production EXE owns its own station selection.
             await _viewModel.RestoreLastProjectAsync();
             _viewModel.StartAutomaticUsbConnection();
-            _autosaveTimer.Start();
+            // Offline UI review restores the user's workspace for inspection,
+            // but must not persist edits made while exploring the interface.
+            if (_viewModel.PhysicalHardwareAccessAllowed)
+                _autosaveTimer.Start();
         };
         _autosaveTimer.Tick += OnAutosaveTick;
         PreviewMouseDown += (_, _) => _lastInteractionUtc = DateTime.UtcNow;
@@ -157,6 +160,7 @@ public partial class MainWindow : Window
     {
         _windowSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
         _windowSource?.AddHook(WorkAreaWindowProc);
+        if (!_viewModel.PhysicalHardwareAccessAllowed) return;
         try
         {
             _hidScanner = new ProductionHidScanner(_viewModel.ScannerSetupModel,
@@ -434,12 +438,16 @@ public partial class MainWindow : Window
         // The monitor source, current frame and requested visibility survive.
         var content = _viewModel.ActiveEditorTab?.View;
         var minimumEditor = ActualWidth < 1300 ? 390 : 520;
-        var availableCan = Math.Max(0, ActualWidth - TreeColumn.Width.Value -
-            EngineeringExplorerSplitterColumn.Width.Value - minimumEditor - 5);
-        var showCan = _canRequestedVisible && availableCan >= 320;
-        var desiredCan = Math.Max(340, _savedCanWidth);
+        var availableCan = EngineeringShellLayoutPolicy.GetAvailableCanWidth(
+            ActualWidth, TreeColumn.Width.Value,
+            EngineeringExplorerSplitterColumn.Width.Value, minimumEditor);
+        var desiredCan = _canRequestedVisible
+            ? EngineeringShellLayoutPolicy.GetVisibleCanWidth(_savedCanWidth,
+                availableCan)
+            : 0;
+        var showCan = desiredCan > 0;
         SetColumnWidthIfDifferent(EngineeringCanColumn,
-            showCan ? Math.Min(desiredCan, availableCan) : 0);
+            desiredCan);
         SetColumnWidthIfDifferent(EngineeringCanSplitterColumn, showCan ? 5 : 0);
         var visibility = showCan ? Visibility.Visible : Visibility.Collapsed;
         if (EngineeringCanSplitter.Visibility != visibility)
@@ -472,6 +480,7 @@ public partial class MainWindow : Window
     {
         if (EngineeringCanColumn.ActualWidth > 0)
             _savedCanWidth = EngineeringCanColumn.ActualWidth;
+        ApplyPanelLayout();
         SaveEngineeringLayout();
     }
 
@@ -517,9 +526,16 @@ public partial class MainWindow : Window
     {
         if (TreeColumn.Width.Value > 0 && TreeColumn.ActualWidth > 0)
             _savedTreeWidth = TreeColumn.ActualWidth;
-        if (_canRequestedVisible && EngineeringCanColumn.Width.Value > 0 &&
-            EngineeringCanColumn.ActualWidth > 0)
-            _savedCanWidth = EngineeringCanColumn.ActualWidth;
+        if (_canRequestedVisible && EngineeringCanColumn.Width.Value > 0)
+        {
+            var minimumEditor = ActualWidth < 1300 ? 390 : 520;
+            var availableCan = EngineeringShellLayoutPolicy.GetAvailableCanWidth(
+                ActualWidth, TreeColumn.Width.Value,
+                EngineeringExplorerSplitterColumn.Width.Value, minimumEditor);
+            var normalized = EngineeringShellLayoutPolicy.GetVisibleCanWidth(
+                EngineeringCanColumn.Width.Value, availableCan);
+            if (normalized > 0) _savedCanWidth = normalized;
+        }
         EngineeringWorkspaceLayoutStore.Save(new EngineeringWorkspaceLayout(
             _savedTreeWidth, _savedCanWidth, _canRequestedVisible));
     }

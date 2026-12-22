@@ -1,4 +1,5 @@
 using AutoTest.Devices.Can;
+using AutoTest.Devices.Station;
 using AutoTest.Devices.Usb;
 
 namespace AutoTest.Devices.Diagnostics;
@@ -44,6 +45,7 @@ public sealed class HardwareBenchController : IAsyncDisposable
 
     public async Task ConnectAsync(string exactInstanceId, string traceFile, CancellationToken ct = default)
     {
+        PhysicalHardwareRuntime.RequirePhysicalAccess("硬件调试主控连接");
         if (State != UsbSessionState.Disconnected || _session is not null)
             throw new InvalidOperationException("Disconnect before connecting another controller.");
         var selected = WinUsbSelection.Select(Enumerate(), exactInstanceId);

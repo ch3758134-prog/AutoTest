@@ -19,8 +19,12 @@ public sealed partial class MainWindowViewModel
     private bool _applicationClosing;
     private bool _usbClosingPreparation;
 
-    public bool MainUsbConnected => _hardware.IsConnected && _exclusiveUsbTool is null;
-    public string MainUsbDisplay => _exclusiveUsbTool is not null
+    public bool PhysicalHardwareAccessAllowed => _hardware.PhysicalHardwareAccessAllowed;
+    public bool MainUsbConnected => PhysicalHardwareAccessAllowed &&
+        _hardware.IsConnected && _exclusiveUsbTool is null;
+    public string MainUsbDisplay => !PhysicalHardwareAccessAllowed
+        ? "离线审查 · 硬件禁用"
+        : _exclusiveUsbTool is not null
         ? "USB 已移交 " + _exclusiveUsbTool
         : _hardware.IsConnected ? "主工位 USB 已连接" : "主工位 USB 自动连接中";
 
@@ -54,6 +58,13 @@ public sealed partial class MainWindowViewModel
 
     public void StartAutomaticUsbConnection()
     {
+        if (!PhysicalHardwareAccessAllowed)
+        {
+            HardwareStatus = "离线 UI 验收模式：USB、COM、HID 和实体命令已禁用。";
+            StatusMessage = HardwareStatus;
+            _automaticTestHome.PublishUsbAutoStatus("离线 UI 验收 · 扫码与实体设备已禁用");
+            return;
+        }
         if (_applicationClosing || _automaticUsbEnabled) return;
         _automaticUsbEnabled = true;
         _hardware.ConnectionChanged += OnAutoUsbConnectionChanged;

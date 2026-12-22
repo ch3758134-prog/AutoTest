@@ -8,6 +8,7 @@ using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Shell;
 using AutoTest.Desktop.Testing;
 using AutoTest.OperatorUI.Controls;
+using AutoTest.Devices.Station;
 using Prism.DryIoc;
 using Prism.Ioc;
 
@@ -20,6 +21,7 @@ namespace AutoTest.Production;
 public partial class App : PrismApplication
 {
     private StationProcessLease? _stationLease;
+    private bool _offlineUiReview;
     private static int _errorDialogOpen;
     private static long _nextErrorDialogTick;
 
@@ -63,18 +65,22 @@ public partial class App : PrismApplication
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        _offlineUiReview = PhysicalHardwareRuntime.IsOfflineUiReview(e.Args);
         // The production shell uses WPF-UI and native WPF controls only.
         // Syncfusion is an engineering-tool dependency, not a station prerequisite.
-        _stationLease = StationProcessLease.TryAcquire();
-        if (_stationLease is null)
+        if (!_offlineUiReview)
         {
-            MessageBox.Show(
-                "另一 AutoTest 工程开发或生产检测程序正在使用本工位。\n" +
-                "请在原程序停止真实任务并正常退出，再启动本程序。\n" +
-                "软件不会强制关闭另一进程或抢占主控 USB。",
-                "工位正由另一程序使用", MessageBoxButton.OK, MessageBoxImage.Information);
-            Shutdown(-1);
-            return;
+            _stationLease = StationProcessLease.TryAcquire();
+            if (_stationLease is null)
+            {
+                MessageBox.Show(
+                    "另一 AutoTest 工程开发或生产检测程序正在使用本工位。\n" +
+                    "请在原程序停止真实任务并正常退出，再启动本程序。\n" +
+                    "软件不会强制关闭另一进程或抢占主控 USB。",
+                    "工位正由另一程序使用", MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown(-1);
+                return;
+            }
         }
         // Avoid changing station setup selections by merely scrolling over
         // an unopened combo box; the same interaction rule as Engineering.
@@ -84,7 +90,8 @@ public partial class App : PrismApplication
 
     protected override void RegisterTypes(IContainerRegistry registry)
     {
-        registry.RegisterSingleton<HardwareConnectionService>();
+        registry.RegisterInstance(new HardwareConnectionService(
+            physicalHardwareAccessAllowed: !_offlineUiReview));
         registry.RegisterSingleton<ProjectWorkspaceService>();
         registry.RegisterSingleton<LiveDbcSignalService>();
         registry.RegisterSingleton<TestAuthoringUseCases>();

@@ -18,7 +18,8 @@ public sealed partial class MainWindowViewModel
     private void InitializeScannerWorkbench()
     {
         _scannerWorkbench = new SerialScannerWorkbenchViewModel(
-            status => ScanStatus = status);
+            status => ScanStatus = status,
+            physicalConnectionsAllowed: _hardware.PhysicalHardwareAccessAllowed);
         OpenSerialScannerCommand = new DelegateCommand(OpenSerialScannerWindow);
     }
 

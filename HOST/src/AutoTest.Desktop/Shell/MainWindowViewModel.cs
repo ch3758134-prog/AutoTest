@@ -179,7 +179,7 @@ public sealed partial class MainWindowViewModel : BindableBase
         RemoveReferenceCommand = new DelegateCommand(async () => await RemoveReferenceAsync(),
             () => _selectedResource?.Asset is not null && !IsBusy);
         ConnectHardwareCommand = new DelegateCommand(async () => await ToggleHardwareAsync(),
-            () => !_hardwareBusy && !_ecuCanBaudApplying);
+            () => _hardware.PhysicalHardwareAccessAllowed && !_hardwareBusy && !_ecuCanBaudApplying);
         ApplyEcuCanBitrateCommand = new DelegateCommand(
             async () => await ApplyEcuCanBitrateAsync(),
             () => !_hardwareBusy && !_ecuCanBaudApplying);
@@ -612,7 +612,8 @@ public sealed partial class MainWindowViewModel : BindableBase
         else dispatcher.BeginInvoke(new Action(NotifyRate));
     }
 
-    public string ConnectionButtonText => _hardwareBusy ? "正在操作…" :
+    public string ConnectionButtonText => !_hardware.PhysicalHardwareAccessAllowed
+        ? "离线验收（已禁用）" : _hardwareBusy ? "正在操作…" :
         _hardware.HasSession ? "断开" : "连接";
     public DelegateCommand ConnectHardwareCommand { get; }
     public DelegateCommand OpenCanMonitorCommand { get; }

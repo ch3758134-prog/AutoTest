@@ -1,5 +1,6 @@
 using Microsoft.Win32.SafeHandles;
 using System.Diagnostics;
+using AutoTest.Devices.Station;
 
 namespace AutoTest.Devices.Usb;
 
@@ -381,7 +382,10 @@ public sealed class WinUsbByteLink : IUsbByteLink
     }
 
     public ValueTask OpenAsync(CancellationToken ct)
-        => new(Task.Run(() => OpenCore(ct), ct));
+    {
+        PhysicalHardwareRuntime.RequirePhysicalAccess("WinUSB 主控连接");
+        return new(Task.Run(() => OpenCore(ct), ct));
+    }
 
     private void OpenCore(CancellationToken ct)
     {

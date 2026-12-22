@@ -3,6 +3,7 @@ using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Devices.Can;
 using AutoTest.Devices.Diagnostics;
+using AutoTest.Devices.Station;
 using AutoTest.Devices.Usb;
 using AutoTest.Specialists.Uds;
 using AutoTest.Specialists.Flash;
@@ -64,6 +65,7 @@ public sealed class FlashLabDeviceSession : IFlashLabDeviceSession
 
     public async Task ConnectAsync(WinUsbCandidate candidate,CancellationToken ct)
     {
+        PhysicalHardwareRuntime.RequirePhysicalAccess("FLASH Lab 主控连接");
         await _operation.WaitAsync(ct).ConfigureAwait(false);
         try
         {
