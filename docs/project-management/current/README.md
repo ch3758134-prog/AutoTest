@@ -4,15 +4,17 @@
 
 ## 当前接续点
 
-**源码与自动验证候选已形成。** 当前源码候选 SHA 为 [`ba6f3f09d6c38fa8bda6e054af495273d73e275f`](https://github.com/ch3758134-prog/AutoTest/commit/ba6f3f09d6c38fa8bda6e054af495273d73e275f)，位于分支 `experiment/astra`，基于 [R1@042d179da9a2bd5d1653b4e246427dcd7b9bd407](https://github.com/ch3758134-prog/AutoTest/commit/042d179da9a2bd5d1653b4e246427dcd7b9bd407)。候选由 `4645bdc` 集成收尾和本次 `ba6f3f09` 报告 JSON 合同收尾构成，包含 HOST 生产/桌面/应用/领域代码与自动化测试调整，未修改固件、正式 R1、main 或现场工程数据。此 SHA 只表示本地试验分支候选，未推送、未合并、未被负责人接受。
+**当前源码候选。** [`6120e6003bdb87700f2968cec2083ddb1daf4cb9`](https://github.com/ch3758134-prog/AutoTest/commit/6120e6003bdb87700f2968cec2083ddb1daf4cb9) 位于 `experiment/astra`，远端回读与本地 SHA 一致。基于 [R1@042d179da9a2bd5d1653b4e246427dcd7b9bd407](https://github.com/ch3758134-prog/AutoTest/commit/042d179da9a2bd5d1653b4e246427dcd7b9bd407)。本轮没有修改 `R1`、`main`、固件或现场工程数据。
 
-**2026-12-21 软件验证。** 在 Windows 工作树执行 `dotnet restore HOST\AutoTest.sln`、`dotnet build HOST\AutoTest.sln -c Release --no-restore` 和完整解决方案测试。最终 Restore、Release Build 均成功，Build 为 0 warning、0 error。最终全量测试 1544/1544 通过，0 失败：Testing 136、Devices 149、Specialists 185、Projects 117、Records 114、Contracts 5、Desktop 617、Application 221。Desktop 首轮 616/617 的失败 `UnifiedCanInteractionContractsTests.MonitorRetainsRawBytesAndInspectsOnlySelectedIdSignals` 证明原始信号名称未暴露；增加只读 tooltip 后 Desktop 617/617。报告 JSON 的嵌套 DTO 统一 camelCase 后将 `schema` 升至 2，避免以 schema 1 静默改变既有 PascalCase 形状；WPF 历史读取器继续接受 schema 1 和 schema 2 的大小写形状。导出测试逐项检查 schema、采集完整性、冻结用例元数据及 DBC 信号来源。
+**2026-12-21 Release 验证。** 在 Windows 工作树对 `HOST\AutoTest.sln` 执行 Restore、Release Build 和完整 Tests。Restore 与 Build 成功，Build 为 0 warning、0 error。全量测试 1560/1560 通过，0 失败：Testing 136、Devices 155、Specialists 185、Projects 117、Records 114、Contracts 5、Desktop 625、Application 223。日志为 `%TEMP%\AutoTest-astra-ui-fix-restore-final2-20261221.log`、`%TEMP%\AutoTest-astra-ui-fix-release-build-final2-20261221.log`、`%TEMP%\AutoTest-astra-ui-fix-solution-tests-final2-20261221.log`。Desktop 新增的测试覆盖 Syncfusion TreeGrid 列宽枚举、CAN 面板宽度下限及拖动后重新应用布局。
+
+**截图问题与根因。** 用户提供的错误日志显示当时实际运行路径是 `E:\AutoTest\Host\Host\src\AutoTest.Production\bin\Release\net10.0-windows\AutoTest.Desktop.exe`，其 MVID 为 `99d5fc08-f139-4d10-9ee6-264b23680bf7`，文件修改时间为 2026-12-11。异常为 `AutoLastColumnFill is not a valid value for TreeColumnSizer`，调用栈进入 `TestEditorView.InitializeComponent()`。E 盘当前源码也仍在 `TestEditorView.xaml` 将 TreeGrid 的 `ColumnSizer` 设为不受支持的值。本候选改为 Syncfusion `TreeColumnSizer.AutoFillColumn`，并通过真实枚举解析回归测试。窄 CAN 栏的来源也有证据：E 盘 `MainWindow.xaml` 允许该列 `MinWidth=0`，拖动完成后直接保存 `ActualWidth`；本候选在拖动后重新执行布局分配，可读宽度下限为 320 DIP，空间不足时暂时收起而保留用户的显示请求。
 
 `AutoTest.LabLinkGui` 与 `AutoTest.HardwareDebug` 不在 `AutoTest.sln`。两者分别另行 Release Build，均 0 warning、0 error。HardwareDebug 项目首次 `--no-restore` 因自身缺少 `project.assets.json` 返回 NETSDK1004；随后只 restore 了该项目，重试通过。日志：`%TEMP%\AutoTest-Astra-Restore-final-20261221-042726.log`、`%TEMP%\AutoTest-Astra-ReleaseBuild-final-20261221-042604.log`、`%TEMP%\AutoTest-Astra-Solution-tests-final-20261221-042641.log`、`%TEMP%\AutoTest-Astra-LabLinkGui-Release-candidate-20261221-042227.log`、`%TEMP%\AutoTest-Astra-HardwareDebug-Restore-20261221-042249.log`、`%TEMP%\AutoTest-Astra-HardwareDebug-Release-candidate-20261221-042321.log`。
 
-**验证边界。** 本次完成的是 Windows Release 编译和自动化测试。没有启动 `AutoTest.Desktop` 或 `AutoTest.Production`，没有做真实窗口交互、USB、CAN、ECU、扫码、夹具、烧录或现场记录验收。桌面主窗口加载时会启动自动 USB 连接维护，可能打开真实 USB 并配置 ECU CAN 波特率，所以在没有受控工位条件时不启动。自动化结果不能替代表中端到端操作和硬件证据。固件命令对照仅读取已提交的 Main_Control 源码 HEAD `92642b89bbfad85956ada0540c689f342931ac8a`，没有改动该工作树。
+**验证边界。** Release 与自动化测试已验证，但本轮没有完成本候选的真实桌面视觉验收。当前 Codex 用户配置没有 `SYNCFUSION_LICENSE_KEY`，`%LOCALAPPDATA%\AutoTest\syncfusion-license.txt` 也不存在；`CommunityUiLicense.Register()` 因而在创建 Desktop shell 前拒绝启动，不能据此宣称窗口检查通过。用户提供的截图则是 E 盘旧 EXE 的运行证据。未操作 USB、CAN、ECU、扫码、夹具或烧录；软件测试不能替代现场证据。固件命令对照仅读取已提交的 Main_Control 源码 HEAD `92642b89bbfad85956ada0540c689f342931ac8a`，没有改动该工作树。
 
-**接续动作。** 该候选达到集中 Windows 软件验证条件。后续操作应对同一 SHA 分别启动 Desktop 与 Production，确认真实 EXE 路径、窗口初始化、关闭/重开和错误日志；需要验证自动 USB 路径时，先在隔离且受控的工位进行，并记录 USB ACK、GPIO/电气测量、CAN/DUT 实际响应和运行归档等分层证据。未执行的现场项目保持未验证，不以自动化通过推定。试验分支不得自动合入 R1 或 main。
+**接续动作。** 下一项是取得个人 Syncfusion Community License 后，在同一 SHA 启动 Desktop，验证 TEST 编辑器能够真实加载、TreeGrid 展示及 CAN 分隔条最小宽度；随后核对项目首页和独立工具窗口。当前未执行真实 USB、CAN、ECU、扫码、夹具或烧录。试验分支不得自动合入 R1 或 main。
 
 ## 怎样恢复而不重复劳动
 
@@ -27,7 +29,7 @@
 
 每行必须能回答两个问题。正常操作如何被确认？条件改变后，系统最容易在哪里给出错误答案？表内描述验证范围，已有能力经核对后保留。证据栏仅索引试验观察，不改变 R1 正式工作状态。
 
-**当前候选的场景覆盖口径。** `ba6f3f0` 的全量自动化套件及下列代表性测试类均已通过，但本轮没有完整执行任何一条 E/P/T/H/U 端到端场景。表中测试类仅证明其自动化子条件，不能推定窗口操作、连续流程或实物结果通过。`未端到端` 是本候选的明确验证缺口。
+**当前候选的场景覆盖口径。** `6120e60` 的全量自动化套件及下列代表性测试类均已通过，但本轮没有完整执行任何一条 E/P/T/H/U 端到端场景。表中测试类仅证明其自动化子条件，不能推定窗口操作、连续流程或实物结果通过。`未端到端` 是本候选的明确验证缺口。
 
 | 编号 | 用真实对象完成的任务 | 必查反例与判定 | 证据 |
 |---|---|---|---|
