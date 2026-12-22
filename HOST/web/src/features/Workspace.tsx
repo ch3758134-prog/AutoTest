@@ -74,6 +74,7 @@ export function Workspace({role}:{role:Role}) {
     return await run(async()=>{
       const d=documentSchema.parse(await bridge.current!.request(name,payload,scope(doc),doc.revision,crypto.randomUUID()));
       setDoc(d);setStatus(d.dirty?'已修改，待保存':'已保存');
+      if(name==='document.save')setProject(projectSchema.parse(await bridge.current!.request('workspace.describe')));
     });
   }
   if(role==='production')return <main className="app"><header className="top"><strong>AutoTest</strong><span>生产检测</span></header>
@@ -92,8 +93,9 @@ export function Workspace({role}:{role:Role}) {
       const scope=mode==='project'?undefined:{projectId:project?.projectId};
       const p=projectSchema.parse(await bridge.current!.request(name,payload,scope,undefined,crypto.randomUUID()));
       setProject(p);setStatus('工程资源已更新');
-      if(mode==='project'||mode==='test') {
-        const target=mode==='test'?p.assets[p.assets.length-1]:p.assets[0];
+      if(mode==='project'||mode==='test'||mode==='flow') {
+        const target=mode==='flow'?p.resources.find(r=>r.kind==='public-flow'&&r.name===createName):
+          mode==='test'?p.assets[p.assets.length-1]:p.assets[0];
         if(target) {
           const d=documentSchema.parse(await bridge.current!.request('document.read',undefined,{projectId:p.projectId,assetId:target.assetId}));
           setAsset(target.assetId);setDoc(d);
@@ -116,8 +118,10 @@ export function Workspace({role}:{role:Role}) {
     {project?.assets.map(a=><button className={'navitem '+(a.assetId===asset?'active':'')} key={a.assetId}
       disabled={busy} onClick={()=>void openAsset(a.assetId)}>{a.name}</button>)}
     {project?.resources.some(r=>r.kind!=='test-program')&&<><div className="caption">其他工程资源</div>
-      {project.resources.filter(r=>r.kind!=='test-program').map(r=><div className="navitem" key={r.assetId}>
-        {r.name} <small>· {r.kind} r{r.revision}</small></div>)}</>}</>;
+      {project.resources.filter(r=>r.kind!=='test-program').map(r=>r.kind==='public-flow'?
+        <button className={'navitem '+(r.assetId===asset?'active':'')} key={r.assetId} disabled={busy}
+          onClick={()=>void openAsset(r.assetId)}>{r.name} <small>· 公共流程 r{r.revision}</small></button>:
+        <div className="navitem" key={r.assetId}>{r.name} <small>· {r.kind} r{r.revision}</small></div>)}</>}</>;
   return <main className="app" onKeyDown={e=>{
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(doc?.dirty&&!busy)void change('document.save',null);}
   }}>
@@ -132,7 +136,9 @@ export function Workspace({role}:{role:Role}) {
         <button className="primary" disabled={busy}>确认</button></div>
     </form></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
-      {doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}/> :
+      {doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
+          flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
+          openFlow={id=>void openAsset(id)}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}
     </WorkspaceLayout>
   </main>;

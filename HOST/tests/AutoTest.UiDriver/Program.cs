@@ -76,7 +76,14 @@ try
                                 waits = doc.Document.Walk().Where(n => n.Type == "Wait")
                                     .Select(n => new { id = n.Id.Value, milliseconds = n.Properties.GetValueOrDefault("milliseconds") }).ToArray() });
                         }
-                        result = new { ok = true, docs };
+                        var flows = new List<object>();
+                        foreach (var asset in disk.Definition.Assets.Where(a => a.Kind == ProjectWorkspaceService.PublicFlowKind))
+                        {
+                            var flow = await fresh.OpenPublicFlowEditorAsync(asset.Id);
+                            flows.Add(new { name = asset.Name, id = asset.Id.Value, revision = asset.Revision,
+                                body = flow.Document.Body.Select(n => new { type = n.Type, name = n.Name }).ToArray() });
+                        }
+                        result = new { ok = true, docs, flows };
                         break;
                     default: throw new InvalidOperationException("Unknown control");
                 }

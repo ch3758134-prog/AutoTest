@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -50,12 +51,27 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
             await monitor.DisposeAsync();
         }
     }
-    private sealed class Entry(TestEditorSession session)
+    private sealed class Entry
     {
-        public TestEditorSession Session = session;
-        public StepEditTransaction Edit = new(session.Document);
+        public TestEditorSession? Session;
+        public PublicFlowEditorSession? Flow;
+        public StepEditTransaction Edit;
         public long Revision = 1;
         public long Saved = 1;
+        public Entry(TestEditorSession session)
+        {
+            Session = session;
+            Edit = new(session.Document);
+        }
+        public Entry(PublicFlowEditorSession flow)
+        {
+            Flow = flow;
+            var projection = TestDocument.Create(flow.Document.Name);
+            projection = projection with { Id = TestDocumentId.Create(flow.Document.FlowId),
+                Phases = projection.Phases.SetItem(TestPhase.Test, flow.Document.Body),
+                Mappings = flow.Document.Mappings };
+            Edit = new(projection);
+        }
     }
     public string SessionId => _id;
     public bool HasPendingOperation => _gate.CurrentCount == 0;
@@ -96,6 +112,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
     private sealed record StepRelative(string Action, string StepId, string TargetId, bool After);
     private sealed record MappingQuery(string Query, int Offset);
     private sealed record BindMapping(string Action, string StepId, string ChoiceId);
+    private sealed record BindFlow(string Action, string StepId, string AssetId);
     private async Task<object> MappingListAsync(MappingQuery query, CancellationToken ct)
     {
         Require(query.Offset >= 0 && query.Query is not null && query.Query.Length <= 200,
@@ -137,6 +154,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
     private static (StepId? Parent, string? Slot) Destination(Entry e, TestPhase phase,
         string? parentId, string? slot, string type)
     {
+        Require(e.Flow is null || phase == TestPhase.Test, "NOT_ALLOWED", "公共流程只有一个步骤体。");
         if (parentId is null)
         {
             Require(slot is null && type != "Case", "INVALID_MESSAGE", "CASE 只能放在 SWITCH 内。");
@@ -196,6 +214,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
         return new
         {
             documentId = Id(e.Edit.Current.Id.Value), name = e.Edit.Current.Name,
+            kind = e.Flow is null ? "test" : "flow",
             revision = e.Revision.ToString(CultureInfo.InvariantCulture),
             dirty = e.Revision != e.Saved, canUndo = e.Edit.CanUndo, canRedo = e.Edit.CanRedo,
             phases = Enum.GetValues<TestPhase>().ToDictionary(
@@ -231,7 +250,12 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
             {
                 Require(_ready && msg.SessionId == _id, "STALE_SESSION", "页面会话已失效。");
                 Require(role == "desktop", "NOT_ALLOWED", "此入口没有工程编辑权限。");
-                if (msg.Name is "workspace.create" or "workspace.createTest" or
+                if (msg.Name == "workspace.describe")
+                {
+                    Require(msg.Scope is null && msg.Payload is null, "INVALID_MESSAGE", "工程请求无效。");
+                    result = Project(workspace.Current ?? throw new UiError("NOT_FOUND", "工程未打开。"));
+                }
+                else if (msg.Name is "workspace.create" or "workspace.createTest" or
                     "workspace.createFlow" or "workspace.importDbc")
                 {
                     Require(!string.IsNullOrWhiteSpace(msg.OperationId) && msg.OperationId.Length <= 128,
@@ -334,8 +358,14 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                     {
                         if (!_documents.TryGetValue(scope.AssetId, out var existing))
                         {
-                            var session = await workspace.OpenTestEditorAsync(AssetId.Create(assetId), ct);
-                            _documents.Add(scope.AssetId, existing = new Entry(session));
+                            var asset = current.Definition.Assets.SingleOrDefault(a => a.Id.Value == assetId)
+                                ?? throw new UiError("NOT_FOUND", "资源不存在。");
+                            if (asset.Kind == ProjectWorkspaceService.PublicFlowKind)
+                                existing = new Entry(await workspace.OpenPublicFlowEditorAsync(asset.Id, ct));
+                            else if (asset.Kind == ProjectWorkspaceService.TestProgramKind)
+                                existing = new Entry(await workspace.OpenTestEditorAsync(asset.Id, ct));
+                            else throw new UiError("NOT_ALLOWED", "此资源不支持步骤编辑。");
+                            _documents.Add(scope.AssetId, existing);
                         }
                         result = Snapshot(existing);
                     }
@@ -391,6 +421,8 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                                         Require(Enum.TryParse<TestPhase>(insert.Phase, true, out var phase) &&
                                             Enum.IsDefined(phase) && insert.DurationMs is >= 0 and <= 60000,
                                             "INVALID_MESSAGE", "阶段或等待时间无效。");
+                                        Require(e.Flow is null || phase == TestPhase.Test,
+                                            "NOT_ALLOWED", "公共流程只有一个步骤体。");
                                         e.Edit.Insert(phase, null, null, insert.Index,
                                             StepNode.Create("Wait", "固定等待").WithProperty("milliseconds",
                                                 insert.DurationMs.ToString(CultureInfo.InvariantCulture)));
@@ -417,6 +449,9 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                                         var descriptor = _catalog.Lookup(original!.Type);
                                         Require(descriptor is not null && props.Properties.Keys.All(k =>
                                             descriptor.Parameters.Any(p => p.Key == k)), "INVALID_MESSAGE", "未知步骤参数。");
+                                        Require(original.Type != "CallPublicFlow" ||
+                                            !props.Properties.Keys.Any(k => k is "flowAssetId" or "flowRevision" or "flowSha"),
+                                            "NOT_ALLOWED", "请通过公共流程选择器固定引用。");
                                         Require(descriptor!.Parameters.Where(p => p.Kind == StepParameterKind.Mapping)
                                             .All(p => !props.Properties.TryGetValue(p.Key, out var value) ||
                                                 value == original.Properties.GetValueOrDefault(p.Key, "")),
@@ -426,6 +461,25 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                                         var problems = _catalog.ValidateParameters(updated, updated.Name, allowIncompleteSteps: true);
                                         Require(problems.Length == 0, "INVALID_MESSAGE", string.Join("；", problems));
                                         e.Edit.ApplyProperties(propertyId, updated.Name, updated.Properties);
+                                        break;
+                                    case "bindFlow":
+                                        var flowBind = Parse<BindFlow>(msg.Payload);
+                                        var callId = StepIdentity(flowBind.StepId);
+                                        var call = e.Edit.Current.Walk().SingleOrDefault(n => n.Id == callId);
+                                        Require(call?.Type == "CallPublicFlow" &&
+                                            Guid.TryParseExact(flowBind.AssetId, "D", out var flowId) &&
+                                            flowId != Guid.Empty, "INVALID_MESSAGE", "公共流程调用无效。");
+                                        var flowAsset = current.Definition.Assets.SingleOrDefault(a =>
+                                            Id(a.Id.Value) == flowBind.AssetId && a.Kind == ProjectWorkspaceService.PublicFlowKind);
+                                        Require(flowAsset is not null && (e.Flow is null || flowAsset.Id != e.Flow.AssetId),
+                                            "NOT_ALLOWED", "公共流程不存在或引用自身。");
+                                        var flowSession = await workspace.OpenPublicFlowEditorAsync(flowAsset!.Id, ct);
+                                        Require(flowSession.Document.Parameters.Length == 0, "NOT_ALLOWED",
+                                            "此流程声明了参数，请先配置显式输入输出绑定。");
+                                        var callProperties = call!.Properties.SetItem("flowAssetId", flowBind.AssetId)
+                                            .SetItem("flowRevision", flowSession.AssetRevision.ToString(CultureInfo.InvariantCulture))
+                                            .SetItem("flowSha", flowSession.FileHash);
+                                        e.Edit.ReplaceWithMapping(callId, call with { Properties = callProperties }, null);
                                         break;
                                     case "bindMapping":
                                         var bind = Parse<BindMapping>(msg.Payload);
@@ -486,7 +540,21 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                             {
                                 Require(msg.Payload is null || msg.Payload.Value.ValueKind == JsonValueKind.Null,
                                     "INVALID_MESSAGE", "保存请求不能指定路径或参数。");
-                                e.Session = await workspace.SaveTestEditorAsync(e.Session, e.Edit.Current, ct);
+                                if (e.Flow is { } flow)
+                                {
+                                    var references = e.Edit.Current.Walk().Where(n => n.Type == "CallPublicFlow")
+                                        .Select(n => new PublicFlowReference(
+                                            Guid.Parse(n.Properties["flowAssetId"]),
+                                            int.Parse(n.Properties["flowRevision"], CultureInfo.InvariantCulture),
+                                            n.Properties["flowSha"]))
+                                        .Distinct().ToImmutableArray();
+                                    e.Flow = await workspace.SavePublicFlowEditorAsync(flow, flow.Document with
+                                    {
+                                        Body = e.Edit.Current.Get(TestPhase.Test), Mappings = e.Edit.Current.Mappings,
+                                        References = references
+                                    }, ct);
+                                }
+                                else e.Session = await workspace.SaveTestEditorAsync(e.Session!, e.Edit.Current, ct);
                                 e.Saved = e.Revision;
                                 result = Snapshot(e);
                             }

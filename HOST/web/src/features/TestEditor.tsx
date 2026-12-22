@@ -22,7 +22,7 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
       }
     });
   }
-  for(const phase of Object.keys(phases) as Phase[]) {
+  for(const phase of (doc.kind==='flow'?['test'] as Phase[]:Object.keys(phases) as Phase[])) {
     rows.push({kind:'phase',key:phase,depth:0,place:{phase,parentId:null,slot:null,index:doc.phases[phase].length},label:phases[phase]});
     if(!collapsed.has(phase))visit(doc.phases[phase],phase,null,null,1);
   }
@@ -30,7 +30,8 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
 }
 const after=(p:Place):Place=>({...p,index:p.index+1});
 const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
-export function TestEditor({doc,catalog,busy,change,queryMappings}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+  flows:{assetId:string;name:string;revision:number}[];openFlow:(id:string)=>void;
   queryMappings:(query:string,offset:number)=>Promise<MappingPage>;
   change:(name:string,payload:unknown)=>Promise<boolean>}) {
   const [selected,setSelected]=useState('');
@@ -42,6 +43,10 @@ export function TestEditor({doc,catalog,busy,change,queryMappings}:{doc:TestDocu
   const [name,setName]=useState('');
   const [properties,setProperties]=useState<Record<string,string>>({});
   const [binding,setBinding]=useState<Step|null>(null);
+  const [flowBinding,setFlowBinding]=useState<Step|null>(null);
+  async function bindFlow(assetId:string) {
+    if(flowBinding && await change('test.apply',{action:'bindFlow',stepId:flowBinding.id,assetId}))setFlowBinding(null);
+  }
   const [mappingQuery,setMappingQuery]=useState('');
   const [mappingPage,setMappingPage]=useState<MappingPage|null>(null);
   const [mappingError,setMappingError]=useState('');
@@ -136,6 +141,7 @@ export function TestEditor({doc,catalog,busy,change,queryMappings}:{doc:TestDocu
       <button disabled={busy} onClick={()=>openPalette(selectedRow?after(selectedRow.place):{phase:'test',parentId:null,slot:null,index:doc.phases.test.length})}>插入步骤</button>
       <button disabled={busy||!selectedRow} onClick={()=>selectedRow&&edit(selectedRow)}>编辑属性</button>
       <button disabled={busy||!selectedRow?.step||!canBind(selectedRow.step)} onClick={()=>selectedRow?.step&&openBinding(selectedRow.step)}>绑定对象</button>
+      <button disabled={busy||selectedRow?.step?.type!=='CallPublicFlow'} onClick={()=>setFlowBinding(selectedRow!.step!)}>选择公共流程</button>
       <button className="primary" disabled={busy||!doc.dirty} onClick={()=>void change('document.save',null)}>保存</button>
     </div>
     <div className="tablehead step-grid"><span>序号</span><span>步骤</span><span>对象与参数</span><span>时序 / 类型</span></div>
@@ -150,7 +156,8 @@ export function TestEditor({doc,catalog,busy,change,queryMappings}:{doc:TestDocu
             style={{position:'absolute',top:0,left:0,width:'100%',transform:'translateY('+item.start+'px)'}}
             {...(s?{role:'row',tabIndex:selected===row.key?0:-1,'data-step-id':s.id,'aria-selected':selected===s.id,
               'aria-label':s.name+' '+s.type,onKeyDown:(e:KeyboardEvent)=>navigate(e,row),
-              onClick:()=>setSelected(row.key),onDoubleClick:()=>edit(row),onContextMenu:(e:MouseEvent)=>showMenu(e,row)}:{})}>
+              onClick:()=>setSelected(row.key),onDoubleClick:()=>s.type==='CallPublicFlow'&&s.properties.flowAssetId?
+                openFlow(s.properties.flowAssetId):edit(row),onContextMenu:(e:MouseEvent)=>showMenu(e,row)}:{})}>
             {s ? <div className="step-grid">
               <span className="step-index">{item.index+1}</span>
               <span className="step-name" style={{paddingInlineStart:row.depth*12}}>
@@ -177,6 +184,12 @@ export function TestEditor({doc,catalog,busy,change,queryMappings}:{doc:TestDocu
         <button role="menuitem" onClick={()=>move(menu.row,1)}>下移</button>
         <button role="menuitem" onClick={()=>{setMenu(null);void change('test.apply',{action:'delete',stepId:menu.row.key});}}>删除</button>
       </div></>}
+    {flowBinding&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="选择公共流程" className="dialog">
+      <h2>选择公共流程</h2><p>调用固定到所选资源的当前修订。</p>
+      <div className="palette-list">{flows.map(f=><button key={f.assetId} disabled={busy} onClick={()=>void bindFlow(f.assetId)}>
+        {f.name} · r{f.revision}</button>)}{!flows.length&&<p>工程中没有可调用的公共流程。</p>}</div>
+      <div className="dialog-actions"><button onClick={()=>setFlowBinding(null)}>取消</button></div>
+    </section></div>}
     {binding&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="绑定测试对象" className="dialog">
       <h2>绑定测试对象 · {binding.name}</h2>
       <label>搜索工程对象<input autoFocus value={mappingQuery} onChange={e=>{setMappingQuery(e.target.value);setMappingOffset(0);}}/></label>
@@ -200,12 +213,13 @@ export function TestEditor({doc,catalog,busy,change,queryMappings}:{doc:TestDocu
     </section></div>}
     {editing&&descriptor&&<div className="modal-backdrop"><form role="dialog" aria-modal="true" aria-label="步骤属性" className="dialog"
       onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setEditing(null);}}}
-      onSubmit={e=>{e.preventDefault();const values=Object.fromEntries(descriptor.parameters.filter(p=>p.kind!=='Mapping').map(p=>[p.key,properties[p.key]??p.defaultValue]));
+      onSubmit={e=>{e.preventDefault();const values=Object.fromEntries(descriptor.parameters.filter(p=>p.kind!=='Mapping'&&editing.type!=='CallPublicFlow').map(p=>[p.key,properties[p.key]??p.defaultValue]));
         void change('test.apply',{action:'properties',stepId:editing.id,name,properties:values}).then(ok=>{if(ok)setEditing(null);});}}>
       <h2>步骤属性 · {editing.type}</h2>
       <label>步骤名称<input autoFocus required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
       <div className="inspector-fields">{descriptor.parameters.map(p=><label key={p.key}>{p.label}
-        {p.kind==='Mapping' ? <input readOnly value={properties[p.key]??''} placeholder="通过绑定对象选择"/> :
+        {editing.type==='CallPublicFlow' ? <input readOnly value={properties[p.key]??''}/> :
+          p.kind==='Mapping' ? <input readOnly value={properties[p.key]??''} placeholder="通过绑定对象选择"/> :
           p.kind==='Choice'&&p.choices.length ? <select value={properties[p.key]??p.defaultValue}
           onChange={e=>setProperties(v=>({...v,[p.key]:e.target.value}))}>{p.choices.map(c=><option key={c}>{c}</option>)}</select> :
           <input type={p.kind==='Integer'||p.kind==='Number'?'number':'text'} step={p.kind==='Integer'?1:'any'}
