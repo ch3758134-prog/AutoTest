@@ -14,17 +14,41 @@ internal sealed class CanMonitorProjection(Func<ICanFrameHub?> getHub) : IAsyncD
     private long _sequence;
     private bool _connected;
     private string? _fault;
+    private string _query = "";
+    private int _offset;
+    private long _evicted;
+    public const int PageSize = 100;
     public string StreamId { get; } = Guid.NewGuid().ToString("D");
     public sealed record FrameRow(string Role, bool Extended, string Id, string Data, string Time,
         string Count, string Quality, string Lost);
-    public sealed record State(string StreamId, string Seq, bool Connected, string? Fault, FrameRow[] Rows);
+    public sealed record State(string StreamId, string Seq, bool Connected, string? Fault,
+        FrameRow[] Rows, int Offset, int Total, int PageSize, string Query, string Evicted);
     public event Action<State>? Changed;
 
     public State Snapshot()
     {
         lock (_sync)
+        {
+            var matches = _rows.Where(p => p.Value.Id.Contains(_query, StringComparison.OrdinalIgnoreCase) ||
+                    p.Value.Role.Contains(_query, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p.Key.Role).ThenBy(p => p.Key.Extended).ThenBy(p => p.Key.Id)
+                .Select(p => p.Value).ToArray();
+            var offset = matches.Length == 0 ? 0 : Math.Min(_offset, (matches.Length - 1) / PageSize * PageSize);
             return new(StreamId, _sequence.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                _connected, _fault, _rows.Values.ToArray());
+                _connected, _fault, matches.Skip(offset).Take(PageSize).ToArray(), offset, matches.Length,
+                PageSize, _query, _evicted.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    public State SetPage(int offset, string query)
+    {
+        lock (_sync)
+        {
+            _offset = offset;
+            _query = query;
+            _sequence++;
+            return Snapshot();
+        }
     }
 
     public void Start() => _worker ??= Task.Run(RunAsync);
@@ -52,7 +76,7 @@ internal sealed class CanMonitorProjection(Func<ICanFrameHub?> getHub) : IAsyncD
                         readerStop.Dispose();
                     }
                     current = hub;
-                    lock (_sync) { _rows.Clear(); _connected = hub is not null; _fault = null; _sequence++; }
+                    lock (_sync) { _rows.Clear(); _evicted = 0; _connected = hub is not null; _fault = null; _sequence++; }
                     if (hub is not null)
                     {
                         readerStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -97,6 +121,7 @@ internal sealed class CanMonitorProjection(Func<ICanFrameHub?> getHub) : IAsyncD
                     {
                         var oldest = _rows.MinBy(p => p.Value.Time, StringComparer.Ordinal).Key;
                         _rows.Remove(oldest);
+                        _evicted++;
                     }
                     var count = _rows.TryGetValue(key, out var prior) &&
                         long.TryParse(prior.Count, out var n) ? n + 1 : 1;

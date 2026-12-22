@@ -47,13 +47,30 @@ export function WorkspaceLayout({navigation,monitor,children}:{navigation:ReactN
     {!wantCan&&canDrawer&&<button onClick={()=>setWantCan(true)}>恢复固定监视</button>}
   </div>;
 }
-export function CanMonitor({state}:{state:CanState|null}) {
+export function CanMonitor({state,onPage}:{state:CanState|null;onPage:(offset:number,query:string)=>Promise<void>}) {
   const [paused,setPaused]=useState(false);
   const [held,setHeld]=useState<CanState|null>(null);
+  const [query,setQuery]=useState(''),[error,setError]=useState('');
   const visible=paused?held:state;
+  async function page(offset:number,filter:string) {
+    setError('');
+    try {await onPage(offset,filter);} catch(e){setError(e instanceof Error?e.message:String(e));}
+  }
   return <>
     <div className="monitor-title"><h2>CAN 监视</h2><button onClick={()=>{if(!paused)setHeld(state);setPaused(v=>!v);}}>{paused?'恢复':'暂停显示'}</button></div>
     <p className="caption">{visible?.fault?'订阅异常：'+visible.fault:visible?.connected?'实时接收':'设备离线 · 等待真实接收'}</p>
+    <form className="can-filter" onSubmit={e=>{e.preventDefault();void page(0,query.trim());}}>
+      <input aria-label="筛选 CAN ID 或通道" placeholder="ID / 通道" maxLength={64} value={query}
+        onChange={e=>setQuery(e.target.value)}/>
+      <button disabled={!state||paused}>筛选</button>
+    </form>
+    {error&&<p role="alert">{error}</p>}
+    {visible&&<div className="can-filter">
+      <button disabled={paused||visible.offset===0} onClick={()=>void page(Math.max(0,visible!.offset-visible!.pageSize),visible!.query)}>上一页</button>
+      <small>{visible.total?visible.offset+1:0}–{Math.min(visible.offset+visible.rows.length,visible.total)} / {visible.total}</small>
+      <button disabled={paused||visible.offset+visible.pageSize>=visible.total} onClick={()=>void page(visible!.offset+visible!.pageSize,visible!.query)}>下一页</button>
+    </div>}
+    {visible&&visible.evicted!=='0'&&<p className="caption">聚合条目已淘汰 {visible.evicted} 次，原始证据请查记录。</p>}
     <div className="can-list" role="table" aria-label="CAN 接收">
       {visible?.rows.length ? visible.rows.map(r=><div className="can-frame" key={r.role+r.extended+r.id} role="row">
         <strong>{r.id}</strong><code>{r.data.match(/.{1,2}/g)?.join(' ')??''}</code>

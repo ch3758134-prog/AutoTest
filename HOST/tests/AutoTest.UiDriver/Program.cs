@@ -97,6 +97,18 @@ try
                         result = new { ok = true, sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                             await File.ReadAllBytesAsync(recordDb.DatabasePath))) };
                         break;
+                    case "seed-large-test":
+                        if (manifest is null) throw new InvalidOperationException("Not initialized");
+                        var largeWorkspace = new ProjectWorkspaceService();
+                        var largeProject = await largeWorkspace.OpenAsync(manifest);
+                        var largeAsset = largeProject.Definition.Assets.First(a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+                        var large = await largeWorkspace.OpenTestEditorAsync(largeAsset.Id);
+                        var steps = Enumerable.Range(0, 1400).Select(i => StepNode.Create("Wait",
+                            new string('测', 45) + i).WithProperty("milliseconds", "3000")).ToImmutableArray();
+                        await largeWorkspace.SaveTestEditorAsync(large,
+                            large.Document with { Phases = large.Document.Phases.SetItem(TestPhase.Test, steps) });
+                        result = new { ok = true, count = steps.Length };
+                        break;
                     case "record-hash":
                         if (root is null) throw new InvalidOperationException("Not initialized");
                         result = new { sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(

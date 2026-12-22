@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Security.Cryptography;
 using AutoTest.Core;
 using AutoTest.Contracts;
 using AutoTest.Desktop.Projects;
@@ -38,6 +39,11 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private readonly Dictionary<string, Entry> _documents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Fingerprint, object Result)> _operations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonElement?> _operationScopes = new(StringComparer.Ordinal);
+    private const int SegmentBytes = 64 * 1024;
+    private const int MaxTransferBytes = 8 * 1024 * 1024;
+    private sealed record Transfer(byte[] Bytes, string Sha256, DateTimeOffset Created);
+    private readonly Dictionary<string, Transfer> _transfers = new(StringComparer.Ordinal);
+    private sealed record SegmentRead(string Token, string Sha256, int Offset);
     private sealed record OperationLookup(string OperationId);
     private void RememberOperation(Message msg, string fingerprint, object result)
     {
@@ -66,6 +72,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     }
     public async ValueTask DisposeAsync()
     {
+        _transfers.Clear();
         if (_monitor is { } monitor)
         {
             _monitor = null;
@@ -125,6 +132,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private sealed record ImportDbc(bool Replace);
     private sealed record ViewTopic(string Topic);
     private sealed record ViewUnsubscribe(string StreamId);
+    private sealed record CanPage(string StreamId, int Offset, string Query);
     private sealed record DocumentScope(string ProjectId, string AssetId, string? DocumentId);
     private sealed record WaitEdit(string Action, string StepId, int DurationMs);
     private sealed record InsertWait(string Action, string Phase, int Index, int DurationMs);
@@ -220,8 +228,28 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         else if (element.ValueKind == JsonValueKind.Array)
             foreach (var item in element.EnumerateArray()) RejectDuplicateFields(item);
     }
-    private string Reply(string requestId, object result) => JsonSerializer.Serialize(
-        new { v = 1, kind = "reply", sessionId = _id, requestId, ok = true, result }, Json);
+    private object Segment(string token, Transfer transfer, int offset)
+    {
+        var count = Math.Min(SegmentBytes, transfer.Bytes.Length - offset);
+        return new { transfer = new { token, sha256 = transfer.Sha256, total = transfer.Bytes.Length, offset,
+            data = Convert.ToBase64String(transfer.Bytes, offset, count) } };
+    }
+    private string Reply(string requestId, object result)
+    {
+        string Serialize(object value) => JsonSerializer.Serialize(
+            new { v = 1, kind = "reply", sessionId = _id, requestId, ok = true, result = value }, Json);
+        var direct = Serialize(result);
+        if (Encoding.UTF8.GetByteCount(direct) <= 262144) return direct;
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(result, Json);
+        Require(bytes.Length <= MaxTransferBytes, "BUSY", "结果超过离线传输上限，请缩小查询范围。");
+        foreach (var key in _transfers.Where(p => DateTimeOffset.UtcNow - p.Value.Created > TimeSpan.FromMinutes(2))
+            .Select(p => p.Key).ToArray()) _transfers.Remove(key);
+        Require(_transfers.Count < 4, "BUSY", "分段读取数量已达上限，请稍后重试。");
+        var token = Guid.NewGuid().ToString("N");
+        var transfer = new Transfer(bytes, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), DateTimeOffset.UtcNow);
+        _transfers.Add(token, transfer);
+        return Serialize(Segment(token, transfer, 0));
+    }
     private static string Id(Guid id) => id.ToString("D");
     private static object Project(OpenProjectContext current) => new
     {
@@ -280,9 +308,21 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                 Require(_ready && msg.SessionId == _id, "STALE_SESSION", "页面会话已失效。");
                 Require(role == "desktop" || role == "production" &&
                     (msg.Name.StartsWith("records.", StringComparison.Ordinal) ||
-                        msg.Name is "production.describe" or "operation.get"),
+                        msg.Name is "production.describe" or "operation.get" or "response.read"),
                     "NOT_ALLOWED", "此入口没有工程编辑权限。");
-                if (msg.Name == "operation.get")
+                if (msg.Name == "response.read")
+                {
+                    var segment = Parse<SegmentRead>(msg.Payload);
+                    Require(msg.Scope is null && _transfers.TryGetValue(segment.Token, out var transfer) &&
+                        transfer.Sha256 == segment.Sha256 && segment.Offset >= SegmentBytes &&
+                        segment.Offset % SegmentBytes == 0 && segment.Offset < transfer.Bytes.Length &&
+                        DateTimeOffset.UtcNow - transfer.Created <= TimeSpan.FromMinutes(2),
+                        "STALE_REVISION", "分段结果已失效或偏移无效。");
+                    var found = _transfers[segment.Token];
+                    result = Segment(segment.Token, found, segment.Offset);
+                    if (segment.Offset + SegmentBytes >= found.Bytes.Length) _transfers.Remove(segment.Token);
+                }
+                else if (msg.Name == "operation.get")
                 {
                     var lookup = Parse<OperationLookup>(msg.Payload);
                     Require(!string.IsNullOrWhiteSpace(lookup.OperationId) && lookup.OperationId.Length <= 128,
@@ -418,6 +458,17 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     monitor.Changed -= PublishCan;
                     await monitor.DisposeAsync();
                     result = new { unsubscribed = true };
+                }
+                else if (msg.Name == "view.canPage")
+                {
+                    var page = Parse<CanPage>(msg.Payload);
+                    Require(msg.Scope is null && _monitor is not null && page.StreamId == _monitor.StreamId,
+                        "STALE_SESSION", "CAN 监视订阅已失效。");
+                    Require(page.Offset >= 0 && page.Offset < 4096 &&
+                        page.Offset % CanMonitorProjection.PageSize == 0 &&
+                        page.Query is not null && page.Query.Length <= 64,
+                        "INVALID_MESSAGE", "CAN 监视分页参数无效。");
+                    result = _monitor!.SetPage(page.Offset, page.Query ?? throw new UiError("INVALID_MESSAGE", "筛选条件不能为空。"));
                 }
                 else if (msg.Name == "workspace.open")
                 {

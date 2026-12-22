@@ -48,6 +48,7 @@ p,small,.caption{color:var(--muted)}small{font-size:12px}
 .divider:hover,.divider:focus-visible{background:#91b5de}
 .monitor-title{justify-content:space-between;margin-bottom:8px}.monitor-title button{font-size:12px;min-height:28px}
 .can-list{margin-top:12px}.can-frame{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.can-filter{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:6px 0}.can-filter input{min-width:0;flex:1}.can-filter button{min-height:28px;font-size:12px}
 .can-frame code{font-family:Consolas,monospace;font-size:13px;white-space:normal}.can-frame small{grid-column:1/-1}
 .drawer{position:absolute;top:84px;bottom:0;z-index:3;width:min(360px,90vw);padding:12px;overflow:auto;background:var(--surface);box-shadow:0 4px 18px #24384a33}
 .drawer.left{left:0}.drawer.right{right:0}.drawer>button:first-child{margin-bottom:10px}

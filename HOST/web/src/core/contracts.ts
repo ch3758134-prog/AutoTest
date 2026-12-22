@@ -9,7 +9,9 @@ export const catalogSchema = z.object({
 });
 export type Catalog = z.infer<typeof catalogSchema>;
 export const canState = z.object({streamId:z.string().uuid(),seq:z.string().regex(/^\d+$/),
-  connected:z.boolean(),fault:z.string().nullable(),rows:z.array(z.object({
+  connected:z.boolean(),fault:z.string().nullable(),offset:z.number().int().nonnegative(),
+  total:z.number().int().nonnegative(),pageSize:z.number().int().positive(),
+  query:z.string(),evicted:z.string().regex(/^\d+$/),rows:z.array(z.object({
     role:z.string(),extended:z.boolean(),id:z.string(),data:z.string(),time:z.string(),
     count:z.string(),quality:z.string(),lost:z.string()
   }))});

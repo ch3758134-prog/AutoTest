@@ -2,6 +2,8 @@ using System.Text.Json;
 using AutoTest.Application.WebUi;
 using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Can;
+using AutoTest.Contracts;
+using AutoTest.Core;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.WebUi;
@@ -140,5 +142,41 @@ public sealed class WebUiContractTests
         Result(await Send(production, "ui.hello", new { buildId = "build", entry = "production" }));
         Assert.Equal("NOT_ALLOWED", Error(await Send(production, "view.subscribe", new { topic = "can" }, production.SessionId)));
         Assert.Equal(0, hub.SubscriberCount);
+    }
+
+    [Fact]
+    public async Task CanProjectionPagesAndFiltersDerivedReplayWithoutExposingAnUnboundedSnapshot()
+    {
+        using var hub = new CanFrameHub();
+        await using var session = new WebUiSession(new ProjectWorkspaceService(), "desktop", "build", canHub: () => hub);
+        async Task<JsonElement> Send(string name, object payload)
+        {
+            using var reply = JsonDocument.Parse(await session.HandleAsync(JsonSerializer.Serialize(new {
+                v = 1, kind = "request", requestId = Guid.NewGuid().ToString(), name, payload,
+                sessionId = name == "ui.hello" ? null : session.SessionId }, Json)));
+            return reply.RootElement.Clone();
+        }
+        Result(await Send("ui.hello", new { buildId = "build", entry = "desktop" }));
+        var initial = Result(await Send("view.subscribe", new { topic = "can" }));
+        var streamId = initial.GetProperty("streamId").GetString();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (hub.SubscriberCount != 2) await Task.Delay(20, deadline.Token);
+        // Derived replay observations exercise the projection only. No device or transmit port is used.
+        for (uint id = 1; id <= 220; id++)
+            hub.Publish(new CanObservation(CanFrame.Create(BusRole.DutCan, false, id, new byte[] { 1 }),
+                TimePoint.FromReplay(DateTimeOffset.UtcNow, id), EvidenceQuality.Derived, 1, 0, EvidenceRef.New()));
+        JsonElement page;
+        do
+        {
+            await Task.Delay(20, deadline.Token);
+            page = Result(await Send("view.canPage", new { streamId, offset = 100, query = "" }));
+        } while (page.GetProperty("total").GetInt32() < 220);
+        Assert.Equal(100, page.GetProperty("rows").GetArrayLength());
+        Assert.Equal(100, page.GetProperty("offset").GetInt32());
+        var filtered = Result(await Send("view.canPage", new { streamId, offset = 0, query = "0xDC" }));
+        Assert.Equal(1, filtered.GetProperty("total").GetInt32());
+        Assert.Equal("0xDC", filtered.GetProperty("rows")[0].GetProperty("id").GetString());
+        Assert.Equal("INVALID_MESSAGE", Error(await Send("view.canPage", new { streamId, offset = 1, query = "" })));
+        Result(await Send("view.unsubscribe", new { streamId }));
     }
 }

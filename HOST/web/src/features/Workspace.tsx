@@ -169,6 +169,12 @@ export function Workspace({role}:{role:Role}) {
   },[project?.projectId]);
   const recordsRequest=useCallback(async(name:string,payload?:unknown,mutate=false):Promise<unknown> =>
     await bridge.current!.request(name,payload,undefined,undefined,mutate?crypto.randomUUID():undefined),[]);
+  async function canPage(offset:number,query:string) {
+    if(!can)return;
+    const streamId=can.streamId;
+    const next=canState.parse(await bridge.current!.request('view.canPage',{streamId,offset,query}));
+    setCan(old=>old?.streamId===next.streamId&&BigInt(old.seq)>BigInt(next.seq)?old:next);
+  }
   function openRecords() {
     if(doc?.dirty||dbc?.dirty||specialistDirty){setError('请先保存或放弃当前文档。');return;}
     setError('');setSpecialist('records');setWaveId('');setDoc(null);setDbc(null);setAsset('');
@@ -227,7 +233,7 @@ export function Workspace({role}:{role:Role}) {
       <div className="dialog-actions"><button type="button" onClick={()=>setCreateMode(null)}>取消</button>
         <button className="primary" disabled={busy}>确认</button></div>
     </form></div>}
-    <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
+    <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can} onPage={canPage}/>}>
       {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} onDirty={setSpecialistDirty}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
           openFlow={id=>void openAsset(id)} describeFlow={describeFlow}

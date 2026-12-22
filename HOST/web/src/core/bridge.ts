@@ -13,6 +13,9 @@ const reply = z.discriminatedUnion('ok', [
   z.object({v:z.literal(1),kind:z.literal('reply'),sessionId:z.string(),requestId:z.string(),ok:z.literal(true),result:z.unknown()}).strict(),
   z.object({v:z.literal(1),kind:z.literal('reply'),sessionId:z.string(),requestId:z.string(),ok:z.literal(false),error:z.object({code:z.string(),message:z.string()}).strict()}).strict()
 ]);
+const segment = z.object({transfer:z.object({token:z.string().regex(/^[a-f0-9]{32}$/),
+  sha256:z.string().regex(/^[a-f0-9]{64}$/),total:z.number().int().positive().max(8*1024*1024),
+  offset:z.number().int().nonnegative(),data:z.string().max(90000)})}).strict();
 export class BridgeError extends Error { constructor(public readonly code: string, message: string) { super(message); } }
 export class Bridge {
   private session: string | null = null;
@@ -49,13 +52,37 @@ export class Bridge {
     this.session = data.sessionId;
     return data;
   }
+  private async readSegments(value:unknown):Promise<unknown> {
+    const parsed=segment.safeParse(value);
+    if(!parsed.success)return value;
+    const first=parsed.data.transfer;
+    if(first.offset!==0)throw new BridgeError('INVALID_MESSAGE','分段起点无效。');
+    const bytes=new Uint8Array(first.total);
+    let current=first,offset=0;
+    while(true) {
+      if(current.token!==first.token||current.sha256!==first.sha256||current.total!==first.total||
+        current.offset!==offset)throw new BridgeError('STALE_REVISION','分段身份或偏移不匹配。');
+      let raw:string;
+      try {raw=atob(current.data);} catch {throw new BridgeError('INVALID_MESSAGE','分段编码无效。');}
+      if(raw.length!==Math.min(65536,first.total-offset))throw new BridgeError('INVALID_MESSAGE','分段长度无效。');
+      for(let i=0;i<raw.length;i++)bytes[offset+i]=raw.charCodeAt(i);
+      offset+=raw.length;
+      if(offset===first.total)break;
+      current=segment.parse(await this.request('response.read',
+        {token:first.token,sha256:first.sha256,offset})).transfer;
+    }
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    const hash=Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+    if(hash!==first.sha256)throw new BridgeError('STALE_REVISION','分段内容校验失败。');
+    return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)) as unknown;
+  }
   subscribeCan(listener:(state:CanState)=>void) {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   }
   request(name: string, payload?: unknown, scope?: unknown, baseRevision?: string, operationId?: string): Promise<unknown> {
     const requestId = crypto.randomUUID();
-    return new Promise((resolve,reject) => {
+    const response=new Promise<unknown>((resolve,reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
         if (!operationId) {reject(new BridgeError('OFFLINE','宿主等待超时。'));return;}
@@ -75,6 +102,7 @@ export class Bridge {
         clearTimeout(timer); this.pending.delete(requestId); reject(e instanceof Error ? e : new Error(String(e)));
       }
     });
+    return name==='response.read'?response:response.then(value=>this.readSegments(value));
   }
   dispose() {
     this.port.removeEventListener('message',this.receive);
