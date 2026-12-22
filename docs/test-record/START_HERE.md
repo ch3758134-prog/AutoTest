@@ -1,5 +1,7 @@
 # AutoTest｜TEST-RECORD 后端专项：先读我
 
+> **试验分支历史资料。** 这是原 TEST-RECORD 专项交接。旧 Issue、分支和任务范围仅供追溯。判定与归档按 [H1](../r1/product-design/STATION_RECORDS.md#h1) 执行。在 `experiment/astra` 上请从[管理入口](../project-management/README.md)和[当前任务](../project-management/current/README.md)接续。
+
 **职责**：TEST/RECORD 后端研究与开发，专门把 AutoTest 自动测试用例的**步骤判定、真实测量、执行事实、日志、报告**接成可验证的完整链路，不是普通 TEST 编辑器拖放 UI，也不重画 Fluent WPF。  
 **GitHub 工作单**：[Issue #64](https://github.com/ch3758134-prog/AutoTest/issues/64)。该 Issue 的验收矩阵和职责边界属于正式任务合同。  
 **专项分支**：`feature/test-record-backend-20261119`；起点 `HOST@ffb23f8c05ec4a64b82cd781db6357685d082c04`。main 为固定系统基线，不在 main 写开发代码。  

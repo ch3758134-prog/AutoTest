@@ -1,5 +1,7 @@
 # AutoTest R1｜正式产品集成合同、当前实现与准出门槛
 
+> **试验分支历史资料。** 这是旧 R1 方案与当时的证据快照。工程登记、启动时序、执行与收尾以[当前产品定义](../product-design/AUTOTEST_SYSTEM.md)和对应业务章节为准。在 `experiment/astra` 上请从[管理入口](../../project-management/README.md)和[当前任务](../../project-management/current/README.md)接续。
+
 > 分支：`R1`。`main` 受控，不接受功能性开发直接写入。  
 > 当前状态：**产品化集成进行中 / Windows 构建未验证 / 无现场 ECU 验收 / PRODUCTION NO-GO**。  
 > 此文件不是额外的工程配置源；真实配置只有 ECU 工程资源及工位部署指针。

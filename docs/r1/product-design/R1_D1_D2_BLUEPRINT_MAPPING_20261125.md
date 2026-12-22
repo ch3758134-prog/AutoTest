@@ -1,5 +1,7 @@
 # AutoTest R1｜成熟产品 D0/D1/D2 实施与差异审查（2026-11-25）
 
+> **试验分支历史资料。** 这是 2026-11-25 的蓝图映射，保留当时的比较依据。工位采用后续确定的 [P2](STATION_RECORDS.md#p2)，扫码只准备，独立 START 后才压紧。在 `experiment/astra` 上请从[管理入口](../../project-management/README.md)和[当前任务](../../project-management/current/README.md)接续。
+
 **正式依据**：《AutoTest R1｜成熟产品目标蓝图、交互合同与自主实施指令》全文第 0—14 节。  
 **R1 实施起点**：e385071fd08148f00337c695c1b208e135378e83；仅更新 R1，不修改 main。  
 **状态声明**：已完成 D1 独立离线交互原型及首组 D2 WPF 源码整改；未经 Windows 编译、真实浏览器 DPI 走查或真实硬件验收。正式生产 **NO-GO**。

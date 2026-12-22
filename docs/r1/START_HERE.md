@@ -1,7 +1,6 @@
 # AutoTest｜R1 真实自动测试首版集成与现场交付
 
-> **历史快照提示（更新于 2026-12-09）**：下文是 2026-11-19 R1 首次启动时的研发交接记录，文中“待实施”“单 EXE”“生产选择用例/FLASH Step”等历史状态不代表当前产品。**最新项目事实、完整收敛计划与证据**请以 [当前 R1 项目管理](../project-management/current/README.md) 为准，活跃工作由 GitHub #81～#88 管理。保留本文仅供追溯。
-
+> **试验分支历史资料。** 这是 2026-11-19 的首版交接。单 EXE、生产侧选择用例、FLASH Step 和旧分工仅供追溯。在 `experiment/astra` 上请从[管理入口](../project-management/README.md)和[当前任务](../project-management/current/README.md)接续。
 
 > **负责人于 2026-11-19 决定**：全产品 UI/UX 研究由 `ui/ide-design` 专业继续独立推进；当前最紧迫的是能**实际连接、配置、运行 ECU 自动测试，并完成 CAN 烧录、执行日志和正式报告**的首版交付。R1 不再等待全 UI 研究结束，也不再从旧 G4 分支继续开发。
 
