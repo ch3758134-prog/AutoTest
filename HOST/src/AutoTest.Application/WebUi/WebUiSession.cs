@@ -14,7 +14,9 @@ namespace AutoTest.Application.WebUi;
 // One instance per trusted page. The caller owns project authorization and
 // creates a new session after navigation. No message accepts a filesystem path.
 public sealed class WebUiSession(ProjectWorkspaceService workspace, string role, string buildId,
-    Func<CancellationToken, Task<string?>>? chooseProject = null, Func<ICanFrameHub?>? canHub = null) : IAsyncDisposable
+    Func<CancellationToken, Task<string?>>? chooseProject = null, Func<ICanFrameHub?>? canHub = null,
+    Func<CancellationToken, Task<string?>>? chooseFolder = null,
+    Func<CancellationToken, Task<string?>>? chooseDbc = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -78,6 +80,10 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
         string Name, JsonElement? Scope, JsonElement? Payload, string? BaseRevision, string? OperationId);
     private sealed record Hello(string BuildId, string Entry);
     private sealed record Open(string Handle);
+    private sealed record NewProject(string Name);
+    private sealed record ProjectScope(string ProjectId);
+    private sealed record NewResource(string Name);
+    private sealed record ImportDbc(bool Replace);
     private sealed record ViewTopic(string Topic);
     private sealed record ViewUnsubscribe(string StreamId);
     private sealed record DocumentScope(string ProjectId, string AssetId, string? DocumentId);
@@ -176,7 +182,9 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
         projectId = Id(current.Definition.Id.Value),
         name = current.Definition.Name,
         assets = current.Definition.Assets.Where(a => a.Kind == ProjectWorkspaceService.TestProgramKind)
-            .Select(a => new { assetId = Id(a.Id.Value), name = a.Name, revision = a.Revision }).ToArray()
+            .Select(a => new { assetId = Id(a.Id.Value), name = a.Name, revision = a.Revision }).ToArray(),
+        resources = current.Definition.Assets.Select(a => new { assetId = Id(a.Id.Value),
+            name = a.Name, revision = a.Revision, kind = a.Kind }).ToArray()
     };
     private static object Snapshot(Entry e)
     {
@@ -223,7 +231,57 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
             {
                 Require(_ready && msg.SessionId == _id, "STALE_SESSION", "页面会话已失效。");
                 Require(role == "desktop", "NOT_ALLOWED", "此入口没有工程编辑权限。");
-                if (msg.Name == "workspace.choose")
+                if (msg.Name is "workspace.create" or "workspace.createTest" or
+                    "workspace.createFlow" or "workspace.importDbc")
+                {
+                    Require(!string.IsNullOrWhiteSpace(msg.OperationId) && msg.OperationId.Length <= 128,
+                        "INVALID_MESSAGE", "缺少操作身份。");
+                    var fingerprint = JsonSerializer.Serialize(new { msg.Name, msg.Scope, msg.Payload }, Json);
+                    if (_operations.TryGetValue(msg.OperationId!, out var prior))
+                    {
+                        Require(prior.Fingerprint == fingerprint, "STALE_REVISION", "操作身份已用于另一请求。");
+                        return Reply(requestId, prior.Result);
+                    }
+                    Require(!HasUnsavedChanges, "STALE_REVISION", "请先保存当前用例。");
+                    Require(_operations.Count < 10000, "BUSY", "会话操作数量已达上限。");
+                    if (msg.Name == "workspace.create")
+                    {
+                        Require(msg.Scope is null && chooseFolder is not null, "NOT_ALLOWED", "目录选择不可用。");
+                        var create = Parse<NewProject>(msg.Payload);
+                        var folder = await chooseFolder!(ct);
+                        Require(folder is not null, "NOT_FOUND", "已取消选择目录。");
+                        await workspace.CreateAsync(create.Name, folder!, ct);
+                        _documents.Clear(); _choices.Clear(); _choiceProjectHash = null;
+                    }
+                    else
+                    {
+                        var scope = Parse<ProjectScope>(msg.Scope);
+                        var current = workspace.Current ?? throw new UiError("NOT_FOUND", "工程未打开。");
+                        Require(scope.ProjectId == Id(current.Definition.Id.Value), "STALE_REVISION", "工程已切换。");
+                        if (msg.Name == "workspace.createTest")
+                        {
+                            var name = Parse<NewResource>(msg.Payload).Name;
+                            var plan = current.Definition.Assets.Single(a => a.Kind == ProjectWorkspaceService.TestProjectKind);
+                            await workspace.CreateAndAppendTestProgramAsync(plan.Id, plan.Revision, name, ct);
+                        }
+                        else if (msg.Name == "workspace.createFlow")
+                            await workspace.CreatePublicFlowAsync(Parse<NewResource>(msg.Payload).Name, ct);
+                        else
+                        {
+                            var replace = Parse<ImportDbc>(msg.Payload).Replace;
+                            Require(chooseDbc is not null, "NOT_ALLOWED", "DBC 选择不可用。");
+                            Require(replace || !current.Definition.Assets.Any(a => a.Kind == ProjectWorkspaceService.DbcKind),
+                                "STALE_REVISION", "工程已有 DBC，请明确确认替换。");
+                            var file = await chooseDbc!(ct);
+                            Require(file is not null, "NOT_FOUND", "已取消选择 DBC。");
+                            await workspace.ImportDbcAsync(file!, ct);
+                        }
+                        _choices.Clear(); _choiceProjectHash = null;
+                    }
+                    result = Project(workspace.Current!);
+                    _operations.Add(msg.OperationId!, (fingerprint, result));
+                }
+                else if (msg.Name == "workspace.choose")
                 {
                     Require(msg.Scope is null && msg.Payload is null && chooseProject is not null,
                         "NOT_ALLOWED", "工程选择入口不可用。");

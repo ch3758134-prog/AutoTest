@@ -11,9 +11,11 @@ Console.OutputEncoding = new UTF8Encoding(false);
 var buildId = args.Length == 1 ? args[0] : throw new ArgumentException("Build identity required");
 string? root = null, manifest = null;
 WebUiSession? session = null;
-static WebUiSession CreateSession(string build, string path) =>
+static WebUiSession CreateSession(string build, string path, string root) =>
     new WebUiSession(new ProjectWorkspaceService(), "desktop", build,
-        ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(path); });
+        ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(path); },
+        chooseFolder: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); },
+        chooseDbc: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.dbc")); });
 
 try
 {
@@ -35,6 +37,9 @@ try
                         var workspace = new ProjectWorkspaceService();
                         var project = await workspace.CreateAsync("隔离工程", root);
                         manifest = project.ManifestPath;
+                        await File.WriteAllTextAsync(Path.Combine(root, "fixture.dbc"),
+                            "VERSION \"\"\nNS_ :\nBS_:\nBU_: ECU Tester\nBO_ 291 Status: 8 ECU\n" +
+                            " SG_ Speed : 0|8@1+ (1,0) [0|255] \"km/h\" Tester\n");
                         foreach (var name in new[] { "准备", "静态驻车", "静态释放", "熄火驻车" })
                             await workspace.CreateTestProgramAsync(name);
                         var first = workspace.Current!.Definition.Assets.First(a => a.Kind == ProjectWorkspaceService.TestProgramKind);
@@ -44,14 +49,14 @@ try
                             edit.Insert(TestPhase.Test, null, null, i,
                                 StepNode.Create("Wait", "等待 " + (i + 1)).WithProperty("milliseconds", (3000 + i).ToString()));
                         await workspace.SaveTestEditorAsync(opened, edit.Current);
-                        session = CreateSession(buildId, manifest);
+                        session = CreateSession(buildId, manifest, root!);
                         session.EventPublished += Console.WriteLine;
                         result = new { ok = true };
                         break;
                     case "reopen":
                         if (manifest is null) throw new InvalidOperationException("Not initialized");
                         if (session is not null) await session.DisposeAsync();
-                        session = CreateSession(buildId, manifest);
+                        session = CreateSession(buildId, manifest, root!);
                         session.EventPublished += Console.WriteLine;
                         result = new { ok = true };
                         break;

@@ -15,6 +15,8 @@ export function Workspace({role}:{role:Role}) {
   const [doc,setDoc]=useState<TestDocument|null>(null);
   const [can,setCan]=useState<CanState|null>(null);
   const [status,setStatus]=useState('等待宿主');
+  const [createMode,setCreateMode]=useState<'project'|'test'|'flow'|'dbc'|null>(null);
+  const [createName,setCreateName]=useState('');
   const busyRef=useRef(false);
   useEffect(()=>{
     let active=true, stream:string|undefined;
@@ -76,19 +78,59 @@ export function Workspace({role}:{role:Role}) {
   }
   if(role==='production')return <main className="app"><header className="top"><strong>AutoTest</strong><span>生产检测</span></header>
     <section className="empty"><h1>生产检测</h1><p>生产工作区尚未接入。当前离线审查入口不能启动检测。</p></section></main>;
+  function openCreate(mode:'project'|'test'|'flow'|'dbc') {
+    setCreateName('');setCreateMode(mode);
+  }
+  async function create() {
+    if(!createMode)return;
+    const mode=createMode;
+    const ok=await run(async()=>{
+      if(doc?.dirty)throw new Error('请先保存当前用例。');
+      const name=mode==='project'?'workspace.create':mode==='test'?'workspace.createTest':
+        mode==='flow'?'workspace.createFlow':'workspace.importDbc';
+      const payload=mode==='dbc'?{replace:!!project?.resources.some(r=>r.kind==='dbc')}:{name:createName};
+      const scope=mode==='project'?undefined:{projectId:project?.projectId};
+      const p=projectSchema.parse(await bridge.current!.request(name,payload,scope,undefined,crypto.randomUUID()));
+      setProject(p);setStatus('工程资源已更新');
+      if(mode==='project'||mode==='test') {
+        const target=mode==='test'?p.assets[p.assets.length-1]:p.assets[0];
+        if(target) {
+          const d=documentSchema.parse(await bridge.current!.request('document.read',undefined,{projectId:p.projectId,assetId:target.assetId}));
+          setAsset(target.assetId);setDoc(d);
+        } else {setAsset('');setDoc(null);}
+      }
+    });
+    if(ok)setCreateMode(null);
+  }
   async function queryMappings(query:string,offset:number) {
     if(!doc)throw new Error('请先打开用例。');
     return mappingPage.parse(await bridge.current!.request('mapping.list',{query,offset},scope(doc)));
   }
   const navigation=<><button disabled={!ready||busy} onClick={()=>void choose()}>打开工程</button>
-    <h2>{project?.name??'工程资源'}</h2><div className="caption">测试用例</div>
+    <button disabled={!ready||busy} onClick={()=>openCreate('project')}>新建工程</button>
+    <h2>{project?.name??'工程资源'}</h2>
+    {project&&<><button disabled={busy} onClick={()=>openCreate('test')}>新建测试用例</button>
+      <button disabled={busy} onClick={()=>openCreate('flow')}>新建公共流程</button>
+      <button disabled={busy} onClick={()=>openCreate('dbc')}>导入 DBC</button></>}
+    <div className="caption">测试用例</div>
     {project?.assets.map(a=><button className={'navitem '+(a.assetId===asset?'active':'')} key={a.assetId}
-      disabled={busy} onClick={()=>void openAsset(a.assetId)}>{a.name}</button>)}</>;
+      disabled={busy} onClick={()=>void openAsset(a.assetId)}>{a.name}</button>)}
+    {project?.resources.some(r=>r.kind!=='test-program')&&<><div className="caption">其他工程资源</div>
+      {project.resources.filter(r=>r.kind!=='test-program').map(r=><div className="navitem" key={r.assetId}>
+        {r.name} <small>· {r.kind} r{r.revision}</small></div>)}</>}</>;
   return <main className="app" onKeyDown={e=>{
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(doc?.dirty&&!busy)void change('document.save',null);}
   }}>
     <header className="top"><strong>AutoTest</strong><span>工程开发</span><span className="spacer"/><small>{status}</small></header>
     {error&&<div className="error" role="alert">{error}<button onClick={()=>setError('')} aria-label="关闭错误提示">×</button></div>}
+    {createMode&&<div className="modal-backdrop"><form role="dialog" aria-modal="true" aria-label="创建或导入资源" className="dialog"
+      onSubmit={e=>{e.preventDefault();void create();}}>
+      <h2>{createMode==='project'?'新建工程':createMode==='test'?'新建测试用例':createMode==='flow'?'新建公共流程':'导入 DBC'}</h2>
+      {createMode==='dbc'?<p>{project?.resources.some(r=>r.kind==='dbc')?'导入将替换当前工程的 DBC，请确认。':'选择要导入的 DBC 文件。'}</p>:
+        <label>名称<input autoFocus required maxLength={100} value={createName} onChange={e=>setCreateName(e.target.value)}/></label>}
+      <div className="dialog-actions"><button type="button" onClick={()=>setCreateMode(null)}>取消</button>
+        <button className="primary" disabled={busy}>确认</button></div>
+    </form></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
       {doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}

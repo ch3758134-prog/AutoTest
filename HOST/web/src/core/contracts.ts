@@ -15,7 +15,8 @@ export const canState = z.object({streamId:z.string().uuid(),seq:z.string().rege
   }))});
 export type CanState = z.infer<typeof canState>;
 export const asset = z.object({assetId:z.string().uuid(),name:z.string(),revision:z.number().int().positive()});
-export const project = z.object({projectId:z.string().uuid(),name:z.string(),assets:z.array(asset)});
+export const project = z.object({projectId:z.string().uuid(),name:z.string(),assets:z.array(asset),
+  resources:z.array(asset.extend({kind:z.string()}))});
 export type Project = z.infer<typeof project>;
 export type Step = { id:string; type:string; name:string; properties:Record<string,string>; slots:Record<string,Step[]> };
 export const step: z.ZodType<Step> = z.lazy(() => z.object({id:z.string().uuid(),type:z.string(),name:z.string(),

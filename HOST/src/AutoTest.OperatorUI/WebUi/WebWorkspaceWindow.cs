@@ -81,6 +81,27 @@ public sealed class WebWorkspaceWindow : Window
         });
     }
 
+    private async Task<string?> ChooseFolderAsync(CancellationToken ct)
+    {
+        return await Dispatcher.InvokeAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var dialog = new OpenFolderDialog { Title = "选择工程父目录" };
+            return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
+        });
+    }
+
+    private async Task<string?> ChooseDbcAsync(CancellationToken ct)
+    {
+        return await Dispatcher.InvokeAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var dialog = new OpenFileDialog { Title = "选择 DBC", Filter = "DBC 文件 (*.dbc)|*.dbc",
+                CheckFileExists = true, Multiselect = false };
+            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        });
+    }
+
     private async Task InitializeAsync()
     {
         try
@@ -118,7 +139,7 @@ public sealed class WebWorkspaceWindow : Window
                 // through a new window so an in-flight save cannot cross generations.
                 if (_session is not null || !string.Equals(e.Uri, _entry, StringComparison.Ordinal))
                 { e.Cancel = true; return; }
-                _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub);
+                _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub, ChooseFolderAsync, ChooseDbcAsync);
                 _session.EventPublished += OnEvent;
             };
             core.FrameNavigationStarting += (_, e) => e.Cancel = true;
