@@ -6,7 +6,7 @@ test('UX2 saves a real wait, supports undo and reloads from disk',async ({contex
     await page.goto('https://autotest.example/desktop.html');
     await page.getByRole('button',{name:'打开工程'}).click();
     await expect(page.getByRole('heading',{name:'隔离工程'})).toBeVisible();
-    await page.getByRole('button',{name:/等待 1/}).click();
+    await page.getByRole('row',{name:/等待 1/}).dblclick();
     await page.getByRole('spinbutton',{name:'等待时间（ms）'}).fill('2250');
     await page.getByRole('button',{name:'应用属性'}).click();
     await expect(page.getByRole('button',{name:'保存',exact:true})).toBeEnabled();
@@ -20,7 +20,7 @@ test('UX2 saves a real wait, supports undo and reloads from disk',async ({contex
     await driver.send({control:'reopen'});
     await page.reload();
     await page.getByRole('button',{name:'打开工程'}).click();
-    await page.getByRole('button',{name:/等待 1/}).click();
+    await page.getByRole('row',{name:/等待 1/}).dblclick();
     await expect(page.getByRole('spinbutton',{name:'等待时间（ms）'})).toHaveValue('2250');
   } finally {await driver.close();}
 });

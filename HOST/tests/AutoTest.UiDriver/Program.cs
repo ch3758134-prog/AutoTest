@@ -11,7 +11,7 @@ Console.OutputEncoding = new UTF8Encoding(false);
 var buildId = args.Length == 1 ? args[0] : throw new ArgumentException("Build identity required");
 string? root = null, manifest = null;
 WebUiSession? session = null;
-static object CreateSession(string build, string path) =>
+static WebUiSession CreateSession(string build, string path) =>
     new WebUiSession(new ProjectWorkspaceService(), "desktop", build,
         ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(path); });
 
@@ -44,12 +44,15 @@ try
                             edit.Insert(TestPhase.Test, null, null, i,
                                 StepNode.Create("Wait", "等待 " + (i + 1)).WithProperty("milliseconds", (3000 + i).ToString()));
                         await workspace.SaveTestEditorAsync(opened, edit.Current);
-                        session = (WebUiSession)CreateSession(buildId, manifest);
+                        session = CreateSession(buildId, manifest);
+                        session.EventPublished += Console.WriteLine;
                         result = new { ok = true };
                         break;
                     case "reopen":
                         if (manifest is null) throw new InvalidOperationException("Not initialized");
-                        session = (WebUiSession)CreateSession(buildId, manifest);
+                        if (session is not null) await session.DisposeAsync();
+                        session = CreateSession(buildId, manifest);
+                        session.EventPublished += Console.WriteLine;
                         result = new { ok = true };
                         break;
                     case "inspect":
@@ -60,7 +63,10 @@ try
                         foreach (var asset in disk.Definition.Assets.Where(a => a.Kind == ProjectWorkspaceService.TestProgramKind))
                         {
                             var doc = await fresh.OpenTestEditorAsync(asset.Id);
+                            static object Node(StepNode step) => new { id = step.Id.Value, type = step.Type,
+                                slots = step.Slots.ToDictionary(s => s.Key, s => s.Value.Select(Node).ToArray()) };
                             docs.Add(new { name = asset.Name, documentId = doc.Document.Id.Value,
+                                phases = doc.Document.Phases.ToDictionary(p => p.Key.ToString(), p => p.Value.Select(Node).ToArray()),
                                 waits = doc.Document.Walk().Where(n => n.Type == "Wait")
                                     .Select(n => new { id = n.Id.Value, milliseconds = n.Properties.GetValueOrDefault("milliseconds") }).ToArray() });
                         }
@@ -86,5 +92,6 @@ try
 }
 finally
 {
+    if (session is not null) await session.DisposeAsync();
     if (root is not null && Directory.Exists(root)) Directory.Delete(root, recursive: true);
 }

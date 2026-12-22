@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AutoTest.Core;
+using AutoTest.Contracts;
 using AutoTest.Desktop.Projects;
 using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
@@ -12,7 +13,7 @@ namespace AutoTest.Application.WebUi;
 // One instance per trusted page. The caller owns project authorization and
 // creates a new session after navigation. No message accepts a filesystem path.
 public sealed class WebUiSession(ProjectWorkspaceService workspace, string role, string buildId,
-    Func<CancellationToken, Task<string?>>? chooseProject = null)
+    Func<CancellationToken, Task<string?>>? chooseProject = null, Func<ICanFrameHub?>? canHub = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -23,8 +24,27 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Entry> _documents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Fingerprint, object Result)> _operations = new(StringComparer.Ordinal);
+    private readonly StepDescriptorCatalog _catalog = StepDescriptorCatalog.Builtins();
     private bool _ready;
     private string? _grant;
+    private CanMonitorProjection? _monitor;
+    public event Action<string>? EventPublished;
+    private void PublishCan(CanMonitorProjection.State snapshot)
+    {
+        var json = JsonSerializer.Serialize(new { v = 1, kind = "event", sessionId = _id,
+            streamId = snapshot.StreamId, seq = snapshot.Seq, name = "can.snapshot",
+            scope = new { topic = "can" }, payload = snapshot }, Json);
+        EventPublished?.Invoke(json);
+    }
+    public async ValueTask DisposeAsync()
+    {
+        if (_monitor is { } monitor)
+        {
+            _monitor = null;
+            monitor.Changed -= PublishCan;
+            await monitor.DisposeAsync();
+        }
+    }
     private sealed class Entry(TestEditorSession session)
     {
         public TestEditorSession Session = session;
@@ -33,6 +53,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
         public long Saved = 1;
     }
     public string SessionId => _id;
+    public bool HasPendingOperation => _gate.CurrentCount == 0;
     public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved);
 
     // Only the native file picker or the isolated test controller may grant a
@@ -54,9 +75,52 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
         string Name, JsonElement? Scope, JsonElement? Payload, string? BaseRevision, string? OperationId);
     private sealed record Hello(string BuildId, string Entry);
     private sealed record Open(string Handle);
+    private sealed record ViewTopic(string Topic);
+    private sealed record ViewUnsubscribe(string StreamId);
     private sealed record DocumentScope(string ProjectId, string AssetId, string? DocumentId);
     private sealed record WaitEdit(string Action, string StepId, int DurationMs);
     private sealed record InsertWait(string Action, string Phase, int Index, int DurationMs);
+    private sealed record InsertStep(string Action, string Key, string Phase, string? ParentId, string? Slot, int Index);
+    private sealed record StepProperties(string Action, string StepId, string Name, Dictionary<string, string> Properties);
+    private sealed record StepDelete(string Action, string StepId);
+    private sealed record StepPlacement(string Action, string StepId, string Phase, string? ParentId, string? Slot, int Index);
+    private sealed record StepRelative(string Action, string StepId, string TargetId, bool After);
+    private object Catalog() => new
+    {
+        actions = _catalog.EditingActions.Select(a => new { a.Key, a.StepType, a.Category, a.Title,
+            a.Description, a.ContextualOnly, a.HiddenFromPalette }).ToArray(),
+        types = _catalog.Enumerate().Select(d => new { d.Type, slots = d.RequiredSlots,
+            parameters = d.Parameters.Select(p => new { p.Key, p.Label, kind = p.Kind.ToString(),
+                p.DefaultValue, p.Required, p.Minimum, p.Maximum,
+                choices = p.Choices.IsDefault ? Array.Empty<string>() : p.Choices.ToArray() }).ToArray() }).ToArray()
+    };
+    private static StepId StepIdentity(string value)
+    {
+        Require(StepId.TryParse(value, out var id) && id.Value != Guid.Empty, "INVALID_MESSAGE", "步骤身份无效。");
+        return id;
+    }
+    private static TestPhase Phase(string value)
+    {
+        Require(Enum.TryParse<TestPhase>(value, true, out var phase) && Enum.IsDefined(phase),
+            "INVALID_MESSAGE", "步骤阶段无效。");
+        return phase;
+    }
+    private static (StepId? Parent, string? Slot) Destination(Entry e, TestPhase phase,
+        string? parentId, string? slot, string type)
+    {
+        if (parentId is null)
+        {
+            Require(slot is null && type != "Case", "INVALID_MESSAGE", "CASE 只能放在 SWITCH 内。");
+            return (null, null);
+        }
+        var id = StepIdentity(parentId);
+        var parent = TestDocument.WalkNodes(e.Edit.Current.Get(phase)).SingleOrDefault(n => n.Id == id);
+        Require(parent is not null && slot is not null && parent.Slots.ContainsKey(slot),
+            "INVALID_MESSAGE", "目标步骤分支不存在。");
+        Require(parent!.Type == "Switch" && slot == "cases" ? type == "Case" : type != "Case",
+            "INVALID_MESSAGE", "CASE 只能插入 SWITCH 的 cases 分支。");
+        return (id, slot);
+    }
     private static T Parse<T>(JsonElement? element) where T : class =>
         element?.Deserialize<T>(Json) ?? throw new UiError("INVALID_MESSAGE", "请求缺少必要字段。");
     private sealed class UiError(string code, string message) : Exception(message)
@@ -67,6 +131,22 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
     {
         if (!condition) throw new UiError(code, message);
     }
+    private static void RejectDuplicateFields(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var field in element.EnumerateObject())
+            {
+                Require(names.Add(field.Name), "INVALID_MESSAGE", "消息包含重复字段。");
+                RejectDuplicateFields(field.Value);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+            foreach (var item in element.EnumerateArray()) RejectDuplicateFields(item);
+    }
+    private string Reply(string requestId, object result) => JsonSerializer.Serialize(
+        new { v = 1, kind = "reply", sessionId = _id, requestId, ok = true, result }, Json);
     private static string Id(Guid id) => id.ToString("D");
     private static object Project(OpenProjectContext current) => new
     {
@@ -99,7 +179,9 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
         try
         {
             Require(Encoding.UTF8.GetByteCount(json) <= 262144, "INVALID_MESSAGE", "消息超过大小限制。");
-            var msg = JsonSerializer.Deserialize<Message>(json, Json)
+            using var parsed = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 64 });
+            RejectDuplicateFields(parsed.RootElement);
+            var msg = parsed.RootElement.Deserialize<Message>(Json)
                 ?? throw new UiError("INVALID_MESSAGE", "消息为空。");
             requestId = msg.RequestId;
             Require(msg.V == 1 && msg.Kind == "request" && !string.IsNullOrWhiteSpace(requestId)
@@ -110,7 +192,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                 var hello = Parse<Hello>(msg.Payload);
                 Require(hello.BuildId == buildId && hello.Entry == role, "STALE_SESSION", "入口或构建版本不匹配。");
                 _ready = true;
-                result = new { sessionId = _id, role, buildId, capabilities = role == "desktop"
+                result = new { sessionId = _id, role, buildId, catalog = role == "desktop" ? Catalog() : null, capabilities = role == "desktop"
                     ? new[] { "workspace.choose", "document.read", "test.apply", "document.save", "document.close" }
                     : Array.Empty<string>() };
             }
@@ -130,6 +212,29 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                     _operations.Clear();
                     _grant = null;
                     result = Project(workspace.Current!);
+                }
+                else if (msg.Name == "view.subscribe")
+                {
+                    var topic = Parse<ViewTopic>(msg.Payload);
+                    Require(msg.Scope is null && topic.Topic == "can", "NOT_ALLOWED", "不允许订阅此主题。");
+                    if (_monitor is null)
+                    {
+                        _monitor = new CanMonitorProjection(canHub ?? (() => null));
+                        _monitor.Changed += PublishCan;
+                        _monitor.Start();
+                    }
+                    result = _monitor.Snapshot();
+                }
+                else if (msg.Name == "view.unsubscribe")
+                {
+                    var subscription = Parse<ViewUnsubscribe>(msg.Payload);
+                    Require(msg.Scope is null && _monitor is not null && subscription.StreamId == _monitor.StreamId,
+                        "STALE_SESSION", "订阅已失效。");
+                    var monitor = _monitor!;
+                    _monitor = null;
+                    monitor.Changed -= PublishCan;
+                    await monitor.DisposeAsync();
+                    result = new { unsubscribed = true };
                 }
                 else if (msg.Name == "workspace.open")
                 {
@@ -155,6 +260,14 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                     }
                     else
                     {
+                        // A completed close can be retried after its document
+                        // has been removed. Check the original operation first.
+                        var incomingFingerprint = JsonSerializer.Serialize(new { msg.Name, msg.Scope, msg.Payload, msg.BaseRevision }, Json);
+                        if (msg.OperationId is not null && _operations.TryGetValue(msg.OperationId, out var completed))
+                        {
+                            Require(completed.Fingerprint == incomingFingerprint, "STALE_REVISION", "操作身份已用于另一请求。");
+                            return Reply(requestId, completed.Result);
+                        }
                         Require(_documents.TryGetValue(scope.AssetId, out var entry), "NOT_FOUND", "文档尚未打开。");
                         var e = entry!;
                         Require(scope.DocumentId == Id(e.Edit.Current.Id.Value), "STALE_REVISION", "文档身份已变化。");
@@ -196,6 +309,54 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                                             StepNode.Create("Wait", "固定等待").WithProperty("milliseconds",
                                                 insert.DurationMs.ToString(CultureInfo.InvariantCulture)));
                                         break;
+                                    case "insert":
+                                        var add = Parse<InsertStep>(msg.Payload);
+                                        var addPhase = Phase(add.Phase);
+                                        var actionDefinition = _catalog.FindAction(add.Key);
+                                        Require(actionDefinition is not null && !actionDefinition.HiddenFromPalette &&
+                                            (!actionDefinition.ContextualOnly || actionDefinition.StepType == "Case"),
+                                            "NOT_ALLOWED", "此操作不能从步骤面板创建。");
+                                        var draft = _catalog.CreateNodeForAction(add.Key);
+                                        var destination = Destination(e, addPhase, add.ParentId, add.Slot, draft.Type);
+                                        e.Edit.Insert(addPhase, destination.Parent, destination.Slot, add.Index, draft);
+                                        break;
+                                    case "properties":
+                                        var props = Parse<StepProperties>(msg.Payload);
+                                        var propertyId = StepIdentity(props.StepId);
+                                        var original = e.Edit.Current.Walk().SingleOrDefault(n => n.Id == propertyId);
+                                        Require(original is not null && !string.IsNullOrWhiteSpace(props.Name) &&
+                                            props.Name.Length <= 200 && props.Properties.Count <= 64 &&
+                                            props.Properties.All(p => p.Value is not null && p.Value.Length <= 4096),
+                                            "INVALID_MESSAGE", "步骤属性无效。");
+                                        var descriptor = _catalog.Lookup(original!.Type);
+                                        Require(descriptor is not null && props.Properties.Keys.All(k =>
+                                            descriptor.Parameters.Any(p => p.Key == k)), "INVALID_MESSAGE", "未知步骤参数。");
+                                        var updated = original with { Name = props.Name,
+                                            Properties = original.Properties.SetItems(props.Properties) };
+                                        var problems = _catalog.ValidateParameters(updated, updated.Name, allowIncompleteSteps: true);
+                                        Require(problems.Length == 0, "INVALID_MESSAGE", string.Join("；", problems));
+                                        e.Edit.ApplyProperties(propertyId, updated.Name, updated.Properties);
+                                        break;
+                                    case "delete":
+                                        var remove = Parse<StepDelete>(msg.Payload);
+                                        e.Edit.Delete(StepIdentity(remove.StepId));
+                                        break;
+                                    case "copy":
+                                    case "move":
+                                        var place = Parse<StepPlacement>(msg.Payload);
+                                        var placedId = StepIdentity(place.StepId);
+                                        var placed = e.Edit.Current.Walk().SingleOrDefault(n => n.Id == placedId);
+                                        Require(placed is not null, "NOT_FOUND", "步骤不存在。");
+                                        var placePhase = Phase(place.Phase);
+                                        var target = Destination(e, placePhase, place.ParentId, place.Slot, placed!.Type);
+                                        if (action == "copy") e.Edit.Copy(placedId, placePhase, target.Parent, target.Slot, place.Index);
+                                        else e.Edit.Move(placedId, placePhase, target.Parent, target.Slot, place.Index);
+                                        break;
+                                    case "moveRelative":
+                                        var relative = Parse<StepRelative>(msg.Payload);
+                                        e.Edit.MoveSelectionRelative([StepIdentity(relative.StepId)],
+                                            StepIdentity(relative.TargetId), relative.After);
+                                        break;
                                     case "undo":
                                     case "redo":
                                         var fields = msg.Payload!.Value;
@@ -226,7 +387,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                     }
                 }
             }
-            return JsonSerializer.Serialize(new { v = 1, kind = "reply", sessionId = _id, requestId, ok = true, result }, Json);
+            return Reply(requestId, result);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

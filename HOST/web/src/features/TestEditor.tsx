@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import type { Catalog, Step, TestDocument } from '../core/contracts';
+
+type Phase=keyof TestDocument['phases'];
+type Place={phase:Phase;parentId:string|null;slot:string|null;index:number};
+type Row={kind:'phase'|'slot'|'step';key:string;depth:number;place:Place;step?:Step;label:string};
+const phases:Record<Phase,string>={prepare:'准备',test:'测试',cleanup:'后续操作'};
+const slots:Record<string,string>={then:'THEN',else:'ELSE',cases:'CASE',body:'步骤体'};
+function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
+  const rows:Row[]=[];
+  function visit(nodes:Step[],phase:Phase,parentId:string|null,slot:string|null,depth:number) {
+    nodes.forEach((step,index)=>{
+      const place={phase,parentId,slot,index};
+      rows.push({kind:'step',key:step.id,depth,place,step,label:step.name});
+      if(collapsed.has(step.id))return;
+      for(const [name,children] of Object.entries(step.slots)) {
+        const key=step.id+':'+name;
+        const target={phase,parentId:step.id,slot:name,index:children.length};
+        rows.push({kind:'slot',key,depth:depth+1,place:target,label:slots[name]??name});
+        if(!collapsed.has(key))visit(children,phase,step.id,name,depth+2);
+      }
+    });
+  }
+  for(const phase of Object.keys(phases) as Phase[]) {
+    rows.push({kind:'phase',key:phase,depth:0,place:{phase,parentId:null,slot:null,index:doc.phases[phase].length},label:phases[phase]});
+    if(!collapsed.has(phase))visit(doc.phases[phase],phase,null,null,1);
+  }
+  return rows;
+}
+const after=(p:Place):Place=>({...p,index:p.index+1});
+const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
+export function TestEditor({doc,catalog,busy,change}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+  change:(name:string,payload:unknown)=>Promise<boolean>}) {
+  const [selected,setSelected]=useState('');
+  const [collapsed,setCollapsed]=useState<Set<string>>(new Set());
+  const [palette,setPalette]=useState<Place|null>(null);
+  const [query,setQuery]=useState('');
+  const [editing,setEditing]=useState<Step|null>(null);
+  const [menu,setMenu]=useState<{row:Row;x:number;y:number}|null>(null);
+  const [name,setName]=useState('');
+  const [properties,setProperties]=useState<Record<string,string>>({});
+  const scroll=useRef<HTMLDivElement>(null);
+  const focusKey=useRef<string|null>(null);
+  const pendingIds=useRef<Set<string>|null>(null);
+  const rows=useMemo(()=>rowsFor(doc,collapsed),[doc,collapsed]);
+  const virtual=useVirtualizer({count:rows.length,getScrollElement:()=>scroll.current,
+    estimateSize:()=>38,getItemKey:i=>rows[i]?.key??i,overscan:8});
+  const selectedRow=rows.find(r=>r.key===selected&&r.kind==='step');
+  const descriptor=editing?catalog.types.find(t=>t.type===editing.type):undefined;
+  useEffect(()=>{
+    if(pendingIds.current) {
+      const added=rows.find(r=>r.step&&!pendingIds.current!.has(r.key));
+      if(added){setSelected(added.key);focusKey.current=added.key;virtual.scrollToIndex(rows.indexOf(added),{align:'auto'});}
+      pendingIds.current=null;
+    }
+    if(selected&&!rows.some(r=>r.key===selected))setSelected('');
+  },[rows,selected,virtual]);
+  function toggle(key:string) {
+    setCollapsed(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});
+  }
+  function openPalette(p:Place){setMenu(null);setQuery('');setPalette(p);}
+  function edit(row:Row) {
+    if(!row.step)return;
+    setMenu(null);setSelected(row.key);setEditing(row.step);
+    setName(row.step.name);setProperties({...row.step.properties});
+  }
+  async function insert(key:string) {
+    if(!palette)return;
+    const p=palette;
+    pendingIds.current=new Set(rows.filter(r=>r.step).map(r=>r.key));
+    const ok=await change('test.apply',{action:'insert',key,...p});
+    if(ok)setPalette(null);else pendingIds.current=null;
+  }
+  async function duplicate(row:Row) {
+    setMenu(null);pendingIds.current=new Set(rows.filter(r=>r.step).map(r=>r.key));
+    const ok=await change('test.apply',{action:'copy',stepId:row.key,...after(row.place)});
+    if(!ok)pendingIds.current=null;
+  }
+  function move(row:Row,direction:number) {
+    const target=rows.find(r=>r.step&&sameList(r.place,row.place)&&r.place.index===row.place.index+direction);
+    setMenu(null);
+    if(target)void change('test.apply',{action:'moveRelative',stepId:row.key,targetId:target.key,after:direction>0});
+  }
+  function showMenu(e:MouseEvent,row:Row) {
+    e.preventDefault();setSelected(row.key);
+    setMenu({row,x:Math.max(0,Math.min(e.clientX,window.innerWidth-205)),y:Math.max(0,Math.min(e.clientY,window.innerHeight-280))});
+  }
+  function navigate(e:KeyboardEvent,row:Row) {
+    if(e.target!==e.currentTarget)return;
+    if(e.key==='Enter'){e.preventDefault();edit(row);return;}
+    if(e.key==='Insert'){e.preventDefault();openPalette(after(row.place));return;}
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      e.preventDefault();if(row.step&&Object.keys(row.step.slots).length) {
+        const want=e.key==='ArrowLeft';
+        if(collapsed.has(row.key)!==want)toggle(row.key);
+      } return;
+    }
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+      e.preventDefault();const steps=rows.filter(r=>r.kind==='step');
+      const index=steps.findIndex(r=>r.key===row.key)+(e.key==='ArrowDown'?1:-1);
+      const next=steps[index];if(!next)return;
+      setSelected(next.key);focusKey.current=next.key;virtual.scrollToIndex(rows.indexOf(next),{align:'auto'});
+      requestAnimationFrame(()=>scroll.current?.querySelector<HTMLElement>('[data-step-id="'+next.key+'"]')?.focus());
+    }
+  }
+  const available=catalog.actions.filter(a=>!a.hiddenFromPalette &&
+    (a.contextualOnly ? a.stepType==='Case'&&palette?.slot==='cases' : palette?.slot!=='cases') &&
+    (a.title+' '+a.category+' '+a.key).toLowerCase().includes(query.toLowerCase()));
+  return <>
+    <div className="toolbar"><h1>{doc.name}</h1><span className="badge">{doc.dirty?'未保存':'已保存'}</span><span className="spacer"/>
+      <button disabled={busy||!doc.canUndo} onClick={()=>void change('test.apply',{action:'undo'})}>撤销</button>
+      <button disabled={busy||!doc.canRedo} onClick={()=>void change('test.apply',{action:'redo'})}>重做</button>
+      <button disabled={busy} onClick={()=>openPalette(selectedRow?after(selectedRow.place):{phase:'test',parentId:null,slot:null,index:doc.phases.test.length})}>插入步骤</button>
+      <button disabled={busy||!selectedRow} onClick={()=>selectedRow&&edit(selectedRow)}>编辑属性</button>
+      <button className="primary" disabled={busy||!doc.dirty} onClick={()=>void change('document.save',null)}>保存</button>
+    </div>
+    <div className="tablehead step-grid"><span>序号</span><span>步骤</span><span>对象与参数</span><span>时序 / 类型</span></div>
+    <div className="step-scroll" ref={scroll} role="treegrid" aria-label="测试步骤">
+      <div style={{height:virtual.getTotalSize(),position:'relative'}}>
+        {virtual.getVirtualItems().map(item=>{
+          const row=rows[item.index];if(!row)return null;
+          const s=row.step, hasChildren=s&&Object.keys(s.slots).length>0;
+          const summary=s?Object.entries(s.properties).filter(([k,v])=>v&&!k.startsWith('editor.')&&!k.startsWith('result.')).map(([k,v])=>k+'='+v).join(' · '):'';
+          return <div key={row.key} data-index={item.index} ref={virtual.measureElement}
+            className={'tree-row '+row.kind+(selected===row.key?' selected':'')}
+            style={{position:'absolute',top:0,left:0,width:'100%',transform:'translateY('+item.start+'px)'}}
+            {...(s?{role:'row',tabIndex:selected===row.key?0:-1,'data-step-id':s.id,'aria-selected':selected===s.id,
+              'aria-label':s.name+' '+s.type,onKeyDown:(e:KeyboardEvent)=>navigate(e,row),
+              onClick:()=>setSelected(row.key),onDoubleClick:()=>edit(row),onContextMenu:(e:MouseEvent)=>showMenu(e,row)}:{})}>
+            {s ? <div className="step-grid">
+              <span className="step-index">{item.index+1}</span>
+              <span className="step-name" style={{paddingInlineStart:row.depth*12}}>
+                {hasChildren&&<button className="disclosure" aria-label={(collapsed.has(row.key)?'展开 ':'折叠 ')+s.name}
+                  onClick={e=>{e.stopPropagation();toggle(row.key);}}>{collapsed.has(row.key)?'▸':'▾'}</button>}
+                {s.name}</span><span className="step-summary">{summary||'—'}</span><span>{s.type}</span>
+            </div> : <div className="group-row" style={{paddingInlineStart:12+row.depth*12}}>
+              <button className="disclosure" onClick={()=>toggle(row.key)} aria-label={(collapsed.has(row.key)?'展开 ':'折叠 ')+row.label}>{collapsed.has(row.key)?'▸':'▾'}</button>
+              <strong>{row.label}</strong><span className="spacer"/>
+              <button disabled={busy} onClick={()=>openPalette(row.place)}>添加步骤</button>
+            </div>}
+          </div>;
+        })}
+      </div>
+    </div>
+    <footer className="statusbar">{selectedRow?.step?.name??'未选择步骤'} · {doc.dirty?'有未保存修改':'文档已保存'} · 修订 {doc.revision}</footer>
+    {menu&&<><div className="menu-dismiss" onClick={()=>setMenu(null)}/>
+      <div className="context-menu" role="menu" style={{left:menu.x,top:menu.y}} onKeyDown={e=>{if(e.key==='Escape')setMenu(null);}}>
+        <button role="menuitem" onClick={()=>edit(menu.row)}>编辑属性</button>
+        <button role="menuitem" onClick={()=>openPalette(after(menu.row.place))}>在后面插入</button>
+        <button role="menuitem" onClick={()=>void duplicate(menu.row)}>复制步骤</button>
+        <button role="menuitem" onClick={()=>move(menu.row,-1)}>上移</button>
+        <button role="menuitem" onClick={()=>move(menu.row,1)}>下移</button>
+        <button role="menuitem" onClick={()=>{setMenu(null);void change('test.apply',{action:'delete',stepId:menu.row.key});}}>删除</button>
+      </div></>}
+    {palette&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="插入步骤" className="dialog">
+      <h2>插入步骤</h2><p>{phases[palette.phase]} · {palette.slot??'阶段'} · 位置 {palette.index+1}</p>
+      <input autoFocus aria-label="搜索步骤" placeholder="搜索步骤" value={query} onChange={e=>setQuery(e.target.value)}/>
+      <div className="palette-list">{available.map(a=><button key={a.key} disabled={busy} onClick={()=>void insert(a.key)}>
+        <strong>{a.title}</strong><small>{a.category} · {a.description}</small></button>)}
+        {!available.length&&<p>没有符合当前分支的步骤。</p>}</div>
+      <div className="dialog-actions"><button onClick={()=>setPalette(null)}>取消</button></div>
+    </section></div>}
+    {editing&&descriptor&&<div className="modal-backdrop"><form role="dialog" aria-modal="true" aria-label="步骤属性" className="dialog"
+      onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setEditing(null);}}}
+      onSubmit={e=>{e.preventDefault();const values=Object.fromEntries(descriptor.parameters.map(p=>[p.key,properties[p.key]??p.defaultValue]));
+        void change('test.apply',{action:'properties',stepId:editing.id,name,properties:values}).then(ok=>{if(ok)setEditing(null);});}}>
+      <h2>步骤属性 · {editing.type}</h2>
+      <label>步骤名称<input autoFocus required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
+      <div className="inspector-fields">{descriptor.parameters.map(p=><label key={p.key}>{p.label}
+        {p.kind==='Choice'&&p.choices.length ? <select value={properties[p.key]??p.defaultValue}
+          onChange={e=>setProperties(v=>({...v,[p.key]:e.target.value}))}>{p.choices.map(c=><option key={c}>{c}</option>)}</select> :
+          <input type={p.kind==='Integer'||p.kind==='Number'?'number':'text'} step={p.kind==='Integer'?1:'any'}
+            {...(p.minimum!==null?{min:p.minimum}:{})} {...(p.maximum!==null?{max:p.maximum}:{})}
+            value={properties[p.key]??p.defaultValue} onChange={e=>setProperties(v=>({...v,[p.key]:e.target.value}))}/>}
+      </label>)}</div>
+      <div className="dialog-actions"><button type="button" onClick={()=>setEditing(null)}>取消</button>
+        <button className="primary" disabled={busy}>应用属性</button></div>
+    </form></div>}
+  </>;
+}

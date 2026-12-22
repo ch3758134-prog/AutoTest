@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using AutoTest.Application.WebUi;
 using AutoTest.Desktop.Projects;
+using AutoTest.Contracts;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Microsoft.Win32;
@@ -18,15 +19,17 @@ public sealed class WebWorkspaceWindow : Window
     private const string Host = "autotest.example";
     private readonly string _role;
     private readonly ProjectWorkspaceService _workspace;
+    private readonly Func<ICanFrameHub?>? _canHub;
     private readonly WebView2 _view = new();
     private readonly TextBlock _status = new() { Text = "正在加载工作区…", Margin = new Thickness(12) };
     private WebUiSession? _session;
     private string _entry = "";
     private bool _closed;
 
-    public WebWorkspaceWindow(ProjectWorkspaceService workspace, string role)
+    public WebWorkspaceWindow(ProjectWorkspaceService workspace, string role, Func<ICanFrameHub?>? canHub = null)
     {
         _workspace = workspace;
+        _canHub = canHub;
         _role = role is "desktop" or "production" ? role : throw new ArgumentException("Invalid role.");
         Title = role == "desktop" ? "AutoTest · 工程开发" : "AutoTest · 生产检测";
         WindowState = WindowState.Maximized;
@@ -37,12 +40,28 @@ public sealed class WebWorkspaceWindow : Window
         Loaded += async (_, _) => await InitializeAsync();
         Closing += (_, e) =>
         {
+            if (_session?.HasPendingOperation == true)
+            {
+                e.Cancel = true;
+                MessageBox.Show(this, "操作正在处理，请等待结果后关闭。", "关闭工作区",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             if (_session?.HasUnsavedChanges == true &&
                 MessageBox.Show(this, "有用例尚未保存。是否放弃这些修改并关闭？", "关闭工作区",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 e.Cancel = true;
         };
-        Closed += (_, _) => { _closed = true; _view.Dispose(); };
+        Closed += async (_, _) =>
+        {
+            _closed = true;
+            if (_session is { } session)
+            {
+                session.EventPublished -= OnEvent;
+                await session.DisposeAsync();
+            }
+            _view.Dispose();
+        };
     }
 
     private async Task<string?> ChooseAsync(CancellationToken ct)
@@ -83,7 +102,6 @@ public sealed class WebWorkspaceWindow : Window
                     throw new InvalidDataException("界面资源校验失败：" + file.Name);
             }
             _entry = "https://" + Host + "/" + _role + ".html";
-            _session = new WebUiSession(_workspace, _role, build, ChooseAsync);
             var data = Path.Combine(Path.GetTempPath(), "AutoTest-WebView", _role, Environment.ProcessId.ToString());
             var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: data);
             await _view.EnsureCoreWebView2Async(environment);
@@ -94,7 +112,15 @@ public sealed class WebWorkspaceWindow : Window
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.SetVirtualHostNameToFolderMapping(Host, folder, CoreWebView2HostResourceAccessKind.Deny);
-            core.NavigationStarting += (_, e) => { if (!string.Equals(e.Uri, _entry, StringComparison.Ordinal)) e.Cancel = true; };
+            core.NavigationStarting += (_, e) =>
+            {
+                // A live editing session owns its in-memory documents. Reload
+                // through a new window so an in-flight save cannot cross generations.
+                if (_session is not null || !string.Equals(e.Uri, _entry, StringComparison.Ordinal))
+                { e.Cancel = true; return; }
+                _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub);
+                _session.EventPublished += OnEvent;
+            };
             core.FrameNavigationStarting += (_, e) => e.Cancel = true;
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.DownloadStarting += (_, e) => { e.Cancel = true; };
@@ -115,14 +141,26 @@ public sealed class WebWorkspaceWindow : Window
         }
     }
 
+    private void OnEvent(string json)
+    {
+        if (_closed) return;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (!_closed && _view.CoreWebView2 is { } core &&
+                string.Equals(core.Source, _entry, StringComparison.Ordinal))
+                core.PostWebMessageAsJson(json);
+        });
+    }
+
     private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (_closed || _session is null || !string.Equals(e.Source, _entry, StringComparison.Ordinal) ||
             !string.Equals(_view.CoreWebView2.Source, _entry, StringComparison.Ordinal)) return;
+        var session = _session;
         try
         {
-            var response = await _session.HandleAsync(e.WebMessageAsJson);
-            if (!_closed && string.Equals(_view.CoreWebView2.Source, _entry, StringComparison.Ordinal))
+            var response = await session.HandleAsync(e.WebMessageAsJson);
+            if (!_closed && ReferenceEquals(session, _session) && string.Equals(_view.CoreWebView2.Source, _entry, StringComparison.Ordinal))
                 _view.CoreWebView2.PostWebMessageAsJson(response);
         }
         catch (Exception error) when (error is not OutOfMemoryException)

@@ -1,26 +1,27 @@
 <Project>
-  <ItemGroup><WebInput Include="$(MSBuildThisFileDirectory)web/src/**/*;$(MSBuildThisFileDirectory)web/scripts/**/*;$(MSBuildThisFileDirectory)web/*.json;$(MSBuildThisFileDirectory)web/*.html;$(MSBuildThisFileDirectory)web/vite.config.ts" /></ItemGroup>
   <Target Name="BuildAutoTestWebWorkspace" BeforeTargets="Build"
           Condition="'$(MSBuildProjectName)' == 'AutoTest.OperatorUI'">
-    <ItemGroup>
-      <WebInput Include="$(MSBuildThisFileDirectory)web/src/**/*;$(MSBuildThisFileDirectory)web/scripts/**/*;$(MSBuildThisFileDirectory)web/*.json;$(MSBuildThisFileDirectory)web/*.html;$(MSBuildThisFileDirectory)web/vite.config.ts" />
-    </ItemGroup>
-    <Exec Condition="!Exists('$(MSBuildThisFileDirectory)web/node_modules/.package-lock.json')"
-          WorkingDirectory="$(MSBuildThisFileDirectory)web" Command="npm ci --no-audit --no-fund" />
-    <CallTarget Targets="CompileAutoTestWebWorkspace" />
-  </Target>
-  <Target Name="CompileAutoTestWebWorkspace" Inputs="@(WebInput)"
-          Outputs="$(MSBuildThisFileDirectory)web/dist/manifest.json">
+    <CallTarget Targets="EnsureAutoTestWebDependencies" />
     <Exec WorkingDirectory="$(MSBuildThisFileDirectory)web" Command="npm run build" />
+  </Target>
+  <Target Name="EnsureAutoTestWebDependencies"
+          Inputs="$(MSBuildThisFileDirectory)web/package.json;$(MSBuildThisFileDirectory)web/package-lock.json"
+          Outputs="$(MSBuildThisFileDirectory)web/node_modules/.autotest-lock-restored">
+    <Exec WorkingDirectory="$(MSBuildThisFileDirectory)web" Command="npm ci --no-audit --no-fund" />
+    <WriteLinesToFile File="$(MSBuildThisFileDirectory)web/node_modules/.autotest-lock-restored" Lines="restored" Overwrite="true" />
   </Target>
   <Target Name="CopyAutoTestWebWorkspace" AfterTargets="Build"
           Condition="'$(MSBuildProjectName)' == 'AutoTest.Desktop' Or '$(MSBuildProjectName)' == 'AutoTest.Production'">
     <Error Condition="!Exists('$(MSBuildThisFileDirectory)web/dist/manifest.json')" Text="AutoTest web workspace manifest is missing." />
+    <!-- Only remove a directory bearing our generated manifest. This prevents
+         obsolete Vite chunks from being carried into the next build. -->
+    <RemoveDir Directories="$(TargetDir)web" Condition="'$(TargetDir)' != '' And Exists('$(TargetDir)web/manifest.json')" />
     <ItemGroup><WebOutput Include="$(MSBuildThisFileDirectory)web/dist/**/*" /></ItemGroup>
     <Copy SourceFiles="@(WebOutput)" DestinationFiles="@(WebOutput->'$(TargetDir)web/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="PublishAutoTestWebWorkspace" AfterTargets="Publish"
           Condition="'$(MSBuildProjectName)' == 'AutoTest.Desktop' Or '$(MSBuildProjectName)' == 'AutoTest.Production'">
+    <RemoveDir Directories="$(PublishDir)web" Condition="'$(PublishDir)' != '' And Exists('$(PublishDir)web/manifest.json')" />
     <ItemGroup><WebPublish Include="$(MSBuildThisFileDirectory)web/dist/**/*" /></ItemGroup>
     <Copy SourceFiles="@(WebPublish)" DestinationFiles="@(WebPublish->'$(PublishDir)web/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>

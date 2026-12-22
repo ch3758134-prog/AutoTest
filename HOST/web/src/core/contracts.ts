@@ -1,4 +1,19 @@
 import { z } from 'zod';
+export const catalogSchema = z.object({
+  actions:z.array(z.object({key:z.string(),stepType:z.string(),category:z.string(),title:z.string(),
+    description:z.string(),contextualOnly:z.boolean(),hiddenFromPalette:z.boolean()})),
+  types:z.array(z.object({type:z.string(),slots:z.array(z.string()),parameters:z.array(z.object({
+    key:z.string(),label:z.string(),kind:z.string(),defaultValue:z.string(),required:z.boolean(),
+    minimum:z.number().nullable(),maximum:z.number().nullable(),choices:z.array(z.string())
+  }))}))
+});
+export type Catalog = z.infer<typeof catalogSchema>;
+export const canState = z.object({streamId:z.string().uuid(),seq:z.string().regex(/^\d+$/),
+  connected:z.boolean(),fault:z.string().nullable(),rows:z.array(z.object({
+    role:z.string(),extended:z.boolean(),id:z.string(),data:z.string(),time:z.string(),
+    count:z.string(),quality:z.string(),lost:z.string()
+  }))});
+export type CanState = z.infer<typeof canState>;
 export const asset = z.object({assetId:z.string().uuid(),name:z.string(),revision:z.number().int().positive()});
 export const project = z.object({projectId:z.string().uuid(),name:z.string(),assets:z.array(asset)});
 export type Project = z.infer<typeof project>;

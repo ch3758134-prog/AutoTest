@@ -140,6 +140,7 @@ public partial class App : PrismApplication
 
     protected override Window CreateShell() => _webUiReview
         ? new AutoTest.OperatorUI.WebUi.WebWorkspaceWindow(
-            Container.Resolve<AutoTest.Desktop.Projects.ProjectWorkspaceService>(), "desktop")
+            Container.Resolve<AutoTest.Desktop.Projects.ProjectWorkspaceService>(), "desktop",
+            () => Container.Resolve<AutoTest.Application.Production.HardwareConnectionService>().ConnectedCanHub)
         : Container.Resolve<MainWindow>();
 }

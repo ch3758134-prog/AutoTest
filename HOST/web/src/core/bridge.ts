@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { catalogSchema, canState, type CanState } from './contracts';
 declare const __BUILD_ID__: string;
 export const buildId = __BUILD_ID__;
 export type Role = 'desktop' | 'production';
@@ -17,6 +18,7 @@ export class Bridge {
   private session: string | null = null;
   private pending = new Map<string, { resolve:(v:unknown)=>void; reject:(e:Error)=>void; timer: ReturnType<typeof setTimeout> }>();
   private readonly port: MessagePort;
+  private listeners = new Set<(state:CanState)=>void>();
   constructor() {
     const port = window.chrome?.webview;
     if (!port) throw new BridgeError('OFFLINE','宿主消息通道不可用。');
@@ -24,6 +26,15 @@ export class Bridge {
     port.addEventListener('message', this.receive);
   }
   private receive = (event: MessageEvent) => {
+    const notification=z.object({v:z.literal(1),kind:z.literal('event'),sessionId:z.string(),
+      streamId:z.string(),seq:z.string(),name:z.literal('can.snapshot'),
+      scope:z.object({topic:z.literal('can')}),payload:canState}).safeParse(event.data);
+    if(notification.success) {
+      const n=notification.data;
+      if(n.sessionId===this.session && n.streamId===n.payload.streamId && n.seq===n.payload.seq)
+        for(const listener of this.listeners) listener(n.payload);
+      return;
+    }
     const parsed = reply.safeParse(event.data);
     if (!parsed.success) return;
     const r = parsed.data, item = this.pending.get(r.requestId);
@@ -32,11 +43,15 @@ export class Bridge {
     if (r.ok) item.resolve(r.result); else item.reject(new BridgeError(r.error.code, r.error.message));
   };
   async hello(role: Role) {
-    const data = z.object({sessionId:z.string(),role:z.enum(['desktop','production']),buildId:z.string(),capabilities:z.array(z.string())}).parse(
+    const data = z.object({sessionId:z.string(),role:z.enum(['desktop','production']),buildId:z.string(),capabilities:z.array(z.string()),catalog:catalogSchema.nullable()}).parse(
       await this.request('ui.hello', { buildId, entry: role }));
     if (data.role !== role || data.buildId !== buildId) throw new BridgeError('STALE_SESSION','入口版本不匹配。');
     this.session = data.sessionId;
     return data;
+  }
+  subscribeCan(listener:(state:CanState)=>void) {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
   }
   request(name: string, payload?: unknown, scope?: unknown, baseRevision?: string, operationId?: string): Promise<unknown> {
     const requestId = crypto.randomUUID();
@@ -58,6 +73,6 @@ export class Bridge {
   dispose() {
     this.port.removeEventListener('message',this.receive);
     for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new BridgeError('STALE_SESSION','页面已关闭。')); }
-    this.pending.clear(); this.session = null;
+    this.pending.clear(); this.listeners.clear(); this.session = null;
   }
 }

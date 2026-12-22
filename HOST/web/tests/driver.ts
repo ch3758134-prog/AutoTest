@@ -20,6 +20,12 @@ export async function attach(context:BrowserContext,page:Page) {
   const waiting:{resolve:(v:unknown)=>void;reject:(e:Error)=>void}[]=[];
   const lines=createInterface({input:child.stdout});
   lines.on('line',line=>{
+    let parsed:unknown;
+    try {parsed=JSON.parse(line);} catch { /* handled as a reply below */ }
+    if(parsed && typeof parsed==='object' && 'kind' in parsed && parsed.kind==='event') {
+      void page.evaluate(data=>window.dispatchEvent(new CustomEvent('__autotest-test-event',{detail:data})),parsed).catch(()=>{});
+      return;
+    }
     const next=waiting.shift();if(!next) return;
     try {const value=JSON.parse(line) as {controlError?:string};if(value.controlError) next.reject(new Error(value.controlError)); else next.resolve(value);}
     catch(e){next.reject(e instanceof Error?e:new Error(String(e)));}
@@ -48,6 +54,10 @@ export async function attach(context:BrowserContext,page:Page) {
   await context.addInitScript(()=>{
     type Listener=(event:MessageEvent)=>void;
     const listeners=new Set<Listener>();
+    window.addEventListener('__autotest-test-event',e=>{
+      const event=new MessageEvent('message',{data:(e as CustomEvent<unknown>).detail});
+      for(const listener of listeners)listener(event);
+    });
     const port={
       postMessage(message:unknown) {
         const send=(window as unknown as {__autoTestTransport:(m:unknown)=>Promise<unknown>}).__autoTestTransport;
