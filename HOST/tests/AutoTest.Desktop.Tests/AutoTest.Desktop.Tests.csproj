@@ -83,6 +83,9 @@
     <None Include="../../src/AutoTest.Desktop/Shell/MainWindow.xaml"
           Link="WorkbenchContracts/MainWindow.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/AutoTest.Desktop/Shell/MainWindow.xaml.cs"
+          Link="SourceContracts/MainWindow.xaml.cs"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/AutoTest.Desktop/Dbc/DbcWorkbenchView.xaml"
           Link="WorkbenchContracts/DbcWorkbenchView.xaml"
           CopyToOutputDirectory="PreserveNewest" />
