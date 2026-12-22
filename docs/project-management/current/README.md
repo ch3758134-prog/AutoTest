@@ -4,7 +4,7 @@
 
 ## 当前接续点
 
-**当前源码候选。** [`6120e6003bdb87700f2968cec2083ddb1daf4cb9`](https://github.com/ch3758134-prog/AutoTest/commit/6120e6003bdb87700f2968cec2083ddb1daf4cb9) 位于 `experiment/astra`，远端回读与本地 SHA 一致。基于 [R1@042d179da9a2bd5d1653b4e246427dcd7b9bd407](https://github.com/ch3758134-prog/AutoTest/commit/042d179da9a2bd5d1653b4e246427dcd7b9bd407)。本轮没有修改 `R1`、`main`、固件或现场工程数据。
+**当前源码候选。** [`08938369ce6bce4c57ddfd972966c0cf4377bc88`](https://github.com/ch3758134-prog/AutoTest/commit/08938369ce6bce4c57ddfd972966c0cf4377bc88) 位于 `experiment/astra`，基于 [R1@042d179da9a2bd5d1653b4e246427dcd7b9bd407](https://github.com/ch3758134-prog/AutoTest/commit/042d179da9a2bd5d1653b4e246427dcd7b9bd407)。本轮没有修改 `R1`、`main`、固件或现场工程数据。
 
 **2026-12-21 Release 验证。** 在 Windows 工作树对 `HOST\AutoTest.sln` 执行 Restore、Release Build 和完整 Tests。Restore 与 Build 成功，Build 为 0 warning、0 error。全量测试 1560/1560 通过，0 失败：Testing 136、Devices 155、Specialists 185、Projects 117、Records 114、Contracts 5、Desktop 625、Application 223。日志为 `%TEMP%\AutoTest-astra-ui-fix-restore-final2-20261221.log`、`%TEMP%\AutoTest-astra-ui-fix-release-build-final2-20261221.log`、`%TEMP%\AutoTest-astra-ui-fix-solution-tests-final2-20261221.log`。Desktop 新增的测试覆盖 Syncfusion TreeGrid 列宽枚举、CAN 面板宽度下限及拖动后重新应用布局。
 
@@ -29,7 +29,7 @@
 
 每行必须能回答两个问题。正常操作如何被确认？条件改变后，系统最容易在哪里给出错误答案？表内描述验证范围，已有能力经核对后保留。证据栏仅索引试验观察，不改变 R1 正式工作状态。
 
-**当前候选的场景覆盖口径。** `6120e60` 的全量自动化套件及下列代表性测试类均已通过，但本轮没有完整执行任何一条 E/P/T/H/U 端到端场景。表中测试类仅证明其自动化子条件，不能推定窗口操作、连续流程或实物结果通过。`未端到端` 是本候选的明确验证缺口。
+**当前候选的场景覆盖口径。** `08938369` 的全量自动化套件及下列代表性测试类均已通过，但本轮没有完整执行任何一条 E/P/T/H/U 端到端场景。表中测试类仅证明其自动化子条件，不能推定窗口操作、连续流程或实物结果通过。`未端到端` 是本候选的明确验证缺口。
 
 | 编号 | 用真实对象完成的任务 | 必查反例与判定 | 证据 |
 |---|---|---|---|
