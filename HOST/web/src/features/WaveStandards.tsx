@@ -9,10 +9,10 @@ const standardView=z.object({standardId:z.string().uuid(),name:z.string(),
     points:z.array(z.object({seconds:z.number(),value:z.number()}))}))});
 type Request=(name:string,payload?:unknown,mutate?:boolean)=>Promise<unknown>;
 type Point={seconds:number;value:number};
-export function WaveChart({points,label}:{points:Point[];label:string}) {
+export function WaveChart({points,label,timeRange}:{points:Point[];label:string;timeRange?:{first:number;last:number}}) {
   const low=points.reduce((v,p)=>Math.min(v,p.value),Infinity);
   const high=points.reduce((v,p)=>Math.max(v,p.value),-Infinity);
-  const first=points[0]?.seconds??0,last=points[points.length-1]?.seconds??1;
+  const first=timeRange?.first??points[0]?.seconds??0,last=timeRange?.last??points[points.length-1]?.seconds??1;
   const line=points.map(p=>`${24+752*(p.seconds-first)/(last-first||1)},${176-152*(p.value-low)/(high-low||1)}`).join(' ');
   return <svg viewBox="0 0 800 200" role="img" aria-label={label} className="wave-chart">
     <path d="M24 16 V176 H776" fill="none" stroke="currentColor"/>
@@ -39,9 +39,13 @@ export function WaveStandards({request}:{request:Request}) {
     {!groups.length&&<p>当前工程没有已登记的标准波形。</p>}
     <div className="wave-controls">{groups.map(g=><button key={g.standardId} onClick={()=>void open(g.standardId)}>
       {g.name} · {g.channels.length} 路</button>)}</div>
-    {view&&<><h3>{view.name}</h3>{view.channels.map((c,i)=><section key={i}>
+    {view&&<><h3>{view.name}</h3>{(()=>{
+      const times=view.channels.flatMap(c=>c.points.map(p=>p.seconds));
+      const timeRange=times.length?{first:Math.min(...times),last:Math.max(...times)}:undefined;
+      return view.channels.map((c,i)=><section key={i}>
       <h3>{c.signal} · {c.canId} · {c.unit}</h3><p>{c.quality.code} · {c.quality.reason}</p>
-      <WaveChart points={c.points} label={c.signal+' 标准曲线'}/>
-    </section>)}</>}
+      <WaveChart points={c.points} label={c.signal+' 标准曲线'} {...(timeRange?{timeRange}:{})}/>
+    </section>);
+    })()}</>}
   </section>;
 }

@@ -1,6 +1,40 @@
 import { test, expect } from '@playwright/test';
 import { attach } from './driver';
 
+test('multi-channel standard uses verified common time and preserves channel identity',async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    await driver.send({control:'prepare-wave-group'});
+    await page.goto('https://autotest.example/desktop.html');
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await page.getByRole('button',{name:'导入 DBC'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await expect(page.getByRole('button',{name:/fixture · DBC/})).toBeVisible();
+    await driver.send({control:'seed-wave-group'});
+    await page.getByRole('button',{name:'导入波形证据'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await driver.send({control:'select-second-wave'});
+    await page.getByRole('button',{name:'导入波形证据'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await driver.send({control:'select-third-wave'});
+    await page.getByRole('button',{name:'导入波形证据'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await page.getByRole('button',{name:/fixture.wave · 波形证据/}).click();
+    await page.getByRole('checkbox',{name:'fixture2.wave'}).check();
+    await page.getByLabel('标准名称').fill('双通道标准');
+    await page.getByRole('checkbox',{name:'fixture3.wave'}).check();
+    await page.getByRole('button',{name:'保存标准波形'}).click();
+    await expect(page.getByRole('alert')).toContainText('没有共同观测区间');
+    await page.getByRole('checkbox',{name:'fixture3.wave'}).uncheck();
+    await page.getByRole('button',{name:'保存标准波形'}).click();
+    await expect(page.getByRole('status')).toContainText('标准已保存');
+    await page.getByRole('button',{name:'标准波形',exact:true}).click();
+    await page.getByRole('button',{name:'双通道标准 · 2 路'}).click();
+    await expect(page.getByRole('img',{name:'Speed 标准曲线'})).toBeVisible();
+    await expect(page.getByRole('img',{name:'Torque 标准曲线'})).toBeVisible();
+  } finally {await driver.close();}
+});
+
 test('wave A/B drag previews locally and reads the committed interval on release',async({context,page})=>{
   const driver=await attach(context,page);
   try {

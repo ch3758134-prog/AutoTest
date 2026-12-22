@@ -20,13 +20,14 @@ var buildId = args.Length is 1 or 2 ? args[0] : throw new ArgumentException("Bui
 var role = args.Length == 2 ? args[1] : "desktop";
 if (role is not ("desktop" or "production")) throw new ArgumentException("Unknown role");
 string? root = null, manifest = null;
+string waveFile = "fixture.wave.json";
 WebUiSession? session = null;
-static WebUiSession CreateSession(string build, string path, string root, string role) =>
+static WebUiSession CreateSession(string build, string path, string root, string role, Func<string> waveFile) =>
     new WebUiSession(new ProjectWorkspaceService(), role, build,
         ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(path); },
         chooseFolder: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); },
         chooseDbc: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.dbc")); },
-        chooseWave: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.wave.json")); },
+        chooseWave: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, waveFile())); },
         chooseFirmware: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.hex")); },
         chooseRecords: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "development.sqlite")); },
         chooseExport: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); },
@@ -77,7 +78,7 @@ try
                             edit.Insert(TestPhase.Test, null, null, i,
                                 StepNode.Create("Wait", "等待 " + (i + 1)).WithProperty("milliseconds", (3000 + i).ToString()));
                         await workspace.SaveTestEditorAsync(opened, edit.Current);
-                        session = CreateSession(buildId, manifest, root!, role);
+                        session = CreateSession(buildId, manifest, root!, role, () => waveFile);
                         session.EventPublished += Console.WriteLine;
                         result = new { ok = true };
                         break;
@@ -157,6 +158,47 @@ try
                         await File.WriteAllBytesAsync(Path.Combine(root, "fixture.wave.json"), WaveEvidenceCodec.Write(capture));
                         result = new { ok = true };
                         break;
+                    case "prepare-wave-group":
+                        if (root is null) throw new InvalidOperationException("Not initialized");
+                        await File.WriteAllTextAsync(Path.Combine(root, "fixture.dbc"),
+                            "VERSION \"\"\nNS_ :\nBS_:\nBU_: ECU Tester\nBO_ 291 Status: 8 ECU\n" +
+                            " SG_ Speed : 0|8@1+ (1,0) [0|255] \"km/h\" Tester\n" +
+                            " SG_ Torque : 8|8@1+ (1,0) [0|255] \"Nm\" Tester\n");
+                        result = new { ok = true };
+                        break;
+                    case "seed-wave-group":
+                        if (manifest is null || root is null) throw new InvalidOperationException("Not initialized");
+                        var groupWorkspace = new ProjectWorkspaceService();
+                        var groupProject = await groupWorkspace.OpenAsync(manifest);
+                        var groupDbc = groupProject.Definition.Assets.Single(a => a.Kind == ProjectWorkspaceService.DbcKind);
+                        var groupRef = new AssetRef(groupDbc.Id, AssetRevision.Create(groupDbc.Revision),
+                            RevisionFingerprint.FromSha256(groupDbc.Sha256));
+                        var groupOrigin = new TimePoint(DateTimeOffset.UtcNow, 0, TimeSource.Replay, TimeQuality.ReplayDerived);
+                        foreach (var (signalName, unit, filename, delay) in new[]
+                            { ("Speed", "km/h", "fixture.wave.json", 0), ("Torque", "Nm", "fixture2.wave.json", 1),
+                              ("Torque", "Nm", "fixture3.wave.json", 100) })
+                        {
+                            var groupSignal = new SignalRef(groupRef, BusRole.DutCan, 291, signalName, unit);
+                            var groupBuffer = new WaveSampleBuffer(groupSignal, groupOrigin, 32);
+                            for (var i = 1; i <= 8; i++)
+                                groupBuffer.Append(new SignalObservation(groupSignal, i, unit,
+                                    new TimePoint(groupOrigin.Utc.AddMilliseconds((i + delay) * 100), i + delay,
+                                        TimeSource.Replay, TimeQuality.ReplayDerived),
+                                    EvidenceQuality.Derived, EvidenceRef.New(), false));
+                            var groupCapture = new WaveEvidenceDocument(EvidenceRef.New(), "Capture", groupBuffer.Snapshot(),
+                                null, null, null, null, null, null, null, null, DateTimeOffset.UtcNow);
+                            await File.WriteAllBytesAsync(Path.Combine(root, filename), WaveEvidenceCodec.Write(groupCapture));
+                        }
+                        result = new { ok = true };
+                        break;
+                    case "select-second-wave":
+                        waveFile = "fixture2.wave.json";
+                        result = new { ok = true };
+                        break;
+                    case "select-third-wave":
+                        waveFile = "fixture3.wave.json";
+                        result = new { ok = true };
+                        break;
                     case "replace-page":
                         if (session is null) throw new InvalidOperationException("Not initialized");
                         await session.ReplacePageAsync();
@@ -165,7 +207,7 @@ try
                     case "reopen":
                         if (manifest is null) throw new InvalidOperationException("Not initialized");
                         if (session is not null) await session.DisposeAsync();
-                        session = CreateSession(buildId, manifest, root!, role);
+                        session = CreateSession(buildId, manifest, root!, role, () => waveFile);
                         session.EventPublished += Console.WriteLine;
                         result = new { ok = true };
                         break;

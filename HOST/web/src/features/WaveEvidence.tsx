@@ -77,11 +77,12 @@ function WaveRangeChart({points,range,onCommit}:{points:View['points'];range:Ran
   </svg>;
 }
 
-export function WaveEvidence({assetId,request,projectRequest}:{assetId:string;request:Request;projectRequest:Request}) {
+export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:string;assets:{assetId:string;name:string}[];request:Request;projectRequest:Request}) {
   const [view,setView]=useState<View|null>(null);
   const [start,setStart]=useState('0'),[end,setEnd]=useState('0');
   const [name,setName]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('');
   const [loading,setLoading]=useState(false);
+  const [extraAssets,setExtraAssets]=useState<string[]>([]);
   const [standards,setStandards]=useState<z.infer<typeof standardList>>([]);
   const [standard,setStandard]=useState(''),[comparison,setComparison]=useState('');
   const [limits,setLimits]=useState({absoluteTolerance:'0',relativeTolerance:'0',minimumCoverage:'1',
@@ -140,8 +141,9 @@ export function WaveEvidence({assetId,request,projectRequest}:{assetId:string;re
     setError('');setMessage('');setLoading(true);
     try {
       if(!name.trim())throw new Error('请输入标准名称。');
-      await request('wave.promote',{name:name.trim(),...range()},true);
-      setMessage('标准已保存。原始采集证据保持不变。');setName('');
+      const selection=extraAssets.length?{assetIds:[assetId,...extraAssets]}:range();
+      await request('wave.promote',{name:name.trim(),...selection},true);
+      setMessage('标准已保存。原始采集证据保持不变。');setName('');setExtraAssets([]);
     } catch(e){setError(String(e));} finally {setLoading(false);}
   }
   const selectedRange=start.trim()&&end.trim()&&Number.isFinite(Number(start))&&
@@ -168,6 +170,16 @@ export function WaveEvidence({assetId,request,projectRequest}:{assetId:string;re
         <label>标准名称<input maxLength={128} value={name} onChange={e=>setName(e.target.value)}/></label>
         <button disabled={loading||!view.quality.canJudge||!name.trim()} onClick={()=>void promote()}>保存标准波形</button>
       </div>}
+      {view.kind==='Capture'&&assets.length>1&&<fieldset className="wave-controls">
+        <legend>标准通道</legend>
+        <span>当前证据已选。多路标准使用共同观测区间，须具有一致的 DBC 和时间来源。</span>
+        {assets.filter(a=>a.assetId!==assetId).map(a=><label key={a.assetId}>
+          <input type="checkbox" checked={extraAssets.includes(a.assetId)}
+            disabled={extraAssets.length>=11&&!extraAssets.includes(a.assetId)}
+            onChange={e=>setExtraAssets(old=>e.target.checked?[...old,a.assetId]:old.filter(id=>id!==a.assetId))}/>
+          {a.name}
+        </label>)}
+      </fieldset>}
       {view.kind==='Capture'&&<section className="payload-editor"><h3>标准比较 · 离线预览</h3>
         <p>使用完整原始采集与相同 DBC 信号比较。预览不会写入测试判定或修改证据。</p>
         <label>标准<select value={standard} onChange={e=>{setStandard(e.target.value);setComparison('');}}>
