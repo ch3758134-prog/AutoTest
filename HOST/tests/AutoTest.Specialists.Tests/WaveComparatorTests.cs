@@ -586,13 +586,7 @@ public sealed class WaveComparatorTests
     [Fact]
     public async Task FixedJsonReplayFixture_IsDeterministicAndTraceable()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null &&
-               !File.Exists(Path.Combine(root.FullName, "samples", "wave", "fixed_signal_replay.json")))
-            root = root.Parent;
-        Assert.NotNull(root);
-        var bytes = File.ReadAllBytes(Path.Combine(root!.FullName, "samples", "wave",
-            "fixed_signal_replay.json"));
+        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "fixed_signal_replay.json"));
         var fixture = WaveReplayFixtureCodec.Read(bytes);
         var location = Path.Combine(Path.GetTempPath(), "wave-fixture-" + Guid.NewGuid().ToString("N"));
         try

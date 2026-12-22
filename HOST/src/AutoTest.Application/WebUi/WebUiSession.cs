@@ -151,6 +151,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private sealed record StepSelectionMove(string Action, string[] StepIds, int Direction);
     private sealed record ClipboardPlace(string Action, string Phase, string? ParentId, string? Slot, int Index);
     private sealed record DocumentRows(string[] StepIds);
+    private sealed record PlanSelection(string StepId);
     private sealed record MappingQuery(string Query, int Offset);
     private sealed record BindMapping(string Action, string StepId, string ChoiceId);
     private sealed record BindFlow(string Action, string StepId, string AssetId,
@@ -584,11 +585,13 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     else if (msg.Name is "test.plan" or "debug.capabilities")
                     {
                         _documents.TryGetValue(scope.AssetId, out var planEntry);
-                        Require(msg.Payload is null && planEntry is not null &&
+                        Require((msg.Payload is null || msg.Name == "test.plan") && planEntry is not null &&
                             planEntry.Flow is null && scope.DocumentId == Id(planEntry.Edit.Current.Id.Value) &&
                             msg.BaseRevision == planEntry.Revision.ToString(CultureInfo.InvariantCulture),
                             "STALE_REVISION", "TEST 文档或修订已变化。");
                         var source = planEntry!.Edit.Current;
+                        if (msg.Payload is not null)
+                            source = TestRunStepScope.ForSingleStep(source, StepIdentity(Parse<PlanSelection>(msg.Payload).StepId));
                         // Use the same pinned-flow expansion and compiler as the real runner.
                         // This is a read-only preflight, with no station or device lease.
                         var expanded = PublicFlowRuntimeExpander.Expand(current, source);
@@ -741,6 +744,14 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                                         break;
                                     case "deleteSelection":
                                         e.Edit.DeleteMany(StepSelectionIdentities(Parse<StepSelection>(msg.Payload).StepIds));
+                                        break;
+                                    case "toggleBreakpoint":
+                                        var breakId = StepIdentity(Parse<StepDelete>(msg.Payload).StepId);
+                                        var breakNode = TestDocument.WalkNodes(e.Edit.Current.Get(TestPhase.Test))
+                                            .SingleOrDefault(n => n.Id == breakId);
+                                        Require(e.Flow is null && breakNode is not null, "NOT_ALLOWED", "断点只能设置在测试阶段的步骤上。");
+                                        e.Edit.SetProperty(breakId, "editor.breakpoint",
+                                            breakNode!.Properties.GetValueOrDefault("editor.breakpoint", "false") == "true" ? "false" : "true");
                                         break;
                                     case "copySelection":
                                         e.Edit.CopySelection(StepSelectionIdentities(Parse<StepSelection>(msg.Payload).StepIds));

@@ -6,6 +6,8 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $hostRoot = Join-Path $root 'HOST'
 $web = Join-Path $hostRoot 'web'
+$previousHostRoot = $env:AUTOTEST_HOST_ROOT
+$env:AUTOTEST_HOST_ROOT = $hostRoot
 $log = Join-Path ([IO.Path]::GetTempPath()) ('AutoTest-WebUi-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($log) | Out-Null
 $script:step = 0
@@ -53,4 +55,6 @@ try {
     Write-Error $_ -ErrorAction Continue
     Write-Host "Verification failed. Logs: $log"
     exit 1
+} finally {
+    $env:AUTOTEST_HOST_ROOT = $previousHostRoot
 }

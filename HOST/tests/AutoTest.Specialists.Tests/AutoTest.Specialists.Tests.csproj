@@ -11,6 +11,8 @@
     <ProjectReference Include="../../src/AutoTest.Application/AutoTest.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../../samples/wave/fixed_signal_replay.json" Link="Fixtures/fixed_signal_replay.json"
+          CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />

@@ -33,7 +33,7 @@ const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.
 export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,queryRows,queryMappings,flows,openFlow,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
   copySteps:(ids:string[])=>Promise<boolean>;clipboardCount:number;
   queryRows:(ids:string[])=>Promise<DocumentRows>;
-  preparePlan:()=>Promise<TestPlan>;
+  preparePlan:(stepId?:string)=>Promise<TestPlan>;
   flows:{assetId:string;name:string;revision:number}[];openFlow:(id:string)=>void;
   describeFlow:(id:string)=>Promise<{name:string;revision:number;parameters:FlowParameter[]}>;
   queryMappings:(query:string,offset:number)=>Promise<MappingPage>;
@@ -61,9 +61,11 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
   const [parameterDraft,setParameterDraft]=useState<FlowParameter[]|null>(null);
   const [plan,setPlan]=useState<TestPlan|null>(null);
   const [planOpen,setPlanOpen]=useState(false),[planError,setPlanError]=useState('');
-  async function inspectPlan() {
+  const [planTarget,setPlanTarget]=useState('');
+  async function inspectPlan(step?:Step) {
+    setPlanTarget(step?.name??'');
     setPlanOpen(true);setPlan(null);setPlanError('');
-    try {setPlan(await preparePlan());}
+    try {setPlan(await preparePlan(step?.id));}
     catch(e){setPlanError(e instanceof Error?e.message:String(e));}
   }
   async function bindFlow(assetId:string,ins:Record<string,string>={},outs:Record<string,string>={}) {
@@ -216,6 +218,10 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
     const ids=selection.has(row.key)?[...selection]:[row.key];setMenu(null);
     void change('test.apply',ids.length>1?{action:'deleteSelection',stepIds:ids}:{action:'delete',stepId:row.key});
   }
+  function toggleBreakpoint(row:Row) {
+    setMenu(null);if(row.place.phase==='test'&&doc.kind==='test')
+      void change('test.apply',{action:'toggleBreakpoint',stepId:row.key});
+  }
   function copyToSession(row:Row) {
     setMenu(null);void copySteps(selection.has(row.key)?[...selection]:[row.key]);
   }
@@ -248,6 +254,7 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
   }
   function navigate(e:KeyboardEvent,row:Row) {
     if(e.target!==e.currentTarget)return;
+    if(e.key==='F9'&&row.place.phase==='test'&&doc.kind==='test') {e.preventDefault();if(!busy)toggleBreakpoint(row);return;}
     if(e.ctrlKey||e.metaKey) {
       const key=e.key.toLowerCase();
       if(['c','v','z','y'].includes(key)) {
@@ -288,6 +295,7 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
       <button disabled={busy||selectedRow?.step?.type!=='CallPublicFlow'} onClick={()=>setFlowBinding(selectedRow!.step!)}>选择公共流程</button>
       {doc.kind==='flow'&&<button disabled={busy||doc.dirty} onClick={()=>setParameterDraft(doc.parameters.map(p=>({...p})))}>参数定义</button>}
       {doc.kind==='test'&&<button disabled={busy} onClick={()=>void inspectPlan()}>运行预检</button>}
+      {doc.kind==='test'&&<button disabled={busy||!selectedRow?.step} onClick={()=>selectedRow?.step&&void inspectPlan(selectedRow.step)}>所选步骤预检</button>}
       <button className="primary" disabled={busy||!doc.dirty} onClick={()=>void change('document.save',null)}>保存</button>
     </div>
     <div className="tablehead step-grid"><span>序号</span><span>步骤</span><span>对象与参数</span><span>时序 / 类型</span></div>
@@ -309,7 +317,7 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
               onKeyDown:(e:KeyboardEvent)=>navigate(e,row),
               onClick:(e:MouseEvent)=>selectRow(row,e.shiftKey,e.ctrlKey||e.metaKey),onDoubleClick:()=>void openStep(row),onContextMenu:(e:MouseEvent)=>showMenu(e,row)}:{})}>
             {s ? <div className="step-grid">
-              <span className="step-index">{item.index+1}</span>
+              <span className="step-index">{properties?.['editor.breakpoint']==='true'&&<span title="工程断点" aria-label="工程断点">◆ </span>}{item.index+1}</span>
               <span className="step-name" style={{paddingInlineStart:row.depth*12}}>
                 {hasChildren&&<button className="disclosure" aria-label={(collapsed.has(row.key)?'展开 ':'折叠 ')+s.name}
                   onClick={e=>{e.stopPropagation();toggle(row.key);}}>{collapsed.has(row.key)?'▸':'▾'}</button>}
@@ -325,7 +333,7 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
     </div>
     <footer className="statusbar">{selection.size>1?'已选择 '+selection.size+' 个步骤':selectedRow?.step?.name??'未选择步骤'} · {doc.dirty?'有未保存修改':'文档已保存'} · 修订 {doc.revision}</footer>
     {planOpen&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="运行预检" className="dialog">
-      <h2>运行预检 · {doc.name}</h2>
+      <h2>运行预检 · {planTarget||doc.name}</h2>
       {planError?<p role="alert">{planError}</p>:!plan?<p role="status">正在检查 TEST 计划…</p>:<>
         <p>修订 {plan.revision} · {plan.dirty?'包含未保存修改':'已保存'} · {plan.requiresPhysicalWrite?'包含物理写入步骤':'无物理写入步骤'}</p>
         {plan.fingerprint&&<p className="hash">计划 SHA-256 {plan.fingerprint}</p>}
@@ -345,6 +353,7 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
         <button role="menuitem" onClick={()=>void duplicate(menu.row)}>复制步骤</button>
         <button role="menuitem" onClick={()=>copyToSession(menu.row)}>复制到编辑会话</button>
         <button role="menuitem" disabled={!clipboardCount} onClick={()=>pasteAt(after(menu.row.place))}>粘贴步骤</button>
+        {doc.kind==='test'&&menu.row.place.phase==='test'&&<button role="menuitem" onClick={()=>toggleBreakpoint(menu.row)}>切换断点 · F9</button>}
         <button role="menuitem" onClick={()=>move(menu.row,-1)}>上移</button>
         <button role="menuitem" onClick={()=>move(menu.row,1)}>下移</button>
         <button role="menuitem" onClick={()=>remove(menu.row)}>删除</button>

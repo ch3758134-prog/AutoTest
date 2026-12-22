@@ -118,6 +118,13 @@ public sealed class CoreContractTests
 
     private static string FindRoot()
     {
+        // Isolated --artifacts-path builds can live outside the source tree.
+        // The verification runner supplies the source root for the negative project.
+        var configured = Environment.GetEnvironmentVariable("AUTOTEST_HOST_ROOT");
+        if (!string.IsNullOrWhiteSpace(configured) &&
+            File.Exists(Path.Combine(configured, "AutoTest.sln")) &&
+            File.Exists(Path.Combine(configured, "tests", "negative", "StrongIdMisuse", "StrongIdMisuse.csproj")))
+            return Path.GetFullPath(configured);
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current != null)
         {
