@@ -56,4 +56,21 @@ public sealed class StationActuationRecoveryStoreTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void InvalidStationDirectoryCannotBeTreatedAsAnEmptyRecoveryJournal()
+    {
+        var root = Path.Combine(Path.GetTempPath(),
+            "autotest-station-invalid-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            File.WriteAllText(root, "existing file");
+            Assert.Throws<IOException>(() => StationActuationRecoveryStore.ReadPending(root));
+            Assert.Throws<IOException>(() => StationActuationRecoveryStore.Begin(
+                Guid.NewGuid(), "ECU-006", "SLOT-01", "before output", root));
+            Assert.Equal("existing file", File.ReadAllText(root));
+            Assert.Null(StationActuationRecoveryStore.ReadPending(root + "-missing"));
+        }
+        finally { if (File.Exists(root)) File.Delete(root); }
+    }
 }

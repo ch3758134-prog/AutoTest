@@ -23,13 +23,26 @@ public static class StationActuationRecoveryStore
 
     public static PendingActuation? ReadPending(string? overrideRoot = null)
     {
+        var root = Root(overrideRoot);
+        // File.Exists returns false for access errors as well as absence.
+        // A broken or inaccessible station directory must never be treated
+        // as proof that the previous physical attempt was cleared.
+        try
+        {
+            if ((File.GetAttributes(root) & FileAttributes.Directory) == 0)
+                throw new IOException("工位状态目录被其他文件占用，禁止启动检测。");
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+
         var path = PendingPath(overrideRoot);
-        if (!File.Exists(path)) return null;
-        // The durable UNKNOWN journal is small. A corrupt externally
-        // extended file must not allocate arbitrary memory during STOP
-        // recovery or while admitting a new physical ECU.
-        var pending = JsonSerializer.Deserialize<PendingActuation>(
-            ReadEvidenceBytes(path));
+        byte[] bytes;
+        try { bytes = ReadEvidenceBytes(path); }
+        catch (FileNotFoundException) { return null; }
+        // A directory disappearing after it was checked is an error.
+        // Propagate it instead of admitting the next attempt.
+        // The durable UNKNOWN journal is bounded before deserialization.
+        var pending = JsonSerializer.Deserialize<PendingActuation>(bytes);
         if (pending is null || pending.AttemptId == Guid.Empty ||
             string.IsNullOrWhiteSpace(pending.Dut))
             throw new InvalidDataException("工位夹具记录无效；需要现场恢复后才能检测下一台。");

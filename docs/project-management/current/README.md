@@ -4,7 +4,7 @@
 
 ## 当前接续点
 
-**当前接续为尚未取得完整证据的 E1–E4、P5/P6、H2、T3/T4 和 U1/U2。** 按下表顺序处理可独立验证的部分；完整场景仍以同一次执行的证据为准。最新产品回执 [0bef71da](https://github.com/ch3758134-prog/AutoTest/commit/0bef71da329a85e9e25586f030e2fd3867db156f) 已回读。全量 Release 0 错误、0 警告，1,585 项通过、0 失败、0 跳过。生产准出仍为 NO-GO。
+**当前接续为尚未取得完整证据的 E1–E4、P5/P6、H2、T3/T4 和 U1/U2。** 按下表顺序处理可独立验证的部分；完整场景仍以同一次执行的证据为准。最新已发布回执 [0bef71da](https://github.com/ch3758134-prog/AutoTest/commit/0bef71da329a85e9e25586f030e2fd3867db156f) 已回读。本轮全量 Release 0 错误、0 警告，1,587 项通过、0 失败、0 跳过。生产准出仍为 NO-GO。
 
 | 已验证的子条件 | 证据与剩余范围 |
 |---|---|
@@ -12,6 +12,7 @@
 | P1–P4 | [06124730](https://github.com/ch3758134-prog/AutoTest/commit/06124730) 验证新扫描撤销旧启动许可及旧回调隔离；[7b0501e0](https://github.com/ch3758134-prog/AutoTest/commit/7b0501e0) 验证本地 HID 绑定。 [3f4836b4](https://github.com/ch3758134-prog/AutoTest/commit/3f4836b4) 保留有效超限并阻止缺证据时误判；[fb7135f0](https://github.com/ch3758134-prog/AutoTest/commit/fb7135f0) 保留首个失败和中断证据。实物扫码、启动及工位闭环未验 |
 | P5/P6、H1/H2 | [75eaa368](https://github.com/ch3758134-prog/AutoTest/commit/75eaa368) 阻止中断后按正常完成自动松夹；[098f6cc8](https://github.com/ch3758134-prog/AutoTest/commit/098f6cc8e5f0e2692bc80a228da15f496b3a6077) 历史 SQLite 只读查询和导出不改原件。跨根、实物复检、异常恢复和真实归档仍须独立证据 |
 | T1–T4 | [1c22ffaa](https://github.com/ch3758134-prog/AutoTest/commit/1c22ffaa1fe) 与 [9f43736d](https://github.com/ch3758134-prog/AutoTest/commit/9f43736d07e) 验证 DBC 帧格式及旧回调隔离；[9e97fc65](https://github.com/ch3758134-prog/AutoTest/commit/9e97fc65f793f6184535263a40b071d430493e88) 隔离替换任务的旧期限；[e7e4d61c](https://github.com/ch3758134-prog/AutoTest/commit/e7e4d61c2442bcb550e6f97e4cf31327857d6a3b) 诊断接收先登记再发送，按代次失效释放；[d962ac6d](https://github.com/ch3758134-prog/AutoTest/commit/d962ac6d20908cd0570149997c7665ac3b347f59) 标准截取限制在多路共同观测范围。CAN、诊断、烧录与波形实测待工位 |
+| P6 | 工位恢复日志目录被文件占用或不可读取时拒绝开始，避免将访问错误误认为无待恢复记录。隔离文件反例已验证，现场恢复仍未验 |
 | H2 | 历史来源超过 16 个仍可只读发现，损坏来源明确提示；来源检查在后台，关闭取消查询，查询只保留最近 500 条。隔离 SQLite 回归覆盖 18 个来源及取消。跨重启现场检索仍未验 |
 | U2 | 复用同一 TEST 文档的规范序列化，编辑、撤销、重做的脏状态经实际 STA 编辑器核对。多通道 A/B 拖动按有序时间二分查找。实测帧率、输入延迟和大记录负载仍未验 |
 
