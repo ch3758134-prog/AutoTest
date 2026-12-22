@@ -240,7 +240,7 @@ public sealed class RealTestRecordSessionTests
     }
 
     [Theory]
-    [InlineData(2d, "4", "Failed", "Failed", "Fail")]
+    [InlineData(2d, "4", "Failed", "Unknown", "Inconclusive")]
     [InlineData(null, "2", "Inconclusive", "Unknown", "Inconclusive")]
     public async Task NonPassIsPersistedAndReported(
         double? sampleValue, string expected, string testOutcome,
@@ -383,6 +383,80 @@ public sealed class RealTestRecordSessionTests
     }
 
     [Fact]
+    public async Task MeasuredMismatchRequiresItsOwnArchivedEvidenceBeforeFormalFail()
+    {
+        using var fixture = new Fixture();
+        var (mapping, sample) = Signal(6);
+        var plan = Plan(mapping, "2");
+        var record = fixture.Record(plan, sample.Observation!.Signal.DbcAsset);
+        var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
+            sample.Observation!.Evidence);
+        var result = await new RealTestRecordSession(record, fixture.Writer,
+            fixture.Reports, finalizer).ExecuteAsync(
+                new RealRunCoordinator(new Signals(sample), new Actions(), new Waves()),
+                plan, fixture.ReportFolder);
+
+        Assert.True(result.Result.Verdict == RealTestVerdict.Failed,
+            string.Join(Environment.NewLine, result.Result.Facts));
+        var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
+        Assert.True(history!.Verdict == Verdict.Fail,
+            await DirectProofDiagnostics(fixture, record.RunId, result.Result.Facts));
+        Assert.Equal("TEST_ASSERTION_FAILED", history.FailureReason);
+        var row = Assert.Single(await fixture.Database.ReadStepFactsAsync(record.RunId));
+        Assert.Equal(nameof(RealStepStatus.ConditionFalse), row.Disposition);
+        Assert.Equal("DirectDbcSignal", row.JudgementEvidenceKind);
+        Assert.Equal(sample.Observation.Evidence, Assert.Single(row.Evidence));
+        Assert.Equal("6", row.Actual);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnarchivedOrIncompleteMismatchCannotBecomeFormalFail(bool dropped)
+    {
+        using var fixture = new Fixture();
+        var (mapping, sample) = Signal(6);
+        var plan = Plan(mapping, "2");
+        var record = fixture.Record(plan, sample.Observation!.Signal.DbcAsset);
+        IRealRunEvidenceFinalizer? finalizer = dropped
+            ? new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
+                sample.Observation!.Evidence, dropped: 1)
+            : null;
+        await new RealTestRecordSession(record, fixture.Writer, fixture.Reports, finalizer)
+            .ExecuteAsync(new RealRunCoordinator(new Signals(sample), new Actions(), new Waves()),
+                plan, fixture.ReportFolder);
+
+        var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
+        Assert.Equal(Verdict.Inconclusive, history!.Verdict);
+        Assert.Equal("EVIDENCE_GATE_NOT_MET", history.FailureReason);
+    }
+
+    [Fact]
+    public async Task LiteralMismatchCannotBecomeFormalFailEvenWithCompleteCapture()
+    {
+        using var fixture = new Fixture();
+        var (_, sample) = Signal(6);
+        var literal = StepNode.Create("Expect").WithProperty("left", "1")
+            .WithProperty("operator", "==").WithProperty("right", "2");
+        var doc = TestDocument.Create("Literal mismatch");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            ImmutableArray.Create(literal)) };
+        var plan = new PlanCompiler().Prepare(doc, allowRealOperations: true);
+        Assert.Empty(plan.Diagnostics);
+        var record = fixture.Record(plan);
+        var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
+            sample.Observation!.Evidence);
+        await new RealTestRecordSession(record, fixture.Writer, fixture.Reports, finalizer)
+            .ExecuteAsync(new RealRunCoordinator(new Signals(sample), new Actions(), new Waves()),
+                plan, fixture.ReportFolder);
+        var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
+        Assert.Equal(Verdict.Inconclusive, history!.Verdict);
+        Assert.Equal("EVIDENCE_GATE_NOT_MET", history.FailureReason);
+        var row = Assert.Single(await fixture.Database.ReadStepFactsAsync(record.RunId));
+        Assert.Null(row.JudgementEvidenceKind);
+    }
+
+    [Fact]
     public async Task EvidenceMustBeAttachedBeforeCommitToCountAsArchived()
     {
         using var fixture = new Fixture();
@@ -491,15 +565,17 @@ public sealed class RealTestRecordSessionTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    public async Task WaveCheckAllArchivedChannelPairsProveTheWholeCase(int channelCount)
+    [InlineData(1, "Pass")]
+    [InlineData(2, "Pass")]
+    [InlineData(1, "Fail")]
+    [InlineData(2, "Fail")]
+    public async Task WaveCheckAllArchivedChannelPairsProveTheWholeCase(int channelCount, string verdict)
     {
         using var fixture = new Fixture();
         var plan = WaveCheckPlan();
         var refs = Enumerable.Range(0, channelCount * 2)
             .Select(_ => EvidenceRef.New()).ToArray();
-        var result = new TestWaveResult(true, "Pass", "Pass",
+        var result = new TestWaveResult(true, verdict, verdict,
             string.Join(",", refs.Select(x => x.Value.ToString("D"))), "UNIT_TEST_WAVE");
         var record = fixture.Record(plan);
         var finalizer = new EvidenceFinalizer(fixture.Writer, fixture.Artifacts,
@@ -509,9 +585,10 @@ public sealed class RealTestRecordSessionTests
                 new RealRunCoordinator(new Signals(Signal(0).Sample),
                     new Actions(), new Waves(result)), plan, fixture.ReportFolder);
 
-        Assert.Equal(RealTestVerdict.Passed, completed.Result.Verdict);
+        Assert.Equal(verdict == "Pass" ? RealTestVerdict.Passed : RealTestVerdict.Failed,
+            completed.Result.Verdict);
         var history = await new RunHistoryQuery(fixture.Database).FindByRunAsync(record.RunId);
-        Assert.Equal(Verdict.Pass, history!.Verdict);
+        Assert.Equal(verdict == "Pass" ? Verdict.Pass : Verdict.Fail, history!.Verdict);
         var judgement = Assert.Single((await fixture.Database.ReadStepFactsAsync(record.RunId))
             .Where(row => row.JudgementEvidenceKind == "WaveCheckPendingArchive"));
         Assert.Equal(channelCount * 2, judgement.Evidence.Length);

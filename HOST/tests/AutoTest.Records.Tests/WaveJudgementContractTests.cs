@@ -57,6 +57,24 @@ public sealed class WaveJudgementContractTests
     }
 
     [Fact]
+    public void MeasuredWaveMismatchCanRetainPendingEvidenceWithoutClaimingPass()
+    {
+        var fact = ValidPendingWave() with
+        {
+            Disposition = "ConditionFalse", Actual = "Fail",
+            FailureCode = "CONDITION_FALSE"
+        };
+        fact.Validate();
+        Assert.Throws<InvalidDataException>(() =>
+            (fact with { Actual = "Pass" }).Validate());
+        Assert.Throws<InvalidDataException>(() =>
+            (fact with { FailureCode = null }).Validate());
+        Assert.Throws<InvalidDataException>(() =>
+            (fact with { Evidence = ImmutableArray.Create(fact.Evidence[0], fact.Evidence[0]) })
+            .Validate());
+    }
+
+    [Fact]
     public void MissingOccurrenceOrCaseIdentityPreventsPendingWaveClaim()
     {
         var fact = ValidPendingWave();

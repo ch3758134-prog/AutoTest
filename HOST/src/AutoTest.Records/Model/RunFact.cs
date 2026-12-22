@@ -80,7 +80,7 @@ public sealed record RunStepFact(AutoTest.Core.RunId Run, Guid EventId, AutoTest
     public bool? ShowEvidence { get; init; }
     public RunSignalProvenance? SignalProvenance { get; init; }
     /// <summary>
-    /// Explicit P0 proof class for a direct, successful DBC ECU assertion.
+    /// Explicit proof class for a direct DBC ECU assertion.
     /// Null for reads, pure literals, legacy rows and unsupported derived assertions.
     /// This is not a claim that ArtifactRepository alone proves physical provenance.
     /// </summary>
@@ -95,7 +95,9 @@ public sealed record RunStepFact(AutoTest.Core.RunId Run, Guid EventId, AutoTest
             // Do not weaken this contract for waveform or any derived value.
             var directDbc = JudgementEvidenceKind == "DirectDbcSignal" &&
                 StepOccurrenceId is not null && CaseAttemptId is not null &&
-                Phase == "Test" && Disposition == "Completed" &&
+                Phase == "Test" && (Disposition == "Completed" ||
+                    Disposition == "ConditionFalse" && FailureCode == "CONDITION_FALSE" &&
+                    !string.IsNullOrWhiteSpace(Expected) && !string.IsNullOrWhiteSpace(Actual)) &&
                 SignalStatus == "Valid" && SignalProvenance is not null &&
                 !Evidence.IsDefaultOrEmpty &&
                 (Quality is AutoTest.Core.EvidenceQuality.HostObserved or
@@ -108,12 +110,14 @@ public sealed record RunStepFact(AutoTest.Core.RunId Run, Guid EventId, AutoTest
             // requires one capture/comparison pair; WaveCheck can compare up to
             // 12 separately captured channels. Each pair must have distinct,
             // nonempty identities. Physical verification of every pair's
-            // source, SHA, occurrence and PASS verdict happens in the finalizer.
+            // source, SHA, occurrence and matching verdict happens in the finalizer.
             var pendingWave = JudgementEvidenceKind is
                     ("WaveComparisonPendingArchive" or "WaveCheckPendingArchive") &&
                 StepOccurrenceId is not null && CaseAttemptId is not null &&
-                Phase == "Test" && Disposition == "Completed" &&
-                Expected == "Pass" && Actual == "Pass" &&
+                Phase == "Test" && Expected == "Pass" &&
+                (Disposition == "Completed" && Actual == "Pass" ||
+                 Disposition == "ConditionFalse" && FailureCode == "CONDITION_FALSE" &&
+                 Actual == "Fail") &&
                 Quality == AutoTest.Core.EvidenceQuality.HostObserved &&
                 SignalProvenance is null &&
                 Evidence.Length is >= 2 and <= 24 &&

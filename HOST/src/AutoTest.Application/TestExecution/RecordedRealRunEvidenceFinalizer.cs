@@ -195,12 +195,12 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
             await _writer.AttachArtifactAsync(run, linked, ct);
         }
 
-        // WaveCheck may contain multiple real motor-current channels. A PASS
-        // requires a verified full capture and a verified comparison for EACH
-        // channel. A WaveCompare still requires its one WaveStart-origin pair.
+        // Each evaluated waveform judgement, including a mismatch, requires
+        // a verified capture and comparison for EACH channel. WaveCompare
+        // still requires its one WaveStart-origin pair.
         foreach (var fact in result.Facts.Where(f =>
                      (f.Type is "WaveCompare" or "WaveCheck") &&
-                     f.Status == RealStepStatus.Completed))
+                     f.Status is RealStepStatus.Completed or RealStepStatus.ConditionFalse))
         {
             var tokens = (fact.Evidence ?? "").Split(',',
                 StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -237,7 +237,8 @@ public sealed class RecordedRealRunEvidenceFinalizer : IRealRunEvidenceFinalizer
                         comparison.CaptureEvidence?.Value != captureId ||
                         (comparison.Kind == "Comparison"
                             ? comparison.Result?.Verdict
-                            : comparison.FeatureEvaluation?.Verdict) != Verdict.Pass)
+                            : comparison.FeatureEvaluation?.Verdict) !=
+                            (fact.Status == RealStepStatus.Completed ? Verdict.Pass : Verdict.Fail))
                         missing++;
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or

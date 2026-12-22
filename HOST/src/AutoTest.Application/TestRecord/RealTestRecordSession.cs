@@ -278,10 +278,11 @@ public sealed class RealTestRecordSession : IRealRunEventSink
                 ? EvidenceQuality.HostObserved : EvidenceQuality.Unknown);
         // An observation in a Read (or an unrelated earlier step) cannot turn an
         // Expect literal into a proved ECU judgement. Tag only the occurrence
-        // that compared this exact frozen DBC signal and actually passed.
+        // that compared this exact frozen DBC signal. A measured mismatch
+        // needs the same provenance as a measured match.
         var directJudgement = completed.Phase == TestPhase.Test &&
             (completed.Type is "AssertSignal" or "WaitUntil") &&
-            completed.Status == RealStepStatus.Completed &&
+            completed.Status is RealStepStatus.Completed or RealStepStatus.ConditionFalse &&
             completed.ObservationStatus == TestSignalStatus.Valid &&
             observed is { Value: double measured, HasGap: false } &&
             string.Equals(completed.Actual,
@@ -324,11 +325,12 @@ public sealed class RealTestRecordSession : IRealRunEventSink
             SignalStatus = completed.ObservationStatus?.ToString(),
             JudgementEvidenceKind = directJudgement ? "DirectDbcSignal" :
                 completed.Type == "WaveCompare" &&
-                completed.Status == RealStepStatus.Completed &&
+                completed.Status is RealStepStatus.Completed or RealStepStatus.ConditionFalse &&
                 waveRefs.Count == 2 ? "WaveComparisonPendingArchive" :
                 completed.Type == "WaveCheck" &&
-                completed.Status == RealStepStatus.Completed &&
-                completed.Expected == "Pass" && completed.Actual == "Pass" &&
+                completed.Status is RealStepStatus.Completed or RealStepStatus.ConditionFalse &&
+                completed.Expected == "Pass" &&
+                completed.Actual == (completed.Status == RealStepStatus.Completed ? "Pass" : "Fail") &&
                 waveRefs.Count >= 2 && waveRefs.Count % 2 == 0
                     ? "WaveCheckPendingArchive" : null,
             FailureCode = completed.Status switch
@@ -360,7 +362,8 @@ public sealed class RealTestRecordSession : IRealRunEventSink
         await _writer.AppendStepAsync(step, ct).ConfigureAwait(false);
         _attempts[completed.Step] = attempt;
         // Device acknowledgement, read completion and delay are NOT DUT verdicts.
-        var isAssertion = completed.Type is "Expect" or "WaitUntil" or "AssertSignal" or "WaveCompare";
+        var isAssertion = completed.Type is "Expect" or "WaitUntil" or "AssertSignal" or
+            "WaveCompare" or "WaveCheck";
         var eventKind = completed.Status switch
         {
             RealStepStatus.Completed or RealStepStatus.ConditionFalse when isAssertion
@@ -427,10 +430,13 @@ public sealed class RealTestRecordSession : IRealRunEventSink
         // AND StepId/CaseAttemptId; no global Any(valid signal) is sufficient.
         // Read -> Expect($variable) lacks a P0 variable-dependency proof chain,
         // so Expect is deliberately NOT eligible for formal ECU PASS.
-        var successfulAssertions = completed.Facts.Where(f =>
-            f.Phase == TestPhase.Test && f.Status == RealStepStatus.Completed &&
+        var evaluatedAssertions = completed.Facts.Where(f =>
+            f.Phase == TestPhase.Test &&
+            f.Status is RealStepStatus.Completed or RealStepStatus.ConditionFalse &&
             (f.Type is "AssertSignal" or "WaitUntil" or "Expect" or
                 "WaveCompare" or "WaveCheck")).ToArray();
+        var successfulAssertions = evaluatedAssertions.Where(f =>
+            f.Status == RealStepStatus.Completed).ToArray();
         var byOccurrence = evidenceSnapshot.StepFacts
             .Where(x => x.StepOccurrenceId.HasValue)
             .GroupBy(x => x.StepOccurrenceId!.Value)
@@ -458,7 +464,7 @@ public sealed class RealTestRecordSession : IRealRunEventSink
             return persisted.Step == executed.Step &&
                 persisted.CaseAttemptId == CaseAttemptId &&
                 persisted.Phase == "Test" &&
-                persisted.Disposition == nameof(RealStepStatus.Completed) &&
+                persisted.Disposition == executed.Status.ToString() &&
                 persisted.JudgementEvidenceKind == "DirectDbcSignal" &&
                 persisted.SignalStatus == nameof(TestSignalStatus.Valid) &&
                 persisted.Expected == executed.Expected &&
@@ -486,8 +492,9 @@ public sealed class RealTestRecordSession : IRealRunEventSink
             // valid channel cannot conceal an unverified second channel.
             if (executed.Type is not ("WaveCompare" or "WaveCheck") ||
                 executed.StepOccurrenceId == Guid.Empty ||
-                executed.Status != RealStepStatus.Completed ||
-                executed.Actual != "Pass" || executed.Expected != "Pass" ||
+                executed.Status is not (RealStepStatus.Completed or RealStepStatus.ConditionFalse) ||
+                executed.Actual != (executed.Status == RealStepStatus.Completed ? "Pass" : "Fail") ||
+                executed.Expected != "Pass" ||
                 !byOccurrence.TryGetValue(executed.StepOccurrenceId, out var rows) ||
                 rows.Length != 1)
                 return false;
@@ -511,13 +518,13 @@ public sealed class RealTestRecordSession : IRealRunEventSink
                 proofRefs.Add(new EvidenceRef(comparisonId));
             }
             // The physical finalizer separately verified each source's SHA,
-            // run/step occurrence, capture origin and actual PASS comparison.
+            // run/step occurrence, capture origin and the actual comparison.
             // This durable RECORD gate must preserve all pairs in the same order.
             var persisted = rows[0];
             return persisted.Step == executed.Step &&
                 persisted.CaseAttemptId == CaseAttemptId &&
                 persisted.Phase == "Test" &&
-                persisted.Disposition == nameof(RealStepStatus.Completed) &&
+                persisted.Disposition == executed.Status.ToString() &&
                 persisted.JudgementEvidenceKind ==
                     (executed.Type == "WaveCheck"
                         ? "WaveCheckPendingArchive" : "WaveComparisonPendingArchive") &&
@@ -534,7 +541,21 @@ public sealed class RealTestRecordSession : IRealRunEventSink
             capture.DroppedEvents == 0 && orphaned.Length == 0 && !corrupt &&
             referenced.Length > 0 &&
             successfulAssertions.Length > 0 && unprovenCount == 0;
-        if (completed.Verdict == RealTestVerdict.Passed && !formalPassEligible)
+        // A functional FAIL needs a verified mismatch from this occurrence.
+        // A literal expectation or a damaged archive cannot authorize another
+        // physical case or become a formal failed ECU result.
+        var failedAssertions = evaluatedAssertions.Where(f =>
+            f.Status == RealStepStatus.ConditionFalse).ToArray();
+        var provenFailures = failedAssertions.Count(f =>
+            HasDirectJudgementProof(f) || HasArchivedWaveJudgementProof(f));
+        var formalFailEligible = capture.RecordingComplete &&
+            capture.DroppedEvents == 0 && orphaned.Length == 0 && !corrupt &&
+            referenced.Length > 0 && failedAssertions.Length > 0 &&
+            provenFailures == failedAssertions.Length && unprovenCount == 0;
+        var evidenceGateFailed =
+            completed.Verdict == RealTestVerdict.Passed && !formalPassEligible ||
+            completed.Verdict == RealTestVerdict.Failed && !formalFailEligible;
+        if (evidenceGateFailed)
             await AppendAuditAsync(Guid.NewGuid(), RunFactKind.Uncertainty,
                 "EVIDENCE_GATE_NOT_MET " + JsonSerializer.Serialize(new
                 {
@@ -545,7 +566,9 @@ public sealed class RealTestRecordSession : IRealRunEventSink
                     corruptArtifact = corrupt,
                     successfulAssertionCount = successfulAssertions.Length,
                     provenDirectDbcOrVerifiedWaveAssertions = provenCount,
-                    unprovenAssertions = unprovenCount
+                    unprovenAssertions = unprovenCount,
+                    failedAssertionCount = failedAssertions.Length,
+                    provenFailures
                 }), EvidenceQuality.Unknown, ImmutableArray<EvidenceRef>.Empty, ct)
                 .ConfigureAwait(false);
 
@@ -558,7 +581,7 @@ public sealed class RealTestRecordSession : IRealRunEventSink
             "RUN_TERMINAL " + completed.Verdict,
             EvidenceQuality.Unknown, ImmutableArray<EvidenceRef>.Empty, ct).ConfigureAwait(false);
 
-        var terminal = completed.Verdict == RealTestVerdict.Passed && !formalPassEligible
+        var terminal = evidenceGateFailed
             ? RunState.Unknown : completed.Verdict switch
         {
             RealTestVerdict.Passed => RunState.Completed,
@@ -567,7 +590,7 @@ public sealed class RealTestRecordSession : IRealRunEventSink
             RealTestVerdict.Aborted => RunState.Aborted,
             _ => RunState.Unknown
         };
-        var verdict = completed.Verdict == RealTestVerdict.Passed && !formalPassEligible
+        var verdict = evidenceGateFailed
             ? Verdict.Inconclusive : completed.Verdict switch
         {
             RealTestVerdict.Passed => Verdict.Pass,
@@ -575,7 +598,7 @@ public sealed class RealTestRecordSession : IRealRunEventSink
             RealTestVerdict.Error => Verdict.Error,
             _ => Verdict.Inconclusive
         };
-        var reason = completed.Verdict == RealTestVerdict.Passed && !formalPassEligible
+        var reason = evidenceGateFailed
             ? "EVIDENCE_GATE_NOT_MET" : completed.Verdict switch
         {
             RealTestVerdict.Passed => null,
