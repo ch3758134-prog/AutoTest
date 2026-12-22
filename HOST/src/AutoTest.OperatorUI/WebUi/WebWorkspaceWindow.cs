@@ -126,6 +126,27 @@ public sealed class WebWorkspaceWindow : Window
         });
     }
 
+    private async Task<string?> ChooseRecordsAsync(CancellationToken ct)
+    {
+        return await Dispatcher.InvokeAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var dialog = new OpenFileDialog { Title = "选择只读记录库", Filter = "记录库 (*.sqlite;*.db)|*.sqlite;*.db|所有文件 (*.*)|*.*",
+                CheckFileExists = true, Multiselect = false };
+            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        });
+    }
+
+    private async Task<string?> ChooseRecordFolderAsync(bool export, CancellationToken ct)
+    {
+        return await Dispatcher.InvokeAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var dialog = new OpenFolderDialog { Title = export ? "选择报告导出目录" : "选择生产档案目录" };
+            return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
+        });
+    }
+
     private async Task InitializeAsync()
     {
         try
@@ -163,7 +184,9 @@ public sealed class WebWorkspaceWindow : Window
                 // through a new window so an in-flight save cannot cross generations.
                 if (_session is not null || !string.Equals(e.Uri, _entry, StringComparison.Ordinal))
                 { e.Cancel = true; return; }
-                _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub, ChooseFolderAsync, ChooseDbcAsync, ChooseWaveAsync, ChooseFirmwareAsync);
+                _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub, ChooseFolderAsync,
+                    ChooseDbcAsync, ChooseWaveAsync, ChooseFirmwareAsync, ChooseRecordsAsync,
+                    ct => ChooseRecordFolderAsync(false, ct), ct => ChooseRecordFolderAsync(true, ct));
                 _session.EventPublished += OnEvent;
             };
             core.FrameNavigationStarting += (_, e) => e.Cancel = true;

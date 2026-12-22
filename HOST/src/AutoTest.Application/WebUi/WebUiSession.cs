@@ -19,7 +19,10 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     Func<CancellationToken, Task<string?>>? chooseFolder = null,
     Func<CancellationToken, Task<string?>>? chooseDbc = null,
     Func<CancellationToken, Task<string?>>? chooseWave = null,
-    Func<CancellationToken, Task<string?>>? chooseFirmware = null) : IAsyncDisposable
+    Func<CancellationToken, Task<string?>>? chooseFirmware = null,
+    Func<CancellationToken, Task<string?>>? chooseRecords = null,
+    Func<CancellationToken, Task<string?>>? chooseArchive = null,
+    Func<CancellationToken, Task<string?>>? chooseExport = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -257,8 +260,11 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
             else
             {
                 Require(_ready && msg.SessionId == _id, "STALE_SESSION", "页面会话已失效。");
-                Require(role == "desktop", "NOT_ALLOWED", "此入口没有工程编辑权限。");
-                if (msg.Name == "workspace.describe")
+                Require(role == "desktop" || role == "production" && msg.Name.StartsWith("records.", StringComparison.Ordinal),
+                    "NOT_ALLOWED", "此入口没有工程编辑权限。");
+                if (msg.Name.StartsWith("records.", StringComparison.Ordinal))
+                    result = await RecordsRequestAsync(msg, ct);
+                else if (msg.Name == "workspace.describe")
                 {
                     Require(msg.Scope is null && msg.Payload is null, "INVALID_MESSAGE", "工程请求无效。");
                     result = Project(workspace.Current ?? throw new UiError("NOT_FOUND", "工程未打开。"));

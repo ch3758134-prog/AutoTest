@@ -5,6 +5,7 @@ import { TestEditor } from './TestEditor';
 import { DbcEditor, dbcSnapshot, type DbcSnapshot } from './DbcEditor';
 import { WaveEvidence } from './WaveEvidence';
 import { FlashWorkspace } from './FlashWorkspace';
+import { RecordWorkspace } from './RecordWorkspace';
 import { WorkspaceLayout, CanMonitor } from './WorkspaceLayout';
 
 export function Workspace({role}:{role:Role}) {
@@ -18,7 +19,7 @@ export function Workspace({role}:{role:Role}) {
   const [doc,setDoc]=useState<TestDocument|null>(null);
   const [dbc,setDbc]=useState<DbcSnapshot|null>(null);
   const [waveId,setWaveId]=useState('');
-  const [specialist,setSpecialist]=useState<'flash'|null>(null);
+  const [specialist,setSpecialist]=useState<'flash'|'records'|null>(null);
   const [specialistDirty,setSpecialistDirty]=useState(false);
   const [can,setCan]=useState<CanState|null>(null);
   const [status,setStatus]=useState('等待宿主');
@@ -162,12 +163,19 @@ export function Workspace({role}:{role:Role}) {
     return await bridge.current!.request(name,payload,{projectId:project.projectId},
       undefined,mutate?crypto.randomUUID():undefined);
   },[project?.projectId]);
+  const recordsRequest=useCallback(async(name:string,payload?:unknown,mutate=false):Promise<unknown> =>
+    await bridge.current!.request(name,payload,undefined,undefined,mutate?crypto.randomUUID():undefined),[]);
+  function openRecords() {
+    if(doc?.dirty||dbc?.dirty||specialistDirty){setError('请先保存或放弃当前文档。');return;}
+    setError('');setSpecialist('records');setWaveId('');setDoc(null);setDbc(null);setAsset('');
+  }
   function openFlash() {
     if(doc?.dirty||dbc?.dirty||specialistDirty){setError('请先保存或放弃当前文档。');return;}
     setError('');setSpecialist('flash');setWaveId('');setDoc(null);setDbc(null);setAsset('');
   }
   const navigation=<><button disabled={!ready||busy} onClick={()=>void choose()}>打开工程</button>
     <button disabled={!ready||busy} onClick={()=>openCreate('project')}>新建工程</button>
+    <button disabled={!ready||busy} onClick={openRecords}>检测记录</button>
     <h2>{project?.name??'工程资源'}</h2>
     {project&&<><button disabled={busy} onClick={()=>openCreate('test')}>新建测试用例</button>
       <button disabled={busy} onClick={()=>openCreate('flow')}>新建公共流程</button>
@@ -196,7 +204,7 @@ export function Workspace({role}:{role:Role}) {
         <button className="primary" disabled={busy}>确认</button></div>
     </form></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
-      {specialist==='flash' ? <FlashWorkspace request={flashRequest} onDirty={setSpecialistDirty}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
+      {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='flash' ? <FlashWorkspace request={flashRequest} onDirty={setSpecialistDirty}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
           openFlow={id=>void openAsset(id)} describeFlow={describeFlow}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}

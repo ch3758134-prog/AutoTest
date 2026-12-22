@@ -5,6 +5,9 @@ using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Desktop.Projects;
 using AutoTest.Specialists.Wave;
+using AutoTest.Records.Model;
+using AutoTest.Records.Storage;
+using System.Collections.Immutable;
 using AutoTest.Testing.Authoring;
 
 // Private test control is carried on the parent process pipe only. The page
@@ -20,7 +23,9 @@ static WebUiSession CreateSession(string build, string path, string root) =>
         chooseFolder: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); },
         chooseDbc: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.dbc")); },
         chooseWave: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.wave.json")); },
-        chooseFirmware: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.hex")); });
+        chooseFirmware: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.hex")); },
+        chooseRecords: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "development.sqlite")); },
+        chooseExport: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); });
 
 try
 {
@@ -59,6 +64,27 @@ try
                         session = CreateSession(buildId, manifest, root!);
                         session.EventPublished += Console.WriteLine;
                         result = new { ok = true };
+                        break;
+                    case "seed-records":
+                        if (root is null) throw new InvalidOperationException("Not initialized");
+                        var recordDb = new RecordDatabase(Path.Combine(root, "development.sqlite"));
+                        var recordProject = new ProjectSnapshot(ProjectId.New(), new ProjectRevision(1),
+                            RevisionFingerprint.FromSha256(new string('a', 64)), ImmutableArray<AssetRef>.Empty, 1);
+                        var station = new StationProfile(StationId.Create("TEST-ONLY"),
+                            new BusRoleMap(RevisionFingerprint.FromSha256(new string('c', 64)), 1, 2),
+                            "NO-PHYSICAL-OUTPUT", RevisionFingerprint.FromSha256(new string('d', 64)));
+                        var snap = new RunSnapshot(RunId.New(), recordProject, station,
+                            RevisionFingerprint.FromSha256(new string('b', 64)), ImmutableArray<AssetRef>.Empty);
+                        var run = RunRecord.CreateFromSnapshot(snap, new SessionIdentity("离线开发记录",
+                            new string('e', 64), "TestFixture"), RecordRunMode.Development, DateTimeOffset.UtcNow, "test-fixture");
+                        await recordDb.BeginAsync(run);
+                        result = new { ok = true, sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                            await File.ReadAllBytesAsync(recordDb.DatabasePath))) };
+                        break;
+                    case "record-hash":
+                        if (root is null) throw new InvalidOperationException("Not initialized");
+                        result = new { sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                            await File.ReadAllBytesAsync(Path.Combine(root, "development.sqlite")))) };
                         break;
                     case "seed-wave":
                         if (manifest is null || root is null) throw new InvalidOperationException("Not initialized");
