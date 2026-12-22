@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Security.Cryptography;
 using AutoTest.Projects.Project;
 
 namespace AutoTest.Desktop.Shell;
@@ -36,15 +37,35 @@ public static class ManualBenchCanDraftStore
         return document;
     }
 
-    public static async Task SaveAsync(string projectRoot, Document document,
-        CancellationToken ct = default)
+    public static Task SaveAsync(string projectRoot, Document document,
+        CancellationToken ct = default) => SaveCoreAsync(projectRoot, document, false, null, ct);
+
+    /// <summary>Save only the version the editor opened. A null fingerprint
+    /// requires a new file. The legacy native editor keeps its existing entry.</summary>
+    public static Task SaveCheckedAsync(string projectRoot, Document document,
+        string? expectedSha256, CancellationToken ct = default) =>
+        SaveCoreAsync(projectRoot, document, true, expectedSha256, ct);
+
+    private static async Task SaveCoreAsync(string projectRoot, Document document,
+        bool checkVersion, string? expectedSha256, CancellationToken ct)
     {
         Validate(document);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(document,
             new JsonSerializerOptions { WriteIndented = true });
         if (bytes.Length > MaximumBytes)
             throw new InvalidDataException("CAN workbench draft is too large.");
-        var path = DocumentPath(projectRoot);
+        var path = ProjectPathPolicy.Normalize(projectRoot, ".autotest/manual-can-rows.v1.json");
+        async Task CheckAsync()
+        {
+            if (!checkVersion) return;
+            string? actual = null;
+            if (File.Exists(path))
+                actual = Convert.ToHexString(SHA256.HashData(
+                    await ProjectPathPolicy.ReadBoundedAsync(path, MaximumBytes, ct)));
+            if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("CAN 配置已被外部修改，禁止覆盖。");
+        }
+        await CheckAsync();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -60,6 +81,7 @@ public static class ManualBenchCanDraftStore
             // Preserve the preceding valid file for explicit recovery. Windows
             // File.Replace atomically swaps the two files on the same volume.
             // A corrupt current file is never silently accepted as new state.
+            await CheckAsync();
             if (File.Exists(path))
                 File.Replace(temp, path, path + ".bak", ignoreMetadataErrors: true);
             else

@@ -6,6 +6,7 @@ using AutoTest.Core;
 using AutoTest.Desktop.Projects;
 using AutoTest.Specialists.Wave;
 using AutoTest.Specialists.Uds.Workbench;
+using AutoTest.Desktop.Shell;
 using AutoTest.Records.Model;
 using AutoTest.Records.Storage;
 using System.Collections.Immutable;
@@ -95,6 +96,19 @@ try
                     case "inspect-uds":
                         if (root is null) throw new InvalidOperationException("Not initialized");
                         result = await UdsToolDocumentStore.LoadAsync(Path.Combine(root, "fixture.uds.json"));
+                        break;
+                    case "inspect-keys":
+                        if (manifest is null) throw new InvalidOperationException("Not initialized");
+                        var keysWorkspace = new ProjectWorkspaceService();
+                        await keysWorkspace.OpenAsync(manifest);
+                        result = (await keysWorkspace.OpenKeyActionsAsync()).Document;
+                        break;
+                    case "inspect-can":
+                        if (manifest is null) throw new InvalidOperationException("Not initialized");
+                        var canWorkspace = new ProjectWorkspaceService();
+                        var canProject = await canWorkspace.OpenAsync(manifest);
+                        result = await ManualBenchCanDraftStore.LoadAsync(canProject.RootDirectory)
+                            ?? throw new InvalidOperationException("CAN draft missing");
                         break;
                     case "change-uds":
                         if (root is null) throw new InvalidOperationException("Not initialized");

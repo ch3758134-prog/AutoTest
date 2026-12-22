@@ -84,7 +84,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     public string SessionId => _id;
     public bool IsReady => _ready;
     public bool HasPendingOperation => _gate.CurrentCount == 0;
-    public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty;
+    public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty || _keysDirty || _manualCanDirty;
 
     // Only the native file picker or the isolated test controller may grant a
     // project. The returned token is scoped to this session and contains no path.
@@ -358,6 +358,10 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     result = await UdsRequestAsync(msg, ct);
                 else if (msg.Name is "workspace.waveStandards" or "workspace.waveStandard")
                     result = WaveStandardsRequest(msg);
+                else if (msg.Name.StartsWith("workspace.keys", StringComparison.Ordinal))
+                    result = await KeyActionsRequestAsync(msg, ct);
+                else if (msg.Name.StartsWith("workspace.manualCan", StringComparison.Ordinal))
+                    result = await ManualCanRequestAsync(msg, ct);
                 else if (msg.Name == "view.subscribe")
                 {
                     var topic = Parse<ViewTopic>(msg.Payload);
