@@ -17,6 +17,7 @@ public partial class App : PrismApplication
     private StationProcessLease? _stationLease;
     private string? _productionExecutableAfterExit;
     private bool _offlineUiReview;
+    private bool _webUiReview;
 
     public void StartProductionAfterExit(string executablePath) =>
         _productionExecutableAfterExit = executablePath;
@@ -34,6 +35,7 @@ public partial class App : PrismApplication
     protected override void OnStartup(StartupEventArgs e)
     {
         _offlineUiReview = PhysicalHardwareRuntime.IsOfflineUiReview(e.Args);
+        _webUiReview = _offlineUiReview && e.Args.Contains("--web-ui-review", StringComparer.Ordinal);
         if (!_offlineUiReview)
         {
             _stationLease = StationProcessLease.TryAcquire();
@@ -136,5 +138,8 @@ public partial class App : PrismApplication
         PrismRegistration.RegisterTypes(registry,
             physicalHardwareAccessAllowed: !_offlineUiReview);
 
-    protected override Window CreateShell() => Container.Resolve<MainWindow>();
+    protected override Window CreateShell() => _webUiReview
+        ? new AutoTest.OperatorUI.WebUi.WebWorkspaceWindow(
+            Container.Resolve<AutoTest.Desktop.Projects.ProjectWorkspaceService>(), "desktop")
+        : Container.Resolve<MainWindow>();
 }

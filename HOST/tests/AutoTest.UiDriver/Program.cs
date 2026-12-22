@@ -1,0 +1,90 @@
+using System.Text;
+using System.Text.Json;
+using AutoTest.Application.WebUi;
+using AutoTest.Desktop.Projects;
+using AutoTest.Testing.Authoring;
+
+// Private test control is carried on the parent process pipe only. The page
+// sees the same request handler as WebView2 and cannot issue control messages.
+Console.InputEncoding = Encoding.UTF8;
+Console.OutputEncoding = new UTF8Encoding(false);
+var buildId = args.Length == 1 ? args[0] : throw new ArgumentException("Build identity required");
+string? root = null, manifest = null;
+WebUiSession? session = null;
+static object CreateSession(string build, string path) =>
+    new WebUiSession(new ProjectWorkspaceService(), "desktop", build,
+        ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(path); });
+
+try
+{
+    while (await Console.In.ReadLineAsync() is { } line)
+    {
+        try
+        {
+            if (line.Length > 300000) throw new InvalidDataException("Message too large");
+            using var json = JsonDocument.Parse(line);
+            var input = json.RootElement;
+            object result;
+            if (input.TryGetProperty("control", out var control))
+            {
+                switch (control.GetString())
+                {
+                    case "init":
+                        if (root is not null) throw new InvalidOperationException("Already initialized");
+                        root = Directory.CreateTempSubdirectory("AutoTest-UiDriver-").FullName;
+                        var workspace = new ProjectWorkspaceService();
+                        var project = await workspace.CreateAsync("隔离工程", root);
+                        manifest = project.ManifestPath;
+                        foreach (var name in new[] { "准备", "静态驻车", "静态释放", "熄火驻车" })
+                            await workspace.CreateTestProgramAsync(name);
+                        var first = workspace.Current!.Definition.Assets.First(a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+                        var opened = await workspace.OpenTestEditorAsync(first.Id);
+                        var edit = new StepEditTransaction(opened.Document);
+                        for (var i = 0; i < 9; i++)
+                            edit.Insert(TestPhase.Test, null, null, i,
+                                StepNode.Create("Wait", "等待 " + (i + 1)).WithProperty("milliseconds", (3000 + i).ToString()));
+                        await workspace.SaveTestEditorAsync(opened, edit.Current);
+                        session = (WebUiSession)CreateSession(buildId, manifest);
+                        result = new { ok = true };
+                        break;
+                    case "reopen":
+                        if (manifest is null) throw new InvalidOperationException("Not initialized");
+                        session = (WebUiSession)CreateSession(buildId, manifest);
+                        result = new { ok = true };
+                        break;
+                    case "inspect":
+                        if (manifest is null) throw new InvalidOperationException("Not initialized");
+                        var fresh = new ProjectWorkspaceService();
+                        var disk = await fresh.OpenAsync(manifest);
+                        var docs = new List<object>();
+                        foreach (var asset in disk.Definition.Assets.Where(a => a.Kind == ProjectWorkspaceService.TestProgramKind))
+                        {
+                            var doc = await fresh.OpenTestEditorAsync(asset.Id);
+                            docs.Add(new { name = asset.Name, documentId = doc.Document.Id.Value,
+                                waits = doc.Document.Walk().Where(n => n.Type == "Wait")
+                                    .Select(n => new { id = n.Id.Value, milliseconds = n.Properties.GetValueOrDefault("milliseconds") }).ToArray() });
+                        }
+                        result = new { ok = true, docs };
+                        break;
+                    default: throw new InvalidOperationException("Unknown control");
+                }
+            }
+            else
+            {
+                if (session is null) throw new InvalidOperationException("Not initialized");
+                var message = input.GetProperty("message").GetRawText();
+                using var response = JsonDocument.Parse(await session.HandleAsync(message));
+                result = response.RootElement.Clone();
+            }
+            Console.WriteLine(JsonSerializer.Serialize(result));
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { controlError = error.Message }));
+        }
+    }
+}
+finally
+{
+    if (root is not null && Directory.Exists(root)) Directory.Delete(root, recursive: true);
+}

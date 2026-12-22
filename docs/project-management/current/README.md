@@ -4,7 +4,7 @@
 
 ## 当前接续点
 
-**下一项 W0，随后 W1 和 W2 连续完成。** 分支 `experiment/astra`。2026-12-22 已决定 C# + React + TypeScript + WebView2，允许直接大改 HOST。当前仅完成架构与任务设计，尚无新前端构建、交互或宿主通过证据。生产准出 NO-GO。接手若发现后续产品提交，先核对差异和证据，更新本段再继续首个未完项。
+**当前进行 W2。** 分支 `experiment/astra`。2026-12-22 已决定 C# + React + TypeScript + WebView2。已建立双入口资源构建、WebView2 离线审查宿主和真实 TEST 读写消息通道。隔离 Playwright 使用正式构建资源和 C# 测试驱动，已验证等待参数修改、撤销、重做、保存及从磁盘重开。宿主实际窗口尚未运行，生产准出 NO-GO。继续补齐结构编辑、布局矩阵和真实 CAN 只读投影，再进入 W3。
 
 - **上一次产品基线** 为 [38bb8702](https://github.com/ch3758134-prog/AutoTest/commit/38bb870247c8e35eb51a5cb2230c48e081d5fb6e)，[8d0b0146](https://github.com/ch3758134-prog/AutoTest/commit/8d0b0146ad78f4f6182d674d9a67511ff91c2f2c) 为该轮操作单与记录。原机回执称 Release 零警告零错误，1,588 项通过，无失败与跳过。原生 WPF 在途改动已进入历史候选，禁止再做一次。没有证据表明新架构已完成。
 - **本轮首个可交成果** 是真实 TEST 和 CAN 的离线工作区。正式配置通过 C# 读写、React 编辑、无头操作、重新加载独立核验。不能停在脚手架、首页、静态样例、纯 JS 数据、截图或设计文档。

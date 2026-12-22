@@ -2,6 +2,7 @@
   <!-- CANDIDATE versions; not target-machine restore/authorization evidence. -->
   <PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageVersion Include="Prism.DryIoc" Version="9.0.537" />
     <!-- MIT-licensed open-source WPF Fluent controls, no commercial key. -->
     <PackageVersion Include="WPF-UI" Version="4.3.0" />

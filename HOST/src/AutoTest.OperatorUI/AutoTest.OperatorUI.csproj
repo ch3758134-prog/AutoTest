@@ -21,6 +21,7 @@
        Linked source is excluded from Desktop compilation, not copied into
        another product editor or runtime executor. No Desktop project reference. -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" />
     <PackageReference Include="Prism.DryIoc" />
     <PackageReference Include="WPF-UI" />
     <ProjectReference Include="../AutoTest.Application/AutoTest.Application.csproj" />
