@@ -16,4 +16,7 @@ public sealed class DbcLiveSignalDecoder
 
     public SignalObservation Decode(SignalRef reference, CanObservation frame) =>
         _decoder.ObserveSignal(reference, frame);
+
+    public SignalObservation Decode(SignalRef reference, CanObservation frame,
+        bool extended) => _decoder.ObserveSignal(reference, frame, extended);
 }

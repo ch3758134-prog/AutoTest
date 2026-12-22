@@ -203,8 +203,12 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
             foreach (var item in _bindings)
             {
                 var b = item.Value;
-                if (b.Ref.Role != frame.Frame.Role || b.Ref.FrameId != frame.Frame.Id) continue;
-                var observation = b.Decoder.Decode(b.Ref, frame);
+                // Standard and extended frames can share a numeric wire ID.
+                // Traffic for the other format is unrelated to this signal;
+                // it must not replace a valid sample with a decode error.
+                if (b.Ref.Role != frame.Frame.Role || b.Ref.FrameId != frame.Frame.Id ||
+                    b.Mapping.Extended != frame.Frame.ExtendedId) continue;
+                var observation = b.Decoder.Decode(b.Ref, frame, b.Mapping.Extended);
                 var state = frame.LostFrames > 0 ? TestSignalStatus.LostFrames :
                     observation.Value.HasValue && !observation.HasGap
                         ? TestSignalStatus.Valid : TestSignalStatus.DecodeError;
