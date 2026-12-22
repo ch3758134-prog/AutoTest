@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { CanPayloadEditor } from './CanPayloadEditor';
+import { readViewDraft, clearViewDraft, useViewDraft } from '../core/viewDraft';
 
 export const dbcSnapshot=z.object({documentId:z.string().uuid(),name:z.string(),revision:z.string(),
   assetRevision:z.number().int(),dirty:z.boolean(),canEdit:z.boolean(),canSave:z.boolean(),unsupported:z.array(z.string())});
@@ -13,6 +14,9 @@ const detailSchema=messageRow.omit({signalCount:true}).extend({transmitter:z.str
   factor:z.number(),offset:z.number(),minimum:z.number(),maximum:z.number(),unit:z.string(),receiver:z.string(),multiplexer:z.string().nullable()
 }))});
 type Detail=z.infer<typeof detailSchema>;
+const editSchema=z.object({kind:z.enum(['message','signal']),name:z.string(),alias:z.string(),factor:z.string(),offset:z.string()});
+const messageFieldsSchema=z.object({name:z.string(),dlc:z.string(),transmitter:z.string()});
+const formDraft=z.object({messageId:z.number().int(),edit:editSchema,messageFields:messageFieldsSchema,signalFields:z.unknown().nullable()});
 type Request=(name:string,payload?:unknown,mutate?:boolean)=>Promise<unknown>;
 export function DbcEditor({doc,busy,request,discard}:{doc:DbcSnapshot;busy:boolean;request:Request;discard:()=>Promise<void>}) {
   const [query,setQuery]=useState('');
@@ -25,6 +29,25 @@ export function DbcEditor({doc,busy,request,discard}:{doc:DbcSnapshot;busy:boole
   const [signalFields,setSignalFields]=useState<Detail['signals'][number]|null>(null);
   const [messageFields,setMessageFields]=useState({name:'',dlc:'',transmitter:''});
   const [error,setError]=useState('');
+  const [notice,setNotice]=useState(''),[draftDirty,setDraftDirty]=useState(false),[draftReady,setDraftReady]=useState(false);
+  const draftToken=doc.documentId+':'+doc.revision;
+  useViewDraft(request,'dbc',draftToken,!!edit&&draftDirty,{messageId:selected,edit,messageFields,signalFields},setError,setNotice);
+  useEffect(()=>{
+    let live=true;setDraftReady(false);
+    void readViewDraft(request,'dbc',draftToken).then(cached=>{
+      if(!live||!cached)return;
+      const d=formDraft.parse(cached);
+      setSelected(d.messageId);setEdit(d.edit);setMessageFields(d.messageFields);
+      setSignalFields(d.signalFields===null?null:detailSchema.shape.signals.element.parse(d.signalFields));
+      setDraftDirty(false);setNotice('已恢复临时草稿，请核对输入。');
+    }).catch(e=>{if(live)setError(String(e));}).finally(()=>{if(live)setDraftReady(true);});
+    return ()=>{live=false;};
+  // The token changes with the document revision.
+  },[draftToken]);
+  async function cancelEdit() {
+    try {await clearViewDraft(request,'dbc',draftToken);setEdit(null);setDraftDirty(false);setNotice('');}
+    catch(e){setError(String(e));}
+  }
   const [confirmDiscard,setConfirmDiscard]=useState(false);
   useEffect(()=>{
     let live=true;
@@ -60,7 +83,7 @@ export function DbcEditor({doc,busy,request,discard}:{doc:DbcSnapshot;busy:boole
           startBit:f.startBit,bitLength:f.bitLength,intel:f.intel,signed:f.signed,minimum:f.minimum,
           maximum:f.maximum,unit:f.unit,receiver:f.receiver},true);
       }
-      setEdit(null);
+      setEdit(null);setDraftDirty(false);setNotice('');
     } catch(e){setError(String(e));}
   }
   return <section className="dbc-editor">
@@ -70,7 +93,7 @@ export function DbcEditor({doc,busy,request,discard}:{doc:DbcSnapshot;busy:boole
       <button className="primary" disabled={busy||!doc.dirty||!doc.canSave} onClick={()=>{setError('');
         void request('dbc.save',undefined,true).catch(e=>setError(String(e)));}}>保存 DBC</button></div>
     {(!doc.canEdit||doc.unsupported.length>0)&&<p className="caption">保留原文模式 · {doc.unsupported.join('、')}。结构编辑由源文件支持范围决定。</p>}
-    {error&&<p role="alert" className="error">{error}</p>}
+    {error&&<p role="alert" className="error">{error}</p>}{notice&&<p role="status">{notice}</p>}
     <div className="dbc-layout">
       <aside><label>搜索报文 / 信号<input value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/></label>
         <div className="dbc-list">{page?.items.map(m=><button key={m.id} className={selected===m.id?'active':''}
@@ -80,19 +103,19 @@ export function DbcEditor({doc,busy,request,discard}:{doc:DbcSnapshot;busy:boole
       </aside>
       <section>{detail?<><div className="toolbar"><h2>{detail.name}</h2><span className="badge">{detail.hex}</span>
         <button disabled={busy} onClick={()=>setPreviewOpen(v=>!v)}>CAN 数据预览</button>
-        <button disabled={busy} onClick={()=>{setMessageFields({name:detail.name,dlc:String(detail.dlc),transmitter:detail.transmitter});setEdit({kind:'message',name:detail.name,alias:detail.alias,factor:'',offset:''});}}>编辑报文</button></div>
+        <button disabled={busy||!draftReady} onClick={()=>{setDraftDirty(false);setMessageFields({name:detail.name,dlc:String(detail.dlc),transmitter:detail.transmitter});setEdit({kind:'message',name:detail.name,alias:detail.alias,factor:'',offset:''});}}>编辑报文</button></div>
         <p className="caption">发送节点 · {detail.transmitter}　DLC {detail.dlc}</p>
         <div className="dbc-signals"><table><thead><tr><th>信号</th><th>位 / 长度</th><th>系数</th><th>偏置</th><th>单位</th><th>操作</th></tr></thead>
           <tbody>{detail.signals.map(s=><tr key={s.name}><td>{s.displayName||s.name}<small>{s.name}</small></td>
             <td>{s.startBit} / {s.bitLength}</td><td>{s.factor}</td><td>{s.offset}</td><td>{s.unit}</td>
-            <td><button disabled={busy} onClick={()=>{setSignalFields(s);setEdit({kind:'signal',name:s.name,alias:s.alias,
+            <td><button disabled={busy||!draftReady} onClick={()=>{setDraftDirty(false);setSignalFields(s);setEdit({kind:'signal',name:s.name,alias:s.alias,
               factor:String(s.factor),offset:String(s.offset)});}}>编辑</button></td></tr>)}</tbody></table></div>
         {previewOpen&&<CanPayloadEditor key={detail.id+":"+doc.revision} id={detail.id} dlc={detail.dlc} request={request}/>}
       </>:<p className="empty">选择报文查看信号。</p>}</section>
     </div>
     {confirmDiscard&&<div className="modal-backdrop"><section className="dialog" role="dialog" aria-label="放弃 DBC 修改"><p>放弃尚未保存的 DBC 修改并重新读取原件？</p><div className="dialog-actions"><button onClick={()=>setConfirmDiscard(false)}>取消</button><button onClick={()=>{void discard().then(()=>setConfirmDiscard(false)).catch(e=>setError(String(e)));}}>确认放弃</button></div></section></div>}
     {edit&&<div className="modal-backdrop"><form role="dialog" aria-modal="true" aria-label="编辑 DBC" className="dialog"
-      onSubmit={e=>{e.preventDefault();void apply();}}>
+      onChange={()=>setDraftDirty(true)} onSubmit={e=>{e.preventDefault();void apply();}}>
       <h2>{edit.kind==='message'?'报文别名':'信号属性'} · {edit.name}</h2>
       <label>中文别名<input value={edit.alias} onChange={e=>setEdit({...edit,alias:e.target.value})}/></label>
       {edit.kind==='message'&&<><label>报文名称<input required disabled={!doc.canEdit} value={messageFields.name}
@@ -115,7 +138,7 @@ export function DbcEditor({doc,busy,request,discard}:{doc:DbcSnapshot;busy:boole
         {(['unit','receiver'] as const).map(k=><label key={k}>{k==='unit'?'单位':'接收节点'}
           <input value={signalFields[k]} onChange={e=>setSignalFields({...signalFields,[k]:e.target.value})}/></label>)}
       </fieldset>}      {error&&<p role="alert">{error}</p>}
-      <div className="dialog-actions"><button type="button" onClick={()=>setEdit(null)}>取消</button>
+      <div className="dialog-actions"><button type="button" onClick={()=>void cancelEdit()}>取消</button>
         <button className="primary" disabled={busy}>应用</button></div>
     </form></div>}
   </section>;

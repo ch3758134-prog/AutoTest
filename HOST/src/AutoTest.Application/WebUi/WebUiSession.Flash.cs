@@ -36,7 +36,7 @@ public sealed partial class WebUiSession
         if (msg.Name is "workspace.flashOpen" or "workspace.flashDiscard")
         {
             Require(msg.Payload is null, "INVALID_MESSAGE", "烧录配置请求无效。");
-            Require(msg.Name == "workspace.flashDiscard" || !_flashDirty, "STALE_REVISION", "请先保存或放弃烧录配置。");
+            if (msg.Name == "workspace.flashOpen" && _flashDirty && _flash is not null) return FlashView();
             var loaded = await NativeFlashProfileStore.LoadAsync(current.RootDirectory, ct);
             _flash = loaded?.Profile; _flashSha = loaded?.ProfileSha256;
             _flashToken = loaded is null ? null : Guid.NewGuid().ToString("N");

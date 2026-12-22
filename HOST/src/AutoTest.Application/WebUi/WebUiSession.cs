@@ -40,6 +40,14 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private sealed record StepDraft(string StepId, string Name, Dictionary<string, string> Properties);
     private readonly Dictionary<(string Asset, string Revision, string Step), StepDraft> _drafts = new();
     private string? _lastDocumentAsset;
+    private void ClearProjectEditors()
+    {
+        _documents.Clear(); _drafts.Clear(); _lastDocumentAsset = null; _stepClipboard = null;
+        _dbcDocuments.Clear(); _flash = null; _flashToken = null; _flashDirty = false;
+        _keys = null; _keysToken = null; _keysDirty = false;
+        _manualCan = null; _manualCanToken = null; _manualCanSha = null; _manualCanProject = null; _manualCanDirty = false;
+        _viewDrafts.Clear(); _choices.Clear(); _choiceProjectHash = null;
+    }
 
     // Retain domain edits and operation outcomes across a renderer replacement.
     // No action is replayed. The previous page loses its session identity.
@@ -133,7 +141,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     public string SessionId => _id;
     public bool IsReady => _ready;
     public bool HasPendingOperation => _gate.CurrentCount == 0;
-    public bool HasUnsavedChanges => _drafts.Count > 0 || _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty || _keysDirty || _manualCanDirty;
+    public bool HasUnsavedChanges => _drafts.Count > 0 || _viewDrafts.Keys.Any(k => k.Kind == "dbc") || _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty || _keysDirty || _manualCanDirty;
 
     // Only the native file picker or the isolated test controller may grant a
     // project. The returned token is scoped to this session and contains no path.
@@ -143,7 +151,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         try
         {
             await workspace.OpenAsync(manifest, ct);
-            _documents.Clear(); _drafts.Clear(); _lastDocumentAsset = null; _stepClipboard = null; _flash = null; _flashToken = null; _flashDirty = false;
+            ClearProjectEditors();
             ClearOperations();
             return _grant = Guid.NewGuid().ToString("N");
         }
@@ -424,7 +432,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                         var folder = await chooseFolder!(ct);
                         Require(folder is not null, "NOT_FOUND", "已取消选择目录。");
                         await workspace.CreateAsync(create.Name, folder!, ct);
-                    _documents.Clear(); _drafts.Clear(); _lastDocumentAsset = null; _stepClipboard = null; _dbcDocuments.Clear(); _flash = null; _flashToken = null; _flashDirty = false; _choices.Clear(); _choiceProjectHash = null;
+                    ClearProjectEditors();
                     }
                     else
                     {
@@ -469,10 +477,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     var path = await chooseProject!(ct);
                     Require(path is not null, "NOT_FOUND", "已取消选择工程。");
                     await workspace.OpenAsync(path!, ct);
-                    _documents.Clear(); _drafts.Clear(); _lastDocumentAsset = null;
-                _stepClipboard = null;
-                    _dbcDocuments.Clear();
-                    _flash = null; _flashToken = null; _flashDirty = false;
+                    ClearProjectEditors();
                     ClearOperations();
                     _grant = null;
                     result = Project(workspace.Current!);
@@ -487,6 +492,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     result = await KeyActionsRequestAsync(msg, ct);
                 else if (msg.Name.StartsWith("workspace.manualCan", StringComparison.Ordinal))
                     result = await ManualCanRequestAsync(msg, ct);
+                else if (msg.Name is "view.draftRead" or "view.draftWrite" or "view.draftClear")
+                    result = HandleViewDraft(msg);
                 else if (msg.Name == "view.subscribe")
                 {
                     var topic = Parse<ViewTopic>(msg.Payload);

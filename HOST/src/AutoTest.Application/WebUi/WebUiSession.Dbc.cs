@@ -54,6 +54,7 @@ public sealed partial class WebUiSession
             scope.DocumentId == scope.AssetId, "NOT_FOUND", "DBC 文档尚未打开。");
         var e = found!;
         var doc = e.Session.Document;
+        void ClearFormDraft() => _viewDrafts.Remove(("dbc", scope.AssetId + ":" + e.Revision.ToString(CultureInfo.InvariantCulture)));
         if (msg.Name == "dbc.search")
         {
             var search = Parse<DbcSearch>(msg.Payload);
@@ -121,7 +122,7 @@ public sealed partial class WebUiSession
                     Unit = signal.Unit, Receiver = signal.Receiver };
                 if (updated != original) doc.UpdateSignal(signal.Id, signalName, updated);
                 doc.SetSignalAlias(signal.Id, signalName, signal.Alias);
-                e.Revision++;
+                ClearFormDraft(); e.Revision++;
                 break;
             case "dbc.updateMessage":
                 var message = Parse<DbcMessageEdit>(msg.Payload);
@@ -134,17 +135,17 @@ public sealed partial class WebUiSession
                 var newMessage = oldMessage with { Name = message.Name, Dlc = message.Dlc, Transmitter = message.Transmitter };
                 if (newMessage != oldMessage) doc.UpdateMessage(message.Id, newMessage);
                 doc.SetMessageAlias(message.Id, message.Alias);
-                e.Revision++;
+                ClearFormDraft(); e.Revision++;
                 break;
             case "dbc.save":
                 Require(msg.Payload is null, "INVALID_MESSAGE", "保存请求无效。");
                 e.Session = await workspace.SaveDbcEditorAsync(e.Session, ct);
-                e.Revision++;
+                ClearFormDraft(); e.Revision++;
                 break;
             case "dbc.close":
                 var close = Parse<DbcClose>(msg.Payload);
                 Require(!doc.IsDirty || close.Discard, "STALE_REVISION", "DBC 有未保存修改。");
-                _dbcDocuments.Remove(scope.AssetId);
+                ClearFormDraft(); _dbcDocuments.Remove(scope.AssetId);
                 var closed = new { closed = true };
                 RememberOperation(msg, fingerprint, closed);
                 return closed;

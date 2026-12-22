@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { readViewDraft, clearViewDraft, useViewDraft } from '../core/viewDraft';
 
 const transport=z.object({frameTimeoutMs:z.number(),receiveBlockSize:z.number(),receiveStMin:z.number(),
   flowControlDlc:z.number(),padRequestToEight:z.boolean(),paddingByte:z.number(),s3ClientMs:z.number(),
@@ -10,6 +11,7 @@ const document=z.object({schema:z.number(),profile:z.object({name:z.string(),ecu
 const view=z.object({exists:z.boolean(),token:z.string().nullable(),document:document.nullable(),
   name:z.string().nullable(),saved:z.boolean(),dirty:z.boolean()});
 type Doc=z.infer<typeof document>;
+const draftSchema=z.object({document,tx:z.string().max(16),rx:z.string().max(16)});
 type Request=(name:string,payload?:unknown,mutate?:boolean)=>Promise<unknown>;
 const hex=(n:number)=>'0x'+n.toString(16).toUpperCase();
 function parseHex(s:string) {
@@ -22,6 +24,7 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
   const [name,setName]=useState(''),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[discard,setDiscard]=useState(false);
   const [tx,setTx]=useState(''),[rx,setRx]=useState('');
+  useViewDraft(request,'uds',token,dirty,{document:doc,tx,rx},setError,setNotice);
   function adopt(value:unknown) {
     const v=view.parse(value);setToken(v.token);setDoc(v.document);setName(v.name??'新序列');
     setTx(v.document?hex(v.document.profile.txId):'');setRx(v.document?hex(v.document.profile.rxId):'');
@@ -29,7 +32,13 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
   }
   useEffect(()=>{
     let live=true;
-    void request('uds.describe').then(v=>{if(live)adopt(v);}).catch(e=>{if(live)setError(String(e));});
+    void request('uds.describe').then(async v=>{
+      if(!live)return;const current=view.parse(v);adopt(current);
+      if(current.token) {
+        const cached=await readViewDraft(request,'uds',current.token);
+        if(live&&cached){const d=draftSchema.parse(cached);setDoc(d.document);setTx(d.tx);setRx(d.rx);setDirty(true);onDirty(true);setNotice('已恢复临时草稿，请核对输入。');}
+      }
+    }).catch(e=>{if(live)setError(String(e));});
     return ()=>{live=false;};
   },[request]);
   async function action(operation:string,payload?:unknown,mutate=false) {
@@ -87,7 +96,7 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
         {dirty&&<button onClick={()=>setDiscard(true)}>放弃修改</button>}
       </div>
       {discard&&<div role="dialog" aria-label="放弃 UDS 修改"><p>放弃当前修改？</p>
-        <button onClick={()=>void action('uds.discard',{token}).then(ok=>{if(ok)setDiscard(false);})}>确认放弃</button>
+        <button onClick={()=>void clearViewDraft(request,'uds',token!).then(()=>action('uds.discard',{token})).then(ok=>{if(ok)setDiscard(false);}).catch(e=>setError(String(e)))}>确认放弃</button>
         <button onClick={()=>setDiscard(false)}>取消</button></div>}
     </>}
   </section>;

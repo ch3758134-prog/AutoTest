@@ -165,7 +165,7 @@ export function Workspace({role}:{role:Role}) {
   async function dbcRequest(name:string,payload?:unknown,mutate=false):Promise<unknown> {
     if(!dbc||!project||(mutate&&busyRef.current))throw new Error('DBC 工作区不可用。');
     const scope={projectId:project.projectId,assetId:asset,documentId:dbc.documentId};
-    if(!mutate)return await bridge.current!.request(name,payload,scope);
+    if(!mutate)return await bridge.current!.request(name,payload,scope,name.startsWith('view.draft')?dbc.revision:undefined);
     busyRef.current=true;setBusy(true);
     try {
       const result=await bridge.current!.request(name,payload,scope,dbc.revision,crypto.randomUUID());

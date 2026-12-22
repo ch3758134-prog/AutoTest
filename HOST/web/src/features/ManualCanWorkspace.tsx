@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { readViewDraft, clearViewDraft, useViewDraft } from '../core/viewDraft';
 
 const pin=z.object({assetId:z.string().uuid(),revision:z.number().int(),sha256:z.string(),messageId:z.number().int()});
 const row=z.object({name:z.string(),idHex:z.string(),dataHex:z.string(),extended:z.boolean(),
@@ -20,13 +21,17 @@ export function ManualCanWorkspace({request,onDirty}:{request:Request;onDirty:(v
   const [search,setSearch]=useState(''),[choices,setChoices]=useState<Message[]>([]);
   const [signals,setSignals]=useState<z.infer<typeof preview>['signals']>([]);
   const [discard,setDiscard]=useState(false);
+  useViewDraft(request,'manual',token||null,dirty,{schema:1,rows},setError,setNotice);
   function adopt(value:unknown) {
     const v=view.parse(value);setRows(v.document.rows);setToken(v.token);setDirty(v.dirty);onDirty(v.dirty);
     setSelected(i=>Math.min(i,Math.max(0,v.document.rows.length-1)));setSignals([]);setChoices([]);
   }
   useEffect(()=>{
     let live=true;
-    void request('workspace.manualCanOpen').then(v=>{if(live)adopt(v);}).catch(e=>{if(live)setError(String(e));});
+    void request('workspace.manualCanOpen').then(async v=>{if(!live)return;adopt(v);
+      const current=view.parse(v),cached=await readViewDraft(request,'manual',current.token);
+      if(live&&cached){setRows(document.parse(cached).rows);setDirty(true);onDirty(true);setNotice('已恢复临时草稿，请核对输入。');}
+    }).catch(e=>{if(live)setError(String(e));});
     return ()=>{live=false;};
   },[request]);
   const current=rows[selected];
@@ -62,7 +67,7 @@ export function ManualCanWorkspace({request,onDirty}:{request:Request;onDirty:(v
   }
   async function drop() {
     setBusy(true);setError('');
-    try {adopt(await request('workspace.manualCanDiscard',{token}));setDiscard(false);}
+    try {await clearViewDraft(request,'manual',token);adopt(await request('workspace.manualCanDiscard',{token}));setDiscard(false);}
     catch(e){setError(String(e));}finally{setBusy(false);}
   }
   return <section className="wave-view"><h2>手动台架 · 配置与监视</h2>

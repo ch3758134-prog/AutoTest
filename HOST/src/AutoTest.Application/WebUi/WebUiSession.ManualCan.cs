@@ -37,6 +37,8 @@ public sealed partial class WebUiSession
         Require(scope.ProjectId == Id(current.Definition.Id.Value), "STALE_REVISION", "工程已切换。");
         if (msg.Name == "workspace.manualCanOpen")
         {
+            if (msg.Payload is null && _manualCanDirty && _manualCan is not null && _manualCanProject == scope.ProjectId)
+                return CanDraftView();
             Require(msg.Payload is null && !_manualCanDirty, "STALE_REVISION", "请先保存或放弃 CAN 配置。");
             var before = await CanDraftHashAsync(current.RootDirectory, ct);
             var doc = await ManualBenchCanDraftStore.LoadAsync(current.RootDirectory, ct) ?? new(1, []);

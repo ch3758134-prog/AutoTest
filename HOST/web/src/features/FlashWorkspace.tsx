@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { readViewDraft, clearViewDraft, useViewDraft } from '../core/viewDraft';
 
 const profileSchema=z.object({
   model:z.string(),appRequest:z.number().int(),appResponse:z.number().int(),
@@ -24,6 +25,8 @@ function fields(p:NonNullable<View['profile']>) {
     start:hex(p.start),end:hex(p.end),blockLength:String(p.blockLength),binBaseAddress:p.binBaseAddress??''};
 }
 type Fields=ReturnType<typeof fields>;
+const draftFields=z.object({model:z.string(),appRequest:z.string(),appResponse:z.string(),bootRequest:z.string(),
+  bootResponse:z.string(),kbps:z.string(),start:z.string(),end:z.string(),blockLength:z.string(),binBaseAddress:z.string()});
 const labels:Record<keyof Fields,string>={model:'ECU 型号',appRequest:'APP 请求 CAN ID',
   appResponse:'APP 响应 CAN ID',bootRequest:'Boot 请求 CAN ID',bootResponse:'Boot 响应 CAN ID',
   kbps:'ECU CAN 速率 (kbit/s)',start:'擦除起始地址',end:'擦除结束地址（含）',
@@ -35,6 +38,7 @@ export function FlashWorkspace({request,onDirty}:{request:Request;onDirty:(v:boo
   const [busy,setBusy]=useState(false);
   const [dirty,setDirty]=useState(false);
   const [discard,setDiscard]=useState(false);
+  useViewDraft(request,'flash',view?.token??null,dirty,edit,setError,setNotice);
   function adopt(v:unknown) {
     const parsed=viewSchema.parse(v);setView(parsed);
     setEdit(parsed.profile?fields(parsed.profile):null);
@@ -42,7 +46,11 @@ export function FlashWorkspace({request,onDirty}:{request:Request;onDirty:(v:boo
   }
   useEffect(()=>{
     let live=true;
-    void request('workspace.flashOpen').then(v=>{if(live)adopt(v);})
+    void request('workspace.flashOpen').then(async v=>{if(!live)return;adopt(v);
+      const current=viewSchema.parse(v);
+      if(current.token){const cached=await readViewDraft(request,'flash',current.token);
+        if(live&&cached){setEdit(draftFields.parse(cached));setDirty(true);onDirty(true);setNotice('已恢复临时草稿，请核对输入。');}}
+    })
       .catch(e=>{if(live)setError(String(e));});
     return ()=>{live=false;};
   },[request]);
@@ -71,7 +79,7 @@ export function FlashWorkspace({request,onDirty}:{request:Request;onDirty:(v:boo
   }
   async function discardChanges() {
     setBusy(true);setError('');setNotice('');
-    try {adopt(await request('workspace.flashDiscard'));setDiscard(false);}
+    try {if(view?.token)await clearViewDraft(request,'flash',view.token);adopt(await request('workspace.flashDiscard'));setDiscard(false);}
     catch(e){setError(String(e));} finally{setBusy(false);}
   }
   return <section className="wave-view">

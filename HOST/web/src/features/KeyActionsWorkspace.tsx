@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { project as projectSchema, type Project } from '../core/contracts';
+import { readViewDraft, clearViewDraft, useViewDraft } from '../core/viewDraft';
 
 const step=z.object({stepId:z.string().uuid(),keyMask:z.number().int(),holdMs:z.number().int(),waitOnly:z.boolean()});
 const action=z.object({actionId:z.string().uuid(),name:z.string(),order:z.number().int(),steps:z.array(step)});
@@ -19,6 +20,7 @@ export function KeyActionsWorkspace({request,onDirty,onProject}:{request:Request
   const [selected,setSelected]=useState(''),[stepId,setStepId]=useState('');
   const [loaded,setLoaded]=useState(false),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[discard,setDiscard]=useState(false);
+  useViewDraft(request,'keys',token,dirty,data,setError,setNotice);
   function adopt(value:unknown) {
     const v=view.parse(value);
     const ordered=v.catalog?{...v.catalog,actions:[...v.catalog.actions].sort((a,b)=>a.order-b.order)}:null;
@@ -28,7 +30,13 @@ export function KeyActionsWorkspace({request,onDirty,onProject}:{request:Request
   }
   useEffect(()=>{
     let live=true;
-    void request('workspace.keysOpen').then(v=>{if(live)adopt(v);}).catch(e=>{if(live)setError(String(e));});
+    void request('workspace.keysOpen').then(async v=>{if(!live)return;adopt(v);
+      const current=view.parse(v);
+      if(current.token){const cached=await readViewDraft(request,'keys',current.token);
+        if(live&&cached){const restored=catalog.parse(cached);setData(restored);setDirty(true);onDirty(true);
+          setSelected(restored.actions[0]?.actionId??'');setStepId(restored.actions[0]?.steps[0]?.stepId??'');
+          setNotice('已恢复临时草稿，请核对输入。');}}
+    }).catch(e=>{if(live)setError(String(e));});
     return ()=>{live=false;};
   },[request]);
   function mark() {
@@ -96,7 +104,7 @@ export function KeyActionsWorkspace({request,onDirty,onProject}:{request:Request
       {token,catalog:{...data,actions:data.actions.map((a,order)=>({...a,order}))}},true)}>保存按键配置</button>
       {dirty&&<button onClick={()=>setDiscard(true)}>放弃修改</button>}</div>
     {discard&&<div role="dialog" aria-label="放弃按键修改"><p>放弃当前修改？</p>
-      <button onClick={()=>{void run('workspace.keysDiscard',{token});setDiscard(false);}}>确认放弃</button>
+      <button onClick={()=>{if(token)void clearViewDraft(request,'keys',token).then(()=>run('workspace.keysDiscard',{token})).then(()=>setDiscard(false)).catch(e=>setError(String(e)));}}>确认放弃</button>
       <button onClick={()=>setDiscard(false)}>取消</button></div>}
     </>}
   </section>;

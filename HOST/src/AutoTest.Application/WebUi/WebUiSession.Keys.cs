@@ -23,6 +23,7 @@ public sealed partial class WebUiSession
         Require(scope.ProjectId == Id(current.Definition.Id.Value), "STALE_REVISION", "工程已切换。");
         if (msg.Name == "workspace.keysOpen")
         {
+            if (msg.Payload is null && _keysDirty && _keys is not null) return KeysView();
             Require(msg.Payload is null && !_keysDirty, "STALE_REVISION", "请先保存或放弃按键配置。");
             _keys = current.Definition.Assets.Any(a => a.Kind == ProjectWorkspaceService.KeyActionsKind)
                 ? await workspace.OpenKeyActionsAsync(ct) : null;
