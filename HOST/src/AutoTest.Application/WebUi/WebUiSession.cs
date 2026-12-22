@@ -141,6 +141,9 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private sealed record StepDelete(string Action, string StepId);
     private sealed record StepPlacement(string Action, string StepId, string Phase, string? ParentId, string? Slot, int Index);
     private sealed record StepRelative(string Action, string StepId, string TargetId, bool After);
+    private sealed record StepSelection(string Action, string[] StepIds);
+    private sealed record StepSelectionRelative(string Action, string[] StepIds, string TargetId, bool After);
+    private sealed record StepSelectionMove(string Action, string[] StepIds, int Direction);
     private sealed record MappingQuery(string Query, int Offset);
     private sealed record BindMapping(string Action, string StepId, string ChoiceId);
     private sealed record BindFlow(string Action, string StepId, string AssetId,
@@ -180,6 +183,12 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     {
         Require(StepId.TryParse(value, out var id) && id.Value != Guid.Empty, "INVALID_MESSAGE", "步骤身份无效。");
         return id;
+    }
+    private static StepId[] StepSelectionIdentities(string[]? values)
+    {
+        Require(values is { Length: > 0 and <= 200 } && values.Distinct().Count() == values.Length,
+            "INVALID_MESSAGE", "请选择 1 至 200 个不同的步骤。");
+        return values!.Select(StepIdentity).ToArray();
     }
     private static TestPhase Phase(string value)
     {
@@ -675,6 +684,21 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                                     case "delete":
                                         var remove = Parse<StepDelete>(msg.Payload);
                                         e.Edit.Delete(StepIdentity(remove.StepId));
+                                        break;
+                                    case "deleteSelection":
+                                        e.Edit.DeleteMany(StepSelectionIdentities(Parse<StepSelection>(msg.Payload).StepIds));
+                                        break;
+                                    case "copySelection":
+                                        e.Edit.CopySelection(StepSelectionIdentities(Parse<StepSelection>(msg.Payload).StepIds));
+                                        break;
+                                    case "moveSelection":
+                                        var moveSelection = Parse<StepSelectionMove>(msg.Payload);
+                                        e.Edit.MoveSelection(StepSelectionIdentities(moveSelection.StepIds), moveSelection.Direction);
+                                        break;
+                                    case "moveSelectionRelative":
+                                        var relativeSelection = Parse<StepSelectionRelative>(msg.Payload);
+                                        e.Edit.MoveSelectionRelative(StepSelectionIdentities(relativeSelection.StepIds),
+                                            StepIdentity(relativeSelection.TargetId), relativeSelection.After);
                                         break;
                                     case "copy":
                                     case "move":

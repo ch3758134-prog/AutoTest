@@ -263,6 +263,22 @@ public sealed class StepEditTransaction
         Insert(targetPhase, parent, slot, index,
             CloneForReuse(Current.Walk().First(x => x.Id == id)));
 
+    /// <summary>Copy sibling steps together, preserving links between the copied steps.</summary>
+    public void CopySelection(IReadOnlyCollection<StepId> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var selected = ids.Distinct().ToArray();
+        if (selected.Length == 0)
+            throw new ArgumentException("至少选择一个步骤。", nameof(ids));
+        var locations = selected.Select(id => (id, location: Find(id))).OrderBy(x => x.location.index).ToArray();
+        var first = locations[0].location;
+        if (locations.Any(x => x.location.phase != first.phase || x.location.parent != first.parent || x.location.slot != first.slot))
+            throw new InvalidOperationException("只能同时复制同一层级的步骤。");
+        var nodes = Current.Walk().ToDictionary(x => x.Id);
+        var ordered = locations.Select(x => nodes[x.id]).ToArray();
+        PasteSnapshots(first.phase, first.parent, first.slot, locations[^1].location.index + 1, ordered, []);
+    }
+
     /// <summary>
     /// Copy internal links as well as recursive step IDs. A copied WaveCheck
     /// must refer to the copied capture anchor, not the original case's StepId.

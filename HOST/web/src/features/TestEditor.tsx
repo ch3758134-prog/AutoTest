@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { Catalog, Step, TestDocument, MappingPage, FlowParameter, TestPlan } from '../core/contracts';
 
@@ -37,6 +37,10 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
   queryMappings:(query:string,offset:number)=>Promise<MappingPage>;
   change:(name:string,payload:unknown)=>Promise<boolean>}) {
   const [selected,setSelected]=useState('');
+  const [selection,setSelection]=useState<Set<string>>(new Set());
+  const anchor=useRef('');
+  const dragIds=useRef<string[]>([]);
+  const [drop,setDrop]=useState<{id:string;after:boolean}|null>(null);
   const [collapsed,setCollapsed]=useState<Set<string>>(new Set());
   const [palette,setPalette]=useState<Place|null>(null);
   const [query,setQuery]=useState('');
@@ -101,13 +105,34 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
     estimateSize:()=>38,getItemKey:i=>rows[i]?.key??i,overscan:8});
   const selectedRow=rows.find(r=>r.key===selected&&r.kind==='step');
   const descriptor=editing?catalog.types.find(t=>t.type===editing.type):undefined;
+  function selectOnly(id:string) {
+    setSelected(id);setSelection(new Set(id?[id]:[]));anchor.current=id;
+  }
+  function selectRow(row:Row,extend:boolean,add:boolean) {
+    if(!row.step)return;
+    const origin=rows.find(r=>r.key===anchor.current&&r.step);
+    if(extend&&origin&&sameList(origin.place,row.place)) {
+      const lo=Math.min(origin.place.index,row.place.index),hi=Math.max(origin.place.index,row.place.index);
+      const ids=rows.filter(r=>r.step&&sameList(r.place,row.place)&&r.place.index>=lo&&r.place.index<=hi).map(r=>r.key);
+      if(ids.length<=200){setSelection(new Set(add?[...selection,...ids]:ids));setSelected(row.key);return;}
+    }
+    const current=selectedRow;
+    if(add&&current&&sameList(current.place,row.place)) {
+      const next=new Set(selection);
+      if(next.has(row.key))next.delete(row.key);else if(next.size<200)next.add(row.key);
+      setSelection(next);setSelected(next.has(row.key)?row.key:next.values().next().value??'');anchor.current=row.key;return;
+    }
+    selectOnly(row.key);
+  }
   useEffect(()=>{
     if(pendingIds.current) {
       const added=rows.find(r=>r.step&&!pendingIds.current!.has(r.key));
-      if(added){setSelected(added.key);focusKey.current=added.key;virtual.scrollToIndex(rows.indexOf(added),{align:'auto'});}
+      if(added){selectOnly(added.key);focusKey.current=added.key;virtual.scrollToIndex(rows.indexOf(added),{align:'auto'});}
       pendingIds.current=null;
     }
-    if(selected&&!rows.some(r=>r.key===selected))setSelected('');
+    const visible=new Set(rows.filter(r=>r.step).map(r=>r.key));
+    if(selected&&!visible.has(selected)){selectOnly('');return;}
+    setSelection(old=>{const next=new Set([...old].filter(id=>visible.has(id)));return next.size===old.size?old:next;});
   },[rows,selected,virtual]);
   function toggle(key:string) {
     setCollapsed(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});
@@ -115,7 +140,7 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
   function openPalette(p:Place){setMenu(null);setQuery('');setPalette(p);}
   function edit(row:Row) {
     if(!row.step)return;
-    setMenu(null);setSelected(row.key);setEditing(row.step);
+    setMenu(null);selectOnly(row.key);setEditing(row.step);
     setName(row.step.name);setProperties({...row.step.properties});
   }
   async function insert(key:string) {
@@ -127,16 +152,40 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
   }
   async function duplicate(row:Row) {
     setMenu(null);pendingIds.current=new Set(rows.filter(r=>r.step).map(r=>r.key));
-    const ok=await change('test.apply',{action:'copy',stepId:row.key,...after(row.place)});
+    const ids=selection.has(row.key)?[...selection]:[row.key];
+    const ok=await change('test.apply',ids.length>1?{action:'copySelection',stepIds:ids}:{action:'copy',stepId:row.key,...after(row.place)});
     if(!ok)pendingIds.current=null;
   }
   function move(row:Row,direction:number) {
     const target=rows.find(r=>r.step&&sameList(r.place,row.place)&&r.place.index===row.place.index+direction);
     setMenu(null);
-    if(target)void change('test.apply',{action:'moveRelative',stepId:row.key,targetId:target.key,after:direction>0});
+    if(selection.has(row.key)&&selection.size>1)void change('test.apply',{action:'moveSelection',stepIds:[...selection],direction});
+    else if(target)void change('test.apply',{action:'moveRelative',stepId:row.key,targetId:target.key,after:direction>0});
+  }
+  function remove(row:Row) {
+    const ids=selection.has(row.key)?[...selection]:[row.key];setMenu(null);
+    void change('test.apply',ids.length>1?{action:'deleteSelection',stepIds:ids}:{action:'delete',stepId:row.key});
+  }
+  function dragStart(e:DragEvent,row:Row) {
+    if(busy){e.preventDefault();return;}
+    if(!selection.has(row.key))selectOnly(row.key);
+    dragIds.current=selection.has(row.key)?[...selection]:[row.key];
+    e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',row.key);
+  }
+  function dragOver(e:DragEvent,row:Row) {
+    const first=rows.find(r=>r.key===dragIds.current[0]&&r.step);
+    if(!first||!sameList(first.place,row.place)||dragIds.current.includes(row.key))return;
+    e.preventDefault();e.dataTransfer.dropEffect='move';
+    const rect=e.currentTarget.getBoundingClientRect();setDrop({id:row.key,after:e.clientY>=rect.top+rect.height/2});
+  }
+  function dropOn(e:DragEvent,row:Row) {
+    e.preventDefault();const ids=dragIds.current;
+    if(drop?.id===row.key&&ids.length&&!ids.includes(row.key))
+      void change('test.apply',{action:'moveSelectionRelative',stepIds:ids,targetId:row.key,after:drop.after});
+    dragIds.current=[];setDrop(null);
   }
   function showMenu(e:MouseEvent,row:Row) {
-    e.preventDefault();setSelected(row.key);
+    e.preventDefault();if(!selection.has(row.key))selectOnly(row.key);
     setMenu({row,x:Math.max(0,Math.min(e.clientX,window.innerWidth-205)),y:Math.max(0,Math.min(e.clientY,window.innerHeight-280))});
   }
   function navigate(e:KeyboardEvent,row:Row) {
@@ -153,7 +202,7 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
       e.preventDefault();const steps=rows.filter(r=>r.kind==='step');
       const index=steps.findIndex(r=>r.key===row.key)+(e.key==='ArrowDown'?1:-1);
       const next=steps[index];if(!next)return;
-      setSelected(next.key);focusKey.current=next.key;virtual.scrollToIndex(rows.indexOf(next),{align:'auto'});
+      selectRow(next,e.shiftKey,e.ctrlKey||e.metaKey);focusKey.current=next.key;virtual.scrollToIndex(rows.indexOf(next),{align:'auto'});
       requestAnimationFrame(()=>scroll.current?.querySelector<HTMLElement>('[data-step-id="'+next.key+'"]')?.focus());
     }
   }
@@ -180,11 +229,14 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
           const s=row.step, hasChildren=s&&Object.keys(s.slots).length>0;
           const summary=s?Object.entries(s.properties).filter(([k,v])=>v&&!k.startsWith('editor.')&&!k.startsWith('result.')).map(([k,v])=>k+'='+v).join(' · '):'';
           return <div key={row.key} data-index={item.index} ref={virtual.measureElement}
-            className={'tree-row '+row.kind+(selected===row.key?' selected':'')}
+            className={'tree-row '+row.kind+(selection.has(row.key)?' selected':'')+(drop?.id===row.key?(drop.after?' drop-after':' drop-before'):'')}
             style={{position:'absolute',top:0,left:0,width:'100%',transform:'translateY('+item.start+'px)'}}
-            {...(s?{role:'row',tabIndex:selected===row.key?0:-1,'data-step-id':s.id,'aria-selected':selected===s.id,
-              'aria-label':s.name+' '+s.type,onKeyDown:(e:KeyboardEvent)=>navigate(e,row),
-              onClick:()=>setSelected(row.key),onDoubleClick:()=>s.type==='CallPublicFlow'&&s.properties.flowAssetId?
+            {...(s?{role:'row',tabIndex:selected===row.key?0:-1,'data-step-id':s.id,
+              'aria-label':s.name+' '+s.type,'aria-selected':selection.has(s.id),draggable:!busy,
+              onDragStart:(e:DragEvent)=>dragStart(e,row),onDragOver:(e:DragEvent)=>dragOver(e,row),
+              onDrop:(e:DragEvent)=>dropOn(e,row),onDragEnd:()=>{dragIds.current=[];setDrop(null);},
+              onKeyDown:(e:KeyboardEvent)=>navigate(e,row),
+              onClick:(e:MouseEvent)=>selectRow(row,e.shiftKey,e.ctrlKey||e.metaKey),onDoubleClick:()=>s.type==='CallPublicFlow'&&s.properties.flowAssetId?
                 openFlow(s.properties.flowAssetId):edit(row),onContextMenu:(e:MouseEvent)=>showMenu(e,row)}:{})}>
             {s ? <div className="step-grid">
               <span className="step-index">{item.index+1}</span>
@@ -201,7 +253,7 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
         })}
       </div>
     </div>
-    <footer className="statusbar">{selectedRow?.step?.name??'未选择步骤'} · {doc.dirty?'有未保存修改':'文档已保存'} · 修订 {doc.revision}</footer>
+    <footer className="statusbar">{selection.size>1?'已选择 '+selection.size+' 个步骤':selectedRow?.step?.name??'未选择步骤'} · {doc.dirty?'有未保存修改':'文档已保存'} · 修订 {doc.revision}</footer>
     {planOpen&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="运行预检" className="dialog">
       <h2>运行预检 · {doc.name}</h2>
       {planError?<p role="alert">{planError}</p>:!plan?<p role="status">正在检查 TEST 计划…</p>:<>
@@ -223,7 +275,7 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
         <button role="menuitem" onClick={()=>void duplicate(menu.row)}>复制步骤</button>
         <button role="menuitem" onClick={()=>move(menu.row,-1)}>上移</button>
         <button role="menuitem" onClick={()=>move(menu.row,1)}>下移</button>
-        <button role="menuitem" onClick={()=>{setMenu(null);void change('test.apply',{action:'delete',stepId:menu.row.key});}}>删除</button>
+        <button role="menuitem" onClick={()=>remove(menu.row)}>删除</button>
       </div></>}
     {flowBinding&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="选择公共流程" className="dialog">
       <h2>选择公共流程</h2><p>调用固定到所选资源的当前修订。</p>

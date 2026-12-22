@@ -36,6 +36,8 @@ p,small,.caption{color:var(--muted)}small{font-size:12px}
 .tree-row{border-bottom:1px solid var(--line);min-height:38px;padding:5px 12px;overflow-wrap:anywhere}
 .tree-row[role=row]{cursor:default}.tree-row[role=row]:hover{background:#f1f6fc}
 .tree-row.selected:hover{background:var(--active)}
+.tree-row.drop-before{border-top:2px solid var(--accent)}
+.tree-row.drop-after{border-bottom:2px solid var(--accent)}
 .tree-row .step-summary{color:var(--muted);font-size:13px;white-space:normal;overflow-wrap:anywhere}
 .step-index{font-variant-numeric:tabular-nums;color:var(--muted)}
 .step-name{display:flex;align-items:center;gap:4px;min-width:0}
