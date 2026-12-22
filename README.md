@@ -4,7 +4,8 @@
 
 | 我需要 | 从这里开始 |
 |---|---|
-| 接续日常研发 | [AGENTS.md](AGENTS.md) → [当前任务与证据](docs/project-management/current/README.md#当前接续点) → 按编号读对应段落 |
+| 接续日常研发 | [AGENTS.md](AGENTS.md) → [当前任务与证据](docs/project-management/current/README.md#当前接续点) → [无桌面验证](docs/project-management/current/UI_ITERATION.md) |
+| 实施本轮 UI 重构 | [WebView2 与 C# 合同](docs/r1/product-design/WEB_UI.md) · [八个工作区](docs/r1/product-design/UI_WORKFLOWS.md) · [边界样例](docs/r1/product-design/UI_CHECKS.json) |
 | 明确产品范围与两端操作 | [产品定义](docs/r1/product-design/AUTOTEST_SYSTEM.md) |
 | 决定哪个模块负责、数据怎样关联 | [系统模型与架构](docs/r1/product-design/ARCHITECTURE.md) |
 | 核对用例、生产、设备的具体预期 | [工程与交互](docs/r1/product-design/ENGINEERING_TEST.md) · [工位与记录](docs/r1/product-design/STATION_RECORDS.md) · [专业工具](docs/r1/product-design/DEVICE_TOOLS.md) |
@@ -35,11 +36,11 @@ flowchart TD
 
 ## 给命令行研发端的接续指令
 
-> 继续 experiment/astra，只做命令行研发。先保全原工作树的所有修改，取回并核对远端 AGENTS.md 和当前接续点，无损同步。按首个未完成任务连续实施、回归、提交、推送并回读，直到同一版本可集中验收。不要接管桌面或连接真实工位。
+> 继续 experiment/astra。先保全工作树并核对最新远端，按 AGENTS.md 和当前接续点的首个未完成阶段直接改产品和测试。用正式前端、Playwright 无头 Chromium 和真实 C# 隔离服务反复验证，按业务提交、快进推送、回读，直到软件工作收敛。禁止 Computer Use、截屏、操控桌面、自动打开正式应用和连接实物。
 
 ## 工程范围
 
-- `HOST/` 包含 .NET 10、WPF、Prism 上位机。工程开发使用 `AutoTest.Desktop.exe`，生产检测使用 `AutoTest.Production.exe`。
+- `HOST/` 中的工程开发端为 `AutoTest.Desktop.exe`，生产端为 `AutoTest.Production.exe`。沿用 C# 业务核心和 Windows 原生宿主，新 UI 按阶段切换到本地 React + TypeScript + WebView2。实施状态以接续页为准。
 - `Main_Control/` 保存 MK20 主控板 Keil 固件，`Key_Sim/` 保存按键板固件。本试验不改固件。
 - `HOST/tests/` 存放业务规则、工程文件与执行边界的回归测试。软件回归不能替代 ECU 实测。
 

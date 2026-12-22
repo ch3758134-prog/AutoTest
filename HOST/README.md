@@ -1,6 +1,6 @@
 # AutoTest HOST · Windows 上位机
 
-`experiment/astra` 研发从[分支规则](../AGENTS.md)和[当前任务](../docs/project-management/current/README.md)进入。正式产品使用 Windows、.NET 10、WPF、Prism。这里记录构建与核对方法。业务规则和当前完成情况各自只维护一份。
+`experiment/astra` 研发从[分支规则](../AGENTS.md)和[当前任务](../docs/project-management/current/README.md)进入。新架构沿用 Windows、.NET 10 和 WPF/Prism 双宿主，逐区接入本地 React + TypeScript 与 WebView2。下文区分新架构目标与原有 .NET 检查。
 
 | 项目 | 用途 | Release EXE |
 | --- | --- | --- |
@@ -8,6 +8,12 @@
 | `src/AutoTest.Production` | 扫码、夹具、IGN、前置 FLASH、完整 TEST、报告 | `AutoTest.Production.exe` |
 
 [产品定义](../docs/r1/product-design/AUTOTEST_SYSTEM.md) · [模块边界](../docs/r1/product-design/ARCHITECTURE.md) · [工程与 TEST](../docs/r1/product-design/ENGINEERING_TEST.md) · [工位与记录](../docs/r1/product-design/STATION_RECORDS.md) · [主控与工具](../docs/r1/product-design/DEVICE_TOOLS.md)
+
+## Web 前端与离线宿主
+
+- 先按[模块与构建决策](../docs/r1/product-design/WEB_UI.md#d2)和[无桌面统一入口](../docs/project-management/current/UI_ITERATION.md#v1)落地 `web/`、`tests/AutoTest.UiDriver/` 和 `tools/Verify-WebUi.ps1`。这是研发任务，不能仅凭文档假设脚本已存在。
+- React 正式分发产物与无头检查使用同一构建。Node 只用于研发构建，正式工位只使用本地资源与受支持的 WebView2 Runtime。不启动开发服务。禁止通过生产调试端口、桌面脚本或真实外设验证 UI。
+- 下列 .NET 命令保留为构建回归的一部分。引入新前端后还须运行 Full，核对资源清单、入口与两套程序的输出。历史原生版本的通过数量不得填给新候选。
 
 ## Windows 软件验证
 

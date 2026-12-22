@@ -1,0 +1,237 @@
+{
+  "schema": 1,
+  "purpose": "AutoTest offline web UI acceptance inputs, no observations or device commands",
+  "unit": "CSS px at zoom 1",
+  "defaultSplit": {
+    "leftMin": 184,
+    "leftMax": 242,
+    "leftFraction": 0.15,
+    "editorMin": 510,
+    "divider": 6,
+    "canMin": 320,
+    "canAutoMax": 460,
+    "canFraction": 0.26
+  },
+  "layoutCases": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "deviceScaleFactor": 1,
+      "nav": 242,
+      "editor": 1212,
+      "can": 460
+    },
+    {
+      "width": 1536,
+      "height": 864,
+      "deviceScaleFactor": 1.25,
+      "nav": 230,
+      "editor": 901,
+      "can": 399
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "deviceScaleFactor": 1,
+      "nav": 205,
+      "editor": 800,
+      "can": 355
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "deviceScaleFactor": 1.5,
+      "nav": 192,
+      "editor": 749,
+      "can": 333
+    },
+    {
+      "width": 1024,
+      "height": 640,
+      "deviceScaleFactor": 1,
+      "nav": 184,
+      "editor": 514,
+      "can": 320
+    },
+    {
+      "width": 1020,
+      "height": 640,
+      "deviceScaleFactor": 1,
+      "nav": 184,
+      "editor": 510,
+      "can": 320
+    },
+    {
+      "width": 1019,
+      "height": 640,
+      "deviceScaleFactor": 1,
+      "nav": 0,
+      "editor": 693,
+      "can": 320
+    },
+    {
+      "width": 900,
+      "height": 600,
+      "deviceScaleFactor": 1,
+      "nav": 0,
+      "editor": 574,
+      "can": 320
+    },
+    {
+      "width": 836,
+      "height": 600,
+      "deviceScaleFactor": 1,
+      "nav": 0,
+      "editor": 510,
+      "can": 320
+    },
+    {
+      "width": 835,
+      "height": 600,
+      "deviceScaleFactor": 1,
+      "nav": 0,
+      "editor": 835,
+      "can": 0
+    },
+    {
+      "width": 768,
+      "height": 600,
+      "deviceScaleFactor": 1,
+      "nav": 0,
+      "editor": 768,
+      "can": 0
+    },
+    {
+      "width": 480,
+      "height": 640,
+      "deviceScaleFactor": 1,
+      "nav": 0,
+      "editor": 480,
+      "can": 0
+    }
+  ],
+  "toleranceCssPx": 1,
+  "minimumContrast": {
+    "normalText": 4.5,
+    "criticalIconAndFocus": 3
+  },
+  "maxHeightAt720": {
+    "beforeFirstPhase": 144
+  },
+  "firstSlice": {
+    "caseCount": 5,
+    "visibleTestSteps": 9,
+    "minFullyVisibleAt1280x720": 9,
+    "sameDefinitionCalls": 2,
+    "iterationsPerCall": 2,
+    "defaultStageForInsert": "current",
+    "editActivations": 1,
+    "undoActivations": 1,
+    "canToggleActivations": 1
+  },
+  "stress": {
+    "steps": [
+      100,
+      1000,
+      5000
+    ],
+    "waveChannels": [
+      1,
+      2,
+      12
+    ],
+    "samplesPerChannel": [
+      10000,
+      100000
+    ],
+    "switchCycles": 30
+  },
+  "scenarios": [
+    {
+      "id": "UX1",
+      "name": "工程框架与资源",
+      "coverage": [
+        "E1",
+        "E2",
+        "U1",
+        "U2"
+      ]
+    },
+    {
+      "id": "UX2",
+      "name": "TEST 与调试",
+      "coverage": [
+        "E1",
+        "E2",
+        "E3",
+        "E4",
+        "U1",
+        "U2"
+      ]
+    },
+    {
+      "id": "UX3",
+      "name": "DBC 与 CAN",
+      "coverage": [
+        "T1",
+        "T2",
+        "E2",
+        "U2"
+      ]
+    },
+    {
+      "id": "UX4",
+      "name": "波形",
+      "coverage": [
+        "T4",
+        "H1",
+        "U2"
+      ]
+    },
+    {
+      "id": "UX5",
+      "name": "UDS 与烧录",
+      "coverage": [
+        "T3",
+        "P3",
+        "U1"
+      ]
+    },
+    {
+      "id": "UX6",
+      "name": "手动台架",
+      "coverage": [
+        "T2",
+        "P5",
+        "P6",
+        "U1"
+      ]
+    },
+    {
+      "id": "UX7",
+      "name": "生产检测",
+      "coverage": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "U1",
+        "U2"
+      ]
+    },
+    {
+      "id": "UX8",
+      "name": "历史与报告",
+      "coverage": [
+        "H1",
+        "H2",
+        "P4",
+        "P5",
+        "U1",
+        "U2"
+      ]
+    }
+  ]
+}
