@@ -5,6 +5,7 @@ using AutoTest.Contracts;
 using AutoTest.Core;
 using AutoTest.Desktop.Projects;
 using AutoTest.Specialists.Wave;
+using AutoTest.Specialists.Uds.Workbench;
 using AutoTest.Records.Model;
 using AutoTest.Records.Storage;
 using System.Collections.Immutable;
@@ -25,7 +26,9 @@ static WebUiSession CreateSession(string build, string path, string root) =>
         chooseWave: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.wave.json")); },
         chooseFirmware: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.hex")); },
         chooseRecords: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "development.sqlite")); },
-        chooseExport: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); });
+        chooseExport: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); },
+        chooseUds: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.uds.json")); },
+        saveUds: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "new.uds.json")); });
 
 try
 {
@@ -52,6 +55,9 @@ try
                             " SG_ Speed : 0|8@1+ (1,0) [0|255] \"km/h\" Tester\n");
                         await File.WriteAllTextAsync(Path.Combine(root, "fixture.hex"),
                             ":0400000001020304F2\n:00000001FF\n");
+                        await UdsToolDocumentStore.SaveAsync(Path.Combine(root, "fixture.uds.json"),
+                            new UdsToolDocument(1, new UdsToolProfile("离线诊断", "测试 ECU", 0x7E0, 0x7E8, 1000, 5000),
+                                [new UdsServiceDefinition("读取 VIN", "22 F1 90", "62 F1 90")]), requireNew: true);
                         foreach (var name in new[] { "准备", "静态驻车", "静态释放", "熄火驻车" })
                             await workspace.CreateTestProgramAsync(name);
                         var first = workspace.Current!.Definition.Assets.First(a => a.Kind == ProjectWorkspaceService.TestProgramKind);
@@ -85,6 +91,18 @@ try
                         if (root is null) throw new InvalidOperationException("Not initialized");
                         result = new { sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                             await File.ReadAllBytesAsync(Path.Combine(root, "development.sqlite")))) };
+                        break;
+                    case "inspect-uds":
+                        if (root is null) throw new InvalidOperationException("Not initialized");
+                        result = await UdsToolDocumentStore.LoadAsync(Path.Combine(root, "fixture.uds.json"));
+                        break;
+                    case "change-uds":
+                        if (root is null) throw new InvalidOperationException("Not initialized");
+                        var udsPath = Path.Combine(root, "fixture.uds.json");
+                        var uds = await UdsToolDocumentStore.LoadSnapshotAsync(udsPath);
+                        await UdsToolDocumentStore.SaveAsync(udsPath, uds.Document with
+                        { Profile = uds.Document.Profile with { Name = "外部修改" } }, expectedSha256: uds.Sha256);
+                        result = new { ok = true };
                         break;
                     case "seed-wave":
                         if (manifest is null || root is null) throw new InvalidOperationException("Not initialized");

@@ -110,6 +110,7 @@ public sealed partial class WebUiSession
                     started = r.StartedUtc, state = r.PersistenceState, verdict = r.Verdict,
                     count = r.StepFactCount, reason = r.FailureReason }).ToArray();
             }
+            if (query.Mode is "Development" or "Diagnostic") return Array.Empty<object>();
             return source.Inspections!.Where(r => string.IsNullOrWhiteSpace(query.Dut) ||
                 r.DutSerial.Contains(query.Dut.Trim(), StringComparison.OrdinalIgnoreCase))
                 .Take(500).Select(r => new { id = r.InspectionId.ToString("D"), dut = r.DutSerial,

@@ -1,0 +1,94 @@
+import { useEffect, useState } from 'react';
+import { z } from 'zod';
+
+const transport=z.object({frameTimeoutMs:z.number(),receiveBlockSize:z.number(),receiveStMin:z.number(),
+  flowControlDlc:z.number(),padRequestToEight:z.boolean(),paddingByte:z.number(),s3ClientMs:z.number(),
+  s3ServerMs:z.number(),autoTesterPresent:z.boolean(),suppressTesterPresentResponse:z.boolean()});
+const document=z.object({schema:z.number(),profile:z.object({name:z.string(),ecuIdentity:z.string(),
+  txId:z.number(),rxId:z.number(),p2Ms:z.number(),p2StarMs:z.number(),addressing:z.string(),
+  transport:transport.nullable()}),services:z.array(z.object({name:z.string(),requestHex:z.string(),expectedHex:z.string()}))});
+const view=z.object({exists:z.boolean(),token:z.string().nullable(),document:document.nullable(),
+  name:z.string().nullable(),saved:z.boolean(),dirty:z.boolean()});
+type Doc=z.infer<typeof document>;
+type Request=(name:string,payload?:unknown,mutate?:boolean)=>Promise<unknown>;
+const hex=(n:number)=>'0x'+n.toString(16).toUpperCase();
+function parseHex(s:string) {
+  if(!/^(0x)?[0-9a-f]+$/i.test(s.trim()))throw new Error('CAN ID 必须是十六进制。');
+  const n=parseInt(s.trim().replace(/^0x/i,''),16);
+  if(n>0x1fffffff)throw new Error('CAN ID 超出范围。');return n;
+}
+export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boolean)=>void}) {
+  const [token,setToken]=useState<string|null>(null),[doc,setDoc]=useState<Doc|null>(null);
+  const [name,setName]=useState(''),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false);
+  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[discard,setDiscard]=useState(false);
+  const [tx,setTx]=useState(''),[rx,setRx]=useState('');
+  function adopt(value:unknown) {
+    const v=view.parse(value);setToken(v.token);setDoc(v.document);setName(v.name??'新序列');
+    setTx(v.document?hex(v.document.profile.txId):'');setRx(v.document?hex(v.document.profile.rxId):'');
+    setDirty(v.dirty);onDirty(v.dirty);
+  }
+  useEffect(()=>{
+    let live=true;
+    void request('uds.describe').then(v=>{if(live)adopt(v);}).catch(e=>{if(live)setError(String(e));});
+    return ()=>{live=false;};
+  },[request]);
+  async function action(operation:string,payload?:unknown,mutate=false) {
+    setBusy(true);setError('');setNotice('');
+    try {adopt(await request(operation,payload,mutate));return true;}
+    catch(e){setError(String(e));return false;}finally{setBusy(false);}
+  }
+  function mark() {
+    if(dirty||!token)return;
+    setDirty(true);onDirty(true);
+    void request('uds.dirty',{token}).catch(e=>setError(String(e)));
+  }
+  function profile<K extends keyof Doc['profile']>(key:K,value:Doc['profile'][K]) {
+    setDoc(old=>old?{...old,profile:{...old.profile,[key]:value}}:old);mark();
+  }
+  function service(index:number,key:'name'|'requestHex'|'expectedHex',value:string) {
+    setDoc(old=>old?{...old,services:old.services.map((s,i)=>i===index?{...s,[key]:value}:s)}:old);mark();
+  }
+  async function save(asNew:boolean) {
+    if(!doc||!token)return;
+    try {
+      const updated={...doc,profile:{...doc.profile,txId:parseHex(tx),rxId:parseHex(rx)}};
+      if(await action('uds.save',{token,document:updated,saveAs:asNew},true))setNotice('UDS 序列已保存并回读。');
+    } catch(e){setError(String(e));}
+  }
+  return <section className="wave-view"><h2>UDS · 离线序列编辑</h2>
+    <p>仅编辑和保存配置，不发送诊断请求。安全访问材料仅由原生工具处理。</p>
+    <div className="wave-controls">
+      <button disabled={busy||dirty} onClick={()=>void action('uds.new')}>新建 UDS 序列</button>
+      <button disabled={busy||dirty} onClick={()=>void action('uds.open')}>打开 UDS 序列</button>
+    </div>
+    {error&&<p className="error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+    {doc&&<><h3>{name} {dirty?'· 未保存':''}</h3>
+      <div className="wave-controls">
+        <label>配置名称<input value={doc.profile.name} onChange={e=>profile('name',e.target.value)}/></label>
+        <label>ECU 标识<input value={doc.profile.ecuIdentity} onChange={e=>profile('ecuIdentity',e.target.value)}/></label>
+        <label>请求 CAN ID<input value={tx} onChange={e=>{setTx(e.target.value);mark();}}/></label>
+        <label>响应 CAN ID<input value={rx} onChange={e=>{setRx(e.target.value);mark();}}/></label>
+        <label>P2 (ms)<input type="number" value={doc.profile.p2Ms} onChange={e=>profile('p2Ms',Number(e.target.value))}/></label>
+        <label>P2* (ms)<input type="number" value={doc.profile.p2StarMs} onChange={e=>profile('p2StarMs',Number(e.target.value))}/></label>
+        <p>寻址 · {doc.profile.addressing} · {doc.profile.transport?'保留文件中的 ISO-TP 参数':'默认 ISO-TP 参数'}</p>
+      </div>
+      <h3>请求序列</h3>
+      {doc.services.map((s,i)=><div className="wave-controls" key={i}>
+        <label>名称 {i+1}<input value={s.name} onChange={e=>service(i,'name',e.target.value)}/></label>
+        <label>请求 HEX<input value={s.requestHex} onChange={e=>service(i,'requestHex',e.target.value)}/></label>
+        <label>期望 HEX<input value={s.expectedHex} onChange={e=>service(i,'expectedHex',e.target.value)}/></label>
+        <button disabled={doc.services.length<2} onClick={()=>{setDoc({...doc,services:doc.services.filter((_,j)=>i!==j)});mark();}}>删除请求</button>
+      </div>)}
+      <div className="wave-controls"><button disabled={doc.services.length>=200} onClick={()=>{
+        setDoc({...doc,services:[...doc.services,{name:'新请求',requestHex:'22 F1 90',expectedHex:''}]});mark();
+      }}>添加请求</button>
+        <button disabled={busy||!dirty} onClick={()=>void save(false)}>保存序列</button>
+        <button disabled={busy} onClick={()=>void save(true)}>另存为</button>
+        {dirty&&<button onClick={()=>setDiscard(true)}>放弃修改</button>}
+      </div>
+      {discard&&<div role="dialog" aria-label="放弃 UDS 修改"><p>放弃当前修改？</p>
+        <button onClick={()=>void action('uds.discard',{token}).then(ok=>{if(ok)setDiscard(false);})}>确认放弃</button>
+        <button onClick={()=>setDiscard(false)}>取消</button></div>}
+    </>}
+  </section>;
+}

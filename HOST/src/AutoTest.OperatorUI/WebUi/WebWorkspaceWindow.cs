@@ -71,8 +71,8 @@ public sealed class WebWorkspaceWindow : Window
             stop.Foreground = System.Windows.Media.Brushes.DarkRed;
             Add("复位中止", production.Reset);
             _controlsTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background,
-                (_, _) => { start.IsEnabled = production.CanStart(); }, Dispatcher);
-            start.IsEnabled = production.CanStart();
+                (_, _) => { start.IsEnabled = _session?.IsReady == true && production.CanStart(); }, Dispatcher);
+            start.IsEnabled = false;
             grid.Children.Add(controls);
             Grid.SetRow(_view, 1); Grid.SetRow(_status, 1);
         }
@@ -111,7 +111,7 @@ public sealed class WebWorkspaceWindow : Window
                 return;
             }
             if (_session?.HasUnsavedChanges == true &&
-                MessageBox.Show(this, "有用例尚未保存。是否放弃这些修改并关闭？", "关闭工作区",
+                MessageBox.Show(this, "有文档尚未保存。是否放弃这些修改并关闭？", "关闭工作区",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 e.Cancel = true;
         };
@@ -207,6 +207,28 @@ public sealed class WebWorkspaceWindow : Window
         });
     }
 
+    private async Task<string?> ChooseUdsAsync(CancellationToken ct)
+    {
+        return await Dispatcher.InvokeAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var dialog = new OpenFileDialog { Title = "打开 UDS 序列",
+                Filter = "UDS 序列 (*.json)|*.json", CheckFileExists = true, Multiselect = false };
+            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        });
+    }
+
+    private async Task<string?> SaveUdsAsync(CancellationToken ct)
+    {
+        return await Dispatcher.InvokeAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var dialog = new SaveFileDialog { Title = "保存新的 UDS 序列", DefaultExt = ".json",
+                Filter = "UDS 序列 (*.json)|*.json", AddExtension = true, OverwritePrompt = false };
+            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        });
+    }
+
     private async Task<string?> ChooseRecordsAsync(CancellationToken ct)
     {
         return await Dispatcher.InvokeAsync(() =>
@@ -268,7 +290,7 @@ public sealed class WebWorkspaceWindow : Window
                 _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub, ChooseFolderAsync,
                     ChooseDbcAsync, ChooseWaveAsync, ChooseFirmwareAsync, ChooseRecordsAsync,
                     ct => ChooseRecordFolderAsync(false, ct), ct => ChooseRecordFolderAsync(true, ct),
-                    _production?.Snapshot);
+                    _production?.Snapshot, ChooseUdsAsync, SaveUdsAsync);
                 _session.EventPublished += OnEvent;
             };
             core.FrameNavigationStarting += (_, e) => e.Cancel = true;

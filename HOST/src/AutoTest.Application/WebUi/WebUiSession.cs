@@ -23,7 +23,9 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     Func<CancellationToken, Task<string?>>? chooseRecords = null,
     Func<CancellationToken, Task<string?>>? chooseArchive = null,
     Func<CancellationToken, Task<string?>>? chooseExport = null,
-    Func<ProductionUiSnapshot>? productionSnapshot = null) : IAsyncDisposable
+    Func<ProductionUiSnapshot>? productionSnapshot = null,
+    Func<CancellationToken, Task<string?>>? chooseUds = null,
+    Func<CancellationToken, Task<string?>>? saveUds = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -80,8 +82,9 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         }
     }
     public string SessionId => _id;
+    public bool IsReady => _ready;
     public bool HasPendingOperation => _gate.CurrentCount == 0;
-    public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty;
+    public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty;
 
     // Only the native file picker or the isolated test controller may grant a
     // project. The returned token is scoped to this session and contains no path.
@@ -351,6 +354,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                 }
                 else if (msg.Name.StartsWith("workspace.flash", StringComparison.Ordinal))
                     result = await FlashRequestAsync(msg, ct);
+                else if (msg.Name.StartsWith("uds.", StringComparison.Ordinal))
+                    result = await UdsRequestAsync(msg, ct);
                 else if (msg.Name is "workspace.waveStandards" or "workspace.waveStandard")
                     result = WaveStandardsRequest(msg);
                 else if (msg.Name == "view.subscribe")
