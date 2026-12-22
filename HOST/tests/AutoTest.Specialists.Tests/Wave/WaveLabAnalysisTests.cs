@@ -41,9 +41,31 @@ public sealed class WaveLabAnalysisTests
             with { Signal = first.Signal with { SignalName = "RightMotor" } };
         Assert.False(WaveCropAnalysis.HasSamplesInInterval([first, later], 0, .3));
         Assert.False(WaveCropAnalysis.HasSamplesInInterval([first, later], 3, 3.3));
-        Assert.True(WaveCropAnalysis.HasSamplesInInterval([first, later], 0, 3.3));
+        // Both lanes contain samples in the union, but never at the same time.
+        Assert.False(WaveCropAnalysis.HasSamplesInInterval([first, later], 0, 3.3));
+        Assert.Null(WaveCropAnalysis.CommonObservedRange([first, later]));
         Assert.Throws<InvalidDataException>(() =>
             WaveCropAnalysis.ForStandard([first, later], 0, .3));
+        Assert.Throws<InvalidDataException>(() =>
+            WaveCropAnalysis.ForStandard([first, later], 0, 3.3));
+    }
+
+    [Fact]
+    public void StandardCropRequiresBothEndpointsWithinTheSharedObservedRange()
+    {
+        var first = Series([0, .1, .2, .3, .4]);
+        var second = Series([.1, .2, .3, .4, .5]);
+        // Both lanes use one monotonic clock; this lane starts one tick later.
+        second = second with { Samples = second.Samples.Select(sample => sample with
+        {
+            Sample = sample.Sample with { Time = sample.Sample.Time with
+                { MonotonicTicks = sample.Sample.Time.MonotonicTicks + 1 } }
+        }).ToImmutableArray() };
+        Assert.Equal((.1, .4), WaveCropAnalysis.CommonObservedRange([first, second]));
+        Assert.False(WaveCropAnalysis.HasSamplesInInterval([first, second], 0, .4));
+        Assert.False(WaveCropAnalysis.HasSamplesInInterval([first, second], .1, .5));
+        Assert.True(WaveCropAnalysis.HasSamplesInInterval([first, second], .1, .4));
+        Assert.Equal(2, WaveCropAnalysis.ForStandard([first, second], .1, .4).Length);
     }
 
     [Fact]

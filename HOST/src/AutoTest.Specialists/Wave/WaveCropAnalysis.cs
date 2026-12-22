@@ -299,22 +299,50 @@ public static class WaveCropAnalysis
     }
 
     /// <summary>
-    /// Checks that every real channel supplies at least two observations in
-    /// the same UTC interval. This is a selection rule, not a quality verdict.
-    /// Source time origins may differ; the earliest origin defines A/B.
+    /// Finds the intersection of the channels' observed time ranges. The
+    /// earliest origin defines A/B even when channel origins differ.
     /// </summary>
+    public static (double Start, double End)? CommonObservedRange(
+        IReadOnlyList<WaveSeries> signals)
+    {
+        if (signals is not { Count: > 0 } || signals.Any(s => s.Samples.Length < 2))
+            return null;
+        var origin = signals.Min(s => s.Origin.Utc);
+        var start = signals.Max(s => (s.Samples[0].Sample.Time.Utc - origin).TotalSeconds);
+        var end = signals.Min(s => (s.Samples[^1].Sample.Time.Utc - origin).TotalSeconds);
+        return double.IsFinite(start) && double.IsFinite(end) && end > start
+            ? (start, end) : null;
+    }
+
+    /// <summary>Checks common coverage and two actual observations per channel.
+    /// Quality is checked separately when publishing the standard.</summary>
     public static bool HasSamplesInInterval(IReadOnlyList<WaveSeries> signals,
         double beginSeconds, double endSeconds)
     {
         if (signals is not { Count: > 0 } || !double.IsFinite(beginSeconds) ||
             !double.IsFinite(endSeconds) || endSeconds <= beginSeconds)
             return false;
+        var common = CommonObservedRange(signals);
+        if (common is null || beginSeconds < common.Value.Start - 1e-9 ||
+            endSeconds > common.Value.End + 1e-9) return false;
         var origin = signals.Min(s => s.Origin.Utc);
-        return signals.All(series => series.Samples.Count(sample =>
+        // The UI calls this during cursor drags. Ordered captures permit a
+        // binary search without scanning every sample on each pointer event.
+        // ForStandard independently validates full time ordering before save.
+        return signals.All(series =>
         {
-            var seconds = (sample.Sample.Time.Utc - origin).TotalSeconds;
-            return seconds >= beginSeconds && seconds <= endSeconds;
-        }) >= 2);
+            var samples = series.Samples;
+            int lo = 0, hi = samples.Length;
+            while (lo < hi)
+            {
+                var mid = lo + (hi - lo) / 2;
+                if ((samples[mid].Sample.Time.Utc - origin).TotalSeconds < beginSeconds)
+                    lo = mid + 1;
+                else hi = mid;
+            }
+            return lo + 1 < samples.Length &&
+                (samples[lo + 1].Sample.Time.Utc - origin).TotalSeconds <= endSeconds;
+        });
     }
 
     /// <summary>
@@ -331,6 +359,8 @@ public static class WaveCropAnalysis
         if (signals.Any(s => !WaveTimeQuality.Describe(s).CanJudge) ||
             signals.Select(s => (s.Origin.Source, s.Origin.Quality)).Distinct().Count() != 1)
             throw new InvalidDataException("信号时间来源或质量不一致，不能形成统一标准波形。");
+        if (!HasSamplesInInterval(signals, beginSeconds, endSeconds))
+            throw new InvalidDataException("截取范围超出多路信号共同观测区间，或存在样本不足的信号。");
 
         var originUtc = signals.Min(s => s.Origin.Utc);
         var begin = originUtc.AddSeconds(beginSeconds);

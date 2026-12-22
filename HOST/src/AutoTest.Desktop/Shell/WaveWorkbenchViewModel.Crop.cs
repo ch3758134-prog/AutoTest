@@ -122,14 +122,12 @@ public sealed partial class WaveWorkbenchViewModel
             return new WaveCropRecord(1, sessionId, evidenceIds, null, null,
                 false, false, false, "", markers.ToArray(), DateTimeOffset.UtcNow);
 
-        var origin = signals.Min(s => s.Origin.Utc);
         var suggestion = WaveCropAnalysis.Suggest(signals, markers);
-        var first = signals.Min(s =>
-            (s.Samples[0].Sample.Time.Utc - origin).TotalSeconds);
-        var last = signals.Max(s =>
-            (s.Samples[^1].Sample.Time.Utc - origin).TotalSeconds);
-        var validBounds = double.IsFinite(first) && double.IsFinite(last) &&
-            last > first;
+        var common = WaveCropAnalysis.CommonObservedRange(signals);
+        var first = common?.Start ?? 0;
+        var last = common?.End ?? 0;
+        var validBounds = common is not null &&
+            WaveCropAnalysis.HasSamplesInInterval(signals, first, last);
         var automatic = suggestion.Reliable && validBounds &&
             WaveCropAnalysis.HasSamplesInInterval(signals, suggestion.StartSeconds!.Value,
                 suggestion.EndSeconds!.Value);
@@ -239,11 +237,12 @@ public sealed partial class WaveWorkbenchViewModel
             return;
 
         if (_sessionSeries.Any(series => series.Samples.Length < 2)) return;
-        var origin = _sessionSeries.Min(s => s.Origin.Utc);
-        var min = _sessionSeries.Min(series =>
-            (series.Samples[0].Sample.Time.Utc - origin).TotalSeconds);
-        var max = _sessionSeries.Max(series =>
-            (series.Samples[^1].Sample.Time.Utc - origin).TotalSeconds);
+        if (WaveCropAnalysis.CommonObservedRange(_sessionSeries) is not { } common)
+        {
+            CropStatus = "各路信号没有共同观测区间，无法设置 A/B。";
+            return;
+        }
+        var (min, max) = common;
         var begin = Math.Max(min, Math.Min(first, second));
         var end = Math.Min(max, Math.Max(first, second));
         if (!double.IsFinite(min) || !double.IsFinite(max) || end <= begin)
@@ -270,11 +269,9 @@ public sealed partial class WaveWorkbenchViewModel
         if (_currentCrop is not { HasSelection: true } crop ||
             _sessionSeries.Count == 0 || IsCapturing ||
             !double.IsFinite(seconds)) return;
-        var origin = _sessionSeries.Min(s => s.Origin.Utc);
-        var min = _sessionSeries.Min(s =>
-            (s.Samples[0].Sample.Time.Utc - origin).TotalSeconds);
-        var max = _sessionSeries.Max(s =>
-            (s.Samples[^1].Sample.Time.Utc - origin).TotalSeconds);
+        if (WaveCropAnalysis.CommonObservedRange(_sessionSeries) is not { } common)
+            return;
+        var (min, max) = common;
         if (max - min < 0.02) return;
         var next = startCursor
             ? crop with { StartSeconds = Math.Clamp(seconds, min,
