@@ -22,7 +22,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     Func<CancellationToken, Task<string?>>? chooseFirmware = null,
     Func<CancellationToken, Task<string?>>? chooseRecords = null,
     Func<CancellationToken, Task<string?>>? chooseArchive = null,
-    Func<CancellationToken, Task<string?>>? chooseExport = null) : IAsyncDisposable
+    Func<CancellationToken, Task<string?>>? chooseExport = null,
+    Func<ProductionUiSnapshot>? productionSnapshot = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -255,14 +256,21 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                 _ready = true;
                 result = new { sessionId = _id, role, buildId, catalog = role == "desktop" ? Catalog() : null, capabilities = role == "desktop"
                     ? new[] { "workspace.choose", "document.read", "test.apply", "document.save", "document.close" }
-                    : Array.Empty<string>() };
+                    : role == "production" ? new[] { "production.describe", "records.read" } : Array.Empty<string>() };
             }
             else
             {
                 Require(_ready && msg.SessionId == _id, "STALE_SESSION", "页面会话已失效。");
-                Require(role == "desktop" || role == "production" && msg.Name.StartsWith("records.", StringComparison.Ordinal),
+                Require(role == "desktop" || role == "production" &&
+                    (msg.Name.StartsWith("records.", StringComparison.Ordinal) || msg.Name == "production.describe"),
                     "NOT_ALLOWED", "此入口没有工程编辑权限。");
-                if (msg.Name.StartsWith("records.", StringComparison.Ordinal))
+                if (msg.Name == "production.describe")
+                {
+                    Require(role == "production" && msg.Scope is null && msg.Payload is null &&
+                        productionSnapshot is not null, "NOT_ALLOWED", "生产工位状态不可用。");
+                    result = productionSnapshot!();
+                }
+                else if (msg.Name.StartsWith("records.", StringComparison.Ordinal))
                     result = await RecordsRequestAsync(msg, ct);
                 else if (msg.Name == "workspace.describe")
                 {

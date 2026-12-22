@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using AutoTest.Application.WebUi;
 using AutoTest.Desktop.Projects;
 using AutoTest.Contracts;
@@ -11,6 +13,12 @@ using Microsoft.Web.WebView2.Wpf;
 using Microsoft.Win32;
 
 namespace AutoTest.OperatorUI.WebUi;
+
+/// <summary>Native station controls remain available when the web renderer fails.</summary>
+public sealed record ProductionWebHost(Func<Task> StartAsync, Func<Task> ShutdownAsync,
+    Func<ProductionUiSnapshot> Snapshot, ICommand Start, Func<bool> CanStart, ICommand Stop,
+    ICommand Import, ICommand Scanner, ICommand Bindings, ICommand Pause, ICommand Reset,
+    ICommand Storage, ICommand History, Action<Window> AttachScanner, Action DetachScanner);
 
 /// <summary>One local web workspace per host window. The native shell owns
 /// navigation and the file picker; web messages never carry filesystem paths.</summary>
@@ -25,19 +33,64 @@ public sealed class WebWorkspaceWindow : Window
     private WebUiSession? _session;
     private string _entry = "";
     private bool _closed;
+    private readonly ProductionWebHost? _production;
+    private DispatcherTimer? _controlsTimer;
+    private bool _shutdownInProgress, _shutdownComplete;
 
-    public WebWorkspaceWindow(ProjectWorkspaceService workspace, string role, Func<ICanFrameHub?>? canHub = null)
+    public WebWorkspaceWindow(ProjectWorkspaceService workspace, string role, Func<ICanFrameHub?>? canHub = null,
+        ProductionWebHost? production = null)
     {
         _workspace = workspace;
         _canHub = canHub;
         _role = role is "desktop" or "production" ? role : throw new ArgumentException("Invalid role.");
+        _production = production;
+        if ((_role == "production") != (production is not null))
+            throw new ArgumentException("Production requires its native station owner.");
         Title = role == "desktop" ? "AutoTest · 工程开发" : "AutoTest · 生产检测";
         WindowState = WindowState.Maximized;
         var grid = new Grid();
+        if (production is not null)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var controls = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 5, 10, 5) };
+            Button Add(string label, ICommand command)
+            {
+                var button = new Button { Content = label, Command = command, Padding = new Thickness(12, 6, 12, 6),
+                    Margin = new Thickness(3, 0, 3, 0) };
+                controls.Children.Add(button); return button;
+            }
+            Add("检测工程", production.Bindings);
+            Add("导入工程", production.Import);
+            Add("扫码枪", production.Scanner);
+            Add("数据存储", production.Storage);
+            Add("历史记录", production.History);
+            Add("请求暂停", production.Pause);
+            var start = Add("软件启动 / 继续", production.Start);
+            var stop = Add("停止检测", production.Stop);
+            stop.Foreground = System.Windows.Media.Brushes.DarkRed;
+            Add("复位中止", production.Reset);
+            _controlsTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background,
+                (_, _) => { start.IsEnabled = production.CanStart(); }, Dispatcher);
+            start.IsEnabled = production.CanStart();
+            grid.Children.Add(controls);
+            Grid.SetRow(_view, 1); Grid.SetRow(_status, 1);
+        }
         grid.Children.Add(_view);
         grid.Children.Add(_status);
         Content = grid;
-        Loaded += async (_, _) => await InitializeAsync();
+        Loaded += async (_, _) =>
+        {
+            try
+            {
+                _controlsTimer?.Start();
+                if (_production is not null) await _production.StartAsync();
+                if (!_closed) _production?.AttachScanner(this);
+                if (!_closed) await InitializeAsync();
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            { _status.Text = "工作区启动失败：" + error.Message; _status.Visibility = Visibility.Visible; }
+        };
         Closing += (_, e) =>
         {
             if (_session?.HasPendingOperation == true)
@@ -45,6 +98,16 @@ public sealed class WebWorkspaceWindow : Window
                 e.Cancel = true;
                 MessageBox.Show(this, "操作正在处理，请等待结果后关闭。", "关闭工作区",
                     MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (_production is not null && !_shutdownComplete)
+            {
+                e.Cancel = true;
+                if (!_shutdownInProgress)
+                {
+                    _shutdownInProgress = true;
+                    _ = Dispatcher.BeginInvoke(new Action(() => _ = ShutdownProductionAsync()), DispatcherPriority.Background);
+                }
                 return;
             }
             if (_session?.HasUnsavedChanges == true &&
@@ -55,6 +118,7 @@ public sealed class WebWorkspaceWindow : Window
         Closed += async (_, _) =>
         {
             _closed = true;
+            _controlsTimer?.Stop();
             if (_session is { } session)
             {
                 session.EventPublished -= OnEvent;
@@ -62,6 +126,23 @@ public sealed class WebWorkspaceWindow : Window
             }
             _view.Dispose();
         };
+    }
+
+    private async Task ShutdownProductionAsync()
+    {
+        try
+        {
+            await _production!.ShutdownAsync();
+            _production.DetachScanner();
+            _shutdownComplete = true;
+            Close();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            MessageBox.Show(this, "无法确认工位已安全收尾，窗口保持打开。\n" + error.Message,
+                "生产窗口退出", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { _shutdownInProgress = false; }
     }
 
     private async Task<string?> ChooseAsync(CancellationToken ct)
@@ -186,7 +267,8 @@ public sealed class WebWorkspaceWindow : Window
                 { e.Cancel = true; return; }
                 _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub, ChooseFolderAsync,
                     ChooseDbcAsync, ChooseWaveAsync, ChooseFirmwareAsync, ChooseRecordsAsync,
-                    ct => ChooseRecordFolderAsync(false, ct), ct => ChooseRecordFolderAsync(true, ct));
+                    ct => ChooseRecordFolderAsync(false, ct), ct => ChooseRecordFolderAsync(true, ct),
+                    _production?.Snapshot);
                 _session.EventPublished += OnEvent;
             };
             core.FrameNavigationStarting += (_, e) => e.Cancel = true;

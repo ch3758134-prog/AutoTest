@@ -11,6 +11,8 @@ using Prism.Commands;
 using Prism.Mvvm;
 
 using AutoTest.Application.Production;
+using AutoTest.Application.WebUi;
+using AutoTest.OperatorUI.WebUi;
 namespace AutoTest.Production;
 
 /// <summary>
@@ -37,6 +39,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
     private SerialScannerWindow? _scannerWindow;
     private StationEcuProjectsWindow? _bindingsWindow;
     private ProductionInspectionHistoryWindow? _historyWindow;
+    private ProductionHidScanner? _hidScanner;
     private bool _closing;
     private bool _shutdownCompleted;
     private bool _operatorDisposed;
@@ -70,6 +73,7 @@ public sealed class ProductionStationHostViewModel : BindableBase
         OpenScannerSettingsCommand = new DelegateCommand(OpenScannerSettings);
         OpenBarcodeBindingsCommand = new DelegateCommand(OpenBarcodeBindings);
         OpenHistoryCommand = new DelegateCommand(OpenHistory);
+        OpenStorageCommand = new DelegateCommand(OpenStorage);
         _usbRetry.Tick += async (_, _) => await MaintainUsbAsync();
     }
 
@@ -86,6 +90,59 @@ public sealed class ProductionStationHostViewModel : BindableBase
     public DelegateCommand OpenScannerSettingsCommand { get; }
     public DelegateCommand OpenBarcodeBindingsCommand { get; }
     public DelegateCommand OpenHistoryCommand { get; }
+    public DelegateCommand OpenStorageCommand { get; }
+
+    // The web surface receives only the same operator projections used by
+    // the station window. All actions remain on the existing native owner.
+    public ProductionWebHost CreateWebHost() => new(StartAsync, ShutdownAsync,
+        () => new ProductionUiSnapshot(Operator.ProductionHeadline, Operator.ProductionGuidance,
+            Operator.ProductionDisplayStage, Operator.CurrentInspectionBarcode, Operator.DeviceStatus,
+            Operator.ScannerDetail, Operator.ProductionResultLabel, Operator.ProductionFixtureState,
+            Operator.ProductionFlashState, Operator.ProductionTestState, Operator.ProductionRecordState,
+            Operator.ProductionCurrentCase, Operator.ProductionCurrentStep, Operator.ProductionMeasuredValue,
+            Operator.ProductionExpectedValue, Operator.ProductionFailure, Operator.IsOperatorRunning,
+            Operator.Cases.Select(c => new ProductionUiCase(c.Index, c.Name, c.State)).ToArray(),
+            Operator.ProductionStepTimeline.TakeLast(1000).Select(s =>
+                new ProductionUiStep(s.CaseIndex.ToString(), s.Time, s.Name, s.State, s.IsCase)).ToArray()),
+        Operator.RequestSoftwareStartCommand,
+        () => _hardware.PhysicalHardwareAccessAllowed && Operator.CanRequestSoftwareStart,
+        Operator.StopOperatorVerificationCommand, ImportProjectCommand, OpenScannerSettingsCommand,
+        OpenBarcodeBindingsCommand, Operator.PauseOperatorCommand, Operator.ResetEmergencyStopCommand,
+        OpenStorageCommand, OpenHistoryCommand, AttachScanner, DetachScanner);
+
+    private void AttachScanner(Window window)
+    {
+        if (!CanObservePhysicalScanner || _hidScanner is not null) return;
+        _hidScanner = new ProductionHidScanner(_scanner, () => CanObservePhysicalScanner);
+        try { _hidScanner.Attach(window); }
+        catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
+        {
+            DetachScanner();
+            _scanner.ReportHidError("USB HID 扫码未启用；COM 扫码仍可使用：" + error.Message);
+        }
+    }
+
+    private void DetachScanner()
+    {
+        _hidScanner?.Dispose();
+        _hidScanner = null;
+    }
+
+    private void OpenStorage()
+    {
+        if (StationIsBusy)
+        {
+            MessageBox.Show("请先结束本台检测，再调整保存位置。", "数据存储");
+            return;
+        }
+        try
+        {
+            var dialog = new InspectionStorageSettingsWindow { Owner = global::System.Windows.Application.Current?.MainWindow };
+            dialog.ShowDialog();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        { MessageBox.Show(error.Message, "数据存储", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
 
     public string Status
     {

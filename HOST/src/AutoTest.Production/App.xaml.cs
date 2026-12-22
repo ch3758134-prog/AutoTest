@@ -22,6 +22,7 @@ public partial class App : PrismApplication
 {
     private StationProcessLease? _stationLease;
     private bool _offlineUiReview;
+    private bool _webUiReview;
     private static int _errorDialogOpen;
     private static long _nextErrorDialogTick;
 
@@ -66,6 +67,7 @@ public partial class App : PrismApplication
     protected override void OnStartup(StartupEventArgs e)
     {
         _offlineUiReview = PhysicalHardwareRuntime.IsOfflineUiReview(e.Args);
+        _webUiReview = _offlineUiReview && e.Args.Contains("--web-ui-review", StringComparer.Ordinal);
         // The production shell uses WPF-UI and native WPF controls only.
         if (!_offlineUiReview)
         {
@@ -99,7 +101,11 @@ public partial class App : PrismApplication
         registry.Register<ProductionStationWindow>();
     }
 
-    protected override Window CreateShell() => Container.Resolve<ProductionStationWindow>();
+    protected override Window CreateShell() => _webUiReview
+        ? new AutoTest.OperatorUI.WebUi.WebWorkspaceWindow(
+            Container.Resolve<ProjectWorkspaceService>(), "production",
+            production: Container.Resolve<ProductionStationHostViewModel>().CreateWebHost())
+        : Container.Resolve<ProductionStationWindow>();
 
     protected override void OnExit(ExitEventArgs e)
     {
