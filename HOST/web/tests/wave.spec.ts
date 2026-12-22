@@ -21,6 +21,13 @@ test('import replay evidence and promote a verified original interval', async({c
     await page.getByLabel('标准名称').fill('回放标准');
     await page.getByRole('button',{name:'保存标准波形'}).click();
     await expect(page.getByRole('status')).toContainText('标准已保存');
+    await page.getByRole('button',{name:'标准波形',exact:true}).click();
+    await page.getByRole('button',{name:'回放标准 · 1 路'}).click();
+    await expect(page.getByRole('img',{name:'Speed 标准曲线'})).toBeVisible();
+    await page.getByRole('button',{name:/fixture.wave · 波形证据/}).click();
+    await page.getByRole('combobox',{name:'标准',exact:true}).selectOption({label:'回放标准'});
+    await page.getByRole('button',{name:'比较预览'}).click();
+    await expect(page.getByRole('status')).toContainText('回放标准');
     const disk=await driver.send({control:'inspect'}) as {standards:{name:string;channels:number}[]};
     expect(disk.standards).toEqual([{name:'回放标准',channels:1}]);
     await driver.send({control:'reopen'});

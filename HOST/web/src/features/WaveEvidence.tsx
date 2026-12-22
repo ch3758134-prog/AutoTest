@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { standardList } from './WaveStandards';
 
 const viewSchema=z.object({
   name:z.string(),revision:z.number().int(),kind:z.string(),signal:z.string(),unit:z.string(),
@@ -11,11 +12,35 @@ const viewSchema=z.object({
 type View=z.infer<typeof viewSchema>;
 type Request=(name:string,payload?:unknown,mutate?:boolean)=>Promise<unknown>;
 
-export function WaveEvidence({assetId,request}:{assetId:string;request:Request}) {
+export function WaveEvidence({assetId,request,projectRequest}:{assetId:string;request:Request;projectRequest:Request}) {
   const [view,setView]=useState<View|null>(null);
   const [start,setStart]=useState('0'),[end,setEnd]=useState('0');
   const [name,setName]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('');
   const [loading,setLoading]=useState(false);
+  const [standards,setStandards]=useState<z.infer<typeof standardList>>([]);
+  const [standard,setStandard]=useState(''),[comparison,setComparison]=useState('');
+  const [limits,setLimits]=useState({absoluteTolerance:'0',relativeTolerance:'0',minimumCoverage:'1',
+    minimumPassRatio:'1',maximumShiftSeconds:'0',maximumGapFactor:'1.6',
+    maximumOutOfToleranceSeconds:'0',minimumCoveredDurationSeconds:'0'});
+  useEffect(()=>{
+    let active=true;
+    void projectRequest('workspace.waveStandards').then(v=>{if(active)setStandards(standardList.parse(v));})
+      .catch(e=>{if(active)setError(String(e));});
+    return ()=>{active=false;};
+  },[projectRequest]);
+  async function compare() {
+    setError('');setComparison('');setLoading(true);
+    try {
+      const config=Object.fromEntries(Object.entries(limits).map(([k,v])=>{
+        if(!v.trim()||!Number.isFinite(Number(v)))throw new Error('比较参数必须是有限数字。');
+        return [k,Number(v)];
+      }));
+      const r=z.object({name:z.string(),verdict:z.string(),code:z.string(),reason:z.string(),
+        coverage:z.number(),passRatio:z.number(),rmse:z.number()})
+        .parse(await request('wave.comparePreview',{standardId:standard,config}));
+      setComparison(`${r.name} · ${r.verdict} · ${r.code} · 覆盖率 ${r.coverage} · 容差内比例 ${r.passRatio} · RMSE ${r.rmse} · ${r.reason}`);
+    } catch(e){setError(String(e));} finally {setLoading(false);}
+  }
   useEffect(()=>{
     let active=true;
     void request('wave.read').then(v=>{
@@ -72,6 +97,21 @@ export function WaveEvidence({assetId,request}:{assetId:string;request:Request})
         <label>标准名称<input maxLength={128} value={name} onChange={e=>setName(e.target.value)}/></label>
         <button disabled={loading||!view.quality.canJudge||!name.trim()} onClick={()=>void promote()}>保存标准波形</button>
       </div>}
+      {view.kind==='Capture'&&<section className="payload-editor"><h3>标准比较 · 离线预览</h3>
+        <p>使用完整原始采集与相同 DBC 信号比较。预览不会写入测试判定或修改证据。</p>
+        <label>标准<select value={standard} onChange={e=>{setStandard(e.target.value);setComparison('');}}>
+          <option value="">选择标准</option>{standards.filter(g=>g.channels.some(c=>c.signal===view.signal&&c.canId===view.canId))
+            .map(g=><option key={g.standardId} value={g.standardId}>{g.name}</option>)}
+        </select></label>
+        <div className="wave-controls">{Object.entries(limits).map(([key,value])=><label key={key}>{({
+          absoluteTolerance:'绝对容差',relativeTolerance:'相对容差',minimumCoverage:'最小覆盖率',
+          minimumPassRatio:'最小容差内比例',maximumShiftSeconds:'最大偏移 (s)',maximumGapFactor:'最大间隔倍数',
+          maximumOutOfToleranceSeconds:'最大超差时间 (s)',minimumCoveredDurationSeconds:'最小覆盖时间 (s)'
+        } as Record<string,string>)[key]}<input type="number" step="any" value={value}
+          onChange={e=>setLimits(old=>({...old,[key]:e.target.value}))}/></label>)}</div>
+        <button disabled={loading||!standard} onClick={()=>void compare()}>比较预览</button>
+        {comparison&&<p role="status">{comparison}</p>}
+      </section>}
     </>}
   </section>;
 }

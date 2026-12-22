@@ -10,6 +10,37 @@ public sealed partial class WebUiSession
 {
     private sealed record WaveWindow(double Start, double End, int Points);
     private sealed record WavePromotion(string Name, double? Start, double? End);
+    private sealed record StandardSelection(string StandardId);
+    private sealed record WavePreviewComparison(string StandardId, WaveComparisonConfig Config);
+
+    private object WaveStandardsRequest(Message msg)
+    {
+        var scope = Parse<ProjectScope>(msg.Scope);
+        var current = workspace.Current ?? throw new UiError("NOT_FOUND", "工程未打开。");
+        Require(scope.ProjectId == Id(current.Definition.Id.Value), "STALE_REVISION", "工程已切换。");
+        var catalog = new WaveReferenceCatalog(ProjectWavePaths.References(current.RootDirectory));
+        var groups = catalog.ListStandards();
+        if (msg.Name == "workspace.waveStandards")
+        {
+            Require(msg.Payload is null, "INVALID_MESSAGE", "标准查询参数无效。");
+            return groups.Select(g => new { standardId = WaveReferenceCatalog.Identity(g), g.Name,
+                channels = g.Channels.Select(c => new { signal = c.Signal.SignalName,
+                    canId = "0x" + c.Signal.FrameId.ToString("X"), c.Signal.Unit }).ToArray() }).ToArray();
+        }
+        var selection = Parse<StandardSelection>(msg.Payload);
+        Require(Guid.TryParseExact(selection.StandardId, "D", out var id), "INVALID_MESSAGE", "标准身份无效。");
+        var group = groups.SingleOrDefault(g => WaveReferenceCatalog.Identity(g) == id)
+            ?? throw new UiError("NOT_FOUND", "标准不存在。");
+        return new { standardId = id, group.Name, channels = group.Channels.Select(c =>
+        {
+            var series = catalog.Load(c.Reference).Series;
+            var points = WaveChartAnalysis.FromSeries(series);
+            var display = points.Length < 2 ? points : WaveChartAnalysis.InWindow(points,
+                points.Min(p => p.Seconds), points.Max(p => p.Seconds), 1200);
+            return new { signal = c.Signal.SignalName, canId = "0x" + c.Signal.FrameId.ToString("X"),
+                c.Signal.Unit, quality = WaveTimeQuality.Describe(series), points = display };
+        }).ToArray() };
+    }
 
     private async Task<object> WaveRequestAsync(Message msg, DocumentScope scope,
         Guid assetId, CancellationToken ct)
@@ -27,6 +58,24 @@ public sealed partial class WebUiSession
         var evidence = WaveEvidenceCodec.Read(bytes);
         Require(WaveEvidenceCodec.Verify(evidence), "STORAGE_ERROR", "波形证据校验失败。");
         var series = evidence.Actual;
+        if (msg.Name == "wave.comparePreview")
+        {
+            Require(evidence.Kind == "Capture", "NOT_ALLOWED", "只能比较已记录的采集证据。");
+            var request = Parse<WavePreviewComparison>(msg.Payload);
+            Require(Guid.TryParseExact(request.StandardId, "D", out var id) && request.Config is not null,
+                "INVALID_MESSAGE", "比较参数无效。");
+            var catalog = new WaveReferenceCatalog(ProjectWavePaths.References(current.RootDirectory));
+            var group = catalog.ListStandards().SingleOrDefault(g => WaveReferenceCatalog.Identity(g) == id)
+                ?? throw new UiError("NOT_FOUND", "标准不存在。");
+            var channel = group.Channels.SingleOrDefault(c => c.Signal == series.Signal)
+                ?? throw new UiError("NOT_ALLOWED", "标准中没有相同 DBC 修订和信号。");
+            var reference = catalog.Load(channel.Reference).Series;
+            var config = request.Config ?? throw new UiError("INVALID_MESSAGE", "比较参数无效。");
+            var comparison = WaveComparator.Compare(series, reference, config);
+            return new { group.Name, verdict = comparison.Verdict.ToString(), comparison.Code,
+                comparison.Reason, comparison.Coverage, comparison.PassRatio, comparison.ShiftSeconds,
+                comparison.Rmse, comparison.MaximumAbsoluteError, comparison.OutsideToleranceSeconds };
+        }
         if (msg.Name == "wave.promote")
         {
             Require(!string.IsNullOrWhiteSpace(msg.OperationId) && msg.OperationId.Length <= 128,

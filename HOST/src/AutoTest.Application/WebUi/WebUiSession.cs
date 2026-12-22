@@ -351,6 +351,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                 }
                 else if (msg.Name.StartsWith("workspace.flash", StringComparison.Ordinal))
                     result = await FlashRequestAsync(msg, ct);
+                else if (msg.Name is "workspace.waveStandards" or "workspace.waveStandard")
+                    result = WaveStandardsRequest(msg);
                 else if (msg.Name == "view.subscribe")
                 {
                     var topic = Parse<ViewTopic>(msg.Payload);
