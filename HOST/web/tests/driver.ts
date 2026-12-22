@@ -18,11 +18,14 @@ export async function attach(context:BrowserContext,page:Page,role:'desktop'|'pr
   ],{stdio:'pipe',windowsHide:true});
   let stderr='';child.stderr.on('data',b=>{stderr+=String(b).slice(0,2000);});
   const waiting:{resolve:(v:unknown)=>void;reject:(e:Error)=>void}[]=[];
+  const traffic={sentBytes:0,receivedBytes:0,requests:0,events:0};
   const lines=createInterface({input:child.stdout});
   lines.on('line',line=>{
+    traffic.receivedBytes+=Buffer.byteLength(line,'utf8');
     let parsed:unknown;
     try {parsed=JSON.parse(line);} catch { /* handled as a reply below */ }
     if(parsed && typeof parsed==='object' && 'kind' in parsed && parsed.kind==='event') {
+      traffic.events++;
       void page.evaluate(data=>window.dispatchEvent(new CustomEvent('__autotest-test-event',{detail:data})),parsed).catch(()=>{});
       return;
     }
@@ -32,7 +35,10 @@ export async function attach(context:BrowserContext,page:Page,role:'desktop'|'pr
   });
   child.on('exit',code=>{for(const w of waiting.splice(0)) w.reject(new Error('Driver exited '+code+' '+stderr));});
   function send(value:unknown):Promise<unknown> {
-    return new Promise((resolve,reject)=>{waiting.push({resolve,reject});child.stdin.write(JSON.stringify(value)+'\n');});
+    return new Promise((resolve,reject)=>{
+      const line=JSON.stringify(value)+'\n';traffic.requests++;traffic.sentBytes+=Buffer.byteLength(line,'utf8');
+      waiting.push({resolve,reject});child.stdin.write(line);
+    });
   }
   await send({control:'init'});
   await context.route('**/*',async route=>{
@@ -68,7 +74,7 @@ export async function attach(context:BrowserContext,page:Page,role:'desktop'|'pr
     };
     Object.defineProperty(window.chrome??(window as unknown as {chrome:object}).chrome,'webview',{value:port,configurable:true});
   });
-  return {send,buildId:manifest.buildId,async close(){child.stdin.end();await new Promise<void>((resolve,reject)=>{
+  return {send,traffic,buildId:manifest.buildId,async close(){child.stdin.end();await new Promise<void>((resolve,reject)=>{
     if(child.exitCode!==null){resolve();return;}
     const timer=setTimeout(()=>{child.kill();reject(new Error('Driver did not exit'));},10000);
     child.once('exit',()=>{clearTimeout(timer);resolve();});

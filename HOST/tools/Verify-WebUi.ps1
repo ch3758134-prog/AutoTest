@@ -47,6 +47,7 @@ try {
         Invoke-VerificationCommand $hostRoot dotnet @('build','src/AutoTest.Desktop/AutoTest.Desktop.csproj','-c','Release','--artifacts-path',(Join-Path $log 'build'))
     } else {
         Invoke-VerificationCommand $web npm @('run','test:e2e')
+        Invoke-VerificationCommand $web npm @('run','test:perf')
         Invoke-VerificationCommand $hostRoot dotnet @('build','AutoTest.sln','-c','Release','--artifacts-path',(Join-Path $log 'build'))
         Invoke-VerificationCommand $hostRoot dotnet @('test','AutoTest.sln','-c','Release','--no-build','--no-restore','--artifacts-path',(Join-Path $log 'build'))
     }

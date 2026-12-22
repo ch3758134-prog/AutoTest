@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build && node scripts/manifest.mjs",
     "test:unit": "vitest run",
-    "test:e2e": "dotnet build ../tests/AutoTest.UiDriver/AutoTest.UiDriver.csproj -c Release && playwright test"
+    "test:e2e": "dotnet build ../tests/AutoTest.UiDriver/AutoTest.UiDriver.csproj -c Release && playwright test",
+    "test:perf": "dotnet build ../tests/AutoTest.UiDriver/AutoTest.UiDriver.csproj -c Release && playwright test --config=playwright.perf.config.ts"
   },
   "dependencies": {
     "@tanstack/react-virtual": "3.15.4",

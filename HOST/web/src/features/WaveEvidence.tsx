@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { z } from 'zod';
 import { standardList } from './WaveStandards';
 
@@ -11,6 +11,71 @@ const viewSchema=z.object({
 });
 type View=z.infer<typeof viewSchema>;
 type Request=(name:string,payload?:unknown,mutate?:boolean)=>Promise<unknown>;
+
+type Range={start:number;end:number};
+
+function WaveRangeChart({points,range,onCommit}:{points:View['points'];range:Range|null;onCommit:(range:Range)=>void}) {
+  const drag=useRef<{handle:'start'|'end';range:Range;pointer:number}|null>(null);
+  const [preview,setPreview]=useState<Range|null>(null);
+  const first=points[0]?.seconds??0,last=points[points.length-1]?.seconds??1;
+  const x=(seconds:number)=>24+752*(seconds-first)/(last-first||1);
+  const line=useMemo(()=>{
+    const low=points.reduce((v,p)=>Math.min(v,p.value),Infinity);
+    const high=points.reduce((v,p)=>Math.max(v,p.value),-Infinity);
+    return points.map(p=>`${24+752*(p.seconds-first)/(last-first||1)},${176-152*(p.value-low)/(high-low||1)}`).join(' ');
+  },[points,first,last]);
+  const shown=preview??range;
+  const clamp=(n:number)=>Math.min(last,Math.max(first,n));
+  function update(base:Range,handle:'start'|'end',value:number):Range {
+    const gap=Math.max((last-first)/10000,Number.EPSILON);
+    return handle==='start'?{start:Math.min(clamp(value),base.end-gap),end:base.end}:
+      {start:base.start,end:Math.max(clamp(value),base.start+gap)};
+  }
+  function down(e:PointerEvent<SVGRectElement>,handle:'start'|'end') {
+    if(!shown||last<=first)return;
+    e.preventDefault();e.stopPropagation();
+    drag.current={handle,range:shown,pointer:e.pointerId};
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setPreview(shown);
+  }
+  function move(e:PointerEvent<SVGRectElement>) {
+    const d=drag.current;
+    if(!d||d.pointer!==e.pointerId)return;
+    const box=e.currentTarget.ownerSVGElement?.getBoundingClientRect();
+    if(!box||!box.width)return;
+    const value=first+((e.clientX-box.left)/box.width*800-24)/752*(last-first);
+    d.range=update(d.range,d.handle,value);setPreview(d.range);
+  }
+  function finish(e:PointerEvent<SVGRectElement>,commit:boolean) {
+    const d=drag.current;
+    if(!d||d.pointer!==e.pointerId)return;
+    drag.current=null;setPreview(null);
+    if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+    if(commit)onCommit(d.range);
+  }
+  function key(e:KeyboardEvent<SVGRectElement>,handle:'start'|'end') {
+    if(!shown||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    const value=e.key==='Home'?first:e.key==='End'?last:
+      shown[handle]+(e.key==='ArrowLeft'?-1:1)*(last-first)/100;
+    onCommit(update(shown,handle,value));
+  }
+  return <svg viewBox="0 0 800 200" preserveAspectRatio="none" role="group" aria-label="波形区间" className="wave-chart">
+    <g role="img" aria-label="波形曲线">
+      <path d="M24 16 V176 H776" fill="none" stroke="currentColor"/>
+      <polyline points={line} fill="none" stroke="#2875bc" strokeWidth="2"/>
+    </g>
+    {shown&&last>first&&(['start','end'] as const).map(handle=><rect key={handle}
+      x={x(clamp(shown[handle]))-4} y="10" width="8" height="170" rx="2"
+      fill={handle==='start'?'#bd6720':'#7257aa'}
+      style={{cursor:'ew-resize',touchAction:'none'}}
+      role="slider" tabIndex={0} aria-label={handle==='start'?'拖动 A 时间':'拖动 B 时间'}
+      aria-valuemin={first} aria-valuemax={last} aria-valuenow={shown[handle]}
+      onPointerDown={e=>down(e,handle)} onPointerMove={move}
+      onPointerUp={e=>finish(e,true)} onPointerCancel={e=>finish(e,false)}
+      onLostPointerCapture={e=>finish(e,false)} onKeyDown={e=>key(e,handle)}/>)}
+  </svg>;
+}
 
 export function WaveEvidence({assetId,request,projectRequest}:{assetId:string;request:Request;projectRequest:Request}) {
   const [view,setView]=useState<View|null>(null);
@@ -55,10 +120,21 @@ export function WaveEvidence({assetId,request,projectRequest}:{assetId:string;re
       throw new Error('A/B 时间范围无效。');
     return {start:a,end:b};
   };
-  async function zoom() {
+  async function zoom(selected?:Range) {
     setError('');setLoading(true);
-    try {setView(viewSchema.parse(await request('wave.read',{...range(),points:1200})));}
+    try {
+      const r=selected??range();
+      if(selected){setStart(String(r.start));setEnd(String(r.end));}
+      setView(viewSchema.parse(await request('wave.read',{...r,points:1200})));
+    }
     catch(e){setError(String(e));} finally {setLoading(false);}
+  }
+  async function restoreFull() {
+    setError('');setLoading(true);
+    try {
+      const full=viewSchema.parse(await request('wave.read'));
+      setView(full);setStart(String(full.start));setEnd(String(full.end));
+    } catch(e){setError(String(e));} finally {setLoading(false);}
   }
   async function promote() {
     setError('');setMessage('');setLoading(true);
@@ -68,11 +144,8 @@ export function WaveEvidence({assetId,request,projectRequest}:{assetId:string;re
       setMessage('标准已保存。原始采集证据保持不变。');setName('');
     } catch(e){setError(String(e));} finally {setLoading(false);}
   }
-  const points=view?.points??[];
-  const low=points.reduce((v,p)=>Math.min(v,p.value),Infinity);
-  const high=points.reduce((v,p)=>Math.max(v,p.value),-Infinity);
-  const first=points[0]?.seconds??0,last=points[points.length-1]?.seconds??1;
-  const line=points.map(p=>`${24+752*(p.seconds-first)/(last-first||1)},${176-152*(p.value-low)/(high-low||1)}`).join(' ');
+  const selectedRange=start.trim()&&end.trim()&&Number.isFinite(Number(start))&&
+    Number.isFinite(Number(end))&&Number(end)>Number(start)?{start:Number(start),end:Number(end)}:null;
   return <section className="wave-view">
     <h2>波形证据 · {view?.name??'读取中'}</h2>
     {error&&<p role="alert" className="error">{error}</p>}
@@ -80,14 +153,12 @@ export function WaveEvidence({assetId,request,projectRequest}:{assetId:string;re
     {view&&<>
       <p>{view.signal} · {view.canId} · {view.unit} · {view.source} · {view.total} 个原始样本</p>
       <p>时间质量 {view.quality.code} · {view.quality.reason}</p>
-      <svg viewBox="0 0 800 200" role="img" aria-label="波形曲线" className="wave-chart">
-        <path d="M24 16 V176 H776" fill="none" stroke="currentColor"/>
-        <polyline points={line} fill="none" stroke="#2875bc" strokeWidth="2"/>
-      </svg>
+      <WaveRangeChart points={view.points} range={selectedRange} onCommit={r=>{if(!loading)void zoom(r);}}/>
       <div className="wave-controls">
         <label>A 时间 (s)<input type="number" step="any" value={start} onChange={e=>setStart(e.target.value)}/></label>
         <label>B 时间 (s)<input type="number" step="any" value={end} onChange={e=>setEnd(e.target.value)}/></label>
         <button disabled={loading} onClick={()=>void zoom()}>查看区间</button>
+        <button disabled={loading} onClick={()=>void restoreFull()}>恢复全段</button>
         <button disabled={!view.suggestion.reliable} onClick={()=>{
           setStart(String(view.suggestion.startSeconds));setEnd(String(view.suggestion.endSeconds));
         }}>采用建议区间</button>

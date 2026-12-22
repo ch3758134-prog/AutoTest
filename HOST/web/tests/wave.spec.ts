@@ -1,6 +1,38 @@
 import { test, expect } from '@playwright/test';
 import { attach } from './driver';
 
+test('wave A/B drag previews locally and reads the committed interval on release',async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    await page.goto('https://autotest.example/desktop.html');
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await page.getByRole('button',{name:'导入 DBC'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await expect(page.getByRole('button',{name:/fixture · DBC/})).toBeVisible();
+    await driver.send({control:'seed-wave'});
+    await page.getByRole('button',{name:'导入波形证据'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await page.getByRole('button',{name:/fixture.wave · 波形证据/}).click();
+    const a=page.getByRole('slider',{name:'拖动 A 时间'});
+    await expect(a).toBeVisible();
+    const initial=await page.getByLabel('A 时间 (s)').inputValue();
+    const box=await page.getByRole('group',{name:'波形区间'}).boundingBox();
+    if(!box)throw new Error('Wave chart missing');
+    const x=Number(await a.getAttribute('x'))+4;
+    await page.mouse.move(box.x+box.width*x/800,box.y+box.height/2);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width*0.35,box.y+box.height/2,{steps:8});
+    await expect(page.getByLabel('A 时间 (s)')).toHaveValue(initial);
+    await page.mouse.up();
+    await expect(page.getByLabel('A 时间 (s)')).not.toHaveValue(initial);
+    await page.getByRole('button',{name:'恢复全段'}).click();
+    await expect(page.getByLabel('A 时间 (s)')).toHaveValue(initial);
+    await page.getByRole('slider',{name:'拖动 B 时间'}).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByLabel('B 时间 (s)')).toHaveValue(/.+/);
+  } finally {await driver.close();}
+});
+
 test('import replay evidence and promote a verified original interval', async({context,page})=>{
   const driver=await attach(context,page);
   try {
