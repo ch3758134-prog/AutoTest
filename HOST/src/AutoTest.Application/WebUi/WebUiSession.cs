@@ -14,7 +14,7 @@ namespace AutoTest.Application.WebUi;
 
 // One instance per trusted page. The caller owns project authorization and
 // creates a new session after navigation. No message accepts a filesystem path.
-public sealed class WebUiSession(ProjectWorkspaceService workspace, string role, string buildId,
+public sealed partial class WebUiSession(ProjectWorkspaceService workspace, string role, string buildId,
     Func<CancellationToken, Task<string?>>? chooseProject = null, Func<ICanFrameHub?>? canHub = null,
     Func<CancellationToken, Task<string?>>? chooseFolder = null,
     Func<CancellationToken, Task<string?>>? chooseDbc = null) : IAsyncDisposable
@@ -75,7 +75,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
     }
     public string SessionId => _id;
     public bool HasPendingOperation => _gate.CurrentCount == 0;
-    public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved);
+    public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty);
 
     // Only the native file picker or the isolated test controller may grant a
     // project. The returned token is scoped to this session and contains no path.
@@ -281,7 +281,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                         var folder = await chooseFolder!(ct);
                         Require(folder is not null, "NOT_FOUND", "已取消选择目录。");
                         await workspace.CreateAsync(create.Name, folder!, ct);
-                        _documents.Clear(); _choices.Clear(); _choiceProjectHash = null;
+                        _documents.Clear(); _dbcDocuments.Clear(); _choices.Clear(); _choiceProjectHash = null;
                     }
                     else
                     {
@@ -320,6 +320,7 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                     Require(path is not null, "NOT_FOUND", "已取消选择工程。");
                     await workspace.OpenAsync(path!, ct);
                     _documents.Clear();
+                    _dbcDocuments.Clear();
                     _operations.Clear();
                     _grant = null;
                     result = Project(workspace.Current!);
@@ -360,7 +361,11 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                     Require(scope.ProjectId == Id(current.Definition.Id.Value), "STALE_REVISION", "工程已切换。");
                     Require(Guid.TryParseExact(scope.AssetId, "D", out var assetId) && assetId != Guid.Empty
                         && scope.AssetId == Id(assetId), "INVALID_MESSAGE", "资源身份无效。");
-                    if (msg.Name == "flow.describe")
+                    if (msg.Name.StartsWith("dbc.", StringComparison.Ordinal))
+                    {
+                        result = await DbcRequestAsync(msg, scope, assetId, ct);
+                    }
+                    else if (msg.Name == "flow.describe")
                     {
                         var asset = current.Definition.Assets.SingleOrDefault(a =>
                             a.Id.Value == assetId && a.Kind == ProjectWorkspaceService.PublicFlowKind)

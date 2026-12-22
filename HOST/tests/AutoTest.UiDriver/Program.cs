@@ -83,7 +83,16 @@ try
                             flows.Add(new { name = asset.Name, id = asset.Id.Value, revision = asset.Revision,
                                 parameters = flow.Document.Parameters.Select(p => new { name = p.Name, type = p.Type, direction = (int)p.Direction }).ToArray(), body = flow.Document.Body.Select(n => new { type = n.Type, name = n.Name }).ToArray() });
                         }
-                        result = new { ok = true, docs, flows };
+                        var dbcs = new List<object>();
+                        foreach (var asset in disk.Definition.Assets.Where(a => a.Kind == ProjectWorkspaceService.DbcKind))
+                        {
+                            var dbc = await fresh.OpenDbcEditorAsync(asset.Id);
+                            dbcs.Add(new { name = asset.Name, revision = asset.Revision, sha = asset.Sha256,
+                                messages = dbc.Document.Model.Messages.Select(m => new { id = m.Id, name = m.Name,
+                                    signals = m.Signals.Select(s => new { name = s.Name, factor = s.Factor, offset = s.Offset,
+                                        alias = dbc.Document.DisplayNames.SignalAlias(m.Id, s.Name) }).ToArray() }).ToArray() });
+                        }
+                        result = new { ok = true, docs, flows, dbcs };
                         break;
                     default: throw new InvalidOperationException("Unknown control");
                 }

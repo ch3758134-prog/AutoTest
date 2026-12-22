@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bridge, type Role } from '../core/bridge';
 import { canState, document as documentSchema, project as projectSchema, mappingPage, flowDescription, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
 import { TestEditor } from './TestEditor';
+import { DbcEditor, dbcSnapshot, type DbcSnapshot } from './DbcEditor';
 import { WorkspaceLayout, CanMonitor } from './WorkspaceLayout';
 
 export function Workspace({role}:{role:Role}) {
@@ -13,6 +14,7 @@ export function Workspace({role}:{role:Role}) {
   const [project,setProject]=useState<Project|null>(null);
   const [asset,setAsset]=useState('');
   const [doc,setDoc]=useState<TestDocument|null>(null);
+  const [dbc,setDbc]=useState<DbcSnapshot|null>(null);
   const [can,setCan]=useState<CanState|null>(null);
   const [status,setStatus]=useState('等待宿主');
   const [createMode,setCreateMode]=useState<'project'|'test'|'flow'|'dbc'|null>(null);
@@ -53,7 +55,7 @@ export function Workspace({role}:{role:Role}) {
     await run(async()=>{
       const b=bridge.current!;
       const p=projectSchema.parse(await b.request('workspace.choose'));
-      setProject(p);setDoc(null);setAsset('');setStatus('工程已打开');
+      setProject(p);setDoc(null);setDbc(null);setAsset('');setStatus('工程已打开');
       const first=p.assets[0];
       if(first) {
         const d=documentSchema.parse(await b.request('document.read',undefined,{projectId:p.projectId,assetId:first.assetId}));
@@ -64,9 +66,17 @@ export function Workspace({role}:{role:Role}) {
   async function openAsset(id:string) {
     if(!project||id===asset)return;
     await run(async()=>{
-      if(doc?.dirty)throw new Error('请先保存当前用例。');
-      const d=documentSchema.parse(await bridge.current!.request('document.read',undefined,{projectId:project.projectId,assetId:id}));
-      setAsset(id);setDoc(d);setStatus('用例已打开');
+      if(doc?.dirty||dbc?.dirty)throw new Error('请先保存当前文档。');
+      const b=bridge.current!;
+      if(dbc)await b.request('dbc.close',{discard:false},{projectId:project.projectId,assetId:asset,documentId:dbc.documentId},dbc.revision,crypto.randomUUID());
+      const resource=project.resources.find(r=>r.assetId===id);
+      if(resource?.kind==='dbc') {
+        const d=dbcSnapshot.parse(await b.request('dbc.open',undefined,{projectId:project.projectId,assetId:id}));
+        setAsset(id);setDoc(null);setDbc(d);setStatus('DBC 已打开');
+      } else {
+        const d=documentSchema.parse(await b.request('document.read',undefined,{projectId:project.projectId,assetId:id}));
+        setAsset(id);setDbc(null);setDoc(d);setStatus('用例已打开');
+      }
     });
   }
   async function change(name:string,payload:unknown):Promise<boolean> {
@@ -86,13 +96,14 @@ export function Workspace({role}:{role:Role}) {
     if(!createMode)return;
     const mode=createMode;
     const ok=await run(async()=>{
-      if(doc?.dirty)throw new Error('请先保存当前用例。');
+      if(doc?.dirty||dbc?.dirty)throw new Error('请先保存当前文档。');
       const name=mode==='project'?'workspace.create':mode==='test'?'workspace.createTest':
         mode==='flow'?'workspace.createFlow':'workspace.importDbc';
       const payload=mode==='dbc'?{replace:!!project?.resources.some(r=>r.kind==='dbc')}:{name:createName};
       const scope=mode==='project'?undefined:{projectId:project?.projectId};
       const p=projectSchema.parse(await bridge.current!.request(name,payload,scope,undefined,crypto.randomUUID()));
       setProject(p);setStatus('工程资源已更新');
+      if(dbc){setDbc(null);setAsset('');setDoc(null);}
       if(mode==='project'||mode==='test'||mode==='flow') {
         const target=mode==='flow'?p.resources.find(r=>r.kind==='public-flow'&&r.name===createName):
           mode==='test'?p.assets[p.assets.length-1]:p.assets[0];
@@ -103,6 +114,25 @@ export function Workspace({role}:{role:Role}) {
       }
     });
     if(ok)setCreateMode(null);
+  }
+  async function dbcRequest(name:string,payload?:unknown,mutate=false):Promise<unknown> {
+    if(!dbc||!project||(mutate&&busyRef.current))throw new Error('DBC 工作区不可用。');
+    const scope={projectId:project.projectId,assetId:asset,documentId:dbc.documentId};
+    if(!mutate)return await bridge.current!.request(name,payload,scope);
+    busyRef.current=true;setBusy(true);
+    try {
+      const result=await bridge.current!.request(name,payload,scope,dbc.revision,crypto.randomUUID());
+      if(name!=='dbc.close')setDbc(dbcSnapshot.parse(result));
+      if(name==='dbc.save')setProject(projectSchema.parse(await bridge.current!.request('workspace.describe')));
+      return result;
+    } finally {busyRef.current=false;setBusy(false);}
+  }
+  async function discardDbc() {
+    if(!dbc||!project)throw new Error('DBC 工作区不可用。');
+    await dbcRequest('dbc.close',{discard:true},true);
+    setDbc(null);
+    const d=dbcSnapshot.parse(await bridge.current!.request('dbc.open',undefined,{projectId:project.projectId,assetId:asset}));
+    setDbc(d);
   }
   async function queryMappings(query:string,offset:number) {
     if(!doc)throw new Error('请先打开用例。');
@@ -122,12 +152,12 @@ export function Workspace({role}:{role:Role}) {
     {project?.assets.map(a=><button className={'navitem '+(a.assetId===asset?'active':'')} key={a.assetId}
       disabled={busy} onClick={()=>void openAsset(a.assetId)}>{a.name}</button>)}
     {project?.resources.some(r=>r.kind!=='test-program')&&<><div className="caption">其他工程资源</div>
-      {project.resources.filter(r=>r.kind!=='test-program').map(r=>r.kind==='public-flow'?
+      {project.resources.filter(r=>r.kind!=='test-program').map(r=>(r.kind==='public-flow'||r.kind==='dbc')?
         <button className={'navitem '+(r.assetId===asset?'active':'')} key={r.assetId} disabled={busy}
-          onClick={()=>void openAsset(r.assetId)}>{r.name} <small>· 公共流程 r{r.revision}</small></button>:
+          onClick={()=>void openAsset(r.assetId)}>{r.name} <small>· {r.kind==='dbc'?'DBC':'公共流程'} r{r.revision}</small></button>:
         <div className="navitem" key={r.assetId}>{r.name} <small>· {r.kind} r{r.revision}</small></div>)}</>}</>;
   return <main className="app" onKeyDown={e=>{
-    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(doc?.dirty&&!busy)void change('document.save',null);}
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(doc?.dirty&&!busy)void change('document.save',null);else if(dbc?.dirty&&!busy)void dbcRequest('dbc.save',undefined,true).catch(e=>setError(String(e)));}
   }}>
     <header className="top"><strong>AutoTest</strong><span>工程开发</span><span className="spacer"/><small>{status}</small></header>
     {error&&<div className="error" role="alert">{error}<button onClick={()=>setError('')} aria-label="关闭错误提示">×</button></div>}
@@ -140,7 +170,7 @@ export function Workspace({role}:{role:Role}) {
         <button className="primary" disabled={busy}>确认</button></div>
     </form></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
-      {doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
+      {dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
           openFlow={id=>void openAsset(id)} describeFlow={describeFlow}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}

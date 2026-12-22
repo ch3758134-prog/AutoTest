@@ -228,6 +228,9 @@ public sealed class DbcDisplayNames
     public string SignalDescription(uint encodedMessageId, string signalName) =>
         _signalDescriptions.GetValueOrDefault((encodedMessageId, signalName), "");
 
+    public string ExplicitMessageAlias(uint encodedMessageId) => _explicitMessages.GetValueOrDefault(encodedMessageId, "");
+    public string ExplicitSignalAlias(uint encodedMessageId, string signalName) => _explicitSignals.GetValueOrDefault((encodedMessageId, signalName), "");
+
     public string MessageAlias(uint encodedMessageId) =>
         _explicitMessages.TryGetValue(encodedMessageId, out var value) ? value :
         _commentMessages.GetValueOrDefault(encodedMessageId, "");
