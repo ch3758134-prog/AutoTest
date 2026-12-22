@@ -1,6 +1,10 @@
 using System.Reflection;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Projects;
+using AutoTest.Contracts;
+using AutoTest.Core;
+using AutoTest.Testing.Authoring;
+using AutoTest.Testing.Runtime;
 using Xunit;
 
 using AutoTest.Application.Production;
@@ -8,6 +12,34 @@ namespace AutoTest.Desktop.Tests.Hardware;
 
 public sealed class LiveDbcSignalContextTests
 {
+    [Fact]
+    public void MonitorRejectsDelayedSamplesFromAnotherDbcRevisionOrSignal()
+    {
+        var id = AssetId.New();
+        var sha = new string('a', 64);
+        var mapping = new TestTargetMapping("same-name", TestTargetKind.Signal,
+            id, 2, sha, BusRole.DutCan, 0x123, false, "Speed", "rpm");
+        var asset = new AssetRef(id, AssetRevision.Create(2),
+            RevisionFingerprint.FromSha256(sha));
+        var signal = new SignalRef(asset, BusRole.DutCan, 0x123, "Speed", "rpm");
+        var observation = new SignalObservation(signal, 12, "rpm",
+            TimePoint.FromHostArrival(DateTimeOffset.UtcNow, 1),
+            EvidenceQuality.HostObserved, EvidenceRef.New(), false);
+        var result = new TestSignalResult(TestSignalStatus.Valid, observation, "");
+
+        Assert.True(EngineeringCanDecodeCatalog.MatchesObservation(mapping, result));
+        Assert.False(EngineeringCanDecodeCatalog.MatchesObservation(mapping,
+            result with { Observation = observation with { Signal = signal with
+                { DbcAsset = asset with { Revision = AssetRevision.Create(1) } } } }));
+        Assert.False(EngineeringCanDecodeCatalog.MatchesObservation(mapping,
+            result with { Observation = observation with { Signal = signal with
+                { DbcAsset = asset with { Fingerprint = RevisionFingerprint.FromSha256(new string('b', 64)) } } } }));
+        Assert.False(EngineeringCanDecodeCatalog.MatchesObservation(mapping,
+            result with { Observation = observation with { Signal = signal with { SignalName = "Other" } } }));
+        Assert.False(EngineeringCanDecodeCatalog.MatchesObservation(mapping,
+            result with { Observation = null }));
+    }
+
     [Fact]
     public async Task IndependentObserversNeverShareMutableSignalBindings()
     {

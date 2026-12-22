@@ -1422,13 +1422,17 @@ public sealed partial class MainWindowViewModel : BindableBase
             var project = _workspace.Current;
             var signature = EngineeringCanDecodeCatalog.Fingerprint(project);
             if (signature == _canMonitorBoundDbcFingerprint) return;
+            // The old DBC is no longer authoritative. Clear its labels and
+            // values before the asynchronous read, including on read failure.
+            // Raw CAN reception remains independent and visible.
+            _canMonitorBoundDbcFingerprint = null;
+            DecodedCanRecords.Clear();
+            ClearCanDbcPresentation();
             if (project is null)
             {
                 // Raw CAN remains independent; only project-bound DBC labels
                 // are invalid without an engineering project.
                 _canMonitorBoundDbcFingerprint = signature;
-                DecodedCanRecords.Clear();
-                ClearCanDbcPresentation();
                 return;
             }
 

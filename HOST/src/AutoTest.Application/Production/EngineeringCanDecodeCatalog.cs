@@ -6,6 +6,7 @@ using AutoTest.Desktop.Testing;
 using AutoTest.Projects.Dbc;
 using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
+using AutoTest.Testing.Runtime;
 
 namespace AutoTest.Desktop.Hardware;
 
@@ -27,6 +28,20 @@ public sealed record EngineeringCanCatalog(
 
 public static class EngineeringCanDecodeCatalog
 {
+    /// <summary>Reject a delayed callback from an earlier DBC revision even
+    /// when the new catalog happens to reuse the same display mapping name.</summary>
+    public static bool MatchesObservation(TestTargetMapping mapping, TestSignalResult result)
+    {
+        var signal = result.Observation?.Signal;
+        return signal is not null && mapping.Kind == TestTargetKind.Signal &&
+            signal.DbcAsset.Id == mapping.Asset &&
+            signal.DbcAsset.Revision.Value == mapping.AssetRevision &&
+            string.Equals(signal.DbcAsset.Fingerprint.Sha256, mapping.AssetSha256,
+                StringComparison.OrdinalIgnoreCase) &&
+            signal.Role == mapping.Role && signal.FrameId == mapping.CanId &&
+            string.Equals(signal.SignalName, mapping.SignalName, StringComparison.Ordinal);
+    }
+
     /// <summary>Only a different DBC revision or project changes a live
     /// CAN decoder. A TEST case save is never a decoder reset.</summary>
     public static string Fingerprint(OpenProjectContext? project)

@@ -82,9 +82,9 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
 
     private void OnProjectChanged(object? sender, EventArgs e)
     {
-        var current = _projects.Current;
         lock (_gate)
         {
+            var current = _projects.Current;
             // A real station run has an immutable, independently selected ECU
             // project. Editing an unrelated document cannot invalidate its
             // active CAN observations or disturb its physical test scope.
@@ -137,11 +137,16 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
                     new DbcLiveSignalDecoder(asset, entry.Dbc))))
                 throw new ProjectDataException("MAPPING_DUPLICATE", mapping.Name);
         }
-        if (runProject is null &&
-            _projects.Current?.ManifestPath != project.ManifestPath)
-            throw new ProjectDataException("PROJECT_CHANGED", "工程已切换，放弃信号绑定。");
         lock (_gate)
         {
+            if (_disposed) throw new ObjectDisposedException(nameof(LiveDbcSignalService));
+            // Loading pinned bytes is asynchronous. The same manifest can
+            // acquire a different DBC revision while those bytes are read.
+            // Do not install that old decoder after CurrentChanged has run.
+            if (runProject is null &&
+                EngineeringCanDecodeCatalog.Fingerprint(_projects.Current) !=
+                EngineeringCanDecodeCatalog.Fingerprint(project))
+                throw new ProjectDataException("PROJECT_CHANGED", "工程或 DBC 已变化，放弃信号绑定。");
             _bindings.Clear();
             foreach (var item in next) _bindings.Add(item.Key, item.Value);
             _boundProjectManifest = project.ManifestPath;

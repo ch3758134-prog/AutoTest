@@ -8,6 +8,7 @@ using AutoTest.Desktop.Diagnostics;
 using AutoTest.Desktop.Hardware;
 using AutoTest.Desktop.Testing;
 using AutoTest.Devices.Can;
+using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 
 namespace AutoTest.Desktop.Shell;
@@ -56,6 +57,8 @@ public sealed partial class MainWindowViewModel
         EngineeringCanMessageDisplay[]> _monitorMessagesByFrame = new();
     private readonly Dictionary<string, EngineeringCanSignalDisplay>
         _monitorSignalByMapping = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TestTargetMapping>
+        _monitorMappingPins = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string>
         _monitorDisplayLabelByMapping = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TestSignalResult> _monitorSignalLatest =
@@ -144,6 +147,7 @@ public sealed partial class MainWindowViewModel
     {
         _monitorMessagesByFrame.Clear();
         _monitorSignalByMapping.Clear();
+        _monitorMappingPins.Clear();
         _monitorDisplayLabelByMapping.Clear();
         _monitorSignalLatest.Clear();
         SelectCanMonitorFrame(_monitorSelectedFrame);
@@ -153,6 +157,9 @@ public sealed partial class MainWindowViewModel
     {
         _monitorMessagesByFrame.Clear();
         _monitorSignalByMapping.Clear();
+        _monitorMappingPins.Clear();
+        foreach (var mapping in catalog.Mappings)
+            _monitorMappingPins.TryAdd(mapping.Name, mapping);
         _monitorDisplayLabelByMapping.Clear();
         _monitorSignalLatest.Clear();
         foreach (var group in catalog.Messages.GroupBy(m =>
@@ -534,7 +541,12 @@ public sealed partial class MainWindowViewModel
             CanRecords.AppendBatch(rendered, 500);
             foreach (var entry in idEvents)
                 ApplyCanIdFrame(entry.Latest, entry.Count);
-            foreach (var entry in decodedEvents)
+            // A decoder callback can arrive after its old catalog was retired.
+            // Never label that observation with the new same-named DBC signal.
+            var currentDecoded = decodedEvents.Where(entry =>
+                _monitorMappingPins.TryGetValue(entry.Name, out var pin) &&
+                EngineeringCanDecodeCatalog.MatchesObservation(pin, entry.Result)).ToArray();
+            foreach (var entry in currentDecoded)
             {
                 if (!_monitorSignalByMapping.ContainsKey(entry.Name)) continue;
                 _monitorSignalLatest[entry.Name] = entry.Result;
@@ -544,7 +556,7 @@ public sealed partial class MainWindowViewModel
             var observedNow = DateTimeOffset.UtcNow;
             foreach (var row in MonitorSelectedSignals)
                 row.RefreshAge(observedNow);
-            DecodedCanRecords.AppendBatch(decodedEvents.Select(ToDecodedRow).ToArray(), 500);
+            DecodedCanRecords.AppendBatch(currentDecoded.Select(ToDecodedRow).ToArray(), 500);
             if (pendingHardwareStatus is not null)
             {
                 HardwareStatus = pendingHardwareStatus;
