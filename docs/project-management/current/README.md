@@ -4,11 +4,11 @@
 
 ## 当前接续点
 
-**当前任务为保全本地原生 WPF 改动，完成第 0 项后直接做第 1 项。** 负责人已中止桌面控制。待在原工作树恢复命令行研发。没有受托的后台任务。本页只记录 `experiment/astra`，生产准出 NO-GO。
+**当前接续 E1–E3 的资源与失败路径。** 原生 WPF 迁移已提交并回读 [96377ada](https://github.com/ch3758134-prog/AutoTest/commit/96377ada5f18e0c1c8829a22ce4f5b54832a3c70)。解决方案 Release 0 错误、0 警告，Desktop 625/625。工程端与生产端构建通过，生产端程序集不引用 Desktop。原生步骤表重建时保留可见选区，拒绝导航恢复原选区。未进行窗口、焦点、缩放和工位验收，生产准出 NO-GO。
 
 | 对象 | 可信的已知事实 | 不可继承的结论 |
 |---|---|---|
-| 本地未提交，原基点 [8715cde5](https://github.com/ch3758134-prog/AutoTest/commit/8715cde543203f45e1005acf04b50cae19bb7014) | 上次本地回执称已开始原生 WPF 替换，Desktop Release 零警告零错误，Desktop.Tests 625/625。曾打开离线已有 TEST，识别 Production 窗口 | 还未回读本地差异。没有该改动提交、双端全量回归或界面验收。不要从远端旧实现重新做一份 |
+| [96377ada](https://github.com/ch3758134-prog/AutoTest/commit/96377ada5f18e0c1c8829a22ce4f5b54832a3c70) | 恢复原基点 8715cde5 的本地改动并合入管理更新。原生 DataGrid、可见行选区恢复、离线启动设置隔离。Release 0/0，Desktop 625/625 | 真实窗口交互和 DPI 仍待负责人验收。离线测试不能证明实际工位行为 |
 | 远端历史候选 [08938369](https://github.com/ch3758134-prog/AutoTest/commit/08938369ce6bce4c57ddfd972966c0cf4377bc88) | [当时回执](https://github.com/ch3758134-prog/AutoTest/blob/67e4ae917a27d84ceff207c59bcccae921c75acd/docs/project-management/current/README.md) 记录 1,560 项通过。下表是这一版的子条件索引 | 不代表任何整组验收通过。后续纯管理提交不增加产品能力。旧盘 R1 或同名 EXE 不得混入对照 |
 
 **原工作树不在场时。** 先查远端后续提交是否已含这份改动，若已包含，改用对应产品提交继续。若仍只在原机，不得把当前克隆的干净状态写成“本地修改已清理”。保留第 0 项，先做不与在途文件冲突的独立工作。没有原件证据时不宣布替换完成。
