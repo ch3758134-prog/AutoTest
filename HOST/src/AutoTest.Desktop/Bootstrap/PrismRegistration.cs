@@ -18,7 +18,13 @@ public static class PrismRegistration
         registry.RegisterSingleton<LiveDbcSignalService>();
         registry.RegisterSingleton<RealTestWorkbenchService>();
         registry.RegisterSingleton<TestAuthoringUseCases>();
-        registry.RegisterSingleton<RecentProjectStore>();
+        // Offline review must not reopen or update the operator's last project.
+        if (physicalHardwareAccessAllowed)
+            registry.RegisterSingleton<RecentProjectStore>();
+        else
+            registry.RegisterInstance(new RecentProjectStore(System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(), "AutoTest-UI-Review",
+                Environment.ProcessId.ToString(), "desktop-settings.json")));
         registry.RegisterSingleton<ProjectWorkspaceService>();
         registry.RegisterSingleton<NewProjectDialogService>();
         registry.RegisterSingleton<ProjectFileDialogService>();

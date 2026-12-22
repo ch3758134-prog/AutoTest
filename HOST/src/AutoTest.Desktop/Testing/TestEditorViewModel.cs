@@ -1264,7 +1264,7 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
         RaisePropertyChanged(nameof(SelectedDescription));
         // A mouse click changes only selection-dependent commands. Raising
         // 30 unrelated CanExecute notifications on every click stalls the
-        // virtualized SfTreeGrid with large authored CASE trees.
+        // virtualized step grid with large authored CASE trees.
         RefreshSelectionCommands();
     }
 

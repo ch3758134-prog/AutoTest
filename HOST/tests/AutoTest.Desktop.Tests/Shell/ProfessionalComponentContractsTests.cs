@@ -15,6 +15,9 @@ namespace AutoTest.Desktop.Tests.Shell;
 /// </summary>
 public sealed class ProfessionalComponentContractsTests
 {
+    private static string? BindingPath(System.Xml.Linq.XElement element) =>
+        ((string?)element.Attribute("Binding"))?.Replace("{Binding ", "").TrimEnd('}');
+
     private static XDocument View(string file) => XDocument.Load(
         Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts", file));
 
@@ -67,22 +70,17 @@ public sealed class ProfessionalComponentContractsTests
     {
         var editor = View("TestEditorView.xaml");
         var tree = Named(editor, "ProfessionalStepsTree");
-        Assert.Equal("SfTreeGrid", tree.Name.LocalName);
-        Assert.Equal("{Binding StepRoots}", (string?)tree.Attribute("ItemsSource"));
-        Assert.Equal("Children", (string?)tree.Attribute("ChildPropertyName"));
+        Assert.Equal("DataGrid", tree.Name.LocalName);
+        Assert.Contains("VisibleStepRows", (string?)tree.Attribute("ItemsSource") ?? "");
         Assert.Equal("Extended", (string?)tree.Attribute("SelectionMode"));
-        Assert.Equal("Row", (string?)tree.Attribute("SelectionUnit"));
-        var columnSizer = (string?)tree.Attribute("ColumnSizer");
-        Assert.True(Enum.TryParse<Syncfusion.UI.Xaml.TreeGrid.TreeColumnSizer>(
-            columnSizer, out var parsedSizer),
-            $"'{columnSizer}' is not a supported Syncfusion TreeColumnSizer value.");
-        Assert.Equal(Syncfusion.UI.Xaml.TreeGrid.TreeColumnSizer.AutoFillColumn,
-            parsedSizer);
+        Assert.Equal("FullRow", (string?)tree.Attribute("SelectionUnit"));
+        Assert.Equal("True", (string?)tree.Attribute("EnableRowVirtualization"));
+        Assert.Contains(tree.Descendants(), x =>
+            (string?)x.Attribute("Click") == "ProfessionalExpand_Click");
         Assert.Equal("ProfessionalStepsTree_SelectionChanged",
             (string?)tree.Attribute("SelectionChanged"));
         Assert.Contains(tree.Descendants(),
-            col => col.Name.LocalName == "TreeGridTextColumn" &&
-                (string?)col.Attribute("MappingName") == "DisplayLabel");
+            col => (string?)col.Attribute("Text") == "{Binding DisplayLabel}");
     }
 
     [Fact]
@@ -151,15 +149,15 @@ public sealed class ProfessionalComponentContractsTests
     }
 
     [Fact]
-    public void CanAndResourceListsUseRealSyncfusionDataGridNotSkinOnly()
+    public void CanAndResourceListsUseNativeReadOnlyDataGrid()
     {
         var can = View("EngineeringCanMonitorView.xaml");
         var table = Named(can, "CanTable");
-        Assert.Equal("SfDataGrid", table.Name.LocalName);
-        Assert.Equal("False", (string?)table.Attribute("AllowEditing"));
+        Assert.Equal("DataGrid", table.Name.LocalName);
+        Assert.Equal("True", (string?)table.Attribute("IsReadOnly"));
         Assert.Equal(new[] { "MonitorTime", "Id", "SpacedData", "CountDisplay" },
-            table.Descendants().Where(x => x.Name.LocalName == "GridTextColumn")
-                .Select(x => (string?)x.Attribute("MappingName")));
+            table.Descendants().Where(x => x.Name.LocalName == "DataGridTextColumn")
+                .Select(x => BindingPath(x)));
     }
 
     [Fact]
@@ -332,16 +330,16 @@ public sealed class ProfessionalComponentContractsTests
     {
         var shell = View("MainWindow.xaml");
         var grid = Named(shell, "RunFactsGrid");
-        Assert.Equal("SfDataGrid", grid.Name.LocalName);
+        Assert.Equal("DataGrid", grid.Name.LocalName);
         Assert.Equal("{Binding ActiveEditorTab.Editor.RunFactRows}",
             (string?)grid.Attribute("ItemsSource"));
-        Assert.Equal("False", (string?)grid.Attribute("AllowEditing"));
-        Assert.Equal("AutoLastColumnFill", (string?)grid.Attribute("ColumnSizer"));
+        Assert.Equal("True", (string?)grid.Attribute("IsReadOnly"));
+        Assert.Contains(grid.Descendants(), x => (string?)x.Attribute("Width") is null && x.Name.LocalName == "DataGridTextColumn");
         Assert.Equal(new[] { "Type", "Status", "Actual", "Detail" },
             grid.Descendants().Where(element =>
-                    element.Name.LocalName == "GridTextColumn")
-                .Select(element => (string?)element.Attribute("MappingName")));
-        Assert.DoesNotContain(shell.Descendants(),
+                    element.Name.LocalName == "DataGridTextColumn")
+                .Select(element => BindingPath(element)));
+        Assert.Single(shell.Descendants(),
             element => element.Name.LocalName == "DataGrid" &&
                 (string?)element.Attribute("ItemsSource") ==
                 "{Binding ActiveEditorTab.Editor.RunFactRows}");

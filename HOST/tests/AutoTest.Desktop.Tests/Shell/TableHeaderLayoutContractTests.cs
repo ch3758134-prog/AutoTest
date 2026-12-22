@@ -13,6 +13,9 @@ namespace AutoTest.Desktop.Tests.Shell;
 /// </summary>
 public sealed class TableHeaderLayoutContractTests
 {
+    private static string? BindingPath(System.Xml.Linq.XElement element) =>
+        ((string?)element.Attribute("Binding"))?.Replace("{Binding ", "").TrimEnd('}');
+
     private static XDocument Workbench(string file) => XDocument.Load(
         Path.Combine(AppContext.BaseDirectory, "WorkbenchContracts", file));
 
@@ -41,20 +44,20 @@ public sealed class TableHeaderLayoutContractTests
     {
         var document = Workbench("EngineeringCanMonitorView.xaml");
         var grid = Assert.Single(document.Descendants(), x =>
-            x.Name.LocalName == "SfDataGrid" &&
+            x.Name.LocalName == "DataGrid" &&
             x.Attributes().Any(a => a.Name.LocalName == "Name" &&
                 a.Value == "CanTable"));
-        Assert.True(double.Parse((string?)grid.Attribute("HeaderRowHeight") ?? "0",
+        Assert.True(double.Parse((string?)grid.Attribute("ColumnHeaderHeight") ?? "0",
             System.Globalization.CultureInfo.InvariantCulture) >= 34);
         Assert.True(double.Parse((string?)grid.Attribute("RowHeight") ?? "0",
             System.Globalization.CultureInfo.InvariantCulture) >= 26);
-        Assert.Equal("None", (string?)grid.Attribute("ColumnSizer"));
+        Assert.Null(grid.Attribute("ColumnSizer"));
         var columns = grid.Descendants()
-            .Where(x => x.Name.LocalName == "GridTextColumn").ToArray();
+            .Where(x => x.Name.LocalName == "DataGridTextColumn").ToArray();
         Assert.Equal(new[] { "时间", "ID", "DATA", "次数" },
-            columns.Select(x => (string?)x.Attribute("HeaderText")));
+            columns.Select(x => (string?)x.Attribute("Header")));
         Assert.Equal(new[] { "MonitorTime", "Id", "SpacedData", "CountDisplay" },
-            columns.Select(x => (string?)x.Attribute("MappingName")));
+            columns.Select(x => BindingPath(x)));
         Assert.True(double.Parse((string?)columns[2].Attribute("Width") ?? "0",
             System.Globalization.CultureInfo.InvariantCulture) >= 220);
     }

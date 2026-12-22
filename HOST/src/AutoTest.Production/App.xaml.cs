@@ -67,7 +67,6 @@ public partial class App : PrismApplication
     {
         _offlineUiReview = PhysicalHardwareRuntime.IsOfflineUiReview(e.Args);
         // The production shell uses WPF-UI and native WPF controls only.
-        // Syncfusion is an engineering-tool dependency, not a station prerequisite.
         if (!_offlineUiReview)
         {
             _stationLease = StationProcessLease.TryAcquire();

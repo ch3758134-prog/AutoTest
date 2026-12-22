@@ -46,7 +46,8 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         // Restore operator layout once, not on every TEST document activation.
-        var layout = EngineeringWorkspaceLayoutStore.Load();
+        var layout = _viewModel.PhysicalHardwareAccessAllowed
+            ? EngineeringWorkspaceLayoutStore.Load() : null;
         if (layout is not null)
         {
             _savedTreeWidth = layout.TreeWidth;
@@ -536,8 +537,9 @@ public partial class MainWindow : Window
                 EngineeringCanColumn.Width.Value, availableCan);
             if (normalized > 0) _savedCanWidth = normalized;
         }
-        EngineeringWorkspaceLayoutStore.Save(new EngineeringWorkspaceLayout(
-            _savedTreeWidth, _savedCanWidth, _canRequestedVisible));
+        if (_viewModel.PhysicalHardwareAccessAllowed)
+            EngineeringWorkspaceLayoutStore.Save(new EngineeringWorkspaceLayout(
+                _savedTreeWidth, _savedCanWidth, _canRequestedVisible));
     }
 
     private void ToggleBottom_Click(object sender, RoutedEventArgs e)

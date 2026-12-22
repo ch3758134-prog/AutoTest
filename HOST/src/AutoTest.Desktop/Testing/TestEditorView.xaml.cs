@@ -1,13 +1,10 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Syncfusion.UI.Xaml.Grid;
-using Syncfusion.UI.Xaml.TreeGrid;
-using Syncfusion.UI.Xaml.TreeGrid.Helpers;
-using Syncfusion.UI.Xaml.ScrollAxis;
 using AutoTest.Desktop.Shell;
 
 namespace AutoTest.Desktop.Testing;
@@ -20,7 +17,6 @@ public partial class TestEditorView : UserControl
     private TestStepInspector? _inspector;
     private bool _inspectorInitialized;
     private bool _restoringProfessionalTree;
-    private bool _restoringTreeExpansion;
     private bool _treeExpansionRestoreQueued;
     private readonly HashSet<string> _expandedNodeKeys = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsedNodeKeys = new(StringComparer.Ordinal);
@@ -41,18 +37,11 @@ public partial class TestEditorView : UserControl
         InitializeComponent();
         // Never let the grid directly move mutable view nodes: a real drag
         // reorders immutable TEST steps through the shared single-undo editor.
-        ProfessionalStepsTree.RowDragDropController.DragStart +=
-            ProfessionalDragStart;
-        ProfessionalStepsTree.RowDragDropController.Drop +=
-            ProfessionalDrop;
-        ProfessionalStepsTree.NodeExpanded += (_, e) =>
-            RecordExpansion(e.Node.Item as StepTreeItem, expanded: true);
-        ProfessionalStepsTree.NodeCollapsed += (_, e) =>
-            RecordExpansion(e.Node.Item as StepTreeItem, expanded: false);
 
         _shell = liveCanSource;
         _viewModel = viewModel;
         DataContext = viewModel;
+        RebuildVisibleRows();
         _viewModel.StepRoots.CollectionChanged += (_, _) =>
             QueueTreeExpansionRestore();
         _viewModel.ActiveRunStepChanged += FollowCurrentRunStep;
@@ -100,8 +89,7 @@ public partial class TestEditorView : UserControl
 
     private void RecordExpansion(StepTreeItem? item, bool expanded)
     {
-        if (item is null || _restoringTreeExpansion ||
-            _viewModel.IsProjectingStepTree) return;
+        if (item is null || _viewModel.IsProjectingStepTree) return;
         var key = NodeIdentity(item);
         if (expanded)
         {
@@ -126,33 +114,64 @@ public partial class TestEditorView : UserControl
         }), DispatcherPriority.Loaded);
     }
 
+    // The grid only receives visible rows. The canonical tree and all edits
+    // remain owned by the TEST transaction, including drag reorder.
+    public ObservableCollection<StepTreeItem> VisibleStepRows { get; } = new();
+
     private void RestoreTreeExpansion()
     {
-        if (ProfessionalStepsTree.View is null) return;
-        var items = StepTreeItem.Walk(_viewModel.StepRoots).ToArray();
-        _restoringTreeExpansion = true;
+        RebuildVisibleRows();
+        SyncProfessionalSelection();
+    }
+
+    private void RebuildVisibleRows()
+    {
+        // DataGrid clears its selection when ItemsSource is cleared. Preserve
+        // only identities still visible in the new projection, including across
+        // immutable tree rebuilds. Hidden rows must never remain batch targets.
+        var selectedKeys = ProfessionalStepsTree.SelectedItems.OfType<StepTreeItem>()
+            .Select(NodeIdentity).ToHashSet(StringComparer.Ordinal);
+        _restoringProfessionalTree = true;
         try
         {
-            // Recreated immutable TEST nodes preserve logical identity, not
-            // reference equality. Restore parent branches first so children
-            // become discoverable by the TreeGrid's row index resolver.
-            foreach (var item in items.Where(x =>
-                _expandedNodeKeys.Contains(NodeIdentity(x)))
-                .OrderBy(TreeDepth))
+            VisibleStepRows.Clear();
+            void AddVisible(StepTreeItem item)
             {
-                var rowIndex = ProfessionalStepsTree.ResolveToRowIndex(item);
-                if (rowIndex >= 0) ProfessionalStepsTree.ExpandNode(rowIndex);
+                var key = NodeIdentity(item);
+                item.IsExpanded = _expandedNodeKeys.Contains(key) ||
+                    (item.Kind == StepTreeItemKind.Phase && !_collapsedNodeKeys.Contains(key));
+                VisibleStepRows.Add(item);
+                if (item.IsExpanded)
+                    foreach (var child in item.Children) AddVisible(child);
             }
-            foreach (var item in items.Where(x =>
-                _collapsedNodeKeys.Contains(NodeIdentity(x)))
-                .OrderByDescending(TreeDepth))
-            {
-                var rowIndex = ProfessionalStepsTree.ResolveToRowIndex(item);
-                if (rowIndex >= 0) ProfessionalStepsTree.CollapseNode(rowIndex);
-            }
+            foreach (var root in _viewModel.StepRoots) AddVisible(root);
+            foreach (var row in VisibleStepRows.Where(row => selectedKeys.Contains(NodeIdentity(row))))
+                ProfessionalStepsTree.SelectedItems.Add(row);
         }
-        finally { _restoringTreeExpansion = false; }
+        finally { _restoringProfessionalTree = false; }
+        _viewModel.UpdateSelectedItems(ProfessionalStepsTree.SelectedItems.OfType<StepTreeItem>());
+    }
+
+    private void ProfessionalExpand_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: StepTreeItem item }) return;
+        if (item.IsExpanded && _viewModel.SelectedItem is { } selected &&
+            IsDescendantOf(selected, item))
+        {
+            if (!TryLeaveInspector()) return;
+            _viewModel.SelectItem(item);
+            if (!ReferenceEquals(_viewModel.SelectedItem, item)) return;
+        }
+        RecordExpansion(item, !item.IsExpanded);
+        RebuildVisibleRows();
         SyncProfessionalSelection();
+    }
+
+    private static bool IsDescendantOf(StepTreeItem item, StepTreeItem ancestor)
+    {
+        for (var parent = item.Parent; parent is not null; parent = parent.Parent)
+            if (ReferenceEquals(parent, ancestor)) return true;
+        return false;
     }
 
     public bool HasPendingInspectorDraft =>
@@ -550,19 +569,10 @@ public partial class TestEditorView : UserControl
     private void ScrollProfessionalStepIntoView(StepTreeItem item)
     {
         if (!IsLoaded || ProfessionalStepsTree is null) return;
-        // A search hit or running step may be hidden under several collapsed
-        // IF/LOOP branches. Open only its ancestors, not the whole document.
-        var parents = new Stack<StepTreeItem>();
         for (var parent = item.Parent; parent is not null; parent = parent.Parent)
-            parents.Push(parent);
-        while (parents.Count > 0)
-        {
-            var index = ProfessionalStepsTree.ResolveToRowIndex(parents.Pop());
-            if (index >= 0) ProfessionalStepsTree.ExpandNode(index);
-        }
-        var rowIndex = ProfessionalStepsTree.ResolveToRowIndex(item);
-        if (rowIndex < 0) return;
-        ProfessionalStepsTree.ScrollInView(new RowColumnIndex(rowIndex, 1));
+            RecordExpansion(parent, expanded: true);
+        if (!VisibleStepRows.Contains(item)) RebuildVisibleRows();
+        ProfessionalStepsTree.ScrollIntoView(item);
     }
 
     private async void SaveEditor_Click(object sender, RoutedEventArgs e)
@@ -601,76 +611,109 @@ public partial class TestEditorView : UserControl
         if (item is not null) ScrollProfessionalStepIntoView(item);
     }
 
-    /// <summary>
-    /// Syncfusion selection is owned by the real hierarchical TEST view.
-    /// Business operations still go through the shared authoring transaction.
-    /// </summary>
-    private void ProfessionalDragStart(object? sender, TreeGridRowDragStartEventArgs e)
+    private Point _dragStart;
+    private StepTreeItem[]? _draggingSteps;
+
+    private void ProfessionalDragMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (IsPropertyEditorOpen || !TryLeaveInspector() ||
-            e.DraggingNodes.Count == 0)
-        {
-            e.Handled = true;
-            return;
-        }
-        var selected = e.DraggingNodes.Select(node => node.Item as StepTreeItem)
-            .ToArray();
-        var first = selected[0];
-        if (first is not { Kind: StepTreeItemKind.Step } ||
-            selected.Any(item => item?.Kind != StepTreeItemKind.Step ||
-                item.Phase != first.Phase ||
-                !ReferenceEquals(item.Parent, first.Parent)))
-            e.Handled = true;
+        _dragStart = e.GetPosition(ProfessionalStepsTree);
+        _draggingSteps = null;
     }
 
-    private void ProfessionalDrop(object? sender, TreeGridRowDropEventArgs e)
+    private void ProfessionalDragMouseMove(object sender, MouseEventArgs e)
     {
-        // The default Syncfusion handler reorders the visual collection,
-        // bypassing TEST history, public-flow references and saved document.
-        // Always suppress it and route only valid sibling moves to one
-        // business transaction.
+        if (e.LeftButton != MouseButtonState.Pressed || _draggingSteps is not null ||
+            IsPropertyEditorOpen || e.OriginalSource is not DependencyObject origin ||
+            Ancestors(origin).Any(x => x is TextBoxBase or ComboBox or Button or ScrollBar)) return;
+        var p = e.GetPosition(ProfessionalStepsTree);
+        if (Math.Abs(p.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(p.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        var selected = ProfessionalStepsTree.SelectedItems.OfType<StepTreeItem>().ToArray();
+        if (selected.Length == 0 || selected[0].Kind != StepTreeItemKind.Step ||
+            selected.Any(x => x.Kind != StepTreeItemKind.Step ||
+                x.Phase != selected[0].Phase || !ReferenceEquals(x.Parent, selected[0].Parent)) ||
+            !TryLeaveInspector()) return;
+        _draggingSteps = selected;
+        try { DragDrop.DoDragDrop(ProfessionalStepsTree, selected, DragDropEffects.Move); }
+        finally { _draggingSteps = null; }
+    }
+
+    private (StepTreeItem? Target, bool After) DropTarget(DragEventArgs e)
+    {
+        if (_draggingSteps is null || e.OriginalSource is not DependencyObject origin)
+            return (null, false);
+        var row = Ancestors(origin).OfType<DataGridRow>().FirstOrDefault();
+        if (row?.Item is not StepTreeItem target || target.Kind != StepTreeItemKind.Step ||
+            _draggingSteps.Contains(target) ||
+            !ReferenceEquals(target.Parent, _draggingSteps[0].Parent)) return (null, false);
+        return (target, e.GetPosition(row).Y >= row.ActualHeight / 2);
+    }
+
+    private void ProfessionalDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = DropTarget(e).Target is null ? DragDropEffects.None : DragDropEffects.Move;
         e.Handled = true;
-        if (e.IsFromOutSideSource ||
-            e.DropPosition is not (Syncfusion.UI.Xaml.TreeGrid.DropPosition.DropAbove or
-                Syncfusion.UI.Xaml.TreeGrid.DropPosition.DropBelow) ||
-            e.TargetNode?.Item is not StepTreeItem target ||
-            e.DraggingNodes is null) return;
-        var moving = e.DraggingNodes.Select(node => node.Item)
-            .OfType<StepTreeItem>().ToArray();
-        if (moving.Length == 0 || target.Kind != StepTreeItemKind.Step) return;
-        // SfTreeGrid is still finalizing its native drag gesture here.
-        // Defer the immutable document rebuild until that visual event exits.
-        // The target and selected steps carry stable canonical StepIds.
-        var after = e.DropPosition == Syncfusion.UI.Xaml.TreeGrid.DropPosition.DropBelow;
+    }
+
+    private void ProfessionalDrop(object sender, DragEventArgs e)
+    {
+        var (target, after) = DropTarget(e);
+        var moving = _draggingSteps;
+        e.Handled = true;
+        if (target is null || moving is null) return;
         Dispatcher.BeginInvoke(new Action(() =>
             _viewModel.MoveSelectedItemsRelative(moving, target, after)),
             DispatcherPriority.Background);
     }
 
     private void ProfessionalStepsTree_SelectionChanged(
-        object sender, GridSelectionChangedEventArgs e)
+        object sender, SelectionChangedEventArgs e)
     {
-        if (_restoringProfessionalTree || _viewModel.IsProjectingStepTree) return;
-        var selected = ProfessionalStepsTree.SelectedItems
-            .OfType<StepTreeItem>().ToArray();
-        _viewModel.UpdateSelectedItems(selected);
-        if (ProfessionalStepsTree.SelectedItem is not StepTreeItem item) return;
+        if (!ReferenceEquals(e.OriginalSource, ProfessionalStepsTree) ||
+            _restoringProfessionalTree || _viewModel.IsProjectingStepTree) return;
+        var selected = ProfessionalStepsTree.SelectedItems.OfType<StepTreeItem>().ToArray();
+        var item = e.AddedItems.OfType<StepTreeItem>().LastOrDefault()
+            ?? ProfessionalStepsTree.SelectedItem as StepTreeItem;
+        if (item is null)
+        {
+            _viewModel.UpdateSelectedItems(selected);
+            return;
+        }
         _viewModel.SelectItem(item);
         if (!ReferenceEquals(_viewModel.SelectedItem, item))
-            SyncProfessionalSelection();
+        {
+            // A draft refused navigation. Restore the entire previous selection
+            // instead of leaving a rejected row selected for a batch command.
+            var previous = selected.Except(e.AddedItems.OfType<StepTreeItem>())
+                .Concat(e.RemovedItems.OfType<StepTreeItem>()).Distinct().ToArray();
+            SetProfessionalSelection(previous);
+            return;
+        }
+        _viewModel.UpdateSelectedItems(selected);
+    }
+
+    private void SetProfessionalSelection(IEnumerable<StepTreeItem> items)
+    {
+        var visible = items.Where(VisibleStepRows.Contains).Distinct().ToArray();
+        _restoringProfessionalTree = true;
+        try
+        {
+            ProfessionalStepsTree.SelectedItems.Clear();
+            foreach (var item in visible) ProfessionalStepsTree.SelectedItems.Add(item);
+        }
+        finally { _restoringProfessionalTree = false; }
+        _viewModel.UpdateSelectedItems(visible);
     }
 
     private void SyncProfessionalSelection()
     {
         if (_restoringProfessionalTree || ProfessionalStepsTree is null ||
             _viewModel.SelectedItem is not { } item ||
-            ReferenceEquals(ProfessionalStepsTree.SelectedItem, item)) return;
-        _restoringProfessionalTree = true;
-        try
-        {
-            ProfessionalStepsTree.SelectedItem = item;
-        }
-        finally { _restoringProfessionalTree = false; }
+            ProfessionalStepsTree.SelectedItems.Contains(item)) return;
+        for (var parent = item.Parent; parent is not null; parent = parent.Parent)
+            RecordExpansion(parent, expanded: true);
+        if (!VisibleStepRows.Contains(item)) RebuildVisibleRows();
+        SetProfessionalSelection([item]);
     }
 
     private static IEnumerable<DependencyObject> Ancestors(DependencyObject start)
@@ -849,11 +892,11 @@ public partial class TestEditorView : UserControl
                 try
                 {
                     ProfessionalStepsTree.SelectedItems.Clear();
-                    foreach (var item in peers)
+                    foreach (var item in peers.Where(VisibleStepRows.Contains))
                         ProfessionalStepsTree.SelectedItems.Add(item);
                 }
                 finally { _restoringProfessionalTree = false; }
-                _viewModel.UpdateSelectedItems(peers);
+                _viewModel.UpdateSelectedItems(peers.Where(VisibleStepRows.Contains));
             }
             e.Handled = true;
             return;

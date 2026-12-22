@@ -32,6 +32,27 @@ public sealed class StepTreeItem : BindableBase
         Index = index;
     }
 
+    private bool _isExpanded;
+    public bool HasChildren => Children.Count != 0;
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (SetProperty(ref _isExpanded, value))
+                RaisePropertyChanged(nameof(ExpanderLabel));
+        }
+    }
+    public string ExpanderLabel => IsExpanded ? "▾" : "▸";
+    public System.Windows.Thickness TreeIndent
+    {
+        get
+        {
+            int depth = 0;
+            for (var parent = Parent; parent is not null; parent = parent.Parent) depth++;
+            return new System.Windows.Thickness(depth * 16, 0, 0, 0);
+        }
+    }
     public string Label { get; }
     private bool _searchMatch;
     // The running tree is the only visible TEST step list. Distinguish an

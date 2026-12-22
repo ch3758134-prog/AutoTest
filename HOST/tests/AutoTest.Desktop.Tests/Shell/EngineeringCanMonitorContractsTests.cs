@@ -6,6 +6,9 @@ namespace AutoTest.Desktop.Tests.Shell;
 
 public sealed class EngineeringCanMonitorContractsTests
 {
+    private static string? BindingPath(System.Xml.Linq.XElement element) =>
+        ((string?)element.Attribute("Binding"))?.Replace("{Binding ", "").TrimEnd('}');
+
     private static XDocument ReadMonitor()
     {
         var path = Path.Combine(AppContext.BaseDirectory,
@@ -189,52 +192,52 @@ public sealed class EngineeringCanMonitorContractsTests
     {
         var document = ReadMonitor();
         var grid = Assert.Single(document.Descendants(),
-            x => x.Name.LocalName == "SfDataGrid" &&
+            x => x.Name.LocalName == "DataGrid" &&
                  (string?)x.Attributes().FirstOrDefault(a =>
                      a.Name.LocalName == "Name")?.Value == "CanTable");
         var columns = grid.Descendants()
-            .Where(x => x.Name.LocalName == "GridTextColumn")
-            .Select(x => (string?)x.Attribute("HeaderText"))
+            .Where(x => x.Name.LocalName == "DataGridTextColumn")
+            .Select(x => (string?)x.Attribute("Header"))
             .ToArray();
         Assert.Equal(new[] { "时间", "ID", "DATA", "次数" }, columns);
         var bindings = grid.Descendants()
-            .Where(x => x.Name.LocalName == "GridTextColumn")
-            .Select(x => (string?)x.Attribute("MappingName")).ToArray();
+            .Where(x => x.Name.LocalName == "DataGridTextColumn")
+            .Select(x => BindingPath(x)).ToArray();
         Assert.Equal(new[]
         {
             "MonitorTime", "Id",
             "SpacedData", "CountDisplay"
         }, bindings);
         Assert.DoesNotContain(grid.Descendants().Where(x =>
-            x.Name.LocalName == "GridTextColumn"),
-            x => (string?)x.Attribute("MappingName") == "CompactData");
+            x.Name.LocalName == "DataGridTextColumn"),
+            x => BindingPath(x) == "CompactData");
         Assert.Null(grid.Attribute("SizeChanged"));
-        Assert.Equal("None", (string?)grid.Attribute("ColumnSizer"));
-        Assert.Equal("Row", (string?)grid.Attribute("SelectionUnit"));
+        Assert.Null(grid.Attribute("ColumnSizer"));
+        Assert.Equal("FullRow", (string?)grid.Attribute("SelectionUnit"));
     }
 
     [Fact]
-    public void SyncfusionCanHeadersUseChineseUiFontNotMonospacedByteFont()
+    public void CanHeadersUseChineseUiFontNotMonospacedByteFont()
     {
         var document = ReadMonitor();
         var headers = Assert.Single(document.Descendants(),
             x => x.Name.LocalName == "Style" &&
                 (string?)x.Attributes().FirstOrDefault(a =>
                     a.Name.LocalName == "Key")?.Value == "CanMonitorHeaderCell");
-        Assert.Equal("{x:Type syncfusion:GridHeaderCellControl}",
+        Assert.Equal("{x:Type DataGridColumnHeader}",
             (string?)headers.Attribute("TargetType"));
         Assert.Contains(headers.Elements(), x =>
             (string?)x.Attribute("Property") == "FontFamily" &&
             (string?)x.Attribute("Value") == "{StaticResource UiFont}");
 
         var grids = document.Descendants()
-            .Where(x => x.Name.LocalName == "SfDataGrid").ToArray();
+            .Where(x => x.Name.LocalName == "DataGrid").ToArray();
         Assert.Equal(2, grids.Length);
         Assert.All(grids, grid =>
         {
-            Assert.Equal("36", (string?)grid.Attribute("HeaderRowHeight"));
+            Assert.Equal("36", (string?)grid.Attribute("ColumnHeaderHeight"));
             Assert.Equal("{StaticResource CanMonitorHeaderCell}",
-                (string?)grid.Attribute("HeaderStyle"));
+                (string?)grid.Attribute("ColumnHeaderStyle"));
         });
         Assert.Equal("Consolas", (string?)grids[0].Attribute("FontFamily"));
     }

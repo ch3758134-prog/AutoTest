@@ -143,7 +143,7 @@ public sealed class FrozenStepEditorInteractionTests
             "WorkbenchContracts", "TestEditorView.xaml");
         var document = System.Xml.Linq.XDocument.Load(path);
         var tree = Assert.Single(document.Descendants(),
-            x => x.Name.LocalName == "SfTreeGrid" &&
+            x => x.Name.LocalName == "DataGrid" &&
                 (string?)x.Attributes().FirstOrDefault(a =>
                     a.Name.LocalName == "Name")?.Value == "ProfessionalStepsTree");
         var contextMenu = Assert.Single(tree.Descendants(),

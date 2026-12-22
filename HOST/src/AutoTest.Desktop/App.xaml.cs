@@ -34,12 +34,6 @@ public partial class App : PrismApplication
     protected override void OnStartup(StartupEventArgs e)
     {
         _offlineUiReview = PhysicalHardwareRuntime.IsOfflineUiReview(e.Args);
-        if (!CommunityUiLicense.Register())
-        {
-            CommunityUiLicense.ShowSetupRequirement();
-            Shutdown(-1);
-            return;
-        }
         if (!_offlineUiReview)
         {
             _stationLease = StationProcessLease.TryAcquire();

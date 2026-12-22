@@ -4,7 +4,6 @@
  xmlns:chrome="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
  xmlns:navigation="clr-namespace:AutoTest.Desktop.Shell.Navigation"
  xmlns:hardware="clr-namespace:AutoTest.Desktop.Hardware"
- xmlns:syncfusion="http://schemas.syncfusion.com/wpf"
  Title="{Binding WindowTitle}" Width="1530" Height="880" MinWidth="820" MinHeight="455"
  WindowStartupLocation="CenterScreen" WindowState="Maximized" WindowStyle="None"
  PreviewKeyDown="Window_PreviewKeyDown"
@@ -50,7 +49,7 @@
    </Setter>
 
   </Style>
-  <Style x:Key="RunFactHeaderCell" TargetType="{x:Type syncfusion:GridHeaderCellControl}">
+  <Style x:Key="RunFactHeaderCell" TargetType="{x:Type DataGridColumnHeader}">
    <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
    <Setter Property="FontSize" Value="12"/>
    <Setter Property="FontWeight" Value="SemiBold"/>
@@ -364,20 +363,18 @@
          </ControlTemplate>
         </TabControl.Template>
         <TabItem Header="运行时间线">
-         <syncfusion:SfDataGrid x:Name="RunFactsGrid"
+         <DataGrid x:Name="RunFactsGrid"
           ItemsSource="{Binding ActiveEditorTab.Editor.RunFactRows}"
-          AutoGenerateColumns="False" AllowEditing="False" AllowSorting="False"
-          SelectionMode="Single" SelectionUnit="Row"
-          ColumnSizer="AutoLastColumnFill" HeaderRowHeight="34" RowHeight="28"
-          HeaderStyle="{StaticResource RunFactHeaderCell}"
+          AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False"
+          SelectionMode="Single" SelectionUnit="FullRow" ColumnHeaderHeight="34" RowHeight="28" ColumnHeaderStyle="{StaticResource RunFactHeaderCell}"
           BorderThickness="0" Background="White" FontSize="12">
-          <syncfusion:SfDataGrid.Columns>
-           <syncfusion:GridTextColumn HeaderText="步骤" MappingName="Type" Width="110"/>
-           <syncfusion:GridTextColumn HeaderText="结果" MappingName="Status" Width="100"/>
-           <syncfusion:GridTextColumn HeaderText="实际数据" MappingName="Actual" Width="180"/>
-           <syncfusion:GridTextColumn HeaderText="详情" MappingName="Detail"/>
-          </syncfusion:SfDataGrid.Columns>
-         </syncfusion:SfDataGrid>
+          <DataGrid.Columns>
+           <DataGridTextColumn Header="步骤" Binding="{Binding Type}" Width="110"/>
+           <DataGridTextColumn Header="结果" Binding="{Binding Status}" Width="100"/>
+           <DataGridTextColumn Header="实际数据" Binding="{Binding Actual}" Width="180"/>
+           <DataGridTextColumn Header="详情" Binding="{Binding Detail}"/>
+          </DataGrid.Columns>
+         </DataGrid>
         </TabItem>
         <!-- Variable inspection will return only with a real engine-backed
              variable observation model; no static pretend panel. -->

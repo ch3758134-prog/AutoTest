@@ -291,15 +291,15 @@ public sealed class TestStepReuseTests
             x => (string?)x.Attribute(
                 XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ==
                 "ProfessionalStepsTree");
-        Assert.Equal("SfTreeGrid", tree.Name.LocalName);
+        Assert.Equal("DataGrid", tree.Name.LocalName);
         Assert.Equal("Extended", (string?)tree.Attribute("SelectionMode"));
-        Assert.Equal("Children", (string?)tree.Attribute("ChildPropertyName"));
+        Assert.Contains("VisibleStepRows", (string?)tree.Attribute("ItemsSource") ?? "");
         Assert.DoesNotContain(view.Descendants(),
             x => (string?)x.Attribute(
                 XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ==
                 "StepsList");
         Assert.Contains(tree.Descendants(),
-            x => x.Name.LocalName == "TreeGridTemplateColumn");
+            x => x.Name.LocalName == "DataGridTemplateColumn");
     }
 
     [Fact]

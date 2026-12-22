@@ -2,13 +2,11 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
- xmlns:syncfusion="http://schemas.syncfusion.com/wpf"
  FontFamily="{StaticResource UiFont}" FontSize="12"
  Background="#F8FAFC" Foreground="#203C55">
  <UserControl.Resources>
-  <!-- Syncfusion headers use GridHeaderCellControl, not WPF DataGridColumnHeader.
-       The CAN bytes remain monospaced; Chinese column labels use UI typography. -->
-  <Style x:Key="CanMonitorHeaderCell" TargetType="{x:Type syncfusion:GridHeaderCellControl}">
+  <!-- CAN byte values use a monospaced font and headers use the UI font. -->
+  <Style x:Key="CanMonitorHeaderCell" TargetType="{x:Type DataGridColumnHeader}">
    <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
    <Setter Property="FontSize" Value="12"/>
    <Setter Property="FontWeight" Value="SemiBold"/>
@@ -82,28 +80,27 @@
        DLC payload is displayed byte-by-byte in one field; overflow scrolls,
        instead of silently removing Time or Count. -->
   <Grid Grid.Row="2" Margin="5,0,5,3">
-   <syncfusion:SfDataGrid x:Name="CanTable"
+   <DataGrid x:Name="CanTable"
     SelectionChanged="CanTable_SelectionChanged"
     PreviewMouseRightButtonDown="CanTable_PreviewMouseRightButtonDown"
-    SelectionMode="Single" SelectionUnit="Row"
-    AutoGenerateColumns="False" AllowEditing="False" AllowSorting="False"
-    HeaderRowHeight="36" RowHeight="28" ColumnSizer="None"
-    HeaderStyle="{StaticResource CanMonitorHeaderCell}"
+    SelectionMode="Single" SelectionUnit="FullRow"
+    AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False"
+    ColumnHeaderHeight="36" RowHeight="28" ColumnHeaderStyle="{StaticResource CanMonitorHeaderCell}"
     FontFamily="Consolas" FontSize="11" Background="White"
     BorderBrush="#DCE5EF" BorderThickness="0,1,0,1">
-    <syncfusion:SfDataGrid.Columns>
-     <syncfusion:GridTextColumn HeaderText="时间" MappingName="MonitorTime" Width="88"/>
-     <syncfusion:GridTextColumn HeaderText="ID" MappingName="Id" Width="92"/>
-     <syncfusion:GridTextColumn HeaderText="DATA" MappingName="SpacedData" Width="229"/>
-     <syncfusion:GridTextColumn HeaderText="次数" MappingName="CountDisplay" Width="70"/>
-    </syncfusion:SfDataGrid.Columns>
-    <syncfusion:SfDataGrid.ContextMenu>
+    <DataGrid.Columns>
+     <DataGridTextColumn Header="时间" Binding="{Binding MonitorTime}" Width="88"/>
+     <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="92"/>
+     <DataGridTextColumn Header="DATA" Binding="{Binding SpacedData}" Width="229"/>
+     <DataGridTextColumn Header="次数" Binding="{Binding CountDisplay}" Width="70"/>
+    </DataGrid.Columns>
+    <DataGrid.ContextMenu>
       <ContextMenu>
        <MenuItem Header="复制整行" Click="CopyRow_Click"/>
        <MenuItem Header="复制数据" Click="CopyData_Click"/>
       </ContextMenu>
-    </syncfusion:SfDataGrid.ContextMenu>
-   </syncfusion:SfDataGrid>
+    </DataGrid.ContextMenu>
+   </DataGrid>
 
   </Grid>
 
@@ -118,26 +115,23 @@
      FontSize="13" FontWeight="SemiBold"
      Foreground="#1F4568" TextTrimming="CharacterEllipsis"
      ToolTip="{Binding MonitorSelectedFrameTitle}"/>
-    <syncfusion:SfDataGrid x:Name="DecodedSignalsTable"
+    <DataGrid x:Name="DecodedSignalsTable"
     ItemsSource="{Binding MonitorSelectedSignals}"
-    AutoGenerateColumns="False" AllowEditing="False" AllowSorting="True"
-    SelectionMode="Single" SelectionUnit="Row" ColumnSizer="Star"
-    HeaderRowHeight="36" RowHeight="29" FontSize="12"
-    HeaderStyle="{StaticResource CanMonitorHeaderCell}"
+    AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True"
+    SelectionMode="Single" SelectionUnit="FullRow"
+    ColumnHeaderHeight="36" RowHeight="29" FontSize="12" ColumnHeaderStyle="{StaticResource CanMonitorHeaderCell}"
     BorderThickness="0" Background="White">
-    <syncfusion:SfDataGrid.Columns>
-     <syncfusion:GridTextColumn HeaderText="信号" MappingName="Name">
-      <syncfusion:GridTextColumn.CellStyle>
-       <Style TargetType="{x:Type syncfusion:GridCell}">
-        <Setter Property="ToolTip" Value="{Binding RawName}"/>
-       </Style>
-      </syncfusion:GridTextColumn.CellStyle>
-     </syncfusion:GridTextColumn>
-     <syncfusion:GridTextColumn HeaderText="值" MappingName="Value"/>
-     <syncfusion:GridTextColumn HeaderText="单位" MappingName="Unit"/>
-     <syncfusion:GridTextColumn HeaderText="状态" MappingName="Quality"/>
-    </syncfusion:SfDataGrid.Columns>
-   </syncfusion:SfDataGrid>
+    <DataGrid.Columns>
+     <DataGridTextColumn Header="信号" Binding="{Binding Name}" Width="*">
+      <DataGridTextColumn.ElementStyle>
+       <Style TargetType="TextBlock"><Setter Property="ToolTip" Value="{Binding RawName}"/></Style>
+      </DataGridTextColumn.ElementStyle>
+     </DataGridTextColumn>
+     <DataGridTextColumn Header="值" Binding="{Binding Value}"/>
+     <DataGridTextColumn Header="单位" Binding="{Binding Unit}"/>
+     <DataGridTextColumn Header="状态" Binding="{Binding Quality}"/>
+    </DataGrid.Columns>
+   </DataGrid>
    </StackPanel>
   </Expander>
  </Grid>

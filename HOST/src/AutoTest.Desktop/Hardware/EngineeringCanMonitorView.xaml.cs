@@ -5,9 +5,6 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
-using Syncfusion.UI.Xaml.Grid;
-using Syncfusion.UI.Xaml.Grid.Helpers;
-using Syncfusion.UI.Xaml.ScrollAxis;
 using System.Windows.Threading;
 using AutoTest.Desktop.Shell;
 
@@ -132,8 +129,7 @@ public partial class EngineeringCanMonitorView : UserControl
         object sender, MouseButtonEventArgs e)
     {
         // Copy the row the user right-clicked, not a previously selected ID.
-        // SfDataGrid virtualizes GridRows; lookup from the clicked cell's
-        // DataContext instead of assuming a WPF DataGridRow exists.
+        // Resolve the clicked cell's data, including when rows are virtualized.
         if (e.OriginalSource is not DependencyObject origin) return;
         for (DependencyObject? current = origin; current is not null;
              current = current is Visual or System.Windows.Media.Media3D.Visual3D
@@ -187,7 +183,7 @@ public partial class EngineeringCanMonitorView : UserControl
             FeedStatus.ToolTip = help;
     }
 
-    private void CanTable_SelectionChanged(object sender, GridSelectionChangedEventArgs e)
+    private void CanTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_source is null) return;
         var selected = CanTable.SelectedItem as MainWindowViewModel.CanIdMonitorRow;
@@ -224,12 +220,8 @@ public partial class EngineeringCanMonitorView : UserControl
             .MaxBy(row => row.LastOrder);
         if (latest is not null && latest.LastOrder != _lastFollowedOrder)
         {
-            var rowIndex = CanTable.ResolveToRowIndex(latest);
-            if (rowIndex >= 0)
-            {
-                _lastFollowedOrder = latest.LastOrder;
-                CanTable.ScrollInView(new RowColumnIndex(rowIndex, 1));
-            }
+            _lastFollowedOrder = latest.LastOrder;
+            CanTable.ScrollIntoView(latest);
         }
     }
 }
