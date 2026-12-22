@@ -18,6 +18,13 @@ public sealed record PhysicalBarcodeObservation(
 /// </summary>
 public static class ProductionScanSourcePolicy
 {
+    /// <summary>Raw Input must come from the explicitly bound USB endpoint.</summary>
+    public static bool IsBoundHidDevice(string? device, string? boundPath) =>
+        !string.IsNullOrWhiteSpace(device) && !string.IsNullOrWhiteSpace(boundPath) &&
+        device.Contains("VID_", StringComparison.OrdinalIgnoreCase) &&
+        device.Contains("PID_", StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(device, boundPath, StringComparison.OrdinalIgnoreCase);
+
     // Production has two REAL device transports: an explicitly opened COM
     // scanner, or a Win32 Raw Input keyboard-class USB HID with the exact
     // currently verified PnP path. Neither typed KEYBOARD text nor an

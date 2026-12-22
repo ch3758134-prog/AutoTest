@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Threading;
+using AutoTest.Application.Production;
 
 namespace AutoTest.Desktop.Shell;
 
@@ -233,7 +234,17 @@ public sealed class ProductionHidScanner : IDisposable
     {
         _scanner = scanner;
         _captureEnabled = captureEnabled ?? (() => true);
+        _scanner.PropertyChanged += ScannerPropertyChanged;
         _timer.Tick += (_, _) => FlushFrames();
+    }
+
+    private void ScannerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SerialScannerWorkbenchViewModel.BoundHidPath)) return;
+        _frames.Clear();
+        _activeDevice = null;
+        _activeHandle = IntPtr.Zero;
+        _lastScannerKeyAt = DateTimeOffset.MinValue;
     }
 
     public void Attach(Window window)
@@ -326,6 +337,7 @@ public sealed class ProductionHidScanner : IDisposable
                 continue;
             _devices[device.Handle] = name.ToString().ToUpperInvariant();
         }
+        _scanner.UpdateAvailableHidDevices(_devices.Values);
         foreach (var stale in _frames.Keys.Where(handle =>
                      !_devices.TryGetValue(handle, out var currentPath) ||
                      !previousDevices.TryGetValue(handle, out var previousPath) ||
@@ -372,6 +384,15 @@ public sealed class ProductionHidScanner : IDisposable
                 DiscoverDevices();
                 if (!_devices.TryGetValue(header.Device, out device)) return;
             }
+            // A reused PnP path with a different Raw Input handle is a new
+            // connection. Revoke the retired session before its first byte.
+            if (_activeHandle != IntPtr.Zero && _activeHandle != header.Device &&
+                ProductionScanSourcePolicy.IsBoundHidDevice(device, _scanner.BoundHidPath))
+            {
+                _activeHandle = IntPtr.Zero;
+                _activeDevice = null;
+                _scanner.SetHidAvailability(null, "USB 扫码连接已更新，请重新扫码。");
+            }
             var key = Marshal.PtrToStructure<RawKeyboard>(
                 IntPtr.Add(memory, (int)headerSize));
             if (!_captureEnabled())
@@ -403,10 +424,8 @@ public sealed class ProductionHidScanner : IDisposable
                 header.Device == _activeHandle &&
                 string.Equals(device, _activeDevice, StringComparison.Ordinal))
                 _scanner.ReportRejectedBarcode(rejection);
-            if (device == _activeDevice ||
-                (IsPhysicalUsb(device) && frame.PendingLength >= 5 &&
-                 frame.StartedAt is { } started &&
-                 now - started <= TimeSpan.FromSeconds(2)))
+            if (ProductionScanSourcePolicy.IsBoundHidDevice(device, _scanner.BoundHidPath) &&
+                (device == _activeDevice || frame.PendingLength > 0))
                 _lastScannerKeyAt = now;
             if (barcode is not null) AcceptFrame(header.Device, device, barcode);
         }
@@ -437,7 +456,7 @@ public sealed class ProductionHidScanner : IDisposable
 
         // Read actual USB-originated Raw Input. No device pairing,
         // filename write or length/speed heuristic may block a scan.
-        if (!IsPhysicalUsb(device))
+        if (!ProductionScanSourcePolicy.IsBoundHidDevice(device, _scanner.BoundHidPath))
         {
             _scanner.ObserveUnboundHidFrame(barcode, device);
             return;
@@ -463,6 +482,7 @@ public sealed class ProductionHidScanner : IDisposable
         if (_disposed) return;
         _disposed = true;
         _timer.Stop();
+        _scanner.PropertyChanged -= ScannerPropertyChanged;
         InputManager.Current.PreProcessInput -= SuppressLegacyScannerKeys;
         _windowSource?.RemoveHook(WindowHook);
         _windowSource = null;

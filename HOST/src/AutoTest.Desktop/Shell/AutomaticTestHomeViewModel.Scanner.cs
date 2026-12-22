@@ -101,22 +101,9 @@ public sealed partial class AutomaticTestHomeViewModel
     private void OnUnboundBarcodeObserved(string raw) => OnUi(() =>
     {
         if (string.IsNullOrWhiteSpace(raw)) return;
-        _lastObservedBarcode = raw;
-        _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
-        if (IsOperatorRunning)
-        {
-            // The scanner is not part of the pinned inspection after START.
-            // A stray observation must never invalidate this DUT's verdict.
-            AddOperatorEvent("运行期间收到来源未确认的扫码数据（未用于本次检测）：" + raw);
-            Notify();
-            return;
-        }
-        InvalidateScan("当前扫码输入来源无法确认。");
-        _scanStatus = "已收到：" + raw +
-            " · 输入设备来源无法确认，当前不能开始检测。";
-        _scanAlertRequired = true;
-        if (!_emergencyStopLatched)
-            ShowProductionLamp(0, "扫码来源未确认");
+        // An unbound keyboard is diagnostic input. It cannot replace or
+        // invalidate the identity of the selected station scanner.
+        AddOperatorEvent("收到未绑定输入，未用于本台识别：" + raw);
         Notify();
     });
 
@@ -125,28 +112,21 @@ public sealed partial class AutomaticTestHomeViewModel
     {
         var raw = observation.RawBarcode;
         if (string.IsNullOrEmpty(raw)) return;
-        // First show exactly what arrived, then consider matching.
-        // Even an active run cannot hide a new scan.
+        if (_isProductionWorkspace() &&
+            !ProductionScanSourcePolicy.IsSelectedPhysicalSource(
+                observation, _scanner.ConnectedPort, _scanner.IsConnected,
+                _scanner.ConnectedHidPath, _scanner.IsHidConnected))
+        {
+            AddOperatorEvent("收到非当前工位扫码源的数据，未用于本台识别：" + raw);
+            Notify();
+            return;
+        }
         _lastObservedBarcode = raw;
         _lastObservedAt = DateTimeOffset.Now.ToString("HH:mm:ss");
         if (IsOperatorRunning)
         {
             _scanStatus = "收到：" + raw + " · 检测正在执行，未替换当前 ECU。";
             AddOperatorEvent("运行期间额外扫码（未替换本次 ECU）：" + raw);
-            Notify();
-            return;
-        }
-        if (_isProductionWorkspace() &&
-            !ProductionScanSourcePolicy.IsSelectedPhysicalSource(
-                observation, _scanner.ConnectedPort, _scanner.IsConnected,
-                _scanner.ConnectedHidPath, _scanner.IsHidConnected))
-        {
-            // A completed barcode alone is not production authorization.
-            // Require an opened COM device or the verified exact USB HID
-            // Raw Input device path; never accept injected keyboard text.
-            InvalidateScan("该编号并非来自当前已确认的工位扫码枪；未接受本台编号。");
-            _scanStatus = "已收到：" + raw +
-                " · 输入来源未确认，请使用已连接的 USB 或 COM 扫码枪重新扫描。";
             Notify();
             return;
         }

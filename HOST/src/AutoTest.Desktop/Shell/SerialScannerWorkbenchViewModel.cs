@@ -59,6 +59,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private string _lastHex = "";
     private string _lastBarcodePort = "";
     private string _hidDevicePath = "";
+    private string _boundHidPath = "";
+    private string _selectedHidPath = "";
     private bool _hidVerifiedByBarcode;
     private string _hidDeviceStatus = "正在识别 USB HID 扫码枪";
     private string _hidInputDiagnostic = "尚未收到 USB HID 输入事件";
@@ -73,6 +75,9 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     private static readonly string NewerSettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "AutoTest", "scanner-serial-v2.json");
+    private static readonly string HidSettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AutoTest", "scanner-hid-binding.json");
 
     public SerialScannerWorkbenchViewModel(Action<string> reportToShell,
         bool keyboardCaptureEnabled = false, Func<bool>? canRouteBarcode = null,
@@ -87,6 +92,11 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         ConnectCommand = new DelegateCommand(async () => await ConnectAsync(),
             () => _physicalConnectionsAllowed);
         DisconnectCommand = new DelegateCommand(async () => await DisconnectAsync());
+        BindHidCommand = new DelegateCommand(() => SaveHidBinding(SelectedHidPath),
+            () => _physicalConnectionsAllowed && !IsConnected &&
+                AvailableHidDevices.Contains(SelectedHidPath));
+        UnbindHidCommand = new DelegateCommand(() => SaveHidBinding(""),
+            () => _physicalConnectionsAllowed && !string.IsNullOrEmpty(BoundHidPath));
         try
         {
             var existingSettings = File.Exists(SettingsPath)
@@ -107,6 +117,20 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             JsonException or ArgumentException or InvalidDataException or UnauthorizedAccessException)
         {
             DeviceStatus = "历史 COM 设置不可用，可直接选择串口：" + error.Message;
+        }
+        try
+        {
+            if (File.Exists(HidSettingsPath))
+                _boundHidPath = JsonSerializer.Deserialize<string>(
+                    ProjectPathPolicy.ReadBoundedText(HidSettingsPath, 64 * 1024), Json) ?? "";
+            if (!ProductionScanSourcePolicy.IsBoundHidDevice(_boundHidPath, _boundHidPath))
+                _boundHidPath = "";
+        }
+        catch (Exception error) when (error is IOException or JsonException or
+            UnauthorizedAccessException or InvalidDataException)
+        {
+            _boundHidPath = "";
+            DeviceStatus = "HID 绑定配置不可用，请重新绑定：" + error.Message;
         }
         if (!_physicalConnectionsAllowed)
         {
@@ -133,6 +157,55 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
     public event Action<PhysicalBarcodeObservation>? BarcodeReceived;
 
     public ObservableCollection<string> AvailablePorts { get; } = new();
+    public ObservableCollection<string> AvailableHidDevices { get; } = new();
+    public DelegateCommand BindHidCommand { get; }
+    public DelegateCommand UnbindHidCommand { get; }
+    public string BoundHidPath => _boundHidPath;
+    public string HidBindingDisplay => string.IsNullOrEmpty(BoundHidPath)
+        ? "尚未绑定 USB HID 扫码枪" : "已绑定：" + BoundHidPath;
+    public string SelectedHidPath
+    {
+        get => _selectedHidPath;
+        set
+        {
+            if (SetProperty(ref _selectedHidPath, value ?? ""))
+                BindHidCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public void UpdateAvailableHidDevices(IEnumerable<string> devices)
+    {
+        var paths = devices.Where(d => ProductionScanSourcePolicy.IsBoundHidDevice(d, d))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (AvailableHidDevices.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase)) return;
+        AvailableHidDevices.Clear();
+        foreach (var path in paths) AvailableHidDevices.Add(path);
+        SelectedHidPath = paths.FirstOrDefault(p => string.Equals(p, BoundHidPath,
+            StringComparison.OrdinalIgnoreCase)) ?? "";
+        BindHidCommand.RaiseCanExecuteChanged();
+    }
+
+    private void SaveHidBinding(string path)
+    {
+        if (!_physicalConnectionsAllowed || IsConnected ||
+            (path.Length > 0 && !AvailableHidDevices.Contains(path))) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(HidSettingsPath)!);
+            var temp = HidSettingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(path, Json));
+            File.Move(temp, HidSettingsPath, overwrite: true);
+            SetHidAvailability(null, "扫码枪绑定已更新，请使用已绑定设备扫码确认。");
+            _boundHidPath = path;
+            RaisePropertyChanged(nameof(BoundHidPath));
+            RaisePropertyChanged(nameof(HidBindingDisplay));
+            RaisePropertyChanged(nameof(CanEditConnection));
+            BindHidCommand.RaiseCanExecuteChanged();
+            UnbindHidCommand.RaiseCanExecuteChanged();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { DeviceStatus = "保存 HID 绑定失败：" + error.Message; }
+    }
     public IReadOnlyList<int> SupportedBaudRates { get; } =
         [9600, 19200, 38400, 57600, 115200];
     public DelegateCommand RefreshPortsCommand { get; }
@@ -158,10 +231,11 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
             {
                 RaisePropertyChanged(nameof(CanEditConnection));
                 RaisePropertyChanged(nameof(IsInputAvailable));
+                BindHidCommand.RaiseCanExecuteChanged();
             }
         }
     }
-    public bool CanEditConnection => !IsConnected;
+    public bool CanEditConnection => !IsConnected && string.IsNullOrEmpty(BoundHidPath);
     public bool IsInputAvailable => IsHidConnected ||
         (IsConnected && _serialVerifiedByScan) || _keyboardCaptureEnabled;
     public bool IsHidConnected => _hidDevicePath.Length > 0 && _hidVerifiedByBarcode;
@@ -201,6 +275,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     public void SetHidAvailability(string? devicePath, string description)
     {
+        if (devicePath is not null &&
+            !ProductionScanSourcePolicy.IsBoundHidDevice(devicePath, BoundHidPath)) return;
         if (SetProperty(ref _hidDevicePath, devicePath ?? ""))
         {
             Interlocked.Increment(ref _hidConnectionGeneration);
@@ -370,7 +446,8 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         try
         {
             await Task.Yield();
-            if (_disposed || IsConnected || IsHidConnected) return;
+            if (_disposed || IsConnected || IsHidConnected ||
+                !string.IsNullOrEmpty(BoundHidPath)) return;
             RefreshPorts();
             if (!AvailablePorts.Contains(SelectedPort)) return;
             await ConnectAsync();
@@ -380,7 +457,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
 
     private async Task ConnectAsync()
     {
-        if (!_physicalConnectionsAllowed)
+        if (!_physicalConnectionsAllowed || !string.IsNullOrEmpty(BoundHidPath))
         {
             DeviceStatus = "离线 UI 验收模式 · COM/HID 扫码已禁用";
             return;
@@ -391,7 +468,7 @@ public sealed class SerialScannerWorkbenchViewModel : BindableBase, IAsyncDispos
         await _portGate.WaitAsync();
         try
         {
-            if (_disposed) return;
+            if (_disposed || !string.IsNullOrEmpty(BoundHidPath)) return;
             if (_source is not null) await StopInsideGateAsync();
             var settings = new SerialScannerPortSettings(SelectedPort, BaudRate);
             settings.Validate();

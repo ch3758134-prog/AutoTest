@@ -10,11 +10,27 @@
   </Grid.RowDefinitions>
   <StackPanel>
    <TextBlock Text="扫码枪连接" FontSize="20" FontWeight="SemiBold" Foreground="#263D50"/>
-   <TextBlock Text="连接工位 USB 虚拟串口扫码枪，扫描后直接显示完整 ECU 编号。"
+   <TextBlock Text="选择并绑定工位扫码枪，扫描后显示完整 ECU 编号。"
      Foreground="#657B8D" Margin="0,5,0,12"/>
   </StackPanel>
   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
    <StackPanel>
+    <Border Background="White" Padding="15" BorderBrush="#DFE8EF" BorderThickness="1"
+      CornerRadius="8" Margin="0,0,0,12">
+     <StackPanel>
+      <TextBlock Text="工位扫码枪 · USB HID 绑定" FontWeight="SemiBold" Foreground="#263D50"/>
+      <TextBlock Text="{Binding HidBindingDisplay}" TextWrapping="Wrap" Margin="0,6,0,8"/>
+      <ComboBox ItemsSource="{Binding AvailableHidDevices}"
+        SelectedItem="{Binding SelectedHidPath,Mode=TwoWay}" MinHeight="32"
+        Margin="0,0,0,8" ToolTip="选择工位实际使用的 USB 扫码枪设备路径"/>
+      <WrapPanel>
+       <Button Content="绑定所选设备" Command="{Binding BindHidCommand}" Padding="12,7" Margin="0,0,8,0"/>
+       <Button Content="解除 HID 绑定" Command="{Binding UnbindHidCommand}" Padding="12,7"/>
+      </WrapPanel>
+      <TextBlock Text="绑定前请断开 COM。绑定后请用该扫码枪完整扫码确认。"
+        Foreground="#657B8D" TextWrapping="Wrap" Margin="0,8,0,0"/>
+     </StackPanel>
+    </Border>
     <!-- The actual production scanner is the selected COM endpoint.
          Do not hide it behind an "advanced" expansion while presenting
          an unrelated HID keyboard as the normal physical station. -->

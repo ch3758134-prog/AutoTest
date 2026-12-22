@@ -18,12 +18,10 @@ public sealed class ProductionIdentityIsolationTests
         var code = Source("AutomaticTestHomeViewModel.Scanner.cs");
         var action = code.Split("private void OnUnboundBarcodeObserved(string raw)")[1]
             .Split("private void OnCompleteBarcodeReceived")[0];
-        Assert.Contains("if (IsOperatorRunning)", action);
         Assert.Contains("AddOperatorEvent(", action);
-        Assert.Contains("return;", action);
-        Assert.Contains("InvalidateScan(", action);
-        Assert.True(action.IndexOf("return;", StringComparison.Ordinal) <
-            action.IndexOf("InvalidateScan(", StringComparison.Ordinal));
+        Assert.DoesNotContain("InvalidateScan(", action);
+        Assert.DoesNotContain("_lastObservedBarcode =", action);
+        Assert.DoesNotContain("_prepared =", action);
     }
 
     [Fact]

@@ -5,6 +5,17 @@ namespace AutoTest.Application.Tests;
 
 public sealed class ProductionBarcodeContractTests
 {
+    [Theory]
+    [InlineData(@"\\?\HID#VID_1234&PID_5678#A", @"\\?\HID#VID_1234&PID_5678#A", true)]
+    [InlineData(@"\\?\HID#VID_1234&PID_5678#B", @"\\?\HID#VID_1234&PID_5678#A", false)]
+    [InlineData(@"\\?\HID#VID_1234&PID_5678#A", "", false)]
+    [InlineData("KEYBOARD", "KEYBOARD", false)]
+    public void HidInputRequiresTheExplicitlyBoundPhysicalEndpoint(
+        string incoming, string bound, bool accepted)
+    {
+        Assert.Equal(accepted, ProductionScanSourcePolicy.IsBoundHidDevice(incoming, bound));
+    }
+
     [Fact]
     public void FixtureFingerprintTracksTheActualFrozenSettings()
     {
