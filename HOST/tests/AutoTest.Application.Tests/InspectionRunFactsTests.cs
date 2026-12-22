@@ -922,6 +922,26 @@ public sealed class InspectionRunFactsTests
     }
 
     [Fact]
+    public void LongCaseSummaryRetainsFirstMismatchAndFirstStopAfterDisplayLimit()
+    {
+        var program = TestDocument.Create("长流程");
+        var now = DateTimeOffset.UtcNow;
+        var normal = Enumerable.Range(0, 75).Select(i => new RealStepFact(default,
+            "Read", RealStepStatus.Completed, "", i.ToString(), "", now)
+            { Phase = TestPhase.Test });
+        var mismatch = new RealStepFact(default, "AssertSignal",
+            RealStepStatus.ConditionFalse, "1", "0", "首次不符合", now)
+            { Phase = TestPhase.Test };
+        var stop = new RealStepFact(default, "Read", RealStepStatus.DeviceError,
+            "", "", "USB 断开", now) { Phase = TestPhase.Test };
+        var rows = InspectionRunFacts.ProjectCaseFindings(program,
+            normal.Append(mismatch).Append(stop).ToArray());
+        Assert.Equal(60, rows.Count);
+        Assert.Contains(rows, x => x.Status == "功能不符合" && x.Detail == "首次不符合");
+        Assert.Contains(rows, x => x.Status == "设备异常" && x.Detail == "USB 断开");
+    }
+
+    [Fact]
     public void EvidenceLossAfterFunctionalFailIsThePrimaryStopReason()
     {
         var mismatch = new RealStepFact(default, "AssertSignal",

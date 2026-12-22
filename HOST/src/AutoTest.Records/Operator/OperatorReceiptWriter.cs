@@ -208,7 +208,9 @@ details{display:none}}
             Pair("工位收尾", receipt.StationDisposition);
         html.Append("</dl>");
 
-        if (failed && !string.IsNullOrWhiteSpace(receipt.FunctionalFailure))
+        // A later stop or archive failure must not erase an already recorded
+        // functional mismatch. The overall verdict remains uncompleted.
+        if (!string.IsNullOrWhiteSpace(receipt.FunctionalFailure))
             html.Append("<h2>首项功能不符合</h2><p class=\"note\">")
                 .Append(H(receipt.FunctionalFailure)).Append("</p>");
 
@@ -234,7 +236,7 @@ details{display:none}}
         foreach (var item in receipt.Cases.Where(x =>
                      x.Verdict is "Failed" or
                          "Inconclusive" or
-                         "Error"))
+                         "Error" or "Aborted"))
         {
             html.Append("<h2>").Append(H(item.Name)).Append(" · ")
                 .Append(H(CaseVerdict(item.Verdict))).Append("</h2>");

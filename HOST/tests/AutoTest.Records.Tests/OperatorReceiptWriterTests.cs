@@ -101,7 +101,10 @@ public sealed class OperatorReceiptWriterTests
                     new RealOperatorCaseEvidence("按键中止", Guid.NewGuid(), "Aborted", "abort.html")
                 ], "执行异常，检测未完成", "USB 异常", [], 0, 0,
                 "HydEPB", "SOFTWARE_START")
-            { PlannedCases = ["CAN 设备", "按键中止", "未执行用例"] };
+            {
+                PlannedCases = ["CAN 设备", "按键中止", "未执行用例"],
+                FunctionalFailure = "此前用例的实测电流不符合期望"
+            };
             var html = File.ReadAllText(OperatorReceiptWriter.SaveHtml(root, receipt));
             Assert.Contains("2 / 3 项已执行", html);
             Assert.Contains("CAN 设备", html);
@@ -109,6 +112,7 @@ public sealed class OperatorReceiptWriterTests
             Assert.Contains("执行异常", html);
             Assert.Contains("已停止", html);
             Assert.Contains("未执行用例", html);
+            Assert.Contains("此前用例的实测电流不符合期望", html);
             Assert.DoesNotContain("<div class=\"verdict ok\">PASS</div>", html);
         }
         finally

@@ -349,19 +349,33 @@ public static class InspectionRunFacts
     /// TEST facts. UI code must not reimplement status filtering, truncate
     /// raw evidence itself, or infer a successful verdict from this summary.
     /// Full occurrences remain in RECORD independently of the 60-row display.
+    /// Preserve the first mismatch and the first stopping problem even when
+    /// they occur after the display limit.
     /// </summary>
     public static IReadOnlyList<RealOperatorJudgementEvidence> ProjectCaseFindings(
         TestDocument program, IReadOnlyList<RealStepFact> facts)
     {
         ArgumentNullException.ThrowIfNull(program);
         ArgumentNullException.ThrowIfNull(facts);
-        return facts.Where(f =>
+        var candidates = facts.Where(f =>
                 !string.IsNullOrWhiteSpace(f.Actual) ||
                 !string.IsNullOrWhiteSpace(f.Expected) ||
                 IsAssertionMismatch(f) ||
                 f.Status is not (RealStepStatus.Completed or
                     RealStepStatus.Skipped or RealStepStatus.ConditionFalse))
-            .Take(60)
+            .Select((fact, index) => (fact, index)).ToArray();
+        var firstMismatch = Array.FindIndex(candidates, x => IsAssertionMismatch(x.fact));
+        var firstBlocker = Array.FindIndex(candidates, x => IsBlockingBoundaryFailure(x.fact) ||
+            x.fact.Status is RealStepStatus.NoData or RealStepStatus.InvalidData or
+                RealStepStatus.Timeout);
+        var priority = new[] { firstMismatch, firstBlocker }.Where(i => i >= 0)
+            .Distinct().ToHashSet();
+        // Reserve the critical rows, then fill remaining slots in execution
+        // order. Keep the final display in execution order too.
+        var selected = candidates.Where(x => priority.Contains(x.index))
+            .Concat(candidates.Where(x => !priority.Contains(x.index))
+                .Take(60 - priority.Count)).OrderBy(x => x.index);
+        return selected.Select(x => x.fact)
             .Select(f => new RealOperatorJudgementEvidence(
                 program.Walk().FirstOrDefault(n => n.Id == f.Step)?.Name ?? f.Type,
                 StepStatusName(f), f.Expected, f.Actual, f.Detail))

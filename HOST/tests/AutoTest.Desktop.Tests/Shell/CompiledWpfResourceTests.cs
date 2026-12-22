@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Windows;
 using AutoTest.Application.Production;
 using AutoTest.Application.TestAuthoring;
 using AutoTest.Core;
@@ -25,6 +26,9 @@ public sealed class CompiledWpfResourceTests
     [Fact]
     public void DesktopResourceGraphAndPrimaryEditorViewsInitializeWithoutHardware()
     {
+        var folder = Path.Combine(Path.GetTempPath(), "autotest-wpf-resource-" +
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
         Exception? failure = null;
         var thread = new Thread(() =>
         {
@@ -43,16 +47,40 @@ public sealed class CompiledWpfResourceTests
                     foreach (var type in new[] { "Wait", "If", "Write", "Expect", "WaveStart" })
                         _ = new TestStepInspector([], [], StepNode.Create(type));
 
-                    var workspace = new ProjectWorkspaceService();
+                    // Exercise the same persisted project and TEST session used
+                    // by OpenSelectedTestProgramAsync. File I/O runs off this
+                    // STA thread; no window is shown and no device is opened.
+                    var (workspace, session) = Task.Run(async () =>
+                    {
+                        var project = new ProjectWorkspaceService();
+                        await project.CreateAsync("Resource smoke", folder);
+                        var asset = await project.CreateTestProgramAsync("Measured editor");
+                        var edit = await project.OpenTestEditorAsync(asset.Id);
+                        var tx = new StepEditTransaction(edit.Document);
+                        tx.Insert(TestPhase.Test, null, null, 0, StepUiCatalog.NewNode("Wait"));
+                        await project.SaveTestEditorAsync(edit, tx.Current);
+                        return (project, await project.OpenTestEditorAsync(asset.Id));
+                    }).GetAwaiter().GetResult();
                     var hardware = new HardwareConnectionService(physicalHardwareAccessAllowed: false);
                     using var signals = new LiveDbcSignalService(hardware, workspace);
                     var authoring = new TestAuthoringUseCases();
                     var realTest = new RealTestWorkbenchService(hardware, workspace, signals, authoring);
-                    var session = new TestEditorSession(ProjectId.New(), "", AssetId.New(),
-                        1, "Resource smoke", "", "", TestDocument.Create("Resource smoke"));
                     using var editor = new TestEditorViewModel(workspace,
                         new TestEditorDialogs(), session, realTest, authoring);
-                    _ = new TestEditorView(editor);
+                    var editorView = new TestEditorView(editor);
+                    var step = Assert.Single(StepTreeItem.Walk(editor.StepRoots),
+                        item => item.Step?.Type == "Wait");
+                    editor.SelectItem(step);
+                    Assert.True(editor.EditParametersCommand.CanExecute());
+                    editor.EditParametersCommand.Execute();
+                    Assert.True(editorView.IsPropertyEditorOpen);
+                    Assert.IsType<TestStepInspector>(
+                        ((System.Windows.Controls.ContentControl)editorView.FindName("StepPropertyHost")).Content);
+                    // Force layout of the populated compiled view and its
+                    // inspector, including deferred templates and resources.
+                    editorView.Measure(new Size(1200, 800));
+                    editorView.Arrange(new Rect(0, 0, 1200, 800));
+                    editorView.UpdateLayout();
 
                     // Construct both actual shell BAML graphs with the same
                     // offline composition used by their application roots.
@@ -66,6 +94,8 @@ public sealed class CompiledWpfResourceTests
                         new TestEditorDialogs(), recent, hardware, realTest, signals, authoring);
                     var engineeringWindow = new MainWindow(shell);
                     Assert.NotNull(engineeringWindow.Content);
+                    _ = new ProjectOverviewView(shell);
+                    _ = new EngineeringResourcesView { DataContext = shell };
                     shell.ShutdownAsync().GetAwaiter().GetResult();
 
                     var productionHardware = new HardwareConnectionService(
@@ -89,8 +119,15 @@ public sealed class CompiledWpfResourceTests
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "WPF 资源初始化超时。");
-        if (failure is not null)
-            ExceptionDispatchInfo.Capture(failure).Throw();
+        try
+        {
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "WPF 资源初始化超时。");
+            if (failure is not null)
+                ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+        finally
+        {
+            if (!thread.IsAlive) Directory.Delete(folder, recursive: true);
+        }
     }
 }
