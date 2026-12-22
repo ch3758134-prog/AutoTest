@@ -4,10 +4,11 @@
 
 ## 当前接续点
 
-**当前接续为尚未取得完整证据的 E1–E4、P5/P6、H2、T3/T4 和 U1/U2。** 按下表顺序处理可独立验证的部分；完整场景仍以同一次执行的证据为准。最新已发布回执 [0bef71da](https://github.com/ch3758134-prog/AutoTest/commit/0bef71da329a85e9e25586f030e2fd3867db156f) 已回读。本轮全量 Release 0 错误、0 警告，1,587 项通过、0 失败、0 跳过。生产准出仍为 NO-GO。
+**当前接续为尚未取得完整证据的 E1–E4、P5/P6、H2、T3/T4 和 U1/U2。** 按下表顺序处理可独立验证的部分；完整场景仍以同一次执行的证据为准。最新已发布回执 [0bef71da](https://github.com/ch3758134-prog/AutoTest/commit/0bef71da329a85e9e25586f030e2fd3867db156f) 已回读。本轮全量 Release 0 错误、0 警告，1,588 项通过、0 失败、0 跳过。生产准出仍为 NO-GO。
 
 | 已验证的子条件 | 证据与剩余范围 |
 |---|---|
+| E3 | 公共流程编辑器接回固定版本的嵌套调用选择器，排除自身；保存时沿用依赖图校验，循环引用拒绝。隔离工程验证两次调用独立展开。声明了参数的公共流程目前仍拒绝执行，输入输出映射尚未实现 |
 | E1–E3、U1 | [c3433f42](https://github.com/ch3758134-prog/AutoTest/commit/c3433f42) 用隔离工程验证公共流程复制、撤销重做、保存重开；[96377ada](https://github.com/ch3758134-prog/AutoTest/commit/96377ada5f18e0c1c8829a22ce4f5b54832a3c70) 替换原生表格并隔离离线启动设置。STA 测试构造正式资源、两端窗口和已填充编辑器，测量布局，验证选区与草稿。实际键鼠、焦点、DPI 和连续操作待负责人检查 |
 | P1–P4 | [06124730](https://github.com/ch3758134-prog/AutoTest/commit/06124730) 验证新扫描撤销旧启动许可及旧回调隔离；[7b0501e0](https://github.com/ch3758134-prog/AutoTest/commit/7b0501e0) 验证本地 HID 绑定。 [3f4836b4](https://github.com/ch3758134-prog/AutoTest/commit/3f4836b4) 保留有效超限并阻止缺证据时误判；[fb7135f0](https://github.com/ch3758134-prog/AutoTest/commit/fb7135f0) 保留首个失败和中断证据。实物扫码、启动及工位闭环未验 |
 | P5/P6、H1/H2 | [75eaa368](https://github.com/ch3758134-prog/AutoTest/commit/75eaa368) 阻止中断后按正常完成自动松夹；[098f6cc8](https://github.com/ch3758134-prog/AutoTest/commit/098f6cc8e5f0e2692bc80a228da15f496b3a6077) 历史 SQLite 只读查询和导出不改原件。跨根、实物复检、异常恢复和真实归档仍须独立证据 |

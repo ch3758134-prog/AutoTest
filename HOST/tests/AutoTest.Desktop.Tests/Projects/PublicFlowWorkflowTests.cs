@@ -1,4 +1,5 @@
 using AutoTest.Desktop.Projects;
+using AutoTest.Core;
 using AutoTest.Testing.Authoring;
 using Xunit;
 
@@ -146,6 +147,51 @@ public sealed class PublicFlowWorkflowTests
             var error = await Assert.ThrowsAsync<AutoTest.Projects.Project.ProjectDataException>(
                 () => workspace.SavePublicFlowEditorAsync(opened, edited));
             Assert.Equal("FILE_CHANGED", error.Code);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task NestedFlowCallsArePinnedAndExpandedIndependently()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "at-nested-flow-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var workspace = new ProjectWorkspaceService();
+            await workspace.CreateAsync("Nested", root);
+            var child = await workspace.CreatePublicFlowAsync("Child");
+            var childEdit = await workspace.OpenPublicFlowEditorAsync(child.Id);
+            var childSaved = await workspace.SavePublicFlowEditorAsync(childEdit,
+                childEdit.Document with { Body = [StepNode.Create("Wait", "Wait")
+                    .WithProperty("milliseconds", "100")] });
+            var parent = await workspace.CreatePublicFlowAsync("Parent");
+            var parentEdit = await workspace.OpenPublicFlowEditorAsync(parent.Id);
+            var childCall = StepNode.Create("CallPublicFlow", "Child")
+                .WithProperty("flowAssetId", child.Id.Value.ToString("D"))
+                .WithProperty("flowRevision", childSaved.AssetRevision.ToString())
+                .WithProperty("flowSha", childSaved.FileHash);
+            var parentSaved = await workspace.SavePublicFlowEditorAsync(parentEdit,
+                parentEdit.Document with
+                {
+                    Body = [childCall],
+                    References = [new PublicFlowReference(child.Id.Value,
+                        childSaved.AssetRevision, childSaved.FileHash)]
+                });
+            var document = TestDocument.Create("Case");
+            var call = StepNode.Create("CallPublicFlow", "Parent")
+                .WithProperty("flowAssetId", parent.Id.Value.ToString("D"))
+                .WithProperty("flowRevision", parentSaved.AssetRevision.ToString())
+                .WithProperty("flowSha", parentSaved.FileHash);
+            document = document with { Phases = document.Phases.SetItem(
+                TestPhase.Test, [call, call.CloneNewIds()]) };
+            var expanded = PublicFlowRuntimeExpander.Expand(workspace.Current!, document);
+            var first = Assert.Single(expanded.Get(TestPhase.Test)[0].Slots["body"]);
+            var second = Assert.Single(expanded.Get(TestPhase.Test)[1].Slots["body"]);
+            Assert.Equal("Sequence", first.Type);
+            Assert.Equal("Sequence", second.Type);
+            Assert.NotEqual(Assert.Single(first.Slots["body"]).Id,
+                Assert.Single(second.Slots["body"]).Id);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

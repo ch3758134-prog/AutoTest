@@ -104,6 +104,29 @@ public sealed class CompiledWpfResourceTests
                     editorView.Arrange(new Rect(0, 0, 1200, 800));
                     editorView.UpdateLayout();
 
+                    // The shared-flow editor can use the same pinned flow
+                    // picker as TEST. Inspect the real control without showing
+                    // a window; the current flow must never select itself.
+                    var (parentFlow, childFlow) = Task.Run(async () =>
+                    {
+                        var parent = await workspace.CreatePublicFlowAsync("Parent flow");
+                        var child = await workspace.CreatePublicFlowAsync("Child flow");
+                        return (await workspace.OpenPublicFlowEditorAsync(parent.Id), child);
+                    }).GetAwaiter().GetResult();
+                    var flowEditor = new PublicFlowEditorView(workspace, parentFlow);
+                    var showFlowInspector = typeof(PublicFlowEditorView).GetMethod(
+                        "ShowInspectorAsync", System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.NonPublic)!;
+                    ((Task)showFlowInspector.Invoke(flowEditor,
+                        [StepNode.Create("CallPublicFlow"), "call-public-flow"])!)
+                        .GetAwaiter().GetResult();
+                    var flowInspector = Assert.IsType<TestStepInspector>(
+                        flowEditor.InspectorHost.Content);
+                    Assert.Contains(flowInspector.AvailableFlowChoices,
+                        choice => choice.AssetId == childFlow.Id.Value);
+                    Assert.DoesNotContain(flowInspector.AvailableFlowChoices,
+                        choice => choice.AssetId == parentFlow.AssetId.Value);
+
                     // Construct both actual shell BAML graphs with the same
                     // offline composition used by their application roots.
                     // A temporary preferences path keeps the user's settings
