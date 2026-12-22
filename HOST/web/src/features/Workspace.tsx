@@ -21,6 +21,7 @@ export function Workspace({role}:{role:Role}) {
   const [project,setProject]=useState<Project|null>(null);
   const [asset,setAsset]=useState('');
   const [doc,setDoc]=useState<TestDocument|null>(null);
+  const [clipboardCount,setClipboardCount]=useState(0);
   const [dbc,setDbc]=useState<DbcSnapshot|null>(null);
   const [waveId,setWaveId]=useState('');
   const [specialist,setSpecialist]=useState<'flash'|'records'|'standards'|'uds'|'keys'|'manual'|null>(null);
@@ -66,7 +67,7 @@ export function Workspace({role}:{role:Role}) {
       if(specialistDirty)throw new Error('请先保存或放弃当前配置。');
       const b=bridge.current!;
       const p=projectSchema.parse(await b.request('workspace.choose'));
-      setProject(p);setDoc(null);setDbc(null);setWaveId('');setSpecialist(null);setAsset('');setStatus('工程已打开');
+      setProject(p);setClipboardCount(0);setDoc(null);setDbc(null);setWaveId('');setSpecialist(null);setAsset('');setStatus('工程已打开');
       const first=p.assets[0];
       if(first) {
         const d=documentSchema.parse(await b.request('document.read',undefined,{projectId:p.projectId,assetId:first.assetId}));
@@ -101,6 +102,14 @@ export function Workspace({role}:{role:Role}) {
       if(name==='document.save'||name==='document.saveFlowParameters')setProject(projectSchema.parse(await bridge.current!.request('workspace.describe')));
     });
   }
+  async function copySteps(ids:string[]):Promise<boolean> {
+    if(!doc)return false;
+    return await run(async()=>{
+      const reply=await bridge.current!.request('test.clipboardCopy',{action:'copy',stepIds:ids},scope(doc),doc.revision) as {count?:unknown};
+      if(typeof reply.count!=='number'||!Number.isInteger(reply.count)||reply.count<1)throw new Error('步骤副本回执无效。');
+      setClipboardCount(reply.count);setStatus('已复制 '+reply.count+' 个步骤到编辑会话');
+    });
+  }
   if(role==='production')return <main className="app"><header className="top"><strong>AutoTest</strong><span>生产检测</span></header>
     <section className="empty"><h1>生产检测</h1><p>生产工作区尚未接入。当前离线审查入口不能启动检测。</p></section></main>;
   function openCreate(mode:'project'|'test'|'flow'|'dbc'|'wave') {
@@ -116,6 +125,7 @@ export function Workspace({role}:{role:Role}) {
       const payload=mode==='wave'?undefined:mode==='dbc'?{replace:!!project?.resources.some(r=>r.kind==='dbc')}:{name:createName};
       const scope=mode==='project'?undefined:{projectId:project?.projectId};
       const p=projectSchema.parse(await bridge.current!.request(name,payload,scope,undefined,crypto.randomUUID()));
+      if(mode==='project')setClipboardCount(0);
       setProject(p);setStatus('工程资源已更新');
       if(dbc){setDbc(null);setAsset('');setDoc(null);}
       setWaveId('');setSpecialist(null);
@@ -234,7 +244,7 @@ export function Workspace({role}:{role:Role}) {
         <button className="primary" disabled={busy}>确认</button></div>
     </form></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can} onPage={canPage}/>}>
-      {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} onDirty={setSpecialistDirty}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
+      {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} onDirty={setSpecialistDirty}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} copySteps={copySteps} clipboardCount={clipboardCount} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
           openFlow={id=>void openAsset(id)} describeFlow={describeFlow}
           preparePlan={async()=>testPlan.parse(await bridge.current!.request('test.plan',undefined,scope(doc),doc.revision))}/> :

@@ -30,7 +30,8 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
 }
 const after=(p:Place):Place=>({...p,index:p.index+1});
 const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
-export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,queryMappings,flows,openFlow,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+  copySteps:(ids:string[])=>Promise<boolean>;clipboardCount:number;
   preparePlan:()=>Promise<TestPlan>;
   flows:{assetId:string;name:string;revision:number}[];openFlow:(id:string)=>void;
   describeFlow:(id:string)=>Promise<{name:string;revision:number;parameters:FlowParameter[]}>;
@@ -134,13 +135,20 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
     if(selected&&!visible.has(selected)){selectOnly('');return;}
     setSelection(old=>{const next=new Set([...old].filter(id=>visible.has(id)));return next.size===old.size?old:next;});
   },[rows,selected,virtual]);
+  useEffect(()=>{
+    if(editing||!focusKey.current)return;
+    const id=focusKey.current;
+    const element=scroll.current?.querySelector<HTMLElement>('[data-step-id="'+id+'"]');
+    if(element){element.focus();focusKey.current=null;}
+    else {const index=rows.findIndex(r=>r.key===id);if(index>=0)virtual.scrollToIndex(index,{align:'auto'});else focusKey.current=null;}
+  });
   function toggle(key:string) {
     setCollapsed(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});
   }
   function openPalette(p:Place){setMenu(null);setQuery('');setPalette(p);}
   function edit(row:Row) {
     if(!row.step)return;
-    setMenu(null);selectOnly(row.key);setEditing(row.step);
+    setMenu(null);selectOnly(row.key);focusKey.current=row.key;setEditing(row.step);
     setName(row.step.name);setProperties({...row.step.properties});
   }
   async function insert(key:string) {
@@ -166,6 +174,14 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
     const ids=selection.has(row.key)?[...selection]:[row.key];setMenu(null);
     void change('test.apply',ids.length>1?{action:'deleteSelection',stepIds:ids}:{action:'delete',stepId:row.key});
   }
+  function copyToSession(row:Row) {
+    setMenu(null);void copySteps(selection.has(row.key)?[...selection]:[row.key]);
+  }
+  function pasteAt(place:Place) {
+    setMenu(null);if(!clipboardCount)return;
+    pendingIds.current=new Set(rows.filter(r=>r.step).map(r=>r.key));
+    void change('test.apply',{action:'pasteClipboard',...place}).then(ok=>{if(!ok)pendingIds.current=null;});
+  }
   function dragStart(e:DragEvent,row:Row) {
     if(busy){e.preventDefault();return;}
     if(!selection.has(row.key))selectOnly(row.key);
@@ -190,6 +206,16 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
   }
   function navigate(e:KeyboardEvent,row:Row) {
     if(e.target!==e.currentTarget)return;
+    if(e.ctrlKey||e.metaKey) {
+      const key=e.key.toLowerCase();
+      if(['c','v','z','y'].includes(key)) {
+        e.preventDefault();if(busy)return;
+        if(key==='c')copyToSession(row);
+        else if(key==='v')pasteAt(after(row.place));
+        else void change('test.apply',{action:key==='y'||e.shiftKey?'redo':'undo'});
+        return;
+      }
+    }
     if(e.key==='Enter'){e.preventDefault();edit(row);return;}
     if(e.key==='Insert'){e.preventDefault();openPalette(after(row.place));return;}
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
@@ -215,6 +241,7 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
       <button disabled={busy||!doc.canRedo} onClick={()=>void change('test.apply',{action:'redo'})}>重做</button>
       <button disabled={busy} onClick={()=>openPalette(selectedRow?after(selectedRow.place):{phase:'test',parentId:null,slot:null,index:doc.phases.test.length})}>插入步骤</button>
       <button disabled={busy||!selectedRow} onClick={()=>selectedRow&&edit(selectedRow)}>编辑属性</button>
+      <button disabled={busy||!clipboardCount} onClick={()=>pasteAt(selectedRow?after(selectedRow.place):{phase:'test',parentId:null,slot:null,index:doc.phases.test.length})}>粘贴步骤</button>
       <button disabled={busy||!selectedRow?.step||!canBind(selectedRow.step)} onClick={()=>selectedRow?.step&&openBinding(selectedRow.step)}>绑定对象</button>
       <button disabled={busy||selectedRow?.step?.type!=='CallPublicFlow'} onClick={()=>setFlowBinding(selectedRow!.step!)}>选择公共流程</button>
       {doc.kind==='flow'&&<button disabled={busy||doc.dirty} onClick={()=>setParameterDraft(doc.parameters.map(p=>({...p})))}>参数定义</button>}
@@ -273,6 +300,8 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
         {menu.row.step&&canBind(menu.row.step)&&<button role="menuitem" onClick={()=>menu.row.step&&openBinding(menu.row.step)}>绑定对象</button>}
         <button role="menuitem" onClick={()=>openPalette(after(menu.row.place))}>在后面插入</button>
         <button role="menuitem" onClick={()=>void duplicate(menu.row)}>复制步骤</button>
+        <button role="menuitem" onClick={()=>copyToSession(menu.row)}>复制到编辑会话</button>
+        <button role="menuitem" disabled={!clipboardCount} onClick={()=>pasteAt(after(menu.row.place))}>粘贴步骤</button>
         <button role="menuitem" onClick={()=>move(menu.row,-1)}>上移</button>
         <button role="menuitem" onClick={()=>move(menu.row,1)}>下移</button>
         <button role="menuitem" onClick={()=>remove(menu.row)}>删除</button>

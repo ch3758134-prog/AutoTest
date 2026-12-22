@@ -37,6 +37,9 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private readonly string _id = Guid.NewGuid().ToString("N");
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Entry> _documents = new(StringComparer.Ordinal);
+    private sealed record StepClipboard(string ProjectId, ImmutableArray<StepNode> Trees,
+        ImmutableArray<TestTargetMapping> Mappings);
+    private StepClipboard? _stepClipboard;
     private readonly Dictionary<string, (string Fingerprint, object Result)> _operations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonElement?> _operationScopes = new(StringComparer.Ordinal);
     private const int SegmentBytes = 64 * 1024;
@@ -115,7 +118,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         try
         {
             await workspace.OpenAsync(manifest, ct);
-            _documents.Clear(); _flash = null; _flashToken = null; _flashDirty = false;
+            _documents.Clear(); _stepClipboard = null; _flash = null; _flashToken = null; _flashDirty = false;
             ClearOperations();
             return _grant = Guid.NewGuid().ToString("N");
         }
@@ -144,6 +147,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private sealed record StepSelection(string Action, string[] StepIds);
     private sealed record StepSelectionRelative(string Action, string[] StepIds, string TargetId, bool After);
     private sealed record StepSelectionMove(string Action, string[] StepIds, int Direction);
+    private sealed record ClipboardPlace(string Action, string Phase, string? ParentId, string? Slot, int Index);
     private sealed record MappingQuery(string Query, int Offset);
     private sealed record BindMapping(string Action, string StepId, string ChoiceId);
     private sealed record BindFlow(string Action, string StepId, string AssetId,
@@ -383,7 +387,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                         var folder = await chooseFolder!(ct);
                         Require(folder is not null, "NOT_FOUND", "已取消选择目录。");
                         await workspace.CreateAsync(create.Name, folder!, ct);
-                    _documents.Clear(); _dbcDocuments.Clear(); _flash = null; _flashToken = null; _flashDirty = false; _choices.Clear(); _choiceProjectHash = null;
+                    _documents.Clear(); _stepClipboard = null; _dbcDocuments.Clear(); _flash = null; _flashToken = null; _flashDirty = false; _choices.Clear(); _choiceProjectHash = null;
                     }
                     else
                     {
@@ -429,6 +433,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     Require(path is not null, "NOT_FOUND", "已取消选择工程。");
                     await workspace.OpenAsync(path!, ct);
                     _documents.Clear();
+                _stepClipboard = null;
                     _dbcDocuments.Clear();
                     _flash = null; _flashToken = null; _flashDirty = false;
                     ClearOperations();
@@ -526,6 +531,31 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     {
                         Require(_documents.ContainsKey(scope.AssetId), "NOT_FOUND", "文档尚未打开。");
                         result = await MappingListAsync(Parse<MappingQuery>(msg.Payload), ct);
+                    }
+                    else if (msg.Name == "test.clipboardCopy")
+                    {
+                        Require(_documents.TryGetValue(scope.AssetId, out var sourceEntry) &&
+                            scope.DocumentId == Id(sourceEntry.Edit.Current.Id.Value) &&
+                            msg.BaseRevision == sourceEntry.Revision.ToString(CultureInfo.InvariantCulture),
+                            "STALE_REVISION", "来源文档或修订已变化。");
+                        var ids = StepSelectionIdentities(Parse<StepSelection>(msg.Payload).StepIds).ToHashSet();
+                        var source = sourceEntry!.Edit.Current;
+                        Require(source.Walk().Count(n => ids.Contains(n.Id)) == ids.Count,
+                            "NOT_FOUND", "选中步骤不存在。");
+                        IEnumerable<StepNode> SelectedRoots(IEnumerable<StepNode> nodes)
+                        {
+                            foreach (var node in nodes)
+                            {
+                                if (ids.Contains(node.Id)) { yield return node; continue; }
+                                foreach (var child in SelectedRoots(node.Slots.Values.SelectMany(x => x))) yield return child;
+                            }
+                        }
+                        var roots = Enum.GetValues<TestPhase>().SelectMany(p => SelectedRoots(source.Get(p))).ToImmutableArray();
+                        var names = roots.SelectMany(n => TestDocument.WalkNodes([n]))
+                            .SelectMany(n => new[] { n.Properties.GetValueOrDefault("target", ""), n.Properties.GetValueOrDefault("profile", "") })
+                            .Where(n => !string.IsNullOrWhiteSpace(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        _stepClipboard = new(scope.ProjectId, roots, source.Mappings.Where(m => names.Contains(m.Name)).ToImmutableArray());
+                        result = new { count = roots.Length };
                     }
                     else if (msg.Name is "test.plan" or "debug.capabilities")
                     {
@@ -699,6 +729,18 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                                         var relativeSelection = Parse<StepSelectionRelative>(msg.Payload);
                                         e.Edit.MoveSelectionRelative(StepSelectionIdentities(relativeSelection.StepIds),
                                             StepIdentity(relativeSelection.TargetId), relativeSelection.After);
+                                        break;
+                                    case "pasteClipboard":
+                                        var paste = Parse<ClipboardPlace>(msg.Payload);
+                                        var clipboard = _stepClipboard;
+                                        Require(clipboard is not null && clipboard.ProjectId == scope.ProjectId,
+                                            "NOT_ALLOWED", "编辑会话没有当前工程的步骤副本。");
+                                        var pastePhase = Phase(paste.Phase);
+                                        foreach (var root in clipboard!.Trees)
+                                            Destination(e, pastePhase, paste.ParentId, paste.Slot, root.Type);
+                                        var pasteTarget = Destination(e, pastePhase, paste.ParentId, paste.Slot, clipboard.Trees[0].Type);
+                                        e.Edit.PasteSnapshots(pastePhase, pasteTarget.Parent, pasteTarget.Slot, paste.Index,
+                                            clipboard.Trees, clipboard.Mappings);
                                         break;
                                     case "copy":
                                     case "move":
