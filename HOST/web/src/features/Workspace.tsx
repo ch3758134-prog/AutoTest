@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bridge, type Role } from '../core/bridge';
-import { canState, document as documentSchema, project as projectSchema, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
+import { canState, document as documentSchema, project as projectSchema, mappingPage, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
 import { TestEditor } from './TestEditor';
 import { WorkspaceLayout, CanMonitor } from './WorkspaceLayout';
 
@@ -76,6 +76,10 @@ export function Workspace({role}:{role:Role}) {
   }
   if(role==='production')return <main className="app"><header className="top"><strong>AutoTest</strong><span>生产检测</span></header>
     <section className="empty"><h1>生产检测</h1><p>生产工作区尚未接入。当前离线审查入口不能启动检测。</p></section></main>;
+  async function queryMappings(query:string,offset:number) {
+    if(!doc)throw new Error('请先打开用例。');
+    return mappingPage.parse(await bridge.current!.request('mapping.list',{query,offset},scope(doc)));
+  }
   const navigation=<><button disabled={!ready||busy} onClick={()=>void choose()}>打开工程</button>
     <h2>{project?.name??'工程资源'}</h2><div className="caption">测试用例</div>
     {project?.assets.map(a=><button className={'navitem '+(a.assetId===asset?'active':'')} key={a.assetId}
@@ -86,7 +90,7 @@ export function Workspace({role}:{role:Role}) {
     <header className="top"><strong>AutoTest</strong><span>工程开发</span><span className="spacer"/><small>{status}</small></header>
     {error&&<div className="error" role="alert">{error}<button onClick={()=>setError('')} aria-label="关闭错误提示">×</button></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
-      {doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change}/> :
+      {doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}
     </WorkspaceLayout>
   </main>;

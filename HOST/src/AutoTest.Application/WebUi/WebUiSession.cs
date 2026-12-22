@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using AutoTest.Core;
 using AutoTest.Contracts;
 using AutoTest.Desktop.Projects;
+using AutoTest.Desktop.Testing;
 using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
 
@@ -25,6 +26,8 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
     private readonly Dictionary<string, Entry> _documents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Fingerprint, object Result)> _operations = new(StringComparer.Ordinal);
     private readonly StepDescriptorCatalog _catalog = StepDescriptorCatalog.Builtins();
+    private Dictionary<string, MappingChoice> _choices = new(StringComparer.Ordinal);
+    private string? _choiceProjectHash;
     private bool _ready;
     private string? _grant;
     private CanMonitorProjection? _monitor;
@@ -85,6 +88,26 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
     private sealed record StepDelete(string Action, string StepId);
     private sealed record StepPlacement(string Action, string StepId, string Phase, string? ParentId, string? Slot, int Index);
     private sealed record StepRelative(string Action, string StepId, string TargetId, bool After);
+    private sealed record MappingQuery(string Query, int Offset);
+    private sealed record BindMapping(string Action, string StepId, string ChoiceId);
+    private async Task<object> MappingListAsync(MappingQuery query, CancellationToken ct)
+    {
+        Require(query.Offset >= 0 && query.Query is not null && query.Query.Length <= 200,
+            "INVALID_MESSAGE", "对象查询无效。");
+        var current = workspace.Current ?? throw new UiError("NOT_FOUND", "工程未打开。");
+        var stamp = current.ManifestPath + "|" + current.ManifestSha256;
+        if (_choiceProjectHash != stamp)
+        {
+            var loaded = await TestTargetCatalog.LoadAsync(workspace, ct);
+            _choices = loaded.Where(c => c.Mapping.Name.Length <= 128)
+                .ToDictionary(_ => Guid.NewGuid().ToString("D"), c => c, StringComparer.Ordinal);
+            _choiceProjectHash = stamp;
+        }
+        var matches = _choices.Where(x => x.Value.Label.Contains(query.Query!.Trim(),
+            StringComparison.OrdinalIgnoreCase)).ToArray();
+        return new { total = matches.Length, items = matches.Skip(query.Offset).Take(100)
+            .Select(x => new { choiceId = x.Key, x.Value.Label, kind = x.Value.Mapping.Kind.ToString() }).ToArray() };
+    }
     private object Catalog() => new
     {
         actions = _catalog.EditingActions.Select(a => new { a.Key, a.StepType, a.Category, a.Title,
@@ -258,6 +281,11 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                         }
                         result = Snapshot(existing);
                     }
+                    else if (msg.Name == "mapping.list")
+                    {
+                        Require(_documents.ContainsKey(scope.AssetId), "NOT_FOUND", "文档尚未打开。");
+                        result = await MappingListAsync(Parse<MappingQuery>(msg.Payload), ct);
+                    }
                     else
                     {
                         // A completed close can be retried after its document
@@ -331,11 +359,39 @@ public sealed class WebUiSession(ProjectWorkspaceService workspace, string role,
                                         var descriptor = _catalog.Lookup(original!.Type);
                                         Require(descriptor is not null && props.Properties.Keys.All(k =>
                                             descriptor.Parameters.Any(p => p.Key == k)), "INVALID_MESSAGE", "未知步骤参数。");
+                                        Require(descriptor!.Parameters.Where(p => p.Kind == StepParameterKind.Mapping)
+                                            .All(p => !props.Properties.TryGetValue(p.Key, out var value) ||
+                                                value == original.Properties.GetValueOrDefault(p.Key, "")),
+                                            "NOT_ALLOWED", "请通过对象选择器更改资源绑定。");
                                         var updated = original with { Name = props.Name,
                                             Properties = original.Properties.SetItems(props.Properties) };
                                         var problems = _catalog.ValidateParameters(updated, updated.Name, allowIncompleteSteps: true);
                                         Require(problems.Length == 0, "INVALID_MESSAGE", string.Join("；", problems));
                                         e.Edit.ApplyProperties(propertyId, updated.Name, updated.Properties);
+                                        break;
+                                    case "bindMapping":
+                                        var bind = Parse<BindMapping>(msg.Payload);
+                                        var bindId = StepIdentity(bind.StepId);
+                                        var bindNode = e.Edit.Current.Walk().SingleOrDefault(n => n.Id == bindId);
+                                        Require(bindNode is not null && _choiceProjectHash ==
+                                            current.ManifestPath + "|" + current.ManifestSha256 &&
+                                            _choices.TryGetValue(bind.ChoiceId, out _), "STALE_REVISION", "对象选择已失效，请重新选择。");
+                                        var choice = _choices[bind.ChoiceId].Mapping.ForCurrentProjectDbc();
+                                        var parameter = _catalog.Lookup(bindNode!.Type)?.Parameters.FirstOrDefault(
+                                            p => p.Kind == StepParameterKind.Mapping);
+                                        Require(parameter is not null, "NOT_ALLOWED", "此步骤不支持对象绑定。");
+                                        var compatible = bindNode.Type switch
+                                        {
+                                            "Read" or "WaitUntil" or "AssertSignal" or "WaveStart" => choice.Kind == TestTargetKind.Signal,
+                                            "WaveAnalyze" or "WaveCompare" or "WaveCheck" => choice.Kind == TestTargetKind.WaveProfile,
+                                            "Write" => choice.Kind is TestTargetKind.CanMessage or TestTargetKind.Button or TestTargetKind.Ignition,
+                                            "If" => choice.Kind == TestTargetKind.Signal,
+                                            _ => false
+                                        };
+                                        Require(compatible, "INVALID_MESSAGE", "对象类型与步骤不匹配。");
+                                        var boundProperties = bindNode.Properties.SetItem(parameter!.Key, choice.Name);
+                                        if (bindNode.Type == "If") boundProperties = boundProperties.SetItem("sourceKind", "Signal");
+                                        e.Edit.ReplaceWithMapping(bindId, bindNode with { Properties = boundProperties }, choice);
                                         break;
                                     case "delete":
                                         var remove = Parse<StepDelete>(msg.Payload);

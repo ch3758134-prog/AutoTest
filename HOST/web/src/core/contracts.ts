@@ -27,3 +27,8 @@ export type Scope = {projectId:string;assetId:string;documentId?:string};
 export function flatten(nodes: Step[], depth=0): {step:Step;depth:number}[] {
   return nodes.flatMap(s => [{step:s,depth}, ...Object.values(s.slots).flatMap(v => flatten(v,depth+1))]);
 }
+
+export const mappingPage = z.object({total:z.number().int().nonnegative(),items:z.array(z.object({
+  choiceId:z.string().uuid(),label:z.string(),kind:z.string()
+}))});
+export type MappingPage = z.infer<typeof mappingPage>;

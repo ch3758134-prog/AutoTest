@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { Catalog, Step, TestDocument } from '../core/contracts';
+import type { Catalog, Step, TestDocument, MappingPage } from '../core/contracts';
 
 type Phase=keyof TestDocument['phases'];
 type Place={phase:Phase;parentId:string|null;slot:string|null;index:number};
@@ -30,7 +30,8 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
 }
 const after=(p:Place):Place=>({...p,index:p.index+1});
 const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
-export function TestEditor({doc,catalog,busy,change}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+export function TestEditor({doc,catalog,busy,change,queryMappings}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+  queryMappings:(query:string,offset:number)=>Promise<MappingPage>;
   change:(name:string,payload:unknown)=>Promise<boolean>}) {
   const [selected,setSelected]=useState('');
   const [collapsed,setCollapsed]=useState<Set<string>>(new Set());
@@ -40,6 +41,27 @@ export function TestEditor({doc,catalog,busy,change}:{doc:TestDocument;catalog:C
   const [menu,setMenu]=useState<{row:Row;x:number;y:number}|null>(null);
   const [name,setName]=useState('');
   const [properties,setProperties]=useState<Record<string,string>>({});
+  const [binding,setBinding]=useState<Step|null>(null);
+  const [mappingQuery,setMappingQuery]=useState('');
+  const [mappingPage,setMappingPage]=useState<MappingPage|null>(null);
+  const [mappingError,setMappingError]=useState('');
+  const [mappingOffset,setMappingOffset]=useState(0);
+  useEffect(()=>{
+    if(!binding)return;
+    let active=true;
+    setMappingPage(null);setMappingError('');
+    void queryMappings(mappingQuery,mappingOffset).then(p=>{if(active)setMappingPage(p);})
+      .catch(e=>{if(active)setMappingError(e instanceof Error?e.message:String(e));});
+    return ()=>{active=false;};
+  },[binding,mappingQuery,mappingOffset]);
+  function openBinding(step:Step) {
+    setMenu(null);setMappingQuery('');setMappingOffset(0);setBinding(step);
+  }
+  const canBind=(step:Step)=>catalog.types.find(t=>t.type===step.type)?.parameters.some(p=>p.kind==='Mapping')??false;
+  async function bind(choiceId:string) {
+    if(binding && await change('test.apply',{action:'bindMapping',stepId:binding.id,choiceId}))setBinding(null);
+  }
+
   const scroll=useRef<HTMLDivElement>(null);
   const focusKey=useRef<string|null>(null);
   const pendingIds=useRef<Set<string>|null>(null);
@@ -113,6 +135,7 @@ export function TestEditor({doc,catalog,busy,change}:{doc:TestDocument;catalog:C
       <button disabled={busy||!doc.canRedo} onClick={()=>void change('test.apply',{action:'redo'})}>重做</button>
       <button disabled={busy} onClick={()=>openPalette(selectedRow?after(selectedRow.place):{phase:'test',parentId:null,slot:null,index:doc.phases.test.length})}>插入步骤</button>
       <button disabled={busy||!selectedRow} onClick={()=>selectedRow&&edit(selectedRow)}>编辑属性</button>
+      <button disabled={busy||!selectedRow?.step||!canBind(selectedRow.step)} onClick={()=>selectedRow?.step&&openBinding(selectedRow.step)}>绑定对象</button>
       <button className="primary" disabled={busy||!doc.dirty} onClick={()=>void change('document.save',null)}>保存</button>
     </div>
     <div className="tablehead step-grid"><span>序号</span><span>步骤</span><span>对象与参数</span><span>时序 / 类型</span></div>
@@ -147,12 +170,26 @@ export function TestEditor({doc,catalog,busy,change}:{doc:TestDocument;catalog:C
     {menu&&<><div className="menu-dismiss" onClick={()=>setMenu(null)}/>
       <div className="context-menu" role="menu" style={{left:menu.x,top:menu.y}} onKeyDown={e=>{if(e.key==='Escape')setMenu(null);}}>
         <button role="menuitem" onClick={()=>edit(menu.row)}>编辑属性</button>
+        {menu.row.step&&canBind(menu.row.step)&&<button role="menuitem" onClick={()=>menu.row.step&&openBinding(menu.row.step)}>绑定对象</button>}
         <button role="menuitem" onClick={()=>openPalette(after(menu.row.place))}>在后面插入</button>
         <button role="menuitem" onClick={()=>void duplicate(menu.row)}>复制步骤</button>
         <button role="menuitem" onClick={()=>move(menu.row,-1)}>上移</button>
         <button role="menuitem" onClick={()=>move(menu.row,1)}>下移</button>
         <button role="menuitem" onClick={()=>{setMenu(null);void change('test.apply',{action:'delete',stepId:menu.row.key});}}>删除</button>
       </div></>}
+    {binding&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="绑定测试对象" className="dialog">
+      <h2>绑定测试对象 · {binding.name}</h2>
+      <label>搜索工程对象<input autoFocus value={mappingQuery} onChange={e=>{setMappingQuery(e.target.value);setMappingOffset(0);}}/></label>
+      {mappingError&&<p role="alert">{mappingError}</p>}
+      <div className="palette-list">{mappingPage?.items.map(item=><button key={item.choiceId} disabled={busy}
+        onClick={()=>void bind(item.choiceId)}><strong>{item.label}</strong><small>{item.kind}</small></button>)}
+        {mappingPage?.total===0&&<p>没有匹配的工程对象。</p>}</div>
+      <div className="dialog-actions">
+        <button disabled={mappingOffset===0} onClick={()=>setMappingOffset(Math.max(0,mappingOffset-100))}>上一页</button>
+        <button disabled={!mappingPage||mappingOffset+100>=mappingPage.total} onClick={()=>setMappingOffset(mappingOffset+100)}>下一页</button>
+        <button onClick={()=>setBinding(null)}>取消</button>
+      </div>
+    </section></div>}
     {palette&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="插入步骤" className="dialog">
       <h2>插入步骤</h2><p>{phases[palette.phase]} · {palette.slot??'阶段'} · 位置 {palette.index+1}</p>
       <input autoFocus aria-label="搜索步骤" placeholder="搜索步骤" value={query} onChange={e=>setQuery(e.target.value)}/>
@@ -163,12 +200,13 @@ export function TestEditor({doc,catalog,busy,change}:{doc:TestDocument;catalog:C
     </section></div>}
     {editing&&descriptor&&<div className="modal-backdrop"><form role="dialog" aria-modal="true" aria-label="步骤属性" className="dialog"
       onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setEditing(null);}}}
-      onSubmit={e=>{e.preventDefault();const values=Object.fromEntries(descriptor.parameters.map(p=>[p.key,properties[p.key]??p.defaultValue]));
+      onSubmit={e=>{e.preventDefault();const values=Object.fromEntries(descriptor.parameters.filter(p=>p.kind!=='Mapping').map(p=>[p.key,properties[p.key]??p.defaultValue]));
         void change('test.apply',{action:'properties',stepId:editing.id,name,properties:values}).then(ok=>{if(ok)setEditing(null);});}}>
       <h2>步骤属性 · {editing.type}</h2>
       <label>步骤名称<input autoFocus required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
       <div className="inspector-fields">{descriptor.parameters.map(p=><label key={p.key}>{p.label}
-        {p.kind==='Choice'&&p.choices.length ? <select value={properties[p.key]??p.defaultValue}
+        {p.kind==='Mapping' ? <input readOnly value={properties[p.key]??''} placeholder="通过绑定对象选择"/> :
+          p.kind==='Choice'&&p.choices.length ? <select value={properties[p.key]??p.defaultValue}
           onChange={e=>setProperties(v=>({...v,[p.key]:e.target.value}))}>{p.choices.map(c=><option key={c}>{c}</option>)}</select> :
           <input type={p.kind==='Integer'||p.kind==='Number'?'number':'text'} step={p.kind==='Integer'?1:'any'}
             {...(p.minimum!==null?{min:p.minimum}:{})} {...(p.maximum!==null?{max:p.maximum}:{})}
