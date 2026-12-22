@@ -97,7 +97,7 @@ public sealed partial class WebUiSession
             var catalog = new WaveReferenceCatalog(ProjectWavePaths.References(current.RootDirectory));
             var standard = catalog.SaveStandard(promotion.Name, [series]);
             var result = new { name = standard.Name, channels = standard.Channels.Count };
-            _operations.Add(msg.OperationId!, (fingerprint, result));
+            RememberOperation(msg, fingerprint, result);
             return result;
         }
         Require(msg.Name == "wave.read", "NOT_ALLOWED", "未知波形请求。");

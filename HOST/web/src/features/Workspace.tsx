@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bridge, type Role } from '../core/bridge';
-import { canState, document as documentSchema, project as projectSchema, mappingPage, flowDescription, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
+import { canState, document as documentSchema, project as projectSchema, mappingPage, flowDescription, testPlan, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
 import { TestEditor } from './TestEditor';
 import { DbcEditor, dbcSnapshot, type DbcSnapshot } from './DbcEditor';
 import { WaveEvidence } from './WaveEvidence';
@@ -230,7 +230,8 @@ export function Workspace({role}:{role:Role}) {
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
       {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} onDirty={setSpecialistDirty}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
-          openFlow={id=>void openAsset(id)} describeFlow={describeFlow}/> :
+          openFlow={id=>void openAsset(id)} describeFlow={describeFlow}
+          preparePlan={async()=>testPlan.parse(await bridge.current!.request('test.plan',undefined,scope(doc),doc.revision))}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}
     </WorkspaceLayout>
   </main>;

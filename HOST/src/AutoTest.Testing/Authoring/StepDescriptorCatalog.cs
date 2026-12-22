@@ -58,6 +58,10 @@ public sealed record StepDescriptor(
         .Where(x => x.Required).Select(x => x.Key).ToImmutableArray();
 
     public bool ExecutableV1 => Execution != StepExecutionCapability.Unsupported;
+
+    // These nodes are generated when a pinned public flow is expanded. They
+    // never occur as user-authored steps and must not enter the editor palette.
+    public bool ExpansionOnly => Type is "FlowAssign" or "FlowReturn";
 }
 
 /// <summary>

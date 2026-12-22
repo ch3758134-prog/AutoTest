@@ -6,6 +6,19 @@ namespace AutoTest.Testing.Tests;
 public sealed class StepActionCatalogContractTests
 {
     [Fact]
+    public void ExpandedFlowInternalsAreExecutableWithoutBeingAuthoringActions()
+    {
+        var catalog = StepDescriptorCatalog.Builtins();
+        foreach (var type in new[] { "FlowAssign", "FlowReturn" })
+        {
+            var descriptor = Assert.IsType<StepDescriptor>(catalog.Lookup(type));
+            Assert.True(descriptor.ExpansionOnly);
+            Assert.Equal(StepExecutionCapability.Interpreter, descriptor.Execution);
+            Assert.DoesNotContain(catalog.EditingActions, action => action.StepType == type);
+        }
+    }
+
+    [Fact]
     public void EveryPaletteActionHasOneExecutableNodeDefinition()
     {
         var catalog = StepDescriptorCatalog.Builtins();

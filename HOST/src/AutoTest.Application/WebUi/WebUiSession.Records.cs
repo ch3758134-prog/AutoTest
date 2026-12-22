@@ -93,7 +93,7 @@ public sealed partial class WebUiSession
                 _recordSources.Add(id, source);
                 result = new { id, label = source.Label, kind = source.Database is null ? "production" : "runs" };
             }
-            _operations.Add(msg.OperationId!, (fingerprint, result));
+            RememberOperation(msg, fingerprint, result);
             return result;
         }
         if (msg.Name == "records.query")

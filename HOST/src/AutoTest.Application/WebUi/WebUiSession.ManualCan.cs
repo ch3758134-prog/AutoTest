@@ -114,11 +114,12 @@ public sealed partial class WebUiSession
         }
         Require(_operations.Count < 10000, "BUSY", "会话操作数量已达上限。");
         var save = Parse<CanDraftSave>(msg.Payload);
+        var document = save.Document ?? throw new UiError("INVALID_MESSAGE", "CAN 配置为空。");
         Require(save.Token == _manualCanToken && await CanDraftHashAsync(current.RootDirectory, ct) == _manualCanSha,
             "STALE_REVISION", "CAN 配置已被外部修改，请重新打开。");
-        ManualBenchCanDraftStore.Validate(save.Document);
+        ManualBenchCanDraftStore.Validate(document);
         var dbcDocuments = new Dictionary<Guid, DbcEditorSession>();
-        foreach (var row in save.Document.Rows.Where(r => r.Dbc is not null))
+        foreach (var row in document.Rows.Where(r => r.Dbc is not null))
         {
             var pin = row.Dbc!;
             var asset = current.Definition.Assets.SingleOrDefault(a => a.Id.Value == pin.AssetId &&
@@ -134,12 +135,18 @@ public sealed partial class WebUiSession
                 id == message.ArbitrationId && row.Extended == message.IsExtended,
                 "STALE_REVISION", "CAN 配置与固定 DBC 报文身份不一致。");
         }
-        await ManualBenchCanDraftStore.SaveCheckedAsync(current.RootDirectory, save.Document, _manualCanSha, ct);
+        await ManualBenchCanDraftStore.SaveCheckedAsync(current.RootDirectory, document, _manualCanSha, ct);
+        var expectedBytes = JsonSerializer.SerializeToUtf8Bytes(document,
+            new JsonSerializerOptions { WriteIndented = true });
+        var expectedSha = Convert.ToHexString(SHA256.HashData(expectedBytes));
+        var actualSha = await CanDraftHashAsync(current.RootDirectory, ct);
+        Require(string.Equals(expectedSha, actualSha, StringComparison.OrdinalIgnoreCase),
+            "STALE_REVISION", "CAN 配置在保存后被外部修改，请重新打开确认。");
         _manualCan = await ManualBenchCanDraftStore.LoadAsync(current.RootDirectory, ct);
-        _manualCanSha = await CanDraftHashAsync(current.RootDirectory, ct);
+        _manualCanSha = actualSha;
         _manualCanDirty = false; _manualCanToken = Guid.NewGuid().ToString("N");
         var result = CanDraftView();
-        _operations.Add(msg.OperationId!, (fingerprint, result));
+        RememberOperation(msg, fingerprint, result);
         return result;
     }
 }

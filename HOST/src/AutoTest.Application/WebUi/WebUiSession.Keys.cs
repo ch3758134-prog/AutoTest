@@ -65,7 +65,7 @@ public sealed partial class WebUiSession
         }
         _keysToken = Guid.NewGuid().ToString("N"); _keysDirty = false;
         var result = KeysView();
-        _operations.Add(msg.OperationId!, (fingerprint, result));
+        RememberOperation(msg, fingerprint, result);
         return result;
     }
 }

@@ -32,7 +32,7 @@ public sealed class TestAuthoringUseCases
         var actionTypes = _catalog.EditingActions.Select(a => a.StepType)
             .ToHashSet(StringComparer.Ordinal);
         var nonEditable = _catalog.Enumerate()
-            .Where(d => d.Execution != StepExecutionCapability.Unsupported &&
+            .Where(d => d.Execution != StepExecutionCapability.Unsupported && !d.ExpansionOnly &&
                 !actionTypes.Contains(d.Type))
             .Select(d => d.Type).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         if (nonEditable.Length != 0 ||

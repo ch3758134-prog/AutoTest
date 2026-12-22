@@ -28,6 +28,10 @@ export const flowDescription = z.object({name:z.string(),revision:z.number().int
 export const document = z.object({documentId:z.string().uuid(),name:z.string(),kind:z.enum(['test','flow']),revision:z.string(),dirty:z.boolean(),
   canUndo:z.boolean(),canRedo:z.boolean(),parameters:z.array(flowParameter),phases:z.object({prepare:z.array(step),test:z.array(step),cleanup:z.array(step)})});
 export type TestDocument = z.infer<typeof document>;
+export const testPlan = z.object({revision:z.string(),dirty:z.boolean(),fingerprint:z.string().nullable(),
+  diagnostics:z.array(z.string()),diagnosticCount:z.number().int().nonnegative(),
+  requiresPhysicalWrite:z.boolean(),canExecute:z.boolean(),reason:z.string()});
+export type TestPlan = z.infer<typeof testPlan>;
 export type Scope = {projectId:string;assetId:string;documentId?:string};
 export function flatten(nodes: Step[], depth=0): {step:Step;depth:number}[] {
   return nodes.flatMap(s => [{step:s,depth}, ...Object.values(s.slots).flatMap(v => flatten(v,depth+1))]);

@@ -58,7 +58,13 @@ export class Bridge {
     return new Promise((resolve,reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
-        reject(new BridgeError(operationId ? 'OUTCOME_UNKNOWN' : 'OFFLINE', operationId ? '操作结果尚未确认，请重新读取文档。' : '宿主等待超时。'));
+        if (!operationId) {reject(new BridgeError('OFFLINE','宿主等待超时。'));return;}
+        // Ask for the original outcome without ever resending the write.
+        void this.request('operation.get',{operationId},scope).then(value=>{
+          const status=z.object({status:z.enum(['completed','unknown']),result:z.unknown().optional()}).parse(value);
+          if(status.status==='completed'&&'result' in status) resolve(status.result);
+          else reject(new BridgeError('OUTCOME_UNKNOWN','操作结果尚未确认，请重新读取文档。'));
+        }).catch(()=>reject(new BridgeError('OUTCOME_UNKNOWN','无法确认操作结果，请重新读取文档。')));
       }, 15000);
       this.pending.set(requestId,{resolve,reject,timer});
       try {

@@ -146,12 +146,12 @@ public sealed partial class WebUiSession
                 Require(!doc.IsDirty || close.Discard, "STALE_REVISION", "DBC 有未保存修改。");
                 _dbcDocuments.Remove(scope.AssetId);
                 var closed = new { closed = true };
-                _operations.Add(msg.OperationId!, (fingerprint, closed));
+                RememberOperation(msg, fingerprint, closed);
                 return closed;
             default: throw new UiError("NOT_ALLOWED", "未知 DBC 操作。");
         }
         var result = DbcSnapshot(e);
-        _operations.Add(msg.OperationId!, (fingerprint, result));
+        RememberOperation(msg, fingerprint, result);
         return result;
     }
 }

@@ -98,7 +98,7 @@ public sealed partial class WebUiSession
         }
         else throw new UiError("NOT_ALLOWED", "未知烧录配置请求。");
         var result = FlashView();
-        _operations.Add(msg.OperationId!, (fingerprint, result));
+        RememberOperation(msg, fingerprint, result);
         return result;
     }
 }

@@ -113,7 +113,7 @@ public sealed partial class WebUiSession
         { throw new UiError("STORAGE_ERROR", "UDS 保存失败，目标可能已存在或被外部修改。请重新打开确认。"); }
         _udsDirty = false; _udsToken = Guid.NewGuid().ToString("N");
         var result = UdsView();
-        _operations.Add(msg.OperationId!, (fingerprint, result));
+        RememberOperation(msg, fingerprint, result);
         return result;
     }
 }

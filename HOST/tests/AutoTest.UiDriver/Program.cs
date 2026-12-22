@@ -16,11 +16,13 @@ using AutoTest.Testing.Authoring;
 // sees the same request handler as WebView2 and cannot issue control messages.
 Console.InputEncoding = Encoding.UTF8;
 Console.OutputEncoding = new UTF8Encoding(false);
-var buildId = args.Length == 1 ? args[0] : throw new ArgumentException("Build identity required");
+var buildId = args.Length is 1 or 2 ? args[0] : throw new ArgumentException("Build identity required");
+var role = args.Length == 2 ? args[1] : "desktop";
+if (role is not ("desktop" or "production")) throw new ArgumentException("Unknown role");
 string? root = null, manifest = null;
 WebUiSession? session = null;
-static WebUiSession CreateSession(string build, string path, string root) =>
-    new WebUiSession(new ProjectWorkspaceService(), "desktop", build,
+static WebUiSession CreateSession(string build, string path, string root, string role) =>
+    new WebUiSession(new ProjectWorkspaceService(), role, build,
         ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(path); },
         chooseFolder: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); },
         chooseDbc: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.dbc")); },
@@ -29,7 +31,14 @@ static WebUiSession CreateSession(string build, string path, string root) =>
         chooseRecords: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "development.sqlite")); },
         chooseExport: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); },
         chooseUds: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.uds.json")); },
-        saveUds: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "new.uds.json")); });
+        saveUds: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "new.uds.json")); },
+        // A presentation-only offline fixture. No station owner or device is created.
+        productionSnapshot: role == "production" ? () => new ProductionUiSnapshot(
+            Headline: "离线工位审查", Guidance: "无设备连接，等待工程", Stage: "未启动",
+            Barcode: "", Device: "离线", Scanner: "未绑定", Result: "未检测",
+            Fixture: "未知", Flash: "未运行", Test: "未运行", Record: "无记录",
+            CurrentCase: "未配置", CurrentStep: "", Actual: "", Expected: "",
+            Failure: "", Running: false, Cases: [], Timeline: []) : null);
 
 try
 {
@@ -68,7 +77,7 @@ try
                             edit.Insert(TestPhase.Test, null, null, i,
                                 StepNode.Create("Wait", "等待 " + (i + 1)).WithProperty("milliseconds", (3000 + i).ToString()));
                         await workspace.SaveTestEditorAsync(opened, edit.Current);
-                        session = CreateSession(buildId, manifest, root!);
+                        session = CreateSession(buildId, manifest, root!, role);
                         session.EventPublished += Console.WriteLine;
                         result = new { ok = true };
                         break;
@@ -139,7 +148,7 @@ try
                     case "reopen":
                         if (manifest is null) throw new InvalidOperationException("Not initialized");
                         if (session is not null) await session.DisposeAsync();
-                        session = CreateSession(buildId, manifest, root!);
+                        session = CreateSession(buildId, manifest, root!, role);
                         session.EventPublished += Console.WriteLine;
                         result = new { ok = true };
                         break;

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import type { BrowserContext, Page } from '@playwright/test';
 const dist=resolve(import.meta.dirname,'../dist');
-export async function attach(context:BrowserContext,page:Page) {
+export async function attach(context:BrowserContext,page:Page,role:'desktop'|'production'='desktop') {
   const manifest=JSON.parse(await readFile(resolve(dist,'manifest.json'),'utf8')) as {buildId:string;files:Record<string,string>};
   const bytes=new Map<string,Buffer>();
   for(const [name,hash] of Object.entries(manifest.files)) {
@@ -14,7 +14,7 @@ export async function attach(context:BrowserContext,page:Page) {
     bytes.set('/'+name,data);
   }
   const child:ChildProcessWithoutNullStreams=spawn('dotnet',[
-    resolve(import.meta.dirname,'../../tests/AutoTest.UiDriver/bin/Release/net10.0-windows/AutoTest.UiDriver.dll'),manifest.buildId
+    resolve(import.meta.dirname,'../../tests/AutoTest.UiDriver/bin/Release/net10.0-windows/AutoTest.UiDriver.dll'),manifest.buildId,role
   ],{stdio:'pipe',windowsHide:true});
   let stderr='';child.stderr.on('data',b=>{stderr+=String(b).slice(0,2000);});
   const waiting:{resolve:(v:unknown)=>void;reject:(e:Error)=>void}[]=[];
@@ -47,7 +47,7 @@ export async function attach(context:BrowserContext,page:Page) {
   });
   await context.routeWebSocket('**/*',ws=>ws.close());
   await context.exposeBinding('__autoTestTransport',async (source,message:unknown)=>{
-    if(source.frame!==page.mainFrame()||!['https://autotest.example/desktop.html'].includes(source.frame.url()))
+    if(source.frame!==page.mainFrame()||source.frame.url()!=='https://autotest.example/'+role+'.html')
       throw new Error('Untrusted frame');
     return await send({message});
   });

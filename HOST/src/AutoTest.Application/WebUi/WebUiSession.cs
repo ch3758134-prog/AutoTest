@@ -7,6 +7,7 @@ using AutoTest.Core;
 using AutoTest.Contracts;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Testing;
+using AutoTest.Application.TestAuthoring;
 using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
 
@@ -36,7 +37,20 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Entry> _documents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Fingerprint, object Result)> _operations = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, JsonElement?> _operationScopes = new(StringComparer.Ordinal);
+    private sealed record OperationLookup(string OperationId);
+    private void RememberOperation(Message msg, string fingerprint, object result)
+    {
+        _operations.Add(msg.OperationId!, (fingerprint, result));
+        _operationScopes.Add(msg.OperationId!, msg.Scope?.Clone());
+    }
+    private void ClearOperations()
+    {
+        _operations.Clear();
+        _operationScopes.Clear();
+    }
     private readonly StepDescriptorCatalog _catalog = StepDescriptorCatalog.Builtins();
+    private readonly TestAuthoringUseCases _authoring = new();
     private Dictionary<string, MappingChoice> _choices = new(StringComparer.Ordinal);
     private string? _choiceProjectHash;
     private bool _ready;
@@ -95,7 +109,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         {
             await workspace.OpenAsync(manifest, ct);
             _documents.Clear(); _flash = null; _flashToken = null; _flashDirty = false;
-            _operations.Clear();
+            ClearOperations();
             return _grant = Guid.NewGuid().ToString("N");
         }
         finally { _gate.Release(); }
@@ -265,9 +279,29 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
             {
                 Require(_ready && msg.SessionId == _id, "STALE_SESSION", "页面会话已失效。");
                 Require(role == "desktop" || role == "production" &&
-                    (msg.Name.StartsWith("records.", StringComparison.Ordinal) || msg.Name == "production.describe"),
+                    (msg.Name.StartsWith("records.", StringComparison.Ordinal) ||
+                        msg.Name is "production.describe" or "operation.get"),
                     "NOT_ALLOWED", "此入口没有工程编辑权限。");
-                if (msg.Name == "production.describe")
+                if (msg.Name == "operation.get")
+                {
+                    var lookup = Parse<OperationLookup>(msg.Payload);
+                    Require(!string.IsNullOrWhiteSpace(lookup.OperationId) && lookup.OperationId.Length <= 128,
+                        "INVALID_MESSAGE", "操作身份无效。");
+                    if (_operations.TryGetValue(lookup.OperationId, out var operation))
+                    {
+                        var original = _operationScopes[lookup.OperationId];
+                        Require(original.HasValue == msg.Scope.HasValue &&
+                            (!original.HasValue || JsonElement.DeepEquals(original.Value, msg.Scope!.Value)),
+                            "NOT_ALLOWED", "操作作用域不匹配。");
+                        if (original is { } scope)
+                            Require(scope.TryGetProperty("projectId", out var projectId) &&
+                                workspace.Current is { } current && projectId.GetString() == Id(current.Definition.Id.Value),
+                                "STALE_REVISION", "操作所属工程已切换。");
+                        result = new { status = "completed", result = operation.Result };
+                    }
+                    else result = new { status = "unknown" };
+                }
+                else if (msg.Name == "production.describe")
                 {
                     Require(role == "production" && msg.Scope is null && msg.Payload is null &&
                         productionSnapshot is not null, "NOT_ALLOWED", "生产工位状态不可用。");
@@ -335,7 +369,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                         _choices.Clear(); _choiceProjectHash = null;
                     }
                     result = Project(workspace.Current!);
-                    _operations.Add(msg.OperationId!, (fingerprint, result));
+                    RememberOperation(msg, fingerprint, result);
                 }
                 else if (msg.Name == "workspace.choose")
                 {
@@ -348,7 +382,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     _documents.Clear();
                     _dbcDocuments.Clear();
                     _flash = null; _flashToken = null; _flashDirty = false;
-                    _operations.Clear();
+                    ClearOperations();
                     _grant = null;
                     result = Project(workspace.Current!);
                 }
@@ -432,6 +466,26 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     {
                         Require(_documents.ContainsKey(scope.AssetId), "NOT_FOUND", "文档尚未打开。");
                         result = await MappingListAsync(Parse<MappingQuery>(msg.Payload), ct);
+                    }
+                    else if (msg.Name is "test.plan" or "debug.capabilities")
+                    {
+                        _documents.TryGetValue(scope.AssetId, out var planEntry);
+                        Require(msg.Payload is null && planEntry is not null &&
+                            planEntry.Flow is null && scope.DocumentId == Id(planEntry.Edit.Current.Id.Value) &&
+                            msg.BaseRevision == planEntry.Revision.ToString(CultureInfo.InvariantCulture),
+                            "STALE_REVISION", "TEST 文档或修订已变化。");
+                        var source = planEntry!.Edit.Current;
+                        // Use the same pinned-flow expansion and compiler as the real runner.
+                        // This is a read-only preflight, with no station or device lease.
+                        var expanded = PublicFlowRuntimeExpander.Expand(current, source);
+                        var plan = _authoring.PrepareForExecution(expanded);
+                        result = new { revision = planEntry.Revision.ToString(CultureInfo.InvariantCulture),
+                            dirty = planEntry.Saved != planEntry.Revision,
+                            fingerprint = plan.Diagnostics.IsEmpty ? plan.Fingerprint : null,
+                            diagnostics = plan.Diagnostics.Take(200).ToArray(),
+                            diagnosticCount = plan.Diagnostics.Length,
+                            requiresPhysicalWrite = TestRunStepScope.RequiresPhysicalWrite(expanded),
+                            canExecute = false, reason = "离线审查不授予设备或运行权限。" };
                     }
                     else
                     {
@@ -644,7 +698,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                                 _documents.Remove(scope.AssetId);
                                 result = new { closed = true };
                             }
-                            _operations.Add(msg.OperationId!, (fingerprint, result));
+                            RememberOperation(msg, fingerprint, result);
                         }
                     }
                 }

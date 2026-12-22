@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { Catalog, Step, TestDocument, MappingPage, FlowParameter } from '../core/contracts';
+import type { Catalog, Step, TestDocument, MappingPage, FlowParameter, TestPlan } from '../core/contracts';
 
 type Phase=keyof TestDocument['phases'];
 type Place={phase:Phase;parentId:string|null;slot:string|null;index:number};
@@ -30,7 +30,8 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
 }
 const after=(p:Place):Place=>({...p,index:p.index+1});
 const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
-export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow,describeFlow}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+  preparePlan:()=>Promise<TestPlan>;
   flows:{assetId:string;name:string;revision:number}[];openFlow:(id:string)=>void;
   describeFlow:(id:string)=>Promise<{name:string;revision:number;parameters:FlowParameter[]}>;
   queryMappings:(query:string,offset:number)=>Promise<MappingPage>;
@@ -50,6 +51,13 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
   const [outputs,setOutputs]=useState<Record<string,string>>({});
   const [flowError,setFlowError]=useState('');
   const [parameterDraft,setParameterDraft]=useState<FlowParameter[]|null>(null);
+  const [plan,setPlan]=useState<TestPlan|null>(null);
+  const [planOpen,setPlanOpen]=useState(false),[planError,setPlanError]=useState('');
+  async function inspectPlan() {
+    setPlanOpen(true);setPlan(null);setPlanError('');
+    try {setPlan(await preparePlan());}
+    catch(e){setPlanError(e instanceof Error?e.message:String(e));}
+  }
   async function bindFlow(assetId:string,ins:Record<string,string>={},outs:Record<string,string>={}) {
     if(flowBinding && await change('test.apply',{action:'bindFlow',stepId:flowBinding.id,assetId,inputs:ins,outputs:outs})) {
       setFlowBinding(null);setFlowChoice(null);
@@ -161,6 +169,7 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
       <button disabled={busy||!selectedRow?.step||!canBind(selectedRow.step)} onClick={()=>selectedRow?.step&&openBinding(selectedRow.step)}>绑定对象</button>
       <button disabled={busy||selectedRow?.step?.type!=='CallPublicFlow'} onClick={()=>setFlowBinding(selectedRow!.step!)}>选择公共流程</button>
       {doc.kind==='flow'&&<button disabled={busy||doc.dirty} onClick={()=>setParameterDraft(doc.parameters.map(p=>({...p})))}>参数定义</button>}
+      {doc.kind==='test'&&<button disabled={busy} onClick={()=>void inspectPlan()}>运行预检</button>}
       <button className="primary" disabled={busy||!doc.dirty} onClick={()=>void change('document.save',null)}>保存</button>
     </div>
     <div className="tablehead step-grid"><span>序号</span><span>步骤</span><span>对象与参数</span><span>时序 / 类型</span></div>
@@ -193,6 +202,19 @@ export function TestEditor({doc,catalog,busy,change,queryMappings,flows,openFlow
       </div>
     </div>
     <footer className="statusbar">{selectedRow?.step?.name??'未选择步骤'} · {doc.dirty?'有未保存修改':'文档已保存'} · 修订 {doc.revision}</footer>
+    {planOpen&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="运行预检" className="dialog">
+      <h2>运行预检 · {doc.name}</h2>
+      {planError?<p role="alert">{planError}</p>:!plan?<p role="status">正在检查 TEST 计划…</p>:<>
+        <p>修订 {plan.revision} · {plan.dirty?'包含未保存修改':'已保存'} · {plan.requiresPhysicalWrite?'包含物理写入步骤':'无物理写入步骤'}</p>
+        {plan.fingerprint&&<p className="hash">计划 SHA-256 {plan.fingerprint}</p>}
+        {plan.diagnosticCount?<><p>预检发现 {plan.diagnosticCount} 项问题</p>
+          <ul>{plan.diagnostics.map((d,i)=><li key={i}>{d}</li>)}</ul>
+          {plan.diagnosticCount>plan.diagnostics.length&&<p>仅显示前 {plan.diagnostics.length} 项。</p>}</>:<p>计划结构预检通过。</p>}
+        <p>{plan.reason}</p>
+      </>}
+      <div className="dialog-actions"><button disabled>开始真实测试</button>
+        <button onClick={()=>setPlanOpen(false)}>关闭</button></div>
+    </section></div>}
     {menu&&<><div className="menu-dismiss" onClick={()=>setMenu(null)}/>
       <div className="context-menu" role="menu" style={{left:menu.x,top:menu.y}} onKeyDown={e=>{if(e.key==='Escape')setMenu(null);}}>
         <button role="menuitem" onClick={()=>edit(menu.row)}>编辑属性</button>
