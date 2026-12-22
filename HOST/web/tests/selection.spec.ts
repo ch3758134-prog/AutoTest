@@ -54,3 +54,24 @@ test('editor session copies steps across cases without system clipboard',async({
     await expect(page.getByRole('row',{name:'等待 2 Wait',exact:true})).toHaveCount(0);
   } finally {await driver.close();}
 });
+
+test('dragging a selected block shows the target and moves it in one undo entry',async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    await page.goto('https://autotest.example/desktop.html');
+    await page.getByRole('button',{name:'打开工程'}).click();
+    const row=(n:number)=>page.getByRole('row',{name:`等待 ${n} Wait`,exact:true});
+    await row(2).click();
+    await row(3).click({modifiers:['Shift']});
+    const box=await row(6).boundingBox();
+    expect(box).not.toBeNull();
+    await row(2).dragTo(row(6),{targetPosition:{x:30,y:box!.height-3}});
+    await expect.poll(()=>page.getByRole('row',{name:/等待 \d Wait/}).allTextContents())
+      .toEqual(expect.arrayContaining([expect.stringContaining('等待 2')]));
+    const order=async()=>await page.getByRole('row',{name:/等待 \d Wait/}).evaluateAll(
+      rows=>rows.map(r=>r.getAttribute('aria-label')));
+    await expect.poll(order).toEqual([1,4,5,6,2,3,7,8,9].map(n=>`等待 ${n} Wait`));
+    await page.getByRole('button',{name:'撤销'}).click();
+    await expect.poll(order).toEqual([1,2,3,4,5,6,7,8,9].map(n=>`等待 ${n} Wait`));
+  } finally {await driver.close();}
+});

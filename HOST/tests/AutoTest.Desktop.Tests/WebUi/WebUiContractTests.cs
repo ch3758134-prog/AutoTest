@@ -4,6 +4,8 @@ using AutoTest.Desktop.Projects;
 using AutoTest.Devices.Can;
 using AutoTest.Contracts;
 using AutoTest.Core;
+using AutoTest.Testing.Authoring;
+using System.Collections.Immutable;
 using Xunit;
 
 namespace AutoTest.Desktop.Tests.WebUi;
@@ -23,7 +25,7 @@ public sealed class WebUiContractTests
         public string Revision { get; set; } = "1";
         public object Scope => new { projectId = ProjectId, assetId = AssetId, documentId = DocumentId };
 
-        public static async Task<Fixture> CreateAsync()
+        public static async Task<Fixture> CreateAsync(bool large = false)
         {
             var root = Directory.CreateTempSubdirectory("AutoTest-WebContract-").FullName;
             try
@@ -31,6 +33,15 @@ public sealed class WebUiContractTests
                 var workspace = new ProjectWorkspaceService();
                 var project = await workspace.CreateAsync("合同工程", root);
                 await workspace.CreateTestProgramAsync("用例");
+                if (large)
+                {
+                    var asset = workspace.Current!.Definition.Assets.First(a => a.Kind == ProjectWorkspaceService.TestProgramKind);
+                    var editor = await workspace.OpenTestEditorAsync(asset.Id);
+                    var nodes = Enumerable.Range(0, 201).Select(i => StepNode.Create("Wait", "等待 " + i)
+                        .WithProperty("milliseconds", (3000 + i).ToString())).ToImmutableArray();
+                    await workspace.SaveTestEditorAsync(editor, editor.Document with
+                    { Phases = editor.Document.Phases.SetItem(TestPhase.Test, nodes) });
+                }
                 var session = new WebUiSession(workspace, "desktop", "contract-build",
                     _ => Task.FromResult<string?>(project.ManifestPath));
                 async Task<JsonElement> Send(object message)
@@ -74,6 +85,21 @@ public sealed class WebUiContractTests
     {
         Assert.True(reply.GetProperty("ok").GetBoolean(), reply.ToString());
         return reply.GetProperty("result");
+    }
+
+    [Fact]
+    public async Task LargeDocumentIndexesPropertiesAndRejectsStaleRowReads()
+    {
+        await using var f = await Fixture.CreateAsync(large: true);
+        var doc = Result(await f.Send("document.read", scope: new { projectId = f.ProjectId, assetId = f.AssetId }));
+        Assert.True(doc.GetProperty("indexed").GetBoolean());
+        var first = doc.GetProperty("phases").GetProperty("test")[0];
+        Assert.Empty(first.GetProperty("properties").EnumerateObject());
+        var id = first.GetProperty("id").GetString();
+        var rows = Result(await f.Send("document.rows", new { stepIds = new[] { id } }, f.Scope, "1"));
+        Assert.Equal("3000", rows.GetProperty("rows")[0].GetProperty("properties").GetProperty("milliseconds").GetString());
+        Assert.Equal("STALE_REVISION", Error(await f.Send("document.rows", new { stepIds = new[] { id } }, f.Scope, "2")));
+        Assert.Equal("NOT_FOUND", Error(await f.Send("document.rows", new { stepIds = new[] { Guid.NewGuid().ToString("D") } }, f.Scope, "1")));
     }
 
     [Fact]

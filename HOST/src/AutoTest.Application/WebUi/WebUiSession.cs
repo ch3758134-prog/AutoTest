@@ -90,6 +90,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         public StepEditTransaction Edit;
         public long Revision = 1;
         public long Saved = 1;
+        public long RowIndexRevision;
+        public Dictionary<StepId, StepNode>? RowIndex;
         public Entry(TestEditorSession session)
         {
             Session = session;
@@ -148,6 +150,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private sealed record StepSelectionRelative(string Action, string[] StepIds, string TargetId, bool After);
     private sealed record StepSelectionMove(string Action, string[] StepIds, int Direction);
     private sealed record ClipboardPlace(string Action, string Phase, string? ParentId, string? Slot, int Index);
+    private sealed record DocumentRows(string[] StepIds);
     private sealed record MappingQuery(string Query, int Offset);
     private sealed record BindMapping(string Action, string StepId, string ChoiceId);
     private sealed record BindFlow(string Action, string StepId, string AssetId,
@@ -275,9 +278,13 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     };
     private static object Snapshot(Entry e)
     {
-        static object Node(StepNode n) => new
+        // Large documents carry the structural index. Visible rows are read at
+        // this revision separately, so scrolling and edits do not resend every property.
+        var indexed = e.Edit.Current.Walk().Take(201).Count() > 200;
+        object Node(StepNode n) => new
         {
-            id = Id(n.Id.Value), n.Type, n.Name, n.Properties,
+            id = Id(n.Id.Value), n.Type, n.Name,
+            properties = indexed ? ImmutableDictionary<string, string>.Empty : n.Properties,
             slots = n.Slots.ToDictionary(s => s.Key, s => s.Value.Select(Node).ToArray())
         };
         return new
@@ -286,7 +293,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
             kind = e.Flow is null ? "test" : "flow",
             parameters = e.Flow?.Document.Parameters.Select(ParameterView).ToArray() ?? [],
             revision = e.Revision.ToString(CultureInfo.InvariantCulture),
-            dirty = e.Revision != e.Saved, canUndo = e.Edit.CanUndo, canRedo = e.Edit.CanRedo,
+            dirty = e.Revision != e.Saved, canUndo = e.Edit.CanUndo, canRedo = e.Edit.CanRedo, indexed,
             phases = Enum.GetValues<TestPhase>().ToDictionary(
                 p => p.ToString().ToLowerInvariant(), p => e.Edit.Current.Get(p).Select(Node).ToArray())
         };
@@ -531,6 +538,23 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     {
                         Require(_documents.ContainsKey(scope.AssetId), "NOT_FOUND", "文档尚未打开。");
                         result = await MappingListAsync(Parse<MappingQuery>(msg.Payload), ct);
+                    }
+                    else if (msg.Name == "document.rows")
+                    {
+                        Require(_documents.TryGetValue(scope.AssetId, out var rowEntry) &&
+                            scope.DocumentId == Id(rowEntry.Edit.Current.Id.Value) &&
+                            msg.BaseRevision == rowEntry.Revision.ToString(CultureInfo.InvariantCulture),
+                            "STALE_REVISION", "文档行所属的修订已变化。");
+                        var ids = StepSelectionIdentities(Parse<DocumentRows>(msg.Payload).StepIds).ToHashSet();
+                        if (rowEntry!.RowIndexRevision != rowEntry.Revision)
+                        {
+                            rowEntry.RowIndex = rowEntry.Edit.Current.Walk().ToDictionary(n => n.Id);
+                            rowEntry.RowIndexRevision = rowEntry.Revision;
+                        }
+                        Require(ids.All(rowEntry.RowIndex!.ContainsKey), "NOT_FOUND", "请求的步骤已不存在。");
+                        var nodes = ids.Select(id => rowEntry.RowIndex![id]).ToArray();
+                        result = new { revision = rowEntry.Revision.ToString(CultureInfo.InvariantCulture),
+                            rows = nodes.Select(n => new { id = Id(n.Id.Value), properties = n.Properties }).ToArray() };
                     }
                     else if (msg.Name == "test.clipboardCopy")
                     {

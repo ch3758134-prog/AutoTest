@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { Catalog, Step, TestDocument, MappingPage, FlowParameter, TestPlan } from '../core/contracts';
+import type { Catalog, Step, TestDocument, MappingPage, FlowParameter, TestPlan, DocumentRows } from '../core/contracts';
 
 type Phase=keyof TestDocument['phases'];
 type Place={phase:Phase;parentId:string|null;slot:string|null;index:number};
@@ -30,8 +30,9 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
 }
 const after=(p:Place):Place=>({...p,index:p.index+1});
 const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
-export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,queryMappings,flows,openFlow,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,queryRows,queryMappings,flows,openFlow,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
   copySteps:(ids:string[])=>Promise<boolean>;clipboardCount:number;
+  queryRows:(ids:string[])=>Promise<DocumentRows>;
   preparePlan:()=>Promise<TestPlan>;
   flows:{assetId:string;name:string;revision:number}[];openFlow:(id:string)=>void;
   describeFlow:(id:string)=>Promise<{name:string;revision:number;parameters:FlowParameter[]}>;
@@ -42,6 +43,8 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
   const anchor=useRef('');
   const dragIds=useRef<string[]>([]);
   const [drop,setDrop]=useState<{id:string;after:boolean}|null>(null);
+  const [rowCache,setRowCache]=useState<{revision:string;values:Record<string,Record<string,string>>}>({revision:'',values:{}});
+  const [rowError,setRowError]=useState(''),[rowRetry,setRowRetry]=useState(0);
   const [collapsed,setCollapsed]=useState<Set<string>>(new Set());
   const [palette,setPalette]=useState<Place|null>(null);
   const [query,setQuery]=useState('');
@@ -104,6 +107,34 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
   const rows=useMemo(()=>rowsFor(doc,collapsed),[doc,collapsed]);
   const virtual=useVirtualizer({count:rows.length,getScrollElement:()=>scroll.current,
     estimateSize:()=>38,getItemKey:i=>rows[i]?.key??i,overscan:8});
+  const visibleIds=virtual.getVirtualItems().flatMap(item=>rows[item.index]?.step?[rows[item.index]!.key]:[]).slice(0,200).join(',');
+  function cachedProperties(id:string) {return rowCache.revision===doc.revision?rowCache.values[id]:undefined;}
+  function cacheRows(result:DocumentRows) {
+    if(result.revision!==doc.revision)throw new Error('步骤行修订已变化。');
+    setRowCache(old=>{
+      const values={...(old.revision===result.revision?old.values:{}),...Object.fromEntries(result.rows.map(r=>[r.id,r.properties]))};
+      return {revision:result.revision,values:Object.fromEntries(Object.entries(values).slice(-1200))};
+    });
+  }
+  useEffect(()=>{
+    if(!doc.indexed||!visibleIds)return;
+    let active=true;
+    const missing=visibleIds.split(',').filter(id=>!cachedProperties(id));
+    if(!missing.length)return;
+    setRowError('');
+    void queryRows(missing).then(result=>{if(active)cacheRows(result);})
+      .catch(e=>{if(active)setRowError(e instanceof Error?e.message:String(e));});
+    return ()=>{active=false;};
+  },[doc.indexed,doc.revision,visibleIds,rowRetry]);
+  async function fullStep(step:Step):Promise<Step> {
+    if(!doc.indexed)return step;
+    const cached=cachedProperties(step.id);
+    if(cached)return {...step,properties:cached};
+    const result=await queryRows([step.id]);cacheRows(result);
+    const found=result.rows.find(r=>r.id===step.id);
+    if(!found)throw new Error('步骤行不存在。');
+    return {...step,properties:found.properties};
+  }
   const selectedRow=rows.find(r=>r.key===selected&&r.kind==='step');
   const descriptor=editing?catalog.types.find(t=>t.type===editing.type):undefined;
   function selectOnly(id:string) {
@@ -146,10 +177,21 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
     setCollapsed(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});
   }
   function openPalette(p:Place){setMenu(null);setQuery('');setPalette(p);}
-  function edit(row:Row) {
+  async function edit(row:Row) {
     if(!row.step)return;
-    setMenu(null);selectOnly(row.key);focusKey.current=row.key;setEditing(row.step);
-    setName(row.step.name);setProperties({...row.step.properties});
+    try {
+      const step=await fullStep(row.step);
+      setMenu(null);selectOnly(row.key);focusKey.current=row.key;setEditing(step);
+      setName(step.name);setProperties({...step.properties});
+    } catch(e){setRowError(e instanceof Error?e.message:String(e));}
+  }
+  async function openStep(row:Row) {
+    if(!row.step)return;
+    if(row.step.type==='CallPublicFlow') {
+      try {const step=await fullStep(row.step);if(step.properties.flowAssetId){openFlow(step.properties.flowAssetId);return;}}
+      catch(e){setRowError(e instanceof Error?e.message:String(e));return;}
+    }
+    await edit(row);
   }
   async function insert(key:string) {
     if(!palette)return;
@@ -249,12 +291,14 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
       <button className="primary" disabled={busy||!doc.dirty} onClick={()=>void change('document.save',null)}>保存</button>
     </div>
     <div className="tablehead step-grid"><span>序号</span><span>步骤</span><span>对象与参数</span><span>时序 / 类型</span></div>
+    {rowError&&<div className="error" role="alert">步骤读取失败：{rowError}<button onClick={()=>setRowRetry(n=>n+1)}>重试</button></div>}
     <div className="step-scroll" ref={scroll} role="treegrid" aria-label="测试步骤">
       <div style={{height:virtual.getTotalSize(),position:'relative'}}>
         {virtual.getVirtualItems().map(item=>{
           const row=rows[item.index];if(!row)return null;
           const s=row.step, hasChildren=s&&Object.keys(s.slots).length>0;
-          const summary=s?Object.entries(s.properties).filter(([k,v])=>v&&!k.startsWith('editor.')&&!k.startsWith('result.')).map(([k,v])=>k+'='+v).join(' · '):'';
+          const properties=s?(doc.indexed?cachedProperties(s.id):s.properties):undefined;
+          const summary=properties?Object.entries(properties).filter(([k,v])=>v&&!k.startsWith('editor.')&&!k.startsWith('result.')).map(([k,v])=>k+'='+v).join(' · '):'';
           return <div key={row.key} data-index={item.index} ref={virtual.measureElement}
             className={'tree-row '+row.kind+(selection.has(row.key)?' selected':'')+(drop?.id===row.key?(drop.after?' drop-after':' drop-before'):'')}
             style={{position:'absolute',top:0,left:0,width:'100%',transform:'translateY('+item.start+'px)'}}
@@ -263,14 +307,13 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
               onDragStart:(e:DragEvent)=>dragStart(e,row),onDragOver:(e:DragEvent)=>dragOver(e,row),
               onDrop:(e:DragEvent)=>dropOn(e,row),onDragEnd:()=>{dragIds.current=[];setDrop(null);},
               onKeyDown:(e:KeyboardEvent)=>navigate(e,row),
-              onClick:(e:MouseEvent)=>selectRow(row,e.shiftKey,e.ctrlKey||e.metaKey),onDoubleClick:()=>s.type==='CallPublicFlow'&&s.properties.flowAssetId?
-                openFlow(s.properties.flowAssetId):edit(row),onContextMenu:(e:MouseEvent)=>showMenu(e,row)}:{})}>
+              onClick:(e:MouseEvent)=>selectRow(row,e.shiftKey,e.ctrlKey||e.metaKey),onDoubleClick:()=>void openStep(row),onContextMenu:(e:MouseEvent)=>showMenu(e,row)}:{})}>
             {s ? <div className="step-grid">
               <span className="step-index">{item.index+1}</span>
               <span className="step-name" style={{paddingInlineStart:row.depth*12}}>
                 {hasChildren&&<button className="disclosure" aria-label={(collapsed.has(row.key)?'展开 ':'折叠 ')+s.name}
                   onClick={e=>{e.stopPropagation();toggle(row.key);}}>{collapsed.has(row.key)?'▸':'▾'}</button>}
-                {s.name}</span><span className="step-summary">{summary||'—'}</span><span>{s.type}</span>
+                {s.name}</span><span className="step-summary">{properties?summary||'—':'加载参数…'}</span><span>{s.type}</span>
             </div> : <div className="group-row" style={{paddingInlineStart:12+row.depth*12}}>
               <button className="disclosure" onClick={()=>toggle(row.key)} aria-label={(collapsed.has(row.key)?'展开 ':'折叠 ')+row.label}>{collapsed.has(row.key)?'▸':'▾'}</button>
               <strong>{row.label}</strong><span className="spacer"/>
