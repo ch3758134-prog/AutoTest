@@ -1105,6 +1105,7 @@ public sealed partial class AutomaticTestHomeViewModel
         // These flags preserve the existing release and cancellation gates.
         var periodicSessionClosed = false;
         var operatorCancelled = false;
+        var normalSequenceCompleted = false;
         var outcome = "未完成";
         // A production PASS/FAIL is a candidate until fixture release and the
         // complete HTML+JSON report succeed. Never persist terminal PASS early.
@@ -1568,6 +1569,10 @@ public sealed partial class AutomaticTestHomeViewModel
             // On a subsequent interruption the actual still-running sender
             // must be STOPPED instead of being masked by this UI phase change.
             periodicSessionClosed = !boardAfter.Running;
+            // Only the completed ordered sequence and its verified final
+            // controller state authorize the normal fixture-release path.
+            // A functional FAIL can complete normally; an interruption cannot.
+            normalSequenceCompleted = true;
             OperatorPeriodicStatus = boardAfter.Running
                 ? "TEST 用例已结束 · 主控 MCU 周期 CAN 保持 " +
                   boardAfter.Frames.Count + " 条"
@@ -1661,6 +1666,7 @@ public sealed partial class AutomaticTestHomeViewModel
                     periodicCloseout, stationOperationsMayHaveStarted, fixtureScopeGranted,
                     fixturePressComplete, fixtureActuationAttempted,
                     ignOnAttempted, ignOffConfirmed, fixtureRecoveryArmed,
+                    normalSequenceCompleted && failure is null,
                     () =>
                     {
                         AddOperatorEvent("请求 IGN OFF，准备受控释放夹具。");
@@ -1710,7 +1716,7 @@ public sealed partial class AutomaticTestHomeViewModel
             else if (physicalCloseout.ReleaseBlocked)
             {
                 ProductionFixtureState = "夹具释放条件未满足 · 需现场核查";
-                AddOperatorEvent("周期 CAN 停止确认、IGN、USB 会话或独占工位条件未满足，" +
+                AddOperatorEvent("正常序列完成、周期 CAN 停止确认、IGN、USB 会话或独占工位条件未满足，" +
                     "没有发送不安全的夹具释放命令；请核查实际机械状态。");
             }
             else if (fixtureActuationAttempted)

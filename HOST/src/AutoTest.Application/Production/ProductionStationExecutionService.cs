@@ -277,7 +277,7 @@ public static class ProductionStationExecutionService
             bool physicalAttempted, bool fixtureScopeGranted,
             bool fixturePressComplete, bool fixtureActuationAttempted,
             bool ignOnAttempted, bool ignOffPreviouslyConfirmed,
-            bool recoveryPreviouslyArmed,
+            bool recoveryPreviouslyArmed, bool normalSequenceCompleted,
             Action beforeIgnOff, Action onIgnOffAcknowledged,
             Action beforeFixtureRelease,
             Action<StationClampAction> beforeClampRelease,
@@ -343,7 +343,8 @@ public static class ProductionStationExecutionService
                     fixtureScopeGranted, fixturePressComplete, ignOff,
                     hardware.IsConnected &&
                     hardware.CurrentStationEpoch == expectedEpoch,
-                    hardware.IsTestRunApproved, hardware.IsFlashSecuritySensitive))
+                    hardware.IsTestRunApproved, hardware.IsFlashSecuritySensitive,
+                    normalSequenceCompleted))
             {
                 try
                 {
@@ -352,7 +353,7 @@ public static class ProductionStationExecutionService
                         "夹具释放操作记录失败");
                     await ReleaseFixtureWithEvidenceAsync(
                         hardware, plan, frozen, expectedEpoch, fixtureScopeGranted,
-                        fixturePressComplete, ignOff,
+                        fixturePressComplete, ignOff, normalSequenceCompleted,
                         action => ObserveCloseout(
                             () => beforeClampRelease(action),
                             StationOutputCloseoutStage.FixtureRelease,
@@ -464,6 +465,7 @@ public static class ProductionStationExecutionService
         HardwareConnectionService hardware, StationFixtureExecutionPlan plan,
         FrozenProductionPreparation frozen, long expectedEpoch,
         bool fixtureScopeGranted, bool pressComplete, bool ignOffConfirmed,
+        bool normalSequenceCompleted,
         Action<StationClampAction> beforePhysicalWrite,
         Action<StationClampAction, byte> afterAcknowledgement)
     {
@@ -476,7 +478,8 @@ public static class ProductionStationExecutionService
                 fixtureScopeGranted, pressComplete, ignOffConfirmed,
                 hardware.IsConnected &&
                 hardware.CurrentStationEpoch == expectedEpoch,
-                hardware.IsTestRunApproved, hardware.IsFlashSecuritySensitive))
+                hardware.IsTestRunApproved, hardware.IsFlashSecuritySensitive,
+                normalSequenceCompleted))
             throw new IOException(
                 "未满足释放夹具的当前 USB 会话、IGN OFF 或独占工位条件。");
         foreach (var action in plan.Release)

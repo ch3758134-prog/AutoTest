@@ -1229,6 +1229,16 @@ public sealed class InspectionRunFactsTests
         bool grant, bool pressComplete, bool ignOff, bool currentUsb,
         bool testBusy, bool flashBusy, bool allowed) =>
         Assert.Equal(allowed, InspectionRunFacts.CanRequestFixtureRelease(
-            grant, pressComplete, ignOff, currentUsb, testBusy, flashBusy));
+            grant, pressComplete, ignOff, currentUsb, testBusy, flashBusy,
+            normalSequenceCompleted: true));
+
+    [Fact]
+    public void InterruptedSequenceCannotUseNormalFixtureRelease()
+    {
+        Assert.False(InspectionRunFacts.CanRequestFixtureRelease(
+            fixtureGranted: true, pressComplete: true, ignOffConfirmed: true,
+            currentUsbSession: true, testOwnsBus: false, flashOwnsBus: false,
+            normalSequenceCompleted: false));
+    }
 
 }

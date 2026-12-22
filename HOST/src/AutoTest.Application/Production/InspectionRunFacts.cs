@@ -429,14 +429,15 @@ public static class InspectionRunFacts
         !testOwnsBus && !flashOwnsBus;
 
     /// <summary>
-    /// Releasing the actual clamp requires the same exclusive hardware
-    /// boundary AND an IGN OFF confirmation. A failed functional ECU
-    /// assertion does not prevent the controlled fixture release.
+    /// Releasing the actual clamp requires a completed normal sequence,
+    /// the exclusive hardware boundary and an IGN OFF confirmation. A
+    /// completed functional FAIL is distinct from an interrupted sequence.
     /// </summary>
     public static bool CanRequestFixtureRelease(
         bool fixtureGranted, bool pressComplete, bool ignOffConfirmed,
-        bool currentUsbSession, bool testOwnsBus, bool flashOwnsBus) =>
-        fixtureGranted && pressComplete && ignOffConfirmed &&
+        bool currentUsbSession, bool testOwnsBus, bool flashOwnsBus,
+        bool normalSequenceCompleted) =>
+        normalSequenceCompleted && fixtureGranted && pressComplete && ignOffConfirmed &&
         currentUsbSession && !testOwnsBus && !flashOwnsBus;
 
     public static bool StationReadyForTerminal(
