@@ -1,7 +1,10 @@
 using System.Text;
 using System.Text.Json;
 using AutoTest.Application.WebUi;
+using AutoTest.Contracts;
+using AutoTest.Core;
 using AutoTest.Desktop.Projects;
+using AutoTest.Specialists.Wave;
 using AutoTest.Testing.Authoring;
 
 // Private test control is carried on the parent process pipe only. The page
@@ -15,7 +18,8 @@ static WebUiSession CreateSession(string build, string path, string root) =>
     new WebUiSession(new ProjectWorkspaceService(), "desktop", build,
         ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(path); },
         chooseFolder: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); },
-        chooseDbc: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.dbc")); });
+        chooseDbc: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.dbc")); },
+        chooseWave: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.wave.json")); });
 
 try
 {
@@ -51,6 +55,24 @@ try
                         await workspace.SaveTestEditorAsync(opened, edit.Current);
                         session = CreateSession(buildId, manifest, root!);
                         session.EventPublished += Console.WriteLine;
+                        result = new { ok = true };
+                        break;
+                    case "seed-wave":
+                        if (manifest is null || root is null) throw new InvalidOperationException("Not initialized");
+                        var waveWorkspace = new ProjectWorkspaceService();
+                        var waveProject = await waveWorkspace.OpenAsync(manifest);
+                        var dbcAsset = waveProject.Definition.Assets.Single(a => a.Kind == ProjectWorkspaceService.DbcKind);
+                        var signal = new SignalRef(new AssetRef(dbcAsset.Id, AssetRevision.Create(dbcAsset.Revision),
+                            RevisionFingerprint.FromSha256(dbcAsset.Sha256)), BusRole.DutCan, 291, "Speed", "km/h");
+                        var origin = new TimePoint(DateTimeOffset.UtcNow, 0, TimeSource.Replay, TimeQuality.ReplayDerived);
+                        var buffer = new WaveSampleBuffer(signal, origin, 32);
+                        for (var i = 1; i <= 8; i++)
+                            buffer.Append(new SignalObservation(signal, i, "km/h",
+                                new TimePoint(origin.Utc.AddMilliseconds(i * 100), i, TimeSource.Replay, TimeQuality.ReplayDerived),
+                                EvidenceQuality.Derived, EvidenceRef.New(), false));
+                        var capture = new WaveEvidenceDocument(EvidenceRef.New(), "Capture", buffer.Snapshot(),
+                            null, null, null, null, null, null, null, null, DateTimeOffset.UtcNow);
+                        await File.WriteAllBytesAsync(Path.Combine(root, "fixture.wave.json"), WaveEvidenceCodec.Write(capture));
                         result = new { ok = true };
                         break;
                     case "reopen":
@@ -92,7 +114,9 @@ try
                                     signals = m.Signals.Select(s => new { name = s.Name, factor = s.Factor, offset = s.Offset,
                                         alias = dbc.Document.DisplayNames.SignalAlias(m.Id, s.Name) }).ToArray() }).ToArray() });
                         }
-                        result = new { ok = true, docs, flows, dbcs };
+                        var standards = new WaveReferenceCatalog(ProjectWavePaths.References(disk.RootDirectory))
+                            .ListStandards().Select(s => new { name = s.Name, channels = s.Channels.Count }).ToArray();
+                        result = new { ok = true, docs, flows, dbcs, standards };
                         break;
                     default: throw new InvalidOperationException("Unknown control");
                 }

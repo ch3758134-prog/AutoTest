@@ -17,7 +17,8 @@ namespace AutoTest.Application.WebUi;
 public sealed partial class WebUiSession(ProjectWorkspaceService workspace, string role, string buildId,
     Func<CancellationToken, Task<string?>>? chooseProject = null, Func<ICanFrameHub?>? canHub = null,
     Func<CancellationToken, Task<string?>>? chooseFolder = null,
-    Func<CancellationToken, Task<string?>>? chooseDbc = null) : IAsyncDisposable
+    Func<CancellationToken, Task<string?>>? chooseDbc = null,
+    Func<CancellationToken, Task<string?>>? chooseWave = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -262,7 +263,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     result = Project(workspace.Current ?? throw new UiError("NOT_FOUND", "工程未打开。"));
                 }
                 else if (msg.Name is "workspace.create" or "workspace.createTest" or
-                    "workspace.createFlow" or "workspace.importDbc")
+                    "workspace.createFlow" or "workspace.importDbc" or "workspace.importWave")
                 {
                     Require(!string.IsNullOrWhiteSpace(msg.OperationId) && msg.OperationId.Length <= 128,
                         "INVALID_MESSAGE", "缺少操作身份。");
@@ -296,6 +297,13 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                         }
                         else if (msg.Name == "workspace.createFlow")
                             await workspace.CreatePublicFlowAsync(Parse<NewResource>(msg.Payload).Name, ct);
+                        else if (msg.Name == "workspace.importWave")
+                        {
+                            Require(msg.Payload is null && chooseWave is not null, "NOT_ALLOWED", "波形文件选择不可用。");
+                            var file = await chooseWave!(ct);
+                            Require(file is not null, "NOT_FOUND", "已取消选择波形证据。");
+                            await workspace.ImportWaveEvidenceAsync(file!, ct);
+                        }
                         else
                         {
                             var replace = Parse<ImportDbc>(msg.Payload).Replace;
@@ -361,7 +369,9 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     Require(scope.ProjectId == Id(current.Definition.Id.Value), "STALE_REVISION", "工程已切换。");
                     Require(Guid.TryParseExact(scope.AssetId, "D", out var assetId) && assetId != Guid.Empty
                         && scope.AssetId == Id(assetId), "INVALID_MESSAGE", "资源身份无效。");
-                    if (msg.Name.StartsWith("dbc.", StringComparison.Ordinal))
+                    if (msg.Name.StartsWith("wave.", StringComparison.Ordinal))
+                        result = await WaveRequestAsync(msg, scope, assetId, ct);
+                    else if (msg.Name.StartsWith("dbc.", StringComparison.Ordinal))
                     {
                         result = await DbcRequestAsync(msg, scope, assetId, ct);
                     }

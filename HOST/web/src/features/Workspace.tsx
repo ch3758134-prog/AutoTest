@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bridge, type Role } from '../core/bridge';
 import { canState, document as documentSchema, project as projectSchema, mappingPage, flowDescription, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
 import { TestEditor } from './TestEditor';
 import { DbcEditor, dbcSnapshot, type DbcSnapshot } from './DbcEditor';
+import { WaveEvidence } from './WaveEvidence';
 import { WorkspaceLayout, CanMonitor } from './WorkspaceLayout';
 
 export function Workspace({role}:{role:Role}) {
@@ -15,9 +16,10 @@ export function Workspace({role}:{role:Role}) {
   const [asset,setAsset]=useState('');
   const [doc,setDoc]=useState<TestDocument|null>(null);
   const [dbc,setDbc]=useState<DbcSnapshot|null>(null);
+  const [waveId,setWaveId]=useState('');
   const [can,setCan]=useState<CanState|null>(null);
   const [status,setStatus]=useState('等待宿主');
-  const [createMode,setCreateMode]=useState<'project'|'test'|'flow'|'dbc'|null>(null);
+  const [createMode,setCreateMode]=useState<'project'|'test'|'flow'|'dbc'|'wave'|null>(null);
   const [createName,setCreateName]=useState('');
   const busyRef=useRef(false);
   useEffect(()=>{
@@ -55,7 +57,7 @@ export function Workspace({role}:{role:Role}) {
     await run(async()=>{
       const b=bridge.current!;
       const p=projectSchema.parse(await b.request('workspace.choose'));
-      setProject(p);setDoc(null);setDbc(null);setAsset('');setStatus('工程已打开');
+      setProject(p);setDoc(null);setDbc(null);setWaveId('');setAsset('');setStatus('工程已打开');
       const first=p.assets[0];
       if(first) {
         const d=documentSchema.parse(await b.request('document.read',undefined,{projectId:p.projectId,assetId:first.assetId}));
@@ -70,12 +72,14 @@ export function Workspace({role}:{role:Role}) {
       const b=bridge.current!;
       if(dbc)await b.request('dbc.close',{discard:false},{projectId:project.projectId,assetId:asset,documentId:dbc.documentId},dbc.revision,crypto.randomUUID());
       const resource=project.resources.find(r=>r.assetId===id);
-      if(resource?.kind==='dbc') {
+      if(resource?.kind==='wave') {
+        setWaveId(id);setAsset(id);setDoc(null);setDbc(null);setStatus('波形证据已选择');
+      } else if(resource?.kind==='dbc') {
         const d=dbcSnapshot.parse(await b.request('dbc.open',undefined,{projectId:project.projectId,assetId:id}));
-        setAsset(id);setDoc(null);setDbc(d);setStatus('DBC 已打开');
+        setWaveId('');setAsset(id);setDoc(null);setDbc(d);setStatus('DBC 已打开');
       } else {
         const d=documentSchema.parse(await b.request('document.read',undefined,{projectId:project.projectId,assetId:id}));
-        setAsset(id);setDbc(null);setDoc(d);setStatus('用例已打开');
+        setWaveId('');setAsset(id);setDbc(null);setDoc(d);setStatus('用例已打开');
       }
     });
   }
@@ -89,7 +93,7 @@ export function Workspace({role}:{role:Role}) {
   }
   if(role==='production')return <main className="app"><header className="top"><strong>AutoTest</strong><span>生产检测</span></header>
     <section className="empty"><h1>生产检测</h1><p>生产工作区尚未接入。当前离线审查入口不能启动检测。</p></section></main>;
-  function openCreate(mode:'project'|'test'|'flow'|'dbc') {
+  function openCreate(mode:'project'|'test'|'flow'|'dbc'|'wave') {
     setCreateName('');setCreateMode(mode);
   }
   async function create() {
@@ -98,12 +102,13 @@ export function Workspace({role}:{role:Role}) {
     const ok=await run(async()=>{
       if(doc?.dirty||dbc?.dirty)throw new Error('请先保存当前文档。');
       const name=mode==='project'?'workspace.create':mode==='test'?'workspace.createTest':
-        mode==='flow'?'workspace.createFlow':'workspace.importDbc';
-      const payload=mode==='dbc'?{replace:!!project?.resources.some(r=>r.kind==='dbc')}:{name:createName};
+        mode==='flow'?'workspace.createFlow':mode==='wave'?'workspace.importWave':'workspace.importDbc';
+      const payload=mode==='wave'?undefined:mode==='dbc'?{replace:!!project?.resources.some(r=>r.kind==='dbc')}:{name:createName};
       const scope=mode==='project'?undefined:{projectId:project?.projectId};
       const p=projectSchema.parse(await bridge.current!.request(name,payload,scope,undefined,crypto.randomUUID()));
       setProject(p);setStatus('工程资源已更新');
       if(dbc){setDbc(null);setAsset('');setDoc(null);}
+      setWaveId('');
       if(mode==='project'||mode==='test'||mode==='flow') {
         const target=mode==='flow'?p.resources.find(r=>r.kind==='public-flow'&&r.name===createName):
           mode==='test'?p.assets[p.assets.length-1]:p.assets[0];
@@ -142,19 +147,25 @@ export function Workspace({role}:{role:Role}) {
     if(!project)throw new Error('工程未打开。');
     return flowDescription.parse(await bridge.current!.request('flow.describe',undefined,{projectId:project.projectId,assetId:id}));
   }
+  const waveRequest=useCallback(async(name:string,payload?:unknown,mutate=false):Promise<unknown>=>{
+    if(!project||!waveId)throw new Error('波形证据尚未选择。');
+    return await bridge.current!.request(name,payload,{projectId:project.projectId,assetId:waveId},
+      undefined,mutate?crypto.randomUUID():undefined);
+  },[project?.projectId,waveId]);
   const navigation=<><button disabled={!ready||busy} onClick={()=>void choose()}>打开工程</button>
     <button disabled={!ready||busy} onClick={()=>openCreate('project')}>新建工程</button>
     <h2>{project?.name??'工程资源'}</h2>
     {project&&<><button disabled={busy} onClick={()=>openCreate('test')}>新建测试用例</button>
       <button disabled={busy} onClick={()=>openCreate('flow')}>新建公共流程</button>
-      <button disabled={busy} onClick={()=>openCreate('dbc')}>导入 DBC</button></>}
+      <button disabled={busy} onClick={()=>openCreate('dbc')}>导入 DBC</button>
+      <button disabled={busy} onClick={()=>openCreate('wave')}>导入波形证据</button></>}
     <div className="caption">测试用例</div>
     {project?.assets.map(a=><button className={'navitem '+(a.assetId===asset?'active':'')} key={a.assetId}
       disabled={busy} onClick={()=>void openAsset(a.assetId)}>{a.name}</button>)}
     {project?.resources.some(r=>r.kind!=='test-program')&&<><div className="caption">其他工程资源</div>
-      {project.resources.filter(r=>r.kind!=='test-program').map(r=>(r.kind==='public-flow'||r.kind==='dbc')?
+      {project.resources.filter(r=>r.kind!=='test-program').map(r=>(r.kind==='public-flow'||r.kind==='dbc'||r.kind==='wave')?
         <button className={'navitem '+(r.assetId===asset?'active':'')} key={r.assetId} disabled={busy}
-          onClick={()=>void openAsset(r.assetId)}>{r.name} <small>· {r.kind==='dbc'?'DBC':'公共流程'} r{r.revision}</small></button>:
+          onClick={()=>void openAsset(r.assetId)}>{r.name} <small>· {r.kind==='dbc'?'DBC':r.kind==='wave'?'波形证据':'公共流程'} r{r.revision}</small></button>:
         <div className="navitem" key={r.assetId}>{r.name} <small>· {r.kind} r{r.revision}</small></div>)}</>}</>;
   return <main className="app" onKeyDown={e=>{
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(doc?.dirty&&!busy)void change('document.save',null);else if(dbc?.dirty&&!busy)void dbcRequest('dbc.save',undefined,true).catch(e=>setError(String(e)));}
@@ -163,14 +174,14 @@ export function Workspace({role}:{role:Role}) {
     {error&&<div className="error" role="alert">{error}<button onClick={()=>setError('')} aria-label="关闭错误提示">×</button></div>}
     {createMode&&<div className="modal-backdrop"><form role="dialog" aria-modal="true" aria-label="创建或导入资源" className="dialog"
       onSubmit={e=>{e.preventDefault();void create();}}>
-      <h2>{createMode==='project'?'新建工程':createMode==='test'?'新建测试用例':createMode==='flow'?'新建公共流程':'导入 DBC'}</h2>
-      {createMode==='dbc'?<p>{project?.resources.some(r=>r.kind==='dbc')?'导入将替换当前工程的 DBC，请确认。':'选择要导入的 DBC 文件。'}</p>:
+      <h2>{createMode==='project'?'新建工程':createMode==='test'?'新建测试用例':createMode==='flow'?'新建公共流程':createMode==='wave'?'导入波形证据':'导入 DBC'}</h2>
+      {createMode==='wave'?<p>选择已记录的波形证据文件。导入不会启动采集。</p>:createMode==='dbc'?<p>{project?.resources.some(r=>r.kind==='dbc')?'导入将替换当前工程的 DBC，请确认。':'选择要导入的 DBC 文件。'}</p>:
         <label>名称<input autoFocus required maxLength={100} value={createName} onChange={e=>setCreateName(e.target.value)}/></label>}
       <div className="dialog-actions"><button type="button" onClick={()=>setCreateMode(null)}>取消</button>
         <button className="primary" disabled={busy}>确认</button></div>
     </form></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
-      {dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
+      {waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
           openFlow={id=>void openAsset(id)} describeFlow={describeFlow}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}
