@@ -29,9 +29,9 @@ flowchart TD
     L -->|工程师定位与改进| A
 ```
 
-## 交给 Luna
+## 继续研发
 
-> 接管 ch3758134-prog/AutoTest 的 experiment/astra 分支。读取该分支 AGENTS.md、系统设计和当前接续点。现在进入研发实施，允许看代码和大改上位机。按真实缺口连续研究、实施、验证并更新接续点，直到达到候选条件或只剩无法替代的外部条件。只写试验分支。
+> 在现有 AutoTest 的 experiment/astra 工作树核对远端并安全快进。读最新 AGENTS.md 和[当前接续点](docs/project-management/current/README.md)，按首项任务直接实施。每次实际改进都运行复查、提交、推送并回读。取得阶段性结果后继续，不能用“软件验证候选”代替用户操作验收。
 
 首个框架提交只调整项目文档。后续实现与验证以试验分支的实际提交和证据为准。会话内连续推进，换会话按远端记录恢复。R1 保持独立，main 为受控交付基线。
 
@@ -43,7 +43,7 @@ flowchart TD
 
 ## 本地验证参考
 
-仅在形成明确的试验候选、确认受测版本和本机目录后使用以下构建入口。构建命令只覆盖两套应用，完整测试和工位验收见[场景页](docs/project-management/current/README.md)。
+本地研发按当前任务构建并复测。先确认受测版本、工作树和输出目录。构建命令只覆盖两套应用，完整测试和工位验收见[场景页](docs/project-management/current/README.md)。
 
 以下为原 R1 记录的仓库根目录构建方式，使用 .NET SDK 10.0.400。后续按受测提交复核。
 
@@ -52,7 +52,7 @@ dotnet build HOST/src/AutoTest.Desktop/AutoTest.Desktop.csproj -c Release
 dotnet build HOST/src/AutoTest.Production/AutoTest.Production.csproj -c Release
 ```
 
-直接从各自的 `bin/Release/net10.0-windows/` 目录运行对应 EXE。不需要 Publish、CI 或额外的启动脚本。两个应用共享真实工位设备，不能同时占有主控。
+各自的 `bin/Release/net10.0-windows/` 为产物目录。UI 检查按接续页确认显式离线入口和外设隔离，再分别启动。不要双击默认入口试运行，不要从另一程序的输出目录或旧快捷方式启动。两程序不能同时占有主控。无须 Publish 或 CI。
 
 ## 工程数据
 
