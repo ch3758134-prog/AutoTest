@@ -88,6 +88,32 @@ public sealed class WebUiContractTests
     }
 
     [Fact]
+    public async Task PageReplacementRetainsDraftAndOperationButRevokesOldPage()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var inserted = Result(await f.Send("test.apply", new { action = "insert", key = "wait", phase = "test",
+            parentId = (string?)null, slot = (string?)null, index = 0 }, f.Scope, "1", "insert"));
+        var step = inserted.GetProperty("phases").GetProperty("test")[0].GetProperty("id").GetString()!;
+        Result(await f.Send("draft.write", new { stepId = step, name = "未应用", properties = new { milliseconds = "4321" } }, f.Scope, "2"));
+        Assert.Equal("STALE_REVISION", Error(await f.Send("draft.read", new { stepId = step }, f.Scope, "1")));
+        await f.Session.ReplacePageAsync();
+        Assert.Equal("STALE_SESSION", Error(await f.Send("draft.read", new { stepId = step }, f.Scope, "2")));
+        using var hello = JsonDocument.Parse(await f.Session.HandleAsync(JsonSerializer.Serialize(new {
+            v = 1, kind = "request", requestId = "new", name = "ui.hello", payload = new { buildId = "contract-build", entry = "desktop" }
+        }, Json)));
+        var sid = Result(hello.RootElement).GetProperty("sessionId").GetString()!;
+        Assert.NotEqual(f.SessionId, sid);
+        var resumed = Result(await f.Send("workspace.resume", session: sid));
+        Assert.Equal(f.AssetId, resumed.GetProperty("assetId").GetString());
+        var draft = Result(await f.Send("draft.read", new { stepId = step }, f.Scope, "2", session: sid));
+        Assert.Equal("4321", draft.GetProperty("draft").GetProperty("properties").GetProperty("milliseconds").GetString());
+        var outcome = Result(await f.Send("operation.get", new { operationId = "insert" }, f.Scope, session: sid));
+        Assert.Equal("completed", outcome.GetProperty("status").GetString());
+        Result(await f.Send("draft.clear", new { stepId = step }, f.Scope, "2", session: sid));
+        Assert.Equal(JsonValueKind.Null, Result(await f.Send("draft.read", new { stepId = step }, f.Scope, "2", session: sid)).GetProperty("draft").ValueKind);
+    }
+
+    [Fact]
     public async Task LargeDocumentIndexesPropertiesAndRejectsStaleRowReads()
     {
         await using var f = await Fixture.CreateAsync(large: true);

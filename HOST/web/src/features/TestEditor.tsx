@@ -30,7 +30,8 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
 }
 const after=(p:Place):Place=>({...p,index:p.index+1});
 const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
-export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,queryRows,queryMappings,flows,openFlow,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboardCount,queryRows,queryMappings,flows,openFlow,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+  stepDraft:(action:'read'|'write'|'clear',stepId:string,name?:string,properties?:Record<string,string>)=>Promise<{stepId:string;name:string;properties:Record<string,string>}|null>;
   copySteps:(ids:string[])=>Promise<boolean>;clipboardCount:number;
   queryRows:(ids:string[])=>Promise<DocumentRows>;
   preparePlan:(stepId?:string)=>Promise<TestPlan>;
@@ -52,6 +53,26 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
   const [menu,setMenu]=useState<{row:Row;x:number;y:number}|null>(null);
   const [name,setName]=useState('');
   const [properties,setProperties]=useState<Record<string,string>>({});
+  const draftChanged=useRef(false);
+  const [draftStatus,setDraftStatus]=useState('');
+  const draftQueue=useRef<Promise<unknown>>(Promise.resolve());
+  const draftTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  useEffect(()=>{
+    if(!editing||!draftChanged.current)return;
+    const timer=setTimeout(()=>{
+      draftQueue.current=draftQueue.current.then(()=>stepDraft('write',editing.id,name,properties))
+        .then(()=>setDraftStatus('临时草稿已保留，尚未应用。'))
+        .catch(e=>{setDraftStatus('临时草稿未确认，请核对输入。'+String(e));});
+    },200);
+    draftTimer.current=timer;
+    return ()=>clearTimeout(timer);
+  },[editing,name,properties]);
+  async function cancelEdit() {
+    if(!editing)return;
+    clearTimeout(draftTimer.current);
+    try {await draftQueue.current;await stepDraft('clear',editing.id);setEditing(null);draftChanged.current=false;}
+    catch(e){setRowError('无法清除临时草稿：'+String(e));}
+  }
   const [binding,setBinding]=useState<Step|null>(null);
   const [flowBinding,setFlowBinding]=useState<Step|null>(null);
   const [flowChoice,setFlowChoice]=useState<{id:string;parameters:FlowParameter[]}|null>(null);
@@ -183,8 +204,11 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
     if(!row.step)return;
     try {
       const step=await fullStep(row.step);
+      const draft=await stepDraft('read',step.id);
       setMenu(null);selectOnly(row.key);focusKey.current=row.key;setEditing(step);
-      setName(step.name);setProperties({...step.properties});
+      draftChanged.current=false;
+      setDraftStatus(draft?'已恢复临时草稿，请核对输入。':'');
+      setName(draft?.name??step.name);setProperties({...((draft?.properties)??step.properties)});
     } catch(e){setRowError(e instanceof Error?e.message:String(e));}
   }
   async function openStep(row:Row) {
@@ -413,21 +437,23 @@ export function TestEditor({doc,catalog,busy,change,copySteps,clipboardCount,que
       <div className="dialog-actions"><button onClick={()=>setPalette(null)}>取消</button></div>
     </section></div>}
     {editing&&descriptor&&<div className="modal-backdrop"><form role="dialog" aria-modal="true" aria-label="步骤属性" className="dialog"
-      onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setEditing(null);}}}
-      onSubmit={e=>{e.preventDefault();const values=Object.fromEntries(descriptor.parameters.filter(p=>p.kind!=='Mapping'&&editing.type!=='CallPublicFlow').map(p=>[p.key,properties[p.key]??p.defaultValue]));
-        void change('test.apply',{action:'properties',stepId:editing.id,name,properties:values}).then(ok=>{if(ok)setEditing(null);});}}>
+      onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();void cancelEdit();}}}
+      onSubmit={e=>{e.preventDefault();clearTimeout(draftTimer.current);const values=Object.fromEntries(descriptor.parameters.filter(p=>p.kind!=='Mapping'&&editing.type!=='CallPublicFlow').map(p=>[p.key,properties[p.key]??p.defaultValue]));
+        void draftQueue.current.then(()=>change('test.apply',{action:'properties',stepId:editing.id,name,properties:values}))
+          .then(ok=>{if(ok){setEditing(null);draftChanged.current=false;}});}}>
       <h2>步骤属性 · {editing.type}</h2>
-      <label>步骤名称<input autoFocus required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
+      <label>步骤名称<input autoFocus required maxLength={200} value={name} onChange={e=>{draftChanged.current=true;setName(e.target.value);}}/></label>
       <div className="inspector-fields">{descriptor.parameters.map(p=><label key={p.key}>{p.label}
         {editing.type==='CallPublicFlow' ? <input readOnly value={properties[p.key]??''}/> :
           p.kind==='Mapping' ? <input readOnly value={properties[p.key]??''} placeholder="通过绑定对象选择"/> :
           p.kind==='Choice'&&p.choices.length ? <select value={properties[p.key]??p.defaultValue}
-          onChange={e=>setProperties(v=>({...v,[p.key]:e.target.value}))}>{p.choices.map(c=><option key={c}>{c}</option>)}</select> :
+          onChange={e=>{draftChanged.current=true;setProperties(v=>({...v,[p.key]:e.target.value}));}}>{p.choices.map(c=><option key={c}>{c}</option>)}</select> :
           <input type={p.kind==='Integer'||p.kind==='Number'?'number':'text'} step={p.kind==='Integer'?1:'any'}
             {...(p.minimum!==null?{min:p.minimum}:{})} {...(p.maximum!==null?{max:p.maximum}:{})}
-            value={properties[p.key]??p.defaultValue} onChange={e=>setProperties(v=>({...v,[p.key]:e.target.value}))}/>}
+            value={properties[p.key]??p.defaultValue} onChange={e=>{draftChanged.current=true;setProperties(v=>({...v,[p.key]:e.target.value}));}}/>}
       </label>)}</div>
-      <div className="dialog-actions"><button type="button" onClick={()=>setEditing(null)}>取消</button>
+      {draftStatus&&<p role="status">{draftStatus}</p>}
+      <div className="dialog-actions"><button type="button" onClick={()=>void cancelEdit()}>取消</button>
         <button className="primary" disabled={busy}>应用属性</button></div>
     </form></div>}
   </>;

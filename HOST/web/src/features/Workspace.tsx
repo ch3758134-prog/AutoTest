@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { z } from 'zod';
 import { Bridge, type Role } from '../core/bridge';
 import { canState, document as documentSchema, documentRows, project as projectSchema, mappingPage, flowDescription, testPlan, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
 import { TestEditor } from './TestEditor';
@@ -41,6 +42,17 @@ export function Workspace({role}:{role:Role}) {
       if(!active) return;
       setCatalog(hello.catalog);setReady(true);setStatus('已连接宿主');
       if(role==='desktop') {
+        const restored=z.object({project:projectSchema.nullable(),assetId:z.string().nullable()})
+          .parse(await b.request('workspace.resume'));
+        if(!active)return;
+        if(restored.project) {
+          setProject(restored.project);
+          if(restored.assetId) {
+            const d=documentSchema.parse(await b.request('document.read',undefined,
+              {projectId:restored.project.projectId,assetId:restored.assetId}));
+            if(active){setAsset(restored.assetId);setDoc(d);setStatus('已恢复编辑会话，请核对最后输入。');}
+          }
+        }
         const snapshot=canState.parse(await b.request('view.subscribe',{topic:'can'}));
         stream=snapshot.streamId;
         if(active) setCan(old=>old && old.streamId===stream && BigInt(old.seq)>BigInt(snapshot.seq) ? old : snapshot);
@@ -109,6 +121,12 @@ export function Workspace({role}:{role:Role}) {
       if(typeof reply.count!=='number'||!Number.isInteger(reply.count)||reply.count<1)throw new Error('步骤副本回执无效。');
       setClipboardCount(reply.count);setStatus('已复制 '+reply.count+' 个步骤到编辑会话');
     });
+  }
+  async function stepDraft(action:'read'|'write'|'clear',stepId:string,name?:string,properties?:Record<string,string>) {
+    if(!doc)throw new Error('文档尚未打开。');
+    const payload=action==='write'?{stepId,name,properties}:{stepId};
+    return z.object({draft:z.object({stepId:z.string(),name:z.string(),properties:z.record(z.string(),z.string())}).nullable()})
+      .parse(await bridge.current!.request('draft.'+action,payload,scope(doc),doc.revision)).draft;
   }
   async function queryRows(ids:string[]) {
     if(!doc)throw new Error('请先打开测试用例。');
@@ -248,7 +266,7 @@ export function Workspace({role}:{role:Role}) {
         <button className="primary" disabled={busy}>确认</button></div>
     </form></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can} onPage={canPage}/>}>
-      {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} onDirty={setSpecialistDirty}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} copySteps={copySteps} clipboardCount={clipboardCount} queryRows={queryRows} queryMappings={queryMappings}
+      {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} onDirty={setSpecialistDirty}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} stepDraft={stepDraft} copySteps={copySteps} clipboardCount={clipboardCount} queryRows={queryRows} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
           openFlow={id=>void openAsset(id)} describeFlow={describeFlow}
           preparePlan={async stepId=>testPlan.parse(await bridge.current!.request('test.plan',stepId?{stepId}:undefined,scope(doc),doc.revision))}/> :

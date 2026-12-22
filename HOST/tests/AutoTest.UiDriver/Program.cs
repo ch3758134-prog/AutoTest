@@ -157,6 +157,11 @@ try
                         await File.WriteAllBytesAsync(Path.Combine(root, "fixture.wave.json"), WaveEvidenceCodec.Write(capture));
                         result = new { ok = true };
                         break;
+                    case "replace-page":
+                        if (session is null) throw new InvalidOperationException("Not initialized");
+                        await session.ReplacePageAsync();
+                        result = new { ok = true };
+                        break;
                     case "reopen":
                         if (manifest is null) throw new InvalidOperationException("Not initialized");
                         if (session is not null) await session.DisposeAsync();

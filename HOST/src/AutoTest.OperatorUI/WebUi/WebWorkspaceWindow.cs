@@ -28,11 +28,13 @@ public sealed class WebWorkspaceWindow : Window
     private readonly string _role;
     private readonly ProjectWorkspaceService _workspace;
     private readonly Func<ICanFrameHub?>? _canHub;
-    private readonly WebView2 _view = new();
+    private WebView2 _view = new();
     private readonly TextBlock _status = new() { Text = "正在加载工作区…", Margin = new Thickness(12) };
     private WebUiSession? _session;
     private string _entry = "";
     private bool _closed;
+    private bool _allowNavigation, _recovering, _recoveryAttempted;
+    private string _folder = "";
     private readonly ProductionWebHost? _production;
     private DispatcherTimer? _controlsTimer;
     private bool _shutdownInProgress, _shutdownComplete;
@@ -258,6 +260,7 @@ public sealed class WebWorkspaceWindow : Window
             using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder, "manifest.json")));
             var root = manifest.RootElement;
             var build = root.GetProperty("buildId").GetString() ?? throw new InvalidDataException("缺少构建标识。");
+            _build = build;
             if (root.GetProperty("protocolVersion").GetInt32() != 1) throw new InvalidDataException("界面协议版本不匹配。");
             foreach (var file in root.GetProperty("files").EnumerateObject())
             {
@@ -270,8 +273,21 @@ public sealed class WebWorkspaceWindow : Window
                 if (!hash.Equals(file.Value.GetString(), StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("界面资源校验失败：" + file.Name);
             }
+            _folder = folder;
             _entry = "https://" + Host + "/" + _role + ".html";
-            var data = Path.Combine(Path.GetTempPath(), "AutoTest-WebView", _role, Environment.ProcessId.ToString());
+            await AttachViewAsync();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _status.Text = "无法加载本地工作区：" + error.Message;
+            _status.Visibility = Visibility.Visible;
+        }
+    }
+
+    private async Task AttachViewAsync()
+    {
+            var data = Path.Combine(Path.GetTempPath(), "AutoTest-WebView", _role,
+                Environment.ProcessId.ToString(), Guid.NewGuid().ToString("N"));
             var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: data);
             await _view.EnsureCoreWebView2Async(environment);
             if (_closed) return;
@@ -280,14 +296,16 @@ public sealed class WebWorkspaceWindow : Window
             core.Settings.AreDefaultScriptDialogsEnabled = false;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
-            core.SetVirtualHostNameToFolderMapping(Host, folder, CoreWebView2HostResourceAccessKind.Deny);
+            core.SetVirtualHostNameToFolderMapping(Host, _folder, CoreWebView2HostResourceAccessKind.Deny);
             core.NavigationStarting += (_, e) =>
             {
                 // A live editing session owns its in-memory documents. Reload
                 // through a new window so an in-flight save cannot cross generations.
-                if (_session is not null || !string.Equals(e.Uri, _entry, StringComparison.Ordinal))
+                if (!_allowNavigation || !string.Equals(e.Uri, _entry, StringComparison.Ordinal))
                 { e.Cancel = true; return; }
-                _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub, ChooseFolderAsync,
+                _allowNavigation = false;
+                if (_session is not null) return;
+                _session = new WebUiSession(_workspace, _role, _build, ChooseAsync, _canHub, ChooseFolderAsync,
                     ChooseDbcAsync, ChooseWaveAsync, ChooseFirmwareAsync, ChooseRecordsAsync,
                     ct => ChooseRecordFolderAsync(false, ct), ct => ChooseRecordFolderAsync(true, ct),
                     _production?.Snapshot, ChooseUdsAsync, SaveUdsAsync);
@@ -298,19 +316,71 @@ public sealed class WebWorkspaceWindow : Window
             core.DownloadStarting += (_, e) => { e.Cancel = true; };
             core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
             core.WebMessageReceived += OnMessage;
-            core.ProcessFailed += (_, _) => { _status.Text = "界面进程发生故障，请关闭并重新打开窗口。"; _status.Visibility = Visibility.Visible; };
+            core.ProcessFailed += (_, e) => OnProcessFailed(e.ProcessFailedKind);
             core.NavigationCompleted += (_, e) =>
             {
                 _status.Text = e.IsSuccess ? "" : "界面加载失败：" + e.WebErrorStatus;
                 _status.Visibility = e.IsSuccess ? Visibility.Collapsed : Visibility.Visible;
             };
+            _allowNavigation = true;
             core.Navigate(_entry);
+    }
+
+    private string _build = "";
+
+    private void OnProcessFailed(CoreWebView2ProcessFailedKind kind)
+    {
+        if (_closed || _recovering) return;
+        // Auxiliary process failures do not invalidate the top-level document.
+        if (kind is not (CoreWebView2ProcessFailedKind.RenderProcessExited or
+            CoreWebView2ProcessFailedKind.RenderProcessUnresponsive or CoreWebView2ProcessFailedKind.BrowserProcessExited)) return;
+        _recovering = true;
+        _status.Text = "界面发生故障，正在隔离页面。原生停止入口仍可使用。";
+        _status.Visibility = Visibility.Visible;
+        _ = Dispatcher.BeginInvoke(new Action(() => _ = RecoverPageAsync(kind)));
+    }
+
+    private async Task RecoverPageAsync(CoreWebView2ProcessFailedKind kind)
+    {
+        try
+        {
+            // Wait for accepted work to settle before rotating the page identity.
+            // The existing session retains documents and operation outcomes.
+            if (_session is { } session) await session.ReplacePageAsync();
+            if (_closed) return;
+            if (_recoveryAttempted)
+            {
+                _status.Text = "界面再次发生故障。请核对操作结果并关闭窗口。";
+                return;
+            }
+            _recoveryAttempted = true;
+            if (kind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+            {
+                _allowNavigation = true;
+                _view.CoreWebView2.Reload();
+            }
+            else
+            {
+                // A browser process exit requires a new WebView. Use a distinct
+                // profile so the replacement cannot attach to the failed process.
+                var grid = (Grid)Content;
+                var old = _view;
+                var row = Grid.GetRow(old);
+                grid.Children.Remove(old);
+                old.Dispose();
+                _view = new WebView2();
+                Grid.SetRow(_view, row);
+                grid.Children.Insert(0, _view);
+                await AttachViewAsync();
+            }
+            _status.Text = "已重新加载界面，请核对最后输入和已受理操作。";
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _status.Text = "无法加载本地工作区：" + error.Message;
+            _status.Text = "界面恢复失败，请核对操作结果：" + error.Message;
             _status.Visibility = Visibility.Visible;
         }
+        finally { _recovering = false; }
     }
 
     private void OnEvent(string json)
@@ -326,13 +396,14 @@ public sealed class WebWorkspaceWindow : Window
 
     private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        if (_closed || _session is null || !string.Equals(e.Source, _entry, StringComparison.Ordinal) ||
+        if (_closed || _recovering || _session is null || !string.Equals(e.Source, _entry, StringComparison.Ordinal) ||
             !string.Equals(_view.CoreWebView2.Source, _entry, StringComparison.Ordinal)) return;
         var session = _session;
+        var sessionId = session.SessionId;
         try
         {
             var response = await session.HandleAsync(e.WebMessageAsJson);
-            if (!_closed && ReferenceEquals(session, _session) && string.Equals(_view.CoreWebView2.Source, _entry, StringComparison.Ordinal))
+            if (!_closed && !_recovering && ReferenceEquals(session, _session) && sessionId == session.SessionId && string.Equals(_view.CoreWebView2.Source, _entry, StringComparison.Ordinal))
                 _view.CoreWebView2.PostWebMessageAsJson(response);
         }
         catch (Exception error) when (error is not OutOfMemoryException)

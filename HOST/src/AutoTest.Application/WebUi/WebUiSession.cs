@@ -34,9 +34,32 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 64
     };
-    private readonly string _id = Guid.NewGuid().ToString("N");
+    private string _id = Guid.NewGuid().ToString("N");
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Entry> _documents = new(StringComparer.Ordinal);
+    private sealed record StepDraft(string StepId, string Name, Dictionary<string, string> Properties);
+    private readonly Dictionary<(string Asset, string Revision, string Step), StepDraft> _drafts = new();
+    private string? _lastDocumentAsset;
+
+    // Retain domain edits and operation outcomes across a renderer replacement.
+    // No action is replayed. The previous page loses its session identity.
+    public async Task ReplacePageAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            _ready = false;
+            _id = Guid.NewGuid().ToString("N");
+            _transfers.Clear();
+            if (_monitor is { } monitor)
+            {
+                _monitor = null;
+                monitor.Changed -= PublishCan;
+                await monitor.DisposeAsync();
+            }
+        }
+        finally { _gate.Release(); }
+    }
     private sealed record StepClipboard(string ProjectId, ImmutableArray<StepNode> Trees,
         ImmutableArray<TestTargetMapping> Mappings);
     private StepClipboard? _stepClipboard;
@@ -110,7 +133,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     public string SessionId => _id;
     public bool IsReady => _ready;
     public bool HasPendingOperation => _gate.CurrentCount == 0;
-    public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty || _keysDirty || _manualCanDirty;
+    public bool HasUnsavedChanges => _drafts.Count > 0 || _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty || _keysDirty || _manualCanDirty;
 
     // Only the native file picker or the isolated test controller may grant a
     // project. The returned token is scoped to this session and contains no path.
@@ -120,7 +143,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         try
         {
             await workspace.OpenAsync(manifest, ct);
-            _documents.Clear(); _stepClipboard = null; _flash = null; _flashToken = null; _flashDirty = false;
+            _documents.Clear(); _drafts.Clear(); _lastDocumentAsset = null; _stepClipboard = null; _flash = null; _flashToken = null; _flashDirty = false;
             ClearOperations();
             return _grant = Guid.NewGuid().ToString("N");
         }
@@ -375,6 +398,12 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     Require(msg.Scope is null && msg.Payload is null, "INVALID_MESSAGE", "工程请求无效。");
                     result = Project(workspace.Current ?? throw new UiError("NOT_FOUND", "工程未打开。"));
                 }
+                else if (msg.Name == "workspace.resume")
+                {
+                    Require(msg.Scope is null && msg.Payload is null, "INVALID_MESSAGE", "恢复请求无效。");
+                    result = new { project = workspace.Current is { } current ? Project(current) : null,
+                        assetId = _lastDocumentAsset is { } last && _documents.ContainsKey(last) ? last : null };
+                }
                 else if (msg.Name is "workspace.create" or "workspace.createTest" or
                     "workspace.createFlow" or "workspace.importDbc" or "workspace.importWave")
                 {
@@ -395,7 +424,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                         var folder = await chooseFolder!(ct);
                         Require(folder is not null, "NOT_FOUND", "已取消选择目录。");
                         await workspace.CreateAsync(create.Name, folder!, ct);
-                    _documents.Clear(); _stepClipboard = null; _dbcDocuments.Clear(); _flash = null; _flashToken = null; _flashDirty = false; _choices.Clear(); _choiceProjectHash = null;
+                    _documents.Clear(); _drafts.Clear(); _lastDocumentAsset = null; _stepClipboard = null; _dbcDocuments.Clear(); _flash = null; _flashToken = null; _flashDirty = false; _choices.Clear(); _choiceProjectHash = null;
                     }
                     else
                     {
@@ -440,7 +469,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     var path = await chooseProject!(ct);
                     Require(path is not null, "NOT_FOUND", "已取消选择工程。");
                     await workspace.OpenAsync(path!, ct);
-                    _documents.Clear();
+                    _documents.Clear(); _drafts.Clear(); _lastDocumentAsset = null;
                 _stepClipboard = null;
                     _dbcDocuments.Clear();
                     _flash = null; _flashToken = null; _flashDirty = false;
@@ -533,7 +562,32 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                             else throw new UiError("NOT_ALLOWED", "此资源不支持步骤编辑。");
                             _documents.Add(scope.AssetId, existing);
                         }
+                        _lastDocumentAsset = scope.AssetId;
                         result = Snapshot(existing);
+                    }
+                    else if (msg.Name is "draft.read" or "draft.write" or "draft.clear")
+                    {
+                        Require(_documents.TryGetValue(scope.AssetId, out var draftEntry) &&
+                            scope.DocumentId == Id(draftEntry.Edit.Current.Id.Value) &&
+                            msg.BaseRevision == draftEntry.Revision.ToString(CultureInfo.InvariantCulture),
+                            "STALE_REVISION", "草稿所属文档或修订已变化。");
+                        var stepId = msg.Name == "draft.write" ? Parse<StepDraft>(msg.Payload).StepId
+                            : Parse<PlanSelection>(msg.Payload).StepId;
+                        Require(Guid.TryParseExact(stepId, "D", out _) &&
+                            draftEntry!.Edit.Current.Walk().Any(n => Id(n.Id.Value) == stepId),
+                            "NOT_FOUND", "草稿步骤不存在。");
+                        var key = (scope.AssetId, msg.BaseRevision!, stepId);
+                        if (msg.Name == "draft.write")
+                        {
+                            var draft = Parse<StepDraft>(msg.Payload);
+                            Require(draft.Name is not null && draft.Name.Length <= 200 && draft.Properties is not null &&
+                                draft.Properties.Count <= 64 && draft.Properties.All(p => p.Key.Length <= 128 && p.Value is not null && p.Value.Length <= 4096),
+                                "INVALID_MESSAGE", "草稿内容无效。");
+                            Require(_drafts.ContainsKey(key) || _drafts.Count < 200, "BUSY", "临时草稿数量已达上限。");
+                            _drafts[key] = draft;
+                        }
+                        else if (msg.Name == "draft.clear") _drafts.Remove(key);
+                        result = new { draft = _drafts.GetValueOrDefault(key) };
                     }
                     else if (msg.Name == "mapping.list")
                     {
@@ -801,6 +855,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                                         break;
                                     default: throw new UiError("NOT_ALLOWED", "不支持的编辑操作。");
                                 }
+                                foreach (var key in _drafts.Keys.Where(k => k.Asset == scope.AssetId && k.Revision == msg.BaseRevision).ToArray()) _drafts.Remove(key);
                                 e.Revision++;
                                 result = Snapshot(e);
                             }
@@ -848,6 +903,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                             {
                                 Require(e.Saved == e.Revision, "STALE_REVISION", "文档有未保存修改。");
                                 _documents.Remove(scope.AssetId);
+                                foreach (var key in _drafts.Keys.Where(k => k.Asset == scope.AssetId).ToArray()) _drafts.Remove(key);
+                                if (_lastDocumentAsset == scope.AssetId) _lastDocumentAsset = null;
                                 result = new { closed = true };
                             }
                             RememberOperation(msg, fingerprint, result);
