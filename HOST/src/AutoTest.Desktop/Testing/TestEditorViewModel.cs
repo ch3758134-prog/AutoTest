@@ -555,6 +555,23 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
     private TestDocument? _dirtyCurrentInstance;
     private string? _dirtySavedBytes;
     private bool _dirtyCached;
+    private TestDocument? _serializedCurrentInstance;
+    private string? _serializedCurrentBytes;
+
+    // Tree refresh and command state both need the same canonical content.
+    // A transaction swaps immutable documents on edit/undo/redo, so serialize
+    // each current instance once and reuse it throughout that UI update.
+    private string SerializeCurrentDocument()
+    {
+        var current = _transaction.Current;
+        if (!ReferenceEquals(current, _serializedCurrentInstance))
+        {
+            var bytes = TestDocumentCodec.Serialize(current);
+            _serializedCurrentBytes = bytes;
+            _serializedCurrentInstance = current;
+        }
+        return _serializedCurrentBytes!;
+    }
 
     public bool IsDirty
     {
@@ -573,10 +590,10 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
             var current = _transaction.Current;
             if (!ReferenceEquals(current, _dirtyCurrentInstance))
             {
-                _dirtyCurrentInstance = current;
                 _dirtyCached = !ReferenceEquals(current, saved) &&
-                    !string.Equals(TestDocumentCodec.Serialize(current),
+                    !string.Equals(SerializeCurrentDocument(),
                         _dirtySavedBytes, StringComparison.Ordinal);
+                _dirtyCurrentInstance = current;
             }
             return _dirtyCached;
         }
@@ -2131,7 +2148,7 @@ public sealed class TestEditorViewModel : BindableBase, IDisposable
 
     private void RefreshTree(StepId? preferred)
     {
-        var projectedDocument = TestDocumentCodec.Serialize(_transaction.Current);
+        var projectedDocument = SerializeCurrentDocument();
         var documentChanged = _lastProjectedDocument is not null &&
             !string.Equals(_lastProjectedDocument, projectedDocument, StringComparison.Ordinal);
         _lastProjectedDocument = projectedDocument;

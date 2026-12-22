@@ -54,7 +54,9 @@ public sealed class TestEditorInteractionStateTests
         Assert.Contains("ReferenceEquals(saved, _dirtySavedInstance)", source);
         Assert.Contains("ReferenceEquals(current, _dirtyCurrentInstance)", source);
         Assert.Contains("_dirtySavedBytes = TestDocumentCodec.Serialize(saved)", source);
-        Assert.Contains("TestDocumentCodec.Serialize(current)", source);
+        Assert.Contains("ReferenceEquals(current, _serializedCurrentInstance)", source);
+        Assert.Contains("var projectedDocument = SerializeCurrentDocument()", source);
+        Assert.Contains("!string.Equals(SerializeCurrentDocument()", source);
     }
 
     [Fact]
