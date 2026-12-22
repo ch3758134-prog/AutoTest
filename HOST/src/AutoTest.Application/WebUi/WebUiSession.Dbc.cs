@@ -15,6 +15,7 @@ public sealed partial class WebUiSession
     private readonly Dictionary<string, DbcEntry> _dbcDocuments = new(StringComparer.Ordinal);
     private sealed record DbcSearch(string Query, int Offset);
     private sealed record DbcMessageRequest(uint Id);
+    private sealed record DbcPreview(uint Id, string Hex, string? Signal, double? Value);
     private sealed record DbcSignalEdit(uint Id, string Name, double Factor, double Offset, string? Alias, int StartBit, int BitLength, bool Intel, bool Signed, double Minimum, double Maximum, string Unit, string Receiver);
     private sealed record DbcMessageEdit(uint Id, string Name, int Dlc, string Transmitter, string? Alias);
     private sealed record DbcClose(bool Discard);
@@ -77,6 +78,26 @@ public sealed partial class WebUiSession
                 transmitter = m.Transmitter, signals = m.Signals.Select(s => new
                 { s.Name, s.StartBit, s.BitLength, s.Intel, s.Signed, s.Factor, s.Offset, s.Minimum, s.Maximum,
                     s.Unit, s.Receiver, s.Multiplexer, alias = doc.DisplayNames.ExplicitSignalAlias(m.Id, s.Name), displayName = doc.DisplayNames.SignalLabel(m, s) }).ToArray() };
+        }
+        if (msg.Name == "dbc.preview")
+        {
+            var preview = Parse<DbcPreview>(msg.Payload);
+            var message = doc.Model.FindMessage(preview.Id);
+            Require(preview.Hex is not null && preview.Hex.Length <= 64, "INVALID_MESSAGE", "CAN 数据长度无效。");
+            var bytes = DbcCanMessageEncoder.Encode(message, "HEX:" + preview.Hex);
+            var canEditSignals = message.Signals.All(s => string.IsNullOrEmpty(s.Multiplexer));
+            if (preview.Signal is not null)
+            {
+                Require(canEditSignals && preview.Value is double value && double.IsFinite(value),
+                    "INVALID_MESSAGE", "复用报文或信号值不支持此操作。");
+                var signal = doc.Model.FindSignal(message.Id, preview.Signal);
+                Require(preview.Value!.Value >= signal.Minimum && preview.Value.Value <= signal.Maximum,
+                    "INVALID_MESSAGE", "物理值超出 DBC 范围。");
+                DbcSignalCodec.EncodePhysical(signal, preview.Value.Value, bytes);
+            }
+            return new { hex = Convert.ToHexString(bytes), canEditSignals,
+                signals = canEditSignals ? message.Signals.Select(s => new { name = s.Name,
+                    value = DbcSignalCodec.DecodePhysical(s, bytes), s.Unit, s.Minimum, s.Maximum }).ToArray() : [] };
         }
         Require(!string.IsNullOrWhiteSpace(msg.OperationId) && msg.OperationId.Length <= 128,
             "INVALID_MESSAGE", "缺少操作身份。");

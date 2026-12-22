@@ -10,6 +10,13 @@ test('edit a project DBC signal, save and reopen the verified revision', async({
     await page.getByRole('button',{name:'确认'}).click();
     await page.getByRole('button',{name:/fixture · DBC/}).click();
     await expect(page.getByRole('heading',{name:'Status'})).toBeVisible();
+    await page.getByRole('button',{name:'CAN 数据预览'}).click();
+    await page.getByLabel('DATA (HEX)').fill('0A00000000000000');
+    await page.getByRole('button',{name:'解析数据'}).click();
+    await expect(page.getByLabel(/Speed/)).toHaveValue('10');
+    await page.getByLabel(/Speed/).fill('42');
+    await page.getByRole('button',{name:'编码信号'}).click();
+    await expect(page.getByLabel('DATA (HEX)')).toHaveValue('2A00000000000000');
     await page.getByRole('row',{name:/Speed/}).getByRole('button',{name:'编辑'}).click();
     await page.getByLabel('系数').fill('2');
     await page.getByLabel('偏置').fill('1');

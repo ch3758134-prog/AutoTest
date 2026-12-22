@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { CanPayloadEditor } from './CanPayloadEditor';
 
 export const dbcSnapshot=z.object({documentId:z.string().uuid(),name:z.string(),revision:z.string(),
   assetRevision:z.number().int(),dirty:z.boolean(),canEdit:z.boolean(),canSave:z.boolean(),unsupported:z.array(z.string())});
@@ -18,6 +19,7 @@ export function DbcEditor({doc,busy,request,discard}:{doc:DbcSnapshot;busy:boole
   const [offset,setOffset]=useState(0);
   const [page,setPage]=useState<z.infer<typeof pageSchema>|null>(null);
   const [selected,setSelected]=useState<number|null>(null);
+  const [previewOpen,setPreviewOpen]=useState(false);
   const [detail,setDetail]=useState<Detail|null>(null);
   const [edit,setEdit]=useState<{kind:'message'|'signal';name:string;alias:string;factor:string;offset:string}|null>(null);
   const [signalFields,setSignalFields]=useState<Detail['signals'][number]|null>(null);
@@ -77,6 +79,7 @@ export function DbcEditor({doc,busy,request,discard}:{doc:DbcSnapshot;busy:boole
           <button disabled={!page||offset+100>=page.total} onClick={()=>setOffset(offset+100)}>下一页</button></div>
       </aside>
       <section>{detail?<><div className="toolbar"><h2>{detail.name}</h2><span className="badge">{detail.hex}</span>
+        <button disabled={busy} onClick={()=>setPreviewOpen(v=>!v)}>CAN 数据预览</button>
         <button disabled={busy} onClick={()=>{setMessageFields({name:detail.name,dlc:String(detail.dlc),transmitter:detail.transmitter});setEdit({kind:'message',name:detail.name,alias:detail.alias,factor:'',offset:''});}}>编辑报文</button></div>
         <p className="caption">发送节点 · {detail.transmitter}　DLC {detail.dlc}</p>
         <div className="dbc-signals"><table><thead><tr><th>信号</th><th>位 / 长度</th><th>系数</th><th>偏置</th><th>单位</th><th>操作</th></tr></thead>
@@ -84,6 +87,7 @@ export function DbcEditor({doc,busy,request,discard}:{doc:DbcSnapshot;busy:boole
             <td>{s.startBit} / {s.bitLength}</td><td>{s.factor}</td><td>{s.offset}</td><td>{s.unit}</td>
             <td><button disabled={busy} onClick={()=>{setSignalFields(s);setEdit({kind:'signal',name:s.name,alias:s.alias,
               factor:String(s.factor),offset:String(s.offset)});}}>编辑</button></td></tr>)}</tbody></table></div>
+        {previewOpen&&<CanPayloadEditor key={detail.id+":"+doc.revision} id={detail.id} dlc={detail.dlc} request={request}/>}
       </>:<p className="empty">选择报文查看信号。</p>}</section>
     </div>
     {confirmDiscard&&<div className="modal-backdrop"><section className="dialog" role="dialog" aria-label="放弃 DBC 修改"><p>放弃尚未保存的 DBC 修改并重新读取原件？</p><div className="dialog-actions"><button onClick={()=>setConfirmDiscard(false)}>取消</button><button onClick={()=>{void discard().then(()=>setConfirmDiscard(false)).catch(e=>setError(String(e)));}}>确认放弃</button></div></section></div>}
