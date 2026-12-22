@@ -19,7 +19,8 @@ static WebUiSession CreateSession(string build, string path, string root) =>
         ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(path); },
         chooseFolder: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(root); },
         chooseDbc: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.dbc")); },
-        chooseWave: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.wave.json")); });
+        chooseWave: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.wave.json")); },
+        chooseFirmware: ct => { ct.ThrowIfCancellationRequested(); return Task.FromResult<string?>(Path.Combine(root, "fixture.hex")); });
 
 try
 {
@@ -44,6 +45,8 @@ try
                         await File.WriteAllTextAsync(Path.Combine(root, "fixture.dbc"),
                             "VERSION \"\"\nNS_ :\nBS_:\nBU_: ECU Tester\nBO_ 291 Status: 8 ECU\n" +
                             " SG_ Speed : 0|8@1+ (1,0) [0|255] \"km/h\" Tester\n");
+                        await File.WriteAllTextAsync(Path.Combine(root, "fixture.hex"),
+                            ":0400000001020304F2\n:00000001FF\n");
                         foreach (var name in new[] { "准备", "静态驻车", "静态释放", "熄火驻车" })
                             await workspace.CreateTestProgramAsync(name);
                         var first = workspace.Current!.Definition.Assets.First(a => a.Kind == ProjectWorkspaceService.TestProgramKind);
@@ -116,7 +119,10 @@ try
                         }
                         var standards = new WaveReferenceCatalog(ProjectWavePaths.References(disk.RootDirectory))
                             .ListStandards().Select(s => new { name = s.Name, channels = s.Channels.Count }).ToArray();
-                        result = new { ok = true, docs, flows, dbcs, standards };
+                        var flash = await AutoTest.Specialists.Flash.NativeFlashProfileStore.LoadAsync(disk.RootDirectory);
+                        result = new { ok = true, docs, flows, dbcs, standards,
+                            flash = flash is null ? null : new { model = flash.Profile.EcuModelCode,
+                                revision = flash.Profile.Revision, firmwareSha = flash.Profile.FirmwareSha256 } };
                         break;
                     default: throw new InvalidOperationException("Unknown control");
                 }

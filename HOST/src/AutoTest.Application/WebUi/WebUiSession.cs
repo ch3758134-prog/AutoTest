@@ -18,7 +18,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     Func<CancellationToken, Task<string?>>? chooseProject = null, Func<ICanFrameHub?>? canHub = null,
     Func<CancellationToken, Task<string?>>? chooseFolder = null,
     Func<CancellationToken, Task<string?>>? chooseDbc = null,
-    Func<CancellationToken, Task<string?>>? chooseWave = null) : IAsyncDisposable
+    Func<CancellationToken, Task<string?>>? chooseWave = null,
+    Func<CancellationToken, Task<string?>>? chooseFirmware = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -76,7 +77,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     }
     public string SessionId => _id;
     public bool HasPendingOperation => _gate.CurrentCount == 0;
-    public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty);
+    public bool HasUnsavedChanges => _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty;
 
     // Only the native file picker or the isolated test controller may grant a
     // project. The returned token is scoped to this session and contains no path.
@@ -86,7 +87,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         try
         {
             await workspace.OpenAsync(manifest, ct);
-            _documents.Clear();
+            _documents.Clear(); _flash = null; _flashToken = null; _flashDirty = false;
             _operations.Clear();
             return _grant = Guid.NewGuid().ToString("N");
         }
@@ -282,7 +283,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                         var folder = await chooseFolder!(ct);
                         Require(folder is not null, "NOT_FOUND", "已取消选择目录。");
                         await workspace.CreateAsync(create.Name, folder!, ct);
-                        _documents.Clear(); _dbcDocuments.Clear(); _choices.Clear(); _choiceProjectHash = null;
+                    _documents.Clear(); _dbcDocuments.Clear(); _flash = null; _flashToken = null; _flashDirty = false; _choices.Clear(); _choiceProjectHash = null;
                     }
                     else
                     {
@@ -329,10 +330,13 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     await workspace.OpenAsync(path!, ct);
                     _documents.Clear();
                     _dbcDocuments.Clear();
+                    _flash = null; _flashToken = null; _flashDirty = false;
                     _operations.Clear();
                     _grant = null;
                     result = Project(workspace.Current!);
                 }
+                else if (msg.Name.StartsWith("workspace.flash", StringComparison.Ordinal))
+                    result = await FlashRequestAsync(msg, ct);
                 else if (msg.Name == "view.subscribe")
                 {
                     var topic = Parse<ViewTopic>(msg.Payload);

@@ -114,6 +114,18 @@ public sealed class WebWorkspaceWindow : Window
         });
     }
 
+    private async Task<string?> ChooseFirmwareAsync(CancellationToken ct)
+    {
+        return await Dispatcher.InvokeAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var dialog = new OpenFileDialog { Title = "选择固件",
+                Filter = "固件 (*.hex;*.s19;*.srec;*.bin)|*.hex;*.s19;*.srec;*.bin",
+                CheckFileExists = true, Multiselect = false };
+            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        });
+    }
+
     private async Task InitializeAsync()
     {
         try
@@ -151,7 +163,7 @@ public sealed class WebWorkspaceWindow : Window
                 // through a new window so an in-flight save cannot cross generations.
                 if (_session is not null || !string.Equals(e.Uri, _entry, StringComparison.Ordinal))
                 { e.Cancel = true; return; }
-                _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub, ChooseFolderAsync, ChooseDbcAsync, ChooseWaveAsync);
+                _session = new WebUiSession(_workspace, _role, build, ChooseAsync, _canHub, ChooseFolderAsync, ChooseDbcAsync, ChooseWaveAsync, ChooseFirmwareAsync);
                 _session.EventPublished += OnEvent;
             };
             core.FrameNavigationStarting += (_, e) => e.Cancel = true;

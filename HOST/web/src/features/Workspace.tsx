@@ -4,6 +4,7 @@ import { canState, document as documentSchema, project as projectSchema, mapping
 import { TestEditor } from './TestEditor';
 import { DbcEditor, dbcSnapshot, type DbcSnapshot } from './DbcEditor';
 import { WaveEvidence } from './WaveEvidence';
+import { FlashWorkspace } from './FlashWorkspace';
 import { WorkspaceLayout, CanMonitor } from './WorkspaceLayout';
 
 export function Workspace({role}:{role:Role}) {
@@ -17,6 +18,8 @@ export function Workspace({role}:{role:Role}) {
   const [doc,setDoc]=useState<TestDocument|null>(null);
   const [dbc,setDbc]=useState<DbcSnapshot|null>(null);
   const [waveId,setWaveId]=useState('');
+  const [specialist,setSpecialist]=useState<'flash'|null>(null);
+  const [specialistDirty,setSpecialistDirty]=useState(false);
   const [can,setCan]=useState<CanState|null>(null);
   const [status,setStatus]=useState('等待宿主');
   const [createMode,setCreateMode]=useState<'project'|'test'|'flow'|'dbc'|'wave'|null>(null);
@@ -55,9 +58,10 @@ export function Workspace({role}:{role:Role}) {
   }
   async function choose() {
     await run(async()=>{
+      if(specialistDirty)throw new Error('请先保存或放弃当前配置。');
       const b=bridge.current!;
       const p=projectSchema.parse(await b.request('workspace.choose'));
-      setProject(p);setDoc(null);setDbc(null);setWaveId('');setAsset('');setStatus('工程已打开');
+      setProject(p);setDoc(null);setDbc(null);setWaveId('');setSpecialist(null);setAsset('');setStatus('工程已打开');
       const first=p.assets[0];
       if(first) {
         const d=documentSchema.parse(await b.request('document.read',undefined,{projectId:p.projectId,assetId:first.assetId}));
@@ -68,10 +72,11 @@ export function Workspace({role}:{role:Role}) {
   async function openAsset(id:string) {
     if(!project||id===asset)return;
     await run(async()=>{
-      if(doc?.dirty||dbc?.dirty)throw new Error('请先保存当前文档。');
+      if(doc?.dirty||dbc?.dirty||specialistDirty)throw new Error('请先保存或放弃当前文档。');
       const b=bridge.current!;
       if(dbc)await b.request('dbc.close',{discard:false},{projectId:project.projectId,assetId:asset,documentId:dbc.documentId},dbc.revision,crypto.randomUUID());
       const resource=project.resources.find(r=>r.assetId===id);
+      setSpecialist(null);
       if(resource?.kind==='wave') {
         setWaveId(id);setAsset(id);setDoc(null);setDbc(null);setStatus('波形证据已选择');
       } else if(resource?.kind==='dbc') {
@@ -100,7 +105,7 @@ export function Workspace({role}:{role:Role}) {
     if(!createMode)return;
     const mode=createMode;
     const ok=await run(async()=>{
-      if(doc?.dirty||dbc?.dirty)throw new Error('请先保存当前文档。');
+      if(doc?.dirty||dbc?.dirty||specialistDirty)throw new Error('请先保存或放弃当前文档。');
       const name=mode==='project'?'workspace.create':mode==='test'?'workspace.createTest':
         mode==='flow'?'workspace.createFlow':mode==='wave'?'workspace.importWave':'workspace.importDbc';
       const payload=mode==='wave'?undefined:mode==='dbc'?{replace:!!project?.resources.some(r=>r.kind==='dbc')}:{name:createName};
@@ -108,7 +113,7 @@ export function Workspace({role}:{role:Role}) {
       const p=projectSchema.parse(await bridge.current!.request(name,payload,scope,undefined,crypto.randomUUID()));
       setProject(p);setStatus('工程资源已更新');
       if(dbc){setDbc(null);setAsset('');setDoc(null);}
-      setWaveId('');
+      setWaveId('');setSpecialist(null);
       if(mode==='project'||mode==='test'||mode==='flow') {
         const target=mode==='flow'?p.resources.find(r=>r.kind==='public-flow'&&r.name===createName):
           mode==='test'?p.assets[p.assets.length-1]:p.assets[0];
@@ -152,13 +157,23 @@ export function Workspace({role}:{role:Role}) {
     return await bridge.current!.request(name,payload,{projectId:project.projectId,assetId:waveId},
       undefined,mutate?crypto.randomUUID():undefined);
   },[project?.projectId,waveId]);
+  const flashRequest=useCallback(async(name:string,payload?:unknown,mutate=false):Promise<unknown>=>{
+    if(!project)throw new Error('工程未打开。');
+    return await bridge.current!.request(name,payload,{projectId:project.projectId},
+      undefined,mutate?crypto.randomUUID():undefined);
+  },[project?.projectId]);
+  function openFlash() {
+    if(doc?.dirty||dbc?.dirty||specialistDirty){setError('请先保存或放弃当前文档。');return;}
+    setError('');setSpecialist('flash');setWaveId('');setDoc(null);setDbc(null);setAsset('');
+  }
   const navigation=<><button disabled={!ready||busy} onClick={()=>void choose()}>打开工程</button>
     <button disabled={!ready||busy} onClick={()=>openCreate('project')}>新建工程</button>
     <h2>{project?.name??'工程资源'}</h2>
     {project&&<><button disabled={busy} onClick={()=>openCreate('test')}>新建测试用例</button>
       <button disabled={busy} onClick={()=>openCreate('flow')}>新建公共流程</button>
       <button disabled={busy} onClick={()=>openCreate('dbc')}>导入 DBC</button>
-      <button disabled={busy} onClick={()=>openCreate('wave')}>导入波形证据</button></>}
+      <button disabled={busy} onClick={()=>openCreate('wave')}>导入波形证据</button>
+      <button disabled={busy} onClick={openFlash}>烧录配置</button></>}
     <div className="caption">测试用例</div>
     {project?.assets.map(a=><button className={'navitem '+(a.assetId===asset?'active':'')} key={a.assetId}
       disabled={busy} onClick={()=>void openAsset(a.assetId)}>{a.name}</button>)}
@@ -181,7 +196,7 @@ export function Workspace({role}:{role:Role}) {
         <button className="primary" disabled={busy}>确认</button></div>
     </form></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can}/>}>
-      {waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
+      {specialist==='flash' ? <FlashWorkspace request={flashRequest} onDirty={setSpecialistDirty}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} request={waveRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
           openFlow={id=>void openAsset(id)} describeFlow={describeFlow}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}
