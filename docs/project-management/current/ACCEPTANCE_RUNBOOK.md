@@ -2,23 +2,24 @@
 
 ## WebView2 离线软件候选
 
-固定产品源码 [893e92d6de08a71428a3503add070ba12f217ff0](https://github.com/ch3758134-prog/AutoTest/commit/893e92d6de08a71428a3503add070ba12f217ff0)。本机完成 Release 及无头软件验证。**G2/G3/G4 尚未批准，G5 为 NO-GO。** 正式程序默认保留原生工位入口。文档提交可晚于产品 SHA，复现时须核对源码版本及清单。
+固定产品源码 [08b4ee4a64e32d182155fcd8a7cac57676415130](https://github.com/ch3758134-prog/AutoTest/commit/08b4ee4a64e32d182155fcd8a7cac57676415130)。本机完成 Release 及无头软件验证。**G2/G3/G4 尚未批准，G5 为 NO-GO。** 正式程序默认保留原生工位入口。文档提交可晚于产品 SHA，复现时须核对源码版本及清单。
 
 ### 软件证据
 
-- Windows SDK 10.0.400、Node 24.14.1、npm 11.12.1。执行 `HOST/tools/Verify-WebUi.ps1 -Scope Full`，全解决方案 Release 0 错误、0 警告，1597 项 .NET 测试通过，0 失败、0 跳过。前端类型检查、2 项单测、构建和 41 项无头 Playwright 测试通过。
-- 覆盖真实 C# 请求处理器与隔离文件的编辑、保存重开、失效拒绝、草稿恢复、CAN 只读投影、历史查询与生产状态展示。运行预检和状态展示不能证明实体执行通过。浏览器页面恢复已测试，Windows WebView2 进程故障恢复尚未实测。
-- 全量日志 `%TEMP%\astra-fixed-893e92d6-full.log`，逐命令日志和构建输出在 `%TEMP%\AutoTest-WebUi-ec46de4af2554f18af282eea5836cf71`。这些是本机临时证据，迁移机器时需重新构建。
-- 两端 Web 清单的 sourceRevision 均为上述 SHA，buildId 为 `0d1f6c7a4a2fcc3ae6c242da4539aa9f7735242cf15d42c332f612caa15c15c9`，逐文件 SHA-256 核对无差异。
-- 本机工程端 EXE 位于上述临时输出的 `build\bin\AutoTest.Desktop\release\AutoTest.Desktop.exe`，SHA-256 `DC3DCC21E478237E18CB58BA3E2ACA37347203803226787A73BF7DB84796E901`。
-- 本机生产端 EXE 位于同一输出的 `build\bin\AutoTest.Production\release\AutoTest.Production.exe`，SHA-256 `84DD374770D7329431D2BA5E1EB4E0E5EA7EFA9CDD9198F1E5CCD70CBE15CFC2`。
+- Windows SDK 10.0.400、Node 24.14.1、npm 11.12.1。执行 `HOST/tools/Verify-WebUi.ps1 -Scope Full`，全解决方案 Release 0 错误、0 警告，1597 项 .NET 测试通过，0 失败、0 跳过。前端类型检查、2 项单测、构建和 43 项无头 Playwright 测试通过。
+- 覆盖真实 C# 请求处理器与隔离文件的编辑、保存重开、失效拒绝、草稿恢复、CAN 只读投影、历史查询与生产状态展示。波形 A/B 拖动预览仅在释放后读取原始数据；多路标准核对 DBC、时钟与共同观测区间，无重叠反例被拒绝。运行预检和状态展示不能证明实体执行通过。浏览器页面恢复已测试，Windows WebView2 进程故障恢复尚未实测。
+- 性能检查由 `npm run test:perf` 执行并包含在 Full 中。隔离 1400 步 TEST 的 30 次有效选择 DOM 提交 P95 为 29.5 ms；30 次波形预览到下一帧 P95 为 0.3 ms，拖动期间 0 次请求。35 次监视订阅均收到释放回执。数据规模和无头测量不能证明真实屏幕呈现或工位性能。
+- 全量日志 `%TEMP%\astra-fixed-08b4ee4a-full.log`，逐命令日志和构建输出在 `%TEMP%\AutoTest-WebUi-2e5d641c79a74eb6a2b0be979c31432f`。这些是本机临时证据，迁移机器时需重新构建。
+- 两端 Web 清单的 sourceRevision 均为上述 SHA，buildId 为 `d6b3a1ee244c5d80e06042c2997bd7df60b765efb258ba1f8a8a8435b3ce6eaa`，逐文件 SHA-256 核对无差异。
+- 本机工程端 EXE 位于上述临时输出的 `build\bin\AutoTest.Desktop\release\AutoTest.Desktop.exe`，SHA-256 `FB27B4EF7287F2213CF5E1DC4A7D603FF0519AE30CE8197F3F8FAE75D5566295`。
+- 本机生产端 EXE 位于同一输出的 `build\bin\AutoTest.Production\release\AutoTest.Production.exe`，SHA-256 `0DE471A6EDEE44EEE168DE2C15ACD97B03661EAA69FD4411072DC1C6BF525C86`。
 
 ### 负责人离线窗口验收
 
 由负责人在具备 WebView2 Runtime 的 Windows 上执行。只使用隔离工程副本。两个参数同时存在时才进入 Web 审查路径；离线模式不连接设备。以下命令使用本机已核验的输出，临时文件不存在时先在指定产品 SHA 的干净检出中重新运行验证。重建后的资源构建 ID 和 EXE 摘要可能随提交或构建环境变化，应重新核对清单。
 
 ~~~powershell
-$build = Join-Path $env:TEMP 'AutoTest-WebUi-ec46de4af2554f18af282eea5836cf71\build\bin'
+$build = Join-Path $env:TEMP 'AutoTest-WebUi-2e5d641c79a74eb6a2b0be979c31432f\build\bin'
 & "$build\AutoTest.Desktop\release\AutoTest.Desktop.exe" --offline-ui-review --web-ui-review
 & "$build\AutoTest.Production\release\AutoTest.Production.exe" --offline-ui-review --web-ui-review
 ~~~
