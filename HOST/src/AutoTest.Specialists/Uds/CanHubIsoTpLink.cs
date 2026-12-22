@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Threading.Channels;
 using AutoTest.Contracts;
 using AutoTest.Core;
+using AutoTest.Devices.Can;
 
 namespace AutoTest.Specialists.Uds;
 
@@ -9,7 +10,8 @@ namespace AutoTest.Specialists.Uds;
 // permitted at UdsClient; no programming operation can use this physical link.
 public sealed class CanHubIsoTpLink : IIsoTpFrameLink, IAsyncDisposable
 {
-    private readonly ICanFrameHub _hub;
+    private readonly CanFrameHub _hub;
+    private readonly CanFrameHub.Subscription _subscription;
     private readonly UdsEndpointProfile _profile;
     private readonly LeaseToken _lease;
     private readonly Channel<byte[]> _rx = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(256)
@@ -17,22 +19,25 @@ public sealed class CanHubIsoTpLink : IIsoTpFrameLink, IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _pump;
     private int _closed;
-    public CanHubIsoTpLink(ICanFrameHub hub, UdsEndpointProfile profile, LeaseToken lease)
+    public CanHubIsoTpLink(CanFrameHub hub, UdsEndpointProfile profile, LeaseToken lease)
     {
         UdsEndpointProfileValidator.ValidateAddressing(profile);
         _hub = hub ?? throw new ArgumentNullException(nameof(hub));
         _profile = profile; _lease = lease;
         if (lease.Owner is null || lease.ExpiresUtc <= DateTimeOffset.UtcNow)
             throw new ArgumentException("Expired or invalid CAN lease.",nameof(lease));
-        _pump = Task.Run(PumpAsync);
+        // Register this exact receiver before exposing the link to a caller.
+        // SubscriberCount can change because of unrelated observers.
+        _subscription = hub.OpenSubscription(new CanSubscriptionSpec(profile.Role,
+            ImmutableArray.Create(profile.ResponseCanId),
+            CanBackpressurePolicy.DropWithLossFact, 256));
+        _pump = PumpAsync();
     }
     private async Task PumpAsync()
     {
         try
         {
-            var spec = new CanSubscriptionSpec(_profile.Role,
-                ImmutableArray.Create(_profile.ResponseCanId),CanBackpressurePolicy.DropWithLossFact,256);
-            await foreach (var observation in _hub.SubscribeAsync(spec,_stop.Token).ConfigureAwait(false))
+            await foreach (var observation in _subscription.ReadAllAsync(_stop.Token).ConfigureAwait(false))
             {
                 if (observation.SessionGeneration != _lease.SessionGeneration)
                     throw new IOException("CAN session generation changed.");
@@ -48,6 +53,7 @@ public sealed class CanHubIsoTpLink : IIsoTpFrameLink, IAsyncDisposable
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested) { _rx.Writer.TryComplete(); }
         catch (Exception ex) { _rx.Writer.TryComplete(ex); }
+        finally { await _subscription.DisposeAsync().ConfigureAwait(false); }
     }
     public async ValueTask SendAsync(ReadOnlyMemory<byte> data, CancellationToken ct)
     {
@@ -70,6 +76,10 @@ public sealed class CanHubIsoTpLink : IIsoTpFrameLink, IAsyncDisposable
         _stop.Cancel();
         try { await _pump.ConfigureAwait(false); }
         catch (OperationCanceledException) { }
-        _stop.Dispose();
+        finally
+        {
+            await _subscription.DisposeAsync().ConfigureAwait(false);
+            _stop.Dispose();
+        }
     }
 }

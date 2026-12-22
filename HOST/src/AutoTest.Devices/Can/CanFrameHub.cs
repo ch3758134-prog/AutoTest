@@ -48,18 +48,49 @@ public sealed class CanFrameHub : ICanFrameHub, IDisposable
             }
         }
     }
+    // Registration is synchronous so a diagnostic owner can establish its
+    // own RX path before transmitting. Another listener's count cannot
+    // establish readiness of this subscription.
+    public sealed class Subscription : IAsyncDisposable
+    {
+        private readonly CanFrameHub _owner;
+        private readonly Subscriber _listener;
+        private int _closed;
+        internal Subscription(CanFrameHub owner, CanSubscriptionSpec spec)
+        {
+            _owner = owner;
+            if (spec.Capacity <= 0) throw new ArgumentOutOfRangeException(nameof(spec));
+            if (spec.Backpressure != CanBackpressurePolicy.DropWithLossFact)
+                throw new NotSupportedException("BlockProducer is unsafe on the shared receive path.");
+            _listener = new Subscriber { Spec = spec, Queue = Channel.CreateBounded<CanObservation>(
+                new BoundedChannelOptions(spec.Capacity)
+                { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait }) };
+            lock (owner._sync)
+            {
+                if (owner._disposed) throw new ObjectDisposedException(nameof(CanFrameHub));
+                owner._subscribers.Add(_listener);
+            }
+        }
+        public IAsyncEnumerable<CanObservation> ReadAllAsync(CancellationToken ct = default) =>
+            _listener.Queue.Reader.ReadAllAsync(ct);
+        public ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _closed, 1) == 0)
+                lock (_owner._sync)
+                {
+                    _owner._subscribers.Remove(_listener);
+                    _listener.Queue.Writer.TryComplete();
+                }
+            return ValueTask.CompletedTask;
+        }
+    }
+    public Subscription OpenSubscription(CanSubscriptionSpec spec) => new(this, spec);
+
     public async IAsyncEnumerable<CanObservation> SubscribeAsync(CanSubscriptionSpec spec,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct=default)
     {
-        if(spec.Capacity<=0) throw new ArgumentOutOfRangeException(nameof(spec));
-        // BlockProducer is deliberately not implemented: never block a USB receiver.
-        if(spec.Backpressure!=CanBackpressurePolicy.DropWithLossFact)
-            throw new NotSupportedException("BlockProducer is unsafe on the shared receive path.");
-        var listener=new Subscriber { Spec=spec, Queue=Channel.CreateBounded<CanObservation>(new BoundedChannelOptions(spec.Capacity)
-            { SingleReader=true,SingleWriter=false,FullMode=BoundedChannelFullMode.Wait }) };
-        lock(_sync) { if(_disposed) throw new ObjectDisposedException(nameof(CanFrameHub)); _subscribers.Add(listener); }
-        try { await foreach(var item in listener.Queue.Reader.ReadAllAsync(ct).ConfigureAwait(false)) yield return item; }
-        finally { lock(_sync) { _subscribers.Remove(listener); listener.Queue.Writer.TryComplete(); } }
+        await using var subscription = OpenSubscription(spec);
+        await foreach (var item in subscription.ReadAllAsync(ct).ConfigureAwait(false)) yield return item;
     }
     public ValueTask<OperationResult<CanTxReceipt>> TransmitAsync(CanTxRequest request,LeaseToken lease,CancellationToken ct)
     {

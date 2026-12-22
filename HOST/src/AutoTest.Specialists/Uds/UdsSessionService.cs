@@ -1,12 +1,13 @@
 using System.Collections.Immutable;
 using AutoTest.Contracts;
 using AutoTest.Core;
+using AutoTest.Devices.Can;
 
 namespace AutoTest.Specialists.Uds;
 
 // Exclusive CAN transmit lease is held for the full session. Device owns the
 // lease implementation; this module never owns the hardware USB/Station session.
-public sealed class UdsSessionService(ITransmitLeaseService leases, ICanFrameHub hub)
+public sealed class UdsSessionService(ITransmitLeaseService leases, CanFrameHub hub)
 {
     public async ValueTask<UdsSession> StartSessionAsync(UdsEndpointProfile endpoint,
         string owner, CancellationToken ct)
@@ -24,7 +25,7 @@ public sealed class UdsSessionService(ITransmitLeaseService leases, ICanFrameHub
                 new IsoTpConversation(link))), link, leases, lease, endpoint);
             return session;
         }
-        catch { await leases.ReleaseAsync(lease,ct).ConfigureAwait(false); throw; }
+        catch { await leases.ReleaseAsync(lease,CancellationToken.None).ConfigureAwait(false); throw; }
     }
 }
 
@@ -44,9 +45,12 @@ public sealed class UdsSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed,1) != 0) return;
-        await _link.DisposeAsync().ConfigureAwait(false);
-        var released = await _leases.ReleaseAsync(_token,CancellationToken.None).ConfigureAwait(false);
-        if (released.Outcome != Outcome.Accepted)
-            throw new IOException($"CAN lease release failed: {released.FailureCode}");
+        try { await _link.DisposeAsync().ConfigureAwait(false); }
+        finally
+        {
+            var released = await _leases.ReleaseAsync(_token,CancellationToken.None).ConfigureAwait(false);
+            if (released.Outcome != Outcome.Accepted)
+                throw new IOException($"CAN lease release failed: {released.FailureCode}");
+        }
     }
 }

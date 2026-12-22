@@ -35,21 +35,14 @@ public sealed class CanToolFlashWorkflow(
         public ValueTask DisposeAsync()=>Link.DisposeAsync();
     }
 
-    private async Task<EndpointSession> OpenAsync(UdsEndpointProfile endpoint,
+    private Task<EndpointSession> OpenAsync(UdsEndpointProfile endpoint,
         LeaseToken lease,CancellationToken ct)
     {
-        int before=hub.SubscriberCount;
+        ct.ThrowIfCancellationRequested();
+        // The link registers its own RX subscription synchronously.
         var link=new CanHubIsoTpLink(hub,endpoint,lease);
-        try
-        {
-            // Must subscribe to actual CAN RX before the ECU can answer.
-            for(int i=0;i<100 && hub.SubscriberCount<=before;i++)
-                await Task.Delay(10,ct).ConfigureAwait(false);
-            if(hub.SubscriberCount<=before)
-                throw new IOException("ISO-TP CAN1 接收订阅未就绪，禁止发送。");
-            return new(link,new IsoTpConversation(link,new IsoTpOptions(TimeSpan.FromSeconds(2))));
-        }
-        catch { await link.DisposeAsync().ConfigureAwait(false);throw; }
+        return Task.FromResult(new EndpointSession(link,
+            new IsoTpConversation(link,new IsoTpOptions(TimeSpan.FromSeconds(2)))));
     }
 
     private async Task<byte[]> RequestAsync(EndpointSession session,byte[] request,
