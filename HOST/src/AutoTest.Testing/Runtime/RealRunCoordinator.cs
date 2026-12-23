@@ -244,6 +244,37 @@ public sealed class RealRunCoordinator
         // Isolated test runs continue to use their own private variables.
         var variables = projectVariables ??
             new Dictionary<string, TestDatum>(StringComparer.OrdinalIgnoreCase);
+        var observations = new Dictionary<string, ITestSignalObservation>(StringComparer.OrdinalIgnoreCase);
+        IAsyncEnumerable<TestSignalResult> Observe(StepNode node, TestTargetMapping target,
+            CancellationToken ct)
+        {
+            var key = Property(node, "observation").Trim();
+            if (key.Length == 0) return _signals.ObserveAsync(target, ct);
+            if (!observations.TryGetValue(key, out var origin) || origin.Target != target)
+                throw new InvalidOperationException("CAN 观察引用不存在或信号不一致：" + key);
+            return origin.ReadAsync(ct);
+        }
+        async Task<TestSignalResult> ReadSignal(StepNode node, TestTargetMapping target,
+            TestReadMode mode, TimeSpan timeout, TimeSpan maxAge, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(Property(node, "observation")))
+                return await _signals.ReadAsync(target, mode, timeout, maxAge, ct).ConfigureAwait(false);
+            if (mode != TestReadMode.Next) throw new InvalidOperationException("观察引用只支持 Next。");
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(timeout);
+            try
+            {
+                await foreach (var sample in Observe(node, target, wait.Token)
+                    .WithCancellation(wait.Token).ConfigureAwait(false))
+                {
+                    if (sample.Observation is { } value &&
+                        DateTimeOffset.UtcNow - value.Time.Utc > maxAge) continue;
+                    return sample;
+                }
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+            return new(TestSignalStatus.Timeout, null, "观察时间窗内没有有效新数据。");
+        }
         var verdict = RealTestVerdict.Inconclusive;
         bool asserted = false, failed = false, error = false, aborted = false, incomplete = false;
         bool preparing = false;
@@ -652,11 +683,23 @@ public sealed class RealRunCoordinator
                             throw new IOException("UDS 协议结果不符合显式预期：" + result.Outcome);
                         break;
                     }
+                    case "CanObserveStart":
+                    {
+                        if (_signals is not ITestSignalObservationPort source)
+                            throw new NotSupportedException("当前信号源不支持显式观察。");
+                        var key = Property(node, "observation").Trim();
+                        if (key.Length == 0) throw new InvalidOperationException("观察引用名称为空。");
+                        if (observations.Remove(key, out var previous)) previous.Dispose();
+                        observations[key] = source.OpenObservation(Target(node));
+                        Fact(node, RealStepStatus.Completed, actual: key,
+                            detail: "已建立当前连接的 CAN 观察起点。");
+                        break;
+                    }
                     case "Read":
                     {
                         var mode = Enum.Parse<TestReadMode>(Property(node, "mode"), true);
                         var target = Target(node);
-                        var result = await _signals.ReadAsync(target, mode,
+                        var result = await ReadSignal(node, target, mode,
                             TimeSpan.FromMilliseconds(Milliseconds(node, "timeoutMs")),
                             TimeSpan.FromMilliseconds(Milliseconds(node, "maxAgeMs")), ct)
                             .ConfigureAwait(false);
@@ -710,7 +753,7 @@ public sealed class RealRunCoordinator
                         timer.CancelAfter(ms);
                         try
                         {
-                            await foreach (var raw in _signals.ObserveAsync(match, timer.Token)
+                            await foreach (var raw in Observe(node, match, timer.Token)
                                 .WithCancellation(timer.Token).ConfigureAwait(false))
                             {
                                 var sample = raw;
@@ -788,7 +831,7 @@ public sealed class RealRunCoordinator
                         timeoutStop.CancelAfter(timeout);
                         try
                         {
-                            await foreach (var raw in _signals.ObserveAsync(target, timeoutStop.Token)
+                            await foreach (var raw in Observe(node, target, timeoutStop.Token)
                                 .WithCancellation(timeoutStop.Token).ConfigureAwait(false))
                             {
                                 var sample = raw;
@@ -1114,6 +1157,8 @@ public sealed class RealRunCoordinator
             }
             finally
             {
+                foreach (var observation in observations.Values) observation.Dispose();
+                observations.Clear();
                 // Only release software-owned execution resources here.
                 // A failed step, cancelled run or disposed interpreter is not
                 // a physical command to stop CAN, release KEY_SIM or turn IGN

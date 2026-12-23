@@ -347,20 +347,26 @@ public sealed class StepDescriptorCatalog
         Node("UdsRequest", StepExecutionCapability.Hardware, StepEditorKind.Scalar,
             null, P("target", "工程 UDS 预设", StepParameterKind.Mapping, ""),
             P("variable", "响应变量前缀", StepParameterKind.Identifier, "diagnostic"));
+        Node("CanObserveStart", StepExecutionCapability.Hardware, StepEditorKind.SignalRead,
+            null, P("target", "DBC 信号", StepParameterKind.Mapping, ""),
+            P("observation", "观察引用名称", StepParameterKind.Identifier, "observation1"));
         Node("Read", StepExecutionCapability.Hardware, StepEditorKind.SignalRead,
             null, P("target", "DBC 信号", StepParameterKind.Mapping, ""),
             P("variable", "保存到变量", StepParameterKind.Identifier, "response"),
+            P("observation", "从指定观察开始（可选）", StepParameterKind.Identifier, "", required: false),
             P("mode", "读取方式", StepParameterKind.Choice, "Next", choices: readModes),
             P("timeoutMs", "读取超时（ms）", StepParameterKind.Integer, "1000", min: 1, max: 600000),
             P("maxAgeMs", "最大数据年龄（ms）", StepParameterKind.Integer, "500", min: 0, max: 600000));
         Node("WaitUntil", StepExecutionCapability.Hardware, StepEditorKind.SignalCondition,
             null, P("target", "DBC 信号", StepParameterKind.Mapping, ""),
             P("variable", "保存到变量", StepParameterKind.Identifier, "response"),
+            P("observation", "从指定观察开始（可选）", StepParameterKind.Identifier, "", required: false),
             P("operator", "比较方式", StepParameterKind.Choice, "==", choices: comparisons),
             P("expected", "目标值", StepParameterKind.Expression, "1"),
             P("timeoutMs", "最大等待时间（ms）", StepParameterKind.Integer, "1000", min: 1, max: 600000));
         Node("AssertSignal", StepExecutionCapability.Hardware, StepEditorKind.SignalCondition,
             null, P("target", "DBC 信号", StepParameterKind.Mapping, ""),
+            P("observation", "从指定观察开始（可选）", StepParameterKind.Identifier, "", required: false),
             P("operator", "比较方式", StepParameterKind.Choice, "==", choices: comparisons),
             P("expected", "期望值", StepParameterKind.Expression, ""),
             P("timeoutMs", "判定时间窗（ms）", StepParameterKind.Integer, "5000", min: 1, max: 600000));
@@ -432,6 +438,9 @@ public sealed class StepDescriptorCatalog
         Action("uds-request", "UdsRequest", "UDS 诊断", "执行诊断请求",
             "选择已采用的工程诊断预设；响应数据供后续显式判定。",
             "uds", "target", StepEditorKind.Scalar, true);
+        Action("observe-can", "CanObserveStart", "读取与观察", "开始 CAN 信号观察",
+            "在发送刺激前建立本次观测起点，后续读取或判定可明确引用。",
+            "signal", "target", StepEditorKind.SignalRead, true);
         Action("read", "Read", "读取与观察", "读取 CAN 信号",
             "从当前工程 DBC 读取真实信号值并保存到变量，不自动判定。",
             "signal", "target", StepEditorKind.SignalRead, true);

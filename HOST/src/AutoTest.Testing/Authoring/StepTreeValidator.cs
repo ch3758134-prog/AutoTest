@@ -15,6 +15,7 @@ public static class StepTreeValidator
 
         var errors = ImmutableArray.CreateBuilder<string>();
         errors.AddRange(TestTargetMappings.Validate(document.Mappings));
+        if (!allowIncompleteSteps) errors.AddRange(CanObservationScope.Validate(document));
         if (document.FormatVersion != TestDocument.CurrentFormat)
             errors.Add("TEST 文档版本不受支持，必须使用当前格式重新创建。");
         if (document.Id.Value == Guid.Empty) errors.Add("TEST 文档标识无效。");
@@ -86,7 +87,7 @@ public static class StepTreeValidator
             }
 
             if (enabled && !allowIncompleteSteps &&
-                node.Type is "Write" or "Read" or "WaitUntil" or "AssertSignal" or "WaveStart" or "UdsRequest")
+                node.Type is "Write" or "Read" or "WaitUntil" or "AssertSignal" or "WaveStart" or "UdsRequest" or "CanObserveStart")
             {
                 var targetName = node.Properties.GetValueOrDefault("target", "");
                 var mapping = document.Mappings.FirstOrDefault(x =>
@@ -97,7 +98,7 @@ public static class StepTreeValidator
                 {
                     var expectedKind = node.Type switch
                     {
-                        "Read" or "WaitUntil" or "AssertSignal" or "WaveStart"
+                        "Read" or "WaitUntil" or "AssertSignal" or "WaveStart" or "CanObserveStart"
                             => TestTargetKind.Signal,
                         "UdsRequest" => TestTargetKind.UdsPreset,
                         _ => (TestTargetKind?)null

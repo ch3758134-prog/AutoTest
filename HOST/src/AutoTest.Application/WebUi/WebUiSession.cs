@@ -796,7 +796,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                                         var compatible = bindNode.Type switch
                                         {
                                             "UdsRequest" => choice.Kind == TestTargetKind.UdsPreset,
-                                            "Read" or "WaitUntil" or "AssertSignal" or "WaveStart" => choice.Kind == TestTargetKind.Signal,
+                                            "Read" or "WaitUntil" or "AssertSignal" or "WaveStart" or "CanObserveStart" => choice.Kind == TestTargetKind.Signal,
                                             "WaveAnalyze" or "WaveCompare" or "WaveCheck" => choice.Kind == TestTargetKind.WaveProfile,
                                             "Write" => choice.Kind is TestTargetKind.CanMessage or TestTargetKind.Button or TestTargetKind.Ignition,
                                             "If" => choice.Kind == TestTargetKind.Signal,

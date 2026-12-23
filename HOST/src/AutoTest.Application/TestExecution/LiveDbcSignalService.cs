@@ -20,7 +20,7 @@ namespace AutoTest.Desktop.Hardware;
 /// its own bindings and subscriptions while observing the SAME physical CAN
 /// receive feed. No decoder opens a USB session or changes MCU state.
 /// </summary>
-public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, IDisposable
+public sealed class LiveDbcSignalService : ITestSignalPort, ITestSignalObservationPort, IWaveSignalSource, IDisposable
 {
     private sealed record Bound(TestTargetMapping Mapping, SignalRef Ref,
         DbcLiveSignalDecoder Decoder);
@@ -29,6 +29,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
         public required TestTargetMapping Mapping;
         public required Channel<TestSignalResult> Channel;
         public long Dropped;
+        public bool HadLoss;
     }
 
     private readonly HardwareConnectionService _hardware;
@@ -229,7 +230,7 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
                             observation with { HasGap = true }, "Signal subscriber overflow");
                         if (sink.Channel.Writer.TryWrite(loss)) sink.Dropped = 0;
                     }
-                    if (!sink.Channel.Writer.TryWrite(result)) sink.Dropped++;
+                    if (!sink.Channel.Writer.TryWrite(result)) { sink.Dropped++; sink.HadLoss = true; }
                 }
             }
         }
@@ -253,6 +254,104 @@ public sealed class LiveDbcSignalService : ITestSignalPort, IWaveSignalSource, I
             if (found.Observation is { } signal && DateTimeOffset.UtcNow - signal.Time.Utc > maxAge)
                 return new(TestSignalStatus.Stale, signal, "CAN signal has not been refreshed");
             return found;
+        }
+    }
+
+    /// <summary>Register synchronously before returning the origin. This uses
+    /// the same bounded decoder subscription as ordinary live reads.</summary>
+    public ITestSignalObservation OpenObservation(TestTargetMapping target)
+    {
+        lock (_gate)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(LiveDbcSignalService));
+            var epoch = _hardware.CurrentStationEpoch;
+            if (epoch <= 0 || !_hardware.IsConnected)
+                throw new IOException("开始 CAN 观察需要当前真实连接。");
+            if (!_bindings.TryGetValue(target, out var bound) || bound.Mapping != target)
+                throw new InvalidOperationException("DBC 观察对象未绑定。");
+            var sink = new Sink
+            {
+                Mapping = target,
+                Channel = Channel.CreateBounded<TestSignalResult>(new BoundedChannelOptions(1024)
+                    { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait })
+            };
+            var origin = DateTimeOffset.UtcNow;
+            _sinks.Add(sink);
+            return new Observation(this, sink, epoch, origin);
+        }
+    }
+
+    private sealed class Observation(LiveDbcSignalService owner, Sink sink, long epoch,
+        DateTimeOffset origin) : ITestSignalObservation
+    {
+        private readonly SemaphoreSlim _reader = new(1, 1);
+        private readonly List<TestSignalResult> _received = [];
+        private bool _ended;
+        private int _disposed;
+        public TestTargetMapping Target => sink.Mapping;
+
+        private async ValueTask<TestSignalResult> AtAsync(int index, CancellationToken ct)
+        {
+            await _reader.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (Volatile.Read(ref _disposed) != 0 || owner._hardware.CurrentStationEpoch != epoch)
+                    return new(TestSignalStatus.Disconnected, null, "观察所属的 USB 会话已结束。");
+                lock (owner._gate)
+                {
+                    if (!owner._sinks.Contains(sink))
+                        return new(TestSignalStatus.Disconnected, null, "观察绑定已失效。");
+                    if (sink.HadLoss)
+                        return new(TestSignalStatus.LostFrames, null, "观察期间 CAN 队列溢出。");
+                }
+                if (index < _received.Count) return _received[index];
+                if (_ended || _received.Count >= 1024)
+                    return new(TestSignalStatus.LostFrames, null, "本次观察缓冲达到上限。");
+                while (true)
+                {
+                    TestSignalResult sample;
+                    try { sample = await sink.Channel.Reader.ReadAsync(ct).ConfigureAwait(false); }
+                    catch (ChannelClosedException)
+                    { return new(TestSignalStatus.Disconnected, null, "观察来源已关闭。"); }
+                    if (owner._hardware.CurrentStationEpoch != epoch)
+                        return new(TestSignalStatus.Disconnected, null, "观察所属的 USB 会话已改变。");
+                    lock (owner._gate)
+                    {
+                        if (!owner._sinks.Contains(sink))
+                            return new(TestSignalStatus.Disconnected, null, "观察绑定已失效。");
+                        if (sink.HadLoss)
+                            return new(TestSignalStatus.LostFrames, null, "观察期间 CAN 队列溢出。");
+                    }
+                    if (sample.Observation is { } observation && observation.Time.Utc < origin)
+                        continue;
+                    _received.Add(sample);
+                    _ended = sample.Status is TestSignalStatus.LostFrames or TestSignalStatus.Disconnected;
+                    return sample;
+                }
+            }
+            finally { _reader.Release(); }
+        }
+
+        public async IAsyncEnumerable<TestSignalResult> ReadAsync(
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            for (var index = 0; ; index++)
+            {
+                var sample = await AtAsync(index, ct).ConfigureAwait(false);
+                yield return sample;
+                if (sample.Status is TestSignalStatus.LostFrames or TestSignalStatus.Disconnected)
+                    yield break;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            lock (owner._gate)
+            {
+                owner._sinks.Remove(sink);
+                sink.Channel.Writer.TryComplete();
+            }
         }
     }
 

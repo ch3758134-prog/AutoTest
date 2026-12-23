@@ -18,6 +18,19 @@ public sealed record TestSignalResult(TestSignalStatus Status, SignalObservation
         Observation?.Value is double number && double.IsFinite(number);
 }
 
+/// <summary>A bounded observation opened before a stimulus. Each reader starts
+/// at this explicit origin; a lost or disconnected stream cannot yield old data.</summary>
+public interface ITestSignalObservation : IDisposable
+{
+    TestTargetMapping Target { get; }
+    IAsyncEnumerable<TestSignalResult> ReadAsync(CancellationToken ct);
+}
+
+public interface ITestSignalObservationPort
+{
+    ITestSignalObservation OpenObservation(TestTargetMapping target);
+}
+
 public interface ITestSignalPort
 {
     Task<TestSignalResult> ReadAsync(TestTargetMapping target, TestReadMode mode,
