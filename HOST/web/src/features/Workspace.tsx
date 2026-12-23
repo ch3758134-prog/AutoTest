@@ -6,6 +6,7 @@ import { TestEditor, type EditorLocation } from './TestEditor';
 import { DbcEditor, dbcSnapshot, type DbcSnapshot } from './DbcEditor';
 import { WaveEvidence } from './WaveEvidence';
 import { WaveStandards } from './WaveStandards';
+import { WaveViews } from './WaveViews';
 import { UdsWorkspace } from './UdsWorkspace';
 import { KeyActionsWorkspace } from './KeyActionsWorkspace';
 import { ManualCanWorkspace } from './ManualCanWorkspace';
@@ -28,7 +29,7 @@ export function Workspace({role}:{role:Role}) {
   const [clipboardCount,setClipboardCount]=useState(0);
   const [dbc,setDbc]=useState<DbcSnapshot|null>(null);
   const [waveId,setWaveId]=useState('');
-  const [specialist,setSpecialist]=useState<'flash'|'records'|'standards'|'uds'|'keys'|'manual'|null>(null);
+  const [specialist,setSpecialist]=useState<'flash'|'records'|'standards'|'uds'|'keys'|'manual'|'waveViews'|null>(null);
   const [specialistDirty,setSpecialistDirty]=useState(false);
   const [can,setCan]=useState<CanState|null>(null);
   const [status,setStatus]=useState('等待宿主');
@@ -250,6 +251,10 @@ export function Workspace({role}:{role:Role}) {
     if(doc?.dirty||dbc?.dirty||specialistDirty){setError('请先保存或放弃当前文档。');return;}
     setError('');setSpecialist('standards');setWaveId('');setDoc(null);setDbc(null);setAsset('');
   }
+  function openWaveViews() {
+    if(doc?.dirty||dbc?.dirty||specialistDirty){setError('请先保存或放弃当前文档。');return;}
+    setError('');setSpecialist('waveViews');setWaveId('');setDoc(null);setDbc(null);setAsset('');
+  }
   function openUds() {
     if(doc?.dirty||dbc?.dirty||specialistDirty){setError('请先保存或放弃当前文档。');return;}
     setError('');setSpecialist('uds');setWaveId('');setDoc(null);setDbc(null);setAsset('');
@@ -272,6 +277,7 @@ export function Workspace({role}:{role:Role}) {
       <button disabled={busy} onClick={()=>openCreate('dbc')}>导入 DBC</button>
       <button disabled={busy} onClick={()=>openCreate('wave')}>导入波形证据</button>
       <button disabled={busy} onClick={openStandards}>标准波形</button>
+      <button disabled={busy} onClick={openWaveViews}>波形命名视图</button>
       <button disabled={busy} onClick={openKeys}>模拟按键配置</button>
       <button disabled={busy} onClick={openManual}>手动台架</button>
       <button disabled={busy} onClick={openFlash}>烧录配置</button></>}
@@ -306,7 +312,7 @@ export function Workspace({role}:{role:Role}) {
         <button onClick={()=>setReturnPrompt(false)}>取消</button></div>
     </section></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can} onPage={canPage}/>}>
-      {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} projectRequest={projectRequest} project={project} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} assets={project?.resources.filter(r=>r.kind==='wave')??[]} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} stepDraft={stepDraft} copySteps={copySteps} clipboardCount={clipboardCount} queryRows={queryRows} queryMappings={queryMappings}
+      {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} projectRequest={projectRequest} project={project} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='waveViews' ? <WaveViews request={projectRequest} assets={project?.resources.filter(r=>r.kind==='wave')??[]} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} assets={project?.resources.filter(r=>r.kind==='wave')??[]} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} stepDraft={stepDraft} copySteps={copySteps} clipboardCount={clipboardCount} queryRows={queryRows} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
           openFlow={(id,location)=>void openDefinition(id,location)} restore={restore} describeFlow={describeFlow}
           preparePlan={async stepId=>testPlan.parse(await bridge.current!.request('test.plan',stepId?{stepId}:undefined,scope(doc),doc.revision))}/> :

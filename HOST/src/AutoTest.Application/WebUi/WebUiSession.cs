@@ -493,6 +493,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     result = await ProjectUdsRequestAsync(msg, ct);
                 else if (msg.Name.StartsWith("uds.", StringComparison.Ordinal))
                     result = await UdsRequestAsync(msg, ct);
+                else if (msg.Name.StartsWith("workspace.waveViews", StringComparison.Ordinal))
+                    result = await WaveViewsRequestAsync(msg, ct);
                 else if (msg.Name is "workspace.waveStandards" or "workspace.waveStandard")
                     result = WaveStandardsRequest(msg);
                 else if (msg.Name.StartsWith("workspace.keys", StringComparison.Ordinal))

@@ -102,3 +102,43 @@ test('import replay evidence and promote a verified original interval', async({c
     await driver.send({control:'reopen'});
   } finally {await driver.close();}
 });
+
+
+test('named wave views persist logical channels and require explicit source mapping',async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    await driver.send({control:'prepare-wave-group'});
+    await page.goto('https://autotest.example/desktop.html');
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await page.getByRole('button',{name:'导入 DBC'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await expect(page.getByRole('button',{name:/fixture · DBC/})).toBeVisible();
+    await driver.send({control:'seed-wave-group'});
+    await page.getByRole('button',{name:'导入波形证据'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await driver.send({control:'select-second-wave'});
+    await page.getByRole('button',{name:'导入波形证据'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await page.getByRole('button',{name:'波形命名视图'}).click();
+    await page.getByRole('button',{name:'新建视图'}).click();
+    await page.getByLabel('视图名称').fill('速度与扭矩');
+    await page.getByLabel('已保存波形').selectOption({label:'fixture.wave'});
+    await page.getByRole('button',{name:'添加信号'}).click();
+    await expect(page.getByText(/Speed · DutCan/).first()).toBeVisible();
+    await page.getByLabel('已保存波形').selectOption({label:'fixture2.wave'});
+    await page.getByRole('button',{name:'添加信号'}).click();
+    await page.getByRole('button',{name:'显示所选数据'}).click();
+    await expect(page.getByRole('img',{name:'多路波形图'})).toHaveCount(2);
+    await page.getByRole('button',{name:'保存视图'}).click();
+    await expect(page.getByRole('button',{name:'保存视图'})).toBeDisabled();
+    await page.getByRole('button',{name:'标准波形',exact:true}).click();
+    await page.getByRole('button',{name:'波形命名视图'}).click();
+    await expect(page.getByLabel('视图名称')).toHaveValue('速度与扭矩');
+    await expect(page.getByLabel('数据来源').first()).toHaveValue('');
+    await page.getByLabel('数据来源').first().selectOption({label:'fixture2.wave'});
+    await expect(page.getByRole('alert')).toContainText('物理信号身份');
+    await page.getByLabel('数据来源').first().selectOption({label:'fixture.wave'});
+    await page.getByRole('button',{name:'显示所选数据'}).click();
+    await expect(page.getByText(/缺少对应来源/)).toBeVisible();
+  } finally {await driver.close();}
+});
