@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AutoTest.Core;
+using AutoTest.Desktop.Projects;
 using AutoTest.Records.Exports;
 using AutoTest.Records.Operations;
 using AutoTest.Records.Operator;
@@ -12,11 +13,13 @@ namespace AutoTest.Application.WebUi;
 public sealed partial class WebUiSession
 {
     private sealed record RecordSource(string Label, RecordHistoryToolSource? Database,
-        RecordDatabase? Store, IReadOnlyList<ProductionInspectionArchive.InspectionHistoryEntry>? Inspections);
+        RecordDatabase? Store, IReadOnlyList<ProductionInspectionArchive.InspectionHistoryEntry>? Inspections,
+        ArtifactRepository? Artifacts = null);
     private readonly Dictionary<string, RecordSource> _recordSources = new(StringComparer.Ordinal);
     private sealed record RecordSearch(string Source, string? Dut, string? Mode);
     private sealed record RecordSelection(string Source, string Id);
     private sealed record RecordExport(string Source, string Id, bool Html);
+    private sealed record RecordArtifact(string Source, string Id, string ArtifactId);
 
     private static async Task<RecordSource> OpenRecordDatabaseAsync(string file, CancellationToken ct)
     {
@@ -37,7 +40,8 @@ public sealed partial class WebUiSession
         var db = new RecordDatabase(path, readOnly: true);
         var source = new RecordHistoryToolSource(new RunHistoryQuery(db), new ProductionStatistics(db),
             new RunReportExporter(db, new ArtifactRepository(Path.Combine(Path.GetDirectoryName(path)!, "artifacts"))));
-        return new RecordSource(Path.GetFileName(path), source, db, null);
+        return new RecordSource(Path.GetFileName(path), source, db, null,
+            new ArtifactRepository(Path.Combine(Path.GetDirectoryName(path)!, "artifacts")));
     }
 
     private async Task<object> RecordsRequestAsync(Message msg, CancellationToken ct)
@@ -117,6 +121,23 @@ public sealed partial class WebUiSession
                     mode = "Production", started = r.StartedUtc, state = r.Result, verdict = r.Result,
                     count = (long)r.Cases.Count, reason = r.ErrorLabel }).ToArray();
         }
+        if (msg.Name == "records.artifact")
+        {
+            var selection = Parse<RecordArtifact>(msg.Payload);
+            Require(_recordSources.TryGetValue(selection.Source, out var source) && source.Store is not null &&
+                source.Artifacts is not null && Guid.TryParse(selection.Id, out var runId) && runId != Guid.Empty &&
+                Guid.TryParse(selection.ArtifactId, out var artifactId) && artifactId != Guid.Empty,
+                "NOT_FOUND", "历史附件身份无效。");
+            var run = RunId.Create(Guid.Parse(selection.Id));
+            var artifacts = await source!.Store!.ReadArtifactsAsync(run, ct);
+            var artifact = artifacts.SingleOrDefault(a => a.ArtifactId == Guid.Parse(selection.ArtifactId))
+                ?? throw new UiError("NOT_FOUND", "附件不属于此记录。");
+            Require(artifact.MediaType.Contains("json", StringComparison.OrdinalIgnoreCase) &&
+                artifact.ByteLength <= 2 * 1024 * 1024, "NOT_ALLOWED", "附件格式或大小不支持内嵌查看，请导出原报告。");
+            await using var stream = await source.Artifacts!.OpenReadAsync(artifact, ct);
+            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            return new { id = artifact.ArtifactId, artifact.Kind, artifact.Sha256, content = json.RootElement.Clone() };
+        }
         if (msg.Name == "records.detail")
         {
             var selection = Parse<RecordSelection>(msg.Payload);
@@ -128,7 +149,29 @@ public sealed partial class WebUiSession
                 var header = await new RunHistoryQuery(store).FindByRunAsync(run, ct)
                     ?? throw new UiError("NOT_FOUND", "记录不存在。");
                 var steps = await store.ReadStepFactsAsync(run, 1000, ct: ct);
+                var artifacts = await store.ReadArtifactsAsync(run, ct);
+                using var frozen = JsonDocument.Parse(header.SnapshotJson);
+                // Only link a current definition when the same project and immutable asset identity exist.
+                // The stored snapshot remains the source of historical facts.
+                var current = workspace.Current;
+                var links = new List<object>();
+                if (current is not null && frozen.RootElement.TryGetProperty("ProjectId", out var projectId) &&
+                    projectId.GetString() == current.Definition.Id.ToString() &&
+                    frozen.RootElement.TryGetProperty("ProjectAssets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in assets.EnumerateArray())
+                    {
+                        if (!item.TryGetProperty("Id", out var idValue) || !Guid.TryParse(idValue.GetString(), out var assetId)) continue;
+                        var asset = current.Definition.Assets.SingleOrDefault(a => a.Id.Value == assetId);
+                        if (asset is null) continue;
+                        links.Add(new { assetId = Id(assetId), asset.Name, kind = asset.Kind,
+                            historicalRevision = item.GetProperty("Revision").GetInt32(), currentRevision = asset.Revision });
+                    }
+                }
                 return new { id = selection.Id, snapshotSha = header.SnapshotSha256,
+                    snapshot = frozen.RootElement.Clone(), currentDefinitions = links,
+                    artifacts = artifacts.Select(a => new { id = a.ArtifactId, a.Kind, a.Sha256, a.ByteLength,
+                        previewable = a.MediaType.Contains("json", StringComparison.OrdinalIgnoreCase) && a.ByteLength <= 2 * 1024 * 1024 }).ToArray(),
                     truncated = header.StepFactCount > steps.Length,
                     steps = steps.Select(s => new { id = s.Step.ToString(), state = s.Disposition,
                         time = s.Time.Utc, quality = s.Quality.ToString(), phase = s.Phase,
@@ -137,7 +180,8 @@ public sealed partial class WebUiSession
             }
             var inspection = source.Inspections!.SingleOrDefault(r => r.InspectionId == Guid.Parse(selection.Id))
                 ?? throw new UiError("NOT_FOUND", "检测记录不存在。");
-            return new { id = selection.Id, snapshotSha = (string?)null, truncated = false,
+            return new { id = selection.Id, snapshotSha = (string?)null, snapshot = (object?)null,
+                currentDefinitions = Array.Empty<object>(), artifacts = Array.Empty<object>(), truncated = false,
                 steps = inspection.Cases.Select(c => new { id = c.RunId, state = c.Verdict,
                     time = (DateTimeOffset?)null, quality = "", phase = "", path = c.Name,
                     signal = (string?)null, failure = (string?)null }).ToArray() };

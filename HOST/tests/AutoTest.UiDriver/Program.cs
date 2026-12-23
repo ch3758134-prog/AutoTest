@@ -95,6 +95,12 @@ try
                         var run = RunRecord.CreateFromSnapshot(snap, new SessionIdentity("离线开发记录",
                             new string('e', 64), "TestFixture"), RecordRunMode.Development, DateTimeOffset.UtcNow, "test-fixture");
                         await recordDb.BeginAsync(run);
+                        var repository = new ArtifactRepository(Path.Combine(root, "artifacts"));
+                        await using (var fixture = new MemoryStream(Encoding.UTF8.GetBytes("{\"fixture\":\"offline-history-vector\"}")))
+                        {
+                            var artifact = await repository.PutAsync(fixture, "TEST_VECTOR", "application/json", "Offline test vector");
+                            await recordDb.AttachArtifactAsync(snap.Run, artifact);
+                        }
                         result = new { ok = true, sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                             await File.ReadAllBytesAsync(recordDb.DatabasePath))) };
                         break;
