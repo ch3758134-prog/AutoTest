@@ -129,6 +129,7 @@ public static class UdsToolDocumentStore
             if (request.Length < descriptor.MinimumRequestLength)
                 throw new InvalidDataException($"Request too short: {service.Name}");
             if (!string.IsNullOrWhiteSpace(service.ExpectedHex)) _ = UdsHex.Parse(service.ExpectedHex);
+            _ = UdsOperationAnalysis.ExpectedNegative(service);
         }
     }
     public static UdsEndpointProfile ToEndpoint(UdsToolProfile profile)

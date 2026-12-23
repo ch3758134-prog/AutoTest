@@ -13,6 +13,14 @@ const view=z.object({exists:z.boolean(),token:z.string().nullable(),document:doc
 type Doc=z.infer<typeof document>;
 const draftSchema=z.object({document,tx:z.string().max(16),rx:z.string().max(16)});
 type Request=(name:string,payload?:unknown,mutate?:boolean)=>Promise<unknown>;
+const catalogSchema=z.array(z.object({sid:z.string(),name:z.string(),minimumRequestLength:z.number(),risk:z.string()}));
+const previewSchema=z.object({requestHex:z.string(),name:z.string(),risk:z.string(),expected:z.string(),
+  nrc:z.string().nullable(),executable:z.boolean()});
+const serviceGroups:Record<string,string>={
+  '10':'会话与控制','11':'会话与控制','28':'会话与控制','3E':'会话与控制','85':'会话与控制',
+  '22':'数据标识','23':'数据标识','24':'数据标识','2E':'数据标识','2C':'数据标识','2A':'数据标识',
+  '19':'故障信息','14':'故障信息','31':'例程与输入输出','2F':'例程与输入输出','27':'安全访问'
+};
 const hex=(n:number)=>'0x'+n.toString(16).toUpperCase();
 function parseHex(s:string) {
   if(!/^(0x)?[0-9a-f]+$/i.test(s.trim()))throw new Error('CAN ID 必须是十六进制。');
@@ -24,6 +32,9 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
   const [name,setName]=useState(''),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[discard,setDiscard]=useState(false);
   const [tx,setTx]=useState(''),[rx,setRx]=useState('');
+  const [catalog,setCatalog]=useState<z.infer<typeof catalogSchema>>([]);
+  const [search,setSearch]=useState(''),[selected,setSelected]=useState(0);
+  const [preview,setPreview]=useState<z.infer<typeof previewSchema>|null>(null);
   useViewDraft(request,'uds',token,dirty,{document:doc,tx,rx},setError,setNotice);
   function adopt(value:unknown) {
     const v=view.parse(value);setToken(v.token);setDoc(v.document);setName(v.name??'新序列');
@@ -39,6 +50,8 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
         if(live&&cached){const d=draftSchema.parse(cached);setDoc(d.document);setTx(d.tx);setRx(d.rx);setDirty(true);onDirty(true);setNotice('已恢复临时草稿，请核对输入。');}
       }
     }).catch(e=>{if(live)setError(String(e));});
+    void request('uds.catalog').then(v=>{if(live)setCatalog(catalogSchema.parse(v));})
+      .catch(e=>{if(live)setError(String(e));});
     return ()=>{live=false;};
   },[request]);
   async function action(operation:string,payload?:unknown,mutate=false) {
@@ -47,6 +60,7 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
     catch(e){setError(String(e));return false;}finally{setBusy(false);}
   }
   function mark() {
+    setPreview(null);
     if(dirty||!token)return;
     setDirty(true);onDirty(true);
     void request('uds.dirty',{token}).catch(e=>setError(String(e)));
@@ -57,6 +71,28 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
   function service(index:number,key:'name'|'requestHex'|'expectedHex',value:string) {
     setDoc(old=>old?{...old,services:old.services.map((s,i)=>i===index?{...s,[key]:value}:s)}:old);mark();
   }
+  async function inspect() {
+    if(!doc?.services[selected])return;
+    setError('');setPreview(null);
+    try {setPreview(previewSchema.parse(await request('uds.preview',{service:doc.services[selected]})));}
+    catch(e){setError(String(e));}
+  }
+  function move(delta:number) {
+    if(!doc)return;
+    const next=selected+delta;
+    if(next<0||next>=doc.services.length)return;
+    const services=[...doc.services];
+    [services[selected],services[next]]=[services[next]!,services[selected]!];
+    setDoc({...doc,services});setSelected(next);mark();
+  }
+  function append(name:string) {
+    if(!doc||doc.services.length>=200)return;
+    // Selecting a service supplies its SID only. Remaining bytes are explicit.
+    const sid=catalog.find(s=>s.name===name)?.sid;
+    setDoc({...doc,services:[...doc.services,{name:name+' '+(doc.services.length+1),
+      requestHex:sid??'',expectedHex:''}]});
+    setSelected(doc.services.length);mark();
+  }
   async function save(asNew:boolean) {
     if(!doc||!token)return;
     try {
@@ -64,14 +100,19 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
       if(await action('uds.save',{token,document:updated,saveAs:asNew},true))setNotice('UDS 序列已保存并回读。');
     } catch(e){setError(String(e));}
   }
-  return <section className="wave-view"><h2>UDS · 离线序列编辑</h2>
-    <p>仅编辑和保存配置，不发送诊断请求。安全访问材料仅由原生工具处理。</p>
+  const matches=catalog.filter(s=>s.sid!=='27'&&(s.name+' '+s.sid+' '+(serviceGroups[s.sid]??'其他服务')).toLowerCase().includes(search.toLowerCase()));
+  return <section className="wave-view"><h2>UDS · 诊断工作区</h2>
+    <p>目录、请求预览和序列编辑使用 C# 诊断定义。预览不会发送请求。安全访问材料仅由原生工具处理。</p>
     <div className="wave-controls">
       <button disabled={busy||dirty} onClick={()=>void action('uds.new')}>新建 UDS 序列</button>
       <button disabled={busy||dirty} onClick={()=>void action('uds.open')}>打开 UDS 序列</button>
     </div>
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
     {doc&&<><h3>{name} {dirty?'· 未保存':''}</h3>
+      <details><summary>服务目录</summary><label>搜索服务<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
+        <div className="palette-list">{matches.map(s=><button key={s.sid} disabled={busy||doc.services.length>=200}
+          onClick={()=>append(s.name)}>{serviceGroups[s.sid]??'其他服务'} · {s.sid} {s.name}</button>)}</div>
+      </details>
       <div className="wave-controls">
         <label>配置名称<input value={doc.profile.name} onChange={e=>profile('name',e.target.value)}/></label>
         <label>ECU 标识<input value={doc.profile.ecuIdentity} onChange={e=>profile('ecuIdentity',e.target.value)}/></label>
@@ -83,18 +124,33 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
       </div>
       <h3>请求序列</h3>
       {doc.services.map((s,i)=><div className="wave-controls" key={i}>
+        <label><input type="radio" name="uds-selected" checked={selected===i}
+          onChange={()=>{setSelected(i);setPreview(null);}}/>序列 {i+1}</label>
         <label>名称 {i+1}<input value={s.name} onChange={e=>service(i,'name',e.target.value)}/></label>
         <label>请求 HEX<input value={s.requestHex} onChange={e=>service(i,'requestHex',e.target.value)}/></label>
         <label>期望 HEX<input value={s.expectedHex} onChange={e=>service(i,'expectedHex',e.target.value)}/></label>
-        <button disabled={doc.services.length<2} onClick={()=>{setDoc({...doc,services:doc.services.filter((_,j)=>i!==j)});mark();}}>删除请求</button>
+        <button disabled={doc.services.length<2} onClick={()=>{setDoc({...doc,services:doc.services.filter((_,j)=>i!==j)});
+          setSelected(Math.max(0,Math.min(selected>i?selected-1:selected,doc.services.length-2)));mark();}}>删除请求</button>
       </div>)}
       <div className="wave-controls"><button disabled={doc.services.length>=200} onClick={()=>{
-        setDoc({...doc,services:[...doc.services,{name:'新请求',requestHex:'22 F1 90',expectedHex:''}]});mark();
+        setDoc({...doc,services:[...doc.services,{name:'新请求 '+(doc.services.length+1),requestHex:'',expectedHex:''}]});
+        setSelected(doc.services.length);mark();
       }}>添加请求</button>
+      <button disabled={selected===0} onClick={()=>move(-1)}>上移</button>
+      <button disabled={selected>=doc.services.length-1} onClick={()=>move(1)}>下移</button>
+      <button disabled={!doc.services[selected]||doc.services.length>=200} onClick={()=>{
+        const item=doc.services[selected];if(!item)return;
+        const services=[...doc.services];services.splice(selected+1,0,{...item,name:item.name+' 副本'});
+        setDoc({...doc,services});setSelected(selected+1);mark();
+      }}>复制请求</button>
+      <button onClick={()=>void inspect()}>预览选中请求</button>
         <button disabled={busy||!dirty} onClick={()=>void save(false)}>保存序列</button>
         <button disabled={busy} onClick={()=>void save(true)}>另存为</button>
         {dirty&&<button onClick={()=>setDiscard(true)}>放弃修改</button>}
       </div>
+      {preview&&<section aria-label="请求预览"><h3>请求预览</h3><p>{preview.name} · {preview.requestHex}</p>
+        <p>风险 {preview.risk} · 预期 {preview.expected==='Negative'?'否定 NRC '+preview.nrc:'肯定响应'}
+          {' · '}{preview.executable?'编码有效，尚未发送':'需使用 FLASH 工具'}</p></section>}
       {discard&&<div role="dialog" aria-label="放弃 UDS 修改"><p>放弃当前修改？</p>
         <button onClick={()=>void clearViewDraft(request,'uds',token!).then(()=>action('uds.discard',{token})).then(ok=>{if(ok)setDiscard(false);}).catch(e=>setError(String(e)))}>确认放弃</button>
         <button onClick={()=>setDiscard(false)}>取消</button></div>}

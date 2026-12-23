@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AutoTest.Specialists.Uds;
 using AutoTest.Specialists.Uds.Workbench;
 
 namespace AutoTest.Application.WebUi;
@@ -10,6 +11,7 @@ public sealed partial class WebUiSession
     private bool _udsDirty;
     private sealed record UdsToken(string Token);
     private sealed record UdsSave(string Token, UdsToolDocument Document, bool SaveAs);
+    private sealed record UdsPreview(UdsServiceDefinition Service);
 
     // Security access material must never be projected into the web renderer.
     // The native tool remains available for documents containing those services.
@@ -39,6 +41,27 @@ public sealed partial class WebUiSession
     private async Task<object> UdsRequestAsync(Message msg, CancellationToken ct)
     {
         Require(msg.Scope is null, "INVALID_MESSAGE", "UDS 请求范围无效。");
+        if (msg.Name == "uds.catalog")
+        {
+            Require(msg.Payload is null, "INVALID_MESSAGE", "UDS 目录参数无效。");
+            return new UdsServiceCatalog().All.OrderBy(s => s.Sid).Select(s =>
+                new { sid = s.Sid.ToString("X2"), s.Name, s.MinimumRequestLength,
+                    risk = s.Risk.ToString() }).ToArray();
+        }
+        if (msg.Name == "uds.preview")
+        {
+            var preview = Parse<UdsPreview>(msg.Payload).Service;
+            Require(preview is not null, "INVALID_MESSAGE", "UDS 请求无效。");
+            var bytes = UdsHex.Parse(preview!.RequestHex);
+            var service = new UdsServiceCatalog().Resolve(bytes[0]);
+            Require(bytes[0] != 0x27, "NOT_ALLOWED", "安全访问材料仅在原生工具中处理。");
+            Require(bytes.Length >= service.MinimumRequestLength, "INVALID_MESSAGE", "请求参数不完整。");
+            var negative = UdsOperationAnalysis.ExpectedNegative(preview);
+            return new { requestHex = UdsHex.Format(bytes), service.Name,
+                risk = service.Risk.ToString(), expected = negative is null ? "Positive" : "Negative",
+                nrc = negative is null ? null : negative[2].ToString("X2"),
+                executable = bytes[0] is not (0x34 or 0x35 or 0x36 or 0x37 or 0x38 or 0x3D) };
+        }
         if (msg.Name == "uds.describe")
         {
             Require(msg.Payload is null, "INVALID_MESSAGE", "UDS 请求参数无效。");
@@ -62,8 +85,10 @@ public sealed partial class WebUiSession
             }
             else
             {
-                _uds = new(1, new UdsToolProfile("新建诊断序列", "待填写", 0x7E0, 0x7E8, 1000, 5000),
-                    [new UdsServiceDefinition("读取 VIN", "22 F1 90", "")]);
+                // Target IDs and timing are project facts. A new draft has no
+                // executable endpoint until the engineer supplies them.
+                _uds = new(1, new UdsToolProfile("新建诊断序列", "", 0, 0, 0, 0),
+                    [new UdsServiceDefinition("新请求", "", "")]);
                 _udsOriginal = null; _udsPath = _udsSha = null; _udsDirty = true;
             }
             _udsToken = Guid.NewGuid().ToString("N");
