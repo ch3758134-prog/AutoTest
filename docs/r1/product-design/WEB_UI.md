@@ -2,7 +2,7 @@
 
 2026-12-22 · `experiment/astra` · 独立 UI 研发路线已修订，尚待实施和负责人体验
 
-[系统决策](ARCHITECTURE.md#已决定的取舍) · [各工作区](UI_WORKFLOWS.md) · [无桌面验证](../../project-management/current/UI_ITERATION.md) · [当前任务](../../project-management/current/README.md#当前接续点)
+[系统决策](ARCHITECTURE.md#已决定的取舍) · [实建 UI 蓝图](UI_BLUEPRINT.md) · [工作空间通用行为](UI_WORKFLOWS.md) · [无桌面验证](../../project-management/current/UI_ITERATION.md) · [当前任务](../../project-management/current/README.md#当前接续点)
 
 ## D1
 

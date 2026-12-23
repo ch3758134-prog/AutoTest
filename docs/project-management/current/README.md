@@ -1,15 +1,17 @@
 # AutoTest 试验分支的工作与证据
 
-[研发规则](../../../AGENTS.md) · [架构](../../r1/product-design/WEB_UI.md) · [八区操作](../../r1/product-design/UI_WORKFLOWS.md) · [验证流程](UI_ITERATION.md) · [分支历史](https://github.com/ch3758134-prog/AutoTest/commits/experiment/astra)
+[研发规则](../../../AGENTS.md) · [架构](../../r1/product-design/WEB_UI.md) · [第一版界面实建蓝图](../../r1/product-design/UI_BLUEPRINT.md) · [八区操作](../../r1/product-design/UI_WORKFLOWS.md) · [验证流程](UI_ITERATION.md) · [分支历史](https://github.com/ch3758134-prog/AutoTest/commits/experiment/astra)
 
 ## 当前接续点
 
-**当前活动目标：UI-0 → UI-1 独立完整 UI 体验候选，待 Luna 实施。** 2026-12-22 负责人要求解除旧 UI 设计束缚、独立研发、全程参与后续体验。当前管理修订基于 [6c1c2012](https://github.com/ch3758134-prog/AutoTest/commit/6c1c20121425290d5a6caf265ab68d60f76b12b7)。该 HEAD 已比旧固定候选前进，含工具/采集研发成果；本轮只静态审查与设计，未重新构建或执行这些新增实现。保留所有已有业务改动与在途工作，不回退到旧版本，不改 R1/main。
+**当前活动目标：UI-0 → UI-1 独立完整 UI 体验候选，待 Luna 实施。** 2026-12-22 负责人要求解除旧 UI 设计束缚、独立研发、全程参与后续体验。首版具体设计已完成，待实施。上一轮管理修订基于 [6c1c2012](https://github.com/ch3758134-prog/AutoTest/commit/6c1c20121425290d5a6caf265ab68d60f76b12b7)。该 HEAD 已比旧固定候选前进，含工具/采集研发成果；本轮只静态审查与设计，未重新构建或执行这些新增实现。保留所有已有业务改动与在途工作，不回退到旧版本，不改 R1/main。
+
+**本轮 Astra 定案：** [UI_BLUEPRINT.md](../../r1/product-design/UI_BLUEPRINT.md)（B1～B13）是唯一首版具体界面/操作设计：工程端独立专业工作区、专用布局、字段、控件与命令；资源采用、调用输入输出、结果回查；双端完整操作与明确合成样例。B13 六个实施批次已固定；不再让 Luna 重新选择产品导航、布局与路径。管理端对首版设计负责、负责人随后体验。此设计以最新远端 c19534c0（TEST 受控运行及原生停止入口提交）为父提交，保留该笔代码；相较 017bf11c，管理文档未被并发改动。本次纯文档，无新代码构建、浏览器交互、Windows 或工位验证，不影响已有证据适用范围。
 
 | 活动项 | 直接实施 | 交付边界 |
 |---|---|---|
 | UI-0 独立框架 | [D6](../../r1/product-design/WEB_UI.md#d6)、[V1](UI_ITERATION.md#v1)：注入端口、独立 Review 构建、合成场景/存储、模块与实例、现代组件与停靠；替换旧巨型工作区 | 无 .NET/硬件依赖可启动，R01/R04/R13 和隔离验证 |
-| UI-1 全局可操作 UI | [UI_WORKFLOWS](../../r1/product-design/UI_WORKFLOWS.md) 与 [R01～R14](UI_ITERATION.md#v2)：完整工程与专业工具/TEST/生产/记录，含失败、保存重开和组合；沿 S0～S5 业务语义 | 连续完成全部可体验任务、Review All、正式前端/包排除；推送、回读、用户单一启动入口；状态 UI_REVIEW_READY / WAITING_OWNER_FEEDBACK 或如实标不足 |
+| UI-1 全局可操作 UI | [UI_BLUEPRINT](../../r1/product-design/UI_BLUEPRINT.md) B2～B13 实建与 [R01～R14](UI_ITERATION.md#v2)：完整工程与专业工具/TEST/生产/记录，含失败、保存重开和组合；沿 S0～S5 业务语义 | 连续完成全部可体验任务、Review All、正式前端/包排除；推送、回读、用户单一启动入口；状态 UI_REVIEW_READY / WAITING_OWNER_FEEDBACK 或如实标不足 |
 | UI-2～UI-5 | 负责人实际体验，管理端综合反馈修订，Luna 连续落实每轮，检查关联模块 | 仅按真实反馈确定已接受体验，待反馈不自行通过 |
 | Integration & Acceptance | 对照已确认 UI 接线，按 S6 和原软件/现场验证收敛 | 正式软件、Windows、工位和归档各分开；G5 NO-GO 直至真实条件完成 |
 

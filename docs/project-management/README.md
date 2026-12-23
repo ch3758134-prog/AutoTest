@@ -2,7 +2,7 @@
 
 仅适用于 `experiment/astra`。[研发规则](../../AGENTS.md)规定权限，[当前任务和证据](current/README.md)规定下一步。此页负责解释设计依据、如何纠错、如何与 R1 协作。日常执行不要求通读历史。
 
-**当前决定（2026-12-22）。** 负责人确认独立 UI 产品研发路线。解除尚未获得体验认可的旧 UI 约束；保留 C#、业务对象、执行语义与真实设备边界。按 [D6](../r1/product-design/WEB_UI.md#d6)、[完整工作空间](../r1/product-design/UI_WORKFLOWS.md)、[V1～V5](current/UI_ITERATION.md) 实施 UI-0→UI-1，在不依赖 C# / Computer Use 的环境做出可完整操作的双端体验。之后负责人持续反馈，管理端分析共因、修订方案与任务，Luna 自主实施和验证。真实联调及 G1～G5 后续集中推进，继续保持 NO-GO。旧 S6 分批顺序仅为 Integration 参考。
+**当前决定（2026-12-22）。** 负责人确认独立 UI 产品研发路线。解除尚未获得体验认可的旧 UI 约束；保留 C#、业务对象、执行语义与真实设备边界。按 [D6](../r1/product-design/WEB_UI.md#d6)、[首版实建 UI 蓝图](../r1/product-design/UI_BLUEPRINT.md) 自上而下定案、[完整工作空间](../r1/product-design/UI_WORKFLOWS.md)、[V1～V5](current/UI_ITERATION.md) 实施 UI-0→UI-1，在不依赖 C# / Computer Use 的环境做出可完整操作的双端体验。之后负责人持续反馈，管理端分析共因、修订方案与任务，Luna 自主实施和验证。真实联调及 G1～G5 后续集中推进，继续保持 NO-GO。旧 S6 分批顺序仅为 Integration 参考。
 
 ## 一个问题由一处回答
 
@@ -10,11 +10,11 @@
 |---|---|---|
 | L0 产品 | [产品定义](../r1/product-design/AUTOTEST_SYSTEM.md) · 项目管理端依据负责人确定的业务边界维护 | 确定角色、工作方式、成功结果和禁止动作，不根据现有菜单反推需求 |
 | L1 架构 | [A01–A09](../r1/product-design/ARCHITECTURE.md) 和 [D1–D6](../r1/product-design/WEB_UI.md) · 项目管理端决定技术路线、对象、权限和接口 | 按已定边界实施，可跨项目重构。前端不另建执行、设备或记录系统 |
-| L2 行为 | [工程与交互](../r1/product-design/ENGINEERING_TEST.md)、[工位与记录](../r1/product-design/STATION_RECORDS.md)、[设备与工具](../r1/product-design/DEVICE_TOOLS.md)、[界面行为](../r1/product-design/UI_WORKFLOWS.md)与[工具操作和调用](../r1/product-design/PROFESSIONAL_TOOLS_TEST.md) | E/P/T/H/U 定义业务。UX 定义可见行为与操作代价。场景不因迁移自动通过 |
+| L2 行为 | [工程与交互](../r1/product-design/ENGINEERING_TEST.md)、[工位与记录](../r1/product-design/STATION_RECORDS.md)、[设备与工具](../r1/product-design/DEVICE_TOOLS.md)、[界面行为](../r1/product-design/UI_WORKFLOWS.md)与[工具操作和调用](../r1/product-design/PROFESSIONAL_TOOLS_TEST.md) | E/P/T/H/U 定义业务。UX 定义可见行为与操作代价，UI_BLUEPRINT 确定第一版实际界面及操作路径。场景不因迁移自动通过 |
 | L3 实施与回归 | [无桌面研发](current/UI_ITERATION.md) · Luna 或获授权的 Codex | 在同一工作树按阶段修改产品、运行检查、核对失败反例并推送。技术细节落在实现与回归中 |
 | L4 进展与验收 | [接续页](current/README.md) · 研发更新分支证据，管理端复核决定，负责人验收实物与使用体验 | 同一处保留当前任务、实际产品提交、子条件证据、剩余缺口和下一项。G1～G5 分别判断 |
 
-**项目内优先序。** 负责人最新明确决定优先，其后是本分支 AGENTS 的授权边界、L0 已确认产品要求、L1 统一架构和 L2 具体行为。L2 在其适用场景内细化上层规则。旧 UI 布局、前端实现、历史 HTML/PDF 与精确尺寸断言降为参考，最新 UI_WORKFLOWS 与 V1～V5 优先。已经确认的真实业务规则与保护仍受控。历史设计可用于追溯。当前实现只能说明做了什么，在特定输入下的运行证据才能说明表现如何。历史缺陷描述、发布日期、旧评分、测试总数都不能改变业务要求。
+**项目内优先序。** 负责人最新明确决定优先，其后是本分支 AGENTS 的授权边界、L0 已确认产品要求、L1 统一架构和 L2 具体行为。L2 在其适用场景内细化上层规则。旧 UI 布局、前端实现、历史 HTML/PDF 与精确尺寸断言降为参考，最新 UI_BLUEPRINT（具体实现）、UI_WORKFLOWS（通用行为）与 V1～V5（治理）优先。已经确认的真实业务规则与保护仍受控。历史设计可用于追溯。当前实现只能说明做了什么，在特定输入下的运行证据才能说明表现如何。历史缺陷描述、发布日期、旧评分、测试总数都不能改变业务要求。
 
 ## 冲突与采用依据
 
