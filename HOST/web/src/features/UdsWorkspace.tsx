@@ -5,9 +5,11 @@ import { readViewDraft, clearViewDraft, useViewDraft } from '../core/viewDraft';
 const transport=z.object({frameTimeoutMs:z.number(),receiveBlockSize:z.number(),receiveStMin:z.number(),
   flowControlDlc:z.number(),padRequestToEight:z.boolean(),paddingByte:z.number(),s3ClientMs:z.number(),
   s3ServerMs:z.number(),autoTesterPresent:z.boolean(),suppressTesterPresentResponse:z.boolean()});
+const responseField=z.object({id:z.string().uuid(),name:z.string(),kind:z.enum(['Bytes','Ascii','Utf8','UInt','Int']),
+  offset:z.number().int(),length:z.number().int(),byteOrder:z.enum(['BigEndian','LittleEndian']),unit:z.string()});
 const document=z.object({schema:z.number(),profile:z.object({name:z.string(),ecuIdentity:z.string(),
   txId:z.number(),rxId:z.number(),p2Ms:z.number(),p2StarMs:z.number(),addressing:z.string(),
-  transport:transport.nullable()}),services:z.array(z.object({name:z.string(),requestHex:z.string(),expectedHex:z.string()}))});
+  transport:transport.nullable()}),services:z.array(z.object({name:z.string(),requestHex:z.string(),expectedHex:z.string(),responseFields:z.array(responseField).nullable().optional()}))});
 const view=z.object({exists:z.boolean(),token:z.string().nullable(),document:document.nullable(),
   name:z.string().nullable(),saved:z.boolean(),dirty:z.boolean()});
 type Doc=z.infer<typeof document>;
@@ -71,6 +73,10 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
   function service(index:number,key:'name'|'requestHex'|'expectedHex',value:string) {
     setDoc(old=>old?{...old,services:old.services.map((s,i)=>i===index?{...s,[key]:value}:s)}:old);mark();
   }
+  function fields(index:number,update:(v:z.infer<typeof responseField>[])=>z.infer<typeof responseField>[]) {
+    setDoc(old=>old?{...old,services:old.services.map((s,i)=>i===index?
+      {...s,responseFields:update(s.responseFields??[])}:s)}:old);mark();
+  }
   async function inspect() {
     if(!doc?.services[selected])return;
     setError('');setPreview(null);
@@ -129,6 +135,26 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
         <label>名称 {i+1}<input value={s.name} onChange={e=>service(i,'name',e.target.value)}/></label>
         <label>请求 HEX<input value={s.requestHex} onChange={e=>service(i,'requestHex',e.target.value)}/></label>
         <label>期望 HEX<input value={s.expectedHex} onChange={e=>service(i,'expectedHex',e.target.value)}/></label>
+        <details><summary>声明响应字段</summary>
+          {(s.responseFields??[]).map((f,j)=><div className="wave-controls" key={f.id}>
+            <label>字段名<input value={f.name} onChange={e=>fields(i,fs=>fs.map((v,k)=>k===j?{...v,name:e.target.value}:v))}/></label>
+            <label>类型<select aria-label="类型" value={f.kind} onChange={e=>fields(i,fs=>fs.map((v,k)=>k===j?
+              {...v,kind:e.target.value as typeof v.kind,byteOrder:e.target.value==='UInt'||e.target.value==='Int'?v.byteOrder:'BigEndian'}:v))}>
+              {['Bytes','Ascii','Utf8','UInt','Int'].map(k=><option key={k}>{k}</option>)}</select></label>
+            <label>响应字节起点（含 SID）<input type="number" min="0" max="4094" value={f.offset}
+              onChange={e=>fields(i,fs=>fs.map((v,k)=>k===j?{...v,offset:Number(e.target.value)}:v))}/></label>
+            <label>长度<input type="number" min="1" max="4095" value={f.length}
+              onChange={e=>fields(i,fs=>fs.map((v,k)=>k===j?{...v,length:Number(e.target.value)}:v))}/></label>
+            <label>字节序<select disabled={f.kind!=='UInt'&&f.kind!=='Int'} value={f.byteOrder}
+              onChange={e=>fields(i,fs=>fs.map((v,k)=>k===j?{...v,byteOrder:e.target.value as typeof v.byteOrder}:v))}>
+              <option>BigEndian</option><option>LittleEndian</option></select></label>
+            <label>单位<input value={f.unit} onChange={e=>fields(i,fs=>fs.map((v,k)=>k===j?{...v,unit:e.target.value}:v))}/></label>
+            <button onClick={()=>fields(i,fs=>fs.filter((_,k)=>k!==j))}>删除字段</button>
+          </div>)}
+          <button disabled={(s.responseFields?.length??0)>=64} onClick={()=>fields(i,fs=>[...fs,
+            {id:crypto.randomUUID(),name:'字段 '+(fs.length+1),kind:'Bytes',offset:0,length:1,byteOrder:'BigEndian',unit:''}])}>添加响应字段</button>
+          <p>字节起点以完整响应 PDU 的第一个字节为 0。文本按原始编码保留空格与大小写。</p>
+        </details>
         <button disabled={doc.services.length<2} onClick={()=>{setDoc({...doc,services:doc.services.filter((_,j)=>i!==j)});
           setSelected(Math.max(0,Math.min(selected>i?selected-1:selected,doc.services.length-2)));mark();}}>删除请求</button>
       </div>)}

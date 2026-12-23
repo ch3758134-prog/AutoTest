@@ -41,3 +41,24 @@ test('security access cannot be projected or saved through the web editor',async
     expect(disk.Services[0]?.RequestHex).toBe('22 F1 90');
   } finally {await driver.close();}
 });
+
+test('declared UDS fields persist through the real document store',async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    await page.goto('https://autotest.example/desktop.html');
+    await page.getByRole('button',{name:'UDS 序列'}).click();
+    await page.getByRole('button',{name:'打开 UDS 序列'}).click();
+    await page.getByText('声明响应字段').click();
+    await page.getByRole('button',{name:'添加响应字段'}).click();
+    await page.getByLabel('字段名').fill('版本');
+    await page.getByLabel('类型',{exact:true}).selectOption('Ascii');
+    await page.getByLabel('响应字节起点（含 SID）').fill('3');
+    await page.getByLabel('长度',{exact:true}).fill('4');
+    await page.getByRole('button',{name:'保存序列'}).click();
+    await expect(page.getByRole('status')).toContainText('已保存并回读');
+    const disk=await driver.send({control:'inspect-uds'}) as {Services:{ResponseFields:{Name:string;Kind:string;Offset:number;Length:number}[]}[]};
+    expect(disk.Services[0]?.ResponseFields[0]).toMatchObject({Name:'版本',Kind:'Ascii',Offset:3,Length:4});
+    await page.getByText('声明响应字段').click();
+    await expect(page.getByLabel('字段名')).toHaveValue('版本');
+  } finally {await driver.close();}
+});

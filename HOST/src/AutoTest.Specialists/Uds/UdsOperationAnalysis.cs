@@ -6,7 +6,10 @@ namespace AutoTest.Specialists.Uds;
 
 /// <summary>Protocol facts are separate from a functional test verdict.</summary>
 public sealed record UdsOperationAssessment(string Kind, string Reason,
-    bool ExpectedProtocolOutcome, byte? NegativeResponseCode, string ResponseHex);
+    bool ExpectedProtocolOutcome, byte? NegativeResponseCode, string ResponseHex)
+{
+    public IReadOnlyList<UdsDecodedField> Fields { get; init; } = [];
+}
 
 public static class UdsOperationAnalysis
 {
@@ -55,6 +58,24 @@ public static class UdsOperationAnalysis
         if (response[0] != unchecked((byte)(request[0] + 0x40)) ||
             exchange.Outcome != Outcome.Accepted)
             return Unknown("Uncorrelated", "正响应服务或传输结果与请求不匹配。");
+        // Correlate the echoed subfunction or identifier when the service
+        // defines one. No decoded output is available for a mismatched response.
+        var echoLength = request[0] switch
+        {
+            0x10 or 0x11 or 0x19 or 0x28 or 0x3E or 0x85 => 1,
+            0x22 or 0x2E or 0x2F => 2,
+            0x31 => 3,
+            _ => 0
+        };
+        if (request.Length < 1 + echoLength || response.Length < 1 + echoLength)
+            return Unknown("Incomplete", "正响应缺少服务要求的关联字段。");
+        for (var i = 1; i <= echoLength; i++)
+        {
+            var expectedByte = i == 1 && request[0] is 0x10 or 0x11 or 0x19 or 0x28 or 0x31 or 0x3E or 0x85
+                ? (byte)(request[i] & 0x7F) : request[i];
+            if (response[i] != expectedByte)
+                return Unknown("Uncorrelated", "正响应的标识或子功能与请求不一致。");
+        }
         var expected = string.IsNullOrWhiteSpace(definition.ExpectedHex)
             ? null : UdsHex.Parse(definition.ExpectedHex);
         // Expected bytes are exact, with no case folding, trimming or inferred
@@ -62,6 +83,9 @@ public static class UdsOperationAnalysis
         return new("Positive", expected is null || response.AsSpan().SequenceEqual(expected)
             ? "收到完整肯定响应。" : "肯定响应与显式期望字节不同。",
             negative is null && (expected is null || response.AsSpan().SequenceEqual(expected)),
-            null, hex);
+            null, hex)
+        {
+            Fields = UdsResponseFields.Decode(definition.ResponseFields, response)
+        };
     }
 }

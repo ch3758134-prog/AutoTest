@@ -75,7 +75,17 @@ public sealed record UdsToolProfile(string Name, string EcuIdentity, uint TxId, 
     [System.Text.Json.Serialization.JsonIgnore]
     public UdsTransportSettings EffectiveTransport => Transport ?? new UdsTransportSettings();
 }
-public sealed record UdsServiceDefinition(string Name, string RequestHex, string ExpectedHex);
+public sealed record UdsServiceDefinition(string Name, string RequestHex, string ExpectedHex)
+{
+    // Omitted in older documents. Field offsets refer to the complete response PDU.
+    [System.Text.Json.Serialization.JsonIgnore(Condition =
+        System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<UdsResponseField>? ResponseFields { get; init; }
+}
+
+public sealed record UdsResponseField(Guid Id, string Name, string Kind, int Offset,
+    int Length, string ByteOrder, string Unit);
+
 public sealed record UdsToolDocument(int Schema, UdsToolProfile Profile,
     List<UdsServiceDefinition> Services);
 /// <summary>
@@ -130,6 +140,7 @@ public static class UdsToolDocumentStore
                 throw new InvalidDataException($"Request too short: {service.Name}");
             if (!string.IsNullOrWhiteSpace(service.ExpectedHex)) _ = UdsHex.Parse(service.ExpectedHex);
             _ = UdsOperationAnalysis.ExpectedNegative(service);
+            UdsResponseFields.Validate(service.ResponseFields);
         }
     }
     public static UdsEndpointProfile ToEndpoint(UdsToolProfile profile)

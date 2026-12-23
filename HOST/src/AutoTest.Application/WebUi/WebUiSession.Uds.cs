@@ -21,6 +21,7 @@ public sealed partial class WebUiSession
         Require(services.Count <= 200, "INVALID_MESSAGE", "UDS 序列无效。");
         foreach (var service in services)
         {
+            UdsResponseFields.Validate(service?.ResponseFields);
             if (service is null) throw new UiError("INVALID_MESSAGE", "UDS 请求无效。");
             byte[] request, expected;
             try
@@ -52,6 +53,7 @@ public sealed partial class WebUiSession
         {
             var preview = Parse<UdsPreview>(msg.Payload).Service;
             Require(preview is not null, "INVALID_MESSAGE", "UDS 请求无效。");
+            UdsResponseFields.Validate(preview!.ResponseFields);
             var bytes = UdsHex.Parse(preview!.RequestHex);
             var service = new UdsServiceCatalog().Resolve(bytes[0]);
             Require(bytes[0] != 0x27, "NOT_ALLOWED", "安全访问材料仅在原生工具中处理。");
