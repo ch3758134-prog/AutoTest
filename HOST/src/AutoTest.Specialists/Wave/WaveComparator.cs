@@ -123,6 +123,10 @@ public static class WaveComparator
 
         var referenceTime = RelativeSeconds(reference);
         var actualTime = RelativeSeconds(actual);
+        // Evaluate actual raw samples against the fixed reference time axis.
+        if (config.FixedTimeOffsetSeconds is { } fixedOffset &&
+            config.InterpolationMode == WaveInterpolationMode.Linear)
+            return CompareFixedEnvelope(actual, reference, actualTime, referenceTime, fixedOffset, config);
         var best = SelectAlignment(reference, referenceTime, actual, actualTime, config);
         if (best is null || best.Coverage + 1e-12 < config.MinimumCoverage ||
             best.CoveredDuration + 1e-12 < config.MinimumCoveredDurationSeconds)
@@ -137,6 +141,54 @@ public static class WaveComparator
             best.Coverage, best.PassRatio, best.Shift, best.Rmse,
             best.MaxError, best.OutsideDuration, reference.Samples.Length,
             actual.Samples.Length, best.Compared);
+    }
+
+    private static WaveComparisonDetails CompareFixedEnvelope(WaveSeries actual,
+        WaveSeries reference, double[] actualTime, double[] referenceTime,
+        double offset, WaveComparisonConfig config)
+    {
+        var duration = referenceTime[^1] - referenceTime[0];
+        var begin = Math.Max(referenceTime[0], actualTime[0] - offset);
+        var end = Math.Min(referenceTime[^1], actualTime[^1] - offset);
+        var covered = Math.Max(0, end - begin);
+        var coverage = duration > 0 ? Math.Min(1, covered / duration) : 0;
+        var compared = 0;
+        var passed = 0;
+        var maxError = 0d;
+        var squared = 0d;
+        for (var i = 0; i < actualTime.Length; i++)
+        {
+            var time = actualTime[i] - offset;
+            if (time < referenceTime[0] - 1e-12 ||
+                time > referenceTime[^1] + 1e-12 ||
+                !Interpolate(referenceTime, reference, time, out var expected))
+                continue;
+            var error = Math.Abs(actual.Samples[i].Sample.Value - expected);
+            var tolerance = config.AbsoluteTolerance + Math.Abs(expected) * config.RelativeTolerance;
+            if (!double.IsFinite(error) || !double.IsFinite(tolerance))
+                return new(Verdict.Inconclusive, "NUMERIC_OVERFLOW", "Comparison overflow.",
+                    coverage, 0, offset, 0, 0, 0, reference.Samples.Length, actual.Samples.Length, compared);
+            compared++;
+            squared += error * error;
+            maxError = Math.Max(maxError, error);
+            if (error <= tolerance + 1e-12) passed++;
+        }
+        var ratio = compared == 0 ? 0 : passed / (double)compared;
+        var rmse = compared == 0 ? 0 : Math.Sqrt(squared / compared);
+        if (!double.IsFinite(rmse))
+            return new(Verdict.Inconclusive, "NUMERIC_OVERFLOW", "Comparison overflow.",
+                coverage, ratio, offset, 0, maxError, 0, reference.Samples.Length, actual.Samples.Length, compared);
+        var outside = compared - passed;
+        var incomplete = compared < 2 || coverage + 1e-12 < config.MinimumCoverage ||
+            covered + 1e-12 < config.MinimumCoveredDurationSeconds;
+        // Preserve a verified failure even when other evidence is incomplete.
+        var verdict = outside > 0 ? Verdict.Fail : incomplete ? Verdict.Inconclusive : Verdict.Pass;
+        var code = outside > 0 ? "WAVE_OUT_OF_TOLERANCE" :
+            incomplete ? "INSUFFICIENT_COVERAGE" : "PASS";
+        var reason = outside > 0 ? "An actual raw sample exceeds the fixed-axis envelope." :
+            incomplete ? "Actual samples do not cover the required interval." : "All actual samples are within the envelope.";
+        return new(verdict, code, reason, coverage, ratio, offset, rmse, maxError,
+            0, reference.Samples.Length, actual.Samples.Length, compared);
     }
 
     // UTC deltas are used ONLY as checked elapsed-time coordinates. Opaque monotonic counters

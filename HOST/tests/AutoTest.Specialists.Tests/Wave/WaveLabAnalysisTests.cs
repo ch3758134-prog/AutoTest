@@ -34,6 +34,38 @@ public sealed class WaveLabAnalysisTests
     }
 
     [Fact]
+    public void FixedEnvelopeUsesEveryActualSampleWithoutSearchingForAlignment()
+    {
+        var reference = Series([0, 1, 2, 3], [0, 0, 0, 0]);
+        var actual = Series([0, .5, 1, 2, 3], [0, 7, 0, 0, 0]);
+        var config = new WaveComparisonConfig(1, 0, 1, 1, 1, 3, 0, 0)
+        {
+            FixedTimeOffsetSeconds = 0,
+            MaximumSampleGapSeconds = 1
+        };
+        var result = WaveComparator.Compare(actual, reference, config);
+        Assert.Equal(Verdict.Fail, result.Verdict);
+        Assert.Equal(7, result.MaximumAbsoluteError);
+        Assert.Equal(5, result.ComparedSampleCount);
+        Assert.Equal(0, result.ShiftSeconds);
+    }
+
+    [Fact]
+    public void FixedEnvelopeHonorsOnlyTheDeclaredOffsetAndReferenceInterpolation()
+    {
+        var reference = Series([0, 1, 2], [0, 2, 4]);
+        var actual = Series([1, 1.5, 2, 3], [0, 1, 2, 4]);
+        var config = new WaveComparisonConfig(0, 0, 1, 1, 1, 3, 0, 0)
+        {
+            FixedTimeOffsetSeconds = 1,
+            MaximumSampleGapSeconds = 1
+        };
+        Assert.Equal(Verdict.Pass, WaveComparator.Compare(actual, reference, config).Verdict);
+        Assert.NotEqual(Verdict.Pass, WaveComparator.Compare(actual, reference,
+            config with { FixedTimeOffsetSeconds = 0 }).Verdict);
+    }
+
+    [Fact]
     public void IntervalUsesRawKnotsAndTimeWeightedTrapezoids()
     {
         var series = Series([0, 1, 2, 3], [0, 8, 0, 0]);

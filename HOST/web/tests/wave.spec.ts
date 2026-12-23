@@ -92,6 +92,9 @@ test('import replay evidence and promote a verified original interval', async({c
     await expect(page.getByRole('img',{name:'Speed 标准曲线'})).toBeVisible();
     await page.getByRole('button',{name:/fixture.wave · 波形证据/}).click();
     await page.getByRole('combobox',{name:'标准',exact:true}).selectOption({label:'回放标准'});
+    await page.getByLabel('绝对容差').fill('0');
+    await page.getByLabel('相对容差').fill('0');
+    await page.getByLabel('比较最大有效采样间隔 (s)').fill('0.2');
     await page.getByRole('button',{name:'比较预览'}).click();
     await expect(page.getByRole('status')).toContainText('回放标准');
     const disk=await driver.send({control:'inspect'}) as {standards:{name:string;channels:number}[]};

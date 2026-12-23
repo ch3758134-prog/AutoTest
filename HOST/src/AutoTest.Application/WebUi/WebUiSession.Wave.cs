@@ -77,6 +77,11 @@ public sealed partial class WebUiSession
                 ?? throw new UiError("NOT_ALLOWED", "标准中没有相同 DBC 修订和信号。");
             var reference = catalog.Load(channel.Reference).Series;
             var config = request.Config ?? throw new UiError("INVALID_MESSAGE", "比较参数无效。");
+            Require(config.FixedTimeOffsetSeconds is not null &&
+                config.MaximumSampleGapSeconds is > 0 &&
+                config.InterpolationMode == WaveInterpolationMode.Linear &&
+                config.MinimumPassRatio == 1 && config.MaximumOutOfToleranceSeconds == 0,
+                "INVALID_MESSAGE", "固定时间轴比较必须明确采样间隔，所有有效原始点均须满足容差。");
             var comparison = WaveComparator.Compare(series, reference, config);
             return new { group.Name, verdict = comparison.Verdict.ToString(), comparison.Code,
                 comparison.Reason, comparison.Coverage, comparison.PassRatio, comparison.ShiftSeconds,

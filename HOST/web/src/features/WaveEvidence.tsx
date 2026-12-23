@@ -86,9 +86,8 @@ export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:st
   const [standards,setStandards]=useState<z.infer<typeof standardList>>([]);
   const [standard,setStandard]=useState(''),[comparison,setComparison]=useState('');
   const [maxGap,setMaxGap]=useState(''),[interval,setInterval]=useState('');
-  const [limits,setLimits]=useState({absoluteTolerance:'0',relativeTolerance:'0',minimumCoverage:'1',
-    minimumPassRatio:'1',fixedTimeOffsetSeconds:'0',maximumGapFactor:'1.6',
-    maximumOutOfToleranceSeconds:'0',minimumCoveredDurationSeconds:'0'});
+  const [limits,setLimits]=useState({absoluteTolerance:'',relativeTolerance:'',minimumCoverage:'1',
+    fixedTimeOffsetSeconds:'0',maximumSampleGapSeconds:'',minimumCoveredDurationSeconds:'0'});
   useEffect(()=>{
     let active=true;
     void projectRequest('workspace.waveStandards').then(v=>{if(active)setStandards(standardList.parse(v));})
@@ -102,6 +101,8 @@ export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:st
         if(!v.trim()||!Number.isFinite(Number(v)))throw new Error('比较参数必须是有限数字。');
         return [k,Number(v)];
       }));
+      Object.assign(config,{minimumPassRatio:1,maximumShiftSeconds:0,maximumGapFactor:1.6,
+        maximumOutOfToleranceSeconds:0});
       const r=z.object({name:z.string(),verdict:z.string(),code:z.string(),reason:z.string(),
         coverage:z.number(),passRatio:z.number(),rmse:z.number()})
         .parse(await request('wave.comparePreview',{standardId:standard,config}));
@@ -182,7 +183,7 @@ export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:st
       </div>
       <p>{view.suggestion.reason}</p>
       <section className="payload-editor"><h3>原始区间计算</h3>
-        <label>最大有效采样间隔 (s)<input type="number" min="0" step="any" value={maxGap}
+        <label>区间最大有效采样间隔 (s)<input type="number" min="0" step="any" value={maxGap}
           onChange={e=>{setMaxGap(e.target.value);setInterval('');}}/></label>
         <button disabled={loading||!maxGap.trim()} onClick={()=>void calculateInterval()}>计算 A/B 区间</button>
         {interval&&<p role="status">{interval}</p>}
@@ -209,8 +210,8 @@ export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:st
         </select></label>
         <div className="wave-controls">{Object.entries(limits).map(([key,value])=><label key={key}>{({
           absoluteTolerance:'绝对容差',relativeTolerance:'相对容差',minimumCoverage:'最小覆盖率',
-          minimumPassRatio:'最小容差内比例',fixedTimeOffsetSeconds:'固定时间偏移 (s)',maximumGapFactor:'最大间隔倍数',
-          maximumOutOfToleranceSeconds:'最大超差时间 (s)',minimumCoveredDurationSeconds:'最小覆盖时间 (s)'
+          fixedTimeOffsetSeconds:'固定时间偏移 (s)',maximumSampleGapSeconds:'比较最大有效采样间隔 (s)',
+          minimumCoveredDurationSeconds:'最小覆盖时间 (s)'
         } as Record<string,string>)[key]}<input type="number" step="any" value={value}
           onChange={e=>setLimits(old=>({...old,[key]:e.target.value}))}/></label>)}</div>
         <button disabled={loading||!standard} onClick={()=>void compare()}>比较预览</button>
