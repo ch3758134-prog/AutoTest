@@ -119,6 +119,21 @@ public static class UdsToolDocumentStore
 {
     private const int MaxBytes = 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    public static byte[] Encode(UdsToolDocument document)
+    {
+        Validate(document);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(document, JsonOptions);
+        if (bytes.Length > MaxBytes) throw new InvalidDataException("UDS document exceeds 1 MiB.");
+        return bytes;
+    }
+    public static UdsToolDocument Decode(byte[] bytes)
+    {
+        if (bytes.Length is < 1 or > MaxBytes) throw new InvalidDataException("UDS document size is invalid.");
+        var document = JsonSerializer.Deserialize<UdsToolDocument>(bytes, JsonOptions)
+            ?? throw new InvalidDataException("Empty UDS document.");
+        Validate(document);
+        return document;
+    }
     public static void Validate(UdsToolDocument document)
     {
         if (document.Schema != 1 || document.Profile is null || document.Services is null ||
@@ -281,9 +296,7 @@ public static class UdsToolDocumentStore
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var bytes = await UdsFileReader.ReadAsync(path, MaxBytes, ct)
             .ConfigureAwait(false);
-        var document = JsonSerializer.Deserialize<UdsToolDocument>(bytes, JsonOptions)
-            ?? throw new InvalidDataException("Empty UDS document.");
-        Validate(document);
+        var document = Decode(bytes);
         return new UdsToolDocumentSnapshot(document,
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
     }

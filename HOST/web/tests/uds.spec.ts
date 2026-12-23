@@ -62,3 +62,30 @@ test('declared UDS fields persist through the real document store',async({contex
     await expect(page.getByLabel('字段名')).toHaveValue('版本');
   } finally {await driver.close();}
 });
+
+
+test('saved UDS is adopted as an independent project revision and survives reopening',async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    await page.goto('https://autotest.example/desktop.html');
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await page.getByRole('button',{name:'UDS 序列'}).click();
+    await page.getByRole('button',{name:'打开 UDS 序列'}).click();
+    await expect(page.getByLabel('配置名称')).toHaveValue('离线诊断');
+    await page.getByLabel('独立副本名称').fill('版本诊断');
+    await page.getByRole('button',{name:'选用到工程'}).click();
+    await expect(page.getByRole('status')).toContainText('已选用');
+    await expect(page.getByLabel('工程诊断资源')).not.toHaveValue('');
+    await page.getByLabel('配置名称').fill('工程内版本');
+    await page.getByRole('button',{name:'保存序列'}).click();
+    await expect(page.getByRole('status')).toContainText('已保存');
+    await driver.send({control:'reopen'});
+    await page.reload();
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await page.getByRole('button',{name:'UDS 序列'}).click();
+    await page.getByLabel('工程诊断资源').selectOption({label:'版本诊断 · r2'});
+    await expect(page.getByLabel('配置名称')).toHaveValue('工程内版本');
+    await page.getByRole('button',{name:'打开 UDS 序列'}).click();
+    await expect(page.getByLabel('配置名称')).toHaveValue('离线诊断');
+  } finally {await driver.close();}
+});

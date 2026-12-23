@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { readViewDraft, clearViewDraft, useViewDraft } from '../core/viewDraft';
+import { project as projectSchema, type Project } from '../core/contracts';
 
 const transport=z.object({frameTimeoutMs:z.number(),receiveBlockSize:z.number(),receiveStMin:z.number(),
   flowControlDlc:z.number(),padRequestToEight:z.boolean(),paddingByte:z.number(),s3ClientMs:z.number(),
@@ -11,7 +12,8 @@ const document=z.object({schema:z.number(),profile:z.object({name:z.string(),ecu
   txId:z.number(),rxId:z.number(),p2Ms:z.number(),p2StarMs:z.number(),addressing:z.string(),
   transport:transport.nullable()}),services:z.array(z.object({name:z.string(),requestHex:z.string(),expectedHex:z.string(),responseFields:z.array(responseField).nullable().optional()}))});
 const view=z.object({exists:z.boolean(),token:z.string().nullable(),document:document.nullable(),
-  name:z.string().nullable(),saved:z.boolean(),dirty:z.boolean()});
+  name:z.string().nullable(),saved:z.boolean(),dirty:z.boolean(),projectAssetId:z.string().uuid().nullable(),
+  revision:z.number().nullable(),project:projectSchema.nullable()});
 type Doc=z.infer<typeof document>;
 const draftSchema=z.object({document,tx:z.string().max(16),rx:z.string().max(16)});
 type Request=(name:string,payload?:unknown,mutate?:boolean)=>Promise<unknown>;
@@ -29,11 +31,14 @@ function parseHex(s:string) {
   const n=parseInt(s.trim().replace(/^0x/i,''),16);
   if(n>0x1fffffff)throw new Error('CAN ID 超出范围。');return n;
 }
-export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boolean)=>void}) {
+export function UdsWorkspace({request,projectRequest,project,onDirty,onProject}:{request:Request;
+  projectRequest:Request;project:Project|null;onDirty:(v:boolean)=>void;onProject:(p:Project)=>void}) {
   const [token,setToken]=useState<string|null>(null),[doc,setDoc]=useState<Doc|null>(null);
   const [name,setName]=useState(''),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[discard,setDiscard]=useState(false);
   const [tx,setTx]=useState(''),[rx,setRx]=useState('');
+  const [assetId,setAssetId]=useState<string|null>(null),[revision,setRevision]=useState<number|null>(null);
+  const [adoptName,setAdoptName]=useState(''),[saved,setSaved]=useState(false);
   const [catalog,setCatalog]=useState<z.infer<typeof catalogSchema>>([]);
   const [search,setSearch]=useState(''),[selected,setSelected]=useState(0);
   const [preview,setPreview]=useState<z.infer<typeof previewSchema>|null>(null);
@@ -41,7 +46,8 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
   function adopt(value:unknown) {
     const v=view.parse(value);setToken(v.token);setDoc(v.document);setName(v.name??'新序列');
     setTx(v.document?hex(v.document.profile.txId):'');setRx(v.document?hex(v.document.profile.rxId):'');
-    setDirty(v.dirty);onDirty(v.dirty);
+    setDirty(v.dirty);onDirty(v.dirty);setAssetId(v.projectAssetId);setRevision(v.revision);setSaved(v.saved);
+    if(v.project)onProject(v.project);
   }
   useEffect(()=>{
     let live=true;
@@ -59,6 +65,11 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
   async function action(operation:string,payload?:unknown,mutate=false) {
     setBusy(true);setError('');setNotice('');
     try {adopt(await request(operation,payload,mutate));return true;}
+    catch(e){setError(String(e));return false;}finally{setBusy(false);}
+  }
+  async function projectAction(operation:string,payload:unknown,mutate=false) {
+    setBusy(true);setError('');setNotice('');
+    try {adopt(await projectRequest(operation,payload,mutate));return true;}
     catch(e){setError(String(e));return false;}finally{setBusy(false);}
   }
   function mark() {
@@ -113,8 +124,20 @@ export function UdsWorkspace({request,onDirty}:{request:Request;onDirty:(v:boole
       <button disabled={busy||dirty} onClick={()=>void action('uds.new')}>新建 UDS 序列</button>
       <button disabled={busy||dirty} onClick={()=>void action('uds.open')}>打开 UDS 序列</button>
     </div>
+    {project&&<div className="wave-controls">
+      <label>工程诊断资源<select aria-label="工程诊断资源" disabled={busy||dirty} value={assetId??''}
+        onChange={e=>{if(e.target.value)void projectAction('workspace.udsOpen',{assetId:e.target.value});}}>
+        <option value="">选择已采用的诊断资源</option>
+        {project.resources.filter(r=>r.kind==='uds').map(r=><option key={r.assetId} value={r.assetId}>{r.name} · r{r.revision}</option>)}
+      </select></label>
+      {assetId&&<span>工程内资源 · r{revision}</span>}
+      {doc&&<><label>独立副本名称<input value={adoptName} onChange={e=>setAdoptName(e.target.value)}/></label>
+        <button disabled={busy||dirty||!saved||!adoptName.trim()}
+          onClick={()=>void projectAction('workspace.udsAdopt',{token,name:adoptName},true)
+            .then(ok=>{if(ok){setAdoptName('');setNotice('已选用为独立工程资源。');}})}>选用到工程</button></>}
+    </div>}
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-    {doc&&<><h3>{name} {dirty?'· 未保存':''}</h3>
+    {doc&&<><h3>{name} {assetId?'· 工程资源':''} {dirty?'· 未保存':''}</h3>
       <details><summary>服务目录</summary><label>搜索服务<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
         <div className="palette-list">{matches.map(s=><button key={s.sid} disabled={busy||doc.services.length>=200}
           onClick={()=>append(s.name)}>{serviceGroups[s.sid]??'其他服务'} · {s.sid} {s.name}</button>)}</div>

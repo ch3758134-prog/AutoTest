@@ -68,6 +68,7 @@ public static class ProjectStorageLayout
         "test-program" => TestCasePath(name),
         "public-flow" => PublicFlowPath(name),
         "dbc" => DbcPath(name),
+        "uds" => NamedFile("UDS", name, extension),
         "firmware" => NamedFile("FLASH/固件", name, extension),
         "wave" => NamedFile("WAVE/采集", name, extension),
         "controller" => NamedFile("DEVICE", name, extension),
@@ -84,6 +85,7 @@ public static class ProjectStorageLayout
         if (kind == "public-flow") return ".flow.json";
         if (kind == "test-project") return ".testproject.json";
         if (kind == "dbc") return ".dbc";
+        if (kind == "uds") return ".uds.json";
         return Path.GetExtension(currentPath);
     }
 }

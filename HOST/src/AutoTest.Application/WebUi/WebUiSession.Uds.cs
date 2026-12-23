@@ -1,4 +1,6 @@
 using System.Text.Json;
+using AutoTest.Core;
+using AutoTest.Desktop.Projects;
 using AutoTest.Specialists.Uds;
 using AutoTest.Specialists.Uds.Workbench;
 
@@ -9,6 +11,7 @@ public sealed partial class WebUiSession
     private UdsToolDocument? _uds, _udsOriginal;
     private string? _udsPath, _udsSha, _udsToken;
     private bool _udsDirty;
+    private UdsProjectEditorSession? _udsProject;
     private sealed record UdsToken(string Token);
     private sealed record UdsSave(string Token, UdsToolDocument Document, bool SaveAs);
     private sealed record UdsPreview(UdsServiceDefinition Service);
@@ -37,7 +40,69 @@ public sealed partial class WebUiSession
 
     private object UdsView() => new { exists = _uds is not null, token = _udsToken,
         document = _uds, name = _udsPath is null ? null : Path.GetFileName(_udsPath),
-        saved = _udsSha is not null, dirty = _udsDirty };
+        saved = _udsSha is not null, dirty = _udsDirty,
+        projectAssetId = _udsProject is null ? null : Id(_udsProject.AssetId.Value),
+        revision = _udsProject?.AssetRevision,
+        project = _udsProject is null || workspace.Current is null ? null : Project(workspace.Current) };
+
+    private sealed record UdsAssetOpen(string AssetId);
+    private sealed record UdsAdopt(string Token, string Name);
+
+    private async Task<object> ProjectUdsRequestAsync(Message msg, CancellationToken ct)
+    {
+        var scope = Parse<ProjectScope>(msg.Scope);
+        var current = workspace.Current ?? throw new UiError("NOT_FOUND", "工程未打开。");
+        Require(scope.ProjectId == Id(current.Definition.Id.Value), "STALE_REVISION", "工程已切换。");
+        if (msg.Name == "workspace.udsOpen")
+        {
+            var open = Parse<UdsAssetOpen>(msg.Payload);
+            Require(!_udsDirty && Guid.TryParseExact(open.AssetId, "D", out var parsed) &&
+                parsed != Guid.Empty && open.AssetId == Id(parsed),
+                "STALE_REVISION", "请先保存或放弃当前诊断修改，并选择有效资源。");
+            var opened = await workspace.OpenUdsAsync(AssetId.Create(Guid.Parse(open.AssetId)), ct);
+            CheckWebUds(opened.Document);
+            _udsProject = opened;
+            _uds = _udsOriginal = opened.Document;
+            _udsPath = _udsProject.FilePath; _udsSha = _udsProject.FileSha256;
+            _udsToken = Guid.NewGuid().ToString("N"); _udsDirty = false;
+            return UdsView();
+        }
+        Require(msg.Name == "workspace.udsAdopt" && !string.IsNullOrWhiteSpace(msg.OperationId) &&
+            msg.OperationId.Length <= 128, "NOT_ALLOWED", "未知工程诊断操作。");
+        var fingerprint = JsonSerializer.Serialize(new { msg.Name, msg.Scope, msg.Payload }, Json);
+        if (_operations.TryGetValue(msg.OperationId!, out var prior))
+        {
+            Require(prior.Fingerprint == fingerprint, "STALE_REVISION", "操作身份已用于另一请求。");
+            return prior.Result;
+        }
+        Require(_operations.Count < 10000, "BUSY", "会话操作数量已达上限。");
+        var adoption = Parse<UdsAdopt>(msg.Payload);
+        Require(!_udsDirty && _udsOriginal is not null && _udsSha is not null &&
+            adoption.Token == _udsToken, "STALE_REVISION", "请先保存并重新核对诊断文档。");
+        // Adopt the saved snapshot explicitly. A changed external file must
+        // be reopened before it can be selected for the project.
+        if (_udsProject is null)
+        {
+            Require(_udsPath is not null, "STALE_REVISION", "诊断文件未保存。");
+            var disk = await UdsToolDocumentStore.LoadSnapshotAsync(_udsPath!, ct);
+            Require(string.Equals(disk.Sha256, _udsSha, StringComparison.OrdinalIgnoreCase),
+                "STALE_REVISION", "外部诊断文件已变化，请重新打开。");
+        }
+        else
+        {
+            // A project copy also requires the original revision to remain current.
+            _ = await workspace.SaveUdsAsync(_udsProject, _udsOriginal!, ct);
+        }
+        CheckWebUds(_udsOriginal!);
+        var added = await workspace.AdoptUdsAsync(adoption.Name, _udsOriginal!, ct);
+        _udsProject = await workspace.OpenUdsAsync(added.Id, ct);
+        _uds = _udsOriginal = _udsProject.Document;
+        _udsPath = _udsProject.FilePath; _udsSha = _udsProject.FileSha256;
+        _udsToken = Guid.NewGuid().ToString("N");
+        var result = UdsView();
+        RememberOperation(msg, fingerprint, result);
+        return result;
+    }
 
     private async Task<object> UdsRequestAsync(Message msg, CancellationToken ct)
     {
@@ -72,6 +137,7 @@ public sealed partial class WebUiSession
         if (msg.Name is "uds.open" or "uds.new")
         {
             Require(msg.Payload is null && !_udsDirty, "STALE_REVISION", "请先保存或放弃当前 UDS 修改。");
+            _udsProject = null;
             if (msg.Name == "uds.open")
             {
                 Require(chooseUds is not null, "NOT_ALLOWED", "UDS 文件选择不可用。");
@@ -121,6 +187,16 @@ public sealed partial class WebUiSession
         Require(_uds is not null && edit.Token == _udsToken, "STALE_REVISION", "UDS 序列已重新载入。");
         CheckWebUds(edit.Document);
         UdsToolDocumentStore.Validate(edit.Document);
+        if (_udsProject is not null && !edit.SaveAs)
+        {
+            _udsProject = await workspace.SaveUdsAsync(_udsProject, edit.Document, ct);
+            _uds = _udsOriginal = _udsProject.Document;
+            _udsPath = _udsProject.FilePath; _udsSha = _udsProject.FileSha256;
+            _udsDirty = false; _udsToken = Guid.NewGuid().ToString("N");
+            var projectResult = UdsView();
+            RememberOperation(msg, fingerprint, projectResult);
+            return projectResult;
+        }
         var creating = edit.SaveAs || _udsPath is null;
         var destination = _udsPath;
         if (creating)
@@ -134,6 +210,7 @@ public sealed partial class WebUiSession
             await UdsToolDocumentStore.SaveAsync(destination!, edit.Document, ct,
                 creating ? null : _udsSha, requireNew: creating);
             var loaded = await UdsToolDocumentStore.LoadSnapshotAsync(destination!, ct);
+            _udsProject = null;
             _uds = _udsOriginal = loaded.Document; _udsSha = loaded.Sha256; _udsPath = destination;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

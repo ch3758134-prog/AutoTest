@@ -37,6 +37,7 @@ public sealed partial class ProjectWorkspaceService
     public const string FlashSettingsKind = ProjectConfigurationCodec.FlashSettingsKind;
     public const string InspectionKind = ProjectConfigurationCodec.InspectionKind;
     public const string KeyActionsKind = "bench-key-actions";
+    public const string UdsKind = "uds";
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     public string SuggestedDirectory => Current?.RootDirectory ?? AppContext.BaseDirectory;
     public OpenProjectContext? Current { get; private set; }

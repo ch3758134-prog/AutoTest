@@ -85,6 +85,7 @@ internal static class BoundedProjectFileReader
         "controller" or "wave-settings" or "flash-settings" or
             "inspection-station" or "bench-key-actions" or
             "test-project" => 2 * 1024 * 1024,
+        "uds" => 1024 * 1024,
         "manifest" => 16 * 1024 * 1024,
         "test-program" or "public-flow" => 8 * 1024 * 1024,
         _ => 64 * 1024 * 1024

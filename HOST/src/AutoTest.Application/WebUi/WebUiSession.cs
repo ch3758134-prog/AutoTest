@@ -45,6 +45,11 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         _documents.Clear(); _drafts.Clear(); _lastDocumentAsset = null; _stepClipboard = null;
         _dbcDocuments.Clear(); _flash = null; _flashToken = null; _flashDirty = false;
         _keys = null; _keysToken = null; _keysDirty = false;
+        if (_udsProject is not null)
+        {
+            _udsProject = null; _uds = _udsOriginal = null;
+            _udsPath = _udsSha = _udsToken = null; _udsDirty = false;
+        }
         _manualCan = null; _manualCanToken = null; _manualCanSha = null; _manualCanProject = null; _manualCanDirty = false;
         _viewDrafts.Clear(); _choices.Clear(); _choiceProjectHash = null;
     }
@@ -484,6 +489,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                 }
                 else if (msg.Name.StartsWith("workspace.flash", StringComparison.Ordinal))
                     result = await FlashRequestAsync(msg, ct);
+                else if (msg.Name.StartsWith("workspace.uds", StringComparison.Ordinal))
+                    result = await ProjectUdsRequestAsync(msg, ct);
                 else if (msg.Name.StartsWith("uds.", StringComparison.Ordinal))
                     result = await UdsRequestAsync(msg, ct);
                 else if (msg.Name is "workspace.waveStandards" or "workspace.waveStandard")
