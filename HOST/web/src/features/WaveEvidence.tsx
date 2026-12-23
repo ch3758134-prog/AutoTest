@@ -85,8 +85,9 @@ export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:st
   const [extraAssets,setExtraAssets]=useState<string[]>([]);
   const [standards,setStandards]=useState<z.infer<typeof standardList>>([]);
   const [standard,setStandard]=useState(''),[comparison,setComparison]=useState('');
+  const [maxGap,setMaxGap]=useState(''),[interval,setInterval]=useState('');
   const [limits,setLimits]=useState({absoluteTolerance:'0',relativeTolerance:'0',minimumCoverage:'1',
-    minimumPassRatio:'1',maximumShiftSeconds:'0',maximumGapFactor:'1.6',
+    minimumPassRatio:'1',fixedTimeOffsetSeconds:'0',maximumGapFactor:'1.6',
     maximumOutOfToleranceSeconds:'0',minimumCoveredDurationSeconds:'0'});
   useEffect(()=>{
     let active=true;
@@ -121,6 +122,20 @@ export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:st
       throw new Error('A/B 时间范围无效。');
     return {start:a,end:b};
   };
+  async function calculateInterval() {
+    setError('');setInterval('');setLoading(true);
+    try {
+      const bounds=range(), gap=Number(maxGap);
+      if(!maxGap.trim()||!Number.isFinite(gap)||gap<=0)throw new Error('请填写最大有效采样间隔。');
+      const result=z.object({available:z.boolean(),code:z.string(),reason:z.string(),
+        durationSeconds:z.number().nullable(),minimum:z.number().nullable(),maximum:z.number().nullable(),
+        peakToPeak:z.number().nullable(),timeWeightedMean:z.number().nullable(),integral:z.number().nullable(),
+        unit:z.string()}).parse(await request('wave.interval',{...bounds,maximumGapSeconds:gap}));
+      setInterval(result.available?
+        `时长 ${result.durationSeconds} s · 最小 ${result.minimum} · 最大 ${result.maximum} · 峰峰值 ${result.peakToPeak} · 时间加权均值 ${result.timeWeightedMean} ${result.unit} · 积分 ${result.integral} ${result.unit}·s`:
+        `${result.code} · ${result.reason}`);
+    } catch(e){setError(String(e));} finally{setLoading(false);}
+  }
   async function zoom(selected?:Range) {
     setError('');setLoading(true);
     try {
@@ -157,8 +172,8 @@ export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:st
       <p>时间质量 {view.quality.code} · {view.quality.reason}</p>
       <WaveRangeChart points={view.points} range={selectedRange} onCommit={r=>{if(!loading)void zoom(r);}}/>
       <div className="wave-controls">
-        <label>A 时间 (s)<input type="number" step="any" value={start} onChange={e=>setStart(e.target.value)}/></label>
-        <label>B 时间 (s)<input type="number" step="any" value={end} onChange={e=>setEnd(e.target.value)}/></label>
+        <label>A 时间 (s)<input type="number" step="any" value={start} onChange={e=>{setStart(e.target.value);setInterval('');}}/></label>
+        <label>B 时间 (s)<input type="number" step="any" value={end} onChange={e=>{setEnd(e.target.value);setInterval('');}}/></label>
         <button disabled={loading} onClick={()=>void zoom()}>查看区间</button>
         <button disabled={loading} onClick={()=>void restoreFull()}>恢复全段</button>
         <button disabled={!view.suggestion.reliable} onClick={()=>{
@@ -166,6 +181,12 @@ export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:st
         }}>采用建议区间</button>
       </div>
       <p>{view.suggestion.reason}</p>
+      <section className="payload-editor"><h3>原始区间计算</h3>
+        <label>最大有效采样间隔 (s)<input type="number" min="0" step="any" value={maxGap}
+          onChange={e=>{setMaxGap(e.target.value);setInterval('');}}/></label>
+        <button disabled={loading||!maxGap.trim()} onClick={()=>void calculateInterval()}>计算 A/B 区间</button>
+        {interval&&<p role="status">{interval}</p>}
+      </section>
       {view.kind==='Capture'&&<div className="wave-controls">
         <label>标准名称<input maxLength={128} value={name} onChange={e=>setName(e.target.value)}/></label>
         <button disabled={loading||!view.quality.canJudge||!name.trim()} onClick={()=>void promote()}>保存标准波形</button>
@@ -188,7 +209,7 @@ export function WaveEvidence({assetId,assets,request,projectRequest}:{assetId:st
         </select></label>
         <div className="wave-controls">{Object.entries(limits).map(([key,value])=><label key={key}>{({
           absoluteTolerance:'绝对容差',relativeTolerance:'相对容差',minimumCoverage:'最小覆盖率',
-          minimumPassRatio:'最小容差内比例',maximumShiftSeconds:'最大偏移 (s)',maximumGapFactor:'最大间隔倍数',
+          minimumPassRatio:'最小容差内比例',fixedTimeOffsetSeconds:'固定时间偏移 (s)',maximumGapFactor:'最大间隔倍数',
           maximumOutOfToleranceSeconds:'最大超差时间 (s)',minimumCoveredDurationSeconds:'最小覆盖时间 (s)'
         } as Record<string,string>)[key]}<input type="number" step="any" value={value}
           onChange={e=>setLimits(old=>({...old,[key]:e.target.value}))}/></label>)}</div>

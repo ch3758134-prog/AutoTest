@@ -147,6 +147,12 @@ public static class WaveComparator
     private static Evaluation? SelectAlignment(WaveSeries reference, double[] rt,
         WaveSeries actual, double[] at, WaveComparisonConfig config)
     {
+        // A configured offset is a fact of the comparison contract. Never
+        // optimize it against the measured signal to improve a verdict.
+        if (config.FixedTimeOffsetSeconds is { } fixedOffset)
+            return config.InterpolationMode == WaveInterpolationMode.StepHold
+                ? EvaluateStepHold(reference, rt, actual, at, fixedOffset, config)
+                : Evaluate(reference, rt, actual, at, fixedOffset, config);
         Evaluation? best = null;
         var limit = config.MaximumShiftSeconds;
         void Consider(double shift)

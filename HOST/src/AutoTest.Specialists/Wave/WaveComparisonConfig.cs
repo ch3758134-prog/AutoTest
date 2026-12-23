@@ -42,6 +42,11 @@ public sealed record WaveComparisonConfig(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? MaximumSampleGapSeconds { get; init; }
 
+    /// <summary>Explicit fixed offset: actual time = reference time + offset.
+    /// Null retains the behavior of already reviewed legacy profiles.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? FixedTimeOffsetSeconds { get; init; }
+
     public static WaveComparisonConfig FromContract(CompareProfile profile) =>
         new(profile.Tolerance, 0, profile.MinimumCoverage, 1, 0.050, 1.6, 0, 0);
 
@@ -57,6 +62,9 @@ public sealed record WaveComparisonConfig(
             return "INVALID_PASS_RATIO";
         if (!double.IsFinite(MaximumShiftSeconds) || MaximumShiftSeconds < 0 || MaximumShiftSeconds > 10)
             return "INVALID_SHIFT";
+        if (FixedTimeOffsetSeconds is { } offset &&
+            (!double.IsFinite(offset) || Math.Abs(offset) > 10))
+            return "INVALID_FIXED_OFFSET";
         if (!double.IsFinite(MaximumGapFactor) || MaximumGapFactor < 1 || MaximumGapFactor > 100)
             return "INVALID_GAP_FACTOR";
         if (MaximumDurationDifferenceSeconds is { } duration &&

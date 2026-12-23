@@ -34,6 +34,32 @@ public sealed class WaveLabAnalysisTests
     }
 
     [Fact]
+    public void IntervalUsesRawKnotsAndTimeWeightedTrapezoids()
+    {
+        var series = Series([0, 1, 2, 3], [0, 8, 0, 0]);
+        var result = WaveIntervalAnalysis.Calculate(series, .5, 2.5, 1);
+        Assert.True(result.Available);
+        Assert.Equal(2, result.DurationSeconds);
+        Assert.Equal(0, result.Minimum);
+        Assert.Equal(8, result.Maximum);
+        Assert.Equal(8, result.PeakToPeak);
+        Assert.Equal(7, result.Integral);
+        Assert.Equal(3.5, result.TimeWeightedMean);
+        Assert.Equal("A", result.Unit);
+    }
+
+    [Fact]
+    public void IntervalRejectsExtrapolationGapsAndInvalidLimits()
+    {
+        var series = Series([0, 1, 4, 5]);
+        Assert.Equal("SAMPLING_GAP", WaveIntervalAnalysis.Calculate(series, .5, 4.5, 1).Code);
+        Assert.Equal("INSUFFICIENT_COVERAGE", WaveIntervalAnalysis.Calculate(series, -1, 1, 4).Code);
+        Assert.Equal("INVALID_INTERVAL", WaveIntervalAnalysis.Calculate(series, 1, 2, double.NaN).Code);
+        Assert.False(WaveIntervalAnalysis.Calculate(Series([0, 1, 2, 3], gap: true), 0, 3, 2).Available);
+        Assert.True(WaveIntervalAnalysis.Calculate(series, 0, 1, 1).Available);
+    }
+
+    [Fact]
     public void StandardCropRejectsAWindowThatOmitsOneRealCanLane()
     {
         var first = Series([0, .1, .2, .3], source: TimeSource.HostArrival);

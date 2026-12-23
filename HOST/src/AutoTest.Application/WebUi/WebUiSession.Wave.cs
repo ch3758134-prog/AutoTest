@@ -12,6 +12,7 @@ public sealed partial class WebUiSession
     private sealed record WavePromotion(string Name, double? Start, double? End, string[]? AssetIds = null);
     private sealed record StandardSelection(string StandardId);
     private sealed record WavePreviewComparison(string StandardId, WaveComparisonConfig Config);
+    private sealed record WaveInterval(double Start, double End, double MaximumGapSeconds);
 
     private object WaveStandardsRequest(Message msg)
     {
@@ -58,6 +59,11 @@ public sealed partial class WebUiSession
         // never used as a reference or as evidence for a verdict.
         var evidence = await ReadWaveEvidenceAsync(current, assetId, ct);
         var series = evidence.Actual;
+        if (msg.Name == "wave.interval")
+        {
+            var range = Parse<WaveInterval>(msg.Payload);
+            return WaveIntervalAnalysis.Calculate(series, range.Start, range.End, range.MaximumGapSeconds);
+        }
         if (msg.Name == "wave.comparePreview")
         {
             Require(evidence.Kind == "Capture", "NOT_ALLOWED", "只能比较已记录的采集证据。");
