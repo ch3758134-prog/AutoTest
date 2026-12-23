@@ -35,7 +35,8 @@ public partial class App : PrismApplication
     protected override void OnStartup(StartupEventArgs e)
     {
         _offlineUiReview = PhysicalHardwareRuntime.IsOfflineUiReview(e.Args);
-        _webUiReview = _offlineUiReview && e.Args.Contains("--web-ui-review", StringComparer.Ordinal);
+        _webUiReview = (_offlineUiReview && e.Args.Contains("--web-ui-review", StringComparer.Ordinal)) ||
+            (!_offlineUiReview && e.Args.Contains("--web-ui", StringComparer.Ordinal));
         if (!_offlineUiReview)
         {
             _stationLease = StationProcessLease.TryAcquire();
@@ -138,10 +139,21 @@ public partial class App : PrismApplication
         PrismRegistration.RegisterTypes(registry,
             physicalHardwareAccessAllowed: !_offlineUiReview);
 
-    protected override Window CreateShell() => _webUiReview
-        ? new AutoTest.OperatorUI.WebUi.WebWorkspaceWindow(
+    protected override Window CreateShell()
+    {
+        if (!_webUiReview) return Container.Resolve<MainWindow>();
+        // Mounting the web workspace does not connect USB. The native
+        // connection command remains under operator control.
+        var vm = _offlineUiReview ? null : Container.Resolve<MainWindowViewModel>();
+        var desktop = vm is null ? null : new AutoTest.OperatorUI.WebUi.DesktopWebHost(
+            vm.ConnectHardwareCommand, vm,
+            () => vm.PrepareToolWindowsForCloseAsync(exitingApplication: true),
+            vm.ShutdownAsync, vm.BeginUsbShutdownPreparation, vm.CancelUsbShutdownPreparation);
+        return new AutoTest.OperatorUI.WebUi.WebWorkspaceWindow(
             Container.Resolve<AutoTest.Desktop.Projects.ProjectWorkspaceService>(), "desktop",
             () => Container.Resolve<AutoTest.Application.Production.HardwareConnectionService>().ConnectedCanHub,
-            createWaveSignals: () => Container.Resolve<AutoTest.Desktop.Hardware.LiveDbcSignalService>().Fork())
-        : Container.Resolve<MainWindow>();
+            createWaveSignals: () => Container.Resolve<AutoTest.Desktop.Hardware.LiveDbcSignalService>().Fork(),
+            desktop: desktop, realTest: _offlineUiReview ? null :
+                Container.Resolve<AutoTest.Desktop.Testing.RealTestWorkbenchService>());
+    }
 }

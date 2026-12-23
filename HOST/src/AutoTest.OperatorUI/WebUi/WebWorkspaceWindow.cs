@@ -20,6 +20,10 @@ public sealed record ProductionWebHost(Func<Task> StartAsync, Func<Task> Shutdow
     ICommand Import, ICommand Scanner, ICommand Bindings, ICommand Pause, ICommand Reset,
     ICommand Storage, ICommand History, Action<Window> AttachScanner, Action DetachScanner);
 
+/// <summary>Native engineering controls remain available independently of the renderer.</summary>
+public sealed record DesktopWebHost(ICommand Connect, object StatusSource,
+    Func<Task<bool>> PrepareCloseAsync, Func<Task> ShutdownAsync, Action BeginClose, Action CancelClose);
+
 /// <summary>One local web workspace per host window. The native shell owns
 /// navigation and the file picker; web messages never carry filesystem paths.</summary>
 public sealed class WebWorkspaceWindow : Window
@@ -36,24 +40,48 @@ public sealed class WebWorkspaceWindow : Window
     private bool _allowNavigation, _recovering, _recoveryAttempted;
     private string _folder = "";
     private readonly ProductionWebHost? _production;
+    private readonly DesktopWebHost? _desktop;
+    private readonly AutoTest.Desktop.Testing.RealTestWorkbenchService? _realTest;
     private readonly Func<AutoTest.Desktop.Hardware.LiveDbcSignalService>? _createWaveSignals;
     private DispatcherTimer? _controlsTimer;
     private bool _shutdownInProgress, _shutdownComplete, _captureClosing;
 
     public WebWorkspaceWindow(ProjectWorkspaceService workspace, string role, Func<ICanFrameHub?>? canHub = null,
         ProductionWebHost? production = null,
-        Func<AutoTest.Desktop.Hardware.LiveDbcSignalService>? createWaveSignals = null)
+        Func<AutoTest.Desktop.Hardware.LiveDbcSignalService>? createWaveSignals = null,
+        DesktopWebHost? desktop = null, AutoTest.Desktop.Testing.RealTestWorkbenchService? realTest = null)
     {
         _workspace = workspace;
         _canHub = canHub;
         _role = role is "desktop" or "production" ? role : throw new ArgumentException("Invalid role.");
         _production = production;
+        _desktop = desktop;
+        _realTest = realTest;
         _createWaveSignals = createWaveSignals;
         if ((_role == "production") != (production is not null))
             throw new ArgumentException("Production requires its native station owner.");
         Title = role == "desktop" ? "AutoTest · 工程开发" : "AutoTest · 生产检测";
         WindowState = WindowState.Maximized;
         var grid = new Grid();
+        if (desktop is not null)
+        {
+            if (role != "desktop") throw new ArgumentException("Engineering controls require desktop role.");
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var controls = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 5, 10, 5) };
+            var connect = new Button { Command = desktop.Connect, Padding = new Thickness(12, 6, 12, 6) };
+            connect.SetBinding(ContentControl.ContentProperty, new System.Windows.Data.Binding("ConnectionButtonText") { Source = desktop.StatusSource });
+            controls.Children.Add(connect);
+            var status = new TextBlock { Margin = new Thickness(12, 6, 12, 6), VerticalAlignment = VerticalAlignment.Center };
+            status.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("HardwareStatus") { Source = desktop.StatusSource });
+            controls.Children.Add(status);
+            var stop = new Button { Content = "停止本次 TEST", Foreground = System.Windows.Media.Brushes.DarkRed,
+                Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(3, 0, 3, 0) };
+            stop.Click += (_, _) => _session?.RequestRealTestStop();
+            controls.Children.Add(stop);
+            grid.Children.Add(controls);
+            Grid.SetRow(_view, 1); Grid.SetRow(_status, 1);
+        }
         if (production is not null)
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -105,6 +133,19 @@ public sealed class WebWorkspaceWindow : Window
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            if (_desktop is not null && !_shutdownComplete)
+            {
+                e.Cancel = true;
+                if (_session?.HasActiveRealTest == true && MessageBox.Show(this,
+                    "TEST 仍在运行。请求停止并等待现有工位流程收尾后关闭？", "关闭工程开发",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                if (!_shutdownInProgress)
+                {
+                    _shutdownInProgress = true;
+                    _ = Dispatcher.BeginInvoke(new Action(() => _ = ShutdownDesktopAsync()), DispatcherPriority.Background);
+                }
+                return;
+            }
             if (_production is not null && !_shutdownComplete)
             {
                 e.Cancel = true;
@@ -152,6 +193,36 @@ public sealed class WebWorkspaceWindow : Window
         { MessageBox.Show(this, "采集结清失败：" + error.Message, "关闭工作区", MessageBoxButton.OK, MessageBoxImage.Warning); }
         finally { _captureClosing = false; }
         if (_session?.HasActiveToolCapture != true) Close();
+    }
+
+    private async Task ShutdownDesktopAsync()
+    {
+        try
+        {
+            _desktop!.BeginClose();
+            if (_session is { } session)
+            {
+                await session.StopAndWaitForRealTestAsync();
+                await session.PrepareToolCaptureForCloseAsync();
+            }
+            if (!await _desktop.PrepareCloseAsync()) return;
+            if (_session?.HasUnsavedChanges == true && MessageBox.Show(this,
+                "有文档尚未保存。是否放弃这些修改并关闭？", "关闭工作区",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            await _desktop.ShutdownAsync();
+            _shutdownComplete = true;
+            Close();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            MessageBox.Show(this, "工位收尾未确认，窗口保持打开。\n" + error.Message,
+                "工程开发退出", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _shutdownInProgress = false;
+            if (!_shutdownComplete) _desktop!.CancelClose();
+        }
     }
 
     private async Task ShutdownProductionAsync()
@@ -332,7 +403,7 @@ public sealed class WebWorkspaceWindow : Window
                 _session = new WebUiSession(_workspace, _role, _build, ChooseAsync, _canHub, ChooseFolderAsync,
                     ChooseDbcAsync, ChooseWaveAsync, ChooseFirmwareAsync, ChooseRecordsAsync,
                     ct => ChooseRecordFolderAsync(false, ct), ct => ChooseRecordFolderAsync(true, ct),
-                    _production?.Snapshot, ChooseUdsAsync, SaveUdsAsync, _createWaveSignals);
+                    _production?.Snapshot, ChooseUdsAsync, SaveUdsAsync, _createWaveSignals, _realTest);
                 _session.EventPublished += OnEvent;
             };
             core.FrameNavigationStarting += (_, e) => e.Cancel = true;

@@ -67,7 +67,8 @@ public partial class App : PrismApplication
     protected override void OnStartup(StartupEventArgs e)
     {
         _offlineUiReview = PhysicalHardwareRuntime.IsOfflineUiReview(e.Args);
-        _webUiReview = _offlineUiReview && e.Args.Contains("--web-ui-review", StringComparer.Ordinal);
+        _webUiReview = (_offlineUiReview && e.Args.Contains("--web-ui-review", StringComparer.Ordinal)) ||
+            (!_offlineUiReview && e.Args.Contains("--web-ui", StringComparer.Ordinal));
         // The production shell uses WPF-UI and native WPF controls only.
         if (!_offlineUiReview)
         {

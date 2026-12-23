@@ -29,7 +29,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     Func<ProductionUiSnapshot>? productionSnapshot = null,
     Func<CancellationToken, Task<string?>>? chooseUds = null,
     Func<CancellationToken, Task<string?>>? saveUds = null,
-    Func<LiveDbcSignalService>? createWaveSignals = null) : IAsyncDisposable
+    Func<LiveDbcSignalService>? createWaveSignals = null,
+    RealTestWorkbenchService? realTest = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -113,6 +114,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     }
     public async ValueTask DisposeAsync()
     {
+        await StopAndWaitForRealTestAsync();
         await FinishWaveCaptureAsync();
         _transfers.Clear();
         if (_monitor is { } monitor)
@@ -149,7 +151,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     public string SessionId => _id;
     public bool IsReady => _ready;
     public bool HasPendingOperation => _gate.CurrentCount == 0;
-    public bool HasUnsavedChanges => _waveCapture is not null || _drafts.Count > 0 || _viewDrafts.Keys.Any(k => k.Kind == "dbc") || _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty || _keysDirty || _manualCanDirty;
+    public bool HasUnsavedChanges => HasActiveRealTest || _waveCapture is not null || _drafts.Count > 0 || _viewDrafts.Keys.Any(k => k.Kind == "dbc") || _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty || _keysDirty || _manualCanDirty;
 
     // Only the native file picker or the isolated test controller may grant a
     // project. The returned token is scoped to this session and contains no path.
@@ -342,6 +344,9 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
 
     public async Task<string> HandleAsync(string json, CancellationToken ct = default)
     {
+        // STOP has its own short path. It must never wait behind a save,
+        // import, large read, or another ordinary editor operation.
+        if (TryHandlePriorityStop(json, out var stopReply)) return stopReply!;
         string? requestId = null;
         await _gate.WaitAsync(ct);
         try
@@ -658,6 +663,22 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                         _stepClipboard = new(scope.ProjectId, roots, source.Mappings.Where(m => names.Contains(m.Name)).ToImmutableArray());
                         result = new { count = roots.Length };
                     }
+                    else if (msg.Name is "test.runStart" or "test.runStatus" or "test.runCurrent")
+                    {
+                        var runFingerprint = JsonSerializer.Serialize(new { msg.Name, msg.Scope, msg.Payload, msg.BaseRevision }, Json);
+                        if (msg.Name == "test.runStart")
+                        {
+                            Require(!string.IsNullOrWhiteSpace(msg.OperationId) && msg.OperationId.Length <= 128,
+                                "INVALID_MESSAGE", "运行需要独立操作身份。");
+                            if (_operations.TryGetValue(msg.OperationId!, out var prior))
+                            {
+                                Require(prior.Fingerprint == runFingerprint, "STALE_REVISION", "操作身份已用于另一请求。");
+                                return Reply(requestId, prior.Result);
+                            }
+                        }
+                        result = await RealTestRequestAsync(msg, scope, ct);
+                        if (msg.Name == "test.runStart") RememberOperation(msg, runFingerprint, result);
+                    }
                     else if (msg.Name is "test.plan" or "debug.capabilities")
                     {
                         _documents.TryGetValue(scope.AssetId, out var planEntry);
@@ -678,7 +699,11 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                             diagnostics = plan.Diagnostics.Take(200).ToArray(),
                             diagnosticCount = plan.Diagnostics.Length,
                             requiresPhysicalWrite = TestRunStepScope.RequiresPhysicalWrite(expanded),
-                            canExecute = false, reason = "离线审查不授予设备或运行权限。" };
+                            canExecute = realTest?.IsHardwareConnected == true && plan.Diagnostics.IsEmpty &&
+                                planEntry.Saved == planEntry.Revision && !HasActiveRealTest && msg.Payload is null,
+                            reason = realTest is null ? "离线审查不授予设备或运行权限。" :
+                                !realTest.IsHardwareConnected ? "请先明确连接真实工位。" :
+                                planEntry.Saved != planEntry.Revision ? "请先保存 TEST。" : "运行需要输入本次计划授权文本。" };
                     }
                     else
                     {

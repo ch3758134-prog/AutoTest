@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { Catalog, Step, TestDocument, MappingPage, FlowParameter, TestPlan, DocumentRows } from '../core/contracts';
+import type { Catalog, Step, TestDocument, MappingPage, FlowParameter, TestPlan, DocumentRows, RealRun } from '../core/contracts';
 
 type Phase=keyof TestDocument['phases'];
 type Place={phase:Phase;parentId:string|null;slot:string|null;index:number};
@@ -31,11 +31,12 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
 const after=(p:Place):Place=>({...p,index:p.index+1});
 const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
 export type EditorLocation={stepId:string;scrollTop:number};
-export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboardCount,queryRows,queryMappings,flows,openFlow,restore,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboardCount,queryRows,queryMappings,flows,openFlow,restore,describeFlow,preparePlan,runRequest}:{doc:TestDocument;catalog:Catalog;busy:boolean;
   stepDraft:(action:'read'|'write'|'clear',stepId:string,name?:string,properties?:Record<string,string>)=>Promise<{stepId:string;name:string;properties:Record<string,string>}|null>;
   copySteps:(ids:string[])=>Promise<boolean>;clipboardCount:number;
   queryRows:(ids:string[])=>Promise<DocumentRows>;
   preparePlan:(stepId?:string)=>Promise<TestPlan>;
+  runRequest:(action:'current'|'start'|'status'|'stop',payload?:unknown)=>Promise<RealRun|null>;
   flows:{assetId:string;name:string;revision:number}[];openFlow:(id:string,location:EditorLocation)=>void;
   restore?:EditorLocation|undefined;
   describeFlow:(id:string)=>Promise<{name:string;revision:number;parameters:FlowParameter[]}>;
@@ -85,9 +86,43 @@ export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboar
   const [plan,setPlan]=useState<TestPlan|null>(null);
   const [planOpen,setPlanOpen]=useState(false),[planError,setPlanError]=useState('');
   const [planTarget,setPlanTarget]=useState('');
+  const [confirmation,setConfirmation]=useState(''),[dutIdentity,setDutIdentity]=useState('');
+  const [realRun,setRealRun]=useState<RealRun|null>(null);
+  const [runBusy,setRunBusy]=useState(false);
+  const runRequestRef=useRef(runRequest);runRequestRef.current=runRequest;
+  useEffect(()=>{
+    let active=true;
+    void runRequestRef.current('current').then(r=>{if(active)setRealRun(r);}).catch(()=>{});
+    return ()=>{active=false;};
+  },[doc.documentId]);
+  const activeRun=realRun!==null&&['starting','running','stopping'].includes(realRun.state);
+  useEffect(()=>{
+    if(!activeRun||!realRun)return;
+    let active=true;
+    const id=realRun.runId;
+    const timer=setInterval(()=>{
+      void runRequestRef.current('status',{runId:id}).then(r=>{if(active&&r)setRealRun(r);})
+        .catch(e=>{if(active)setPlanError('运行状态待核实：'+String(e));});
+    },1000);
+    return ()=>{active=false;clearInterval(timer);};
+  },[activeRun,realRun?.runId]);
+  async function startRealRun() {
+    if(!plan?.fingerprint||!plan.canExecute||runBusy)return;
+    setRunBusy(true);setPlanError('');
+    try {
+      const r=await runRequest('start',{fingerprint:plan.fingerprint,confirmation,dutIdentity});
+      if(r){setRealRun(r);setPlanOpen(false);setConfirmation('');}
+    } catch(e){setPlanError(String(e));}
+    finally{setRunBusy(false);}
+  }
+  async function stopRealRun() {
+    if(!realRun)return;
+    try {await runRequest('stop',{runId:realRun.runId});}
+    catch(e){setPlanError('停止请求未确认：'+String(e));}
+  }
   async function inspectPlan(step?:Step) {
     setPlanTarget(step?.name??'');
-    setPlanOpen(true);setPlan(null);setPlanError('');
+    setPlanOpen(true);setPlan(null);setPlanError('');setConfirmation('');
     try {setPlan(await preparePlan(step?.id));}
     catch(e){setPlanError(e instanceof Error?e.message:String(e));}
   }
@@ -367,6 +402,17 @@ export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboar
       </div>
     </div>
     <footer className="statusbar">{selection.size>1?'已选择 '+selection.size+' 个步骤':selectedRow?.step?.name??'未选择步骤'} · {doc.dirty?'有未保存修改':'文档已保存'} · 修订 {doc.revision}</footer>
+    {realRun&&<section className="run-status" aria-label="真实测试运行结果">
+      <strong>真实测试 · {realRun.state} {realRun.verdict??''}</strong>
+      {activeRun&&<button onClick={()=>void stopRealRun()}>停止本次测试</button>}
+      {realRun.error&&<p role="alert">{realRun.error}</p>}
+      {realRun.recordFailure&&<p role="alert">{realRun.recordFailure}</p>}
+      {realRun.evidence&&<p>记录 {realRun.evidence}</p>}
+      <details><summary>步骤结果 · {realRun.steps.length}{realRun.truncated?'（显示已截断）':''}</summary>
+        <table><tbody>{realRun.steps.map((s,i)=><tr key={i}><td>{s.executionPath||s.stepId}</td>
+          <td>{s.type}</td><td>{s.status}</td><td>{s.expected}</td><td>{s.actual}</td><td>{s.detail}</td></tr>)}</tbody></table>
+      </details>
+    </section>}
     {planOpen&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="运行预检" className="dialog">
       <h2>运行预检 · {planTarget||doc.name}</h2>
       {planError?<p role="alert">{planError}</p>:!plan?<p role="status">正在检查 TEST 计划…</p>:<>
@@ -376,8 +422,15 @@ export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboar
           <ul>{plan.diagnostics.map((d,i)=><li key={i}>{d}</li>)}</ul>
           {plan.diagnosticCount>plan.diagnostics.length&&<p>仅显示前 {plan.diagnostics.length} 项。</p>}</>:<p>计划结构预检通过。</p>}
         <p>{plan.reason}</p>
+        {plan.canExecute&&plan.fingerprint&&!planTarget&&<fieldset><legend>本次真实运行授权</legend>
+          <label>ECU 编号（可选，未填将记录为未绑定诊断）<input value={dutIdentity} onChange={e=>setDutIdentity(e.target.value)}/></label>
+          <p>核对计划及物理操作后，输入以下完整文本以授权本次运行。</p>
+          <p className="hash">AUTHORIZE TEST RUN {plan.fingerprint}</p>
+          <label>运行授权文本<input value={confirmation} onChange={e=>setConfirmation(e.target.value)} autoComplete="off"/></label>
+        </fieldset>}
       </>}
-      <div className="dialog-actions"><button disabled>开始真实测试</button>
+      <div className="dialog-actions"><button disabled={!plan?.canExecute||!plan.fingerprint||!!planTarget||runBusy||confirmation!=='AUTHORIZE TEST RUN '+plan.fingerprint}
+        onClick={()=>void startRealRun()}>开始真实测试</button>
         <button onClick={()=>setPlanOpen(false)}>关闭</button></div>
     </section></div>}
     {menu&&<><div className="menu-dismiss" onClick={()=>setMenu(null)}/>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Bridge, type Role } from '../core/bridge';
-import { canState, document as documentSchema, documentRows, project as projectSchema, mappingPage, flowDescription, testPlan, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
+import { canState, document as documentSchema, documentRows, project as projectSchema, mappingPage, flowDescription, testPlan, realRun, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
 import { TestEditor, type EditorLocation } from './TestEditor';
 import { DbcEditor, dbcSnapshot, type DbcSnapshot } from './DbcEditor';
 import { WaveEvidence } from './WaveEvidence';
@@ -321,7 +321,14 @@ export function Workspace({role}:{role:Role}) {
       {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} projectRequest={projectRequest} project={project} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='waveCapture' ? <WaveCapture request={projectRequest} onProject={async()=>{setProject(projectSchema.parse(await bridge.current!.request('workspace.describe')));}}/> : specialist==='waveViews' ? <WaveViews request={projectRequest} assets={project?.resources.filter(r=>r.kind==='wave')??[]} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} assets={project?.resources.filter(r=>r.kind==='wave')??[]} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} stepDraft={stepDraft} copySteps={copySteps} clipboardCount={clipboardCount} queryRows={queryRows} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
           openFlow={(id,location)=>void openDefinition(id,location)} restore={restore} describeFlow={describeFlow}
-          preparePlan={async stepId=>testPlan.parse(await bridge.current!.request('test.plan',stepId?{stepId}:undefined,scope(doc),doc.revision))}/> :
+          preparePlan={async stepId=>testPlan.parse(await bridge.current!.request('test.plan',stepId?{stepId}:undefined,scope(doc),doc.revision))}
+          runRequest={async(action,payload)=>{
+            const name={current:'test.runCurrent',start:'test.runStart',status:'test.runStatus',stop:'test.runStop'}[action];
+            const value=await bridge.current!.request(name,payload,scope(doc),doc.revision,
+              action==='start'?crypto.randomUUID():undefined);
+            if(action==='stop')return null;
+            return action==='current'?z.object({run:realRun.nullable()}).parse(value).run:realRun.parse(value);
+          }}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}
     </WorkspaceLayout>
   </main>;

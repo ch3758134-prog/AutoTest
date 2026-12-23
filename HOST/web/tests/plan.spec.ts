@@ -42,3 +42,22 @@ test('engineering breakpoints persist and selected-step preflight uses the real 
     await expect(row.getByLabel('工程断点')).toBeVisible();
   } finally {await driver.close();}
 });
+
+test('offline TEST cannot start or stop another run',async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    const hello=await driver.send({message:{v:1,kind:'request',requestId:'hello',name:'ui.hello',
+      payload:{buildId:driver.buildId,entry:'desktop'}}}) as {result:{sessionId:string}};
+    const send=async(name:string,payload:unknown,sessionId=hello.result.sessionId)=>
+      await driver.send({message:{v:1,kind:'request',requestId:crypto.randomUUID(),sessionId,name,
+        scope:{projectId:'00000000-0000-0000-0000-000000000001',
+          assetId:'00000000-0000-0000-0000-000000000002',documentId:'00000000-0000-0000-0000-000000000003'},
+        payload,operationId:crypto.randomUUID()}}) as {ok:boolean;error:{code:string}};
+    const start=await send('test.runStart',{fingerprint:'invalid',confirmation:'invalid',dutIdentity:''});
+    expect(start.ok).toBe(false);
+    const stop=await send('test.runStop',{runId:'unknown'});
+    expect(stop.ok).toBe(false);expect(stop.error.code).toBe('NOT_FOUND');
+    const stale=await send('test.runStop',{runId:'unknown'},'old-session');
+    expect(stale.ok).toBe(false);expect(stale.error.code).toBe('NOT_ALLOWED');
+  } finally {await driver.close();}
+});

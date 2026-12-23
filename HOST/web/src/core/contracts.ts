@@ -37,6 +37,14 @@ export const testPlan = z.object({revision:z.string(),dirty:z.boolean(),fingerpr
   diagnostics:z.array(z.string()),diagnosticCount:z.number().int().nonnegative(),
   requiresPhysicalWrite:z.boolean(),canExecute:z.boolean(),reason:z.string()});
 export type TestPlan = z.infer<typeof testPlan>;
+export const realRun = z.object({
+  runId:z.string(),state:z.enum(['starting','running','stopping','completed','cancelled','failed']),
+  verdict:z.string().nullable(),error:z.string().nullable(),evidence:z.string().nullable(),
+  recordFailure:z.string().nullable(),truncated:z.boolean(),
+  steps:z.array(z.object({stepId:z.string(),type:z.string(),status:z.string(),expected:z.string(),
+    actual:z.string(),detail:z.string(),executionPath:z.string(),at:z.string()}))
+});
+export type RealRun=z.infer<typeof realRun>;
 export type Scope = {projectId:string;assetId:string;documentId?:string};
 export function flatten(nodes: Step[], depth=0): {step:Step;depth:number}[] {
   return nodes.flatMap(s => [{step:s,depth}, ...Object.values(s.slots).flatMap(v => flatten(v,depth+1))]);

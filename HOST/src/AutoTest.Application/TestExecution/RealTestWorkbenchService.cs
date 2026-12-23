@@ -97,7 +97,8 @@ public sealed partial class RealTestWorkbenchService
     public async Task<RealRunResult> ExecuteAsync(TestDocument document, string confirmation,
         string dutIdentity = "", CancellationToken ct = default,
         bool isolatedStep = false, ProjectExecutionSession? projectSession = null,
-        bool enableEngineeringBreakpoints = false, StepId? pauseAtStep = null)
+        bool enableEngineeringBreakpoints = false, StepId? pauseAtStep = null,
+        Action<RealStepFact>? onStep = null)
     {
         bool ownsStation = projectSession is null;
         if (ownsStation && !await _station.WaitAsync(0, ct))
@@ -204,6 +205,7 @@ public sealed partial class RealTestWorkbenchService
             };
             run.StepCompleted += fact =>
             {
+                try { onStep?.Invoke(fact); } catch { /* Scoped display cannot alter execution. */ }
                 try { StepReported?.Invoke(fact); }
                 catch { /* Operator visualization must never break evidence or hardware cleanup. */ }
             };
