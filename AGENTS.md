@@ -4,10 +4,12 @@
 
 ## 当前命令
 
-**按 C# + React + TypeScript + WebView2 直接实施，允许大幅重构 HOST。** WPF/Prism 保留原生宿主，C# 保留 TEST、设备、工位、记录和正式判定。前端一份正式实现同时服务本地产品和无头验证。原生表格候选作为对照。直接改正式产品和回归，沿用已定选型。不要做独立演示页面，不要停下来等 Astra 逐项确认。
+**按 C# + React + TypeScript + WebView2 直接实施，允许大幅重构 HOST。** WPF/Prism 保留原生宿主，C# 保留 TEST、设备、工位、记录和正式判定。前端一份正式实现同时服务本地产品和无头验证。原生表格候选作为对照。直接改正式产品和回归，沿用已定选型。不做独立演示页面。已定实现不等 Astra 逐项确认。
 
-1. 在原工作树核对仓库、当前分支、本地 HEAD、暂存、未暂存、未跟踪文件和未推送提交。先取回远端引用，对照远端本文件、[当前接续点](docs/project-management/current/README.md#当前接续点)及下一项选择表。先保护在途修改，核对路径、内容和提交关系，确认可无损快进后再同步，随后复查修改仍在。有重叠先备份并逐项核对，禁止强制覆盖、清理、丢弃或盲目重做。
-2. 依次读[当前接续点](docs/project-management/current/README.md#当前接续点)和首个未完成 W 项。初次读[宿主与消息决定](docs/r1/product-design/WEB_UI.md)与[无桌面验证](docs/project-management/current/UI_ITERATION.md)。每项只补读[对应工作区](docs/r1/product-design/UI_WORKFLOWS.md)、关联业务章节、真实入口与测试。按实际差异恢复，不能从 W0 反复重来。
+**UI 设计有单独的反馈节奏。** 先读[当前接续点](docs/project-management/current/README.md#当前接续点)与[界面共创](docs/r1/product-design/UI_WORKFLOWS.md#界面共创)。当负责人要参与设计时，一轮只解决一个使用问题。待讨论的导航、默认工作面和跨区操作先给出走法，收到方向后直接在正式前端实现并交回同一任务复看。不要擅自把待选稿扩展到全产品。技术细节、已确认项与独立缺陷继续自主推进。
+
+1. 在原工作树核对仓库、当前分支、本地 HEAD、暂存、未暂存、未跟踪文件和未推送提交。先取回远端引用，对照远端本文件、[当前接续点](docs/project-management/current/README.md#当前接续点)列明的下一项。先保护在途修改，核对路径、内容和提交关系，确认可无损快进后再同步，随后复查修改仍在。有重叠先备份并逐项核对，禁止强制覆盖、清理、丢弃或盲目重做。
+2. 依次读[当前接续点](docs/project-management/current/README.md#当前接续点)和当前安排的任务。W0～W8 用于查覆盖与缺口。初次读[宿主与消息决定](docs/r1/product-design/WEB_UI.md)与[无桌面验证](docs/project-management/current/UI_ITERATION.md)。每项只补读[对应工作区](docs/r1/product-design/UI_WORKFLOWS.md)、关联业务章节、真实入口与测试。按实际差异恢复，不能从 W0 反复重来。
 3. 产品范围查[产品定义](docs/r1/product-design/AUTOTEST_SYSTEM.md)，对象及权限查[架构](docs/r1/product-design/ARCHITECTURE.md)，历史分歧查[决策来源](docs/project-management/README.md)。业务规则见[工程和 TEST](docs/r1/product-design/ENGINEERING_TEST.md)、[工位与记录](docs/r1/product-design/STATION_RECORDS.md)、[设备与工具](docs/r1/product-design/DEVICE_TOOLS.md)。旧阶段指令不覆盖现行决定。
 4. 已确认的路线和顺序不重复请示。技术细节由研发自主处理。新证据推翻关键前提时按[决策分工](docs/project-management/README.md#哪些情况需要重新决定)记录最小反例、影响和推荐方案，只暂停依赖项，继续其他可做工作。
 
