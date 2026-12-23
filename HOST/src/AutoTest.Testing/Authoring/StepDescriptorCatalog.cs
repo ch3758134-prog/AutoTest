@@ -344,6 +344,9 @@ public sealed class StepDescriptorCatalog
                 required: false, min: 0, max: 60000),
             P("durationMs", "周期持续时间（ms）", StepParameterKind.Integer, "0",
                 required: false, min: 0, max: 1800000));
+        Node("UdsRequest", StepExecutionCapability.Hardware, StepEditorKind.Scalar,
+            null, P("target", "工程 UDS 预设", StepParameterKind.Mapping, ""),
+            P("variable", "响应变量前缀", StepParameterKind.Identifier, "diagnostic"));
         Node("Read", StepExecutionCapability.Hardware, StepEditorKind.SignalRead,
             null, P("target", "DBC 信号", StepParameterKind.Mapping, ""),
             P("variable", "保存到变量", StepParameterKind.Identifier, "response"),
@@ -426,6 +429,9 @@ public sealed class StepDescriptorCatalog
             "切换固定工位 IGN 输出状态。",
             "ign", "target", StepEditorKind.Ignition, true, false,
             ("value", "ON"));
+        Action("uds-request", "UdsRequest", "UDS 诊断", "执行诊断请求",
+            "选择已采用的工程诊断预设；响应数据供后续显式判定。",
+            "uds", "target", StepEditorKind.Scalar, true);
         Action("read", "Read", "读取与观察", "读取 CAN 信号",
             "从当前工程 DBC 读取真实信号值并保存到变量，不自动判定。",
             "signal", "target", StepEditorKind.SignalRead, true);

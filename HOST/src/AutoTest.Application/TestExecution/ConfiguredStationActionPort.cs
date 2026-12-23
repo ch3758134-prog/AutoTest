@@ -12,6 +12,8 @@ using AutoTest.Projects.ControllerConfig;
 using AutoTest.Projects.Dbc;
 using AutoTest.Projects.Project;
 using AutoTest.Projects.Resources;
+using AutoTest.Specialists.Uds;
+using AutoTest.Specialists.Uds.Workbench;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Runtime;
 
@@ -23,7 +25,7 @@ namespace AutoTest.Desktop.Testing;
 /// all CAN/IGN writes route through the bounded, typed-consent WinUSB physical fence.
 /// Device ACK is reported as an operation fact, never as a DUT test verdict.
 /// </summary>
-public sealed partial class ConfiguredStationActionPort : ITestActuationPort, ITestStepContextPort
+public sealed partial class ConfiguredStationActionPort : ITestActuationPort, ITestStepContextPort, ITestUdsPort
 {
     private readonly HardwareConnectionService _hardware;
     private readonly ProjectWorkspaceService _projects;
@@ -34,6 +36,8 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
         _buttons = new();
     private readonly Dictionary<TestTargetMapping, (TestTargetMapping Target, DbcMessage Message)>
         _can = new();
+    private readonly Dictionary<TestTargetMapping, (UdsToolProfile Profile,
+        UdsServiceDefinition Service, TestDiagnosticScope Scope)> _uds = new();
     private ImmutableArray<StateReference> _active = ImmutableArray<StateReference>.Empty;
     private EcuControlProfile? _activeProfile;
     private HardwareKeyPolicy? _policy;
@@ -59,7 +63,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
     {
         var project = _runProject ?? _projects.Current ??
             throw new InvalidOperationException("工程未打开。");
-        _buttons.Clear(); _can.Clear(); _active = []; _activeProfile = null;
+        _buttons.Clear(); _can.Clear(); _uds.Clear(); _active = []; _activeProfile = null;
         // An ACKed KEY request persists across TEST case boundaries. Do not
         // silently assume all switches are open after the previous run.
         _unknown = false; _hasRawKey = false;
@@ -90,7 +94,21 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
             // unbounded I/O may cross the physical execution boundary.
             var bytes = await AutomaticTestResourceContract.ReadPinnedAsync(
                 project, asset, ct).ConfigureAwait(false);
-            if (target.Kind == TestTargetKind.Button)
+            if (target.Kind == TestTargetKind.UdsPreset)
+            {
+                if (asset.Kind != ProjectWorkspaceService.UdsKind)
+                    throw new ProjectDataException("UDS_PROFILE_KIND", target.Name);
+                var document = UdsToolDocumentStore.Decode(bytes);
+                var service = document.Services.SingleOrDefault(x => x.Name == target.OperationName)
+                    ?? throw new ProjectDataException("UDS_PRESET_MISSING", target.Name);
+                var request = UdsHex.Parse(service.RequestHex);
+                if (request[0] is 0x27 or 0x34 or 0x35 or 0x36 or 0x37 or 0x38 or 0x3D)
+                    throw new ProjectDataException("UDS_SERVICE_RESTRICTED", target.Name);
+                _ = UdsOperationAnalysis.ExpectedNegative(service);
+                _uds.Add(target, (document.Profile, service,
+                    HardwareConnectionService.CreateTestDiagnosticScope(document.Profile, request)));
+            }
+            else if (target.Kind == TestTargetKind.Button)
             {
                 if (asset.Kind != ProjectWorkspaceService.ControllerKind)
                     throw new ProjectDataException("BUTTON_PROFILE_KIND", target.Name);
@@ -275,7 +293,8 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
         await _hardware.AuthorizeTestRunAsync(fingerprint, typedConfirmation,
             AuthorizedCanFrames(mappings),
             mappings.Any(x => x.Kind == TestTargetKind.Ignition), ct,
-            maxWrites: maxWrites, expectedStationEpoch: authorizedEpoch);
+            maxWrites: maxWrites, expectedStationEpoch: authorizedEpoch,
+            diagnostics: _uds.Values.Select(x => x.Scope).Distinct().ToArray());
         _fingerprint = fingerprint;
         _authorizedStationEpoch = authorizedEpoch;
     }
@@ -297,9 +316,30 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
             AuthorizedCanFrames(mappings),
             mappings.Any(x => x.Kind == TestTargetKind.Ignition), ct,
             maxWrites: highRate ? 10000 : 1000,
-            expectedStationEpoch: authorizedEpoch);
+            expectedStationEpoch: authorizedEpoch,
+            diagnostics: _uds.Values.Select(x => x.Scope).Distinct().ToArray());
         _fingerprint = fingerprint;
         _authorizedStationEpoch = authorizedEpoch;
+    }
+
+    public async Task<TestUdsResult> RequestAsync(TestTargetMapping target, CancellationToken ct)
+    {
+        await _serial.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_fingerprint is null || _authorizedStationEpoch <= 0 || _unknown ||
+                !_uds.TryGetValue(target, out var bound))
+                throw new UnauthorizedAccessException("当前 TEST 没有有效的诊断预设授权。");
+            var read = await _hardware.ExecuteTestUdsAsync(bound.Profile,
+                UdsHex.Parse(bound.Service.RequestHex), _fingerprint,
+                _authorizedStationEpoch, ct).ConfigureAwait(false);
+            var assessment = UdsOperationAnalysis.Assess(bound.Service, read.Exchange, read.Error);
+            var fields = assessment.Fields.Where(x => x.Error is null && x.Value is not null)
+                .ToDictionary(x => x.Name, x => x.Value!, StringComparer.OrdinalIgnoreCase);
+            return new TestUdsResult(assessment.ExpectedProtocolOutcome, assessment.Kind,
+                assessment.ResponseHex, fields, assessment.Reason);
+        }
+        finally { _serial.Release(); }
     }
 
     public async ValueTask<TestOperationResult> WriteAsync(TestTargetMapping target, string action,

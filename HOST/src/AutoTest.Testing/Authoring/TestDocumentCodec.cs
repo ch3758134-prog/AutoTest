@@ -14,7 +14,9 @@ public static class TestDocumentCodec
     // Explicit primitive storage: strongly typed AssetId has no public JSON constructor.
     internal sealed record MappingData(string Name, string Kind, Guid AssetId, int Revision,
         string Sha256, string Role, uint CanId, bool Extended, string SignalName, string Unit,
-        Guid ControllerId, Guid StateId);
+        Guid ControllerId, Guid StateId,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        string? OperationName = null);
     private sealed record DocumentData(int FormatVersion, string Id, string Name,
         Dictionary<string, NodeData[]> Phases, MappingData[]? Mappings = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -25,7 +27,7 @@ public static class TestDocumentCodec
         var x = mapping.ForCurrentProjectDbc();
         return new MappingData(x.Name, x.Kind.ToString(), x.Asset.Value,
             x.AssetRevision, x.AssetSha256, x.Role.ToString(), x.CanId,
-            x.Extended, x.SignalName, x.Unit, x.ControllerId, x.StateId);
+            x.Extended, x.SignalName, x.Unit, x.ControllerId, x.StateId, x.OperationName);
     }
     internal static TestTargetMapping DecodeMapping(MappingData x)
     {
@@ -41,7 +43,7 @@ public static class TestDocumentCodec
         return new TestTargetMapping(x.Name, kind,
             x.AssetId == Guid.Empty ? default : AssetId.Create(x.AssetId),
             x.Revision, x.Sha256, Enum.Parse<BusRole>(x.Role, false),
-            x.CanId, x.Extended, x.SignalName, x.Unit, x.ControllerId, x.StateId)
+            x.CanId, x.Extended, x.SignalName, x.Unit, x.ControllerId, x.StateId, x.OperationName)
             .ForCurrentProjectDbc().Validate();
     }
     internal static NodeData Encode(StepNode node) => new(node.Id.ToString(), node.Type, node.Name,

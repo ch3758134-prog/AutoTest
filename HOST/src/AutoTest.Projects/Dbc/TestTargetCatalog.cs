@@ -7,6 +7,7 @@ using AutoTest.Projects.Dbc;
 using AutoTest.Projects.Dbc.Editing;
 using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
+using AutoTest.Specialists.Uds.Workbench;
 
 namespace AutoTest.Desktop.Testing;
 
@@ -81,7 +82,7 @@ public static class TestTargetCatalog
             {
                 if (asset.Kind is not (ProjectWorkspaceService.DbcKind or
                     ProjectWorkspaceService.ControllerKind or
-                    ProjectWorkspaceService.WaveSettingsKind)) continue;
+                    ProjectWorkspaceService.WaveSettingsKind or ProjectWorkspaceService.UdsKind)) continue;
                 if (includeAllDbcSignals && asset.Kind != ProjectWorkspaceService.DbcKind)
                     continue;
                 ct.ThrowIfCancellationRequested();
@@ -135,6 +136,22 @@ public static class TestTargetCatalog
                                 valueTables.FirstOrDefault(x =>
                                     x.MessageId == msg.Id && x.SignalName == signal.Name)?.Labels));
                         }
+                    }
+                }
+                else if (asset.Kind == ProjectWorkspaceService.UdsKind)
+                {
+                    var uds = UdsToolDocumentStore.Decode(bytes);
+                    foreach (var service in uds.Services)
+                    {
+                        var request = UdsHex.Parse(service.RequestHex);
+                        // Security and programming require their dedicated tools.
+                        if (request[0] is 0x27 or 0x34 or 0x35 or 0x36 or 0x37 or 0x38 or 0x3D)
+                            continue;
+                        var name = asset.Name + " / " + service.Name;
+                        if (name.Length > 128) continue;
+                        choices.Add(new MappingChoice("UDS / " + name + " · r" + asset.Revision,
+                            new TestTargetMapping(name, TestTargetKind.UdsPreset, asset.Id,
+                                asset.Revision, asset.Sha256, OperationName: service.Name)));
                     }
                 }
                 else if (asset.Kind == ProjectWorkspaceService.WaveSettingsKind)

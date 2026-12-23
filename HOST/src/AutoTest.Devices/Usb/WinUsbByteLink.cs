@@ -241,6 +241,16 @@ public sealed class WinUsbByteLink : IUsbByteLink
         }
     }
 
+    public void AuthorizeTestDiagnosticRequest(string fingerprint, TestDiagnosticScope scope)
+    {
+        lock (_sync)
+        {
+            if (_state != WinUsbLinkState.Connected)
+                throw new IOException("TEST 诊断需要当前连接的 USB 会话。");
+            _fence.AuthorizeTestDiagnosticRequest(fingerprint, scope, _epoch);
+        }
+    }
+
     public void RevokeDiagnosticRequest()
     {
         lock (_sync) _fence.RevokeDiagnosticRequest();
@@ -284,14 +294,14 @@ public sealed class WinUsbByteLink : IUsbByteLink
 
     public void AuthorizePhysicalTestRun(string fingerprint, string typedConfirmation,
         IEnumerable<(byte Port, bool Extended, uint Id)> allowedCan, bool allowIgn,
-        int maxWrites = 1000)
+        int maxWrites = 1000, IEnumerable<TestDiagnosticScope>? diagnostics = null)
     {
         lock (_sync)
         {
             if (_state != WinUsbLinkState.Connected)
                 throw new IOException("Physical run requires an existing connected USB session.");
             _fence.AuthorizePhysicalRun(fingerprint, typedConfirmation, allowedCan,
-                allowIgn, _epoch, maxWrites);
+                allowIgn, _epoch, maxWrites, diagnostics);
         }
     }
 

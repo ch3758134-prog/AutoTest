@@ -5,7 +5,7 @@ using AutoTest.Core;
 namespace AutoTest.Testing.Authoring;
 
 /// <summary>Operations saved by TEST; DBC signals use the project definition.</summary>
-public enum TestTargetKind { Signal, Button, CanMessage, Ignition, WaveProfile, RawCan, RawKey }
+public enum TestTargetKind { Signal, Button, CanMessage, Ignition, WaveProfile, RawCan, RawKey, UdsPreset }
 
 /// <summary>
 /// A mapping belongs to the TEST document and can be rebound without rewriting
@@ -17,7 +17,7 @@ public sealed record TestTargetMapping(
     int AssetRevision, string AssetSha256,
     BusRole Role = BusRole.DutCan, uint CanId = 0, bool Extended = false,
     string SignalName = "", string Unit = "",
-    Guid ControllerId = default, Guid StateId = default)
+    Guid ControllerId = default, Guid StateId = default, string? OperationName = null)
 {
     /// <summary>
     /// Discard file-generation metadata when recording a TEST DBC choice.
@@ -81,6 +81,9 @@ public sealed record TestTargetMapping(
         if (Asset.Value == Guid.Empty || AssetRevision < 1 || AssetSha256 is not { Length: 64 } ||
             !AssetSha256.All(Uri.IsHexDigit))
             throw new ArgumentException("Non-DBC resource must name a saved project asset.");
+        if (Kind == TestTargetKind.UdsPreset &&
+            (string.IsNullOrWhiteSpace(OperationName) || OperationName.Length > 128))
+            throw new ArgumentException("UDS preset requires an exact saved service name.");
         if (Kind == TestTargetKind.Button &&
             (ControllerId == Guid.Empty || StateId == Guid.Empty))
             throw new ArgumentException("Mapped button must name a configured controller and state.");

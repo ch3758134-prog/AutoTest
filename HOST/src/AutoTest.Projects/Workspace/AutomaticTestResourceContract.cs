@@ -7,6 +7,7 @@ using AutoTest.Projects.Dbc;
 using AutoTest.Projects.Project;
 using AutoTest.Projects.Resources;
 using AutoTest.Specialists.Wave;
+using AutoTest.Specialists.Uds.Workbench;
 using AutoTest.Testing.Authoring;
 using AutoTest.Testing.Preparation;
 
@@ -460,6 +461,18 @@ public static class AutomaticTestResourceContract
             !string.Equals(resource.Sha256, mapping.AssetSha256,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("步骤使用的工程资源内容已改变。");
+        if (kind == TestTargetKind.UdsPreset)
+        {
+            if (resource.Kind != ProjectWorkspaceService.UdsKind)
+                throw new InvalidDataException("诊断预设引用的资源类型不正确。");
+            var document = UdsToolDocumentStore.Decode(await ReadPinnedAsync(project, resource, ct));
+            var service = document.Services.SingleOrDefault(s => s.Name == mapping.OperationName)
+                ?? throw new InvalidDataException("诊断预设已不存在，请重新选择。");
+            var request = UdsHex.Parse(service.RequestHex);
+            if (request[0] is 0x27 or 0x34 or 0x35 or 0x36 or 0x37 or 0x38 or 0x3D)
+                throw new InvalidDataException("安全访问和编程服务须使用专用工具。");
+            return;
+        }
         if (kind == TestTargetKind.WaveProfile)
         {
             if (resource.Kind != ProjectWorkspaceService.WaveSettingsKind)

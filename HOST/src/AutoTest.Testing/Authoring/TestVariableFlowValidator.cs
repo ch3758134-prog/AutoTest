@@ -188,6 +188,16 @@ public static class TestVariableFlowValidator
                     Record(values, node, "variable");
                     break;
             }
+            if (node.Type == "UdsRequest")
+            {
+                Record(values, node, "variable");
+                var prefix = node.Properties.GetValueOrDefault("variable", "").Trim();
+                if (prefix.Length > 0)
+                {
+                    values[prefix + ".status"] = node.Name;
+                    values[prefix + ".outcome"] = node.Name;
+                }
+            }
             if (node.Type == "FlowReturn" && node.Properties.TryGetValue("bindings", out var returns))
             {
                 foreach (var binding in PublicFlowParameters.ReadReturns(returns))

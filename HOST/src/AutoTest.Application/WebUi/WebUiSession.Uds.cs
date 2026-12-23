@@ -90,8 +90,13 @@ public sealed partial class WebUiSession
         }
         else
         {
-            // A project copy also requires the original revision to remain current.
-            _ = await workspace.SaveUdsAsync(_udsProject, _udsOriginal!, ct);
+            // Adoption is a read-only operation on the source resource.
+            var currentSource = await workspace.OpenUdsAsync(_udsProject.AssetId, ct);
+            Require(currentSource.ProjectId == _udsProject.ProjectId &&
+                currentSource.AssetRevision == _udsProject.AssetRevision &&
+                string.Equals(currentSource.FileSha256, _udsProject.FileSha256,
+                    StringComparison.OrdinalIgnoreCase),
+                "STALE_REVISION", "工程诊断资源已变化，请重新打开。");
         }
         CheckWebUds(_udsOriginal!);
         var added = await workspace.AdoptUdsAsync(adoption.Name, _udsOriginal!, ct);
@@ -137,7 +142,6 @@ public sealed partial class WebUiSession
         if (msg.Name is "uds.open" or "uds.new")
         {
             Require(msg.Payload is null && !_udsDirty, "STALE_REVISION", "请先保存或放弃当前 UDS 修改。");
-            _udsProject = null;
             if (msg.Name == "uds.open")
             {
                 Require(chooseUds is not null, "NOT_ALLOWED", "UDS 文件选择不可用。");
@@ -159,6 +163,7 @@ public sealed partial class WebUiSession
                     [new UdsServiceDefinition("新请求", "", "")]);
                 _udsOriginal = null; _udsPath = _udsSha = null; _udsDirty = true;
             }
+            _udsProject = null;
             _udsToken = Guid.NewGuid().ToString("N");
             return UdsView();
         }

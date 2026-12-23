@@ -140,4 +140,56 @@ public sealed class UdsDiagnosticFenceTests
                 0xAA, 0, 0, 0), 3));
         fence.AssertAllowedAndConsume(UsbTx(0x7E0, 3, 0x22, 0xF1, 0x90, 0, 0, 0, 0), 3);
     }
+
+    [Fact]
+    public void TestDiagnosticScopeIsExactAndRevokedWithTheRun()
+    {
+        // Pure fence validation vectors. No USB session or ECU is involved.
+        var fence = new PhysicalCommandFence();
+        var hash = new string('A', 64);
+        var scope = new TestDiagnosticScope(0x7E0, 0x7E8, "22F190", 8, 0, 8, false, 0);
+        var frame = UsbTx(0x7E0, 3, 0x22, 0xF1, 0x90);
+        fence.AuthorizePhysicalRun(hash, "AUTHORIZE TEST RUN " + hash,
+            [], false, 19, 2, [scope]);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AuthorizeTestDiagnosticRequest(new string('B', 64), scope, 19));
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AuthorizeTestDiagnosticRequest(hash, scope, 20));
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AuthorizeTestDiagnosticRequest(hash, scope with { RequestHex = "22F191" }, 19));
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AuthorizeTestDiagnosticRequest(hash, scope with { Padding = 0xAA }, 19));
+        fence.AuthorizeTestDiagnosticRequest(hash, scope, 19);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(UsbTx(0x7E0, 3, 0x22, 0xF1, 0x91), 19));
+        fence.AssertAllowedAndConsume(frame, 19);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(frame, 19));
+        fence.RevokeDiagnosticRequest();
+        fence.AuthorizeTestDiagnosticRequest(hash, scope, 19);
+        fence.RevokePhysicalRun();
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AssertAllowedAndConsume(frame, 19));
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AuthorizeTestDiagnosticRequest(hash, scope, 19));
+    }
+
+    [Theory]
+    [InlineData("2701")]
+    [InlineData("3400")]
+    [InlineData("3500")]
+    [InlineData("3600")]
+    [InlineData("3700")]
+    [InlineData("3800")]
+    [InlineData("3D00")]
+    public void TestRunCannotGrantDedicatedSecurityOrProgrammingServices(string request)
+    {
+        var fence = new PhysicalCommandFence();
+        var hash = new string('A', 64);
+        var scope = new TestDiagnosticScope(0x7E0, 0x7E8, request, 8, 0, 8, false, 0);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            fence.AuthorizePhysicalRun(hash, "AUTHORIZE TEST RUN " + hash,
+                [], false, 19, 1000, [scope]));
+    }
+
 }

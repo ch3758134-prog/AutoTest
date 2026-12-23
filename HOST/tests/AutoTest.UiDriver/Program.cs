@@ -222,7 +222,10 @@ try
                             static object Node(StepNode step) => new { id = step.Id.Value, type = step.Type,
                                 properties = step.Properties, slots = step.Slots.ToDictionary(s => s.Key, s => s.Value.Select(Node).ToArray()) };
                             docs.Add(new { name = asset.Name, mappings = doc.Document.Mappings.Select(m => new
-                            { name = m.Name, kind = m.Kind.ToString() }).ToArray(), documentId = doc.Document.Id.Value,
+                            { name = m.Name, kind = m.Kind.ToString() }).ToArray(),
+                                udsMappings = doc.Document.Mappings.Where(m => m.Kind == TestTargetKind.UdsPreset)
+                                    .Select(m => new { m.OperationName, m.AssetRevision, m.AssetSha256 }).ToArray(),
+                                documentId = doc.Document.Id.Value,
                                 phases = doc.Document.Phases.ToDictionary(p => p.Key.ToString(), p => p.Value.Select(Node).ToArray()),
                                 waits = doc.Document.Walk().Where(n => n.Type == "Wait")
                                     .Select(n => new { id = n.Id.Value, milliseconds = n.Properties.GetValueOrDefault("milliseconds") }).ToArray() });

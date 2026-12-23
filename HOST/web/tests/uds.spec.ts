@@ -89,3 +89,33 @@ test('saved UDS is adopted as an independent project revision and survives reope
     await expect(page.getByLabel('配置名称')).toHaveValue('离线诊断');
   } finally {await driver.close();}
 });
+
+
+test('adopted UDS preset binds to a TEST step and retains its revision',async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    await page.goto('https://autotest.example/desktop.html');
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await page.getByRole('button',{name:'UDS 序列'}).click();
+    await page.getByRole('button',{name:'打开 UDS 序列'}).click();
+    await page.getByLabel('独立副本名称').fill('诊断资源');
+    await page.getByRole('button',{name:'选用到工程'}).click();
+    await expect(page.getByRole('status')).toContainText('已选用');
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await page.getByRole('button',{name:'添加步骤'}).first().click();
+    await page.getByRole('button',{name:/执行诊断请求/}).click();
+    await page.getByRole('row',{name:/执行诊断请求 UdsRequest/}).click();
+    await page.getByRole('button',{name:'绑定对象',exact:true}).click();
+    await page.getByLabel('搜索工程对象').fill('诊断资源');
+    await page.getByRole('button',{name:/UDS \/ 诊断资源/}).click();
+    await page.getByRole('button',{name:'保存',exact:true}).click();
+    const disk=await driver.send({control:'inspect'}) as {
+      docs:{udsMappings:{OperationName:string;AssetRevision:number;AssetSha256:string}[]}[]};
+    const mapping=disk.docs.flatMap(d=>d.udsMappings)[0];
+    expect(mapping).toMatchObject({OperationName:'读取 VIN',AssetRevision:1});
+    await driver.send({control:'reopen'});
+    await page.reload();
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await expect(page.getByRole('row',{name:/执行诊断请求 UdsRequest/})).toBeVisible();
+  } finally {await driver.close();}
+});

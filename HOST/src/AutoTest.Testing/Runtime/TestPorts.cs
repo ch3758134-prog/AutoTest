@@ -30,6 +30,16 @@ public interface ITestSignalPort
 public sealed record TestOperationResult(bool Acknowledged, bool StateKnown,
     string Code, string Diagnostic, DateTimeOffset At, string? Evidence = null);
 
+/// <summary>Actual correlated protocol outcome. A functional verdict is a separate TEST step.</summary>
+public sealed record TestUdsResult(bool ExpectedProtocolOutcome, string Outcome,
+    string ResponseHex, IReadOnlyDictionary<string, string> Fields, string Detail,
+    string? Evidence = null);
+
+public interface ITestUdsPort
+{
+    Task<TestUdsResult> RequestAsync(TestTargetMapping target, CancellationToken ct);
+}
+
 public interface ITestActuationPort
 {
     ValueTask<TestOperationResult> WriteAsync(TestTargetMapping target, string action,

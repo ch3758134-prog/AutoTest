@@ -1254,7 +1254,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
     public async Task AuthorizeTestRunAsync(string fingerprint, string confirmation,
         IReadOnlyCollection<(byte Port, bool Extended, uint Id)> allowedCan, bool allowIgn,
         CancellationToken ct = default, int maxWrites = 1000,
-        long expectedStationEpoch = 0)
+        long expectedStationEpoch = 0, IEnumerable<TestDiagnosticScope>? diagnostics = null)
     {
         var requestedEpoch = expectedStationEpoch > 0
             ? expectedStationEpoch : CurrentStationEpoch;
@@ -1269,7 +1269,7 @@ public sealed partial class HardwareConnectionService : IAsyncDisposable, ICanOb
                 _usb?.State != UsbSessionState.Connected || _link is null)
                 throw new InvalidOperationException("Test run requires an idle connected session.");
             _link.AuthorizePhysicalTestRun(fingerprint, confirmation, allowedCan, allowIgn,
-                maxWrites);
+                maxWrites, diagnostics);
             _testRunApproved = true;
             _approvedPlan = fingerprint;
             _testRunGrantBudget = maxWrites;

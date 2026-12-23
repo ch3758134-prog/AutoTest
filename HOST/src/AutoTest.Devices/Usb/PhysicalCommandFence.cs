@@ -191,6 +191,7 @@ public sealed partial class PhysicalCommandFence
         public int FlowCount;
     }
     private DidGrant? _didGrant;
+    private HashSet<TestDiagnosticScope>? _runDiagnostics;
 
     public static string ReadDidConfirmation(uint txId, uint rxId, ushort did) =>
         $"AUTHORIZE DID 0x{did:X4} TX 0x{txId:X} RX 0x{rxId:X} CAN1";
@@ -294,7 +295,8 @@ public sealed partial class PhysicalCommandFence
     /// </summary>
     public void AuthorizePhysicalRun(string fingerprint, string typedConfirmation,
         IEnumerable<(byte Port, bool Extended, uint Id)> allowedCan,
-        bool allowIgn, long generation, int maxWrites = 1000)
+        bool allowIgn, long generation, int maxWrites = 1000,
+        IEnumerable<TestDiagnosticScope>? diagnostics = null)
     {
         if (string.IsNullOrWhiteSpace(fingerprint) || fingerprint.Length != 64 ||
             !fingerprint.All(Uri.IsHexDigit) ||
@@ -302,6 +304,9 @@ public sealed partial class PhysicalCommandFence
             throw new UnauthorizedAccessException("Exact plan SHA256 consent is required.");
         if (generation <= 0 || maxWrites is < 1 or > 10000)
             throw new ArgumentOutOfRangeException(nameof(maxWrites));
+        var diagnosticEntries = (diagnostics ?? []).ToHashSet();
+        if (diagnosticEntries.Count > 1000) throw new ArgumentException("TEST 诊断资源过多。");
+        foreach (var scope in diagnosticEntries) ValidateTestDiagnosticScope(scope);
         var entries = allowedCan.ToHashSet();
         if (entries.Any(x => x.Port > 1 || x.Id > (x.Extended ? 0x1FFFFFFFu : 0x7FFu)))
             throw new ArgumentException("Invalid allowed CAN frame.");
@@ -336,6 +341,7 @@ public sealed partial class PhysicalCommandFence
             _manualBroadcastSetEpoch = 0;
             _manualBroadcastSetAt = default;
             _runCan = entries;
+            _runDiagnostics = diagnosticEntries;
             _runIgn = allowIgn;
             _remainingWrites = maxWrites;
             _runExpiry = DateTimeOffset.UtcNow.AddMinutes(10);
@@ -365,6 +371,8 @@ public sealed partial class PhysicalCommandFence
         lock (_sync)
         {
             _runCan = null;
+            if (_runFingerprint is not null) _didGrant = null;
+            _runDiagnostics = null;
             _runIgn = false;
             _runGeneration = 0;
             _runExpiry = default;

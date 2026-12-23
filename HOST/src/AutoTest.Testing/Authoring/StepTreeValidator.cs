@@ -86,7 +86,7 @@ public static class StepTreeValidator
             }
 
             if (enabled && !allowIncompleteSteps &&
-                node.Type is "Write" or "Read" or "WaitUntil" or "AssertSignal" or "WaveStart")
+                node.Type is "Write" or "Read" or "WaitUntil" or "AssertSignal" or "WaveStart" or "UdsRequest")
             {
                 var targetName = node.Properties.GetValueOrDefault("target", "");
                 var mapping = document.Mappings.FirstOrDefault(x =>
@@ -99,6 +99,7 @@ public static class StepTreeValidator
                     {
                         "Read" or "WaitUntil" or "AssertSignal" or "WaveStart"
                             => TestTargetKind.Signal,
+                        "UdsRequest" => TestTargetKind.UdsPreset,
                         _ => (TestTargetKind?)null
                     };
                     if (expectedKind is { } expected && mapping.Kind != expected)

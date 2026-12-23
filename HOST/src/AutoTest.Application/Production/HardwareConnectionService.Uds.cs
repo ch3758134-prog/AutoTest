@@ -105,12 +105,14 @@ public sealed partial class HardwareConnectionService
         finally { _lifecycle.Release(); }
     }
 
-    private void ValidateUdsStationReady()
+    private void ValidateUdsStationReady(string? testFingerprint = null)
     {
         if (_usb?.State != UsbSessionState.Connected || _link is null ||
             _bridge is null || _hub is null || CurrentStationEpoch <= 0)
             throw new IOException("请先连接同一台真实 USB 主控板。");
-        if (_testRunApproved || _manualCanBatchApproved || _manualKeyActionApproved ||
+        if ((_testRunApproved && (testFingerprint is null || _approvedPlan != testFingerprint)) ||
+            (testFingerprint is not null && !_testRunApproved) ||
+            _manualCanBatchApproved || _manualKeyActionApproved ||
             !_manualCanRows.IsEmpty || IsFlashSecuritySensitive)
             throw new InvalidOperationException("TEST、FLASH 或手动 CAN/KEY 正在占用工位。");
         RequireConfiguredEcuCanBitrate();
@@ -125,11 +127,48 @@ public sealed partial class HardwareConnectionService
             throw new IOException("诊断请求未能取得响应结果。");
     }
 
+    public static TestDiagnosticScope CreateTestDiagnosticScope(UdsToolProfile profile, byte[] request)
+    {
+        _ = UdsToolDocumentStore.ToEndpoint(profile);
+        var settings = profile.EffectiveTransport;
+        settings.Validate();
+        return new(profile.TxId, profile.RxId, Convert.ToHexString(request),
+            settings.ReceiveBlockSize, settings.ReceiveStMin, settings.FlowControlDlc,
+            settings.PadRequestToEight, settings.PaddingByte);
+    }
+
+    /// <summary>Uses the same live ISO-TP transport as the UDS tool, within the
+    /// previously approved TEST scope and the original station generation.</summary>
+    public async Task<StationUdsRead> ExecuteTestUdsAsync(UdsToolProfile profile,
+        byte[] request, string fingerprint, long expectedStationEpoch, CancellationToken ct)
+    {
+        var scope = CreateTestDiagnosticScope(profile, request);
+        var endpoint = UdsToolDocumentStore.ToEndpoint(profile);
+        var service = new UdsServiceCatalog().Resolve(request[0]);
+        if (request.Length < service.MinimumRequestLength ||
+            request[0] is 0x27 or 0x34 or 0x35 or 0x36 or 0x37 or 0x38 or 0x3D)
+            throw new UnauthorizedAccessException("该诊断服务不允许通过 TEST 执行。");
+        await _lifecycle.WaitAsync(ct);
+        try
+        {
+            if (expectedStationEpoch <= 0 || CurrentStationEpoch != expectedStationEpoch ||
+                !_testRunApproved || _approvedPlan != fingerprint)
+                throw new UnauthorizedAccessException("TEST 工位会话或授权已经改变。");
+            ValidateUdsStationReady(fingerprint);
+            RefreshTestRunGrantIfNeeded(fingerprint);
+            var result = await ExecuteUdsCoreAsync(endpoint, profile.EffectiveTransport,
+                request, ct, fingerprint, scope);
+            _testRunGrantUsed++;
+            return result;
+        }
+        finally { _lifecycle.Release(); }
+    }
+
     private async Task<StationUdsRead> ExecuteUdsCoreAsync(
         UdsEndpointProfile endpoint, UdsTransportSettings settings, byte[] request,
-        CancellationToken ct)
+        CancellationToken ct, string? testFingerprint = null, TestDiagnosticScope? testScope = null)
     {
-        ValidateUdsStationReady();
+        ValidateUdsStationReady(testFingerprint);
         var epoch = CurrentStationEpoch;
         var generation = _usb!.Generation;
         var started = DateTimeOffset.UtcNow;
@@ -141,9 +180,12 @@ public sealed partial class HardwareConnectionService
             AllowConfiguredRequests = true
         };
         var physicalLink = _link ?? throw new IOException("USB 诊断通路已断开。");
-        physicalLink.AuthorizeDiagnosticRequest(endpoint.RequestCanId, endpoint.ResponseCanId,
-            request, settings.ReceiveBlockSize, settings.ReceiveStMin,
-            settings.FlowControlDlc, settings.PadRequestToEight, settings.PaddingByte);
+        if (testFingerprint is not null && testScope is not null)
+            physicalLink.AuthorizeTestDiagnosticRequest(testFingerprint, testScope);
+        else
+            physicalLink.AuthorizeDiagnosticRequest(endpoint.RequestCanId, endpoint.ResponseCanId,
+                request, settings.ReceiveBlockSize, settings.ReceiveStMin,
+                settings.FlowControlDlc, settings.PadRequestToEight, settings.PaddingByte);
         try
         {
             UdsExchangeResult result;

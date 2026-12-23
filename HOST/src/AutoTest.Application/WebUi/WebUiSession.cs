@@ -795,6 +795,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                                         Require(parameter is not null, "NOT_ALLOWED", "此步骤不支持对象绑定。");
                                         var compatible = bindNode.Type switch
                                         {
+                                            "UdsRequest" => choice.Kind == TestTargetKind.UdsPreset,
                                             "Read" or "WaitUntil" or "AssertSignal" or "WaveStart" => choice.Kind == TestTargetKind.Signal,
                                             "WaveAnalyze" or "WaveCompare" or "WaveCheck" => choice.Kind == TestTargetKind.WaveProfile,
                                             "Write" => choice.Kind is TestTargetKind.CanMessage or TestTargetKind.Button or TestTargetKind.Ignition,

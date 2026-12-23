@@ -2,6 +2,12 @@ using System.Buffers.Binary;
 
 namespace AutoTest.Devices.Usb;
 
+/// <summary>Exact diagnostic content frozen into an operator-approved TEST.
+/// The grant never permits arbitrary frames on either CAN identifier.</summary>
+public sealed record TestDiagnosticScope(uint TxId, uint RxId, string RequestHex,
+    byte BlockSize, byte StMin, byte FlowDlc, bool PadRequest, byte Padding);
+
+
 /// <summary>
 /// 单次 UDS 诊断的精确物理授权。依赖真实 0x41 指示才可发 FC，不能
 /// 向设备授予任意 CAN 写入权限。独立于正式 TEST 和 FLASH 授权。
@@ -60,6 +66,51 @@ public sealed partial class PhysicalCommandFence
                 }
             };
         }
+    }
+
+    public void AuthorizeTestDiagnosticRequest(string fingerprint, TestDiagnosticScope scope,
+        long generation)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ValidateTestDiagnosticScope(scope);
+        var pdu = Convert.FromHexString(scope.RequestHex);
+        var frames = BuildRequestFrames(pdu);
+        lock (_sync)
+        {
+            if (_runFingerprint != fingerprint || _runGeneration != generation ||
+                DateTimeOffset.UtcNow >= _runExpiry || _remainingWrites <= 0 ||
+                _runDiagnostics is null || !_runDiagnostics.Contains(scope) ||
+                _didGrant is not null || _programming is not null)
+                throw new UnauthorizedAccessException("诊断请求不属于当前已批准 TEST。");
+            _remainingWrites--;
+            var expiry = DateTimeOffset.UtcNow.AddMinutes(3);
+            if (expiry > _runExpiry) expiry = _runExpiry;
+            _didGrant = new DidGrant
+            {
+                TxId = scope.TxId, RxId = scope.RxId, Did = 0, Generation = generation, Expires = expiry,
+                Diagnostic = new DiagnosticExchangeGrant
+                {
+                    TxId = scope.TxId, RxId = scope.RxId, Generation = generation, Expires = expiry,
+                    RequestPdu = pdu, RequestFrames = frames, BlockSize = scope.BlockSize,
+                    StMin = scope.StMin, FlowDlc = scope.FlowDlc,
+                    PadRequest = scope.PadRequest, Padding = scope.Padding
+                }
+            };
+        }
+    }
+
+    private static void ValidateTestDiagnosticScope(TestDiagnosticScope scope)
+    {
+        if (scope.TxId > 0x1FFFFFFFu || scope.RxId > 0x1FFFFFFFu ||
+            scope.TxId == scope.RxId || (scope.TxId > 0x7FFu) != (scope.RxId > 0x7FFu) ||
+            scope.FlowDlc is not (3 or 8) ||
+            (scope.StMin > 0x7F && (scope.StMin < 0xF1 || scope.StMin > 0xF9)) ||
+            scope.RequestHex is null || scope.RequestHex.Length is < 2 or > 8190 ||
+            scope.RequestHex.Length % 2 != 0 || !scope.RequestHex.All(Uri.IsHexDigit))
+            throw new ArgumentException("TEST 诊断端点或请求无效。");
+        var pdu = Convert.FromHexString(scope.RequestHex);
+        if (pdu[0] is 0x27 or 0x34 or 0x35 or 0x36 or 0x37 or 0x38 or 0x3D)
+            throw new UnauthorizedAccessException("安全访问和编程服务须使用专用工具。");
     }
 
     public void RevokeDiagnosticRequest()

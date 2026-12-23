@@ -621,6 +621,37 @@ public sealed class RealRunCoordinator
                             throw new FormatException("非法周期 CAN 停止范围。");
                         break;
                     }
+                    case "UdsRequest":
+                    {
+                        if (_actions is not ITestUdsPort uds)
+                            throw new NotSupportedException("当前工位不支持 TEST 诊断。");
+                        var prefix = Property(node, "variable");
+                        // Invalidate previous results before the new exchange, including
+                        // on cancellation or failure. A loop must never reuse old fields.
+                        foreach (var key in variables.Keys.Where(k =>
+                            k.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
+                            k.StartsWith(prefix + ".", StringComparison.OrdinalIgnoreCase)).ToArray())
+                            variables.Remove(key);
+                        var result = await uds.RequestAsync(Target(node), ct).ConfigureAwait(false);
+                        var now = DateTimeOffset.UtcNow;
+                        variables[prefix + ".outcome"] = new TestDatum(result.Outcome, null, now);
+                        variables[prefix + ".status"] = new TestDatum(
+                            result.ExpectedProtocolOutcome ? "Expected" : "Unexpected", null, now);
+                        if (result.ExpectedProtocolOutcome)
+                        {
+                            variables[prefix] = new TestDatum(result.ResponseHex, null, now, result.Evidence);
+                            foreach (var field in result.Fields)
+                                variables[prefix + "." + field.Key] =
+                                    new TestDatum(field.Value, null, now, result.Evidence);
+                        }
+                        else incomplete = true;
+                        Fact(node, result.ExpectedProtocolOutcome ? RealStepStatus.Completed :
+                            RealStepStatus.InvalidData, actual: result.ResponseHex,
+                            detail: result.Outcome + ": " + result.Detail, evidence: result.Evidence);
+                        if (!result.ExpectedProtocolOutcome)
+                            throw new IOException("UDS 协议结果不符合显式预期：" + result.Outcome);
+                        break;
+                    }
                     case "Read":
                     {
                         var mode = Enum.Parse<TestReadMode>(Property(node, "mode"), true);
