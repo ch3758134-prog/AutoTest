@@ -32,8 +32,8 @@ public sealed class StepActionCatalogContractTests
             Assert.NotEqual(StepExecutionCapability.Unsupported, descriptor.Execution);
         }
 
-        Assert.DoesNotContain(catalog.Actions, x => x.StepType is "Flash" or "UdsRequest" or
-            "TryCatch" or "When");
+        Assert.DoesNotContain(catalog.Actions, x => x.StepType is "Flash" or "TryCatch" or "When");
+        Assert.Contains(catalog.Actions, x => x.StepType == "UdsRequest");
     }
 
     [Fact]

@@ -56,6 +56,14 @@ public sealed partial class ConfiguredStationActionPort
             _case = caseId.ToString(); _step = stepId.ToString();
             _occurrence = occurrence;
         }
+        public Guid TaskId => _task;
+        public long ConfigurationRevision { get; private set; }
+        public long StationEpoch { get; private set; }
+        public void BindConfiguration(long revision, long epoch)
+        {
+            ConfigurationRevision = revision;
+            StationEpoch = epoch;
+        }
         public void RecordRequest() { lock (_sync) _requests++; }
         public void RecordAck()
         {

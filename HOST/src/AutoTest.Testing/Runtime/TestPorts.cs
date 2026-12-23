@@ -41,7 +41,11 @@ public interface ITestSignalPort
 
 /// <summary>Real operations must return a device fact, not a DUT pass/fail judgement.</summary>
 public sealed record TestOperationResult(bool Acknowledged, bool StateKnown,
-    string Code, string Diagnostic, DateTimeOffset At, string? Evidence = null);
+    string Code, string Diagnostic, DateTimeOffset At, string? Evidence = null)
+{
+    // Opaque identity of the actual configured periodic task, never a CAN ID.
+    public Guid? PeriodicTaskId { get; init; }
+}
 
 /// <summary>Actual correlated protocol outcome. A functional verdict is a separate TEST step.</summary>
 public sealed record TestUdsResult(bool ExpectedProtocolOutcome, string Outcome,
@@ -67,6 +71,10 @@ public interface ITestActuationPort
     // Unsupported physical adapters fail instead of reporting false success.
     ValueTask StopPeriodicFrameAsync(bool extended, uint canId, CancellationToken ct) =>
         throw new NotSupportedException("当前台架不支持停止指定周期 CAN 报文。");
+    // A reference names one acknowledged configuration generation. A stale
+    // reference must never stop a replacement using the same CAN identifier.
+    ValueTask StopPeriodicTaskAsync(Guid taskId, CancellationToken ct) =>
+        throw new NotSupportedException("当前台架不支持按任务引用停止周期 CAN。");
     // Release this interpreter's temporary authorization and software
     // resources only. Never reset persistent CAN, KEY_SIM or IGN state.
     ValueTask CleanupAsync(CancellationToken ct);

@@ -403,6 +403,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 }
                 if (_mcuPeriodic.TryGetValue(key, out var previous))
                     previous.StopWith("REPLACED");
+                meter.BindConfiguration(board.TargetRevision, board.StationEpoch);
                 meter.RecordAck(); // controller config/readback ACK, not CAN TX
                 _mcuPeriodic[key] = meter;
                 if (duration > 0)
@@ -426,7 +427,7 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                     requested + "；USB 0x50/0x51 已接受，MCU 0x53=RUNNING(" +
                     board.Frames.Count +
                     " 条)。尚未证明 CAN 总线发送成功或 ECU 已收到。",
-                    DateTimeOffset.UtcNow, requested);
+                    DateTimeOffset.UtcNow, requested) { PeriodicTaskId = meter.TaskId };
             }
             if (target.Kind == TestTargetKind.Ignition)
             {
@@ -604,6 +605,26 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
         finally { _serial.Release(); }
     }
 
+    public async ValueTask StopPeriodicTaskAsync(Guid taskId, CancellationToken ct)
+    {
+        await _serial.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_fingerprint is null || _authorizedStationEpoch <= 0)
+                throw new InvalidOperationException("真实 TEST 尚未授权。");
+            var match = _mcuPeriodic.SingleOrDefault(x => x.Value.TaskId == taskId);
+            var task = match.Value;
+            if (task is null || task.Snapshot().StoppedUtc is not null ||
+                task.StationEpoch != _authorizedStationEpoch)
+                throw new InvalidOperationException("周期任务引用已失效或不属于当前工位会话。");
+            await _hardware.StopMcuBroadcastTaskAsync(match.Key.Extended, match.Key.Id,
+                _fingerprint, task.ConfigurationRevision, task.StationEpoch, ct).ConfigureAwait(false);
+            task.StopWith("EXPLICIT_STOP_TASK");
+            _mcuPeriodic.Remove(match.Key);
+        }
+        finally { _serial.Release(); }
+    }
+
     public async ValueTask StopPeriodicFrameAsync(bool extended, uint canId,
         CancellationToken ct)
     {
@@ -614,13 +635,14 @@ public sealed partial class ConfiguredStationActionPort : ITestActuationPort, IT
                 throw new InvalidOperationException("真实 TEST 尚未授权。");
             if (_authorizedStationEpoch <= 0)
                 throw new IOException("真实 TEST 缺少当前主控会话，不能停止其他控制器的周期 CAN。");
-            await _hardware.StopMcuBroadcastOneAsync(extended, canId,
-                _fingerprint, ct,
-                expectedStationEpoch: _authorizedStationEpoch)
-                .ConfigureAwait(false);
             var key = (BusRole.DutCan, extended, canId);
-            if (_mcuPeriodic.Remove(key, out var task))
-                task.StopWith("EXPLICIT_STOP_ONE");
+            if (!_mcuPeriodic.TryGetValue(key, out var task) || task.Snapshot().StoppedUtc is not null ||
+                task.StationEpoch != _authorizedStationEpoch)
+                throw new InvalidOperationException("当前 TEST 没有该 ID 的有效周期任务引用。");
+            await _hardware.StopMcuBroadcastTaskAsync(extended, canId, _fingerprint,
+                task.ConfigurationRevision, task.StationEpoch, ct).ConfigureAwait(false);
+            _mcuPeriodic.Remove(key);
+            task.StopWith("EXPLICIT_STOP_ONE");
         }
         finally { _serial.Release(); }
     }

@@ -48,6 +48,27 @@ public sealed class RealExecutionTests
             return ValueTask.CompletedTask;
         }
     }
+    // Pure interpreter test vector. It records identities and never connects
+    // to a device or produces a hardware acknowledgement.
+    private sealed class TaskIdentityVector : ITestActuationPort
+    {
+        public readonly List<Guid> Started = [];
+        public readonly List<Guid> Stopped = [];
+        public ValueTask<TestOperationResult> WriteAsync(TestTargetMapping target,
+            string action, CancellationToken ct)
+        {
+            var id = Guid.NewGuid();
+            Started.Add(id);
+            return ValueTask.FromResult(new TestOperationResult(true, false,
+                "TEST_VECTOR", "Interpreter vector", DateTimeOffset.UtcNow) { PeriodicTaskId = id });
+        }
+        public ValueTask StopPeriodicTaskAsync(Guid taskId, CancellationToken ct)
+        {
+            Stopped.Add(taskId);
+            return ValueTask.CompletedTask;
+        }
+        public ValueTask CleanupAsync(CancellationToken ct) => ValueTask.CompletedTask;
+    }
     private sealed class WavePort : ITestWavePort
     {
         public Task StartAsync(TestTargetMapping t, string key, int durationMs, CancellationToken ct)
@@ -334,6 +355,31 @@ public sealed class RealExecutionTests
         Assert.Equal(2, run.Facts.Count(fact =>
             fact.Type is "WaitUntil" or "AssertSignal" &&
             fact.Status == RealStepStatus.Completed));
+    }
+
+    [Fact]
+    public async Task PeriodicTaskReferenceUsesTheLatestAcknowledgedOccurrence()
+    {
+        var target = new TestTargetMapping("stim", TestTargetKind.RawCan, default, 0, "",
+            BusRole.DutCan, 0x123);
+        var tx = new StepEditTransaction(TestDocument.Create("任务引用") with
+            { Mappings = ImmutableArray.Create(target) });
+        var start = StepDescriptorCatalog.Builtins().CreateNodeForAction("can")
+            .WithProperty("target", "stim").WithProperty("value", "HEX:01")
+            .WithProperty("periodMs", "50").WithProperty("task", "stimTask");
+        var stop = StepDescriptorCatalog.Builtins().CreateNodeForAction("stop-task-can")
+            .WithProperty("task", "stimTask");
+        tx.Insert(TestPhase.Test, null, null, 0, start);
+        tx.Insert(TestPhase.Test, null, null, 1, start with { Id = StepId.New() });
+        tx.Insert(TestPhase.Test, null, null, 2, stop);
+        var plan = new PlanCompiler().Prepare(tx.Current, allowRealOperations: true);
+        Assert.Empty(plan.Diagnostics);
+        var actions = new TaskIdentityVector();
+        var result = await new RealRunCoordinator(new SignalPort(new TestSignalResult(
+            TestSignalStatus.NoFrame, null, "none")), actions, new WavePort()).StartAsync(plan);
+        Assert.Equal(2, actions.Started.Count);
+        Assert.Equal(actions.Started[1], Assert.Single(actions.Stopped));
+        Assert.Contains(result.Facts, x => x.Type == "CanStopPeriodic" && x.Status == RealStepStatus.Completed);
     }
 
     [Fact]

@@ -235,6 +235,13 @@ public sealed class StepDescriptorCatalog
             !allowIncompleteSteps)
             errors.Add($"{location}: IF 必须选择一个已有变量，或改为直接读取 DBC 信号。");
 
+        if (!allowIncompleteSteps && node.Type == "Write" && !string.IsNullOrWhiteSpace(node.Properties.GetValueOrDefault("task", "")) &&
+            (!int.TryParse(node.Properties.GetValueOrDefault("periodMs", "0"), out var period) || period < 5))
+            errors.Add($"{location}: 周期任务引用需要至少 5 ms 的 CAN 周期。");
+        if (node.Type == "CanStopPeriodic" && node.Properties.GetValueOrDefault("mode", "All") == "Task" &&
+            string.IsNullOrWhiteSpace(node.Properties.GetValueOrDefault("task", "")) && !allowIncompleteSteps)
+            errors.Add($"{location}: 请选择要停止的周期任务引用。");
+
         if (node.Type == "CanStopPeriodic" &&
             node.Properties.GetValueOrDefault("mode", "All") == "One")
         {
@@ -343,7 +350,8 @@ public sealed class StepDescriptorCatalog
             P("periodMs", "CAN 周期（ms）", StepParameterKind.Integer, "0",
                 required: false, min: 0, max: 60000),
             P("durationMs", "周期持续时间（ms）", StepParameterKind.Integer, "0",
-                required: false, min: 0, max: 1800000));
+                required: false, min: 0, max: 1800000),
+            P("task", "周期任务引用名称", StepParameterKind.Identifier, "", required: false));
         Node("UdsRequest", StepExecutionCapability.Hardware, StepEditorKind.Scalar,
             null, P("target", "工程 UDS 预设", StepParameterKind.Mapping, ""),
             P("variable", "响应变量前缀", StepParameterKind.Identifier, "diagnostic"));
@@ -372,7 +380,8 @@ public sealed class StepDescriptorCatalog
             P("timeoutMs", "判定时间窗（ms）", StepParameterKind.Integer, "5000", min: 1, max: 600000));
         Node("CanStopPeriodic", StepExecutionCapability.Hardware, StepEditorKind.Scalar,
             null, P("mode", "停止范围", StepParameterKind.Choice, "All",
-                required: false, choices: ImmutableArray.Create("All", "One")),
+                required: false, choices: ImmutableArray.Create("All", "One", "Task")),
+            P("task", "周期任务引用名称", StepParameterKind.Identifier, "", required: false),
             P("canId", "CAN ID", StepParameterKind.Text, "", required: false),
             P("frameFormat", "帧格式", StepParameterKind.Choice, "Standard",
                 required: false, choices: ImmutableArray.Create("Standard", "Extended")));
@@ -427,6 +436,10 @@ public sealed class StepDescriptorCatalog
             "仅停止指定 CAN ID/帧格式的周期发送；其他任务继续。",
             "", "", StepEditorKind.Scalar, false, false,
             ("mode", "One"), ("canId", "0x123"), ("frameFormat", "Standard"));
+        Action("stop-task-can", "CanStopPeriodic", "CAN 通信", "停止引用的周期任务",
+            "停止本次执行中由指定引用名称启动的周期任务。",
+            "", "", StepEditorKind.Scalar, false, false,
+            ("mode", "Task"));
         Action("key", "Write", "工位动作", "按键动作",
             "选择 20 Key 组合并设置保持；保持时间结束后最后组合继续保持。",
             "button", "target", StepEditorKind.KeyAction, true, false,

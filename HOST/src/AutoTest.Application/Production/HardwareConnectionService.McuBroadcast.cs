@@ -332,9 +332,19 @@ public sealed partial class HardwareConnectionService
         bool extended, uint id, CancellationToken ct = default) =>
         StopMcuBroadcastOneCoreAsync(extended, id, null, ct);
 
+    /// <summary>Stop only the exact acknowledged configuration generation.
+    /// The revision check is inside the USB lifecycle lock.</summary>
+    public Task<McuBroadcastSnapshot> StopMcuBroadcastTaskAsync(bool extended, uint id,
+        string fingerprint, long revision, long stationEpoch, CancellationToken ct = default)
+    {
+        if (revision <= 0 || stationEpoch <= 0)
+            throw new ArgumentOutOfRangeException(nameof(revision));
+        return StopMcuBroadcastOneCoreAsync(extended, id, fingerprint, ct, stationEpoch, revision);
+    }
+
     private async Task<McuBroadcastSnapshot> StopMcuBroadcastOneCoreAsync(
         bool extended, uint id, string? fingerprint, CancellationToken ct,
-        long expectedStationEpoch = 0)
+        long expectedStationEpoch = 0, long? expectedRevision = null)
     {
         var requestedEpoch = expectedStationEpoch > 0
             ? expectedStationEpoch : CurrentStationEpoch;
@@ -351,6 +361,8 @@ public sealed partial class HardwareConnectionService
                         "周期 CAN 单 ID 停止时 USB 会话已变化，禁止操作其他主控。");
             }
             RequireOriginalSession();
+            if (expectedRevision is long revision && !IsCurrentBroadcastRevision(extended, id, revision))
+                throw new InvalidOperationException("周期任务已被替换或停止，禁止停止同 ID 的新任务。");
             if (fingerprint is null) RequireManualMcuBroadcast();
             else RequireApprovedMcuBroadcast(fingerprint);
             var before = await ReadMcuBroadcastLockedAsync(ct).ConfigureAwait(false);

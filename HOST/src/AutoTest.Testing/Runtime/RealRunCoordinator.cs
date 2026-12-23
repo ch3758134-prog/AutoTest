@@ -245,6 +245,8 @@ public sealed class RealRunCoordinator
         var variables = projectVariables ??
             new Dictionary<string, TestDatum>(StringComparer.OrdinalIgnoreCase);
         var observations = new Dictionary<string, ITestSignalObservation>(StringComparer.OrdinalIgnoreCase);
+        // Names are local to this execution. Failed starts cannot reuse an old identity.
+        var canTasks = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
         IAsyncEnumerable<TestSignalResult> Observe(StepNode node, TestTargetMapping target,
             CancellationToken ct)
         {
@@ -623,7 +625,21 @@ public sealed class RealRunCoordinator
                                     ":" + duration.ToString(CultureInfo.InvariantCulture) + ":" + action;
                             }
                         }
+                        var taskName = Property(node, "task").Trim();
+                        if (taskName.Length > 0)
+                        {
+                            if (target.Kind is not (TestTargetKind.CanMessage or TestTargetKind.RawCan) ||
+                                !action.StartsWith("PERIODIC:", StringComparison.Ordinal))
+                                throw new InvalidOperationException("任务引用仅适用于周期 ECU CAN。");
+                            canTasks.Remove(taskName);
+                        }
                         var result = await _actions.WriteAsync(target, action, ct);
+                        if (taskName.Length > 0 && result.Acknowledged)
+                        {
+                            if (result.PeriodicTaskId is not Guid taskId || taskId == Guid.Empty)
+                                throw new InvalidOperationException("周期 CAN 未返回有效任务引用。");
+                            canTasks[taskName] = taskId;
+                        }
                         Fact(node, result.Acknowledged ? RealStepStatus.Completed : RealStepStatus.DeviceError,
                             Property(node, "value"), result.Code, result.Diagnostic, result.Evidence);
                         if (!result.Acknowledged) throw new IOException("Device did not acknowledge: " + result.Code);
@@ -632,19 +648,30 @@ public sealed class RealRunCoordinator
                     case "CanStopPeriodic":
                     {
                         var mode = node.Properties.GetValueOrDefault("mode", "All");
-                        if (mode == "One")
+                        if (mode == "Task")
+                        {
+                            var name = Property(node, "task").Trim();
+                            if (!canTasks.TryGetValue(name, out var taskId))
+                                throw new InvalidOperationException("本次执行没有有效的周期任务引用：" + name);
+                            await _actions.StopPeriodicTaskAsync(taskId, ct);
+                            canTasks.Remove(name);
+                            Fact(node, RealStepStatus.Completed, name, taskId.ToString(), "已确认停止指定任务。");
+                        }
+                        else if (mode == "One")
                         {
                             var extended = Property(node, "frameFormat") == "Extended";
                             var canText = Property(node, "canId");
                             if (!CanFrameIdentifier.TryParse(canText, extended, out var id))
                                 throw new FormatException("停止指定周期 CAN 的 ID 或帧格式不合法。");
                             await _actions.StopPeriodicFrameAsync(extended, id, ct);
+                            canTasks.Clear(); // legacy ID selection may invalidate a named task
                             Fact(node, RealStepStatus.Completed, canText, "0x" + id.ToString("X"),
                                 "已停止指定周期任务；其他 ECU CAN 周期发送继续。");
                         }
                         else if (mode == "All")
                         {
                             await _actions.StopPeriodicAsync(ct);
+                            canTasks.Clear();
                             Fact(node, RealStepStatus.Completed, "", "",
                                 "已明确停止主控板上的全部 ECU CAN 周期发送。");
                         }
