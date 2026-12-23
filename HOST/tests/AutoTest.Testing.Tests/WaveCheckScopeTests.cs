@@ -27,7 +27,7 @@ public sealed class WaveCheckScopeTests
             .WithProperty("standardName", "左右电机电流")
             .WithProperty("startStepId", start.Id.ToString())
             .WithProperty("tolerances", JsonSerializer.Serialize(tolerances))
-            .WithProperty("shiftMs", "100");
+            .WithProperty("fixedOffsetMs", "100");
         var doc = TestDocument.Create("驻车")
             with { Phases = TestDocument.Create("temp").Phases };
         doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
@@ -56,12 +56,31 @@ public sealed class WaveCheckScopeTests
         Assert.Equal(start.Id, result.Start);
         Assert.Equal(check.Id, result.Check.Id);
         Assert.Equal(2, result.Tolerances.Count);
-        Assert.Equal(100, result.MaximumShiftMs);
+        Assert.Equal(100, result.FixedTimeOffsetMs);
         Assert.Equal(10000, result.CaptureDurationMs);
         Assert.Equal(500, result.DurationToleranceMs);
         Assert.Equal(0, result.MaximumSampleGapMs);
         Assert.Single(WaveCheckScope.EligibleStarts(doc, check.Id),
             option => option.Id == start.Id);
+    }
+
+    [Fact]
+    public void LegacyAlignmentSearchMustBeReviewedBeforeARealJudgement()
+    {
+        var (doc, _, _, check) = Scenario();
+        var legacy = check with { Properties = check.Properties.Remove("fixedOffsetMs")
+            .SetItem("shiftMs", "100") };
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, legacy)) };
+        Assert.Contains("固定时间偏移", Assert.Single(WaveCheckScope.Validate(doc)));
+        var zero = legacy.WithProperty("shiftMs", "0");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, zero)) };
+        Assert.Equal(0, Assert.Single(WaveCheckScope.Bindings(doc)).FixedTimeOffsetMs);
+        var explicitOffset = legacy.WithProperty("fixedOffsetMs", "-25");
+        doc = doc with { Phases = doc.Phases.SetItem(TestPhase.Test,
+            doc.Get(TestPhase.Test).SetItem(2, explicitOffset)) };
+        Assert.Equal(-25, Assert.Single(WaveCheckScope.Bindings(doc)).FixedTimeOffsetMs);
     }
 
     [Fact]

@@ -153,7 +153,7 @@ internal static class WaveFeatureRuleDialog
         var outside = type.UsesReference
             ? AddText("允许超差累计时间（ms）", Number(initial.MaximumOutsideMs)) : null;
         var shift = type.UsesReference
-            ? AddText("最大时间偏移（ms）", Number(initial.MaximumShiftMs)) : null;
+            ? AddText("固定时间偏移（ms，可为负值）", initial.FixedTimeOffsetMs is { } offset ? Number(offset) : "") : null;
         var error = new TextBlock
         {
             Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap,
@@ -206,7 +206,8 @@ internal static class WaveFeatureRuleDialog
                     RelativeTolerance = Parse(relative, initial.RelativeTolerance),
                     MinimumPassRatio = Parse(ratio, initial.MinimumPassRatio),
                     MaximumOutsideMs = Parse(outside, initial.MaximumOutsideMs),
-                    MaximumShiftMs = Parse(shift, initial.MaximumShiftMs)
+                    FixedTimeOffsetMs = shift is null ? initial.FixedTimeOffsetMs :
+                        double.Parse(shift.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture)
                 };
                 WaveFeatureRules.Validate([adjusted]);
                 output = adjusted;

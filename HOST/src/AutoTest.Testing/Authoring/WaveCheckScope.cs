@@ -32,7 +32,7 @@ public static class WaveCheckScope
     };
 
     public sealed record Binding(StepNode Check, StepId Start, Guid StandardId,
-        IReadOnlyDictionary<Guid, double> Tolerances, int MaximumShiftMs,
+        IReadOnlyDictionary<Guid, double> Tolerances, int FixedTimeOffsetMs,
         int CaptureDurationMs, int DurationToleranceMs, int MaximumSampleGapMs,
         string FeatureRulesJson);
     public sealed record StartOption(StepId Id, string Name);
@@ -108,10 +108,16 @@ public static class WaveCheckScope
                         !nodes.Take(i).Any(x => x.Id == anchor && StepExecutionPolicy.IsEnabled(x)))
                         throw new ArgumentException("步骤「" + node.Name +
                             "」采集起点必须是当前执行序列里早于判定步骤的有效步骤。");
-                    if (!int.TryParse(node.Properties.GetValueOrDefault("shiftMs", ""),
-                            NumberStyles.Integer, CultureInfo.InvariantCulture, out var shift) ||
-                        shift is < 0 or > 10000)
-                        throw new ArgumentException("步骤「" + node.Name + "」时间偏移超出 0～10000ms。");
+                    var offsetText = node.Properties.GetValueOrDefault("fixedOffsetMs", "");
+                    // An old zero search range is equivalent to a fixed zero offset.
+                    // Other legacy ranges require an explicit engineering choice.
+                    if (string.IsNullOrEmpty(offsetText) &&
+                        node.Properties.GetValueOrDefault("shiftMs", "") == "0")
+                        offsetText = "0";
+                    if (!int.TryParse(offsetText, NumberStyles.Integer,
+                            CultureInfo.InvariantCulture, out var offset) || offset is < -10000 or > 10000)
+                        throw new ArgumentException("步骤「" + node.Name +
+                            "」请明确设置固定时间偏移（-10000～10000ms）。");
                     if (!int.TryParse(node.Properties.GetValueOrDefault(
                             "captureDurationMs", DefaultCaptureDurationMs.ToString(
                                 CultureInfo.InvariantCulture)),
@@ -144,7 +150,7 @@ public static class WaveCheckScope
                         ? ReadTolerances(node.Properties.GetValueOrDefault("tolerances", ""))
                         : new Dictionary<Guid, double>();
                     bindings.Add(new Binding(node, anchor, standard,
-                        tolerances, shift, captureMs, durationToleranceMs,
+                        tolerances, offset, captureMs, durationToleranceMs,
                         maximumGapMs, featureRules));
                 }
                 foreach (var children in node.Slots.Values) Visit(children);

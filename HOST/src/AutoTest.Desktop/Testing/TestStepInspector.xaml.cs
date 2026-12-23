@@ -482,8 +482,9 @@ public partial class TestStepInspector : UserControl
                 x.Value == wantedStart) ??
                 (string.IsNullOrWhiteSpace(wantedStart) &&
                  WaveStartChoices.Count == 1 ? WaveStartChoices[0] : null);
-            WaveCheckShiftInput.Text = _editing?.Properties.GetValueOrDefault(
-                "shiftMs", "100") ?? "100";
+            WaveCheckShiftInput.Text = _editing is null ? "0" :
+                _editing.Properties.GetValueOrDefault("fixedOffsetMs",
+                    _editing.Properties.GetValueOrDefault("shiftMs", "") == "0" ? "0" : "");
             WaveCheckDurationInput.Text = _editing?.Properties.GetValueOrDefault(
                 "captureDurationMs", "10000") ?? "10000";
             WaveCheckDurationToleranceInput.Text = _editing?.Properties.GetValueOrDefault(
@@ -1922,8 +1923,8 @@ public partial class TestStepInspector : UserControl
                 if (WaveStartPicker.SelectedItem is not TestStepFieldChoice start)
                     throw new ArgumentException("请选择本次测试中实际波形的采集起点。");
                 if (!int.TryParse(WaveCheckShiftInput.Text.Trim(), NumberStyles.Integer,
-                        CultureInfo.InvariantCulture, out var shift) || shift is < 0 or > 10000)
-                    throw new ArgumentException("允许时间偏移须为 0～10000ms。");
+                        CultureInfo.InvariantCulture, out var shift) || shift is < -10000 or > 10000)
+                    throw new ArgumentException("固定时间偏移须为 -10000～10000ms。");
                 if (!int.TryParse(WaveCheckDurationInput.Text.Trim(), NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out var captureMs) ||
                     captureMs is < 1000 or > WaveCheckScope.MaximumCaptureDurationMs)
@@ -1967,7 +1968,7 @@ public partial class TestStepInspector : UserControl
                         durationToleranceMs.ToString(CultureInfo.InvariantCulture))
                     .WithProperty("maximumSampleGapMs",
                         maximumSampleGapMs.ToString(CultureInfo.InvariantCulture))
-                    .WithProperty("shiftMs", shift.ToString(CultureInfo.InvariantCulture));
+                    .WithProperty("fixedOffsetMs", shift.ToString(CultureInfo.InvariantCulture));
             }
             if (_selected.StepType is "WaveStop" or "WaveAnalyze" or "WaveCompare")
             {

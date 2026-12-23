@@ -47,18 +47,22 @@ export function WorkspaceLayout({navigation,monitor,children}:{navigation:ReactN
     {!wantCan&&canDrawer&&<button onClick={()=>setWantCan(true)}>恢复固定监视</button>}
   </div>;
 }
-export function CanMonitor({state,onPage}:{state:CanState|null;onPage:(offset:number,query:string)=>Promise<void>}) {
+export function CanMonitor({state,onPage}:{state:CanState|null;onPage:(offset:number,query:string,mode:'aggregate'|'frames')=>Promise<void>}) {
   const [paused,setPaused]=useState(false);
   const [held,setHeld]=useState<CanState|null>(null);
   const [query,setQuery]=useState(''),[error,setError]=useState('');
   const visible=paused?held:state;
-  async function page(offset:number,filter:string) {
+  async function page(offset:number,filter:string,mode:'aggregate'|'frames'=state?.mode??'aggregate') {
     setError('');
-    try {await onPage(offset,filter);} catch(e){setError(e instanceof Error?e.message:String(e));}
+    try {await onPage(offset,filter,mode);} catch(e){setError(e instanceof Error?e.message:String(e));}
   }
   return <>
     <div className="monitor-title"><h2>CAN 监视</h2><button onClick={()=>{if(!paused)setHeld(state);setPaused(v=>!v);}}>{paused?'恢复':'暂停显示'}</button></div>
     <p className="caption">{visible?.fault?'订阅异常：'+visible.fault:visible?.connected?'实时接收':'设备离线 · 等待真实接收'}</p>
+    <div className="can-filter">
+      <button disabled={!state||paused||state.mode==='aggregate'} onClick={()=>void page(0,query.trim(),'aggregate')}>聚合</button>
+      <button disabled={!state||paused||state.mode==='frames'} onClick={()=>void page(0,query.trim(),'frames')}>逐帧</button>
+    </div>
     <form className="can-filter" onSubmit={e=>{e.preventDefault();void page(0,query.trim());}}>
       <input aria-label="筛选 CAN ID 或通道" placeholder="ID / 通道" maxLength={64} value={query}
         onChange={e=>setQuery(e.target.value)}/>
@@ -72,9 +76,9 @@ export function CanMonitor({state,onPage}:{state:CanState|null;onPage:(offset:nu
     </div>}
     {visible&&visible.evicted!=='0'&&<p className="caption">聚合条目已淘汰 {visible.evicted} 次，原始证据请查记录。</p>}
     <div className="can-list" role="table" aria-label="CAN 接收">
-      {visible?.rows.length ? visible.rows.map(r=><div className="can-frame" key={r.role+r.extended+r.id} role="row">
+      {visible?.rows.length ? visible.rows.map(r=><div className="can-frame" key={r.sequence} role="row">
         <strong>{r.id}</strong><code>{r.data.match(/.{1,2}/g)?.join(' ')??''}</code>
-        <small>{r.role} · {r.extended?'扩展':'标准'} · {r.time} · {r.count} 次{r.lost!=='0'?' · 丢帧 '+r.lost:''}</small>
+        <small>{r.role} RX · {r.extended?'扩展':'标准'} · {r.time} · {r.count} 次{r.observedPeriodMs!==null?' · 到达间隔 '+r.observedPeriodMs.toFixed(1)+' ms':''}{r.lost!=='0'?' · 丢帧 '+r.lost:''}</small>
       </div>):<p>暂无接收数据</p>}
     </div>
   </>;

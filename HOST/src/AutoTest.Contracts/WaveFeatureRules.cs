@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AutoTest.Contracts;
 
@@ -24,7 +25,10 @@ public sealed record WaveFeatureRule
     public double RelativeTolerance { get; init; }
     public double MinimumPassRatio { get; init; } = 0.90;
     public double MaximumOutsideMs { get; init; } = 50;
+    // Legacy search range. Retained when reading older reviewed documents.
     public double MaximumShiftMs { get; init; } = 100;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? FixedTimeOffsetMs { get; init; }
 }
 public sealed record WaveFeatureKind(string Kind, string Group, string Label,
     bool UsesSecondWindow = false, bool UsesThreshold = false, bool UsesReference = false)
@@ -76,7 +80,7 @@ public static class WaveFeatureRules
                 Minimum = -100, Maximum = 100, FilterSamples = 7
             },
             "Slope" => r with { Minimum = -100, Maximum = 100, FilterSamples = 7 },
-            "Reference" => r,
+            "Reference" => r with { FixedTimeOffsetMs = 0 },
             _ => r with { Minimum = 0, Maximum = 100 }
         };
     }
@@ -120,6 +124,7 @@ public static class WaveFeatureRules
                 !double.IsFinite(r.AbsoluteTolerance) || r.AbsoluteTolerance < 0 ||
                 !double.IsFinite(r.RelativeTolerance) || r.RelativeTolerance < 0 ||
                 !double.IsFinite(r.MaximumShiftMs) || r.MaximumShiftMs is < 0 or > 10000 ||
+                r.FixedTimeOffsetMs is { } offset && (!double.IsFinite(offset) || Math.Abs(offset) > 10000) ||
                 !double.IsFinite(r.MinimumPassRatio) || r.MinimumPassRatio is <= 0 or > 1 ||
                 !double.IsFinite(r.MaximumOutsideMs) ||
                 r.MaximumOutsideMs is < 0 or > 600000)

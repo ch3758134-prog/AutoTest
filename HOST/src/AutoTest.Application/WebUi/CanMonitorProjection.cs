@@ -9,43 +9,39 @@ internal sealed class CanMonitorProjection(Func<ICanFrameHub?> getHub) : IAsyncD
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly object _sync = new();
-    private readonly Dictionary<(BusRole Role, bool Extended, uint Id), FrameRow> _rows = [];
+    private readonly CanObservationWindow _window = new();
     private Task? _worker;
     private long _sequence;
     private bool _connected;
     private string? _fault;
     private string _query = "";
+    private string _mode = "aggregate";
     private int _offset;
-    private long _evicted;
     public const int PageSize = 100;
     public string StreamId { get; } = Guid.NewGuid().ToString("D");
-    public sealed record FrameRow(string Role, bool Extended, string Id, string Data, string Time,
-        string Count, string Quality, string Lost);
     public sealed record State(string StreamId, string Seq, bool Connected, string? Fault,
-        FrameRow[] Rows, int Offset, int Total, int PageSize, string Query, string Evicted);
+        CanObservationWindow.Row[] Rows, int Offset, int Total, int PageSize, string Query,
+        string Evicted, string Mode);
     public event Action<State>? Changed;
 
     public State Snapshot()
     {
         lock (_sync)
         {
-            var matches = _rows.Where(p => p.Value.Id.Contains(_query, StringComparison.OrdinalIgnoreCase) ||
-                    p.Value.Role.Contains(_query, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(p => p.Key.Role).ThenBy(p => p.Key.Extended).ThenBy(p => p.Key.Id)
-                .Select(p => p.Value).ToArray();
-            var offset = matches.Length == 0 ? 0 : Math.Min(_offset, (matches.Length - 1) / PageSize * PageSize);
+            var (rows, offset, total) = _window.Page(_mode, _query, _offset, PageSize);
             return new(StreamId, _sequence.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                _connected, _fault, matches.Skip(offset).Take(PageSize).ToArray(), offset, matches.Length,
-                PageSize, _query, _evicted.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _connected, _fault, rows, offset, total, PageSize, _query,
+                _window.Evicted.ToString(System.Globalization.CultureInfo.InvariantCulture), _mode);
         }
     }
 
-    public State SetPage(int offset, string query)
+    public State SetPage(int offset, string query, string mode)
     {
         lock (_sync)
         {
             _offset = offset;
             _query = query;
+            _mode = mode;
             _sequence++;
             return Snapshot();
         }
@@ -76,7 +72,7 @@ internal sealed class CanMonitorProjection(Func<ICanFrameHub?> getHub) : IAsyncD
                         readerStop.Dispose();
                     }
                     current = hub;
-                    lock (_sync) { _rows.Clear(); _evicted = 0; _connected = hub is not null; _fault = null; _sequence++; }
+                    lock (_sync) { _window.Clear(); _connected = hub is not null; _fault = null; _sequence++; }
                     if (hub is not null)
                     {
                         readerStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -113,23 +109,9 @@ internal sealed class CanMonitorProjection(Func<ICanFrameHub?> getHub) : IAsyncD
                 ImmutableArray<uint>.Empty, CanBackpressurePolicy.DropWithLossFact, 1024), ct)
                 .ConfigureAwait(false))
             {
-                var f = observation.Frame;
                 lock (_sync)
                 {
-                    var key = (f.Role, f.ExtendedId, f.Id);
-                    if (!_rows.ContainsKey(key) && _rows.Count >= 4096)
-                    {
-                        var oldest = _rows.MinBy(p => p.Value.Time, StringComparer.Ordinal).Key;
-                        _rows.Remove(oldest);
-                        _evicted++;
-                    }
-                    var count = _rows.TryGetValue(key, out var prior) &&
-                        long.TryParse(prior.Count, out var n) ? n + 1 : 1;
-                    _rows[key] = new(f.Role.ToString(), f.ExtendedId, "0x" + f.Id.ToString("X"),
-                        Convert.ToHexString(f.Data.AsSpan(0, Math.Min((int)f.Dlc, f.Data.Length))),
-                        observation.Time.Utc.ToString("O"), count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        observation.EvidenceQuality.ToString(), observation.LostFrames.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                    _sequence++;
+                    if (_window.Observe(observation)) _sequence++;
                 }
             }
         }

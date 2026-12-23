@@ -53,6 +53,12 @@ public static class WaveFeatureAnalysis
             }
             if (label.UsesReference)
             {
+                if (rule.FixedTimeOffsetMs is null)
+                {
+                    findings.Add(new(rule.Id, rule.Kind, Verdict.Inconclusive, null, "",
+                        null, null, "旧判据使用时间偏移搜索，请明确设置固定时间偏移后保存。"));
+                    continue;
+                }
                 if (reference is null)
                 {
                     findings.Add(new(rule.Id, rule.Kind, Verdict.Inconclusive, null, "",
@@ -80,8 +86,11 @@ public static class WaveFeatureAnalysis
                 };
                 var config = new WaveComparisonConfig(rule.AbsoluteTolerance,
                     rule.RelativeTolerance, 0.90, rule.MinimumPassRatio,
-                    rule.MaximumShiftMs / 1000.0, 8,
-                    rule.MaximumOutsideMs / 1000.0, 0);
+                    0, 8,
+                    rule.MaximumOutsideMs / 1000.0, 0)
+                {
+                    FixedTimeOffsetSeconds = rule.FixedTimeOffsetMs.Value / 1000.0
+                };
                 var cmp = WaveComparator.Compare(selectedActual,
                     selectedReference, config, verifiedEquivalentDbc);
                 findings.Add(new(rule.Id, rule.Kind, cmp.Verdict,

@@ -143,7 +143,7 @@
        </ItemsControl.ItemTemplate>
       </ItemsControl>
       <DockPanel Margin="0,9,0,0">
-       <TextBlock Text="允许时间偏移（ms）" VerticalAlignment="Center"
+       <TextBlock Text="固定时间偏移（ms，可为负值）" VerticalAlignment="Center"
         Foreground="#42556B" FontWeight="SemiBold"/>
        <ui:TextBox x:Name="WaveCheckShiftInput" DockPanel.Dock="Right"
         Width="110" Height="33" Padding="8,4" HorizontalAlignment="Right"/>

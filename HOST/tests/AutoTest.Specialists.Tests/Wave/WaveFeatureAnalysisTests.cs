@@ -315,6 +315,16 @@ public sealed class WaveFeatureAnalysisTests
         Assert.Equal("Reference", Assert.Single(result.Findings).Kind);
     }
 
+    [Fact]
+    public void LegacyReferenceSearchCannotProduceAPassingVerdict()
+    {
+        var actual = WaveCropAnalysis.SelectForTest(Action()).Section!;
+        var oldRule = WaveFeatureRules.New("Reference") with { FixedTimeOffsetMs = null };
+        var result = WaveFeatureAnalysis.Evaluate(actual, actual, [oldRule]);
+        Assert.Equal(Verdict.Inconclusive, result.Verdict);
+        Assert.Contains("固定时间偏移", Assert.Single(result.Findings).Reason);
+    }
+
     [Theory]
     [InlineData("Peak")]
     [InlineData("MedianDifference")]

@@ -232,10 +232,10 @@ export function Workspace({role}:{role:Role}) {
   },[project?.projectId]);
   const recordsRequest=useCallback(async(name:string,payload?:unknown,mutate=false):Promise<unknown> =>
     await bridge.current!.request(name,payload,undefined,undefined,mutate?crypto.randomUUID():undefined),[]);
-  async function canPage(offset:number,query:string) {
+  async function canPage(offset:number,query:string,mode:'aggregate'|'frames') {
     if(!can)return;
     const streamId=can.streamId;
-    const next=canState.parse(await bridge.current!.request('view.canPage',{streamId,offset,query}));
+    const next=canState.parse(await bridge.current!.request('view.canPage',{streamId,offset,query,mode}));
     setCan(old=>old?.streamId===next.streamId&&BigInt(old.seq)>BigInt(next.seq)?old:next);
   }
   function openRecords() {

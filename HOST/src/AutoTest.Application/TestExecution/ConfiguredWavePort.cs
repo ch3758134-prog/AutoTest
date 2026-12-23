@@ -162,9 +162,9 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
     }
 
     public Task<TestWaveResult> JudgeStandardAsync(Guid checkStepId,
-        IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
+        IReadOnlyDictionary<Guid, double> absoluteTolerances, int fixedTimeOffsetMs,
         int durationToleranceMs, int maximumSampleGapMs, CancellationToken ct) =>
-        JudgeCoreAsync(checkStepId, absoluteTolerances, maximumShiftMs,
+        JudgeCoreAsync(checkStepId, absoluteTolerances, fixedTimeOffsetMs,
             durationToleranceMs, maximumSampleGapMs, null, ct);
 
     public Task<TestWaveResult> JudgeFeaturesAsync(Guid checkStepId,
@@ -180,7 +180,7 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
     /// zero-to-zero crop, source-quality checks, and report evidence chain.
     /// </summary>
     private async Task<TestWaveResult> JudgeCoreAsync(Guid checkStepId,
-        IReadOnlyDictionary<Guid, double> absoluteTolerances, int maximumShiftMs,
+        IReadOnlyDictionary<Guid, double> absoluteTolerances, int fixedTimeOffsetMs,
         int durationToleranceMs, int maximumSampleGapMs,
         IReadOnlyList<WaveFeatureRule>? rules, CancellationToken ct)
     {
@@ -226,8 +226,9 @@ public sealed class ConfiguredWavePort : ITestWavePort, ITestStepContextPort
                 ? maximumSampleGapMs / 1000.0
                 : WaveTimeQuality.SuggestedTestSampleGapSeconds(referenceQuality);
             var config = new WaveComparisonConfig(tolerance, 0, 0.95, 1,
-                maximumShiftMs / 1000.0, 1.6, 0, 0)
+                0, 1.6, 0, 0)
             {
+                FixedTimeOffsetSeconds = fixedTimeOffsetMs / 1000.0,
                 InterpolationMode = WaveInterpolationMode.Linear,
                 MaximumDurationDifferenceSeconds = durationToleranceMs / 1000.0,
                 MaximumSampleGapSeconds = gapLimit

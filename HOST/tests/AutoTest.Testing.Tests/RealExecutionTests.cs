@@ -133,7 +133,7 @@ public sealed class RealExecutionTests
                 .WithProperty("startStepId", anchor.Id.ToString())
                 .WithProperty("captureDurationMs", duration.ToString())
                 .WithProperty("durationToleranceMs", tolerance.ToString())
-                .WithProperty("shiftMs", "100")
+                .WithProperty("fixedOffsetMs", "100")
                 .WithProperty("tolerances",
                     System.Text.Json.JsonSerializer.Serialize(
                         new Dictionary<string, double> { [id.ToString("D")] = .05 }));
@@ -216,7 +216,7 @@ public sealed class RealExecutionTests
             .WithProperty("captureDurationMs", "10000")
             .WithProperty("durationToleranceMs", "500")
             .WithProperty("maximumSampleGapMs", "120")
-            .WithProperty("shiftMs", "100")
+            .WithProperty("fixedOffsetMs", "100")
             .WithProperty("tolerances",
                 System.Text.Json.JsonSerializer.Serialize(
                     new Dictionary<string, double>

@@ -108,7 +108,7 @@ public sealed class StepActionCatalogContractTests
         var wave = catalog.CreateNodeForAction("wave-check");
         Assert.Equal("10000", wave.Properties["captureDurationMs"]);
         Assert.Equal("500", wave.Properties["durationToleranceMs"]);
-        Assert.Equal("100", wave.Properties["shiftMs"]);
+        Assert.Equal("0", wave.Properties["fixedOffsetMs"]);
         Assert.Equal("0", wave.Properties["maximumSampleGapMs"]);
 
         var changed = wave.WithProperty("captureDurationMs", "18000")

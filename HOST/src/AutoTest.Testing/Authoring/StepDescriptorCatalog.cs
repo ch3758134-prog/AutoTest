@@ -384,8 +384,8 @@ public sealed class StepDescriptorCatalog
                 required: false),
             P("featureRules", "可组合波形特征判据", StepParameterKind.Text, "",
                 required: false),
-            P("shiftMs", "允许时间偏移（ms）", StepParameterKind.Integer,
-                "100", min: 0, max: 10000));
+            P("fixedOffsetMs", "固定时间偏移（ms）", StepParameterKind.Integer,
+                "0", min: -10000, max: 10000));
         Node("WaveStart", StepExecutionCapability.Hardware, StepEditorKind.WaveCapture,
             null, P("target", "采集信号", StepParameterKind.Mapping, ""),
             P("captureKey", "采集组", StepParameterKind.Identifier, "capture1"),

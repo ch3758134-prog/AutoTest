@@ -553,7 +553,7 @@ public sealed class RealTestRecordSessionTests
                 {
                     [Guid.NewGuid().ToString("D")] = 0.5
                 }))
-            .WithProperty("shiftMs", "0");
+            .WithProperty("fixedOffsetMs", "0");
         var document = TestDocument.Create("WaveCheck contract") with
         {
             Phases = TestDocument.Create("empty").Phases.SetItem(TestPhase.Test,

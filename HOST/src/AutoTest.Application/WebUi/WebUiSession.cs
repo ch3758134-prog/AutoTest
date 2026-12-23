@@ -168,7 +168,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     private sealed record ImportDbc(bool Replace);
     private sealed record ViewTopic(string Topic);
     private sealed record ViewUnsubscribe(string StreamId);
-    private sealed record CanPage(string StreamId, int Offset, string Query);
+    private sealed record CanPage(string StreamId, int Offset, string Query, string Mode = "aggregate");
     private sealed record DocumentScope(string ProjectId, string AssetId, string? DocumentId);
     private sealed record WaitEdit(string Action, string StepId, int DurationMs);
     private sealed record InsertWait(string Action, string Phase, int Index, int DurationMs);
@@ -524,9 +524,9 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                         "STALE_SESSION", "CAN 监视订阅已失效。");
                     Require(page.Offset >= 0 && page.Offset < 4096 &&
                         page.Offset % CanMonitorProjection.PageSize == 0 &&
-                        page.Query is not null && page.Query.Length <= 64,
+                        page.Query is not null && page.Query.Length <= 64 && page.Mode is "aggregate" or "frames",
                         "INVALID_MESSAGE", "CAN 监视分页参数无效。");
-                    result = _monitor!.SetPage(page.Offset, page.Query ?? throw new UiError("INVALID_MESSAGE", "筛选条件不能为空。"));
+                    result = _monitor!.SetPage(page.Offset, page.Query ?? throw new UiError("INVALID_MESSAGE", "筛选条件不能为空。"), page.Mode);
                 }
                 else if (msg.Name == "workspace.open")
                 {
