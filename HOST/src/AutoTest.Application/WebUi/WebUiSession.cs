@@ -678,7 +678,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                         Require(_documents.TryGetValue(scope.AssetId, out var entry), "NOT_FOUND", "文档尚未打开。");
                         var e = entry!;
                         Require(scope.DocumentId == Id(e.Edit.Current.Id.Value), "STALE_REVISION", "文档身份已变化。");
-                        Require(msg.Name is "test.apply" or "document.save" or "document.close" or "document.saveFlowParameters",
+                        Require(msg.Name is "test.apply" or "document.save" or "document.close" or "document.discard" or "document.saveFlowParameters",
                             "NOT_ALLOWED", "未知命令。");
                         Require(!string.IsNullOrWhiteSpace(msg.OperationId) && msg.OperationId.Length <= 128,
                             "INVALID_MESSAGE", "缺少操作身份。");
@@ -908,7 +908,10 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                             }
                             else
                             {
-                                Require(e.Saved == e.Revision, "STALE_REVISION", "文档有未保存修改。");
+                                // Discard is a separate explicit operation. It only removes the
+                                // in-memory editor and its drafts; it never writes the project.
+                                Require(msg.Name == "document.discard" || e.Saved == e.Revision,
+                                    "STALE_REVISION", "文档有未保存修改。");
                                 _documents.Remove(scope.AssetId);
                                 foreach (var key in _drafts.Keys.Where(k => k.Asset == scope.AssetId).ToArray()) _drafts.Remove(key);
                                 if (_lastDocumentAsset == scope.AssetId) _lastDocumentAsset = null;

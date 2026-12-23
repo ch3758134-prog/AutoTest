@@ -30,12 +30,14 @@ function rowsFor(doc:TestDocument,collapsed:Set<string>):Row[] {
 }
 const after=(p:Place):Place=>({...p,index:p.index+1});
 const sameList=(a:Place,b:Place)=>a.phase===b.phase&&a.parentId===b.parentId&&a.slot===b.slot;
-export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboardCount,queryRows,queryMappings,flows,openFlow,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
+export type EditorLocation={stepId:string;scrollTop:number};
+export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboardCount,queryRows,queryMappings,flows,openFlow,restore,describeFlow,preparePlan}:{doc:TestDocument;catalog:Catalog;busy:boolean;
   stepDraft:(action:'read'|'write'|'clear',stepId:string,name?:string,properties?:Record<string,string>)=>Promise<{stepId:string;name:string;properties:Record<string,string>}|null>;
   copySteps:(ids:string[])=>Promise<boolean>;clipboardCount:number;
   queryRows:(ids:string[])=>Promise<DocumentRows>;
   preparePlan:(stepId?:string)=>Promise<TestPlan>;
-  flows:{assetId:string;name:string;revision:number}[];openFlow:(id:string)=>void;
+  flows:{assetId:string;name:string;revision:number}[];openFlow:(id:string,location:EditorLocation)=>void;
+  restore?:EditorLocation|undefined;
   describeFlow:(id:string)=>Promise<{name:string;revision:number;parameters:FlowParameter[]}>;
   queryMappings:(query:string,offset:number)=>Promise<MappingPage>;
   change:(name:string,payload:unknown)=>Promise<boolean>}) {
@@ -125,6 +127,7 @@ export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboar
   }
 
   const scroll=useRef<HTMLDivElement>(null);
+  const restored=useRef(false);
   const focusKey=useRef<string|null>(null);
   const pendingIds=useRef<Set<string>|null>(null);
   const rows=useMemo(()=>rowsFor(doc,collapsed),[doc,collapsed]);
@@ -139,6 +142,13 @@ export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboar
       return {revision:result.revision,values:Object.fromEntries(Object.entries(values).slice(-1200))};
     });
   }
+  useEffect(()=>{
+    if(!restore||restored.current)return;
+    selectOnly(restore.stepId);
+    // Restore after the virtual list has measured the new document.
+    const frame=requestAnimationFrame(()=>{restored.current=true;if(scroll.current)scroll.current.scrollTop=restore.scrollTop;});
+    return ()=>cancelAnimationFrame(frame);
+  },[restore]);
   useEffect(()=>{
     if(!doc.indexed||!visibleIds)return;
     let active=true;
@@ -214,7 +224,8 @@ export function TestEditor({doc,catalog,busy,change,stepDraft,copySteps,clipboar
   async function openStep(row:Row) {
     if(!row.step)return;
     if(row.step.type==='CallPublicFlow') {
-      try {const step=await fullStep(row.step);if(step.properties.flowAssetId){openFlow(step.properties.flowAssetId);return;}}
+      try {const step=await fullStep(row.step);if(step.properties.flowAssetId){
+        openFlow(step.properties.flowAssetId,{stepId:step.id,scrollTop:scroll.current?.scrollTop??0});return;}}
       catch(e){setRowError(e instanceof Error?e.message:String(e));return;}
     }
     await edit(row);

@@ -1,6 +1,34 @@
 import { test, expect } from '@playwright/test';
 import { attach } from './driver';
 
+test('definition navigation retains the unsaved caller and returns to its step', async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    await page.goto('https://autotest.example/desktop.html');
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await page.getByRole('button',{name:'新建公共流程'}).click();
+    await page.getByRole('textbox',{name:'名称'}).fill('可返回流程');
+    await page.getByRole('button',{name:'确认'}).click();
+    await page.getByRole('button',{name:'添加步骤'}).first().click();
+    await page.getByRole('button',{name:/固定等待/}).click();
+    await page.getByRole('button',{name:'保存',exact:true}).click();
+    await page.getByRole('button',{name:'测试用例 01'}).click();
+    await page.getByRole('button',{name:'准备',exact:true}).click();
+    await page.getByRole('button',{name:'添加步骤'}).first().click();
+    await page.getByRole('button',{name:/调用公共流程/}).click();
+    await page.getByRole('row',{name:/调用公共流程 CallPublicFlow/}).click();
+    await page.getByRole('button',{name:'选择公共流程'}).click();
+    await page.getByRole('button',{name:/可返回流程 · r/}).click();
+    await expect(page.getByRole('button',{name:'保存',exact:true})).toBeEnabled();
+    await page.getByRole('row',{name:/调用公共流程 CallPublicFlow/}).dblclick();
+    await expect(page.getByRole('heading',{name:'可返回流程'})).toBeVisible();
+    await page.getByRole('button',{name:/返回调用/}).click();
+    await expect(page.getByRole('button',{name:'返回调用'})).toHaveCount(0);
+    await expect(page.getByRole('row',{name:/调用公共流程 CallPublicFlow/})).toHaveAttribute('aria-selected','true');
+    await expect(page.getByRole('button',{name:'保存',exact:true})).toBeEnabled();
+  } finally {await driver.close();}
+});
+
 test('edit a public flow and pin its saved revision in a test', async({context,page})=>{
   const driver=await attach(context,page);
   try {

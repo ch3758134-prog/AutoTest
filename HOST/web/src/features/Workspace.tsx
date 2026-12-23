@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Bridge, type Role } from '../core/bridge';
 import { canState, document as documentSchema, documentRows, project as projectSchema, mappingPage, flowDescription, testPlan, type CanState, type Catalog, type Project, type TestDocument, type Scope } from '../core/contracts';
-import { TestEditor } from './TestEditor';
+import { TestEditor, type EditorLocation } from './TestEditor';
 import { DbcEditor, dbcSnapshot, type DbcSnapshot } from './DbcEditor';
 import { WaveEvidence } from './WaveEvidence';
 import { WaveStandards } from './WaveStandards';
@@ -22,6 +22,9 @@ export function Workspace({role}:{role:Role}) {
   const [project,setProject]=useState<Project|null>(null);
   const [asset,setAsset]=useState('');
   const [doc,setDoc]=useState<TestDocument|null>(null);
+  const [callers,setCallers]=useState<{assetId:string;name:string;location:EditorLocation}[]>([]);
+  const [restore,setRestore]=useState<EditorLocation|undefined>();
+  const [returnPrompt,setReturnPrompt]=useState(false);
   const [clipboardCount,setClipboardCount]=useState(0);
   const [dbc,setDbc]=useState<DbcSnapshot|null>(null);
   const [waveId,setWaveId]=useState('');
@@ -90,6 +93,7 @@ export function Workspace({role}:{role:Role}) {
   async function openAsset(id:string) {
     if(!project||id===asset)return;
     await run(async()=>{
+      if(callers.length)throw new Error('请先返回原调用步骤，再切换工程资源。');
       if(doc?.dirty||dbc?.dirty||specialistDirty)throw new Error('请先保存或放弃当前文档。');
       const b=bridge.current!;
       if(dbc)await b.request('dbc.close',{discard:false},{projectId:project.projectId,assetId:asset,documentId:dbc.documentId},dbc.revision,crypto.randomUUID());
@@ -105,6 +109,33 @@ export function Workspace({role}:{role:Role}) {
         setWaveId('');setAsset(id);setDbc(null);setDoc(d);setStatus('用例已打开');
       }
     });
+  }
+  // Definition navigation keeps the caller's live editor in the C# session.
+  // It never changes the call binding or adopts a newer revision implicitly.
+  async function openDefinition(id:string,location:EditorLocation) {
+    if(!project||!doc)return;
+    await run(async()=>{
+      if(callers.some(c=>c.assetId===id)||id===asset)throw new Error('公共流程导航存在循环。');
+      const next=documentSchema.parse(await bridge.current!.request('document.read',undefined,
+        {projectId:project.projectId,assetId:id}));
+      setCallers(old=>[...old,{assetId:asset,name:doc.name,location}]);
+      setRestore(undefined);setAsset(id);setDoc(next);setStatus('已打开定义，调用保持原修订');
+    });
+  }
+  async function returnToCaller(mode:'keep'|'save'|'discard') {
+    if(!project||!doc||!callers.length)return;
+    const caller=callers[callers.length-1]!;
+    const ok=await run(async()=>{
+      const b=bridge.current!;
+      if(mode==='save')await b.request('document.save',null,scope(doc),doc.revision,crypto.randomUUID());
+      if(mode==='discard')await b.request('document.discard',null,scope(doc),doc.revision,crypto.randomUUID());
+      const next=documentSchema.parse(await b.request('document.read',undefined,
+        {projectId:project.projectId,assetId:caller.assetId}));
+      const p=projectSchema.parse(await b.request('workspace.describe'));
+      setProject(p);setAsset(caller.assetId);setDoc(next);setRestore(caller.location);
+      setCallers(old=>old.slice(0,-1));setStatus('已返回原调用；绑定修订保持不变');
+    });
+    if(ok)setReturnPrompt(false);
   }
   async function change(name:string,payload:unknown):Promise<boolean> {
     if(!doc)return false;
@@ -265,10 +296,19 @@ export function Workspace({role}:{role:Role}) {
       <div className="dialog-actions"><button type="button" onClick={()=>setCreateMode(null)}>取消</button>
         <button className="primary" disabled={busy}>确认</button></div>
     </form></div>}
+    {callers.length>0&&<div className="toolbar"><button disabled={busy} onClick={()=>{
+      if(doc?.dirty)setReturnPrompt(true);else void returnToCaller('keep');
+    }}>返回调用 · {callers[callers.length-1]!.name}</button></div>}
+    {returnPrompt&&<div className="modal-backdrop"><section role="dialog" aria-modal="true" aria-label="返回调用" className="dialog">
+      <h2>定义有未保存修改</h2><p>保存会更新工程中的共享定义，已有调用仍固定原修订。</p>
+      <div className="dialog-actions"><button disabled={busy} onClick={()=>void returnToCaller('save')}>保存并返回</button>
+        <button disabled={busy} onClick={()=>void returnToCaller('discard')}>放弃并返回</button>
+        <button onClick={()=>setReturnPrompt(false)}>取消</button></div>
+    </section></div>}
     <WorkspaceLayout navigation={navigation} monitor={<CanMonitor state={can} onPage={canPage}/>}>
       {specialist==='records' ? <RecordWorkspace request={recordsRequest}/> : specialist==='uds' ? <UdsWorkspace request={recordsRequest} onDirty={setSpecialistDirty}/> : specialist==='keys' ? <KeyActionsWorkspace request={projectRequest} onDirty={setSpecialistDirty} onProject={setProject}/> : specialist==='manual' ? <ManualCanWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='flash' ? <FlashWorkspace request={projectRequest} onDirty={setSpecialistDirty}/> : specialist==='standards' ? <WaveStandards request={projectRequest}/> : waveId ? <WaveEvidence key={waveId} assetId={waveId} assets={project?.resources.filter(r=>r.kind==='wave')??[]} request={waveRequest} projectRequest={projectRequest}/> : dbc ? <DbcEditor doc={dbc} busy={busy} request={dbcRequest} discard={discardDbc}/> : doc&&catalog ? <TestEditor key={doc.documentId} doc={doc} catalog={catalog} busy={busy} change={change} stepDraft={stepDraft} copySteps={copySteps} clipboardCount={clipboardCount} queryRows={queryRows} queryMappings={queryMappings}
           flows={project?.resources.filter(r=>r.kind==='public-flow'&&r.assetId!==asset)??[]}
-          openFlow={id=>void openAsset(id)} describeFlow={describeFlow}
+          openFlow={(id,location)=>void openDefinition(id,location)} restore={restore} describeFlow={describeFlow}
           preparePlan={async stepId=>testPlan.parse(await bridge.current!.request('test.plan',stepId?{stepId}:undefined,scope(doc),doc.revision))}/> :
         <div className="empty"><h2>打开工程</h2><p>选择工程后查看测试用例与步骤。</p></div>}
     </WorkspaceLayout>
