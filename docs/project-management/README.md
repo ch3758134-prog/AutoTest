@@ -2,7 +2,7 @@
 
 仅适用于 `experiment/astra`。[研发规则](../../AGENTS.md)规定权限，[当前任务和证据](current/README.md)规定下一步。此页负责解释设计依据、如何纠错、如何与 R1 协作。日常执行不要求通读历史。
 
-**当前决定。** 2026-12-22 起，按负责人授权在本分支直接开展 WebView2 前端迁移。固定离线候选完成后，将[界面共创](../r1/product-design/UI_WORKFLOWS.md#界面共创)放到 G2 前。负责人参与选择工作方式并复看结果，项目管理端整理取舍与适用范围，Luna 按已定方向自主改正式产品和测试。技术路线沿用，无需 Astra 常驻。原生控件回执、早期组件选型和 HTML 演示只作为对照。
+**当前决定。** 2026-12-22，负责人确认完整专业工具作为独立工作环境，TEST 组织相同能力。按[完整操作合同](../r1/product-design/PROFESSIONAL_TOOLS_TEST.md)的 S0～S6 执行产品细节和分批顺序。UDS、CAN、波形的操作、参数与结果已由管理端确定，Luna 自主映射代码并回归。C# + React + TypeScript + WebView2 沿用，无需 Astra 常驻。旧首屏 A/B、菜单分组与 HTML 演示不再决定当前研发，不再等待它们的选择。负责人按完成的真实任务持续反馈，G2 与工位验收独立进行。
 
 ## 一个问题由一处回答
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | L0 产品 | [产品定义](../r1/product-design/AUTOTEST_SYSTEM.md) · 项目管理端依据负责人确定的业务边界维护 | 确定角色、工作方式、成功结果和禁止动作，不根据现有菜单反推需求 |
 | L1 架构 | [A01–A08](../r1/product-design/ARCHITECTURE.md) 和 [D1–D5](../r1/product-design/WEB_UI.md) · 项目管理端决定技术路线、对象、权限和接口 | 按已定边界实施，可跨项目重构。前端不另建执行、设备或记录系统 |
-| L2 行为 | [工程与交互](../r1/product-design/ENGINEERING_TEST.md)、[工位与记录](../r1/product-design/STATION_RECORDS.md)、[设备与工具](../r1/product-design/DEVICE_TOOLS.md)、[八区操作](../r1/product-design/UI_WORKFLOWS.md) | E/P/T/H/U 定义业务。UX 定义可见行为与操作代价。场景不因迁移自动通过 |
+| L2 行为 | [工程与交互](../r1/product-design/ENGINEERING_TEST.md)、[工位与记录](../r1/product-design/STATION_RECORDS.md)、[设备与工具](../r1/product-design/DEVICE_TOOLS.md)、[界面行为](../r1/product-design/UI_WORKFLOWS.md)与[工具操作和调用](../r1/product-design/PROFESSIONAL_TOOLS_TEST.md) | E/P/T/H/U 定义业务。UX 定义可见行为与操作代价。场景不因迁移自动通过 |
 | L3 实施与回归 | [无桌面研发](current/UI_ITERATION.md) · Luna 或获授权的 Codex | 在同一工作树按阶段修改产品、运行检查、核对失败反例并推送。技术细节落在实现与回归中 |
 | L4 进展与验收 | [接续页](current/README.md) · 研发更新分支证据，管理端复核决定，负责人验收实物与使用体验 | 同一处保留当前任务、实际产品提交、子条件证据、剩余缺口和下一项。G1～G5 分别判断 |
 
@@ -61,3 +61,4 @@
 | [#86](https://github.com/ch3758134-prog/AutoTest/issues/86) C5 交互 | U1/U2 与各任务对应界面 |
 | [#87](https://github.com/ch3758134-prog/AutoTest/issues/87) C6 专业工具 | T1～T4、E2/E4 |
 | [#88](https://github.com/ch3758134-prog/AutoTest/issues/88) C7 联合验收 | 18 组完整任务及 G1～G5，含未完成项 |
+

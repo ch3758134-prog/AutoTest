@@ -99,7 +99,7 @@ flowchart TD
 | `view.subscribe`、`view.unsubscribe` | 允许的主题和作用域 → 订阅 ID 与对应快照 | 卸载和重订阅无泄漏。浏览器不可订阅另一个角色的私有主题 |
 | `history.query`、`history.detail` | 条件、分页与已授权运行身份 → 只读事实及不完整提示 | 不重新解释历史判定，不用生产记录作为默认演示数据 |
 
-后续按工作区增加具体命令，逐个列出允许角色、离线许可、必要状态、输入、回执、失败及反例。禁止提供通用 `invoke`、脚本执行、直接 USB 或 SQL 通道。调试运行、正式 START、暂停、恢复、STOP 等使用各自的既有处理器。STOP 不得被浏览器批量消息、普通编辑队列、失效的业务页面或大表刷新阻塞。
+后续按 [S1～S5](PROFESSIONAL_TOOLS_TEST.md#s1)的已定工具与调用合同增加或复用具体命令，逐个列出允许角色、离线许可、必要状态、输入、回执、失败及反例。工具操作引用、TEST 发生、周期任务和采集引用与网页 requestId 分开，不能用当前页面或选中行承担业务身份。禁止提供通用 `invoke`、脚本执行、直接 USB 或 SQL 通道。调试运行、正式 START、暂停、恢复、STOP 等使用各自的既有处理器。STOP 不得被浏览器批量消息、普通编辑队列、失效的业务页面或大表刷新阻塞。
 
 ### 首条可执行合同
 
@@ -158,3 +158,4 @@ W1 先让下面的同一请求从 C# 合同测试、无头页面和宿主适配�
 - Microsoft Learn 的 [WPF 叠放限制](https://learn.microsoft.com/en-us/microsoft-edge/webview2/platforms/wpf)、[线程模型](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/threading-model)、[进程故障](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-related-events)和[性能建议](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/performance)支持单一宿主、异步调度与批量更新。
 - [本地资源](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/working-with-local-content)、[来源与消息校验](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security)、[数据目录](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder)、[Runtime 分发](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)用于确定部署边界。
 - [Node 维护版本](https://nodejs.org/en/about/previous-releases)、[npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci/)、[Vite 构建](https://vite.dev/guide/build)、[独立类型检查](https://vite.dev/guide/features)、[严格类型](https://www.typescriptlang.org/tsconfig/strict.html)、[React 订阅](https://react.dev/reference/react/useSyncExternalStore)、[StrictMode](https://react.dev/reference/react/StrictMode)、[虚拟列表](https://tanstack.com/virtual/latest/docs/introduction)、[Zod](https://zod.dev/basics)和[拒绝未知成员](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/missing-members)为工程选型依据。版本线、目录、消息预算和 UI 判据是本项目决定，仍由首轮实际构建与对照验证。
+
