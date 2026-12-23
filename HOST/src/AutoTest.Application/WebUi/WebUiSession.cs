@@ -8,6 +8,7 @@ using AutoTest.Core;
 using AutoTest.Contracts;
 using AutoTest.Desktop.Projects;
 using AutoTest.Desktop.Testing;
+using AutoTest.Desktop.Hardware;
 using AutoTest.Application.TestAuthoring;
 using AutoTest.Projects.Project;
 using AutoTest.Testing.Authoring;
@@ -27,7 +28,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     Func<CancellationToken, Task<string?>>? chooseExport = null,
     Func<ProductionUiSnapshot>? productionSnapshot = null,
     Func<CancellationToken, Task<string?>>? chooseUds = null,
-    Func<CancellationToken, Task<string?>>? saveUds = null) : IAsyncDisposable
+    Func<CancellationToken, Task<string?>>? saveUds = null,
+    Func<LiveDbcSignalService>? createWaveSignals = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -111,6 +113,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     }
     public async ValueTask DisposeAsync()
     {
+        await FinishWaveCaptureAsync();
         _transfers.Clear();
         if (_monitor is { } monitor)
         {
@@ -146,7 +149,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
     public string SessionId => _id;
     public bool IsReady => _ready;
     public bool HasPendingOperation => _gate.CurrentCount == 0;
-    public bool HasUnsavedChanges => _drafts.Count > 0 || _viewDrafts.Keys.Any(k => k.Kind == "dbc") || _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty || _keysDirty || _manualCanDirty;
+    public bool HasUnsavedChanges => _waveCapture is not null || _drafts.Count > 0 || _viewDrafts.Keys.Any(k => k.Kind == "dbc") || _documents.Values.Any(e => e.Revision != e.Saved) || _dbcDocuments.Values.Any(e => e.Session.Document.IsDirty) || _flashDirty || _udsDirty || _keysDirty || _manualCanDirty;
 
     // Only the native file picker or the isolated test controller may grant a
     // project. The returned token is scoped to this session and contains no path.
@@ -155,6 +158,7 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
         await _gate.WaitAsync(ct);
         try
         {
+            Require(!HasUnsavedChanges, "STALE_REVISION", "请先保存或结束当前工作区操作。");
             await workspace.OpenAsync(manifest, ct);
             ClearProjectEditors();
             ClearOperations();
@@ -493,6 +497,8 @@ public sealed partial class WebUiSession(ProjectWorkspaceService workspace, stri
                     result = await ProjectUdsRequestAsync(msg, ct);
                 else if (msg.Name.StartsWith("uds.", StringComparison.Ordinal))
                     result = await UdsRequestAsync(msg, ct);
+                else if (msg.Name.StartsWith("workspace.waveCapture", StringComparison.Ordinal))
+                    result = await WaveCaptureRequestAsync(msg, ct);
                 else if (msg.Name.StartsWith("workspace.waveViews", StringComparison.Ordinal))
                     result = await WaveViewsRequestAsync(msg, ct);
                 else if (msg.Name is "workspace.waveStandards" or "workspace.waveStandard")

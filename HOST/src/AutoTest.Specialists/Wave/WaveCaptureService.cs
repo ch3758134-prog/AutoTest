@@ -119,6 +119,15 @@ public sealed class WaveCaptureService : IWaveformService
             await Task.Delay(remaining, ct).ConfigureAwait(false);
     }
 
+    public (int Samples, bool Overflow, bool Gap, bool Ended, string? Error) Status(WaveCaptureId id)
+    {
+        if (!_sessions.TryGetValue(id, out var session))
+            throw new KeyNotFoundException("Wave capture not active: " + id.Value);
+        var status = session.Buffer.Status;
+        return (status.Samples, status.Overflow, status.Gap, session.Completion.IsCompleted,
+            session.Completion.Exception?.GetBaseException().Message);
+    }
+
     public WaveSeries Observe(WaveCaptureId id) =>
         _sessions.TryGetValue(id, out var session)
             ? session.Buffer.Snapshot()
@@ -126,6 +135,11 @@ public sealed class WaveCaptureService : IWaveformService
 
     public ValueTask<WaveEvidenceRef> StopAsync(WaveCaptureId id, CancellationToken ct) =>
         FinishAsync(id, true, null, null, ct);
+
+    /// <summary>Independent tool capture retains partial evidence on source failure,
+    /// marked as interrupted so it cannot establish a complete judgement.</summary>
+    public ValueTask<WaveEvidenceRef> StopToolCaptureAsync(WaveCaptureId id, CancellationToken ct) =>
+        FinishAsync(id, true, null, null, ct, preserveInterrupted: true);
 
     /// <summary>TEST-owned capture: the run identity is written INTO immutable
     /// wave bytes, not inferred later from a report row or file name.</summary>
@@ -154,14 +168,21 @@ public sealed class WaveCaptureService : IWaveformService
 
     private async ValueTask<WaveEvidenceRef> FinishAsync(WaveCaptureId id,
         bool stop, RunId? run, StepId? step, CancellationToken ct,
-        Guid? stepOccurrenceId = null)
+        Guid? stepOccurrenceId = null, bool preserveInterrupted = false)
     {
         if (!_sessions.TryRemove(id, out var state))
             throw new KeyNotFoundException("Wave capture session no longer exists.");
         try
         {
             if (stop) state.StopSource.Cancel();
-            var series = await state.Completion.WaitAsync(ct).ConfigureAwait(false);
+            WaveSeries series;
+            try { series = await state.Completion.WaitAsync(ct).ConfigureAwait(false); }
+            catch (Exception error) when (preserveInterrupted && !ct.IsCancellationRequested &&
+                error is not OutOfMemoryException)
+            {
+                state.Buffer.MarkInterrupted();
+                series = state.Buffer.Snapshot();
+            }
             ct.ThrowIfCancellationRequested();
             if (series.Samples.Length == 0)
                 throw new WaveCaptureException("NO_SAMPLES", "Wave capture completed without valid samples.");

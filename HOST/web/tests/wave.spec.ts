@@ -142,3 +142,23 @@ test('named wave views persist logical channels and require explicit source mapp
     await expect(page.getByText(/缺少对应来源/)).toBeVisible();
   } finally {await driver.close();}
 });
+
+
+test('capture requires explicit limits and refuses an unavailable physical source',async({context,page})=>{
+  const driver=await attach(context,page);
+  try {
+    await driver.send({control:'prepare-wave-group'});
+    await page.goto('https://autotest.example/desktop.html');
+    await page.getByRole('button',{name:'打开工程'}).click();
+    await page.getByRole('button',{name:'导入 DBC'}).click();
+    await page.getByRole('button',{name:'确认'}).click();
+    await page.getByRole('button',{name:'波形采集',exact:true}).click();
+    await expect(page.getByRole('button',{name:'开始采集'})).toBeDisabled();
+    await page.getByLabel('持续时间上限 ms').fill('2000');
+    await page.getByLabel('每路样本上限').fill('100');
+    await page.getByRole('checkbox').first().check();
+    await page.getByRole('button',{name:'开始采集'}).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('未开始');
+  } finally {await driver.close();}
+});

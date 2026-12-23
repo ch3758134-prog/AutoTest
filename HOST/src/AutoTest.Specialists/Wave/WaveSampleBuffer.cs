@@ -91,6 +91,18 @@ public sealed class WaveSampleBuffer
         }
     }
 
+    public (int Samples, bool Overflow, bool Gap) Status
+    {
+        get { lock (_gate) return (_samples.Count, _overflow, _hasGap); }
+    }
+
+    // A tool may retain an interrupted capture for investigation. It can never
+    // be used as complete evidence for a verdict.
+    public void MarkInterrupted()
+    {
+        lock (_gate) { _hasGap = true; _invalidInput = true; }
+    }
+
     public WaveSeries Snapshot()
     {
         lock (_gate)

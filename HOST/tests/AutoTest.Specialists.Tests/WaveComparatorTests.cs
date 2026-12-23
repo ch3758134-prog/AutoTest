@@ -49,6 +49,42 @@ public sealed class WaveComparatorTests
             fixture.Origin, observations), evidence, references), evidence, references, path);
     }
 
+    private sealed class InterruptedVector(WaveSeries series) : IWaveSignalSource
+    {
+        public ValueTask<WaveSignalSubscription> OpenAsync(SignalRef signal, CancellationToken ct) =>
+            ValueTask.FromResult(new WaveSignalSubscription(series.Origin, Read(ct)));
+        private async IAsyncEnumerable<SignalObservation> Read(
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            foreach (var sample in series.Samples)
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return new SignalObservation(series.Signal, sample.Sample.Value, sample.Sample.Unit,
+                    sample.Sample.Time, sample.InputQuality, sample.SourceEvidence, sample.Sample.Gap);
+                await Task.Yield();
+            }
+            throw new WaveCaptureException("SOURCE_INTERRUPTED", "Offline interruption vector");
+        }
+    }
+
+    [Fact]
+    public async Task ToolCaptureRetainsInterruptedVectorWithoutAllowingJudgement()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "wave-interrupted-" + Guid.NewGuid().ToString("N"));
+        var evidence = new WaveEvidenceStore(Path.Combine(path, "evidence"));
+        var service = new WaveCaptureService(new InterruptedVector(Series()), evidence,
+            new WaveReferenceRepository(Path.Combine(path, "references")));
+        var id = await service.StartAsync(Signal, new WaveCaptureConfig(TimeSpan.FromSeconds(2), 128), CancellationToken.None);
+        // Wait for the deterministic test vector to finish before stopping it.
+        for (var i = 0; i < 200 && !service.Status(id).Ended; i++) await Task.Delay(5);
+        Assert.Contains("interruption", service.Status(id).Error);
+        var saved = await service.StopToolCaptureAsync(id, CancellationToken.None);
+        var partial = evidence.Read(saved.Evidence).Actual;
+        Assert.Equal(Values.Length, partial.Samples.Length);
+        Assert.True(partial.HasGap);
+        Assert.False(WaveTimeQuality.Describe(partial).CanJudge);
+    }
+
     [Fact]
     public void OldDbcWaveNeedsVerifiedEquivalentDefinitionBeforeComparison()
     {

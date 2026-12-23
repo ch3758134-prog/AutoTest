@@ -36,16 +36,19 @@ public sealed class WebWorkspaceWindow : Window
     private bool _allowNavigation, _recovering, _recoveryAttempted;
     private string _folder = "";
     private readonly ProductionWebHost? _production;
+    private readonly Func<AutoTest.Desktop.Hardware.LiveDbcSignalService>? _createWaveSignals;
     private DispatcherTimer? _controlsTimer;
-    private bool _shutdownInProgress, _shutdownComplete;
+    private bool _shutdownInProgress, _shutdownComplete, _captureClosing;
 
     public WebWorkspaceWindow(ProjectWorkspaceService workspace, string role, Func<ICanFrameHub?>? canHub = null,
-        ProductionWebHost? production = null)
+        ProductionWebHost? production = null,
+        Func<AutoTest.Desktop.Hardware.LiveDbcSignalService>? createWaveSignals = null)
     {
         _workspace = workspace;
         _canHub = canHub;
         _role = role is "desktop" or "production" ? role : throw new ArgumentException("Invalid role.");
         _production = production;
+        _createWaveSignals = createWaveSignals;
         if ((_role == "production") != (production is not null))
             throw new ArgumentException("Production requires its native station owner.");
         Title = role == "desktop" ? "AutoTest · 工程开发" : "AutoTest · 生产检测";
@@ -112,6 +115,18 @@ public sealed class WebWorkspaceWindow : Window
                 }
                 return;
             }
+            if (_session?.HasActiveToolCapture == true)
+            {
+                e.Cancel = true;
+                if (!_captureClosing && MessageBox.Show(this,
+                    "波形采集仍在进行。关闭窗口前结束采集并保留已取得的原始证据？",
+                    "结束波形采集", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+                {
+                    _captureClosing = true;
+                    _ = Dispatcher.BeginInvoke(new Action(() => _ = CloseAfterCaptureAsync()), DispatcherPriority.Background);
+                }
+                return;
+            }
             if (_session?.HasUnsavedChanges == true &&
                 MessageBox.Show(this, "有文档尚未保存。是否放弃这些修改并关闭？", "关闭工作区",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
@@ -128,6 +143,15 @@ public sealed class WebWorkspaceWindow : Window
             }
             _view.Dispose();
         };
+    }
+
+    private async Task CloseAfterCaptureAsync()
+    {
+        try { if (_session is { } session) await session.PrepareToolCaptureForCloseAsync(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        { MessageBox.Show(this, "采集结清失败：" + error.Message, "关闭工作区", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        finally { _captureClosing = false; }
+        if (_session?.HasActiveToolCapture != true) Close();
     }
 
     private async Task ShutdownProductionAsync()
@@ -308,7 +332,7 @@ public sealed class WebWorkspaceWindow : Window
                 _session = new WebUiSession(_workspace, _role, _build, ChooseAsync, _canHub, ChooseFolderAsync,
                     ChooseDbcAsync, ChooseWaveAsync, ChooseFirmwareAsync, ChooseRecordsAsync,
                     ct => ChooseRecordFolderAsync(false, ct), ct => ChooseRecordFolderAsync(true, ct),
-                    _production?.Snapshot, ChooseUdsAsync, SaveUdsAsync);
+                    _production?.Snapshot, ChooseUdsAsync, SaveUdsAsync, _createWaveSignals);
                 _session.EventPublished += OnEvent;
             };
             core.FrameNavigationStarting += (_, e) => e.Cancel = true;
