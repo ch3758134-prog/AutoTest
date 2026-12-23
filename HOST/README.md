@@ -9,9 +9,13 @@
 
 [产品定义](../docs/r1/product-design/AUTOTEST_SYSTEM.md) · [模块边界](../docs/r1/product-design/ARCHITECTURE.md) · [工程与 TEST](../docs/r1/product-design/ENGINEERING_TEST.md) · [工位与记录](../docs/r1/product-design/STATION_RECORDS.md) · [主控与工具](../docs/r1/product-design/DEVICE_TOOLS.md)
 
+## 独立 UI 体验（当前研发目标）
+
+按 [D6 独立研发](../docs/r1/product-design/WEB_UI.md#d6) 与 [V1～V5](../docs/project-management/current/UI_ITERATION.md) 重建 UI-0→UI-1。目标新增 HOST/tools/Start-UiReview.cmd 及同职责 PowerShell 启动脚本，浏览器直开，不依赖 C# 或真实设备；同一产品组件、隔离的测试数据、任务与存储、明确 UI_REVIEW 标识。前端迭代优先 Verify-WebUi.ps1 -Scope Review；待 Luna 实现并回写实际启动方式，不能因文档宣称已可启动。以下真实 Windows/离线联调说明留作后续 Integration，纯 UI 改动不需要每次全量 .NET。
+
 ## Web 前端与离线宿主
 
-- 先按[模块与构建决策](../docs/r1/product-design/WEB_UI.md#d2)和[无桌面统一入口](../docs/project-management/current/UI_ITERATION.md#v1)落地 `web/`、`tests/AutoTest.UiDriver/` 和 `tools/Verify-WebUi.ps1`。这是研发任务，不能仅凭文档假设脚本已存在。
+- 真实联调按[模块与构建决策](../docs/r1/product-design/WEB_UI.md#d2)和[无桌面统一入口](../docs/project-management/current/UI_ITERATION.md#v1)落地 `web/`、`tests/AutoTest.UiDriver/` 和 `tools/Verify-WebUi.ps1`。这是研发任务，不能仅凭文档假设脚本已存在。
 - React 正式分发产物与无头检查使用同一构建。Node 只用于研发构建，正式工位只使用本地资源与受支持的 WebView2 Runtime。不启动开发服务。禁止通过生产调试端口、桌面脚本或真实外设验证 UI。
 - 下列 .NET 命令保留为构建回归的一部分。引入新前端后还须运行 Full，核对资源清单、入口与两套程序的输出。历史原生版本的通过数量不得填给新候选。
 
