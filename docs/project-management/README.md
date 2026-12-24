@@ -1,5 +1,7 @@
 # AutoTest｜项目管理正式入口
 
+> **2026-12-23 历史归档提示：本分支保留原管理文档及其历史结论，不再维护正式工作状态或当前设计。** 当前唯一研发及 M2 管理入口为 [AutoTest R1](https://github.com/ch3758134-prog/AutoTest/blob/R1/docs/project-management/current/README.md)；当前用户授权的全新双软件研究见 [产品设计与场景演进](https://github.com/ch3758134-prog/AutoTest/blob/R1/docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md)。下方旧“现行/唯一入口”等字样是当时原文，不能覆盖 R1 最新规则和此轮设计研究。不复制现行设计、不重复维护状态。
+
 > **现行正式管理基线：2026-12-09** · [当前首页](current/README.md) · [成熟度](current/17_R1_SOURCE_TRUTH_AND_MATURITY_20261209.md) · [实施台账](current/18_R1_CONVERGENCE_EXECUTION_REGISTER_20261209.md) · [GitHub 治理](current/19_R1_GITHUB_GOVERNANCE_20261209.md) · [验收证据](current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md) · [全仓库资产清单](current/21_R1_GITHUB_COMPLETE_INVENTORY_20261209.md)。下方 2026-11-21 的 00～16 条目为历史管理材料，不再自动代表当前实现。
 
 

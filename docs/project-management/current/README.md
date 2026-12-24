@@ -1,5 +1,7 @@
 # AutoTest · 当前项目管理唯一入口（R1）
 
+> **2026-12-23 历史归档提示：本分支保留原管理文档及其历史结论，不再维护正式工作状态或当前设计。** 当前唯一研发及 M2 管理入口为 [AutoTest R1](https://github.com/ch3758134-prog/AutoTest/blob/R1/docs/project-management/current/README.md)；当前用户授权的全新双软件研究见 [产品设计与场景演进](https://github.com/ch3758134-prog/AutoTest/blob/R1/docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md)。下方旧“现行/唯一入口”等字样是当时原文，不能覆盖 R1 最新规则和此轮设计研究。不复制现行设计、不重复维护状态。
+
 > 更新：2026-12-09（America/Los_Angeles） · 审查的实际 HOST 源码：`R1@d51e15a005ea59407488763929714e5fe36c6cd5`。**此目录记录当前计划，不代表已完成 Windows/ECU 验收。**
 
 **先读这四份现行资料**，不从旧日期的 P0/G4 或 2026-11-19 R1 文件推断当前状态：
