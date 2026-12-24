@@ -1,6 +1,11 @@
 # AutoTest R1 · 当前研发与交付边界（2026-12-07）
 
 
+## 2026-12-23 · 新产品研究入口（仅设计，不实施）
+
+负责人明确要求把两个软件当作第一次开发，独立工程调试软件、独立生产检测软件，共享底层；不受旧上位机成果束缚。**当前本轮是研究设计，不允许启动 Luna/产品代码实施，不用评分门槛决定方案完成。** 先读[全新产品设计、实际操作及场景演进](docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md)，逐步加入真实使用场景，研究其对两应用、共同对象、资源和执行/设备接口的整体影响，必要时推翻初始设计。该文是设计研究入口，不是已冻结的产品规格。历史业务文档、实现规则与下文 WPF/Prism 等具体结构描述只用于既有 R1 事实和溯源，不约束新产品的选型和软件结构；真实硬件/工艺合同和受控 Git 边界不因此改变。正式目标、历史工作状态与接受仍以既有 M2 记录为准；此前已授权的旧实施工作不被擅自声明完成、取消或转为新方案实施授权。
+
+
 ## Project-AI-Sys 管理接入（R1）
 
 - **管理项目**：本仓库 `R1`，接入索引 `docs/project-management/current/README.md`；Project-AI-Sys 统一管理记录为 [`docs/project-management/current/PROJECT_MANAGEMENT.json`](docs/project-management/current/PROJECT_MANAGEMENT.json)。正式工作目标、责任、状态、成果检查及决定由该 M2 事件记录承载；领域、内容组织及项目理解分别由本目录的 `PROJECT_STRUCTURE.json` 与 `PROJECT_VIEW.json` 投影，**二者只存实际文件和证据关系，不另建工作状态**；原 [Issues #81～#88](https://github.com/ch3758134-prog/AutoTest/issues/81) 与现存 17～21 文档保留为需求、讨论、旧计划和证据来源，**不得并行维护另一份工作状态台账**。其他文件中的旧状态不自动覆盖事件记录，远端实际提交和现场日志始终是工程证据权威。

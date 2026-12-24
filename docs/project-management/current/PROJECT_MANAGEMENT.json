@@ -407,6 +407,33 @@
         "reference": "https://github.com/ch3758134-prog/AutoTest/commit/67e4e9b4f9030362ef4eac79bc4d256563d3462a",
         "version": "67e4e9b4f9030362ef4eac79bc4d256563d3462a"
       }
+    },
+    {
+      "id": "r1-greenfield-design-direction-20261223",
+      "at": "2026-12-24T02:04:48.047Z",
+      "actor": {
+        "name": "AutoTest 网页研发 AI",
+        "role": "manager"
+      },
+      "command": {
+        "kind": "decision",
+        "title": "重新研究两个独立软件与场景驱动的产品设计",
+        "note": "用户明确要求工程调试软件、生产检测软件完全独立且共享底层，从第一次开发看待，不受既有实现约束；由用户实际使用持续加入期望场景，不使用评分作为收敛或实施准入；当前先深入研究并整合 GitHub，不启动 Luna。完整研究稿（设计假设并未全部获批）：https://github.com/ch3758134-prog/AutoTest/blob/4b139d0f52ce45d89dd67cca6ff791ddefb03c4e/docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md"
+      }
+    },
+    {
+      "id": "r1-greenfield-design-direction-confirmed-20261223",
+      "at": "2026-12-24T02:04:48.048Z",
+      "actor": {
+        "name": "项目负责人（本次对话明确指令）",
+        "role": "owner"
+      },
+      "command": {
+        "kind": "resolve",
+        "id": "r1-greenfield-design-direction-20261223",
+        "approved": true,
+        "note": "仅据负责人本次明确指令记录方向：‘继续深入研究，把两个软件的整体操作逻辑、共享底层和真实使用场景全部设计清楚，尤其是后面我不断加入新使用场景时怎么能够自然地迭代整个系统，不要急着交给luna实施。同时你整合 github的资料，不然影响认知’。确认研究方向与暂不实施；不表示负责人已批准研究稿中的各项细节、技术选型、旧任务接受或正式交付。"
+      }
     }
   ]
 }

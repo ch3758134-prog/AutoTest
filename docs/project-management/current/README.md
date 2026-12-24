@@ -1,5 +1,12 @@
 # AutoTest · 当前项目管理唯一入口（R1）
 
+## 2026-12-23 · 全新产品设计研究（当前优先入口）
+
+**[两个软件的产品定义、整体操作、共享底层与场景演进](22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md)**：依据负责人最新要求，从真实需求与工位事实出发重新研究工程调试、生产检测两个独立软件，底层共同。43 个初始场景用于逐步增补、推翻和修正设计，不是固定待办或评分表。本轮尚未确定最终界面及技术栈，不动产品源码，不启动 Luna。旧管理研究、过程和实现资料只用于事实/证据溯源，不从旧设计自动继承新的产品约束。
+
+本页下方 M2 正式目标/任务与接受状态继续有效；当前设计认识仅用于连续研究，不改变既有任务状态、不代表设计批准或新的实施授权。
+
+
 
 ## Project-AI-Sys M2 接入（2026-12-15）
 
@@ -11,7 +18,7 @@
 
 > 更新：2026-12-09（America/Los_Angeles） · 审查的实际 HOST 源码：`R1@d51e15a005ea59407488763929714e5fe36c6cd5`。**此目录记录当前计划，不代表已完成 Windows/ECU 验收。**
 
-**先读这四份现行资料**，不从旧日期的 P0/G4 或 2026-11-19 R1 文件推断当前状态：
+**历史实现及管理证据索引**（按需要回查，不是本轮新产品设计基线）：
 
 1. [17 · 源码事实与成熟度](17_R1_SOURCE_TRUTH_AND_MATURITY_20261209.md) — 当前权威分支、代码证据、成熟度 M2/5、NO-GO。
 2. [18 · 全量收敛实施台账](18_R1_CONVERGENCE_EXECUTION_REGISTER_20261209.md) — C0～C7、每阶段退出条件、代码与 UI 共改。
@@ -19,7 +26,7 @@
 4. [20 · Windows/ECU 验收证据](20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md) — 编译/界面/工位/报告的真实 PASS/NOT_RUN/NO-GO。
 5. [21 · 完整 GitHub 资产清单](21_R1_GITHUB_COMPLETE_INVENTORY_20261209.md) — 42 分支、14 PR、全部普通 Issue、各源模块与重点大类。
 
-**活跃 GitHub Issues**：[81 治理](https://github.com/ch3758134-prog/AutoTest/issues/81) · [82 架构](https://github.com/ch3758134-prog/AutoTest/issues/82) · [83 工程资源](https://github.com/ch3758134-prog/AutoTest/issues/83) · [84 生产流程](https://github.com/ch3758134-prog/AutoTest/issues/84) · [85 记录归档](https://github.com/ch3758134-prog/AutoTest/issues/85) · [86 UI](https://github.com/ch3758134-prog/AutoTest/issues/86) · [87 专业工具](https://github.com/ch3758134-prog/AutoTest/issues/87) · [88 最终验收](https://github.com/ch3758134-prog/AutoTest/issues/88)。
+**既有 M2 工作关联的 GitHub Issues（保持原任务状态）**：[81 治理](https://github.com/ch3758134-prog/AutoTest/issues/81) · [82 架构](https://github.com/ch3758134-prog/AutoTest/issues/82) · [83 工程资源](https://github.com/ch3758134-prog/AutoTest/issues/83) · [84 生产流程](https://github.com/ch3758134-prog/AutoTest/issues/84) · [85 记录归档](https://github.com/ch3758134-prog/AutoTest/issues/85) · [86 UI](https://github.com/ch3758134-prog/AutoTest/issues/86) · [87 专业工具](https://github.com/ch3758134-prog/AutoTest/issues/87) · [88 最终验收](https://github.com/ch3758134-prog/AutoTest/issues/88)。
 
 **源代码权威**：[R1](https://github.com/ch3758134-prog/AutoTest/tree/R1)；**正式发布基线**：main（不可将旧 HEAD 冒充最新）；**历史管理研究**：[Project_Management](https://github.com/ch3758134-prog/AutoTest/tree/Project_Management/docs/project-management/current)。业务和硬件合同按用户最新确认与真实源码为准，旧资料继续留档。
 

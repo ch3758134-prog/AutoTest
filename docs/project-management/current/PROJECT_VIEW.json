@@ -3,13 +3,17 @@
   "project": "AutoTest · R1",
   "repo": "ch3758134-prog/AutoTest",
   "managementRef": "R1",
-  "asOf": "2026-12-21T02:32:39Z",
+  "asOf": "2026-12-24T02:04:48.047Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "R1 已将工位启动、资源核对、有序 TEST 完成、CAN 证据准入和生产报告发布进一步集中至 Application。源码与回归契约已更新，Windows 和真实工位同 SHA 验收尚未执行，C7 保持 NO-GO。",
+  "summary": "负责人要求暂停新的实施安排，从第一次开发角度研究工程调试、生产检测两个独立软件，共享底层。已整合 GitHub 历史业务/真实工位约束、统一初始操作和共享架构，形成 43 个初始真实场景及增补/修正规则。新设计尚未冻结；不以评分收敛，不启动 Luna，不读旧 HOST 源码作为设计依据。此前 R1 源码与实测状态独立保留于固定历史原件及 M2；未得到新方案实施、Windows 或 ECU 验收。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "5ae162285134e3e23f5a1ab61bf13d963ad98b3b"
+      "sha": "4b139d0f52ce45d89dd67cca6ff791ddefb03c4e"
+    },
+    {
+      "ref": "Project_Management",
+      "sha": "9ecb3c5a26ad4daa6f0579d8a4170324968de075"
     }
   ],
   "sources": [
@@ -1327,6 +1331,16 @@
       "id": "r1-publication-contracts",
       "title": "生产发布顺序及取消回归",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/5ae162285134e3e23f5a1ab61bf13d963ad98b3b/HOST/tests/AutoTest.Desktop.Tests/Shell/ProductionInterruptionPresentationTests.cs"
+    },
+    {
+      "id": "r1-new-product-research-20261223",
+      "title": "两个独立软件的全新设计与 43 个初始使用场景（研究稿）",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/4b139d0f52ce45d89dd67cca6ff791ddefb03c4e/docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md"
+    },
+    {
+      "id": "r1-previous-view-20261221",
+      "title": "2026-12-21 旧 R1 实施认识原件（历史证据）",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/042d179da9a2bd5d1653b4e246427dcd7b9bd407/docs/project-management/current/PROJECT_VIEW.json"
     }
   ],
   "topics": [
@@ -1337,10 +1351,12 @@
         "acceptance"
       ],
       "goal": "以 R1 唯一活动代码分支连续推进，真实证据能在桌面管理端和网页接续。",
-      "understanding": "已有合法 M2 单一事件记录，涵盖两个目标和 C0～C7 八项工作，Issues #81～#88 继续保留为讨论依据；C0 为已提交待检查，不是已接受。",
-      "state": "已有正式管理记录；领域与项目认识接入中",
-      "gap": "尚无用户本机 Desktop 登记及真实 GitHub 共享往返的回读证据；不得以 GitHub 文件存在代替完整系统验收。",
+      "understanding": "两套独立软件的产品研究，当前按场景迭代；既有 M2 单一正式目标和工作状态不变。旧 R1 实施和 11 月管理文档只按来源取证。",
+      "state": "设计研究入口已形成；正式状态见 M2",
+      "gap": "继续与负责人研究、补充和修正行为模型；不得提前派发实施任务。",
       "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221",
         "management",
         "entry",
         "plan"
@@ -1354,31 +1370,15 @@
         "interaction"
       ],
       "goal": "生产与工程共享一套真实业务核心，不相互依赖另一 EXE。",
-      "understanding": "Application 已承接连续 TEST 顺序、物理夹具授权和执行、IGN、烧录、周期 CAN 收尾；生产 EXE 已取消对工程 Desktop EXE 的直接项目引用，改用共享操作 UI 类库。 本轮将完整物理收尾的 IGN OFF、夹具受控释放、授权撤销与持久化 UNKNOWN 恢复校验从 WPF 迁入 Application 单一入口。STOP/MCU 周期状态以 Application 结构化回执传递，终态硬件准出由 Application 组合判定；尚未实现整个 2000 行 ViewModel 的无业务状态化，不能视作 C1 完成。 C1/C3 本轮完成收尾操作的 Application 层单一顺序调用：IGN OFF→夹具释放→授权撤销→持久化 UNKNOWN 读取/最终 GPIO 校验；WPF 只投影各阶段回执、记录与故障原因，保留原物理输出协议。 本轮修复跨 USB epoch 的 0x52 STOP 竞争条件：必须在 _lifecycle 内核对当前会话，再读取 0x53 后复核，才能记录停止完成。工程 TEST 完成并不等于 MCU 周期 CAN 已停，显示/中断使用实际 0x53。Application 通过 ProductionTerminalDecision 统一评估 PASS/FAIL 候选（包括停止、故障、夹具恢复、IGN OFF 与权限撤销），不由 WPF 组合各状态决定正常结果。 TEST 用例内 StopPeriodicAll/StopPeriodicOne 与整台生产异常收尾的 MCU 定时任务操作共享同一个 USB epoch 防重定向原则，不把 App 强制退出当作物理 STOP 回执。 本轮继续将完整工位物理预检与 GPIO/IGN 会话稳定性下沉 Application 和 HardwareConnectionService：START 后真实写之前依次验证当前 USB/CAN、先前夹具恢复事实、独占权限、正式生产 0x53 STOPPED、夹具 GPIO LOW 与 IGN OFF，然后才开始真实夹具授权。测试/工程/手动 MCU 周期操作全部冻结请求时的主控 epoch；WPF 不自行信任晚到状态。 本轮再核验真实 TEST 授权在设备生命周期锁之前冻结 USB epoch，CAN0x40/KEY_SIM/IGN 发送、周期 0x50-0x53、硬件 FLASH 全部继承这一事实；Application 在下一 ECU 物理输出前强制检查 MCU 停止与 GPIO/IGN 并阻止残余恢复标记。正式生产结果要求实际夹具与 IGN 动作，不允许只凭 TEST 口径拼接 PASS/FAIL。 本轮对物理收尾回调重新定义为非致动观察者：WPF 报告快照或回执写入异常被 Application 捕获为分阶段故障，但不阻断仍被当前工位授权允许的 IGN OFF→夹具释放→权限撤销；任何观察失败仍禁止正式 PASS/FAIL。 TEST 执行后的周期任务健康核验由 ProjectExecutionSession/ConfiguredStationActionPort 负责，OperatorViewModel 不再二次查询 MCU；同一 Application 任务证据在 UI 投影，不可将无活动任务误称 MCU 0x53 STOPPED。 TEST 编辑器 STOP 仅作用正在准备/执行的 TEST，不能因为自动保存、加载、步骤属性忙而错误停止共享运行；准备阶段的取消和真实设备执行失败在 UI 结果上分开。 TEST 编辑器脏状态比较从每次读取两次完整序列化收敛为不可变文档身份缓存；忙碌、工程运行及步骤属性浮窗暂时阻断自动保存时重新安排 timer，不保存未应用草稿，读取本身不重复处理大 TEST。 本轮将夹具授权、压紧、IGN 与 ECU 响应顺序集中到 Application，WPF 提供事实展示与记录回调；工位配置和冻结资源在启动前统一核对。相同物理来源的重复扫码合并进行中的匹配，重新连接或不同来源仍重新绑定。 本轮将有序 TEST 结束、生产周期 CAN STOP 和会话完成归入 Application；正式 PASS/FAIL 归档独立检查封存 CAN 中确有 ECU 接收且无证据丢失。 生产报告发布现由 Application 按 JSON、HTML、ZIP、终态标记顺序执行，操作界面冻结事实后在后台调用。",
-      "state": "C1 执行/授权/会话一致性源码持续收敛；真实 Windows/ECU 验证待完成",
-      "gap": "运行 ViewModel 仍含业务协调和 WPF 展示职责；需对当前同一 SHA 做 Windows .NET10 统一 Release 编译、xUnit、双 EXE 启动，实物 USB 热插拔、按键和 FLASH 完整流程验证。 需要 Windows 与实物台架验证：强制报告磁盘不可写时真实 IGN OFF、夹具安全释放顺序和最终故障归档，静态测试不可代替。",
+      "understanding": "领域/应用编排、TEST 和设备能力独立于 UI；两个独立进程同一业务库，物理工位首期独占，设备持续状态与 TEST/窗口生命周期分离。",
+      "state": "共享执行与两应用边界研究稿",
+      "gap": "实际进程/接口细节依据后续使用场景与物理验证确定，不提前固化架构。",
       "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221",
         "station-service",
         "test-sequence",
-        "production-app",
-        "operator-ui",
-        "validation",
-        "r1-test-stop-lease-scope",
-        "r1-test-stop-contracts",
-        "r1-test-dirty-memo",
-        "r1-test-autosave-deferred",
-        "r1-test-autosave-contract",
-        "r1-station-start-core",
-        "r1-station-start-preflight",
-        "r1-pending-scan",
-        "r1-start-regression",
-        "r1-test-completion-core",
-        "r1-sealed-can-qualification",
-        "r1-can-qualification-tests",
-        "r1-test-completion-tests",
-        "r1-publication-service",
-        "r1-publication-ui",
-        "r1-publication-contracts"
+        "production-app"
       ]
     },
     {
@@ -1388,33 +1388,15 @@
         "specialists"
       ],
       "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
-      "understanding": "已保留工程清单和资源索引唯一入口；现有资源库对导入和同名文件采用有界读取，CAN 步骤旧 DATA 格式失败时保留原文，不静默改写为零字节。 工程直接导入 DBC、HEX/S-record 与波形证据现和资源库共用实际字节有界的分块读取；已加入外部超限文件的真实文件测试源码，尚未经 Windows 运行。 现已同时覆盖工程打开时的全部资产验证、TEST 顺序、公共流程、按键动作和项目编辑的有界输入；执行前冻结使用同一资源大小约定。附加了超限真实文件和工程拒绝部分打开的测试源码，均未执行 Windows 自动测试。 当前将共用文件限额读取下沉至 Projects 层，不再驻留在资源库 UI 实现内；已增补真实新建工程后损坏 TEST 资源导致禁止部分打开的回归源码。 工程保存边界也加入同类型大小校验：新增/编辑资产、创建用例和 TEST 顺序、动作库保存，在提交正式工程前拒绝下一次无法打开的过大资源；不因大小超限修改工程资源。 完成 Projects 61 个 C# 文件的读盘入口审查，统一实现异步与同步有界文件读取。16MiB 的 .autotest 清单在解析、保存、快照对比、生产冻结前一致受限且从同一份字节取得工程与 SHA。DBC、控制器配置、WAVE、TEST 顺序、公共流程递归验证/展开、旧修订历史及最近工程设置同样有界；最近工程偏好损坏不阻止正常启动。控制器配置原子替换前二次核验 SHA 防外部编辑。新增真实稀疏超限文件回归源码。 工位设备配置另采用与实际 64KB 配置大小一致的有界读取；设备设置损坏重置不会无界读取/备份，也不会覆盖备份期间被外部修改的原文件。 工位工程登记 station-ecu-projects.json 仅记录实际 ECU ProjectId/路径，现具有与保存端一致的 1MiB 读写限制，输入损坏不能被悄悄覆盖；冻结项目文件始终使用单份 SHA/定义并在 CASE 边界对同一 manifest 有上限流式复核。 `.autotest` 编辑时的原工程 SHA 现在随实际保存请求进入 ProjectRepository：写入临时文件前与原盘校验，替换前再次核查，外部更新不再只依赖相同 ProjectId 便被覆盖；同一现有保存路径涵盖资源、型号、扫码规则与 TEST。最近工程中格式正确但路径非法的历史偏好也忽略而不崩溃。 专项核查各实际 Codec 发现此前笼统的 8MiB 资源大小与实际 2MiB 解码器契约不一致，涉及 controller/4 种配置、bench-key-actions 和 test-project。已令 ProjectPathPolicy/BoundedProjectFileReader 最大输入与 Codec Decode/Encode 对齐，不允许保存下次不能打开的资源。 TestProjectCodec 也限定 TEST 项目顺序最大 2MiB，KeyActionCatalogCodec 限制 KEY_SIM 动作库最大 2MiB；现此两类也加入共享工程文件写入上限，已补对应 xUnit 源码防止未来不一致。 已将 Projects 原有同步/异步有界读盘能力以单一公开调用暴露给实际 Desktop，避免每个手动 CAN 草稿、工程编辑器、波形记录再重复做一个入口。旧的可编辑资源读入和前后大小约束继续保留，跨磁盘偏好文件不可成为工程授权。 上次编辑器偏好中大小写仅不同的同一工程路径也视作损坏的非权威导航记录，不会因为字典构造冲突崩溃或影响当前工程，用户重新打开资源可重建偏好。 工程资源投影校验项目身份、资源指纹和最新刷新代次，波形与烧录独立处理读取异常；TEST 步数缓存检查真实文件版本及 SHA。 R1 本轮新增编辑器打开/保存时工程清单与实际文件双向校验；WAVE 配置保存会核对 DBC 和证据资产的当前修订/指纹，TEST 顺序与配置读取按真实 2MiB 解码上限约束。按键动作、TEST 与创建用例时的资源/清单事务回滚避免在并发改动后覆盖其他版本。以上仅为已回读源码，不代表运行通过。 新一轮源码将五类编辑器的无修改/有修改保存都冻结到实际工程身份、manifest、文件 SHA、资产修订号及文件位置；旧窗口即使遇到另一个会话把新修订恢复成同样字节，也不得覆盖。KEY_SIM 无修改保存也验证 Controller 引用。 最新 C2 资源规模收敛：大型非 TEST 资源工程打开时只做有界流式 SHA，不再分配完整二进制副本；正式资源合同审查按文件类型解码必需资源、其他仅校验流式哈希。重复 TEST 调用同一用例文件时，一次预检只读取解析该定义一次，保留不同实例的独立编译/变量继承和最终冻结验收。",
-      "state": "C2 资源输入/工程快照读写边界已实现源级收敛；HydEPB 工程与 Windows 运行待验",
-      "gap": "需在 Windows 真实 HydEPB 项目、旧版工程、参考 DBC/TEST/波形/FLASH 配置上做保存、重新打开与自动测试资源检查，运行新增超限真实文件测试。 验证两个软件或外部进程同时修改同一工程时的冲突错误与原件保持；实际本机自动保存及旧 HydEPB 工程需完整回归。 真实 HydEPB 工程里包含的旧资源须核查各 Codec 的最大大小以及资源实际负载；新增 xUnit 源码需 Windows 运行验证。 需现场验证同工程连续修改、切换和波形/FLASH 单侧异常的显示。 本轮新增锁定工程清单触发真实文件替换失败的 Windows 回滚测试，须由本地按同 SHA 执行。 同 SHA 旧修订与资源重命名回归代码已提交，尚无 Windows xUnit 实际执行结果。 必须在 Windows 运行大文件工程、新旧 HydEPB 实际用例数、重复调用实际连续运行及源文件外部改写的 xUnit/现场验证；源码已提交，尚未实测。",
+      "understanding": "一个 ECU 型号一个工程、有效 DBC、TEST 正式顺序与公共流程/波形/FLASH；工具独立，资源明确绑定，合法编辑自动保存。运行输入在 START 锁定，下一台读取有效现时工程；不另造发布或生产方案。",
+      "state": "资源、保存与调用关系初始设计",
+      "gap": "继续验证导入/绑定、跨工程复用、替换、自动保存、失败恢复及旧实际数据保护，最终格式未冻结。",
       "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221",
         "library",
         "can-editor",
-        "audit",
-        "validation",
-        "test-editor-disposal",
-        "engineering-resources-refresh",
-        "engineering-lifecycle-contracts",
-        "r1-resource-save-cas",
-        "r1-resource-editor-guards",
-        "r1-test-case-atomic-append",
-        "r1-project-failure-regressions",
-        "r1-wave-pin-regressions",
-        "r1-test-append-regression",
-        "r1-noop-editor-pins",
-        "r1-shared-session-guard",
-        "r1-editor-session-regressions",
-        "r1-bounded-hash-reader",
-        "r1-streaming-project-admission",
-        "r1-streaming-closure-audit",
-        "r1-test-case-preflight-cache",
-        "r1-large-resource-admission-test",
-        "r1-repeat-test-closure-test",
-        "r1-repeat-test-preflight-test"
+        "audit"
       ]
     },
     {
@@ -1425,50 +1407,15 @@
         "records"
       ],
       "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
-      "understanding": "生产工位执行服务和 TEST 会话已有实装；USB 0x40 单发及主控周期 0x50～0x53 语义必须保持，不能因用例切换主动清除周期状态。 修复 0x52/0x53 异常跳过物理收尾的链路：周期停止故障独立记录，仍继续符合权限/设备会话条件的 IGN OFF 和夹具释放；正式完成前必须从本次冻结 USB epoch 读取 MCU 0x53 STOPPED，GPIO 恢复来自真实持久化记录，不以 UI bool 代替。 工位持久化 UNKNOWN 标记改为限额读取，损坏或超限标记不得在实体恢复时无界分配内存；Application 的正式终态门槛现在明确要求不存在尚待人工核查的夹具状态。收尾回执区分未满足安全条件而跳过释放、已发送释放但未获有效回读。 最终安全审查增加了明确的释放门槛：要求周期 STOP 的生产或异常中断，若 0x52/0x53 未确认则继续尝试受控 IGN OFF，但不自动松开夹具；正常工程调试仍保留原有跨用例/运行周期 CAN 语义。 新增停止命令进入 USB 生命周期锁时的 expectedStationEpoch 前后核查，防止旧 DUT 的收尾作用到新主控；测试成功不推断周期发送停止。正式终态由 Application 用 StationOutputCloseoutResult 等真实设备事实核准，FAIL 只表示真实功能失败而非中断/归档失败。 进一步统一工程与正式生产的真实 TEST 操作：ConfiguredStationActionPort 在获得授权时已经冻结 _authorizedStationEpoch，本轮把这份会话事实传给 TEST 的停止所有周期任务与停止指定 CAN ID；硬件层分别在 USB 生命周期锁内、命令前及状态回读后核对原会话。按键和主控既有协议保持。 红色 STOP 的即时 0x52 请求会保留触发时的 USB epoch；中止复位读取真实 MCU 0x53、夹具 0x19、IGN 0x13 并确认未切换主控，未确认不解锁。正常或中止后的下一台 ECU，在任何夹具/IGN 命令前验证持久化 UNKNOWN 没有遗留、正式生产 MCU 0x53 STOPPED、当前 GPIO 全部释放及 IGN OFF。实际夹具授权、0x18/0x19、0x12/0x13 回读和撤销全部在硬件生命周期锁内使用同一 session 对象、原 epoch；工位 LED 延迟请求也绑请求时会话。 红色实体/软件 STOP 明确绑定启动时 USB；复位必须读取同一会话 MCU 0x53 STOPPED、夹具 GPIO 释放及 IGN OFF。夹具授权/撤销、IGN 0x12/0x13、夹具 0x18/0x19、LED 0x1B/0x1C、手动 GPIO 与定时周期 CAN 都拒绝重连后改写新设备。工程调试若确实不配置自动夹具，则不强行依赖老固件没有的 0x19 能力；正式生产不能跳过夹具校验。 已核查旧版本 Honeywell USB HID Raw Input 源码仍存在，但在当前生产 EXE 构建关系中没有装载，且生产选码只认 COM：本轮修复该系统性退化，在独立 Production 窗口的真实 HWND 装配既有 HID Raw Input，物理 HID PnP 设备与 COM 共用一个扫描事件和项目匹配通路；多次异步资源检查都复核当前来源，拒绝普通 KEYBOARD 与旧 HID 路径，保存真实 HID PnP 身份。真实扫描仍需独立 START。 新发现实际用户操作断点：Production C1 CanStartOperatorVerification 原只接受 COM 条码，即使 Catalogue/HID 已真实收码匹配也不能触发物理 KEY1/软件 START；现收敛为与扫码、工程匹配一致的物理 COM/HID 来源核验。异步工位工程激活后先核对 scanRevision；HID Raw Input 必须持有同一设备 handle 和 PnP，原 handle 失效/换代会撤销旧扫码身份。 同内容但扫码源由 COM 换 HID 或反向切换视为新的物理扫码观察，旧 START 监听不得因编号相同复用。HID 长时残缺帧在 Enter/Tab 尾码到来前先超时清除，防止收尾成为新 DUT。 HID 组帧还修复了超过两秒的遗留片段在新的 SHIFT/Enter 前不清理、导致首字符大小写不正确或发布陈旧条码的风险。 HID 超过 512 个字符时整帧进入丢弃状态，不能把被截断的尾部误当另一台 ECU 条码；需新终止符或 2s 独立空闲后才能接收新完整扫描。 生产扫码进一步统一无效帧边界：COM 延迟结束符、无结束符坏帧可拒绝并恢复，HID 已确认输入端点中的异常键及旧设备句柄残帧不得生成编号；完成的无效扫码撤销旧 DUT 待启动准备，但不修改运行中的检测。 以连接代次及 Hub 身份绑定 USB 0x41 -> 工程监视和生产 CAN 原始证据的共享观察者；连接失效后的缓冲帧不得继承下一代工位。新增源码防护已在 R1 提交，需真实断线/同路径重连验证。 本轮真实 STOP 后的运行取消和未完成记录档案提交已分离，软件 START 在实体 KEY 两次初始 GPIO 读回期间触发时安全重新武装观察器，失败预检清除滞留的 START 来源。 正式生产已要求 MCU 真实 ECU CAN (DutCan/CAN1) 收到实际帧，不得将 KEY SIM (KeypadCan/CAN0) 接收或 USB 0x40 ACK 充当 ECU 通信证据；预归档也使用同一条件。 本轮主控连接代次事件的每个观察者单独容错；实体 KEY 已武装等待或运行阶段遇断线立即终止旧输入，并分别使 START 失效或请求受控 STOP；扫码工程列表写入先刷盘后更新原关联。 ECU IGN ON 后的 CAN 就绪观察在 USB 断开时立即结束并报告独立故障；MCU 0x53 原始读回结果在进入硬件公共缓存前完成 epoch 与句柄交叉验证，非只在 WPF 屏蔽旧回调。 CAN 证据 writer 在物理执行期间若真实磁盘写入失败，直接通知同一次 operator run 请求原有受控 STOP/MCU 0x52，不拖延至生产完成后才发现；失败不是正常可放行检测。 正式工位 DUT/KEY CAN 接收订阅的实际溢出累计与 WPF 显示/诊断旁路订阅分离，生产/UDS 依赖真实证据通道丢帧；数据记录故障、USB 按键故障、运行入口异常触发同一 STOP/收尾，但不同于操作员触发的实体/界面红色 STOP，仍锁定下台工位准入并需核查解除。 本轮将夹具授权、压紧、IGN 与 ECU 响应顺序集中到 Application，WPF 提供事实展示与记录回调；工位配置和冻结资源在启动前统一核对。相同物理来源的重复扫码合并进行中的匹配，重新连接或不同来源仍重新绑定。 本轮将有序 TEST 结束、生产周期 CAN STOP 和会话完成归入 Application；正式 PASS/FAIL 归档独立检查封存 CAN 中确有 ECU 接收且无证据丢失。",
-      "state": "C3 原 USB 会话隔离、STOP 复位和下台准入源码已加固，ECU 工位现场尚未验证",
-      "gap": "台架优先验证 STOP 在 FLASH 中发生、0x53 RUNNING、USB 换代、夹具释放失败、机械实际状态与 GPIO 观察的差异、红色 STOP 复位和下一台新扫码准入；GPIO ACK 不等于机械安全互锁。 在实际部署扫码枪上必须进行 COM/HID 两种模式完整扫码，验证 Honeywell OH430 的 VID/PID/Raw Input 以及 USB 热插拔后旧回调不能替换 DUT；新增源码还没跑 Windows。 现场必须以 Honeywell OH430 USB HID 全流程扫码→匹配→实体/软件 START→IGN/FLASH/TEST→归档和 USB 拔插（包含同 PnP 路径）验证，不能以源契约测试代替。 需统一验证 COM 无结束符坏帧恢复、活动 HID 异常帧、同路径拔插、无效新码后物理 START 不得沿用旧 DUT，运行中的扫码不改身份。",
+      "understanding": "最新正式顺序：扫码匹配→等待 START（无设备动作）→压紧/IGN→本次 ECU CAN1 就绪→每次烧录→正式有序 TEST→受控收尾与报告。实物安全和扫码真实来源与 UI 状态分离。",
+      "state": "生产工位总体操作研究",
+      "gap": "条码样例、夹具机械状态、实体键/灯与失败现场恢复须实物及用户确认。",
       "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221",
         "entry",
         "station-service",
-        "production-run",
-        "test-sequence",
-        "validation",
-        "com-frame-integrity",
-        "com-frame-regression",
-        "rejected-scan-identity",
-        "hid-malformed-regression",
-        "hid-removed-handle",
-        "r1-session-can-hub-fence",
-        "r1-stop-incomplete-archive-token",
-        "r1-physical-keys-ready",
-        "r1-physical-keys-handoff",
-        "r1-start-request-reset",
-        "r1-physical-keys-contract-tests",
-        "r1-dut-can-real-observation",
-        "r1-dut-can-formal-release-gate",
-        "r1-usb-epoch-subscriber-isolation",
-        "r1-physical-key-epoch-cancel",
-        "r1-physical-key-epoch-tests",
-        "r1-ecu-registry-fsync",
-        "r1-ecu-registry-reload-test",
-        "r1-ecu-feedback-usb-fault",
-        "r1-broadcast-hardware-epoch-fence",
-        "r1-can-writer-fail-stop",
-        "r1-can-writer-health",
-        "r1-evidence-critical-station",
-        "r1-fault-stop-operator-classification",
-        "r1-fault-stop-execution-classification",
-        "r1-fault-stop-pending-keys",
-        "r1-fault-stop-reset-prompt",
-        "r1-station-start-core",
-        "r1-station-start-preflight",
-        "r1-pending-scan",
-        "r1-start-regression",
-        "r1-test-completion-core",
-        "r1-sealed-can-qualification",
-        "r1-can-qualification-tests",
-        "r1-test-completion-tests"
+        "production-run"
       ]
     },
     {
@@ -1478,56 +1425,15 @@
         "station"
       ],
       "goal": "单一 Inspection 身份贯穿原始事实、CAN/波形证据、JSON/HTML/ZIP 和历史查询。",
-      "understanding": "连续 CAN、TEST 会话、用例事实、WAVE 与 ZIP 归档仍共用一套身份与 SHA 校验；本轮限制结构化证据内存读取，校验被解析的用例/会话文件须与 ZIP 原始字节一致，HTML 报告流式哈希；父检测记录尺寸与历史查询上限统一。 检测历史的步骤证据入口现使用该次运行归档目录定位 TEST 数据库，而非错误地以 ECU 工程目录为主；旧工程数据库只保留读取回退。 生产历史 ZIP 导出在独立 Records 服务中先写临时文件、流式复核复制 SHA，再替换目标文件，失败保留旧导出和原归档。 工位夹具的 UNKNOWN 恢复记录与正式 PASS 准出现在共同参与 Application 收尾判断，损坏文件不会被自动清除或推定夹具安全。 正式归档沿用原 ProductionInspectionCapture→Records 的已存在 SHA/ZIP/marker 发布流程。本轮在 ZIP AddAsync 流式拷贝中新增冻结工程资产、manifest、firmware、Profile、参考波形、HTML/JSON 结构化证据长度限制，发生增长/外部替换不得无界填充；保留真实 CAN 连续采集作为长运行原始证据。新增源契约测试，未冒称已运行。 完整归档仍沿用 Records 的 ZIP/SHA+immutable marker，不创建第二终态系统。正式父记录/marker 的读取在历史、日统计与提交中共用流式限额，禁止文件增长内存风险；工程代码及连续 TEST/CAN 事实使用流式 SHA；波形证据与 256 字节旁证使用当前证据大小约束。运行 Receipt 记录冻结的主控身份而非重连后的设备名称。 对正式 Inspection ZIP 的结构化 JSON/旁证新增流式解压上界，全部证据按 archive-manifest 的期望字节数哈希并验证实际解压长度，拒绝声明大小不符或异常增长的归档，不仅仅信任 ZIP 条目元数据；未改持续 CAN 的原始内容和端到端提交协议。 本轮已对 Records 17 个 C# 源码完成无界 File.ReadAllText/Bytes 调用排查并消除源级残留：用户指定的数据保存位置配置采用上限 1MiB 的逐块读取，保留当前存储位置严格校验，坏旧目录路径不会阻止其它已核实历史。父检测 JSON 保存前按终态历史同一 8,000,000 字节上限验证，写后用流式 SHA 回读，避免写出无法查询或放行的过大记录；新增真实超限父记录测试源码。 单台 CAN 关闭固定丢帧计数；归档 ZIP 语义验证、SHA 和终态提交使用同一打开文件，导出以正式证书 SHA 为准，未提交 ZIP 不被历史认作正式档案；功能 FAIL 必须有实际 TEST 断言失败并匹配原始判定。 连续 CAN 采集关闭不再只依赖打包时重新计算的文件哈希；读取已刷盘的 JSONL，核对行数与实际已接收/USB 确认次数并冻结 SHA，入 ZIP 时强制复核已封存的同一串字节。 归档读取的 CAN JSONL 单行不再使用无界 ReadLine，现以固定数组和缓冲读取限制 8KiB 单行；任何正式或未完成检测要求 CAN RX/USB ACK 逐行计数与清单一致，旧未完成档案不能虚报收帧事实。 最近一次 C4 对 CAN JSONL 强制核对物理帧时间、BUS、ID、扩展位、DLC、十六进制数据与源丢帧，拒绝无结束符末行和丢帧被清单隐瞒；TEST HTML/JSON/CSV 从同一次 SQLite 读取快照生成。 归档 CAN JSONL 现在按严格 UTF-8 原始字节解析，即使 ZIP hash 一致，损坏编码也不能形成正式产线 PASS/FAIL 证据。 CAN 原始记录的 DATA 必须与 DLC 声明完全一致；停止后的未完成记录允许独立归档，同时正式 PASS/FAIL 仍受硬件停止取消约束。日志报告保存根目录设置写入前确认真实编码字节长度和写穿落盘。 最终 ZIP 归档从每条 CAN JSONL 类型化帧按 Bus/Kind 交叉检查 ECU CAN 是否有真实 RX；仅按键板 CAN 接收或发送确认不能发布正式结果。 生产 CAN 事实采集的序列化已从实时 USB 观察回调移入原有单一异步磁盘写盘任务且不捕获 WPF 线程上下文，队列溢出与关闭后 JSONL 行数/SHA 仍为正式归档约束。 已明确中断的单台检测若完整 ZIP 在收尾时因资源缺失无法生成，采用现有 schema-1 不完整终态保存可靠父记录及原始 CAN、保留失败原因，不能变成完整证据或正式 PASS/FAIL；正常结论不可降级。 生产 CAN 真实帧入队时不生成十六进制文本，单独后台写盘器维持原始 RX/ACK JSONL；writer 完成任务供运行中失败观察。父 JSON/HTML 与正式终态 marker 使用进程内公共发布边界，新增真实文件竞争回归；不能以文件存在取代完整 ZIP 和标记。 共享 CAN Hub 已保留完整 TotalDropped 审计，同时将正式产线丢帧判定绑定真实工位观察订阅的独立 EvidenceDropped。旁路监视刷新压力不再制造 ECU 证据不完整；正式工位溢出仍在发生时立即计数而非依赖最后一帧的后续补偿。 本轮将有序 TEST 结束、生产周期 CAN STOP 和会话完成归入 Application；正式 PASS/FAIL 归档独立检查封存 CAN 中确有 ECU 接收且无证据丢失。 生产报告发布现由 Application 按 JSON、HTML、ZIP、终态标记顺序执行，操作界面冻结事实后在后台调用。",
-      "state": "C4 检测父记录、周期 CAN/TEST 与波形证据的有界读写和身份同源继续收敛，未实测",
-      "gap": "必须在同 SHA Windows 证据库测试和实物工位重启、多台 PASS、功能 FAIL、STOP、0x53 故障、拔 USB、磁盘满、记录文件损坏、历史跨目录查询中验证 ZIP/HTML/JSON/标记一致性。 新增真实 ZIP 正确/错误长度回归测试源码，未实际在 Windows 执行；仍须实测损坏 ZIP、数据量大、磁盘满、报告内容损坏及历史检索。 验收应覆盖：保存位置配置损坏后手动选择新目录、历史多根目录仍可检索、同 SHA 的父记录异常大/正常写盘、HTML/ZIP hash 和 Windows 真实数据；本轮仅源码未运行。 统一验收需运行正式 FAIL、实际原始证据与草稿 ZIP、导出时原文件变化及原目标保留的回归。 关闭后文件增长/篡改回归已提交但未执行，需 Windows 实测稳定采集、丢帧及终态归档。 新增历史 ZIP 超限单行与未完成检验帧数不一致的文件回归，仍待 Windows xUnit 验证。",
+      "understanding": "同一运行事实形成原始 CAN/波形、结构化 TEST 日志、简明单次报告和查询统计；历史只读证据与当前工程资源不同，跨程序自然回看失败。",
+      "state": "证据与跨软件接续初始设计",
+      "gap": "真实批次/复检统计口径、报告字段、记录质量和异常持久化待样例/实测。",
       "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221",
         "records",
         "validation",
-        "entry",
-        "archive-validator",
-        "archive-regression",
-        "wave-evidence-codec",
-        "inspection-history-ui",
-        "capture-close-counters",
-        "archive-export-terminal-sha",
-        "archive-functional-fail-facts",
-        "archive-export-regression",
-        "r1-can-close-seal",
-        "r1-can-close-regression",
-        "r1-can-history-bounded",
-        "r1-can-history-regressions",
-        "r1-can-envelope-validator",
-        "r1-can-envelope-tests",
-        "r1-run-report-snapshot",
-        "r1-can-archive-utf8",
-        "r1-can-archive-utf8-tests",
-        "r1-session-can-hub-fence",
-        "r1-stop-incomplete-archive-token",
-        "r1-stop-incomplete-archive-tests",
-        "r1-can-dlc-exact",
-        "r1-can-dlc-tests",
-        "r1-record-storage-setting-safe",
-        "r1-dut-can-archive-proof",
-        "r1-dut-can-archive-test",
-        "r1-can-async-writer",
-        "r1-can-async-writer-tests",
-        "r1-interrupted-parent-fallback",
-        "r1-interrupted-parent-fallback-tests",
-        "r1-can-capture-raw-envelope",
-        "r1-can-writer-health",
-        "r1-record-terminal-transaction",
-        "r1-record-terminal-race-test",
-        "r1-evidence-critical-hub-accounting",
-        "r1-evidence-drop-distinction-tests",
-        "r1-evidence-consumer-binding-tests",
-        "r1-test-completion-core",
-        "r1-sealed-can-qualification",
-        "r1-can-qualification-tests",
-        "r1-test-completion-tests",
-        "r1-publication-service",
-        "r1-publication-ui",
-        "r1-publication-contracts"
+        "entry"
       ]
     },
     {
@@ -1538,49 +1444,15 @@
         "specialists"
       ],
       "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
-      "understanding": "已新增 OperatorUI 单一共享操作界面类库，工程 UI 与生产 UI 保持不同入口；步骤属性仍为浮窗，并保留 Syncfusion/WPF-UI 专业视图。 报告打开及 ZIP 导出前的 SHA 复核现使用界面外线程执行，仍保持正式终态校验，不在 UI 线程阻塞。 检测历史的导出文件复制不再由 WPF 窗口直接覆盖磁盘目标，而是调用 Records 的一致性检查。 检测历史长时间核查期间的新查询现在合并为最新请求，过期结果不覆盖列表；打开报告和导出 ZIP 期间禁止重复进入同一操作，仍需本机交互验收。 最近工程配置损坏时读取退化为空而不崩溃，下一次可由用户重新选择工程；具体窗口与多 DPI 体验仍未在 Windows 运行验证。 工位状态灯 UI 的排队请求与最后异步错误都绑定原主控 epoch 和单调 revision，不以旧 UI 异步回调覆盖新会话。红色 STOP 复位对话中的换行文本恢复为实际换行符。 修复生产扫描模型与视图装配脱节：Raw Input 只由共享 OperatorUI 持有一个类型，Desktop 不再重复编译；ProductionStationWindow 在工程恢复后附加 HID 监听并在退出时清理。无 HID 时原 COM 仍可使用。 已打通生产 HID/COM 的 START 来源条件，不再只在扫码匹配处支持 HID；接收过程中撤销旧设备的确认状态防止显示已匹配但不可启动。 生产首页完整 ECU 条码由文字省略改成自动换行，在较窄窗口上不把身份只藏在 ToolTip；已补 XAML 契约。 逐文件核查 Desktop 116 个 C# 源码发现 9 处仍直接整文件读取；现已统一改为有界输入或 UDS 流式 SHA。包括工程界面布局、上次编辑资源偏好、扫码 COM 设置、Syncfusion 本地授权文件、手动 CAN 发送表、波形截取/采集历史与 UDS 文档。无效上次资源键、过大或损坏的布局/最近编辑器偏好不阻塞软件打开或 ECU 工程读取，大小错误会在具体文件上显式呈现。 TEST 单用例与项目顺序编辑返回真实保存任务结果，关闭协调器先阻断物理操作，再等待已有保存并复核草稿，不反复触发失败保存。 TEST 编辑会话显式关闭与临时卸载区别处理；旧会话不再保有共享勾选事件和自动保存定时器，批量选择仅通知一次，不重建正式 TEST 树。 独立 DBC 的另存为和重命名采用文件指纹冲突守卫；FlashLab 大体积诊断 ZIP 由非 UI 工作线程打包，不阻塞 WPF 操作。 CAN 监视仅 USB 会话变化时清空旧 DATA、ID、次数和 DBC 解码值，正常 TEST 用例切换保留连续监视；旧 WPF 事件不覆盖新代次状态。 工程 CAN 监视即使 WPF 连接事件延迟，也会在每次批量呈现前核对真实 USB 会话代次，避免旧 ID/数据误呈现；软件 START 预检早退不再锁住下一次请求。 工程 MCU 0x53 周期表异步查询结果仅在原 USB 会话代次仍有效且未被 TEST/FLASH 占用时呈现；不因重连或接收器任务异常显示旧帧表。 周期表查询的 MCU 0x53 源头也拒绝旧 USB 会话写入的发送缓存，避免仅保护 UI 的局部修复。 CAN TX-ACK 时间固定为 USB 确认事件到达时刻，不因 WPF 繁忙偏移；连续按 ID 和实时 DBC 信号状态统一中文，已去除工程数据显示的内部枚举英文名。 红色 STOP 仅在真实实体键/软件停止输入时表现为人工急停，记录写入、USB 换代或运行入口异常显示为工位系统故障中止，复位时按是否真实观察到按键电平给出不同提示。 本轮将夹具授权、压紧、IGN 与 ECU 响应顺序集中到 Application，WPF 提供事实展示与记录回调；工位配置和冻结资源在启动前统一核对。相同物理来源的重复扫码合并进行中的匹配，重新连接或不同来源仍重新绑定。 生产报告发布现由 Application 按 JSON、HTML、ZIP、终态标记顺序执行，操作界面冻结事实后在后台调用。",
-      "state": "结构重组已提交；静态路径核查并非可运行验证",
-      "gap": "双 EXE 首启、多显示器 DPI、窗口尺寸、扫码呈现、步骤弹窗、文字溢出与实际性能尚需本机验收。 需 Windows 双 EXE 运行验证底层 HID 原生消息源、真实扫码输入的完整编号及源属性和各 WPF 组件布局与焦点；源码回归不能代替运行时验证。 目前只是源码复核和文件输入回归用例，Windows 双 EXE 启动、不同 DPI、编辑自动保存及实体扫码尚未运行；需要实测。 真实 WPF 需验证自动保存期间切换工程、关闭页签、退出及运行所选用例一次操作完成，保存异常保留原稿、真实运行中拒绝关闭。 需验证大量用例勾选、反复打开关闭及跨工程切换的实际响应速度和内存行为。",
+      "understanding": "工程调试按实际临时/持续/跨工具工作组织，生产独立主屏，一般不重复设置；跨工具直接复用、观察持续、主次清晰。最终布局靠可操作 UI 和实际场景逐步确定，不按评分收敛。",
+      "state": "交互准则与实际路径研究稿",
+      "gap": "继续加入真实场景；对照验证专业免费组件和技术栈；本轮不实施 UI。",
       "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221",
         "operator-ui",
         "production-app",
-        "engineering-app",
-        "ui-contracts",
-        "validation",
-        "inspection-history-ui",
-        "editor-autosave-completion",
-        "editor-close-guard",
-        "editor-close-regression",
-        "test-editor-disposal",
-        "test-selection-batch",
-        "test-selection-regression",
-        "engineering-lifecycle-contracts",
-        "r1-standalone-dbc-ui",
-        "r1-flashlab-export-window",
-        "r1-session-can-monitor-reset",
-        "r1-session-can-monitor-dispatch",
-        "r1-session-can-ui-guard-tests",
-        "r1-can-ui-batch-epoch",
-        "r1-can-ui-batch-epoch-tests",
-        "r1-start-request-reset",
-        "r1-can-mcu-periodic-query-epoch",
-        "r1-can-mcu-periodic-query-tests",
-        "r1-test-stop-lease-scope",
-        "r1-broadcast-hardware-epoch-fence",
-        "r1-broadcast-hardware-epoch-tests",
-        "r1-can-ack-arrival",
-        "r1-can-ack-contract",
-        "r1-dbc-quality-label",
-        "r1-test-dirty-memo",
-        "r1-fault-stop-operator-classification",
-        "r1-fault-stop-reset-prompt",
-        "r1-station-start-core",
-        "r1-station-start-preflight",
-        "r1-pending-scan",
-        "r1-start-regression",
-        "r1-publication-service",
-        "r1-publication-ui",
-        "r1-publication-contracts"
+        "engineering-app"
       ]
     },
     {
@@ -1591,45 +1463,15 @@
         "interaction"
       ],
       "goal": "全部专业工具采用工程资源和真实设备通路，数据易查看、交互直接且故障可定位。",
-      "understanding": "波形自动截取已增强单点噪声抵抗；UDS ISO-TP STmin 现支持 F1～F9 微秒编码，CAN 发送的保存仍以字节数据为准。 波形证据真实读回对数据文件及 SHA 旁证共用明确的大小和内容校验，不为损坏证据推定有效波形。 DBC 文件编辑器同样改用 Projects 共用的 4 MB 有界读取，保存时拒绝超限输出并以流式 SHA 校验原文件，新增磁盘超限 DBC 回归用例；尚未 Windows 测试。 FLASH 的 HEX/BIN/S19、原生 Profile 与 16MiB 的 Seed/Key DLL 不再使用无界整文件读取，统一 32MiB/128KiB/16MiB 磁盘边界；Flash EEPROM/UDS 算法与 MCU 协议未改。UDS 已有脚本/离线回放共用有界读取，WAVE 参考标准索引写入前拒绝超过可读取大小的内容，在线 DBC 解码和实测 WAVE 判据使用工程统一的 SHA-pinned 读取。 C6 WAVE 自动截取继续遵守'首次离零→最后回零'；修复两种原先可能误判为完整 TEST 电流曲线的边界：采集开始的两个有效非零样本、采集结束仅一两个非零样本。现在要求真实持续的起始零基线与末尾三个连续回零点，再以线性复杂度定位回零；不把尾部短电流活动裁掉后送去对比形成假 PASS。真实波形的自动截取仍不修改原始采集证据。 UDS 正响应在通用客户端按已知标准服务验证子功能、DID、IO 控制参数、例程标识及传输块序号；OEM 自定义 SID 不新增未知参数约束。ISO-TP 经典 CAN 正常寻址非末段 CF 数据长度不足时拒绝重组；不改变真实 USB/CAN 授权。 手动 CAN 配置及备份、波形 A/B 标记、采集动作配方与波形会话检索均采用与其持久格式大小限制一致的有界文件读取；UDS 编辑器覆盖保存前以流式 SHA 核对已有文件，避免大文件占用整块内存。 此轮 UDS 编辑后的源文件指纹被一直传递到 UdsToolDocumentStore 的真实持久化事务：写临时文件前及覆盖前重复核对 SHA，'另存为'新名称在文件出现时拒绝覆盖他人新建文件。配套 xUnit 写入已有 UDS Workbench 测试，未执行。FlashLab 工具保持同一 FLASH 作业冻结和实际固件 SHA 校验，将全量读取固件改为流式 SHA，CanTool 相关 JSON 补入增长文件的有界读取。 独立 DBC、UDS 文件和 FLASH 诊断 ZIP 已对齐工程中的先验证原件、完成后发布、避免无授权覆盖的存储原则；相关测试源码已添加，但未实测。 双路 EPB 电流波形自动截取已兼容真实静止零电流伴随通道，同时保持其他通道未回零时的原始数据全量回退；A/B 元数据无法保存为超过自己读取能力的文件。 多路 EPB 电流自动 A/B 截取在同单位且证据时间质量合格时可容忍占主电机持续峰值 0.5% 以下的伴随零点噪声；真实可识别的小电流动作仍完整纳入，异常/未回零坚持退回全波形，判定不因此改变。 自动波形截取进一步拒绝在采集首尾存在稳定且未完成的弱电流活动，即使其幅值低于主电流 0.5% 容差，无法确认完整返回零点时必须保存全波形。 FLASH CAN1 0x40 ACK 在回复时重新校验当前租约/物理许可，旧授权结果不可作为刷写成功；FLASH 异步 CAN RX 不允许记录可能包含 SecurityAccess 种子与密钥的原始帧；波形多路持续峰值直接遍历原采样，避免按通道复制百万级 double 数组。 单路/多路波形全长度幅值/活动数组分配改为不可变序列 O(1) 额外计算；UDS/DID 的 ISO-TP 接收直接响应 USB 会话变化，发送0x40 回来再核对原授权且避免 WPF 调度器继续处理帧。 UDS/DID 的设备 CAN 丢帧检测也跟随同一正式工位接收订阅，不会因另一旁路 CAN 订阅背压而误报 ECU 请求失败；自身 ISO-TP 帧队列溢出和真实 USB 丢失仍拒绝确认。",
-      "state": "C6 FLASH/UDS/WAVE/DBC 文件源与真实操作边界已收敛至共享函数；硬件和 UI 验证待完成",
-      "gap": "需要实测 FLASH 固件进度、Seed/Key DLL 与实际升级证据、DBC 大量 ID 选择与实时解码、UDS 多请求会话、WAVE 自动截取及多组 A/B 参考判定。现只有源码修改与待跑的 xUnit。 需用真实双路 EPB 电流波形验证起点已非零、尾部不回零、末尾 CAN 噪声、完整回零，以及 A/B 手动边界与标准波形保存；本轮单测源码未执行 Windows。 需统一运行 UDS 标准服务回显和 ISO-TP 不完整 CF 回归，并实测真实多请求 ECU 序列。 需实际进行真实 ECU UDS 保存与诊断、DBC 大量报文列表、波形多路采集/截取及手动 CAN 发送配置回归。 UDS 用户编辑时外部修改/另存为竞争、FlashLab 独立 HEX/Seed/Key 校验及实际 ECU 诊断/烧录均未经过 Windows 运行。",
+      "understanding": "独立 CAN/DBC/台架/UDS/FLASH/WAVE 共享真实能力，与 TEST 可互相带入参数；照顾反复调试、原始信号观察、参考波形和多路判定、真实周期 CAN 保持。",
+      "state": "专业工具完整使用路径研究稿",
+      "gap": "实际 ECU、报文/波形样本、算法/设备规则和操作细节待后续针对性验证。",
       "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221",
         "wave",
         "uds",
-        "can-editor",
-        "validation",
-        "entry",
-        "wave-evidence-codec",
-        "uds-response-echo",
-        "isotp-cf-integrity",
-        "uds-echo-tests",
-        "isotp-cf-tests",
-        "r1-standalone-dbc-save",
-        "r1-standalone-dbc-ui",
-        "r1-flashlab-archive-export",
-        "r1-uds-atomic-save",
-        "r1-uds-save-regressions",
-        "r1-dual-current-wave-crop",
-        "r1-dual-current-wave-crop-tests",
-        "r1-wave-crop-write-bounds",
-        "r1-wave-crop-write-tests",
-        "r1-wave-near-zero-companion",
-        "r1-wave-near-zero-tests",
-        "r1-wave-low-current-tail",
-        "r1-wave-low-current-tail-tests",
-        "r1-wave-unit-csharp-repair",
-        "r1-flash-late-ack-session-fence",
-        "r1-flash-late-ack-contracts",
-        "r1-flash-security-rx-redaction",
-        "r1-flash-security-redaction-tests",
-        "r1-wave-streaming-peak",
-        "r1-wave-zero-copy-crop",
-        "r1-uds-usb-epoch",
-        "r1-uds-epoch-contract",
-        "r1-uds-async-no-wpf",
-        "r1-evidence-critical-uds",
-        "r1-evidence-critical-subscription"
+        "can-editor"
       ]
     },
     {
@@ -1643,109 +1485,75 @@
         "specialists"
       ],
       "goal": "同一个准确 SHA 构建两 EXE，在真实 Windows 和 ECU 工位上完成正常与异常路径，由负责人接受。",
-      "understanding": "现有 M2 C7 明确依赖 C0～C6 正式接受；此前静态检查及新增测试源码不能取代 Release 构建、自动测试、实际启动和 ECU 联合验收。",
-      "state": "NO-GO · 未取得本轮代码的 Windows Release/xUnit、双 EXE、真实 MCU/ECU 工位证据",
-      "gap": "统一以本轮最新确切 R1 SHA 进行一次 Windows Release、全量测试与双程序启动，然后实测扫码→START→夹具→IGN→ECU CAN1→FLASH→TEST→STOP/收尾→完整 ZIP/历史。按异常类型覆盖断线、0x53 仍 RUNNING、FLASH verify 失败、夹具 UNKNOWN、文件超限和磁盘满，不可用源级静态检查冒充现场验收。 必测 USB HID Raw Input 的匹配成功后实际 START，扫码枪拔插后旧 START 不能运行，新码重新扫描可运行；此项代码已提交但未验证。 此轮代码仍未经同 SHA Windows Release/xUnit、双 EXE 启动与 ECU 台架，不能声称交付验收。重点覆盖失效 UI observer 不阻断真实安全收尾、旧 manifest 防覆盖及 ZIP 实际字节校验。 补充实际扫码测试：同一编号由两支扫描枪先后扫描、HID 延迟 Enter 尾码、串口/USB 设备源切换，验证老 START 不能复用；TEST 用例间周期 CAN 活动且长帧表情况下界面不会再额外提交 0x53 请求。 新增真实工程边界回归：六类 2MiB 配置 / TEST Codec 与资源读写上限一致，HID 残帧后新 Shift 大写正确；均尚未运行。 需运行有序 TEST 工程/动作库配置的 2MiB 边界测试，并验证旧工程的实际文件均可被新约束读取。 新增 HID 超长完整帧及尾部伪有效条码防漏检场景，实际 OH430 需现场复核。 本轮所有 Desktop 文件读盘修改及回归须由本地在同 SHA 的 Windows Release/xUnit 完整执行，再启动工程/生产两 EXE 进行现场操作；未得到真实通过凭据前仍为 NO-GO。 此轮 UDS 保存冲突和 FlashLab 数据源流式修复增加了待执行验收点；Windows Release/双 EXE/真实 USB ECU 核查仍完全未取得。 必须执行新增工程引用失效、超限解码以及 Windows 文件共享锁失败时的实际回滚测试；目前为 NOT_RUN。 新增必须执行的 C2 场景：无修改保存的工程切换/外部文件漂移、旧修订复现同样 SHA 后保存、资源更名之后保存；C4 场景：关闭后的 CAN JSONL 被改变时 ZIP 禁止正式提交。 新增必须验证：大 CAN 归档在固定单行限额下的性能、Windows CRLF 格式及未完成检测原始数量合同。 C4/C5/C6 本轮新增待跑项目：生产 CAN 非法帧拒绝、JSONL 末行/丢帧、独立 DBC 保存和另存冲突、UDS 真实文件锁、FLASH 诊断大 ZIP 不覆盖及 WPF 不阻塞 STOP、三格式报告同一快照。全部只有源码和回归用例，未验证。 C2 工程大资源流式打开、资产合同及重复 TEST 预检回归仍待同 SHA Windows 运行；未提高验收状态。 新增双通道波形安静/未回零、A/B 文件超限、USB 旧代次 CAN 事件隔离、断线监视清零和 ZIP CAN JSONL 非法 UTF-8 回归；均需在同一最新 SHA Windows 与实物台架执行，不能视为 PASS。 新增正式结果取消守卫与未完成归档分离、实体按键实际快照和 START 竞态、DLC 字节精确性、断线 WPF 批次与数据保存位置写穿行为均未在 Windows 同一 SHA 编译/测试及真实工位验收，NO-GO 不变。 C3/C4 正式结果真实 ECU CAN RX 与 KEY CAN 隔离、新增波形 0.5% 同单位噪声识别和小电流真动作保护为未测源码；必须用实际 HydEPB 波形和真实双通道 CAN 工位验证阈值及判定，未经 Windows xUnit/硬件测试不能通过验收。 USB 观察者通知隔离、KEY 主控换代终止、CAN 异步写盘不捕获 WPF、0x53 查询换代不重画、TEST STOP 作用范围、弱电流未回零防误截取及扫码工位配置刷盘均有源码和测试但尚无同一 HEAD Windows Release 构建/自动测试/真实工位通过事实；正式交付 NO-GO。 FLASH 原始 0x40 ACK 跨连接/租约拒绝、异步 0x27 日志保护、正式异常时 schema-1 未完成收尾、IGN 上电反馈断线即时失败及 MCU 0x53 公共缓存围栏只已做源码与测试；还需同一最新 SHA 的 Windows 测试、两个 EXE 启动及真实 USB/ECU/FLASH 实验后再决定放行。 本轮生产 CAN writer 实时故障 STOP、TX-ACK 真实时刻、DBC 中文显示、JSON/HTML 终态并发认证、TEST 大用例脏状态缓存与浮窗自动保存重试、UDS 跨 USB 断线终止和零额外幅值数组波形扫描均仅完成 R1 源码及待运行测试；Windows Release/双 EXE/实物台架结果仍未取得，NO-GO 不变。 R1 本轮修复正式 CAN 证据订阅与旁路显示总丢帧误关联，并增加真实有界队列 xUnit 样例，但截至最新源码未在 Windows 同一 SHA 执行。工位系统异常和人工红色 STOP 原因区分需在 USB 热拔插、真实磁盘故障、按键实测中继续验证；真实 ECU 上夹具、IGN、FLASH 及正式 PASS/FAIL 的全链路验收依然 NO-GO。",
+      "understanding": "本轮仅设计；原 R1 源级记录和同 SHA Windows/工位验收缺口仍保留历史证据/M2。新方案未来区分可操作 UI 的隔离验证与实体真实验收，不以评分或模拟冒充产品接受。",
+      "state": "研究未实施；不改变真实验收状态",
+      "gap": "待负责人明确设计/实施授权，再开展隔离候选、真实操作及最终实板验证。",
       "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221",
         "management",
         "validation",
-        "ui-contracts",
-        "entry",
-        "r1-project-failure-regressions",
-        "r1-wave-pin-regressions",
-        "r1-test-append-regression",
-        "r1-editor-session-regressions",
-        "r1-can-close-regression",
-        "r1-can-history-regressions",
-        "r1-can-envelope-tests",
-        "r1-uds-save-regressions",
-        "r1-flashlab-export-window",
-        "r1-large-resource-admission-test",
-        "r1-repeat-test-closure-test",
-        "r1-repeat-test-preflight-test",
-        "r1-session-can-ui-guard-tests",
-        "r1-can-archive-utf8-tests",
-        "r1-dual-current-wave-crop-tests",
-        "r1-wave-crop-write-tests",
-        "r1-stop-incomplete-archive-tests",
-        "r1-physical-keys-contract-tests",
-        "r1-can-ui-batch-epoch-tests",
-        "r1-can-dlc-tests",
-        "r1-dut-can-archive-test",
-        "r1-wave-near-zero-tests",
-        "r1-usb-epoch-subscriber-test",
-        "r1-can-async-writer-tests",
-        "r1-can-mcu-periodic-query-tests",
-        "r1-wave-low-current-tail-tests",
-        "r1-test-stop-contracts",
-        "r1-flash-late-ack-contracts",
-        "r1-interrupted-parent-fallback-tests",
-        "r1-ecu-feedback-usb-contracts",
-        "r1-broadcast-hardware-epoch-tests",
-        "r1-can-writer-fail-contract",
-        "r1-record-terminal-race-test",
-        "r1-test-autosave-contract",
-        "r1-uds-epoch-contract",
-        "r1-evidence-drop-distinction-tests",
-        "r1-fault-stop-test",
-        "r1-evidence-consumer-binding-tests"
+        "ui-contracts"
       ]
     }
   ],
   "actions": [
     {
-      "id": "a-execution",
-      "title": "复核双 EXE 链接资源与物理授权完整异常路径",
-      "topic": "execution",
-      "reason": "已改程序集依赖，需避免启动/异常关闭时不同调用路径造成真实工位失序。",
+      "id": "a-design-study-20261223",
+      "title": "持续研究和修正两个软件的实际工作方式",
+      "topic": "governance",
+      "reason": "负责人继续提出场景；由场景追踪跨软件、资源、执行、设备和记录影响，必要时修改现有设计而非评分或派发实施。",
       "actor": "研发",
-      "kind": "审查",
+      "kind": "研究",
       "evidence": [
-        "operator-ui",
-        "station-service",
-        "test-sequence"
+        "r1-new-product-research-20261223"
       ]
     },
     {
-      "id": "a-resources",
-      "title": "从工程加载到专业工具的源代码全链路收敛",
+      "id": "a-design-objects-20261223",
+      "title": "检验工程资源与操作语义的边界",
       "topic": "resources",
-      "reason": "现有历史反馈反复出现资源索引、旧修订和编辑状态不一致。",
+      "reason": "重点验证跨工具直接使用、明确资源绑定/更新、保存与生产运行锁定、复制和公共流程不同语义。",
       "actor": "研发",
-      "kind": "实施",
+      "kind": "研究",
       "evidence": [
-        "library",
-        "can-editor",
-        "plan"
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221"
       ]
     },
     {
-      "id": "a-acceptance",
-      "title": "基于最终候选 SHA 统一 Release、双 EXE 与实物联测",
-      "topic": "acceptance",
-      "reason": "只有真实 Windows 和 ECU 证据可将 C0～C7 的提交转入验收。",
-      "actor": "负责人",
-      "kind": "验证",
+      "id": "a-scenario-iterate-20261223",
+      "title": "通过新增真实使用情境修订设计",
+      "topic": "interaction",
+      "reason": "实际初始操作路径只是研究起点；负责人可随时加入场景，不需要按评分或固定任务序列验收。",
+      "actor": "研发",
+      "kind": "研究",
       "evidence": [
-        "management",
-        "validation"
+        "r1-new-product-research-20261223"
       ]
     },
     {
-      "id": "a-record-evidence",
-      "title": "回归 ZIP 和终态认证异常后集中验证真实连续工位",
-      "topic": "records",
+      "id": "a-hardware-facts-20261223",
+      "title": "按实际需要补充扫码、夹具、波形及统计事实",
+      "topic": "station",
+      "reason": "真实物理安全和检测判定不能由前端设想推出；未定细节随场景逐项澄清，不要求现在一次回答。",
       "actor": "研发",
-      "kind": "验证",
-      "reason": "源码已加强内存、摘要和 ZIP 篡改拒绝，正式接受仍依赖统一 Windows 与实物证据。",
+      "kind": "研究",
       "evidence": [
-        "archive-validator",
-        "archive-regression",
-        "validation"
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221"
       ]
     }
   ],
   "changes": [
+    {
+      "title": "新产品设计研究成为当前认知入口",
+      "detail": "两个独立软件，共享底层，43 个初始真实场景；不冻结布局/技术栈，不评分准入，不启动 Luna，不改变正式管理状态。旧 R1 认识保留在固定历史提交。",
+      "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-previous-view-20261221"
+      ]
+    },
     {
       "title": "正式工作来源已统一",
       "detail": "C0～C7 工作及接受状态由 M2 事件记录决定；历史 Issue 和 17～21 文档保留为原始资料。",
@@ -2053,6 +1861,14 @@
     }
   ],
   "outputs": [
+    {
+      "id": "out-product-design-research-20261223",
+      "title": "两个独立软件与场景演进研究",
+      "description": "完整设计研究稿，包含真实操作逻辑、工程资源、共享底层和场景影响方法；不是最终规格或软件交付。",
+      "sources": [
+        "r1-new-product-research-20261223"
+      ]
+    },
     {
       "id": "out-workbench",
       "title": "工程开发与生产检测双 EXE 源码候选",
