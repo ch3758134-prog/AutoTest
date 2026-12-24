@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createVirtualRuntime,ManualClock } from "./index.js";
-import { id } from "@autotest/contracts";
+import { id,type CaptureSignalBinding,type TestStep,type WaveReference } from "@autotest/contracts";
 import { MemoryStore,type KeyValueStore } from "./storage.js";
 
 class PrefixFailureStore implements KeyValueStore{
@@ -14,6 +14,7 @@ class PrefixFailureStore implements KeyValueStore{
 
 async function waitRun(runtime:ReturnType<typeof createVirtualRuntime>,runId:ReturnType<typeof id>){for(let i=0;i<100;i++){const run=runtime.tests.get(runtime.scope,runId);if(run&&["completed","failed","stopped","unknown"].includes(run.state))return run;await new Promise(r=>setTimeout(r,10));}throw new Error("test run did not reach a terminal state");}
 async function waitProduction(runtime:ReturnType<typeof createVirtualRuntime>){for(let i=0;i<300;i++){const value=runtime.production.get(runtime.scope);if(["finished","blocked","stopped"].includes(value.phase))return value;await new Promise(r=>setTimeout(r,10));}throw new Error("production run did not reach a terminal state");}
+async function loadWaveSignal(runtime:ReturnType<typeof createVirtualRuntime>,factor=0.5,offset=1){const text=`VERSION "wave-test"\nBO_ 1840 EPB_Sample: 8 ECU\n SG_ Pressure : 0|8@1+ (${factor},${offset}) [0|255] "bar" ECU\n`;const loaded=await runtime.definitions.load(runtime.scope,text,"EPB-wave.dbc");if(!loaded.ok)throw new Error(loaded.error.message);const message=loaded.value.messages[0]!,signal=message.signals[0]!;const binding:CaptureSignalBinding={signalId:signal.id,signalName:signal.name,unit:signal.unit,definitionId:loaded.value.id,definitionRevision:loaded.value.revision,messageId:message.id,channel:"CAN1"};return{definition:loaded.value,message,signal,binding}}
 
 describe("virtual runtime",()=>{
   it("隔离实例拥有独立连接、帧缓存和事件序号",async()=>{
@@ -141,8 +142,8 @@ describe("virtual runtime",()=>{
     const decoded=runtime.definitions.decode(runtime.scope,loaded.value.id,frame);expect(decoded.ok&&decoded.value.pressure).toBe(11);
     const saved=await runtime.definitions.save(runtime.scope,{...loaded.value,name:"edited.dbc"});expect(saved.ok&&saved.value.revision).toBe(2);
     const project=await runtime.projects.create(runtime.scope,"refs");expect(project.ok).toBe(true);if(!project.ok)return;
-    const linked=await runtime.projects.save(runtime.scope,{...project.value,definitions:[{...loaded.value,id:id("missing-definition")} ]});expect(linked.ok).toBe(true);
-    const issues=await runtime.projects.validateReferences(runtime.scope,project.value.projectId);expect(issues.ok&&issues.value.some(x=>x.kind==="definition")).toBe(true);runtime.dispose();
+    const linked=await runtime.projects.save(runtime.scope,{...project.value,cases:[{id:id("stale-dbc-case"),name:"stale DBC reference",order:1,steps:[{id:id("stale-dbc-step"),kind:"assert",name:"stale DBC",input:{definitionId:"missing-definition",actual:1,expected:1}}]}]});expect(linked.ok).toBe(true);
+    const issues=await runtime.projects.validateReferences(runtime.scope,project.value.projectId);expect(issues.ok&&issues.value.some(x=>x.kind==="definition"&&x.referenceId===id("missing-definition"))).toBe(true);runtime.dispose();
   });
   it("断开连接停止本实例周期任务，不影响另一实例",async()=>{
     const a=createVirtualRuntime({app:"engineering",namespace:"task-a",scenarioId:"normal",seed:41});const b=createVirtualRuntime({app:"engineering",namespace:"task-b",scenarioId:"normal",seed:42});
@@ -167,19 +168,19 @@ describe("virtual runtime",()=>{
     await runtime.connection.connect(runtime.scope,id("virtual-dut-a"));
     const created=await runtime.projects.create(runtime.scope,"test with capture");expect(created.ok).toBe(true);if(!created.ok)return;
     const testCase={id:id("capture-owner-case"),name:"send while capturing",order:1,steps:[
-      {id:id("capture-send-step"),kind:"can.send" as const,name:"发送状态请求",input:{channel:"CAN1",canId:0x730,extended:false,data:[0x01,0x02]}},
+      {id:id("capture-send-step"),kind:"can.send" as const,name:"发送状态请求",input:{channel:"CAN1",canId:0x730,extended:false,data:[0x01,0x02,0,0,0,0,0,0]}},
       {id:id("capture-assert-step"),kind:"assert" as const,name:"明确结果判据",input:{actual:"captured",expected:"captured"}}
     ]};
     expect((await runtime.projects.save(runtime.scope,{...created.value,cases:[testCase]})).ok).toBe(true);
-    const capture=await runtime.captures.start(runtime.scope,[id("pressure")],"CAN1 · 独立观察",["EPB 压力"]);expect(capture.ok).toBe(true);if(!capture.ok)return;
+    const wave=await loadWaveSignal(runtime);const capture=await runtime.captures.start(runtime.scope,[wave.signal.id],"CAN1 · 独立观察",[wave.signal.name],[wave.binding]);expect(capture.ok).toBe(true);if(!capture.ok)return;
     const accepted=await runtime.tests.run(runtime.scope,created.value.projectId,testCase.id);expect(accepted.ok).toBe(true);if(!accepted.ok)return;
     const run=await waitRun(runtime,accepted.value.runId);expect(run.verdict).toBe("pass");expect(run.steps[0]?.eventSequenceFrom).toBeDefined();expect(run.steps[0]?.eventSequenceTo).toBeDefined();
     expect(runtime.captures.list(runtime.scope).find(record=>record.id===capture.value.id)?.state).toBe("capturing");
     let samples=runtime.captures.querySamples(runtime.scope,capture.value.id,0,Number.MAX_SAFE_INTEGER,20);expect(samples).toHaveLength(1);
     const rxFrames=runtime.can.queryFrames(runtime.scope,0,100).filter(frame=>frame.direction==="rx"&&frame.channel==="CAN1");expect(rxFrames.some(frame=>frame.sequence===samples[0]?.sourceFrameSequence)).toBe(true);
     const extra=await runtime.can.sendOnce(runtime.scope,{channel:"CAN1",canId:0x731,extended:false,data:[0x03]});expect(extra.ok).toBe(true);
-    samples=runtime.captures.querySamples(runtime.scope,capture.value.id,0,Number.MAX_SAFE_INTEGER,20);expect(samples).toHaveLength(2);expect(runtime.captures.list(runtime.scope).find(record=>record.id===capture.value.id)?.state).toBe("capturing");
-    const stopped=await runtime.captures.stop(runtime.scope,capture.value.id);expect(stopped.ok).toBe(true);expect(stopped.ok&&stopped.value.state).toBe("complete");expect(stopped.ok&&stopped.value.sampleCount).toBe(2);runtime.dispose();
+    samples=runtime.captures.querySamples(runtime.scope,capture.value.id,0,Number.MAX_SAFE_INTEGER,20);expect(samples).toHaveLength(1);expect(samples[0]).toMatchObject({value:41,unit:"bar"});expect(runtime.captures.list(runtime.scope).find(record=>record.id===capture.value.id)?.state).toBe("capturing");
+    const stopped=await runtime.captures.stop(runtime.scope,capture.value.id);expect(stopped.ok).toBe(true);expect(stopped.ok&&stopped.value.state).toBe("complete");expect(stopped.ok&&stopped.value.sampleCount).toBe(1);runtime.dispose();
   });
   it("测试停止保存 interrupted 记录，重试创建独立运行并可得到新结果",async()=>{
     const runtime=createVirtualRuntime({app:"engineering",namespace:"test-stop-retry",scenarioId:"normal",seed:47});
@@ -199,18 +200,72 @@ describe("virtual runtime",()=>{
   it("原始采集归档在新实例中往返保留样本并拒绝不一致元数据",async()=>{
     const first=createVirtualRuntime({app:"engineering",namespace:"capture-export",scenarioId:"normal",seed:43,clock:new ManualClock(1000)});
     await first.connection.connect(first.scope,id("virtual-dut-a"));
-    const signalId=id("pressure");const begun=await first.captures.start(first.scope,[signalId],"CAN1 · 波形组 1",["EPB 压力"]);expect(begun.ok).toBe(true);if(!begun.ok)return;
-    const sent=await first.can.sendOnce(first.scope,{channel:"CAN1",canId:0x730,extended:false,data:[1,2,3]});expect(sent.ok&&sent.value.response?.channel).toBe("CAN1");
+    const wave=await loadWaveSignal(first),signalId=wave.signal.id;const begun=await first.captures.start(first.scope,[signalId],"CAN1 · 波形组 1",[wave.signal.name],[wave.binding]);expect(begun.ok).toBe(true);if(!begun.ok)return;
+    const sent=await first.can.sendOnce(first.scope,{channel:"CAN1",canId:0x730,extended:false,data:[1,2,3,0,0,0,0,0]});expect(sent.ok&&sent.value.response?.channel).toBe("CAN1");
     const stopped=await first.captures.stop(first.scope,begun.value.id);expect(stopped.ok).toBe(true);
     const exported=first.captures.exportJson(first.scope,begun.value.id);expect(exported.ok).toBe(true);if(!exported.ok)return;
     first.dispose();
     const second=createVirtualRuntime({app:"engineering",namespace:"capture-import",scenarioId:"empty",seed:44});
     const imported=await second.captures.importJson(second.scope,exported.value);expect(imported.ok).toBe(true);if(!imported.ok)return;
-    expect(imported.value.id).not.toBe(begun.value.id);expect(imported.value.source).toContain("导入 · CAN1");expect(imported.value.signalNames).toEqual(["EPB 压力"]);const importedSamples=second.captures.querySamples(second.scope,imported.value.id,0,Number.MAX_SAFE_INTEGER,20);expect(importedSamples).toHaveLength(1);expect(importedSamples[0]?.sourceFrameSequence).toBeGreaterThan(0);
-    const legacy=JSON.parse(exported.value) as {capture:Record<string,unknown>};delete legacy.capture.signalIds;delete legacy.capture.signalNames;const legacyImported=await second.captures.importJson(second.scope,JSON.stringify(legacy));expect(legacyImported.ok).toBe(true);if(legacyImported.ok)expect(legacyImported.value.signalNames).toEqual([String(signalId)]);
+    expect(imported.value.id).not.toBe(begun.value.id);expect(imported.value.source).toContain("导入 · CAN1");expect(imported.value.signalNames).toEqual(["Pressure"]);expect(imported.value.signalBindings?.[0]).toMatchObject({definitionRevision:1,signalName:"Pressure",unit:"bar"});const importedSamples=second.captures.querySamples(second.scope,imported.value.id,0,Number.MAX_SAFE_INTEGER,20);expect(importedSamples).toHaveLength(1);expect(importedSamples[0]?.sourceFrameSequence).toBeGreaterThan(0);
+    const legacy=JSON.parse(exported.value) as {capture:Record<string,unknown>};delete legacy.capture.signalIds;delete legacy.capture.signalNames;const legacyImported=await second.captures.importJson(second.scope,JSON.stringify(legacy));expect(legacyImported.ok).toBe(true);if(legacyImported.ok)expect(legacyImported.value.signalNames).toEqual(["Pressure"]);
     const malformed=JSON.parse(exported.value) as {capture:{sampleCount:number}};malformed.capture.sampleCount++;
     const rejected=await second.captures.importJson(second.scope,JSON.stringify(malformed));expect(rejected.ok).toBe(false);if(!rejected.ok)expect(rejected.error.code).toBe("invalid-input");
+    const malformedBindings=JSON.parse(exported.value) as {capture:{signalBindings:unknown[]}};malformedBindings.capture.signalBindings=[null];
+    const rejectedBindings=await second.captures.importJson(second.scope,JSON.stringify(malformedBindings));expect(rejectedBindings.ok).toBe(false);if(!rejectedBindings.ok)expect(rejectedBindings.error.code).toBe("invalid-input");
     second.dispose();
+  });
+  it("波形采集冻结 DBC 修订，只解码匹配报文并按该修订换算",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"wave-dbc-revision",scenarioId:"normal",seed:90});
+    await runtime.connection.connect(runtime.scope,id("virtual-dut-a"));const wave=await loadWaveSignal(runtime);
+    const first=await runtime.captures.start(runtime.scope,[wave.signal.id],"CAN1 · frozen DBC",[wave.signal.name],[wave.binding]);expect(first.ok).toBe(true);if(!first.ok)return;
+    const edited={...wave.definition,messages:wave.definition.messages.map(message=>({...message,signals:message.signals.map(signal=>({...signal,factor:2}))}))};const saved=await runtime.definitions.save(runtime.scope,edited);expect(saved.ok&&saved.value.revision).toBe(2);
+    await runtime.can.sendOnce(runtime.scope,{channel:"CAN1",canId:0x730,extended:false,data:[0,0,0,0,0,0,0,0]});await runtime.can.sendOnce(runtime.scope,{channel:"CAN1",canId:0x731,extended:false,data:[0]});
+    const ended=await runtime.captures.stop(runtime.scope,first.value.id);expect(ended.ok).toBe(true);expect(ended.ok&&ended.value.signalBindings?.[0]?.definitionRevision).toBe(1);
+    const frozenSamples=runtime.captures.querySamples(runtime.scope,first.value.id,0,Number.MAX_SAFE_INTEGER,10);expect(frozenSamples).toHaveLength(1);expect(frozenSamples[0]).toMatchObject({value:41,unit:"bar"});
+    const stale=await runtime.captures.start(runtime.scope,[wave.signal.id],"CAN1 · stale revision",[wave.signal.name],[wave.binding]);expect(stale.ok).toBe(false);if(!stale.ok)expect(stale.error.code).toBe("conflict");
+    const currentBinding={...wave.binding,definitionRevision:2};const second=await runtime.captures.start(runtime.scope,[wave.signal.id],"CAN1 · current DBC",[wave.signal.name],[currentBinding]);expect(second.ok).toBe(true);if(!second.ok)return;await runtime.can.sendOnce(runtime.scope,{channel:"CAN1",canId:0x730,extended:false,data:[0,0,0,0,0,0,0,0]});await runtime.captures.stop(runtime.scope,second.value.id);
+    expect(runtime.captures.querySamples(runtime.scope,second.value.id,0,Number.MAX_SAFE_INTEGER,10)[0]?.value).toBe(161);runtime.dispose();
+  });
+  it("已有 v1 波形参考可导入，但缺少 DBC 修订绑定时比较明确返回 not-run",async()=>{
+    const source=createVirtualRuntime({app:"engineering",namespace:"wave-v1-legacy-source",scenarioId:"normal",seed:94});
+    await source.connection.connect(source.scope,id("virtual-dut-a"));const wave=await loadWaveSignal(source);
+    const project=await source.projects.create(source.scope,"legacy-wave-reference");expect(project.ok).toBe(true);if(!project.ok)return;
+    const baseline=await source.captures.start(source.scope,[wave.signal.id],"CAN1 · v1 baseline",[wave.signal.name],[wave.binding]);expect(baseline.ok).toBe(true);if(!baseline.ok)return;
+    await source.can.sendOnce(source.scope,{channel:"CAN1",canId:0x730,extended:false,data:[0,0,0,0,0,0,0,0]});await source.captures.stop(source.scope,baseline.value.id);
+    const reference=await source.waves.saveReference(source.scope,{name:"旧版 v1 参考",captureId:baseline.value.id,signalIds:[wave.signal.id],startAt:baseline.value.startedAt,endAt:baseline.value.startedAt+1000,alignmentOriginAt:baseline.value.startedAt,timeToleranceMs:100,allowedDelta:0});expect(reference.ok).toBe(true);if(!reference.ok)return;
+    const legacyReference={...reference.value} as WaveReference;delete legacyReference.signalBindings;delete legacyReference.alignmentOriginAt;delete legacyReference.timeToleranceMs;delete legacyReference.samples;
+    const saved=await source.projects.save(source.scope,{...project.value,definitions:[wave.definition],waveReferences:[legacyReference]});expect(saved.ok).toBe(true);
+    const exported=await source.projects.exportJson(source.scope,project.value.projectId);expect(exported.ok).toBe(true);if(!exported.ok)return;source.dispose();
+    const target=createVirtualRuntime({app:"engineering",namespace:"wave-v1-legacy-target",scenarioId:"empty",seed:95});const imported=await target.projects.importJson(target.scope,exported.value);expect(imported.ok).toBe(true);if(!imported.ok)return;const issues=await target.projects.validateReferences(target.scope,imported.value.projectId);expect(issues.ok).toBe(true);if(issues.ok){expect(issues.value).toHaveLength(1);expect(issues.value[0]).toMatchObject({kind:"wave",referenceId:reference.value.id});expect(issues.value[0]?.message).toContain("缺少比较所需的 DBC 修订、原始样本或对齐信息")}
+    await target.connection.connect(target.scope,id("virtual-dut-a"));const capture=await target.captures.start(target.scope,[wave.signal.id],"CAN1 · current target",[wave.signal.name],[wave.binding]);expect(capture.ok).toBe(true);if(!capture.ok)return;
+    await target.can.sendOnce(target.scope,{channel:"CAN1",canId:0x730,extended:false,data:[0,0,0,0,0,0,0,0]});await target.captures.stop(target.scope,capture.value.id);
+    const compared=target.waves.evaluate(target.scope,reference.value.id,capture.value.id);expect(compared.ok).toBe(true);if(compared.ok)expect(compared.value).toMatchObject({verdict:"not-run",signals:[{sampleCount:0,missingSampleCount:1,verdict:"not-run"}]});
+    const compareStep:TestStep={id:id("legacy-wave-step"),kind:"wave.compare",name:"比较旧版参考",input:{referenceId:reference.value.id,captureId:capture.value.id,expectedVerdict:"pass"}};
+    const legacyCase={id:id("legacy-wave-case"),name:"旧参考不得判定",order:1,steps:[compareStep]};expect((await target.projects.save(target.scope,{...imported.value,cases:[legacyCase]})).ok).toBe(true);
+    const run=await target.tests.run(target.scope,imported.value.projectId,legacyCase.id);expect(run.ok).toBe(true);if(run.ok){const finished=await waitRun(target,run.value.runId);expect(finished.verdict).toBe("not-run");expect(finished.steps[0]).toMatchObject({state:"unknown",verdict:"not-run"});expect(finished.steps[0]?.reason).toContain("不能形成比较判定")}
+    target.dispose();
+  });
+  it("工程交换携带波形参考样本，TEST 前序采集到比较步骤可闭环",async()=>{
+    const source=createVirtualRuntime({app:"engineering",namespace:"wave-project-source",scenarioId:"normal",seed:91});await source.connection.connect(source.scope,id("virtual-dut-a"));const wave=await loadWaveSignal(source);
+    const project=await source.projects.create(source.scope,"wave-chain");expect(project.ok).toBe(true);if(!project.ok)return;
+    const baseline=await source.captures.start(source.scope,[wave.signal.id],"CAN1 · baseline",[wave.signal.name],[wave.binding]);expect(baseline.ok).toBe(true);if(!baseline.ok)return;await source.can.sendOnce(source.scope,{channel:"CAN1",canId:0x730,extended:false,data:[0,0,0,0,0,0,0,0]});await source.captures.stop(source.scope,baseline.value.id);
+    const reference=await source.waves.saveReference(source.scope,{name:"基准压力波形",captureId:baseline.value.id,signalIds:[wave.signal.id],startAt:baseline.value.startedAt,endAt:baseline.value.startedAt+1000,alignmentOriginAt:baseline.value.startedAt,timeToleranceMs:100,allowedDelta:0});expect(reference.ok).toBe(true);if(!reference.ok)return;
+    const saved=await source.projects.save(source.scope,{...project.value,definitions:[wave.definition],waveReferences:[reference.value]});expect(saved.ok).toBe(true);const exported=await source.projects.exportJson(source.scope,project.value.projectId);expect(exported.ok).toBe(true);if(!exported.ok)return;source.dispose();
+    const target=createVirtualRuntime({app:"engineering",namespace:"wave-project-target",scenarioId:"normal",seed:92});const imported=await target.projects.importJson(target.scope,exported.value);expect(imported.ok).toBe(true);if(!imported.ok)return;expect(await target.projects.validateReferences(target.scope,imported.value.projectId)).toMatchObject({ok:true,value:[]});
+    await target.connection.connect(target.scope,id("virtual-dut-a"));const periodic=await target.can.startPeriodic(target.scope,{channel:"CAN1",canId:0x730,extended:false,data:[0,0,0,0,0,0,0,0]},20);expect(periodic.ok).toBe(true);if(!periodic.ok)return;
+    const captureStep:TestStep={id:id("chain-capture-step"),kind:"wave.capture",name:"采集目标压力",input:{source:"CAN1",signalIds:[wave.signal.id],signalNames:[wave.signal.name],signalBindings:[wave.binding],durationMs:90}};
+    const compareStep:TestStep={id:id("chain-compare-step"),kind:"wave.compare",name:"比较基准压力",input:{referenceId:reference.value.id,captureStepId:captureStep.id,targetTimeZeroMs:0,expectedVerdict:"pass"}};
+    const caseValue={id:id("wave-chain-case"),name:"完整波形链",order:1,steps:[captureStep,compareStep]};const withCase=await target.projects.save(target.scope,{...imported.value,cases:[caseValue]});expect(withCase.ok).toBe(true);
+    const run=await target.tests.run(target.scope,imported.value.projectId,caseValue.id);expect(run.ok).toBe(true);if(!run.ok)return;const finished=await waitRun(target,run.value.runId);await target.can.stopPeriodic(target.scope,periodic.value.taskId);
+    expect(finished.verdict).toBe("pass");expect(finished.steps[0]?.actual).toMatchObject({state:"complete",signalBindings:[{definitionRevision:1}]});expect(finished.steps[1]?.actual).toMatchObject({verdict:"pass",signals:[{sampleCount:1,missingSampleCount:0,verdict:"pass"}]});target.dispose();
+  });
+  it("波形参考任何样本缺失都返回未判定而不隐式通过",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"wave-no-match",scenarioId:"normal",seed:93});await runtime.connection.connect(runtime.scope,id("virtual-dut-a"));const wave=await loadWaveSignal(runtime);
+    const referenceCapture=await runtime.captures.start(runtime.scope,[wave.signal.id],"CAN1 · ref",[wave.signal.name],[wave.binding]);expect(referenceCapture.ok).toBe(true);if(!referenceCapture.ok)return;await runtime.can.sendOnce(runtime.scope,{channel:"CAN1",canId:0x730,extended:false,data:[0,0,0,0,0,0,0,0]});await runtime.captures.stop(runtime.scope,referenceCapture.value.id);
+    const reference=await runtime.waves.saveReference(runtime.scope,{name:"missing-sample-reference",captureId:referenceCapture.value.id,signalIds:[wave.signal.id],startAt:referenceCapture.value.startedAt,endAt:referenceCapture.value.startedAt+1000,alignmentOriginAt:referenceCapture.value.startedAt,timeToleranceMs:0,allowedDelta:0});expect(reference.ok).toBe(true);if(!reference.ok)return;
+    const targetCapture=await runtime.captures.start(runtime.scope,[wave.signal.id],"CAN1 · target",[wave.signal.name],[wave.binding]);expect(targetCapture.ok).toBe(true);if(!targetCapture.ok)return;await runtime.captures.stop(runtime.scope,targetCapture.value.id);
+    const compared=runtime.waves.evaluate(runtime.scope,reference.value.id,targetCapture.value.id);expect(compared.ok).toBe(true);if(compared.ok)expect(compared.value).toMatchObject({verdict:"not-run",signals:[{sampleCount:0,missingSampleCount:1,verdict:"not-run"}]});runtime.dispose();
   });
   it("烧录任务通过手动虚拟时钟推进至完成或被停止",async()=>{
     const clock=new ManualClock(2000);const runtime=createVirtualRuntime({app:"module-lab",namespace:"flash-clock",scenarioId:"normal",seed:45,clock});

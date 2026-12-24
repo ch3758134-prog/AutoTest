@@ -8,6 +8,18 @@ type FrameDraft={id:string;name:string;channel:"CAN0"|"CAN1";canId:string;extend
 const initialFrames:FrameDraft[]=[{id:"frame-default",name:"状态请求",channel:"CAN1",canId:"18FF5027",extended:true,data:"00 20 00 32 00 00 00 00",periodMs:100}];
 const hexBytes=(text:string):number[]|undefined=>{const parts=text.trim().split(/[\s,]+/).filter(Boolean);if(!parts.length||parts.length>8||parts.some(x=>!/^(?:0x)?[0-9a-f]{1,2}$/i.test(x)))return;const values=parts.map(x=>Number.parseInt(x.replace(/^0x/i,""),16));return values.every(x=>Number.isInteger(x)&&x>=0&&x<=255)?values:undefined};
 const layoutKey=(scope:Scope)=>`autotest.ui.layout.can.${scope.app}.${scope.instanceId}`;
+const frameDraftKey=(scope:Scope)=>`autotest.can.frame-drafts.v1.${scope.app}`;
+type FrameDraftState={drafts:FrameDraft[];selected:string};
+function readFrameDraftState(key:string):FrameDraftState{
+ try{
+  const value=JSON.parse(localStorage.getItem(key)??"null") as Partial<FrameDraftState>|null;
+  if(!value||!Array.isArray(value.drafts)||value.drafts.length<1||value.drafts.length>128)return{drafts:initialFrames,selected:initialFrames[0]!.id};
+  const valid=value.drafts.every(item=>!!item&&typeof item.id==="string"&&!!item.id.trim()&&typeof item.name==="string"&&!!item.name.trim()&&(item.channel==="CAN0"||item.channel==="CAN1")&&typeof item.canId==="string"&&typeof item.extended==="boolean"&&typeof item.data==="string"&&Number.isFinite(item.periodMs)&&Number(item.periodMs)>=10);
+  if(!valid||new Set(value.drafts.map(item=>item.id)).size!==value.drafts.length)return{drafts:initialFrames,selected:initialFrames[0]!.id};
+  const drafts=value.drafts as FrameDraft[];
+  return{drafts,selected:typeof value.selected==="string"&&drafts.some(item=>item.id===value.selected)?value.selected:drafts[0]!.id};
+ }catch{return{drafts:initialFrames,selected:initialFrames[0]!.id}}
+}
 
 export function CanWorkbench({scope,can,connection,events,frameFocus}:{scope:Scope;can:CanPort;connection:ConnectionPort;events:EventPort;frameFocus?:{sequence:number;requestId:number}|undefined}) {
   const {message:toast}=AntdApp.useApp();
@@ -20,8 +32,11 @@ export function CanWorkbench({scope,can,connection,events,frameFocus}:{scope:Sco
   const [tasks,setTasks]=useState<readonly PeriodicTask[]>(can.periodicTasks(scope));
   const [historyMode,setHistoryMode]=useState(false),[historyPages,setHistoryPages]=useState<readonly (readonly CanFrame[])[]>([]),[historyPage,setHistoryPage]=useState(0);
   const pendingFrames=useRef<CanFrame[]>([]);
-  const [drafts,setDrafts]=useState<FrameDraft[]>(initialFrames);
-  const [selected,setSelected]=useState(initialFrames[0]!.id);
+  const draftKey=frameDraftKey(scope);
+  const [frameDraftState,setFrameDraftState]=useState<FrameDraftState>(()=>readFrameDraftState(draftKey));
+  const drafts=frameDraftState.drafts,selected=frameDraftState.selected;
+  const setDrafts:React.Dispatch<React.SetStateAction<FrameDraft[]>>=action=>setFrameDraftState(current=>({...current,drafts:typeof action==="function"?action(current.drafts):action}));
+  const setSelected:React.Dispatch<React.SetStateAction<string>>=action=>setFrameDraftState(current=>({...current,selected:typeof action==="function"?action(current.selected):action}));
   const [filter,setFilter]=useState("");
   const [paused,setPaused]=useState(false);
   const [frozen,setFrozen]=useState<readonly CanFrame[]>([]);
@@ -29,6 +44,8 @@ export function CanWorkbench({scope,can,connection,events,frameFocus}:{scope:Sco
   const [showAggregate,setShowAggregate]=useState(false);
   const [connectionBusy,setConnectionBusy]=useState(false);
   const [focusedFrameSequence,setFocusedFrameSequence]=useState<number>();
+  useEffect(()=>{try{localStorage.setItem(draftKey,JSON.stringify(frameDraftState))}catch{/* Keep current frame editing available if browser storage is unavailable. */}},[draftKey,frameDraftState]);
+  useEffect(()=>{if(!drafts.some(value=>value.id===selected))setSelected(drafts[0]?.id??"")},[drafts,selected]);
   const savedLayout=useMemo(()=>{try{const value=localStorage.getItem(layoutKey(scope));return value?JSON.parse(value) as Record<string,number>:{send:53,observe:47};}catch{return{send:53,observe:47};}},[scope]);
   const active=drafts.find(x=>x.id===selected)??drafts[0]!;
   const received=historyMode?historyPages[historyPage]??[]:paused?frozen:frames;

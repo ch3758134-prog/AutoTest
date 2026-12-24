@@ -50,4 +50,6 @@ function Lab(){
   </div>
  </VirtualShell>
 }
-createRoot(document.getElementById("root")!).render(<Lab/>);
+const root=createRoot(document.getElementById("root")!);
+root.render(<Lab/>);
+if(import.meta.hot)import.meta.hot.dispose(()=>root.unmount());

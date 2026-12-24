@@ -100,7 +100,12 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 }, "name": { "type": "string", "minLength": 1 },
         "captureId": { "type": "string", "minLength": 1 }, "signalIds": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
-        "startAt": { "type": "number" }, "endAt": { "type": "number" }, "allowedDelta": { "type": "number", "minimum": 0 }, "createdAt": { "type": "number" }
+        "signalBindings": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["signalId", "signalName", "unit", "definitionId", "definitionRevision", "messageId", "channel"], "properties": { "signalId": { "type": "string", "minLength": 1 }, "signalName": { "type": "string", "minLength": 1 }, "unit": { "type": "string" }, "definitionId": { "type": "string", "minLength": 1 }, "definitionRevision": { "type": "integer", "minimum": 1 }, "messageId": { "type": "string", "minLength": 1 }, "channel": { "enum": ["CAN0", "CAN1"] } } } },
+        "startAt": { "type": "number" }, "endAt": { "type": "number" },
+        "alignmentOriginAt": { "type": "number" }, "timeToleranceMs": { "type": "number", "minimum": 0 },
+        "allowedDelta": { "type": "number", "minimum": 0 },
+        "samples": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["at", "signalId", "value", "unit"], "properties": { "at": { "type": "number" }, "signalId": { "type": "string", "minLength": 1 }, "value": { "type": "number" }, "unit": { "type": "string" }, "sourceFrameSequence": { "type": "integer", "minimum": 1 } } } },
+        "createdAt": { "type": "number" }
       }
     },
     "preFlash": {
