@@ -1,0 +1,1 @@
+Playwright runs each product in its own browser context and starts both Vite applications on distinct ports. Screenshots, video, and trace are disabled by default. Add scenario assertions from the contract; do not replace real controls with test-only UI paths.

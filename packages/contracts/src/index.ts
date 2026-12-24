@@ -1,0 +1,69 @@
+export type Id = string & { readonly __id: unique symbol };
+export const id = (value:string):Id => value as Id;
+export type AppKind = "engineering"|"production"|"module-lab";
+export interface Scope { readonly app:AppKind; readonly instanceId:Id; readonly sessionId:Id; }
+export type ErrorCode = "not-connected"|"invalid-input"|"missing-reference"|"conflict"|"timeout"|"cancelled"|"unknown"|"not-found"|"unsupported"|"storage";
+export interface ServiceError { code:ErrorCode; message:string; retryable:boolean; detail?:Readonly<Record<string,unknown>>; }
+export type Outcome<T> = {ok:true;value:T}|{ok:false;error:ServiceError};
+export const success=<T>(value:T):Outcome<T>=>({ok:true,value});
+export const failure=(code:ErrorCode,message:string,retryable=false):Outcome<never>=>({ok:false,error:{code,message,retryable}});
+export type TaskState="prepared"|"accepted"|"running"|"stop-requested"|"completed"|"failed"|"stopped"|"unknown";
+export type TestVerdict="pass"|"fail"|"not-run"|"interrupted";
+export interface EventEnvelope<T>{sessionId:Id;sourceId:Id;sequence:number;timestamp:number;kind:string;payload:T}
+export type Unsubscribe=()=>void;
+export interface EventPort{query(scope:Scope,afterSequence:number,limit:number):readonly EventEnvelope<unknown>[];latestSequence(scope:Scope):number;subscribe<T>(scope:Scope,kinds:readonly string[]|undefined,listener:(event:EventEnvelope<T>)=>void):Unsubscribe}
+export interface VirtualChannel{id:Id;name:string;can0Kbit:number;can1Kbit:number}
+export interface ConnectionSnapshot{state:"disconnected"|"connecting"|"connected"|"lost";channel?:VirtualChannel;message:string;changedAt:number}
+export interface ConnectionPort{
+ enumerate(scope:Scope):Promise<Outcome<readonly VirtualChannel[]>>;
+ connect(scope:Scope,channelId:Id):Promise<Outcome<ConnectionSnapshot>>;
+ disconnect(scope:Scope):Promise<Outcome<ConnectionSnapshot>>;
+ get(scope:Scope):ConnectionSnapshot;
+ subscribe(scope:Scope,listener:(value:ConnectionSnapshot)=>void):Unsubscribe;
+}
+export interface CanFrame{id:Id;sequence:number;at:number;channel:"CAN0"|"CAN1";direction:"tx"|"rx";canId:number;extended:boolean;dlc:number;data:readonly number[];sourceTaskId?:Id}
+export interface SendFrameInput{channel:"CAN0"|"CAN1";canId:number;extended:boolean;data:readonly number[]}
+export interface PeriodicTask{taskId:Id;frame:SendFrameInput;intervalMs:number;state:TaskState;startedAt:number}
+export interface CanPort{
+ sendOnce(scope:Scope,frame:SendFrameInput):Promise<Outcome<{commandId:Id;tx:CanFrame;response?:CanFrame}>>;
+ startPeriodic(scope:Scope,frame:SendFrameInput,intervalMs:number):Promise<Outcome<PeriodicTask>>;
+ stopPeriodic(scope:Scope,taskId:Id):Promise<Outcome<PeriodicTask>>;
+ stopAll(scope:Scope):Promise<Outcome<readonly PeriodicTask[]>>;
+ queryFrames(scope:Scope,afterSequence:number,limit:number):readonly CanFrame[];
+ frameStats(scope:Scope):{retained:number;total:number;latestSequence:number};
+ queryAggregates(scope:Scope):readonly {canId:number;count:number;lastAt:number;lastData:readonly number[]}[];
+ subscribe(scope:Scope,listener:(frame:CanFrame)=>void):Unsubscribe;
+ periodicTasks(scope:Scope):readonly PeriodicTask[];
+}
+export interface DbcSignal{id:Id;name:string;startBit:number;length:number;byteOrder?:"little"|"big";factor:number;offset:number;minimum?:number;maximum?:number;unit:string;isSigned:boolean}
+export interface DbcMessage{id:Id;name:string;canId:number;extended:boolean;dlc:number;cycleMs?:number;signals:readonly DbcSignal[]}
+export interface DbcDocument{id:Id;name:string;messages:readonly DbcMessage[];revision:number;updatedAt:number}
+export interface DefinitionPort{load(scope:Scope,content:string,name:string):Promise<Outcome<DbcDocument>>;save(scope:Scope,definition:DbcDocument):Promise<Outcome<DbcDocument>>;apply(scope:Scope,definitionId:Id):Promise<Outcome<DbcDocument>>;decode(scope:Scope,definitionId:Id,frame:CanFrame):Outcome<Readonly<Record<string,number>>>}
+export interface BenchPort{operate(scope:Scope,operation:"key"|"ign"|"fixture"|"led",input:Readonly<Record<string,unknown>>):Promise<Outcome<{commandId:Id;state:Readonly<Record<string,unknown>>}>>;get(scope:Scope):Readonly<Record<string,unknown>>;subscribe(scope:Scope,listener:(state:Readonly<Record<string,unknown>>)=>void):Unsubscribe}
+export interface DiagnosticResponse{requestId:Id;state:"positive"|"negative"|"pending"|"partial"|"timeout"|"cancelled"|"unknown";request:readonly number[];response:readonly number[];nrc?:number;startedAt:number;endedAt?:number;detail:string}
+export interface DiagnosticPort{request(scope:Scope,input:{requestId?:Id;channel:"CAN0"|"CAN1";requestCanId:number;responseCanId:number;bytes:readonly number[];timeoutMs:number;expectedNrc?:number}):Promise<Outcome<DiagnosticResponse>>;history(scope:Scope):readonly DiagnosticResponse[]}
+export interface FlashSnapshot{taskId:Id;state:TaskState;target:string;percent:number;stage:string;detail:string;startedAt:number;endedAt?:number}
+export interface FlashPort{prepare(scope:Scope,input:{fileName:string;sizeBytes:number;target:string;channel:"CAN0"|"CAN1"}):Promise<Outcome<FlashSnapshot>>;start(scope:Scope,taskId:Id):Promise<Outcome<{commandId:Id;state:TaskState}>>;requestStop(scope:Scope,taskId:Id):Promise<Outcome<FlashSnapshot>>;get(scope:Scope,taskId:Id):FlashSnapshot|undefined;subscribe(scope:Scope,listener:(value:FlashSnapshot)=>void):Unsubscribe}
+export interface CaptureRecord{id:Id;startedAt:number;endedAt?:number;state:"capturing"|"complete"|"interrupted";source:string;sampleCount:number}
+export interface CaptureSample{at:number;signalId:Id;value:number;unit:string}
+export interface CapturePort{start(scope:Scope,signalIds:readonly Id[],source:string):Promise<Outcome<CaptureRecord>>;stop(scope:Scope,captureId:Id):Promise<Outcome<CaptureRecord>>;list(scope:Scope):readonly CaptureRecord[];querySamples(scope:Scope,captureId:Id,from:number,to:number,limit:number):readonly CaptureSample[];subscribe(scope:Scope,listener:(sample:CaptureSample)=>void):Unsubscribe}
+export interface WaveReference{id:Id;name:string;captureId:Id;signalIds:readonly Id[];startAt:number;endAt:number;allowedDelta:number;createdAt:number}
+export interface WavePort{saveReference(scope:Scope,input:Omit<WaveReference,"id"|"createdAt">):Promise<Outcome<WaveReference>>;listReferences(scope:Scope):readonly WaveReference[];evaluate(scope:Scope,referenceId:Id,captureId:Id):Outcome<{verdict:TestVerdict;maxDelta:number;detail:string}>}
+export type TestAction="can.send"|"can.wait"|"bench.key"|"bench.ign"|"uds.request"|"wave.capture"|"wave.compare"|"flash.run"|"variable.set"|"assert";
+export interface TestBranch{id:Id;name:string;when?:unknown;children:readonly TestStep[]}
+export interface TestStep{id:Id;kind:TestAction|"if"|"switch"|"loop"|"call";name:string;input:Readonly<Record<string,unknown>>;children?:readonly TestStep[];branches?:readonly TestBranch[]}
+export interface ProjectCase{id:Id;name:string;order:number;steps:readonly TestStep[]}
+export interface ProjectSubroutine{id:Id;name:string;steps:readonly TestStep[]}
+export interface DemoProject{schemaVersion:1;projectId:Id;name:string;matchMarkers:readonly string[];cases:readonly ProjectCase[];createdAt:number;updatedAt:number;definitions:readonly DbcDocument[];waveReferences:readonly WaveReference[];subroutines?:readonly ProjectSubroutine[];preFlash?:{fileName:string;target:string;scenarioOutcome?:"success"|"fail"}}
+export interface ReferenceIssue{kind:"definition"|"wave"|"step";referenceId:Id;ownerId:Id;message:string}
+export interface ProjectPort{list(scope:Scope):Promise<Outcome<readonly DemoProject[]>>;create(scope:Scope,name:string):Promise<Outcome<DemoProject>>;save(scope:Scope,project:DemoProject):Promise<Outcome<DemoProject>>;clone(scope:Scope,projectId:Id,name:string):Promise<Outcome<DemoProject>>;importJson(scope:Scope,json:string):Promise<Outcome<DemoProject>>;exportJson(scope:Scope,projectId:Id):Promise<Outcome<string>>;get(scope:Scope,projectId:Id):Promise<Outcome<DemoProject>>;validateReferences(scope:Scope,projectId:Id):Promise<Outcome<readonly ReferenceIssue[]>>}
+export interface TestStepResult{stepId:Id;path?:readonly Id[];state:TaskState;verdict:TestVerdict;startedAt:number;endedAt?:number;actual?:unknown;expected?:unknown;reason:string;eventSequenceFrom?:number;eventSequenceTo?:number}
+export interface TestRunSnapshot{runId:Id;projectId:Id;caseId:Id;state:TaskState;verdict:TestVerdict;steps:readonly TestStepResult[];variables?:Readonly<Record<string,unknown>>;inputRevision:number;startedAt:number;endedAt?:number;detail:string}
+export interface TestPort{run(scope:Scope,projectId:Id,caseId:Id):Promise<Outcome<{commandId:Id;runId:Id;state:TaskState}>>;startDebug(scope:Scope,projectId:Id,caseId:Id):Promise<Outcome<{commandId:Id;runId:Id;state:TaskState}>>;step(scope:Scope,runId:Id):Promise<Outcome<TestRunSnapshot>>;runTo(scope:Scope,runId:Id,stepId:Id):Promise<Outcome<TestRunSnapshot>>;skip(scope:Scope,runId:Id,stepId:Id,reason:string):Promise<Outcome<TestRunSnapshot>>;pause(scope:Scope,runId:Id):Promise<Outcome<TestRunSnapshot>>;resume(scope:Scope,runId:Id):Promise<Outcome<TestRunSnapshot>>;requestStop(scope:Scope,runId:Id,reason:string):Promise<Outcome<TestRunSnapshot>>;get(scope:Scope,runId:Id):TestRunSnapshot|undefined;subscribe(scope:Scope,listener:(value:TestRunSnapshot)=>void):Unsubscribe}
+export type ProductionPhase="waiting-scan"|"matched"|"waiting-start"|"preparation"|"flash"|"testing"|"closing"|"finished"|"blocked"|"stopped";
+export interface ProductionSnapshot{phase:ProductionPhase;rawScan:string;productId?:string;projectId?:Id;projectName?:string;cases:readonly {id:Id;name:string;verdict:TestVerdict|"pending";detail?:string}[];currentCaseId?:Id;flashPercent:number;statusText:string;startedAt?:number;finishedAt?:number;verdict:TestVerdict}
+export interface ProductionStationMapping{id:Id;marker:string;projectId:Id}
+export interface ProductionStationSettings{stationName:string;mappings:readonly ProductionStationMapping[]}
+export interface ProductionPort{configureStation(scope:Scope,settings:ProductionStationSettings):Promise<Outcome<ProductionStationSettings>>;stationSettings(scope:Scope):ProductionStationSettings;scan(scope:Scope,raw:string):Promise<Outcome<ProductionSnapshot>>;pressStart(scope:Scope):Promise<Outcome<{runId:Id;state:TaskState}>>;requestStop(scope:Scope,reason:string):Promise<Outcome<{state:TaskState}>>;get(scope:Scope):ProductionSnapshot;subscribe(scope:Scope,listener:(snapshot:ProductionSnapshot)=>void):Unsubscribe}
+export interface RecordEntry{id:Id;app:AppKind;projectId?:Id;caseName?:string;productId?:string;startedAt:number;endedAt:number;verdict:TestVerdict;reason:string;evidence:readonly EventEnvelope<unknown>[];notes?:readonly string[]}
+export interface RecordPort{list(scope:Scope):Promise<Outcome<readonly RecordEntry[]>>;get(scope:Scope,recordId:Id):Promise<Outcome<RecordEntry>>;addNote(scope:Scope,recordId:Id,note:string):Promise<Outcome<RecordEntry>>;delete(scope:Scope,recordId:Id):Promise<Outcome<void>>;export(scope:Scope,recordId:Id):Promise<Outcome<string>>}

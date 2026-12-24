@@ -1,0 +1,27 @@
+import{test,expect}from"@playwright/test";
+const project={schemaVersion:1,projectId:"project-e2e-epb",name:"EPB-E2E",matchMarkers:["EPB-E2E"],createdAt:1,updatedAt:1,definitions:[],waveReferences:[],cases:[{id:"case-e2e-static",name:"静态建压",order:1,steps:[{id:"step-e2e",kind:"assert",name:"压力核验",input:{actual:3,expected:3}}]}]};
+test("生产独立维护工位映射，完整扫码后等待显式 START 并归档共享测试结果",async({page})=>{
+ await page.goto("http://127.0.0.1:4302");
+ await expect(page.getByText("等待扫码",{exact:true})).toBeVisible();
+ await page.locator('input[type=file]').setInputFiles({name:"EPB-E2E.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(project))});
+ await expect(page.getByText("EPB-E2E",{exact:true})).toBeVisible();
+ const scan=page.getByRole("textbox",{name:"完整扫码内容"});
+ await scan.fill("EPB-E2E-20261224-001");
+ await page.getByRole("button",{name:"扫码匹配"}).click();
+ await expect(page.getByRole("alert").locator(".ant-alert-description")).toContainText("没有匹配工程");
+ await expect(page.getByRole("button",{name:"START"})).toBeDisabled();
+ await page.getByRole("button",{name:"工位设置"}).click();
+ await page.getByRole("button",{name:"新增识别映射"}).click();
+ await page.getByPlaceholder("在完整扫码内容中查找的固定标记").fill("EPB-E2E");
+ await page.getByRole("combobox").last().click();
+ await page.getByRole("combobox").last().press("Enter");
+ await page.getByRole("dialog").locator(".ant-modal-footer button").last().click();
+ await scan.fill("EPB-E2E-20261224-001");
+ await page.getByRole("button",{name:"扫码匹配"}).click();
+ await expect(page.getByText("等待操作员开始本次完整流程")).toBeVisible();
+ await expect(page.getByRole("button",{name:"START"})).toBeEnabled();
+ await page.getByRole("button",{name:"START"}).click();
+ await expect(page.getByText("全部显式判据满足",{exact:true}).first()).toBeVisible({timeout:10000});
+ await expect(page.getByText("pass",{exact:true}).first()).toBeVisible();
+ await expect(page.getByText(/EPB-E2E-20261224-001/).last()).toBeVisible();
+});

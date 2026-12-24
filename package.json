@@ -1,0 +1,37 @@
+{
+  "name": "autotest-ui-rebuild",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=11"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "check": "node scripts/check-boundaries.mjs && npm run typecheck --workspaces --if-present",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:module": "vitest run --config vitest.config.ts tests/modules",
+    "test:e2e": "playwright test",
+    "verify": "npm run check && npm run test:unit && npm run test:module && npm run build && npm run test:e2e",
+    "start:engineering": "npm run dev --workspace @autotest/engineering",
+    "start:production": "npm run dev --workspace @autotest/production",
+    "start:module-lab": "npm run dev --workspace @autotest/module-lab"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "jsdom": "27.2.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  },
+  "type": "module"
+}

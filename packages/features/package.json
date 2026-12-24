@@ -1,0 +1,1 @@
+{"name":"@autotest/features","private":true,"version":"0.1.0","type":"module","exports":{".":"./src/index.tsx"},"dependencies":{"@autotest/contracts":"0.1.0","@autotest/ui":"0.1.0","antd":"6.7.4","react":"19.3.1","react-dom":"19.3.1"},"scripts":{"typecheck":"tsc --noEmit -p tsconfig.json","test:module":"vitest run src"}}

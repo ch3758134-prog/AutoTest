@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autotest.invalid/schemas/project-exchange.v1.schema.json",
+  "title": "AutoTest isolated UI project exchange v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "projectId", "name", "matchMarkers", "cases", "createdAt", "updatedAt", "definitions", "waveReferences"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "projectId": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "matchMarkers": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "createdAt": { "type": "number" },
+    "updatedAt": { "type": "number" },
+    "cases": { "type": "array", "items": { "$ref": "#/$defs/projectCase" } },
+    "definitions": { "type": "array", "items": { "$ref": "#/$defs/dbcDocument" } },
+    "waveReferences": { "type": "array", "items": { "$ref": "#/$defs/waveReference" } },
+    "subroutines": { "type": "array", "items": { "$ref": "#/$defs/projectSubroutine" } },
+    "preFlash": { "$ref": "#/$defs/preFlash" }
+  },
+  "$defs": {
+    "testStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "name", "input"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["can.send", "can.wait", "bench.key", "bench.ign", "uds.request", "wave.capture", "wave.compare", "flash.run", "variable.set", "assert", "if", "switch", "loop", "call"] },
+        "name": { "type": "string", "minLength": 1 },
+        "input": { "type": "object" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/testStep" } },
+        "branches": { "type": "array", "items": { "$ref": "#/$defs/testBranch" } }
+      }
+    },
+    "testBranch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "children"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "when": {},
+        "children": { "type": "array", "items": { "$ref": "#/$defs/testStep" } }
+      }
+    },
+    "projectCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "order", "steps"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "order": { "type": "integer", "minimum": 1 },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/testStep" } }
+      }
+    },
+    "projectSubroutine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "steps"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/testStep" } }
+      }
+    },
+    "dbcSignal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "startBit", "length", "factor", "offset", "unit", "isSigned"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 }, "name": { "type": "string", "minLength": 1 },
+        "startBit": { "type": "integer", "minimum": 0 }, "length": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "byteOrder": { "enum": ["little", "big"] }, "factor": { "type": "number" }, "offset": { "type": "number" },
+        "minimum": { "type": "number" }, "maximum": { "type": "number" }, "unit": { "type": "string" }, "isSigned": { "type": "boolean" }
+      }
+    },
+    "dbcMessage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "canId", "extended", "dlc", "signals"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 }, "name": { "type": "string", "minLength": 1 },
+        "canId": { "type": "integer", "minimum": 0, "maximum": 536870911 }, "extended": { "type": "boolean" },
+        "dlc": { "type": "integer", "minimum": 0, "maximum": 8 }, "cycleMs": { "type": "number", "exclusiveMinimum": 0 },
+        "signals": { "type": "array", "items": { "$ref": "#/$defs/dbcSignal" } }
+      }
+    },
+    "dbcDocument": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "messages", "revision", "updatedAt"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 }, "name": { "type": "string", "minLength": 1 },
+        "messages": { "type": "array", "items": { "$ref": "#/$defs/dbcMessage" } },
+        "revision": { "type": "integer", "minimum": 1 }, "updatedAt": { "type": "number" }
+      }
+    },
+    "waveReference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "captureId", "signalIds", "startAt", "endAt", "allowedDelta", "createdAt"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 }, "name": { "type": "string", "minLength": 1 },
+        "captureId": { "type": "string", "minLength": 1 }, "signalIds": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "startAt": { "type": "number" }, "endAt": { "type": "number" }, "allowedDelta": { "type": "number", "minimum": 0 }, "createdAt": { "type": "number" }
+      }
+    },
+    "preFlash": {
+      "type": "object", "additionalProperties": false,
+      "required": ["fileName", "target"],
+      "properties": { "fileName": { "type": "string", "minLength": 1 }, "target": { "type": "string", "minLength": 1 }, "scenarioOutcome": { "enum": ["success", "fail"] } }
+    }
+  }
+}
