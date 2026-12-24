@@ -5,11 +5,11 @@
   "managementRef": "R1",
   "asOf": "2026-12-24T02:04:48.047Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "从第一次开发研究工程调试、生产检测两个独立软件与共同底层，持续由真实使用场景修正不评分。第三轮在同一研究稿内深化两个应用完整 UI 操作候选、统一编辑与真实设备语义、专业工具/生产任务、技术选型与可操作 UI 迭代路径：首选 .NET 10/C# 共享底层、两个独立 WinForms 薄宿主/WebView2 + React/TypeScript/Vite，研究 Mantine/AG Grid Community/结构化 TEST 编辑/ECharts、SQLite 一致工程事务及独立记录。已有 58 个连续/复合研究场景保持开放；技术路线是验证起点，最终界面/精确版本/格式/硬件未冻结，未获可操作 UI 样机或产品实施授权、不启动 Luna。历史 R1 实现、实测证据和 M2 正式状态保持独立。",
+  "summary": "两个独立软件与共享底层的全新产品研究已形成 58 个连续/复合初始场景、完整 UI 操作和首选技术路线。负责人新要求先做 UI、不急于真实底层；当前已形成 Luna 交接合同：两个独立 React/TS 可操作入口、共同可编辑数据与类型动作接口、隔离演示设备/状态、完整工程/生产/跨软件路径及持续场景迭代和真实交付纪律；首批同一本地开发源快速体验，按需再复用前端包装 WebView2 薄宿主。等待负责人发起 Luna UI 实施，不在本轮制作候选，不授权真实 USB/CAN/FLASH/执行器/正式数据库或固件；未变更既有 M2 状态，不评分、不自称真实验收。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "13f2f3b8288edf79fb4f89102d81105d91f9f3a7"
+      "sha": "6d2d0adf8a07313bfd1e9ee07d32a91999bcb1bf"
     },
     {
       "ref": "Project_Management",
@@ -1334,13 +1334,18 @@
     },
     {
       "id": "r1-new-product-research-20261223",
-      "title": "两个独立软件的全新详细设计、完整 UI 操作与技术选型（第三轮研究稿）",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/13f2f3b8288edf79fb4f89102d81105d91f9f3a7/docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md"
+      "title": "两个独立软件的详细产品设计、UI 与技术选型（UI 优先交接研究）",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/6d2d0adf8a07313bfd1e9ee07d32a91999bcb1bf/docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md"
     },
     {
       "id": "r1-previous-view-20261221",
       "title": "2026-12-21 旧 R1 实施认识原件（历史证据）",
       "url": "https://github.com/ch3758134-prog/AutoTest/blob/042d179da9a2bd5d1653b4e246427dcd7b9bd407/docs/project-management/current/PROJECT_VIEW.json"
+    },
+    {
+      "id": "r1-ui-iteration-handoff-20261223",
+      "title": "双软件可操作 UI 整体迭代与 Luna 实施要求（仅 UI 候选）",
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/ce16660a8eb292fc93378c5e79ce9c2acf517d9b/docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md"
     }
   ],
   "topics": [
@@ -1351,10 +1356,11 @@
         "acceptance"
       ],
       "goal": "以 R1 唯一活动代码分支连续推进，真实证据能在桌面管理端和网页接续。",
-      "understanding": "两个独立软件的持续场景研究：本轮明确首选技术路线和完整 UI 研究候选，58 个场景仍开放；旧 R1 只取事实，M2 正式工作/接受状态不变。",
-      "state": "第三轮 UI/技术研究入口已同步；正式状态见 M2",
-      "gap": "继续通过用户真实场景修改，不提前派发 Luna 或实施任务。",
+      "understanding": "负责人要求继续按真实场景迭代产品；现有研究稿和唯一交接合同规定先制作 UI，不评分、不自动推进真实底层。待负责人明确发起 Luna UI 实施，既有 M2 状态不变。",
+      "state": "UI 优先交接设计已形成；正式状态见 M2",
+      "gap": "等待负责人发起 UI 实施；按实际新增情境修订权威产品规则，不制造平行方案或提前派底层实施。",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
         "r1-previous-view-20261221",
         "management",
@@ -1370,10 +1376,11 @@
         "interaction"
       ],
       "goal": "生产与工程共享一套真实业务核心，不相互依赖另一 EXE。",
-      "understanding": "共享 C#/.NET 10 业务、TEST、动作/设备接口；两独立 WinForms 薄宿主嵌 WebView2，前端仅发类型明确的请求/查询/订阅，控制与判定由 native 实际能力承担。真实数据、UI 合并更新、设备状态、记录线程独立。",
-      "state": "共同动作、执行、消息与数据边界的首选研究",
-      "gap": "实际 Windows/SDK/驱动位数、前端进程故障、实体按键/扫码和高频数据需验证；接口字段未冻结。",
+      "understanding": "首选 C#/.NET 10 共同底层只作为未来能力；本阶段两个 React 应用调用最小 UI 类型接口、隔离演示数据/事件及任务状态，正式共享执行/设备适配未授权。",
+      "state": "UI 交互合同与演示边界确定；尚未实施",
+      "gap": "未来真实 .NET 桥、设备和 TEST 执行器在另行明确授权后验证，不在本阶段构建假生产后端。",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
         "r1-previous-view-20261221",
         "station-service",
@@ -1388,10 +1395,11 @@
         "specialists"
       ],
       "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
-      "understanding": "工程自包含及稳定引用、明确复制/替换、自动保存一致事务，固定当前运行输入。SQLite 单项目容器为首选验证，独立资源导入/导出，正常文件操作无需人为发布，记录另存。",
-      "state": "工程资源、编辑/事务及存储路线研究",
-      "gap": "SQLite 真实大资源、跨进程一致读取、关闭复制/另存、正式迁移和业务格式待实际验证。",
+      "understanding": "UI 候选需真能编辑/绑定/复制/调整/保存/重开演示工程，同一源共享跨应用对象与最新合法提交，运行中固定输入；建议 IndexedDB 隔离演示存储，非真实工程格式。",
+      "state": "演示工程与编辑持久化要求已明确",
+      "gap": "正式资源容器、SQLite/真实工程迁移尚未实施，演示数据不得读写现场原件。",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
         "r1-previous-view-20261221",
         "library",
@@ -1407,10 +1415,11 @@
         "records"
       ],
       "goal": "一个完整条码匹配一个工程，经 START、夹具、IGN、烧录、TEST 后得到可追溯的终态。",
-      "understanding": "生产独立主屏：完整条码/匹配、真实当前阶段和烧录进度、全部正式用例、当前真实结论，按需详情；首次设置不成为逐台必经。真实实体输入由 native 工位控制接入，不依赖网页焦点。",
-      "state": "生产正常及异常全过程 UI 研究候选",
-      "gap": "连接/设备位数、真实工位机械安全、实体键灯、暂停/停止恢复和真实码样未实测。",
+      "understanding": "生产首批保持独立入口、模拟扫码后完整正常/异常流程、阶段及全量用例；同一演示工位控制占用与运行结果一致；实际 USB/HID/COM/夹具/FLASH 均不接入。",
+      "state": "生产 UI 完整路径与隔离演示要求已明确",
+      "gap": "仅后续 UI 真实性需验证；硬件工艺及实际机械状态、准入恢复仍待另一授权和现场。",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
         "r1-previous-view-20261221",
         "entry",
@@ -1425,10 +1434,11 @@
         "station"
       ],
       "goal": "单一 Inspection 身份贯穿原始事实、CAN/波形证据、JSON/HTML/ZIP 和历史查询。",
-      "understanding": "真实运行-发生实例-证据关系、原始 CAN/波形与当次标准/判定、历史只读；SQLite 元数据及流式证据文件分离，查询/图表按需读取。报告由真实记录生成。",
-      "state": "证据、读模型及记录存储技术研究",
-      "gap": "证据文件格式、真实规模/性能、磁盘异常、报告/统计与留存仍待样例验证。",
+      "understanding": "UI 候选应真实保存演示记录、跨两应用回看同次失败与参考，历史与当前编辑分开；演示记录仅供体验，不生成正式生产报告/证据。",
+      "state": "演示记录与跨应用分析要求已明确",
+      "gap": "正式记录数据库/文件、算法/判定及真实留存需另行研究与授权。",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
         "r1-previous-view-20261221",
         "records",
@@ -1444,10 +1454,11 @@
         "specialists"
       ],
       "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
-      "understanding": "两个独立 Web UI，工程多文档/专业工具、常驻可调 CAN 和按需详情、浮窗/就地快捷编辑；生产主屏+真实阶段/全部用例。选择 Mantine 为基础首选，AG Grid Community 普通表格、专门 TEST 结构行、ECharts 波形；优先可操作整套场景，再判断需改布局/模型/组件。",
-      "state": "完整操作候选及首选 UI 技术路线研究",
-      "gap": "未制作任何可操作 UI；用户实际使用、DPI/焦点/IME/键盘、性能及版本/授权须后续获许可验证。",
+      "understanding": "两独立 React/TS 入口、实际可编辑/保存、常驻监视、浮窗、多选和跨工具，生产独立完整主屏，首批本地浏览器实际操作；之后按需薄宿主复用前端，不另做 UI。反馈按真实连续路径迭代同一候选。",
+      "state": "UI 整体迭代/交接要求已形成，未制作成果",
+      "gap": "负责人发起后由 Luna 连续完成并实际验证三个完整任务，后续按新增场景改同一候选，Windows/native 体验另据实验证。",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
         "r1-previous-view-20261221",
         "operator-ui",
@@ -1463,10 +1474,11 @@
         "interaction"
       ],
       "goal": "全部专业工具采用工程资源和真实设备通路，数据易查看、交互直接且故障可定位。",
-      "understanding": "各专业工具完整操作逻辑与 TEST 双向参数复制；同一 .NET 真实动作、CAN 数据唯一来源、UI 批更新/有界显示与原始证据独立、波形以同一时基与真实算法处理。",
-      "state": "专业工具界面、组件及数据流研究",
-      "gap": "免费表格功能边界、长时间高频 CAN/波形、源数据与厂家协议/算法仍需实际样本和设备确认。",
+      "understanding": "专业工具、TEST 的参数编辑/复用、监视、波形交互等需要实际可操作；设备数据、周期发送、KEY、诊断/FLASH/判定状态仅隔离演示，不接协议/SDK 或真实算法。",
+      "state": "专业工具 UI 体验和演示合同明确",
+      "gap": "厂家SDK/协议、真实样本、数据规模与算法性能另行授权及验证；不得模拟冒充现场。",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
         "r1-previous-view-20261221",
         "wave",
@@ -1485,10 +1497,11 @@
         "specialists"
       ],
       "goal": "同一个准确 SHA 构建两 EXE，在真实 Windows 和 ECU 工位上完成正常与异常路径，由负责人接受。",
-      "understanding": "设计研究，不是软件实施或验收。本轮提出未来同一前端可操作候选→Windows WebView2→真实设备/记录的实际验证路径，隔离演示装配与生产；原 R1 构建/现场验收缺口和 M2 状态保持原证据，拒绝评分代替真实操作。",
-      "state": "研究未实施、没有 UI 样机或硬件验收",
-      "gap": "后续明确许可才做可操作整体 UI，验证输入、流程、设备、性能和部署；未获得真实 Windows/ECU 结果。",
+      "understanding": "唯一交接合同要求真实完整 UI 候选操作、启动、回归及实际证据，明示演示环境；不是正式 Windows/ECU 产品验收，UI 结束不自动进入底层。",
+      "state": "UI 研究方案未实施；正式接受状态保持",
+      "gap": "获得 UI 发起授权后实际验证完整候选；正式底层和交付等待后续决定。",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
         "r1-previous-view-20261221",
         "management",
@@ -1502,10 +1515,11 @@
       "id": "a-design-study-20261223",
       "title": "持续研究和修正两个软件的实际工作方式",
       "topic": "governance",
-      "reason": "负责人继续提出场景；由场景追踪跨软件、资源、执行、设备和记录影响，必要时修改现有设计而非评分或派发实施。",
+      "reason": "当前已明确先做 UI 的交接合同，等待负责人发起 Luna UI 实施；持续根据场景更新权威研究，不提前派发真实底层实施。",
       "actor": "研发",
       "kind": "研究",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223"
       ]
     },
@@ -1513,10 +1527,11 @@
       "id": "a-design-objects-20261223",
       "title": "检验工程资源与操作语义的边界",
       "topic": "resources",
-      "reason": "继续按真实工作路径修正 UI、对象和操作合同，当前已深化完整界面、专业组件/消息/数据/存储的首选验证路线。",
+      "reason": "UI 候选启用后真实验证保存、跨工具/跨应用、执行显示及演示状态；禁止真设备与正式底层接入。",
       "actor": "研发",
       "kind": "研究",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
         "r1-previous-view-20261221"
       ]
@@ -1525,10 +1540,11 @@
       "id": "a-scenario-iterate-20261223",
       "title": "通过新增真实使用情境修订设计",
       "topic": "interaction",
-      "reason": "下一阶段可操作 UI 应复用首选 React/TS 与两个独立本地 Windows 宿主，按完整连续工作的场景迭代而非静态页面或评分；仍未获制作或实施许可。",
+      "reason": "每轮反馈追踪入口、对象、保存、动作、观察与证据、跨应用及相邻变体，在同一候选闭环迭代，不以评分或固定轮次决定产品；尚未启动 UI。",
       "actor": "研发",
       "kind": "研究",
       "evidence": [
+        "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223"
       ]
     },
@@ -1546,6 +1562,14 @@
     }
   ],
   "changes": [
+    {
+      "title": "UI 优先的整体迭代和 Luna 交接设计",
+      "detail": "建立唯一阶段性交接合同，两独立入口、同源可编辑演示数据和明确隔离、三个连续任务、UI-first 实施边界、场景增补传播、启动/真实现场证据要求。等待负责人发起 Luna UI 实施；当前只写 GitHub 文档，没有候选、产品底层、固件和 M2 状态改动，不代表正式验收。",
+      "evidence": [
+        "r1-ui-iteration-handoff-20261223",
+        "r1-new-product-research-20261223"
+      ]
+    },
     {
       "title": "两个软件全新设计 · 第三轮完整 UI 与技术选型研究",
       "detail": "在同一权威稿内深化全程 UI 操作、布局/编辑合同、首选 Windows 技术及免费组件、消息与高频数据、SQLite 工程事务/记录分离和后续可操作 UI 的整体迭代方式。明确首选研究路线但无实施授权、未制作 UI 样机、未安装组件或修改产品源代码/固件、未改 M2 正式状态，未实际 Windows/ECU 验证。",
@@ -1875,6 +1899,15 @@
     }
   ],
   "outputs": [
+    {
+      "id": "out-ui-iteration-handoff-20261223",
+      "title": "双软件可操作 UI 整体迭代与 Luna 实施交接合同",
+      "description": "一份 UI 优先隔离候选的执行范围、技术骨架、真实可操作编辑及演示设备、三个连续任务、用户新增场景的迭代闭环和实际交付要求。研究成果，不是已做出的 UI 或实施授权；正式底层未授权。",
+      "sources": [
+        "r1-ui-iteration-handoff-20261223",
+        "r1-new-product-research-20261223"
+      ]
+    },
     {
       "id": "out-product-design-research-20261223",
       "title": "两个独立软件与场景演进研究",
