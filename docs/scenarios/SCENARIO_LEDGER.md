@@ -41,6 +41,8 @@ Contract: [`docs/project-management/UI-REBUILD-20261224.md`](../project-manageme
 ## Verification record
 
 Date: 2026-12-24
+Source candidate commit: `e8c7624698b346f49fb3c99736cb5c11da303746` (single parentless root commit on local `UI-Rebuild`).
+Remote state: branch `UI-Rebuild` was not found. The selected owner account is available through the GitHub connector, but local SSH authenticates as `3105696055`; no push was attempted under that different identity. Publication remains pending an authorized owner credential path.
 
 Commands:
 

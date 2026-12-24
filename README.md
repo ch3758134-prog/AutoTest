@@ -29,6 +29,7 @@ npm run verify
 
 ## Verified on 2026-12-24
 
+- Source root commit: `e8c7624698b346f49fb3c99736cb5c11da303746` (parentless root on local `UI-Rebuild`).
 - `npm run verify` completed successfully: boundary checks and TypeScript checks, 23 unit tests, 1 module test, all three Vite production builds, and 10 Playwright tests.
 - `hosts/windows/AutoTest.Engineering/AutoTest.Engineering.csproj` Release build completed with 0 warnings and 0 errors.
 - `hosts/windows/AutoTest.Production/AutoTest.Production.csproj` Release build completed with 0 warnings and 0 errors.
@@ -40,6 +41,8 @@ Full verification log: `C:\Users\ming\AppData\Local\Temp\AutoTest-UI-Rebuild-Ver
 Engineering host log: `C:\Users\ming\AppData\Local\Temp\AutoTest-UI-Rebuild-Verification\AutoTest.engineering-release-final.log`.
 Production host log: `C:\Users\ming\AppData\Local\Temp\AutoTest-UI-Rebuild-Verification\AutoTest.production-release-final.log`.
 Browser screenshots: `test-results/visual/` (ignored local evidence, not committed).
+
+Remote publication is pending. The selected GitHub account is `ch3758134-prog`, while this Windows Git SSH session authenticates as `3105696055`; no push was made using the unselected identity.
 
 ## Current boundary
 
