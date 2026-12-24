@@ -38,7 +38,7 @@ npm run verify
 - `hosts/windows/AutoTest.Production/AutoTest.Production.csproj` Release build completed with 0 warnings and 0 errors.
 - Both rebuilt Release Windows applications were started from their exact build output directories. `AutoTest · 工程调试` and `AutoTest · 生产检测` had responsive main windows and separate WebView2 profiles under `%LOCALAPPDATA%\AutoTest\UI-Rebuild\engineering|production`.
 - Browser viewport checks and screenshots cover 1366x768, 1920x1080, and 2560x1440. The 1366x768 Engineering home, test editor, and Production screen were visually inspected. This does not cover Windows display scaling or all interactive visual states.
-- The latest module-lab 100,000-frame public-port test completed in 27.52 s, retaining 100,000 of 100,001 total sequence numbers. Its reported JavaScript heap delta was 109.2 MiB; earlier measurements varied, so this is not a stable memory bound. These are local virtual load measurements, not CAN hardware throughput claims.
+- The latest module-lab 100,000-frame public-port test completed in 25.39 s, retaining 100,000 of 100,001 total sequence numbers. Its reported JavaScript heap delta was 47.9 MiB; earlier measurements varied, so this is not a stable memory bound. These are local virtual load measurements, not CAN hardware throughput claims.
 - Vite reports minified chunks above 500 kB in all three app builds. The warning is retained as a performance gap rather than hidden by changing the threshold.
 
 Full verification log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verification\verify-final-candidate.log`.
