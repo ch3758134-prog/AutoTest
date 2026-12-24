@@ -38,3 +38,50 @@ test("module-lab streams a 100k CAN load through the public port without rerende
   await expect(page.locator(".lab-evidence .ant-col").nth(1).getByText("B 实例尚无事件")).toBeVisible();
   await expect(page.getByRole("combobox",{name:"独立实验模块"})).toBeEnabled();
 });
+
+test("UDS 实验端逐项呈现 timeout、partial 与明确预期的 negative",async({page})=>{
+  await page.goto("http://127.0.0.1:4303");
+  const selectScenario=async(label:string)=>{const field=page.getByRole("combobox",{name:"确定性故障场景"});await field.click();await page.getByText(label,{exact:true}).click();await page.getByRole("button",{name:"以场景重建两个实例"}).click();};
+  const selectDiagnosticModule=async()=>{const field=page.getByRole("combobox",{name:"独立实验模块"});await field.fill("diagnostics");await field.press("Enter");};
+  const instance=page.locator(".lab-modules .ant-col").first();
+  const connect=async()=>{await instance.getByRole("button",{name:/连\s*接/}).click();await expect(instance.getByRole("button",{name:/断\s*开/})).toBeVisible();};
+  await selectScenario("诊断超时");await selectDiagnosticModule();await connect();
+  await instance.getByRole("button",{name:"按顺序执行虚拟诊断序列"}).click();
+  await expect(instance.getByText("timeout",{exact:true}).first()).toBeVisible();
+  await expect(instance.getByText(/确定性超时场景/).first()).toBeVisible();
+
+  await selectScenario("诊断否定响应");await selectDiagnosticModule();await connect();
+  const expected=instance.getByRole("combobox",{name:"读取车辆识别号 期望结局"});await expected.click();await page.getByText("指定否定响应",{exact:true}).click();
+  await instance.getByRole("button",{name:"按顺序执行虚拟诊断序列"}).click();
+  await expect(instance.getByText("negative",{exact:true}).first()).toBeVisible();
+  await expect(instance.getByText("协议预期匹配",{exact:true})).toBeVisible();
+
+  await selectScenario("诊断残缺响应");await selectDiagnosticModule();await connect();
+  await instance.getByRole("button",{name:"按顺序执行虚拟诊断序列"}).click();
+  await expect(instance.getByText("partial",{exact:true}).first()).toBeVisible();
+  await expect(instance.getByText("协议预期不匹配",{exact:true})).toBeVisible();
+});
+
+test("烧录模块在虚拟服务中区分完成、校验失败和请求停止",async({page})=>{
+  await page.goto("http://127.0.0.1:4303");
+  const scenario=page.getByRole("combobox",{name:"确定性故障场景"});
+  const setScenario=async(label:string)=>{await scenario.click();await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:label}).click();await page.getByRole("button",{name:"以场景重建两个实例"}).click();};
+  const module=page.getByRole("combobox",{name:"独立实验模块"});
+  const setFlash=async()=>{await module.fill("flash");await module.press("Enter");};
+  const instance=page.locator(".lab-modules .ant-col").first();
+  const prepare=async()=>{await instance.locator('input[aria-label="固件文件"]').setInputFiles({name:"EPB-virtual.hex",mimeType:"text/plain",buffer:Buffer.from(":00000001FF\n")});await instance.getByRole("button",{name:"准备任务"}).click();await expect(instance.getByRole("button",{name:"开始虚拟烧录"})).toBeEnabled();};
+  const advanceFlash=async(count=8)=>{const next=page.getByRole("button",{name:"下一事件"}).first();for(let index=0;index<count;index++)await next.click();};
+
+  await setScenario("正常 EPB 事件流");await setFlash();await prepare();await instance.getByRole("button",{name:"开始虚拟烧录"}).click();await advanceFlash();
+  await expect(instance.getByText("completed",{exact:true})).toBeVisible({timeout:10000});
+  await expect(instance.getByRole("progressbar")).toHaveAttribute("aria-valuenow","100");
+
+  await setScenario("烧录校验失败");await setFlash();await prepare();await instance.getByRole("button",{name:"开始虚拟烧录"}).click();await advanceFlash();
+  await expect(instance.getByText("failed",{exact:true})).toBeVisible({timeout:10000});
+  await expect(instance.getByText("确定性故障注入：虚拟校验失败")).toBeVisible();
+
+  await setScenario("正常 EPB 事件流");await setFlash();await prepare();await instance.getByRole("button",{name:"开始虚拟烧录"}).click();
+  await instance.getByRole("button",{name:"请求停止"}).click();
+  await advanceFlash(1);
+  await expect(instance.getByText("stopped",{exact:true})).toBeVisible({timeout:10000});
+});

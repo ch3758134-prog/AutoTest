@@ -13,7 +13,7 @@ const RecordsWorkbench=React.lazy(()=>import("./WorkbenchModules.js").then(modul
 export function registerCoreModules(){
  if(!findCapability("can.observe"))registerCapability({
   capabilityId:"can.observe",views:["engineering","module-lab"],
-  create(context:CapabilityContext){return{Component:()=> <CanWorkbench scope={context.scope} can={context.ports.can} connection={context.ports.connection} events={context.ports.events}/>,dispose:()=>{}};}
+  create(context:CapabilityContext){return{Component:()=> <CanWorkbench scope={context.scope} can={context.ports.can} connection={context.ports.connection} events={context.ports.events} frameFocus={context.frameFocus}/>,dispose:()=>{}};}
  });
  const modules=[
   ["dbc.definition",DbcWorkbench],

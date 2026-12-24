@@ -82,7 +82,7 @@ describe("virtual runtime",()=>{
     const c={id:id("case-action"),name:"send without assertion",order:1,steps:[action]};
     const saved=await runtime.projects.save(runtime.scope,{...made.value,cases:[c]});expect(saved.ok).toBe(true);
     const accepted=await runtime.tests.run(runtime.scope,made.value.projectId,c.id);expect(accepted.ok).toBe(true);if(!accepted.ok)return;
-    const run=await waitRun(runtime,accepted.value.runId);expect(run.verdict).toBe("not-run");expect(run.steps[0]?.state).toBe("completed");
+    const run=await waitRun(runtime,accepted.value.runId);expect(run.verdict).toBe("not-run");expect(run.steps[0]?.state).toBe("completed");expect(run.steps[0]?.eventSequenceFrom).toBeDefined();expect(run.steps[0]?.eventSequenceTo).toBeGreaterThanOrEqual(run.steps[0]!.eventSequenceFrom!);
     const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value[0]?.verdict).toBe("not-run");if(records.ok){const record=records.value[0]!;expect(record.caseName).toBe(c.name);const noted=await runtime.records.addNote(runtime.scope,record.id,"回看虚拟执行证据");expect(noted.ok&&noted.value.notes).toEqual(["回看虚拟执行证据"]);const exported=await runtime.records.export(runtime.scope,record.id);expect(exported.ok&&exported.value).toContain("回看虚拟执行证据");expect((await runtime.records.delete(runtime.scope,record.id)).ok).toBe(true);const missing=await runtime.records.get(runtime.scope,record.id);expect(missing.ok).toBe(false)}runtime.dispose();
   });
   it("生产读取导入工程并复用同一测试执行判据，且无前置烧录时跳过烧录",async()=>{
@@ -142,6 +142,31 @@ describe("virtual runtime",()=>{
     await a.connection.connect(a.scope,id("virtual-dut-a"));const task=await a.can.startPeriodic(a.scope,{channel:"CAN0",canId:0x730,extended:false,data:[1]},15);expect(task.ok).toBe(true);if(!task.ok)return;
     await a.connection.disconnect(a.scope);expect(a.can.periodicTasks(a.scope)).toHaveLength(0);expect(b.can.periodicTasks(b.scope)).toHaveLength(0);expect(b.connection.get(b.scope).state).toBe("disconnected");a.dispose();b.dispose();
   });
+  it("原始采集归档在新实例中往返保留样本并拒绝不一致元数据",async()=>{
+    const first=createVirtualRuntime({app:"engineering",namespace:"capture-export",scenarioId:"normal",seed:43,clock:new ManualClock(1000)});
+    await first.connection.connect(first.scope,id("virtual-dut-a"));
+    const signalId=id("pressure");const begun=await first.captures.start(first.scope,[signalId],"CAN1 · 波形组 1",["EPB 压力"]);expect(begun.ok).toBe(true);if(!begun.ok)return;
+    const sent=await first.can.sendOnce(first.scope,{channel:"CAN1",canId:0x730,extended:false,data:[1,2,3]});expect(sent.ok&&sent.value.response?.channel).toBe("CAN1");
+    const stopped=await first.captures.stop(first.scope,begun.value.id);expect(stopped.ok).toBe(true);
+    const exported=first.captures.exportJson(first.scope,begun.value.id);expect(exported.ok).toBe(true);if(!exported.ok)return;
+    first.dispose();
+    const second=createVirtualRuntime({app:"engineering",namespace:"capture-import",scenarioId:"empty",seed:44});
+    const imported=await second.captures.importJson(second.scope,exported.value);expect(imported.ok).toBe(true);if(!imported.ok)return;
+    expect(imported.value.id).not.toBe(begun.value.id);expect(imported.value.source).toContain("导入 · CAN1");expect(imported.value.signalNames).toEqual(["EPB 压力"]);const importedSamples=second.captures.querySamples(second.scope,imported.value.id,0,Number.MAX_SAFE_INTEGER,20);expect(importedSamples).toHaveLength(1);expect(importedSamples[0]?.sourceFrameSequence).toBeGreaterThan(0);
+    const legacy=JSON.parse(exported.value) as {capture:Record<string,unknown>};delete legacy.capture.signalIds;delete legacy.capture.signalNames;const legacyImported=await second.captures.importJson(second.scope,JSON.stringify(legacy));expect(legacyImported.ok).toBe(true);if(legacyImported.ok)expect(legacyImported.value.signalNames).toEqual([String(signalId)]);
+    const malformed=JSON.parse(exported.value) as {capture:{sampleCount:number}};malformed.capture.sampleCount++;
+    const rejected=await second.captures.importJson(second.scope,JSON.stringify(malformed));expect(rejected.ok).toBe(false);if(!rejected.ok)expect(rejected.error.code).toBe("invalid-input");
+    second.dispose();
+  });
+  it("烧录任务通过手动虚拟时钟推进至完成或被停止",async()=>{
+    const clock=new ManualClock(2000);const runtime=createVirtualRuntime({app:"module-lab",namespace:"flash-clock",scenarioId:"normal",seed:45,clock});
+    const prepared=await runtime.flash.prepare(runtime.scope,{fileName:"virtual.hex",sizeBytes:8,target:"virtual target",channel:"CAN1"});expect(prepared.ok).toBe(true);if(!prepared.ok)return;
+    expect((await runtime.flash.start(runtime.scope,prepared.value.taskId)).ok).toBe(true);await clock.advanceBy(1000);
+    expect(runtime.flash.get(runtime.scope,prepared.value.taskId)?.state).toBe("completed");
+    const stoppedTask=await runtime.flash.prepare(runtime.scope,{fileName:"stop.hex",sizeBytes:4,target:"virtual target",channel:"CAN1"});expect(stoppedTask.ok).toBe(true);if(!stoppedTask.ok)return;
+    await runtime.flash.start(runtime.scope,stoppedTask.value.taskId);await runtime.flash.requestStop(runtime.scope,stoppedTask.value.taskId);await clock.advanceBy(1000);
+    expect(runtime.flash.get(runtime.scope,stoppedTask.value.taskId)?.state).toBe("stopped");runtime.dispose();
+  });
   it("调试运行在隔离快照中单步、运行到与继续，顺序和判据可重放",async()=>{
     const clock=new ManualClock(500);const runtime=createVirtualRuntime({app:"engineering",namespace:"debug-control",scenarioId:"normal",seed:51,clock});
     const project=await runtime.projects.create(runtime.scope,"debug");expect(project.ok).toBe(true);if(!project.ok)return;
@@ -154,6 +179,6 @@ describe("virtual runtime",()=>{
   it("显式调试跳过只影响本次结果，不把跳过当成 PASS",async()=>{
     const clock=new ManualClock(700);const runtime=createVirtualRuntime({app:"engineering",namespace:"debug-skip",scenarioId:"normal",seed:52,clock});const project=await runtime.projects.create(runtime.scope,"skip");expect(project.ok).toBe(true);if(!project.ok)return;
     const testCase={id:id("skip-case"),name:"skip case",order:1,steps:[{id:id("skip-step"),kind:"assert" as const,name:"must run",input:{actual:1,expected:1}}]};await runtime.projects.save(runtime.scope,{...project.value,cases:[testCase]});const started=await runtime.tests.startDebug(runtime.scope,project.value.projectId,testCase.id);expect(started.ok).toBe(true);if(!started.ok)return;
-    await runtime.tests.skip(runtime.scope,started.value.runId,testCase.steps[0]!.id,"scope check");await clock.advanceBy(40);const result=runtime.tests.get(runtime.scope,started.value.runId)!;expect(result.state).toBe("completed");expect(result.verdict).toBe("not-run");expect(result.steps[0]?.reason).toContain("正式测试内容未更改");runtime.dispose();
+    await runtime.tests.skip(runtime.scope,started.value.runId,testCase.steps[0]!.id,"scope check");await clock.advanceBy(40);const result=runtime.tests.get(runtime.scope,started.value.runId)!;expect(result.state).toBe("completed");expect(result.verdict).toBe("not-run");expect(result.steps[0]?.reason).toContain("正式测试内容未更改");expect(result.steps[0]?.eventSequenceFrom).toBeUndefined();expect(result.steps[0]?.eventSequenceTo).toBeUndefined();runtime.dispose();
   });
 });

@@ -91,7 +91,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 }, "name": { "type": "string", "minLength": 1 },
         "messages": { "type": "array", "items": { "$ref": "#/$defs/dbcMessage" } },
-        "revision": { "type": "integer", "minimum": 1 }, "updatedAt": { "type": "number" }
+        "revision": { "type": "integer", "minimum": 1 }, "updatedAt": { "type": "number" }, "rawText": { "type": "string" }
       }
     },
     "waveReference": {

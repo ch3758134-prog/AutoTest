@@ -42,6 +42,106 @@ test("工程调试从空工程建立可编辑用例，切换时保留草稿并�
  await expect(page.getByRole("textbox",{name:"步骤参数"})).toHaveValue(JSON.stringify({actual:3,expected:3},null,2));
 });
 
+test("测试编排可折叠分支并通过搜索定位嵌套步骤",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"新建工程"}).click();
+ const dialog=page.getByRole("dialog");
+ await dialog.getByPlaceholder("工程名称").fill("Step-Navigation");
+ await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ await page.getByPlaceholder("用例名称").fill("分支导航");
+ await page.getByRole("button",{name:"新增用例"}).click();
+ const kind=page.getByRole("combobox",{name:"新增步骤类型"});
+ await kind.fill("IF / ELSE");await kind.press("Enter");
+ await page.getByRole("button",{name:"插入步骤"}).click();
+ await expect(page.getByRole("treeitem")).toHaveCount(1);
+ const target=page.getByRole("combobox",{name:"步骤插入位置"});
+ await target.click();await target.press("ArrowDown");await target.press("Enter");
+ await expect(target).toHaveAttribute("aria-expanded","false");
+ await kind.fill("CAN 观察窗口");await kind.press("Enter");
+ await page.getByRole("button",{name:"插入步骤"}).click();
+ await expect(page.getByRole("treeitem")).toHaveCount(2);
+ await expect(page.getByText(/^else/)).toBeVisible();
+ const search=page.getByRole("textbox",{name:"搜索测试步骤"});
+ await search.fill("观察 CAN");
+ await expect(page.getByRole("treeitem")).toHaveCount(2);
+ await expect(page.getByText(/^else/)).toHaveCount(0);
+ await expect(page.getByText(/then/).first()).toBeVisible();
+ await search.clear();
+ await page.getByRole("button",{name:"收起 条件分支 1"}).click();
+ await expect(page.getByRole("treeitem")).toHaveCount(1);
+ await page.getByRole("button",{name:"展开 条件分支 1"}).click();
+ await expect(page.getByRole("treeitem")).toHaveCount(2);
+ await page.getByRole("button",{name:"收起 条件分支 1"}).click();
+ await search.fill("观察 CAN");
+ await expect(page.getByRole("treeitem")).toHaveCount(2);
+ await search.clear();
+ await expect(page.getByRole("treeitem")).toHaveCount(1);
+});
+
+test("调试快照通过结构化暂停状态支持运行到、跳过和继续",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"新建工程"}).click();
+ const dialog=page.getByRole("dialog");
+ await dialog.getByPlaceholder("工程名称").fill("Debug-Controls");
+ await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ await page.getByPlaceholder("用例名称").fill("调试控制");
+ await page.getByRole("button",{name:"新增用例"}).click();
+ const kind=page.getByRole("combobox",{name:"新增步骤类型"});
+ await kind.fill("CAN 观察窗口");await kind.press("Enter");
+ await page.getByRole("button",{name:"插入步骤"}).click();
+ await page.getByRole("button",{name:"插入步骤"}).click();
+ await kind.fill("显式判据");await kind.press("Enter");
+ await page.getByRole("button",{name:"插入步骤"}).click();
+ await page.getByRole("treeitem").nth(2).locator(".step-select").click();
+ await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({actual:3,expected:3},null,2));
+ await page.getByRole("button",{name:"应用并保存"}).click();
+ await page.getByRole("button",{name:"调试暂停启动"}).click();
+ await expect(page.getByRole("button",{name:/继\s*续/})).toBeEnabled();
+ await page.getByRole("treeitem").nth(0).locator(".step-select").click();
+ await page.getByRole("button",{name:"运行到选中步骤"}).click();
+ await expect(page.getByText(/已运行到步骤/)).toBeVisible();
+ await expect(page.getByRole("button",{name:/继\s*续/})).toBeEnabled();
+ await page.getByRole("treeitem").nth(1).locator(".step-select").click();
+ await page.getByRole("button",{name:"本次调试跳过"}).click();
+ await expect(page.getByRole("button",{name:/继\s*续/})).toBeEnabled();
+ await page.getByRole("button",{name:/继\s*续/}).click();
+ await expect(page.getByText("completed · not-run",{exact:true})).toBeVisible({timeout:10000});
+ await expect(page.getByText(/本次调试存在显式跳过/)).toBeVisible();
+ await expect(page.getByText("PASS",{exact:true})).toHaveCount(0);
+});
+
+test("运行开始后修改测试只影响下一次输入快照",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"新建工程"}).click();
+ const dialog=page.getByRole("dialog");
+ await dialog.getByPlaceholder("工程名称").fill("Run-Snapshot-Boundary");
+ await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ await page.getByPlaceholder("用例名称").fill("固定输入快照");
+ await page.getByRole("button",{name:"新增用例"}).click();
+ const kind=page.getByRole("combobox",{name:"新增步骤类型"});
+ await kind.fill("显式判据");await kind.press("Enter");
+ await page.getByRole("button",{name:"插入步骤"}).click();
+ const params=JSON.stringify({actual:1,expected:1},null,2);
+ await page.getByRole("textbox",{name:"步骤参数"}).fill(params);
+ await page.getByRole("button",{name:"应用并保存"}).click();
+
+ await page.getByRole("button",{name:"调试暂停启动"}).click();
+ await expect(page.getByRole("button",{name:/继\s*续/})).toBeEnabled();
+ await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({actual:2,expected:1},null,2));
+ await page.getByRole("button",{name:"应用并保存"}).click();
+ await page.getByRole("button",{name:/继\s*续/}).click();
+ await expect(page.getByText("completed · pass",{exact:true})).toBeVisible({timeout:10000});
+ await expect(page.locator(".run-summary")).toContainText('"actual": 1');
+
+ await page.getByRole("button",{name:"运行当前用例"}).click();
+ await expect(page.locator(".run-summary").getByText("failed · fail",{exact:true})).toBeVisible({timeout:10000});
+ await expect(page.locator(".run-summary")).toContainText('"actual": 2');
+ await expect(page.getByText("PASS",{exact:true})).toHaveCount(0);
+});
+
 test("工程调试导出的项目交换件进入独立生产软件并复用同一测试内容",async({page,context})=>{
  await page.goto("http://127.0.0.1:4301");
  await page.getByRole("button",{name:"新建工程"}).click();
@@ -102,6 +202,15 @@ test("UDS 编辑并保存多步预设，顺序运行后保留每步的实际协�
  await expect(results.getByText("协议预期匹配").first()).toBeVisible();
  await expect(results.getByText("59 02 08")).toBeVisible();
  await expect(page.getByText(/测试功能结论必须由单独的明确判据/)).toBeVisible();
+ const historyRow=page.getByRole("table").last().getByRole("row").filter({hasText:"22 F1 90"});
+ await expect(historyRow).toContainText("CAN1");
+ await expect(historyRow).toContainText("7E0");
+ await expect(historyRow).toContainText("7E8");
+ await historyRow.getByRole("button",{name:"复用请求"}).click();
+ await expect(page.getByRole("textbox",{name:"诊断步骤名称"})).toHaveValue("重用历史请求 3");
+ await expect(page.getByRole("textbox",{name:"诊断请求字节"})).toHaveValue("22 F1 90");
+ await expect(page.getByRole("textbox",{name:"请求 CAN ID"})).toHaveValue("7E0");
+ await expect(page.getByRole("textbox",{name:"响应 CAN ID"})).toHaveValue("7E8");
 });
 
 test("CAN 单发、周期停止、观察暂停与历史浏览都由同一运行端口驱动",async({page})=>{
@@ -124,6 +233,41 @@ test("CAN 单发、周期停止、观察暂停与历史浏览都由同一运行�
  await expect(page.getByText("当前没有运行周期任务")).toBeVisible();
 });
 
+test("首次虚拟枚举后可选第二工位并断开重连",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ const channel=page.getByRole("combobox",{name:"虚拟工位通道"});
+ await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ await expect(page.getByText("已连接 虚拟工位 A",{exact:true}).first()).toBeVisible();
+ await page.getByRole("button",{name:"断开工位"}).click();
+ await expect(page.getByRole("button",{name:"连接虚拟工位"})).toBeEnabled();
+ await channel.click();
+ await page.getByText(/虚拟工位 B · CAN0 250/).click();
+ await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ await expect(page.getByText("已连接 虚拟工位 B",{exact:true}).first()).toBeVisible();
+ await expect(page.getByText(/CAN0 250.*CAN1 500/).first()).toBeVisible();
+ await page.getByRole("button",{name:"断开工位"}).click();
+ await expect(page.getByRole("button",{name:"连接虚拟工位"})).toBeEnabled();
+});
+
+test("CAN 草稿拒绝部分解析的十六进制输入，修正后才进入发送记录",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ await page.getByRole("button",{name:"新增帧"}).click();
+ const canId=page.getByRole("textbox",{name:"发送帧 2 CAN ID"});
+ const data=page.getByRole("textbox",{name:"发送帧 2 DATA (HEX)"});
+ await canId.fill("7E0garbage");
+ await data.fill("00 20 0G");
+ const received=page.locator(".can-pane").last();
+ await page.getByRole("button",{name:"单次发送当前帧"}).click();
+ await expect(page.getByText(/1–8 个十六进制数据字节/)).toBeVisible();
+ await expect(received.getByRole("row").filter({hasText:"TX"})).toHaveCount(0);
+ await canId.fill("7E0");
+ await data.fill("00 20 00 32");
+ await page.getByRole("button",{name:"单次发送当前帧"}).click();
+ await expect(received.getByRole("row").filter({hasText:"TX"})).toHaveCount(1);
+ await expect(received.getByRole("row").filter({hasText:"TX"}).last()).toContainText("7E0");
+});
+
 test("20 Key 与台架状态经独立虚拟实例分别显示触发和反馈",async({page})=>{
  await page.goto("http://127.0.0.1:4301");
  await page.getByRole("button",{name:"手动台架"}).click();
@@ -135,6 +279,65 @@ test("20 Key 与台架状态经独立虚拟实例分别显示触发和反馈",as
  await page.getByRole("button",{name:"虚拟 IGN OFF"}).click();
  await expect(page.locator(".feedback-grid")).toContainText("ON");
  await expect(page.getByText("触发记录不是电气测量或机械到位证据。")).toBeVisible();
+});
+
+test("DBC 原始扩展行在参数编辑、保存、关闭和重开后保持完整",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"DBC"}).click();
+ const dbc=page.getByRole("textbox",{name:"DBC 原始内容"});
+ const rawDbc=['VERSION "UI-Rebuild virtual sample"','BO_ 1794 EPB_Status: 8 ECU',' SG_ Pressure : 0|16@1+ (0.1,0) [0|6553.5] "bar" ECU',' SG_ MotorCurrent : 16|16@1+ (0.01,0) [0|655.35] "A" ECU','CM_ SG_ 1794 Pressure "preserve this comment";','VAL_ 1794 Pressure 0 "off" 1 "on";',''].join("\n");
+ await dbc.fill(rawDbc);
+ await page.getByRole("button",{name:"载入 / 重新解析"}).click();
+ await expect(page.getByRole("row").filter({hasText:"EPB_Status"})).toBeVisible();
+ await page.getByRole("spinbutton",{name:"Pressure Factor"}).fill("0.2");
+ await page.getByRole("spinbutton",{name:"Pressure Offset"}).fill("1.25");
+ await page.getByRole("button",{name:"保存定义修订"}).click();
+ await expect(page.getByRole("alert")).toContainText("已保存修订 r2");
+ await page.getByRole("button",{name:"CAN / 实时观察"}).click();
+ await page.getByRole("button",{name:"DBC"}).click();
+ await expect(page.getByText("DBC 与信号",{exact:true})).toBeVisible();
+ const savedSelect=page.getByRole("combobox",{name:"已保存 DBC 定义"});
+ await savedSelect.click();
+ await savedSelect.press("ArrowDown");
+ await savedSelect.press("Enter");
+ await expect(page.getByRole("alert")).toContainText("已重新打开 EPB-virtual.dbc · r2");
+ await expect(page.getByRole("spinbutton",{name:"Pressure Factor"})).toHaveValue("0.2");
+ await expect(page.getByRole("spinbutton",{name:"Pressure Offset"})).toHaveValue("1.25");
+ await expect(dbc).toContainText('CM_ SG_ 1794 Pressure "preserve this comment";');
+ await expect(dbc).toContainText('VAL_ 1794 Pressure 0 "off" 1 "on";');
+ await expect(dbc).toContainText('SG_ Pressure : 0|16@1+ (0.2,1.25)');
+ await page.reload();
+ await page.getByRole("button",{name:"DBC"}).click();
+ await expect(page.getByText("DBC 与信号",{exact:true})).toBeVisible();
+ const reopenedSelect=page.getByRole("combobox",{name:"已保存 DBC 定义"});
+ await reopenedSelect.click();
+ await reopenedSelect.press("ArrowDown");
+ await reopenedSelect.press("Enter");
+ await expect(page.getByRole("alert")).toContainText("已重新打开 EPB-virtual.dbc · r2");
+ await expect(page.getByRole("spinbutton",{name:"Pressure Factor"})).toHaveValue("0.2");
+ await expect(page.getByRole("spinbutton",{name:"Pressure Offset"})).toHaveValue("1.25");
+ await expect(dbc).toContainText('CM_ SG_ 1794 Pressure "preserve this comment";');
+ await expect(dbc).toContainText('VAL_ 1794 Pressure 0 "off" 1 "on";');
+});
+
+test("DBC 实时信号解释可回到准确的 CAN 原始帧",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ await expect(page.getByRole("button",{name:"断开工位"})).toBeVisible();
+ await page.getByRole("button",{name:"DBC"}).click();
+ const dbc=page.getByRole("textbox",{name:"DBC 原始内容"});
+ const rawDbc=['VERSION "UI-Rebuild virtual live signal"','BO_ 2566869031 EPB_Status: 8 ECU',' SG_ Pressure : 0|16@1+ (0.1,0) [0|6553.5] "bar" ECU',''].join("\n");
+ await dbc.fill(rawDbc);
+ await page.getByRole("button",{name:"载入 / 重新解析"}).click();
+ await expect(page.getByText("819.2",{exact:true})).toBeVisible();
+ const sourceNavigation=page.getByRole("button",{name:"定位原始帧"});
+ await expect(sourceNavigation).toBeEnabled();
+ await sourceNavigation.click();
+ await expect(page.getByText(/已定位原始帧 #1/)).toBeVisible();
+ const sourceFrame=page.locator("tr.frame-focused");
+ await expect(sourceFrame).toBeVisible();
+ await expect(sourceFrame).toContainText("CAN1");
+ await expect(sourceFrame).toContainText("RX");
 });
 
 test("测试运行进入真实记录端口后可查阅、备注、导出并确认删除",async({page})=>{
@@ -171,4 +374,57 @@ test("测试运行进入真实记录端口后可查阅、备注、导出并确�
  await expect(confirm).toContainText("不能撤销");
  await confirm.getByRole("button",{name:/删\s*除记录/}).click();
  await expect(page.getByText("0 / 0 条")).toBeVisible();
+});
+
+test("双波形组隔离通道来源、游标草稿和参考比较",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ await expect(page.getByRole("button",{name:"断开工位"})).toBeVisible();
+ await page.getByRole("button",{name:/波\s*形/}).click();
+ const signalGroup1=page.getByRole("combobox",{name:"波形组 1 信号选择"}); await signalGroup1.fill("电机电流"); await signalGroup1.press("Enter");
+ await page.getByRole("spinbutton",{name:"波形组 1 时间零点 (ms)"}).fill("500");
+ await page.getByRole("spinbutton",{name:"波形组 1 游标 A (ms)"}).fill("-500");
+ await page.getByRole("spinbutton",{name:"波形组 1 游标 B (ms)"}).fill("-100");
+ await page.getByRole("button",{name:"新增波形组"}).click();
+ const signalGroup2=page.getByRole("combobox",{name:"波形组 2 信号选择"}); await signalGroup2.fill("电机电流"); await signalGroup2.press("Enter");
+ await page.getByRole("spinbutton",{name:"波形组 2 时间零点 (ms)"}).fill("500");
+ await page.getByRole("spinbutton",{name:"波形组 2 游标 A (ms)"}).fill("-500");
+ await page.getByRole("spinbutton",{name:"波形组 2 游标 B (ms)"}).fill("-100");
+ await page.getByRole("button",{name:"新增波形组"}).click();
+ const sourceGroup3=page.getByRole("combobox",{name:"波形组 3 数据来源"}); await sourceGroup3.click(); await page.getByText("CAN0 虚拟信号",{exact:true}).click();
+ await page.getByRole("button",{name:"开始全部波形组采集"}).click();
+ await expect(page.getByText(/已开始 3 组虚拟采集/)).toBeVisible();
+ await page.getByRole("button",{name:"CAN \/ 实时观察"}).click();
+ await page.getByRole("button",{name:"单次发送当前帧"}).click();
+ const frameChannelInput=page.getByRole("combobox",{name:"状态请求 CAN 通道"}); await frameChannelInput.click(); await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:"CAN0"}).click(); await expect(frameChannelInput.locator("xpath=ancestor::td[1]")).toContainText("CAN0");
+ await page.getByRole("button",{name:"单次发送当前帧"}).click();
+ await page.getByRole("button",{name:/波\s*形/}).click();
+ await page.getByRole("button",{name:"定位 A 原始帧"}).first().click();
+ await expect(page.getByText(/已定位原始帧 #\d+/)).toBeVisible();
+ const sourceFrame=page.locator("tr.frame-focused"); await expect(sourceFrame).toBeVisible(); await expect(sourceFrame).toContainText("CAN1"); await expect(sourceFrame).toContainText("RX");
+ await page.getByRole("button",{name:/波\s*形/}).click();
+ await expect(page.getByRole("status",{name:"波形组 1 游标读数"})).toContainText(/原始 [1-9][0-9]* 点/);
+ await expect(page.getByRole("status",{name:"波形组 2 游标读数"})).toContainText(/原始 [1-9][0-9]* 点/);
+ await expect(page.getByRole("status",{name:"波形组 3 游标读数"})).toContainText("原始 0 点");
+ await expect(page.getByRole("spinbutton",{name:"波形组 1 游标 A (ms)"})).toHaveValue("-500");
+ await expect(page.getByRole("spinbutton",{name:"波形组 2 游标 A (ms)"})).toHaveValue("-500");
+ await expect(page.getByRole("status",{name:"波形组 1 游标读数"})).toContainText("A 帧 #");
+ await expect(page.getByRole("status",{name:"波形组 1 游标读数"})).toContainText("原始 2 点");
+ await page.getByRole("spinbutton",{name:"波形组 1 裁剪起点 (ms)"}).fill("-500");
+ await page.getByRole("spinbutton",{name:"波形组 1 裁剪终点 (ms)"}).fill("-100");
+ await page.getByRole("checkbox",{name:"波形组 1 显示裁剪"}).check();
+ await expect(page.getByRole("status",{name:"波形组 1 游标读数"})).toContainText("显示 2 点");
+ await page.getByRole("button",{name:"结束全部波形组采集"}).click();
+ await page.getByRole("button",{name:"保存本组 A/B 为参考"}).first().click();
+ const targetGroup=page.getByRole("combobox",{name:"比较目标波形组"}); await targetGroup.click(); await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:"波形组 2 · EPB 压力"}).click();
+ await page.getByRole("button",{name:"比较选中组"}).click();
+ await expect(page.getByLabel("波形比较结果")).toContainText('"verdict": "pass"');
+ const downloadPromise=page.waitForEvent("download"); await page.getByRole("button",{name:"导出本组原始采集"}).first().click(); const download=await downloadPromise; const archivePath=await download.path(); expect(archivePath).toBeTruthy();
+ await page.reload();
+ await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ await page.getByRole("button",{name:/波\s*形/}).click();
+ await page.locator('input[aria-label="导入原始采集 JSON"]').setInputFiles(archivePath!);
+ await expect(page.getByRole("status",{name:"波形组 1 游标读数"})).toContainText(/原始 [1-9][0-9]* 点/);
+ await page.locator('input[aria-label="导入原始采集 JSON"]').setInputFiles({name:"invalid-capture.json",mimeType:"application/json",buffer:Buffer.from('{"schemaVersion":1,"capture":{},"samples":[],"signalIds":[]}')});
+ await expect(page.getByText("原始采集元数据、状态或信号索引不一致")).toBeVisible();
 });
