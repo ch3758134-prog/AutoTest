@@ -79,6 +79,45 @@ test("测试编排可折叠分支并通过搜索定位嵌套步骤",async({page}
  await expect(page.getByRole("treeitem")).toHaveCount(1);
 });
 
+test("IF 两支、SWITCH CASE 与 LOOP body 可独立插入并保存重开",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"新建工程"}).click();
+ const dialog=page.getByRole("dialog");
+ await dialog.getByPlaceholder("工程名称").fill("Nested-Branches");
+ await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ await page.getByPlaceholder("用例名称").fill("分支结构回归");
+ await page.getByRole("button",{name:"新增用例"}).click();
+ const kind=page.getByRole("combobox",{name:"新增步骤类型"});
+ const target=page.getByRole("combobox",{name:"步骤插入位置"});
+ const chooseTarget=async(label:string)=>{await target.click();await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:label}).click();};
+ const insert=async(type:string,targetLabel:string,name:string,input:Record<string,unknown>)=>{
+  await kind.fill(type);await kind.press("Enter");await chooseTarget(targetLabel);
+  await page.getByRole("button",{name:"插入步骤"}).click();
+  await page.getByRole("textbox",{name:"步骤名称"}).fill(name);
+  await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify(input,null,2));
+  await page.getByRole("button",{name:"应用并保存"}).click();
+  return name;
+ };
+ const ifName=await insert("IF / ELSE","用例末尾（顶层）","压力分流",{actual:true,expected:true});
+ await insert("显式判据",`${ifName} / then`,"THEN 压力判据",{actual:4,expected:4});
+ await insert("CAN 观察窗口",`${ifName} / else`,"ELSE 观察窗口",{milliseconds:50});
+ const switchName=await insert("SWITCH / CASE","用例末尾（顶层）","状态分支",{selector:2});
+ await insert("按键动作",`${switchName} / CASE 2`,"CASE 2 按键",{mask:4});
+ const loopName=await insert("LOOP","用例末尾（顶层）","两次观察",{count:2});
+ await insert("CAN 观察窗口",`${loopName} / 循环体`,"循环内观察",{milliseconds:10});
+ await page.locator(".steps-card").getByRole("button",{name:"保存工程"}).click();
+ await page.reload();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ await expect(page.getByRole("treeitem")).toHaveCount(7);
+ await expect(page.getByText("then · true",{exact:true})).toBeVisible();
+ await expect(page.getByText("else · false",{exact:true})).toBeVisible();
+ await expect(page.getByText("CASE 2 · 2",{exact:true})).toBeVisible();
+ for(const name of ["THEN 压力判据","ELSE 观察窗口","CASE 2 按键","循环内观察"])await expect(page.getByText(name,{exact:true})).toBeVisible();
+ await page.getByRole("treeitem").getByRole("button").filter({hasText:"THEN 压力判据"}).click();
+ await expect(page.getByRole("textbox",{name:"步骤参数"})).toHaveValue(JSON.stringify({actual:4,expected:4},null,2));
+});
+
 test("调试快照通过结构化暂停状态支持运行到、跳过和继续",async({page})=>{
  await page.goto("http://127.0.0.1:4301");
  await page.getByRole("button",{name:"新建工程"}).click();
@@ -216,6 +255,7 @@ test("UDS 编辑并保存多步预设，顺序运行后保留每步的实际协�
 test("CAN 单发、周期停止、观察暂停与历史浏览都由同一运行端口驱动",async({page})=>{
  await page.goto("http://127.0.0.1:4301");
  await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ await expect(page.getByRole("button",{name:"断开工位"})).toBeEnabled();
  await expect(page.getByRole("button",{name:"断开工位"})).toBeVisible();
  await page.getByRole("button",{name:"单次发送当前帧"}).click();
  await expect(page.getByRole("row").filter({hasText:"18FF5027"}).last()).toBeVisible();
@@ -247,6 +287,44 @@ test("首次虚拟枚举后可选第二工位并断开重连",async({page})=>{
  await expect(page.getByText(/CAN0 250.*CAN1 500/).first()).toBeVisible();
  await page.getByRole("button",{name:"断开工位"}).click();
  await expect(page.getByRole("button",{name:"连接虚拟工位"})).toBeEnabled();
+});
+
+test("CAN 按 ID 筛选、聚合观察并区分单任务与全部停止",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ await expect(page.locator(".ant-tag").filter({hasText:"已连接 虚拟工位 A"})).toBeVisible();
+ const sendPane=page.locator(".can-pane").first();
+ await page.getByRole("button",{name:"新增帧"}).click();
+ const addedId=sendPane.getByRole("textbox",{name:"发送帧 2 CAN ID"});
+ const addedData=sendPane.getByRole("textbox",{name:"发送帧 2 DATA (HEX)"});
+ await expect(addedId).toBeVisible();
+ await addedId.fill("7E1");
+ await addedData.fill("01 02 03");
+ await page.getByRole("button",{name:"单次发送当前帧"}).click();
+ const receivePane=page.locator(".can-pane").last();
+ const filter=page.getByRole("searchbox",{name:"筛选 CAN 帧"});
+ await filter.fill("7E1");
+ await expect(receivePane.getByRole("row").filter({hasText:"7E1"})).toHaveCount(2);
+ await expect(receivePane.getByRole("row").last()).toContainText("7E1");
+ await expect(receivePane.getByText("18FF5027")).toHaveCount(0);
+ const aggregate=receivePane.getByRole("switch");
+ await aggregate.click();
+ await expect(receivePane.getByRole("row").filter({hasText:"0x7E1"})).toBeVisible();
+ await aggregate.click();
+
+ const frameSelection=sendPane.getByRole("radio");
+ await frameSelection.nth(0).click();
+ await page.getByRole("button",{name:"启动当前帧周期"}).click();
+ await expect(sendPane.getByRole("button",{name:"停止此任务"})).toHaveCount(1);
+ await frameSelection.nth(1).click();
+ await page.getByRole("button",{name:"启动当前帧周期"}).click();
+ await expect(sendPane.getByRole("button",{name:"停止此任务"})).toHaveCount(2);
+ const taskRows=sendPane.locator(".ant-table-tbody").last().getByRole("row");
+ await taskRows.filter({hasText:"0x7E1"}).getByRole("button",{name:"停止此任务"}).click();
+ await expect(sendPane.getByRole("button",{name:"停止此任务"})).toHaveCount(1);
+ await sendPane.getByRole("button",{name:"停止全部周期"}).click();
+ await expect(sendPane.getByRole("button",{name:"停止此任务"})).toHaveCount(0);
+ await expect(sendPane.getByText("当前没有运行周期任务")).toBeVisible();
 });
 
 test("CAN 草稿拒绝部分解析的十六进制输入，修正后才进入发送记录",async({page})=>{
