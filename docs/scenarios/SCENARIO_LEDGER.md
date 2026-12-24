@@ -41,7 +41,7 @@ Contract: [`docs/project-management/UI-REBUILD-20261224.md`](../project-manageme
 ## Verification record
 
 Date: 2026-12-24
-Source root commit: `e8c7624698b346f49fb3c99736cb5c11da303746` (parentless root on local `UI-Rebuild`; current implementation commits are descendants). Candidate and publication status will be recorded with final verification evidence.
+Source root commit: `e8c7624698b346f49fb3c99736cb5c11da303746` (parentless root on local `UI-Rebuild`; current implementation commits are descendants). The selected owner-account GitHub connector cannot create a parentless commit because its commit API requires a parent SHA. Local SSH authenticates as `3105696055`, not the selected owner, and was not used. No remote ref was changed.
 
 Commands:
 

@@ -46,7 +46,7 @@ Engineering host log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verificat
 Production host log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verification\AutoTest.Production-release-final.log`.
 Browser screenshots: `test-results/visual/` (ignored local evidence, not committed).
 
-Remote publication status is recorded in the delivery report after the candidate commit is created and the owner-account branch ref is checked.
+Remote `UI-Rebuild` is absent in the selected `ch3758134-prog` GitHub account. The connected GitHub commit tool requires a parent SHA and cannot create the required parentless first commit. Local GitHub SSH authenticates as `3105696055`, not the selected account, so it was not used. No remote branch or other ref was changed.
 
 ## Current boundary
 
