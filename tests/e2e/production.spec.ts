@@ -67,6 +67,23 @@ test("重叠扫码映射明确阻断 START，修正映射后保留原扫码重�
  await expect(page.getByText("COLLIDE-UNIT-0001",{exact:true}).last()).toBeVisible();
 });
 
+test("已保存映射指向未导入工程时阻断 START，导入原交换件后可恢复匹配",async({page})=>{
+ await page.goto("http://127.0.0.1:4302");
+ const dependencyProject={...project,projectId:"project-missing-dependency",name:"依赖恢复工程",matchMarkers:["DEPENDENCY-RECOVERY"]};
+ const exchange=JSON.stringify(dependencyProject);
+ await page.locator('input[type=file]').setInputFiles({name:"DEPENDENCY-RECOVERY.json",mimeType:"application/json",buffer:Buffer.from(exchange)});
+ await page.getByRole("button",{name:"工位设置"}).click();await page.getByRole("button",{name:"新增识别映射"}).click();await page.getByRole("dialog").locator(".ant-modal-footer button").last().click();
+ await page.evaluate(projectId=>new Promise<void>((resolve,reject)=>{
+  const request=indexedDB.open("autotest-ui-rebuild:production-default-v1");
+  request.onerror=()=>reject(request.error??new Error("production IndexedDB open failed"));
+  request.onsuccess=()=>{const db=request.result;const transaction=db.transaction("entries","readwrite");transaction.objectStore("entries").delete(`project/${projectId}`);transaction.oncomplete=()=>{db.close();resolve()};transaction.onerror=()=>{db.close();reject(transaction.error??new Error("production project delete failed"))};};
+ }),dependencyProject.projectId);
+ await page.reload();const scan=page.getByRole("textbox",{name:"完整扫码内容"});await scan.fill("DEPENDENCY-RECOVERY-UNIT-001");await page.getByRole("button",{name:"扫码匹配"}).click();
+ await expect(page.locator(".production-main .ant-alert-error .ant-alert-description")).toContainText("扫码映射指向不存在或未导入的工程");await expect(scan).toHaveValue("DEPENDENCY-RECOVERY-UNIT-001");await expect(page.getByRole("button",{name:"START"})).toBeDisabled();
+ await page.locator('input[type=file]').setInputFiles({name:"DEPENDENCY-RECOVERY.json",mimeType:"application/json",buffer:Buffer.from(exchange)});await expect(page.getByText("依赖恢复工程",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"扫码匹配"}).click();await expect(page.getByText("等待操作员开始本次完整流程")).toBeVisible();await expect(page.getByRole("button",{name:"START"})).toBeEnabled();await expect(scan).toHaveValue("DEPENDENCY-RECOVERY-UNIT-001");
+});
+
 test("生产工位映射与已导入工程跨应用刷新保留并可再次匹配",async({page})=>{
  await page.goto("http://127.0.0.1:4302");
  const persistedProject={...project,projectId:"project-persisted-station",name:"恢复工程",matchMarkers:["PERSIST-EPB"]};
