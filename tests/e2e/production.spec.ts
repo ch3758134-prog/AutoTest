@@ -25,3 +25,41 @@ test("生产独立维护工位映射，完整扫码后等待显式 START 并归�
  await expect(page.getByText("pass",{exact:true}).first()).toBeVisible();
  await expect(page.getByText(/EPB-E2E-20261224-001/).last()).toBeVisible();
 });
+
+test("确定性准备超时不放行 START 流程并归档未执行记录",async({page})=>{
+ await page.goto("http://127.0.0.1:4302/?scenario=preparation-timeout");
+ const timeoutProject={...project,projectId:"project-preparation-timeout",name:"准备超时工程",matchMarkers:["PREP-TIMEOUT"]};
+ await page.locator('input[type=file]').setInputFiles({name:"PREP-TIMEOUT.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(timeoutProject))});
+ await page.getByRole("button",{name:"工位设置"}).click();
+ await page.getByRole("button",{name:"新增识别映射"}).click();
+ await page.getByPlaceholder("在完整扫码内容中查找的固定标记").fill("PREP-TIMEOUT");
+ await page.getByRole("combobox").last().click();
+ await page.getByRole("combobox").last().press("Enter");
+ await page.getByRole("dialog").locator(".ant-modal-footer button").last().click();
+ await page.getByRole("textbox",{name:"完整扫码内容"}).fill("PREP-TIMEOUT-20261224-001");
+ await page.getByRole("button",{name:"扫码匹配"}).click();
+ await page.getByRole("button",{name:"START"}).click();
+ await expect(page.locator(".production-main .ant-alert-error .ant-alert-description")).toContainText("确定性准备超时",{timeout:10000});
+ await expect(page.getByRole("button",{name:"START"})).toBeDisabled();
+ await expect(page.locator(".record-list")).toContainText("not-run");
+ await expect(page.locator(".record-list")).toContainText("未收到虚拟 ECU 确认");
+});
+
+test("确定性烧录失败显示实际虚拟进度并阻止测试放行",async({page})=>{
+ await page.goto("http://127.0.0.1:4302/?scenario=flash-failure");
+ const flashProject={...project,projectId:"project-flash-failure",name:"烧录失败工程",matchMarkers:["FLASH-FAIL"],preFlash:{fileName:"EPB_APP.hex",target:"ECU CAN1"}};
+ await page.locator('input[type=file]').setInputFiles({name:"FLASH-FAIL.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(flashProject))});
+ await page.getByRole("button",{name:"工位设置"}).click();
+ await page.getByRole("button",{name:"新增识别映射"}).click();
+ await page.getByPlaceholder("在完整扫码内容中查找的固定标记").fill("FLASH-FAIL");
+ await page.getByRole("combobox").last().click();
+ await page.getByRole("combobox").last().press("Enter");
+ await page.getByRole("dialog").locator(".ant-modal-footer button").last().click();
+ await page.getByRole("textbox",{name:"完整扫码内容"}).fill("FLASH-FAIL-20261224-001");
+ await page.getByRole("button",{name:"扫码匹配"}).click();
+ await page.getByRole("button",{name:"START"}).click();
+ await expect(page.locator(".production-main .ant-alert-error .ant-alert-description")).toContainText("确定性故障注入：虚拟校验失败",{timeout:10000});
+ await expect(page.getByText("fail",{exact:true}).first()).toBeVisible();
+ await expect(page.getByRole("button",{name:"START"})).toBeDisabled();
+ await expect(page.locator(".record-list")).toContainText("确定性故障注入：虚拟校验失败");
+});

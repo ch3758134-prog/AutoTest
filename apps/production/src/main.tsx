@@ -6,7 +6,9 @@ import type{DemoProject,ProductionSnapshot,ProductionStationSettings,RecordEntry
 import{createVirtualRuntime,createVirtualStore}from"@autotest/virtual";
 import{VirtualShell,SectionTitle}from"@autotest/ui";
 import"./style.css";
-const runtime=createVirtualRuntime({app:"production",namespace:"production-default-v1",scenarioId:"normal",seed:0x8021});
+const scenarioOptions=["normal","preparation-timeout","diagnostic-nrc","diagnostic-timeout","diagnostic-partial","flash-failure"] as const;
+const requestedScenario=new URLSearchParams(window.location.search).get("scenario");
+const runtime=createVirtualRuntime({app:"production",namespace:"production-default-v1",scenarioId:scenarioOptions.find(value=>value===requestedScenario)??"normal",seed:0x8021});
 const stationStore=createVirtualStore("production-settings-v1");
 function ProductionContent(){
  const{message:toast}=AntdApp.useApp();
