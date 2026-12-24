@@ -14,6 +14,7 @@
       ],
       "documents": [
         "docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md",
+        "docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md",
         "AGENTS.md",
         "docs/project-management/current/README.md",
         "docs/project-management/current/PROJECT_MANAGEMENT.json",
@@ -32,6 +33,7 @@
       ],
       "documents": [
         "docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md",
+        "docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md",
         "HOST/AutoTest.sln",
         "HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs",
         "HOST/src/AutoTest.Application/TestExecution/RealTestWorkbenchService.Project.cs",
@@ -58,6 +60,7 @@
       ],
       "documents": [
         "docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md",
+        "docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md",
         "HOST/src/AutoTest.Projects/Workspace/ProjectWorkspaceService.cs",
         "HOST/src/AutoTest.Projects/Workspace/LocalResourceLibrary.cs",
         "HOST/src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs",
@@ -92,6 +95,7 @@
       ],
       "documents": [
         "docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md",
+        "docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md",
         "HOST/src/AutoTest.Desktop/Shell/AutomaticTestHomeViewModel.Run.cs",
         "HOST/src/AutoTest.Application/Production/HardwareConnectionService.McuBroadcast.cs",
         "HOST/src/AutoTest.Application/Production/ProductionStationExecutionService.cs",
@@ -124,6 +128,7 @@
       ],
       "documents": [
         "docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md",
+        "docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md",
         "HOST/src/AutoTest.Application/Production/ProductionInspectionCapture.cs",
         "docs/project-management/current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md",
         "HOST/src/AutoTest.Records/Operator/ProductionInspectionArchive.cs",
@@ -150,6 +155,7 @@
       ],
       "documents": [
         "docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md",
+        "docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md",
         "HOST/src/AutoTest.OperatorUI/AutoTest.OperatorUI.csproj",
         "HOST/src/AutoTest.Desktop/AutoTest.Desktop.csproj",
         "HOST/src/AutoTest.Production/AutoTest.Production.csproj",
@@ -176,6 +182,7 @@
       ],
       "documents": [
         "docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md",
+        "docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md",
         "HOST/src/AutoTest.Specialists/Wave/WaveCropAnalysis.cs",
         "HOST/src/AutoTest.Specialists/Uds/Workbench/UdsToolDocumentStore.cs",
         "HOST/src/AutoTest.Desktop/Testing/TestStepInspector.xaml.cs",
@@ -209,6 +216,7 @@
       ],
       "documents": [
         "docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md",
+        "docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md",
         "docs/project-management/current/20_R1_ACCEPTANCE_EVIDENCE_LEDGER_20261209.md",
         "HOST/tests/AutoTest.Desktop.Tests/Shell/StandaloneApplicationResourceTests.cs",
         "HOST/tests/AutoTest.Specialists.Tests/Uds/UdsLiveSequenceContractTests.cs",
