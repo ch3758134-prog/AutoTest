@@ -162,6 +162,40 @@ describe("virtual runtime",()=>{
     const clock=new ManualClock(2000);const runtime=createVirtualRuntime({app:"module-lab",namespace:"cancel-connection-loss",scenarioId:"connection-loss",seed:45,clock});
     await runtime.connection.connect(runtime.scope,id("virtual-dut-a"));expect((await runtime.connection.disconnect(runtime.scope)).ok).toBe(true);await clock.advanceBy(1500);expect(runtime.connection.get(runtime.scope).state).toBe("disconnected");expect(runtime.events.query(runtime.scope,0,100).some(event=>event.kind==="connection.changed"&&(event.payload as {state?:string}).state==="lost")).toBe(false);runtime.dispose();
   });
+  it("TEST 发送期间并行采集保持独立，样本回链实际 RX 帧且收尾显式结束",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"test-capture-ownership",scenarioId:"normal",seed:46});
+    await runtime.connection.connect(runtime.scope,id("virtual-dut-a"));
+    const created=await runtime.projects.create(runtime.scope,"test with capture");expect(created.ok).toBe(true);if(!created.ok)return;
+    const testCase={id:id("capture-owner-case"),name:"send while capturing",order:1,steps:[
+      {id:id("capture-send-step"),kind:"can.send" as const,name:"发送状态请求",input:{channel:"CAN1",canId:0x730,extended:false,data:[0x01,0x02]}},
+      {id:id("capture-assert-step"),kind:"assert" as const,name:"明确结果判据",input:{actual:"captured",expected:"captured"}}
+    ]};
+    expect((await runtime.projects.save(runtime.scope,{...created.value,cases:[testCase]})).ok).toBe(true);
+    const capture=await runtime.captures.start(runtime.scope,[id("pressure")],"CAN1 · 独立观察",["EPB 压力"]);expect(capture.ok).toBe(true);if(!capture.ok)return;
+    const accepted=await runtime.tests.run(runtime.scope,created.value.projectId,testCase.id);expect(accepted.ok).toBe(true);if(!accepted.ok)return;
+    const run=await waitRun(runtime,accepted.value.runId);expect(run.verdict).toBe("pass");expect(run.steps[0]?.eventSequenceFrom).toBeDefined();expect(run.steps[0]?.eventSequenceTo).toBeDefined();
+    expect(runtime.captures.list(runtime.scope).find(record=>record.id===capture.value.id)?.state).toBe("capturing");
+    let samples=runtime.captures.querySamples(runtime.scope,capture.value.id,0,Number.MAX_SAFE_INTEGER,20);expect(samples).toHaveLength(1);
+    const rxFrames=runtime.can.queryFrames(runtime.scope,0,100).filter(frame=>frame.direction==="rx"&&frame.channel==="CAN1");expect(rxFrames.some(frame=>frame.sequence===samples[0]?.sourceFrameSequence)).toBe(true);
+    const extra=await runtime.can.sendOnce(runtime.scope,{channel:"CAN1",canId:0x731,extended:false,data:[0x03]});expect(extra.ok).toBe(true);
+    samples=runtime.captures.querySamples(runtime.scope,capture.value.id,0,Number.MAX_SAFE_INTEGER,20);expect(samples).toHaveLength(2);expect(runtime.captures.list(runtime.scope).find(record=>record.id===capture.value.id)?.state).toBe("capturing");
+    const stopped=await runtime.captures.stop(runtime.scope,capture.value.id);expect(stopped.ok).toBe(true);expect(stopped.ok&&stopped.value.state).toBe("complete");expect(stopped.ok&&stopped.value.sampleCount).toBe(2);runtime.dispose();
+  });
+  it("测试停止保存 interrupted 记录，重试创建独立运行并可得到新结果",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"test-stop-retry",scenarioId:"normal",seed:47});
+    const created=await runtime.projects.create(runtime.scope,"stop and retry");expect(created.ok).toBe(true);if(!created.ok)return;
+    const testCase={id:id("retry-case"),name:"可停止并重试",order:1,steps:[
+      {id:id("retry-wait-step"),kind:"can.wait" as const,name:"可中断等待",input:{milliseconds:180}},
+      {id:id("retry-assert-step"),kind:"assert" as const,name:"后续明确判据",input:{actual:1,expected:1}}
+    ]};
+    expect((await runtime.projects.save(runtime.scope,{...created.value,cases:[testCase]})).ok).toBe(true);
+    const first=await runtime.tests.run(runtime.scope,created.value.projectId,testCase.id);expect(first.ok).toBe(true);if(!first.ok)return;
+    await new Promise(resolve=>setTimeout(resolve,35));expect((await runtime.tests.requestStop(runtime.scope,first.value.runId,"operator-stop")).ok).toBe(true);
+    const interrupted=await waitRun(runtime,first.value.runId);expect(interrupted.state).toBe("stopped");expect(interrupted.verdict).toBe("interrupted");expect(interrupted.detail).toContain("operator-stop");expect(interrupted.steps[0]?.state).toBe("stopped");
+    const second=await runtime.tests.run(runtime.scope,created.value.projectId,testCase.id);expect(second.ok).toBe(true);if(!second.ok)return;expect(second.value.runId).not.toBe(first.value.runId);
+    const retried=await waitRun(runtime,second.value.runId);expect(retried.state).toBe("completed");expect(retried.verdict).toBe("pass");expect(retried.steps[1]?.verdict).toBe("pass");
+    const records=await runtime.records.list(runtime.scope);expect(records.ok).toBe(true);if(records.ok){const own=records.value.filter(record=>record.projectId===created.value.projectId&&record.caseName===testCase.name);expect(own.map(record=>record.verdict)).toEqual(expect.arrayContaining(["interrupted","pass"]));expect(own).toHaveLength(2)}runtime.dispose();
+  });
   it("原始采集归档在新实例中往返保留样本并拒绝不一致元数据",async()=>{
     const first=createVirtualRuntime({app:"engineering",namespace:"capture-export",scenarioId:"normal",seed:43,clock:new ManualClock(1000)});
     await first.connection.connect(first.scope,id("virtual-dut-a"));

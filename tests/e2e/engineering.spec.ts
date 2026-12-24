@@ -79,6 +79,18 @@ test("测试编排可折叠分支并通过搜索定位嵌套步骤",async({page}
  await expect(page.getByRole("treeitem")).toHaveCount(1);
 });
 
+test("八个有序用例可连续重排并在保存重开后保持相同顺序",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");await page.getByRole("button",{name:"新建工程"}).click();const dialog=page.getByRole("dialog");await dialog.getByPlaceholder("工程名称").fill("Eight-Case-Order");await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByRole("button",{name:"测试编排"}).click();const caseName=page.getByPlaceholder("用例名称");const rows=page.locator(".cases-list .case-row");
+ const addCase=page.getByRole("button",{name:"新增用例"});await caseName.fill("case 1");await addCase.click();await caseName.fill("case 2");await expect(rows).toHaveCount(1);await expect(caseName).toHaveValue("case 2");await expect(addCase).toBeEnabled();await addCase.click();await expect(rows).toHaveCount(2);
+ for(let index=3;index<=8;index++){await caseName.fill(`case ${index}`);await addCase.click();await expect(rows).toHaveCount(index);}
+ const moving=()=>rows.filter({hasText:"case 8"});
+ for(let index=0;index<3;index++)await moving().getByRole("button",{name:/上\s*移/}).click();
+ const expected=["case 1","case 2","case 3","case 4","case 8","case 5","case 6","case 7"];const readOrder=()=>rows.locator(".case-name").allTextContents().then(values=>values.map(value=>value.replace(/^\d+\s*·\s*/,"").trim()));
+ await expect.poll(readOrder).toEqual(expected);
+ await page.locator(".steps-card").getByRole("button",{name:"保存工程"}).click();await page.reload();await page.getByRole("button",{name:"测试编排"}).click();await expect(rows).toHaveCount(8);await expect.poll(readOrder).toEqual(expected);
+});
+
 test("IF 两支、SWITCH CASE 与 LOOP body 可独立插入并保存重开",async({page})=>{
  await page.goto("http://127.0.0.1:4301");
  await page.getByRole("button",{name:"新建工程"}).click();
@@ -195,6 +207,8 @@ test("工程调试导出的项目交换件进入独立生产软件并复用同�
  await page.getByRole("button",{name:"插入步骤"}).click();
  await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({actual:7,expected:7},null,2));
  await page.getByRole("button",{name:"应用并保存"}).click();
+ await page.getByRole("button",{name:"运行当前用例"}).click();await expect(page.getByText("completed · pass",{exact:true}).first()).toBeVisible({timeout:10000});
+ await page.getByRole("button",{name:"运行记录"}).click();const engineeringRecord=page.getByRole("row").filter({hasText:"交接用例"});await expect(engineeringRecord).toHaveCount(1);await expect(engineeringRecord.first()).toContainText("pass");
  const downloadPromise=page.waitForEvent("download");
  await page.locator(".toolbar").getByRole("button",{name:/导\s*出/}).click();
  const download=await downloadPromise;
@@ -215,6 +229,8 @@ test("工程调试导出的项目交换件进入独立生产软件并复用同�
  await production.getByRole("button",{name:"START"}).click();
  await expect(production.getByText("全部显式判据满足",{exact:true}).first()).toBeVisible({timeout:10000});
  await expect(production.getByRole("row").filter({hasText:"交接用例"}).getByText("pass")).toBeVisible();
+ await expect(production.locator(".record-list > div")).toHaveCount(2);await expect(production.locator(".record-list")).toContainText("EPB-X-Transfer-0007");
+ await page.getByRole("button",{name:"运行记录"}).click();const isolatedEngineeringRows=page.getByRole("row").filter({hasText:"交接用例"});await expect(isolatedEngineeringRows).toHaveCount(1);await expect(isolatedEngineeringRows.first()).not.toContainText("EPB-X-Transfer-0007");
 });
 
 test("UDS 编辑并保存多步预设，顺序运行后保留每步的实际协议响应",async({page})=>{
@@ -325,6 +341,12 @@ test("CAN 按 ID 筛选、聚合观察并区分单任务与全部停止",async({
  await sendPane.getByRole("button",{name:"停止全部周期"}).click();
  await expect(sendPane.getByRole("button",{name:"停止此任务"})).toHaveCount(0);
  await expect(sendPane.getByText("当前没有运行周期任务")).toBeVisible();
+});
+
+test("CAN 帧草稿可以复制和删除，最后一帧受保护",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");const sendPane=page.locator(".can-pane").first();const frameTable=sendPane.locator(".ant-table").first();const rows=frameTable.locator(".ant-table-row");
+ await expect(rows).toHaveCount(1);await rows.first().getByRole("button",{name:/复\s*制/}).click();await expect(rows).toHaveCount(2);const copiedName=sendPane.getByRole("textbox",{name:"状态请求 副本 帧名称"});await expect(copiedName).toBeVisible();const copied=copiedName.locator("xpath=ancestor::tr[1]");await copied.getByRole("button",{name:/删\s*除/}).click();await expect(rows).toHaveCount(1);
+ await rows.first().getByRole("button",{name:/复\s*制/}).click();const originalName=sendPane.getByRole("textbox",{name:"状态请求 帧名称"});const original=originalName.locator("xpath=ancestor::tr[1]");await original.getByRole("button",{name:/删\s*除/}).click();await expect(rows).toHaveCount(1);const remainingName=sendPane.getByRole("textbox",{name:"状态请求 副本 帧名称"});await expect(remainingName).toBeVisible();await expect(remainingName.locator("xpath=ancestor::tr[1]").getByRole("button",{name:/删\s*除/})).toBeDisabled();
 });
 
 test("CAN 草稿拒绝部分解析的十六进制输入，修正后才进入发送记录",async({page})=>{
@@ -454,6 +476,20 @@ test("测试运行进入真实记录端口后可查阅、备注、导出并确�
  await expect(page.getByText("0 / 0 条")).toBeVisible();
 });
 
+test("工程调试停止当前用例后保存中断记录，并允许同一用例重新运行",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"新建工程"}).click();const dialog=page.getByRole("dialog");await dialog.getByPlaceholder("工程名称").fill("Stop-Retry");await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByRole("button",{name:"测试编排"}).click();await page.getByPlaceholder("用例名称").fill("停止后重试");await page.getByRole("button",{name:"新增用例"}).click();
+ const kind=page.getByRole("combobox",{name:"新增步骤类型"});await kind.fill("CAN 观察窗口");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();
+ await page.getByRole("textbox",{name:"步骤名称"}).fill("等待期间停止");await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({milliseconds:500},null,2));await page.getByRole("button",{name:"应用并保存"}).click();
+ await kind.fill("显式判据");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();await page.getByRole("textbox",{name:"步骤名称"}).fill("重试后的明确判据");await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({actual:1,expected:1},null,2));await page.getByRole("button",{name:"应用并保存"}).click();
+ await page.getByRole("button",{name:"运行当前用例"}).click();await expect(page.getByRole("button",{name:"停止运行"})).toBeEnabled();await page.getByRole("button",{name:"停止运行"}).click();
+ const summary=page.locator(".run-summary");await expect(summary).toContainText("stopped · interrupted");await expect(summary).toContainText("用户停止");
+ await page.getByRole("button",{name:"运行记录"}).click();const recordRows=page.getByRole("row").filter({hasText:"停止后重试"});await expect(recordRows).toHaveCount(1);await expect(recordRows.first()).toContainText("interrupted");
+ await page.getByRole("button",{name:"测试编排"}).click();await page.getByRole("button",{name:"运行当前用例"}).click();await expect(summary).toContainText("completed · pass",{timeout:10000});
+ await page.getByRole("button",{name:"运行记录"}).click();const retries=page.getByRole("row").filter({hasText:"停止后重试"});await expect(retries).toHaveCount(2);await expect(retries.filter({hasText:"interrupted"})).toHaveCount(1);await expect(retries.filter({hasText:"pass"})).toHaveCount(1);
+});
+
 test("双波形组隔离通道来源、游标草稿和参考比较",async({page})=>{
  await page.goto("http://127.0.0.1:4301");
  await page.getByRole("button",{name:"连接虚拟工位"}).click();
@@ -505,4 +541,15 @@ test("双波形组隔离通道来源、游标草稿和参考比较",async({page}
  await expect(page.getByRole("status",{name:"波形组 1 游标读数"})).toContainText(/原始 [1-9][0-9]* 点/);
  await page.locator('input[aria-label="导入原始采集 JSON"]').setInputFiles({name:"invalid-capture.json",mimeType:"application/json",buffer:Buffer.from('{"schemaVersion":1,"capture":{},"samples":[],"signalIds":[]}')});
  await expect(page.getByText("原始采集元数据、状态或信号索引不一致")).toBeVisible();
+});
+
+test("波形采集跨模块切换继续运行，并与 TEST CAN 观察/发送共享明确实例",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");await page.getByRole("button",{name:"连接虚拟工位"}).click();await page.getByRole("button",{name:"启动当前帧周期"}).click();
+ await page.getByRole("button",{name:/波\s*形/}).click();await page.getByRole("button",{name:"开始全部波形组采集"}).click();const waveStatus=page.getByRole("status",{name:"波形组 1 游标读数"});await expect(waveStatus).toContainText(/原始 [1-9][0-9]* 点/);
+ const before=Number((await waveStatus.innerText()).match(/原始 (\d+) 点/)?.[1]??0);await page.getByRole("button",{name:"测试编排"}).click();await page.getByRole("button",{name:"新建工程"}).click();const dialog=page.getByRole("dialog");await dialog.getByPlaceholder("工程名称").fill("Concurrent-Capture-Test");await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByPlaceholder("用例名称").fill("采集中观察 CAN");const addCase=page.getByRole("button",{name:"新增用例"});await addCase.click();await expect(page.getByRole("button",{name:"运行当前用例"})).toBeDisabled();
+ const kind=page.getByRole("combobox",{name:"新增步骤类型"});await kind.fill("CAN 单次发送");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({channel:"CAN1",canId:1840,extended:false,data:[1,2,3]},null,2));await page.getByRole("button",{name:"应用并保存"}).click();
+ await kind.fill("CAN 观察窗口");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({milliseconds:250},null,2));await page.getByRole("button",{name:"应用并保存"}).click();
+ await kind.fill("显式判据");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({actual:"capturing",expected:"capturing"},null,2));await page.getByRole("button",{name:"应用并保存"}).click();
+ await page.getByRole("button",{name:"运行当前用例"}).click();await expect(page.locator(".run-summary")).toContainText("completed · pass",{timeout:10000});await page.getByRole("button",{name:/波\s*形/}).click();await expect(page.getByRole("button",{name:"结束全部波形组采集"})).toBeEnabled();await expect(waveStatus).toContainText(/原始 [1-9][0-9]* 点/);const after=Number((await waveStatus.innerText()).match(/原始 (\d+) 点/)?.[1]??0);expect(after).toBeGreaterThan(before);await expect(page.getByRole("button",{name:"停止本组"})).toBeEnabled();await page.getByRole("button",{name:"结束全部波形组采集"}).click();
 });
