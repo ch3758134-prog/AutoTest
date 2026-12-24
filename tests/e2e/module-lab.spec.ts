@@ -49,6 +49,38 @@ test("module-lab streams a 100k CAN load through the public port without rerende
   await expect(page.getByRole("combobox",{name:"独立实验模块"})).toBeEnabled();
 });
 
+test("module-lab composes the new CAN frame comparison capability without sharing source instances or stopping an existing task",async({page})=>{
+  await page.goto("http://127.0.0.1:4303");
+  const moduleSelector=page.getByRole("combobox",{name:"独立实验模块"});
+  const instanceA=page.locator(".lab-modules .ant-col").nth(0);
+  await instanceA.getByRole("button",{name:"连接虚拟工位"}).click();
+  await expect(instanceA.getByRole("button",{name:"断开工位"})).toBeVisible();
+  await instanceA.getByRole("button",{name:"单次发送当前帧"}).click();
+  await instanceA.getByRole("button",{name:"启动当前帧周期"}).click();
+
+  await moduleSelector.fill("can.frame-delta");
+  await moduleSelector.press("Enter");
+  await expect(page.getByText("实例 A · can.frame-delta",{exact:true})).toBeVisible();
+  const deltaA=page.locator(".lab-modules .ant-col").nth(0).getByRole("region",{name:"CAN 报文变化对照"});
+  const deltaB=page.locator(".lab-modules .ant-col").nth(1).getByRole("region",{name:"CAN 报文变化对照"});
+  await deltaA.getByRole("textbox",{name:"变化对照 CAN ID"}).fill("18FF5027");
+  await expect(deltaA.getByText(/匹配帧 [1-9]\d* 条/)).toBeVisible();
+  await expect(deltaB.getByText("匹配帧 0 条")).toBeVisible();
+  await deltaA.getByRole("button",{name:"设为基线"}).first().click();
+  await deltaA.getByRole("button",{name:"与基线比较"}).nth(1).click();
+  await expect(deltaA.getByRole("status",{name:"报文变化结果"})).toContainText("B0 50 → 00");
+  await expect(deltaB.getByRole("status",{name:"报文变化结果"})).toContainText("请选择一条原始帧作为基线");
+  await page.locator(".ant-message-notice").last().waitFor({state:"hidden",timeout:5000}).catch(()=>undefined);
+  await page.screenshot({path:"test-results/visual/module-lab-can-frame-delta-verified-1366x768.png",fullPage:false});
+
+  await moduleSelector.fill("can.observe");
+  await moduleSelector.press("Enter");
+  const reattachedA=page.locator(".lab-modules .ant-col").nth(0);
+  const reattachedB=page.locator(".lab-modules .ant-col").nth(1);
+  await expect(reattachedA.getByRole("button",{name:"停止此任务"})).toBeVisible();
+  await expect(reattachedB.getByRole("button",{name:"停止此任务"})).toHaveCount(0);
+});
+
 test("UDS 实验端逐项呈现 timeout、partial 与明确预期的 negative",async({page})=>{
   await page.goto("http://127.0.0.1:4303");
   const selectScenario=async(label:string)=>{const field=page.getByRole("combobox",{name:"确定性故障场景"});await field.click();await page.getByText(label,{exact:true}).click();await page.getByRole("button",{name:"以场景重建两个实例"}).click();};

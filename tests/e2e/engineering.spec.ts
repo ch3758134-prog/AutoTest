@@ -42,6 +42,15 @@ test("工程调试从空工程建立可编辑用例，切换时保留草稿并�
  await expect(page.getByRole("textbox",{name:"步骤参数"})).toHaveValue(JSON.stringify({actual:3,expected:3},null,2));
 });
 
+test("编辑器重开后恢复未应用的步骤草稿，放弃后回到已保存内容",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");await page.getByRole("button",{name:"新建工程"}).click();const dialog=page.getByRole("dialog");await dialog.getByPlaceholder("工程名称").fill("Draft-Recovery");await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByRole("button",{name:"测试编排"}).click();await page.getByPlaceholder("用例名称").fill("草稿恢复");await page.getByRole("button",{name:"新增用例"}).click();const kind=page.getByRole("combobox",{name:"新增步骤类型"});await kind.fill("CAN 单次发送");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();
+ const row=page.getByRole("treeitem").first();await row.getByRole("button").click();const stepName=page.getByRole("textbox",{name:"步骤名称"});const stepInput=page.getByRole("textbox",{name:"步骤参数"});const savedInput=await stepInput.inputValue();await stepName.fill("刷新后恢复的草稿");await stepInput.fill(JSON.stringify({channel:"CAN1",canId:1840,extended:false,data:[9,8]},null,2));await expect(page.getByText("1 项步骤草稿未应用")).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>Object.entries(localStorage).some(([key,value])=>key.startsWith("ui-rebuild:step-drafts:")&&value.includes("刷新后恢复的草稿")))).toBe(true);
+ await page.reload();await page.getByRole("button",{name:"测试编排"}).click();await page.getByRole("treeitem").first().getByRole("button").click();await expect(stepName).toHaveValue("刷新后恢复的草稿");await expect(stepInput).toHaveValue(/"canId": 1840/);await expect(page.getByText("1 项步骤草稿未应用")).toBeVisible();
+ await page.getByRole("button",{name:"放弃当前草稿"}).click();await expect(stepName).toHaveValue("发送 CAN 1");await expect(stepInput).toHaveValue(savedInput);await expect(page.getByText("1 项步骤草稿未应用")).toHaveCount(0);
+});
+
 test("测试编排可折叠分支并通过搜索定位嵌套步骤",async({page})=>{
  await page.goto("http://127.0.0.1:4301");
  await page.getByRole("button",{name:"新建工程"}).click();
