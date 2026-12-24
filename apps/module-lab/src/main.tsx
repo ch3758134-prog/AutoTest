@@ -8,7 +8,7 @@ import{VirtualShell}from"@autotest/ui";
 import"./style.css";
 
 const scenarios=[
- {value:"normal",label:"正常 EPB 事件流"},{value:"diagnostic-nrc",label:"诊断否定响应"},{value:"diagnostic-timeout",label:"诊断超时"},{value:"diagnostic-partial",label:"诊断残缺响应"},{value:"flash-failure",label:"烧录校验失败"},{value:"preparation-timeout",label:"生产准备超时"}
+ {value:"normal",label:"正常 EPB 事件流"},{value:"connection-loss",label:"虚拟连接意外中断"},{value:"diagnostic-nrc",label:"诊断否定响应"},{value:"diagnostic-timeout",label:"诊断超时"},{value:"diagnostic-partial",label:"诊断残缺响应"},{value:"flash-failure",label:"烧录校验失败"},{value:"preparation-timeout",label:"生产准备超时"}
 ];
 registerCoreModules();
 const makeRuntime=(scenario:string,slot:"a"|"b")=>createVirtualRuntime({app:"module-lab",namespace:`module-lab/${scenario}/${slot}/${crypto.randomUUID()}`,scenarioId:scenario,seed:slot==="a"?11:22,clock:new ManualClock(1_766_000_000_000)});

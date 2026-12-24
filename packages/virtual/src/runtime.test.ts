@@ -115,6 +115,13 @@ describe("virtual runtime",()=>{
     await runtime.projects.importJson(runtime.scope,JSON.stringify(project));await runtime.production.configureStation(runtime.scope,{stationName:"ST-03",mappings:[{id:id("map-flash-fail"),marker:"FLASH",projectId:project.projectId}]});await runtime.production.scan(runtime.scope,"FLASH-001");await runtime.production.pressStart(runtime.scope);
     const result=await waitProduction(runtime);expect(result.phase).toBe("blocked");expect(result.verdict).toBe("fail");expect(result.flashPercent).toBeGreaterThanOrEqual(70);const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value.some(r=>r.verdict==="fail"&&r.productId==="FLASH-001")).toBe(true);runtime.dispose();
   });
+  it("生产执行期间的意外断连停止当前用例、跳过后续用例并归档 interrupted",async()=>{
+    const clock=new ManualClock(5000);const runtime=createVirtualRuntime({app:"production",namespace:"production-connection-loss",scenarioId:"connection-loss",seed:34,clock});
+    const project={schemaVersion:1 as const,projectId:id("project-production-drop"),name:"connection drop",matchMarkers:["DROP"],createdAt:1,updatedAt:1,definitions:[],waveReferences:[],cases:[{id:id("case-production-drop-1"),name:"等待中的用例",order:1,steps:[{id:id("step-production-drop"),kind:"can.wait" as const,name:"长时间观察",input:{milliseconds:5000}}]},{id:id("case-production-drop-2"),name:"不得继续的用例",order:2,steps:[{id:id("step-production-drop-2"),kind:"assert" as const,name:"not reached",input:{actual:1,expected:1}}]}]};
+    expect((await runtime.projects.importJson(runtime.scope,JSON.stringify(project))).ok).toBe(true);await runtime.production.configureStation(runtime.scope,{stationName:"ST-DROP",mappings:[{id:id("map-production-drop"),marker:"DROP",projectId:project.projectId}]});await runtime.production.scan(runtime.scope,"DROP-001");expect((await runtime.production.pressStart(runtime.scope)).ok).toBe(true);
+    await clock.advanceBy(4000);const snapshot=runtime.production.get(runtime.scope);expect(snapshot.phase).toBe("finished");expect(snapshot.verdict).toBe("interrupted");expect(snapshot.cases.map(value=>value.verdict)).toEqual(["interrupted","pending"]);expect(snapshot.statusText).toContain("检测中断：");expect(snapshot.statusText).toContain("意外中断");
+    const records=await runtime.records.list(runtime.scope);expect(records.ok).toBe(true);if(records.ok){const record=records.value.find(value=>value.productId==="DROP-001"&&value.caseName===undefined);expect(record?.verdict).toBe("interrupted");expect(record?.reason).toContain("检测中断");expect(record?.reason).toContain("意外中断");expect(record?.evidence.some(event=>event.kind==="connection.changed"&&(event.payload as {state?:string}).state==="lost")).toBe(true);expect(record?.evidence.some(event=>event.kind==="test.run.changed"&&(event.payload as {state?:string}).state==="stop-requested")).toBe(true)}runtime.dispose();
+  });
   it("生产准备超时不启动用例且记录 not-run",async()=>{
     const runtime=createVirtualRuntime({app:"production",namespace:"production-prep-timeout",scenarioId:"preparation-timeout",seed:32});
     const project={schemaVersion:1 as const,projectId:id("project-prep-timeout"),name:"EPB timeout",matchMarkers:[],createdAt:1,updatedAt:1,definitions:[],waveReferences:[],cases:[{id:id("case-prep-timeout"),name:"sample",order:1,steps:[{id:id("step-prep-timeout"),kind:"assert" as const,name:"assert",input:{actual:1,expected:1}}]}]};
@@ -141,6 +148,19 @@ describe("virtual runtime",()=>{
     const a=createVirtualRuntime({app:"engineering",namespace:"task-a",scenarioId:"normal",seed:41});const b=createVirtualRuntime({app:"engineering",namespace:"task-b",scenarioId:"normal",seed:42});
     await a.connection.connect(a.scope,id("virtual-dut-a"));const task=await a.can.startPeriodic(a.scope,{channel:"CAN0",canId:0x730,extended:false,data:[1]},15);expect(task.ok).toBe(true);if(!task.ok)return;
     await a.connection.disconnect(a.scope);expect(a.can.periodicTasks(a.scope)).toHaveLength(0);expect(b.can.periodicTasks(b.scope)).toHaveLength(0);expect(b.connection.get(b.scope).state).toBe("disconnected");a.dispose();b.dispose();
+  });
+  it("确定性连接丢失保留 lost 结局、中断本实例周期任务并允许显式重连",async()=>{
+    const clock=new ManualClock(1000);const runtime=createVirtualRuntime({app:"module-lab",namespace:"connection-loss",scenarioId:"connection-loss",seed:44,clock});
+    const changes: string[]=[];runtime.connection.subscribe(runtime.scope,value=>changes.push(value.state));
+    await runtime.connection.connect(runtime.scope,id("virtual-dut-a"));const started=await runtime.can.startPeriodic(runtime.scope,{channel:"CAN0",canId:0x730,extended:false,data:[1]},100);expect(started.ok).toBe(true);if(!started.ok)return;
+    await clock.advanceBy(999);expect(runtime.connection.get(runtime.scope).state).toBe("connected");expect(runtime.can.periodicTasks(runtime.scope)).toHaveLength(1);
+    await clock.advanceBy(1);expect(runtime.connection.get(runtime.scope)).toMatchObject({state:"lost",message:"确定性故障注入：虚拟连接意外中断"});expect(runtime.can.periodicTasks(runtime.scope)).toHaveLength(0);
+    const interrupted=runtime.events.query(runtime.scope,0,100).filter(event=>event.kind==="can.periodic.interrupted");expect(interrupted).toHaveLength(1);expect(interrupted[0]?.payload).toMatchObject({taskId:started.value.taskId,reason:"connection-lost"});
+    expect(changes).toEqual(["connected","lost"]);expect((await runtime.connection.connect(runtime.scope,id("virtual-dut-a"))).ok).toBe(true);expect(runtime.connection.get(runtime.scope).state).toBe("connected");expect(runtime.can.periodicTasks(runtime.scope)).toHaveLength(0);runtime.dispose();
+  });
+  it("手动断开会取消尚未触发的虚拟连接丢失，不留下迟到故障",async()=>{
+    const clock=new ManualClock(2000);const runtime=createVirtualRuntime({app:"module-lab",namespace:"cancel-connection-loss",scenarioId:"connection-loss",seed:45,clock});
+    await runtime.connection.connect(runtime.scope,id("virtual-dut-a"));expect((await runtime.connection.disconnect(runtime.scope)).ok).toBe(true);await clock.advanceBy(1500);expect(runtime.connection.get(runtime.scope).state).toBe("disconnected");expect(runtime.events.query(runtime.scope,0,100).some(event=>event.kind==="connection.changed"&&(event.payload as {state?:string}).state==="lost")).toBe(false);runtime.dispose();
   });
   it("原始采集归档在新实例中往返保留样本并拒绝不一致元数据",async()=>{
     const first=createVirtualRuntime({app:"engineering",namespace:"capture-export",scenarioId:"normal",seed:43,clock:new ManualClock(1000)});

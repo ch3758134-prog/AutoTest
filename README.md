@@ -30,20 +30,21 @@ npm run verify
 ## Verified on 2026-12-24
 
 - Source root commit: `e8c7624698b346f49fb3c99736cb5c11da303746` is a genuine parentless root on local `UI-Rebuild`; implementation and verification updates are ordinary descendants.
-- The latest full `npm run verify` completed successfully: boundary checks and TypeScript checks, 25 unit tests, 1 module test, all three Vite production builds, and 30 Playwright tests.
+- The latest full `npm run verify` completed successfully: boundary checks and TypeScript checks, 28 unit tests, 1 module test, all three Vite production builds, and 32 Playwright tests.
 - Additional Engineering E2E cases prove IF branches, SWITCH cases and LOOP bodies can be edited independently and survive save/reopen; changes made after a run starts affect only the next input snapshot; CAN ID filtering, raw/aggregate observation, two periodic tasks, per-task stop and stop-all work through the public service.
-- Production E2E coverage exercises preparation timeout, preflash verification failure, successful preflash followed by ordered cases, and operator stop archived as `interrupted`. The successful preflash path exposed and fixed a terminal progress snapshot bug that left the UI at 90% after the task completed.
+- Production E2E coverage exercises preparation timeout, preflash verification failure, successful preflash followed by ordered cases, operator stop, and unexpected link loss during a TEST wait. Link loss stops the active case, leaves subsequent cases pending, preserves the cause in the aggregate record, and never presents PASS. The successful preflash path exposed and fixed a terminal progress snapshot bug that left the UI at 90% after the task completed.
 - Wave capture now has a validated v1 JSON archive export/import path for raw samples. A Playwright path runs three isolated groups, verifies CAN1 samples do not bleed into the CAN0 group, saves/compares an explicit A/B reference, exports the raw archive, reloads the UI, imports the archive into the new virtual session, and rejects malformed metadata. UDS module-lab E2E covers timeout, partial response, and an explicitly expected negative response. Flash module-lab E2E covers completed, injected verification failure, and operator-requested stop with manual virtual time.
 - `hosts/windows/AutoTest.Engineering/AutoTest.Engineering.csproj` Release build completed with 0 warnings and 0 errors.
 - `hosts/windows/AutoTest.Production/AutoTest.Production.csproj` Release build completed with 0 warnings and 0 errors.
 - Both rebuilt Release Windows applications were started from their exact build output directories. `AutoTest · 工程调试` and `AutoTest · 生产检测` had responsive main windows and separate WebView2 profiles under `%LOCALAPPDATA%\AutoTest\UI-Rebuild\engineering|production`.
 - Browser viewport checks and screenshots cover 1366x768, 1920x1080, and 2560x1440. The 1366x768 Engineering home, test editor, and Production screen were visually inspected. This does not cover Windows display scaling or all interactive visual states.
-- The latest module-lab 100,000-frame public-port test completed in 25.39 s, retaining 100,000 of 100,001 total sequence numbers. Its reported JavaScript heap delta was 47.9 MiB; earlier measurements varied, so this is not a stable memory bound. These are local virtual load measurements, not CAN hardware throughput claims.
+- The latest module-lab 100,000-frame public-port test completed in 26.39 s, retaining 100,000 of 100,001 total sequence numbers. Its reported JavaScript heap delta was 49.6 MiB; earlier measurements varied, so this is not a stable memory bound. These are local virtual load measurements, not CAN hardware throughput claims.
 - Vite reports minified chunks above 500 kB in all three app builds. The warning is retained as a performance gap rather than hidden by changing the threshold.
 
-Full verification log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verification\verify-final-candidate.log`.
-Engineering host log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verification\AutoTest.Engineering-release-final.log`.
-Production host log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verification\AutoTest.Production-release-final.log`.
+Full verification log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verification\verify-connection-recovery-candidate.log`.
+Engineering host log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verification\AutoTest.Engineering-release-connection-recovery.log`.
+Production host log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verification\AutoTest.Production-release-connection-recovery.log`.
+Windows runtime log: `C:\Users\ming\AppData\Local\AutoTest\UI-Rebuild-Verification\windows-runtime-connection-recovery.log`.
 Browser screenshots: `test-results/visual/` (ignored local evidence, not committed).
 
 Remote `UI-Rebuild` is absent in the selected `ch3758134-prog` GitHub account. The connected GitHub commit tool requires a parent SHA and cannot create the required parentless first commit. Local GitHub SSH authenticates as `3105696055`, not the selected account, so it was not used. No remote branch or other ref was changed.

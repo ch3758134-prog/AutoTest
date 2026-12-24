@@ -1,5 +1,12 @@
 import{test,expect}from"@playwright/test";
 const project={schemaVersion:1,projectId:"project-e2e-epb",name:"EPB-E2E",matchMarkers:["EPB-E2E"],createdAt:1,updatedAt:1,definitions:[],waveReferences:[],cases:[{id:"case-e2e-static",name:"静态建压",order:1,steps:[{id:"step-e2e",kind:"assert",name:"压力核验",input:{actual:3,expected:3}}]}]};
+test("生产测试执行期间意外断连会停止剩余用例并保留 interrupted 记录",async({page})=>{
+ const interruptedProject={...project,projectId:"project-production-disconnect",name:"断连恢复工程",matchMarkers:["PRODUCTION-DROP"],cases:[{id:"case-drop-wait",name:"长时间观察",order:1,steps:[{id:"step-drop-wait",kind:"can.wait",name:"等待通讯",input:{milliseconds:5000}}]},{id:"case-drop-next",name:"必须跳过",order:2,steps:[{id:"step-drop-next",kind:"assert",name:"不应继续",input:{actual:1,expected:1}}]}]};
+ await page.goto("http://127.0.0.1:4302/?scenario=connection-loss");await page.locator('input[type=file]').setInputFiles({name:"PRODUCTION-DROP.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(interruptedProject))});
+ await page.getByRole("button",{name:"工位设置"}).click();await page.getByRole("button",{name:"新增识别映射"}).click();await page.getByPlaceholder("在完整扫码内容中查找的固定标记").fill("PRODUCTION-DROP");await page.getByRole("combobox").last().click();await page.getByRole("combobox").last().press("Enter");await page.getByRole("dialog").locator(".ant-modal-footer button").last().click();
+ await page.getByRole("textbox",{name:"完整扫码内容"}).fill("PRODUCTION-DROP-001");await page.getByRole("button",{name:"扫码匹配"}).click();await page.getByRole("button",{name:"START"}).click();
+ await expect(page.locator(".production-main").getByText(/检测中断：运行被停止：确定性故障注入：虚拟连接意外中断/).first()).toBeVisible({timeout:12000});await expect(page.getByRole("button",{name:"START"})).toBeDisabled();const cases=page.locator(".production-main .ant-table-tbody tr");await expect(cases.nth(0)).toContainText("interrupted");await expect(cases.nth(1)).toContainText("待运行");await expect(page.locator(".record-list")).toContainText("interrupted");await expect(page.locator(".record-list")).toContainText("意外中断");
+});
 test("生产独立维护工位映射，完整扫码后等待显式 START 并归档共享测试结果",async({page})=>{
  await page.goto("http://127.0.0.1:4302");
  await expect(page.getByText("等待扫码",{exact:true})).toBeVisible();

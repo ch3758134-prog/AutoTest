@@ -25,6 +25,16 @@ test("registered capability instances keep connection, CAN evidence and bench st
   await expect(page.locator(".lab-evidence .ant-col").nth(0).getByText("can.periodic.started")).toBeVisible();
 });
 
+test("确定性意外连接丢失明确显示 lost、停止旧周期任务且允许操作员重连",async({page})=>{
+  await page.goto("http://127.0.0.1:4303");
+  const scenario=page.getByRole("combobox",{name:"确定性故障场景"});await scenario.click();await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:"虚拟连接意外中断"}).click();await page.getByRole("button",{name:"以场景重建两个实例"}).click();
+  const instance=page.locator(".lab-modules .ant-col").first();await instance.getByRole("button",{name:"连接虚拟工位"}).click();await expect(instance.getByText("已连接 虚拟工位 A")).toBeVisible();
+  await instance.getByRole("button",{name:"启动当前帧周期"}).click();await expect(page.locator(".lab-evidence .ant-col").first().getByText("can.periodic.started")).toBeVisible();
+  await page.getByRole("button",{name:"推进 1 s"}).first().click();await expect(instance.getByText(/连接丢失 · 确定性故障注入/)).toBeVisible();await expect(instance.getByText("确定性故障注入：虚拟连接意外中断",{exact:true})).toBeVisible();
+  await expect(page.locator(".lab-evidence .ant-col").first().getByText("can.periodic.interrupted")).toBeVisible();await expect(instance.getByRole("button",{name:"连接虚拟工位"})).toBeEnabled();
+  await instance.getByRole("button",{name:"连接虚拟工位"}).click();await expect(instance.getByText("已连接 虚拟工位 A")).toBeVisible();await expect(instance.getByRole("button",{name:"停止此任务"})).toHaveCount(0);
+});
+
 test("module-lab streams a 100k CAN load through the public port without rerendering on each event",async({page})=>{
   await page.goto("http://127.0.0.1:4303");
   const instanceA=page.locator(".lab-modules .ant-col").nth(0);
