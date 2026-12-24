@@ -1,6 +1,6 @@
 # AutoTest｜两个软件的产品定义、操作设计与场景演进（2026-12-23）
 
-**状态：第三轮详细产品/UI/技术选型研究稿（2026-12-23），已提出首选 UI 技术路线与完整操作候选，继续依据真实场景修正；不是已验收样机，未冻结最终界面、格式与版本，不实施产品代码，不进入 Luna 连续实施。**  
+**状态：详细产品/UI/技术选型及 UI 迭代交接研究稿（2026-12-23）；已确定首选验证路线和 UI 优先实施范围，尚未启动 Luna、未制作可操作候选或实施产品代码；继续随真实场景修正。**  
 **项目权威：R1 / PROJECT_MANAGEMENT.json；正式整机基线 main 不动。**  
 **研究开始时的事实基线：R1@042d179da9a2bd5d1653b4e246427dcd7b9bd407；历史管理资料 Project_Management@9ecb3c5a26ad4daa6f0579d8a4170324968de075。**  
 本稿整合历史中的客观条件和实际需求，重新研究目标产品，而不是审查或迁就已有上位机的类、窗口、项目格式和实现。旧代码与实测证据保留，但不是本轮设计约束。此处的设计推论不自动成为已获负责人批准的最终规范。
@@ -564,9 +564,11 @@ WebView2 是多进程渲染，Microsoft 官方文档提供 ProcessFailed/Browser
 
 ### 10.5 后面可操作 UI 应怎样整体迭代（先研究，不启动）
 
+**负责人本轮新增明确要求：先做 UI，不急着接入真实底层。** 已形成[23 · 双软件可操作 UI 整体迭代与 Luna 实施要求](23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md)，作为后续负责人发起 Luna 实施 UI 时的唯一阶段性交接合同。本文是业务与技术研究权威；23 只规定实施范围、演示环境、完整使用路径、持续场景反馈和真实交付纪律，不另立产品模型。本轮只更新研究资料，尚未启动 UI 制作；即使负责人之后授权制作 UI 候选，也不意味着真实底层获授权。
+
 用户要求不是把两套静态界面画完后评分，而是反复使用并持续提出新场景，同时共享技术能力可以顺利演进。
 
-后面得到明确许可时建议采用一个 UI 研发入口，能**启动两个完整候选**，使用与最终产品相同首选前端（React/TypeScript/Mantine），而非 HTML 手画一套、最终再用原生控件重写。开发初期可在普通本地浏览器打开同一前端代码来加速交互迭代；第一轮即同时需要 Windows WebView2 薄宿主验证重点任务，避免浏览器能跑与桌面输入/焦点/文件对话框/性能不一致。UI 开发环境可以有明确隔离的演示数据/设备事件源，工程编辑、资源选择、合法保存、撤销与切换这些可验证的业务对象，应尽量采用真实数据操作或明确标示测试装配，不能只用固定表格假数据做静态点击；任何模拟数据、假设备和伪报告不进入真实生产装配，不冒充 ECU 最终验收。原型无需一开始完整实现真实 UDS/Flash 厂家协议，否则被旧实现牵制；原型应表现真实业务对象、操作逻辑、状态、错误和可重复输入，装配界面与正式装配在代码依赖上明确隔离，不给正式生产提供切换模拟菜单。实际硬件执行获得实施授权后才接入，避免目前搭无关 mock 体系。
+后面得到明确许可时建议采用一个 UI 研发入口，能**启动两个完整候选**，使用与最终产品相同首选前端（React/TypeScript/Mantine），而非 HTML 手画一套、最终再用原生控件重写。第一批 UI 候选优先在同一套本地前端工程中提供两个独立入口，可用一个仅本机的 Vite 开发进程分别打开，以降低用户首次体验成本；独立应用根/功能/状态及同源隔离 UI 数据必须真实。Windows WebView2 两个薄宿主后置于需要实际原生窗/输入/DPI 验证时，对同一前端作包装，不阻塞首批连续场景体验，也不接真实底层；浏览器通过不能冒充 Windows 通过。UI 开发环境可以有明确隔离的演示数据/设备事件源，工程编辑、资源选择、合法保存、撤销与切换这些可验证的业务对象，应尽量采用真实数据操作或明确标示测试装配，不能只用固定表格假数据做静态点击；任何模拟数据、假设备和伪报告不进入真实生产装配，不冒充 ECU 最终验收。第一轮明确不实现真实 USB/CAN/UDS/FLASH、工位控制、正式 TEST 执行器、正式工程/记录数据库和判定算法；演示请求、数据与事件只帮助用户真实操作 UI。原型应表现可真正编辑/保存/复用的业务对象、操作状态和错误，可用同源隔离试验数据存储与最小演示状态接口，并在生产与工程之间一致读写；不制作第二套正式底层或可切换模拟菜单。正式装配未来获授权后才接入真实 .NET API，避免目前搭无关 mock 体系。
 
 每个初始完整候选要能串起既有 E/P/X 使用场景，尤其以下连续试验路径，用实际操作而不是评分判断是否需要修改：
 - 工程端无工程连接设备（原型仅仿真事件），同时打开 CAN 收发、手动台架、DBC、波形，切换工具查实际/演示状态并保存配置；打开工程、导入和绑定、将参数带入测试、运行到/单步/跳过；打开另一用例，复杂属性浮窗外点提交/撤销、跨用例复制、长名称和中文输入，持续监视不抢焦点；回到工具不清空任务。
@@ -580,7 +582,7 @@ WebView2 是多进程渲染，Microsoft 官方文档提供 ProcessFailed/Browser
 3. 技术与依赖：确定实际 Windows 版本及驱动位数、离线安装、Native DLL 架构适配、稳定 runtime 与 SDK、必要许可证清单；测试两个应用在同电脑可分别启动且版本合同一致，生产不依赖 Vite、浏览器服务器、工程 EXE 或测试数据。真实安装包和设备验证在获实施授权后进行。
 4. 管理：用户每次提出新场景，不要求填表/选模块；跟随真实路径修正设计/候选。文件仍为 GitHub R1 当前权威，M2 实际工作授权、成果和真实验收独立，不把文档、渲染、自动化用例、演示数据或“能运行页面”当正式产品交付。
 
-本轮已经作出的选择（不是用户批准的最终实施合同）：产品层的操作首选布局、WinForms 薄宿主 + WebView2/React/TS、基础/专业表格与波形组件的主选、SQLite 工程事务和分离记录存储的验证优先路线。**后续开发应先用这些作可操作 UI 迭代的统一起点，而不是每页自由换技术**；证实某层不满足真实任务才调整。尚未证明的事项明确：组件具体稳定版本/传递依赖许可、WebView2 在用户实际 Windows/离线设备上兼容与性能、真实原始 CAN 速率和数据规模、真实扫码原始码样、硬件机械状态/异常工艺、安全许可、实际波形与容差算法、报告统计字段及外部文件资源体积/迁移。此轮未运行样机、未创建应用、未选最终库精确版本、未启动 Luna。若用户尚未要求制作可操作 UI，继续研究而不是自行开工。
+本轮已经作出的选择（不是用户批准的最终实施合同）：产品层的操作首选布局、WinForms 薄宿主 + WebView2/React/TS、基础/专业表格与波形组件的主选、SQLite 工程事务和分离记录存储的验证优先路线。**后续开发应先用这些作可操作 UI 迭代的统一起点，而不是每页自由换技术**；证实某层不满足真实任务才调整。尚未证明的事项明确：组件具体稳定版本/传递依赖许可、WebView2 在用户实际 Windows/离线设备上兼容与性能、真实原始 CAN 速率和数据规模、真实扫码原始码样、硬件机械状态/异常工艺、安全许可、实际波形与容差算法、报告统计字段及外部文件资源体积/迁移。此轮未运行样机、未创建应用、未选最终库精确版本、未启动 Luna。负责人明确发起 UI 实施时，依据 23 交接合同连续制作首批双应用候选；真实底层仍未授权，必须等待负责人进一步决定。
 
 ## 11. 资料索引与来源边界
 
@@ -601,4 +603,4 @@ WebView2 是多进程渲染，Microsoft 官方文档提供 ProcessFailed/Browser
 - 第三轮免费专业组件与交互原始资料：[Mantine MIT](https://github.com/mantinedev/mantine/blob/master/LICENSE)、[Popover](https://mantine.dev/core/popover/)、[Combobox](https://mantine.dev/combobox/)、[NumberInput](https://mantine.dev/core/number-input/)、[AG Grid Community/Enterprise 对照](https://www.ag-grid.com/react-data-grid/community-vs-enterprise/)、[高频更新](https://www.ag-grid.com/react-data-grid/data-update-high-frequency/)、[行模型](https://www.ag-grid.com/react-data-grid/row-models/)、[TanStack Virtual](https://tanstack.com/virtual/latest/docs/introduction)、[dnd-kit](https://github.com/clauderic/dnd-kit)、[react-resizable-panels MIT](https://github.com/bvaughn/react-resizable-panels/blob/main/LICENSE.md)、[Apache ECharts 许可证](https://github.com/apache/echarts/blob/master/LICENSE)、[Canvas/SVG 指南](https://echarts.apache.org/handbook/en/best-practices/canvas-vs-svg/)、[uPlot MIT](https://github.com/leeoniya/uPlot/blob/master/LICENSE)、[Glide Data Grid](https://github.com/glideapps/glide-data-grid)、[Comcast React Data Grid MIT](https://github.com/Comcast/react-data-grid/blob/main/LICENSE)。这些来源只证明官方文档主张的能力/许可，不证明与全部自定义操作自动兼容；待明确版本时需审传递依赖。
 - 交互基础参考：[W3C Grid 键盘焦点](https://www.w3.org/WAI/ARIA/apg/patterns/grid/)、[Dialog 模式](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)、[Windows 应用布局及 DPI 指南](https://learn.microsoft.com/en-us/windows/apps/get-started/best-practices)。借鉴真实输入/焦点原则，不复制专有软件外观或采用示例代码冒充可用产品。
 
-**本轮仅产品、整体 UI 与技术选型研究。进一步明确两个应用界面/完整操作候选、统一编辑观察语义、最初技术路线、组件与底层责任、性能和离线分发风险及后续完整可操作 UI 研究路径。未读取旧 HOST 实现、未修改产品源码/固件、未安装和运行任何组件或构建 Windows/Keil、未创建 UI 样机及模拟/实测真实工位。当前是首选研究路线而非技术/视觉/格式最终冻结；不得宣称产品完成或交给 Luna 实施。**
+**当前研究及交接设计阶段仅产品、整体 UI、技术选型和后续 UI 迭代合同。进一步明确两个应用界面/完整操作候选、统一编辑观察语义、最初技术路线、组件与底层责任、性能和离线分发风险及后续完整可操作 UI 研究路径。未读取旧 HOST 实现、未修改产品源码/固件、未安装和运行任何组件或构建 Windows/Keil、未创建 UI 样机及模拟/实测真实工位。当前是首选研究路线而非技术/视觉/格式最终冻结；不得宣称产品完成或交给 Luna 实施。**
