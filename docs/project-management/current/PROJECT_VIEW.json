@@ -5,11 +5,11 @@
   "managementRef": "R1",
   "asOf": "2026-12-24T02:04:48.047Z",
   "goal": "完成 EPB 单工位离线 AutoTest 工程开发与生产检测双程序，从工程资源、扫码运行到真实归档闭环。",
-  "summary": "两个独立软件与共享底层的全新产品研究已形成 58 个连续/复合初始场景、完整 UI 操作和首选技术路线。负责人新要求先做 UI、不急于真实底层；当前已形成 Luna 交接合同：两个独立 React/TS 可操作入口、共同可编辑数据与类型动作接口、隔离演示设备/状态、完整工程/生产/跨软件路径及持续场景迭代和真实交付纪律；首批同一本地开发源快速体验，按需再复用前端包装 WebView2 薄宿主。等待负责人发起 Luna UI 实施，不在本轮制作候选，不授权真实 USB/CAN/FLASH/执行器/正式数据库或固件；未变更既有 M2 状态，不评分、不自称真实验收。",
+  "summary": "两个独立软件与共享底层的全新产品研究已形成 58 个连续/复合初始场景、完整 UI 操作和首选技术路线。负责人新要求先做 UI、不急于真实底层；当前已形成 Luna 交接合同：两个独立 React/TS 可操作入口、共同可编辑数据与类型动作接口、隔离演示设备/状态、完整工程/生产/跨软件路径及持续场景迭代和真实交付纪律；首批同一本地开发源快速体验，按需再复用前端包装 WebView2 薄宿主。负责人已展示 UI 首屏截图并反馈分类和布局不自然；已修正设计 2.2 与交接 4.1.1，取消“专业工具”分类、空工程首页，首次直接 CAN 收发、按需组合工作视图。研究端未核验候选源码和运行，本轮不改候选，不授权真实 USB/CAN/FLASH/执行器/正式数据库或固件；未变更既有 M2 状态，不评分、不自称真实验收。",
   "basis": [
     {
       "ref": "R1",
-      "sha": "6d2d0adf8a07313bfd1e9ee07d32a91999bcb1bf"
+      "sha": "cdc3f07939177206b895c0b223d105a21222353d"
     },
     {
       "ref": "Project_Management",
@@ -1335,7 +1335,7 @@
     {
       "id": "r1-new-product-research-20261223",
       "title": "两个独立软件的详细产品设计、UI 与技术选型（UI 优先交接研究）",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/6d2d0adf8a07313bfd1e9ee07d32a91999bcb1bf/docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/cdc3f07939177206b895c0b223d105a21222353d/docs/project-management/current/22_PRODUCT_DESIGN_AND_SCENARIO_EVOLUTION_20261223.md"
     },
     {
       "id": "r1-previous-view-20261221",
@@ -1345,7 +1345,7 @@
     {
       "id": "r1-ui-iteration-handoff-20261223",
       "title": "双软件可操作 UI 整体迭代与 Luna 实施要求（仅 UI 候选）",
-      "url": "https://github.com/ch3758134-prog/AutoTest/blob/ce16660a8eb292fc93378c5e79ce9c2acf517d9b/docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md"
+      "url": "https://github.com/ch3758134-prog/AutoTest/blob/24da0f2d57309d74e19721eb8eecac27625a6813/docs/project-management/current/23_UI_ITERATION_AND_LUNA_HANDOFF_20261223.md"
     }
   ],
   "topics": [
@@ -1356,9 +1356,9 @@
         "acceptance"
       ],
       "goal": "以 R1 唯一活动代码分支连续推进，真实证据能在桌面管理端和网页接续。",
-      "understanding": "负责人要求继续按真实场景迭代产品；现有研究稿和唯一交接合同规定先制作 UI，不评分、不自动推进真实底层。待负责人明确发起 Luna UI 实施，既有 M2 状态不变。",
+      "understanding": "负责人要求继续按真实场景迭代产品；现有研究稿和唯一交接合同规定先制作 UI，不评分、不自动推进真实底层。已收到候选首屏反馈，持续更新研究与交接，实际候选未核验，既有 M2 状态不变。",
       "state": "UI 优先交接设计已形成；正式状态见 M2",
-      "gap": "等待负责人发起 UI 实施；按实际新增情境修订权威产品规则，不制造平行方案或提前派底层实施。",
+      "gap": "按实际新增情境修订同一候选和权威产品规则，不制造平行方案或提前派底层实施。",
       "evidence": [
         "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
@@ -1377,7 +1377,7 @@
       ],
       "goal": "生产与工程共享一套真实业务核心，不相互依赖另一 EXE。",
       "understanding": "首选 C#/.NET 10 共同底层只作为未来能力；本阶段两个 React 应用调用最小 UI 类型接口、隔离演示数据/事件及任务状态，正式共享执行/设备适配未授权。",
-      "state": "UI 交互合同与演示边界确定；尚未实施",
+      "state": "UI 交互合同与演示边界确定；候选源码/运行未核验",
       "gap": "未来真实 .NET 桥、设备和 TEST 执行器在另行明确授权后验证，不在本阶段构建假生产后端。",
       "evidence": [
         "r1-ui-iteration-handoff-20261223",
@@ -1395,7 +1395,7 @@
         "specialists"
       ],
       "goal": "工程入口统一组织 DBC、TEST、公共流程、波形、FLASH，并稳定保存和运行。",
-      "understanding": "UI 候选需真能编辑/绑定/复制/调整/保存/重开演示工程，同一源共享跨应用对象与最新合法提交，运行中固定输入；建议 IndexedDB 隔离演示存储，非真实工程格式。",
+      "understanding": "UI 候选需真能编辑/绑定/复制/调整/保存/重开演示工程，同一源共享跨应用对象与最新合法提交，运行中固定输入；建议 IndexedDB 隔离演示存储，非真实工程格式。 工程为可选工作上下文而非进入调试能力的前提。",
       "state": "演示工程与编辑持久化要求已明确",
       "gap": "正式资源容器、SQLite/真实工程迁移尚未实施，演示数据不得读写现场原件。",
       "evidence": [
@@ -1454,9 +1454,9 @@
         "specialists"
       ],
       "goal": "生产简洁一键流程；工程高效编辑、调试和专业工具；完整 DPI/长文字与窗口响应。",
-      "understanding": "两独立 React/TS 入口、实际可编辑/保存、常驻监视、浮窗、多选和跨工具，生产独立完整主屏，首批本地浏览器实际操作；之后按需薄宿主复用前端，不另做 UI。反馈按真实连续路径迭代同一候选。",
-      "state": "UI 整体迭代/交接要求已形成，未制作成果",
-      "gap": "负责人发起后由 Luna 连续完成并实际验证三个完整任务，后续按新增场景改同一候选，Windows/native 体验另据实验证。",
+      "understanding": "两个独立入口，工程端取消专业工具类别和固定空工程布局；直接任务入口，首次 CAN 收发，恢复上次工作；工程树和同一 CAN 观察按实际工作组合（TEST 调试右侧默认常驻）、诊断/台架可并用、DBC/波形/TEST 有足够空间。生产独立完整主屏。",
+      "state": "负责人已展示首屏候选并反馈；设计与后续 UI 要求修订，实际实现未核验",
+      "gap": "下一轮按 4.1.1 在同一 UI 候选验证日常调试、跨任务与工程上下文连续操作；不只改名，Windows/native 体验另据实验证。",
       "evidence": [
         "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223",
@@ -1474,8 +1474,8 @@
         "interaction"
       ],
       "goal": "全部专业工具采用工程资源和真实设备通路，数据易查看、交互直接且故障可定位。",
-      "understanding": "专业工具、TEST 的参数编辑/复用、监视、波形交互等需要实际可操作；设备数据、周期发送、KEY、诊断/FLASH/判定状态仅隔离演示，不接协议/SDK 或真实算法。",
-      "state": "专业工具 UI 体验和演示合同明确",
+      "understanding": "直接调试视图与 TEST 的参数编辑/复用、监视、波形交互等需要实际可操作；设备数据、周期发送、KEY、诊断/FLASH/判定状态仅隔离演示，不接协议/SDK 或真实算法。",
+      "state": "直接调试与 TEST 的共用操作和演示合同明确",
       "gap": "厂家SDK/协议、真实样本、数据规模与算法性能另行授权及验证；不得模拟冒充现场。",
       "evidence": [
         "r1-ui-iteration-handoff-20261223",
@@ -1515,7 +1515,7 @@
       "id": "a-design-study-20261223",
       "title": "持续研究和修正两个软件的实际工作方式",
       "topic": "governance",
-      "reason": "当前已明确先做 UI 的交接合同，等待负责人发起 Luna UI 实施；持续根据场景更新权威研究，不提前派发真实底层实施。",
+      "reason": "持续根据实际可操作候选反馈更新权威研究与交接，不提前派发真实底层实施。",
       "actor": "研发",
       "kind": "研究",
       "evidence": [
@@ -1540,7 +1540,7 @@
       "id": "a-scenario-iterate-20261223",
       "title": "通过新增真实使用情境修订设计",
       "topic": "interaction",
-      "reason": "每轮反馈追踪入口、对象、保存、动作、观察与证据、跨应用及相邻变体，在同一候选闭环迭代，不以评分或固定轮次决定产品；尚未启动 UI。",
+      "reason": "每轮反馈追踪入口、对象、保存、动作、观察与证据、跨应用及相邻变体，在同一候选闭环迭代，不以评分或固定轮次决定产品；已收到首屏候选反馈，真实实现未核验。",
       "actor": "研发",
       "kind": "研究",
       "evidence": [
@@ -1562,6 +1562,14 @@
     }
   ],
   "changes": [
+    {
+      "title": "修订工程调试首屏与任务组织",
+      "detail": "负责人候选截图反馈及之前诊断/设置、DBC、属性编辑参考，更新产品设计 2.2 和 Luna 交接 4.1.1：取消专门工具分类和空工程首页，直接任务入口、首次 CAN 收发、上次实际工作恢复、观察区域按需组合。仅设计/交接更新，候选代码和运行未核验，生产及底层未改动。",
+      "evidence": [
+        "r1-new-product-research-20261223",
+        "r1-ui-iteration-handoff-20261223"
+      ]
+    },
     {
       "title": "UI 优先的整体迭代和 Luna 交接设计",
       "detail": "建立唯一阶段性交接合同，两独立入口、同源可编辑演示数据和明确隔离、三个连续任务、UI-first 实施边界、场景增补传播、启动/真实现场证据要求。等待负责人发起 Luna UI 实施；当前只写 GitHub 文档，没有候选、产品底层、固件和 M2 状态改动，不代表正式验收。",
@@ -1902,7 +1910,7 @@
     {
       "id": "out-ui-iteration-handoff-20261223",
       "title": "双软件可操作 UI 整体迭代与 Luna 实施交接合同",
-      "description": "一份 UI 优先隔离候选的执行范围、技术骨架、真实可操作编辑及演示设备、三个连续任务、用户新增场景的迭代闭环和实际交付要求。研究成果，不是已做出的 UI 或实施授权；正式底层未授权。",
+      "description": "一份 UI 优先隔离候选的执行范围、技术骨架、真实可操作编辑及演示设备、三个连续任务、用户新增场景的迭代闭环和实际交付要求。研究成果，不是已做出的 UI 或实施授权；正式底层未授权。 已补入首屏反馈的修正要求（4.1.1）。",
       "sources": [
         "r1-ui-iteration-handoff-20261223",
         "r1-new-product-research-20261223"
@@ -1911,7 +1919,7 @@
     {
       "id": "out-product-design-research-20261223",
       "title": "两个独立软件与场景演进研究",
-      "description": "第三轮详细研究：两个完整 UI 操作候选、统一交互、专业工具与生产主屏、58 个真实场景、C#/.NET 10 + WinForms/WebView2 + React/TS/Vite 首选验证路线、免费 UI/专业组件、SQLite 与数据流、离线及整体 UI 迭代路径。未冻结最终产品规格或进行实施。",
+      "description": "第三轮详细研究：两个完整 UI 操作候选、统一交互、专业工具与生产主屏、58 个真实场景、C#/.NET 10 + WinForms/WebView2 + React/TS/Vite 首选验证路线、免费 UI/专业组件、SQLite 与数据流、离线及整体 UI 迭代路径。未冻结最终产品规格或进行实施。 工程端工作组织按首屏反馈更新（2.2），最终操作方式仍随新增场景调整。",
       "sources": [
         "r1-new-product-research-20261223"
       ]
