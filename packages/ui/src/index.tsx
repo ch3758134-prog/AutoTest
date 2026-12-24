@@ -5,7 +5,7 @@ import zhCN from "antd/locale/zh_CN";
 import "./ui.css";
 
 export function VirtualShell({ title, extra, children }: PropsWithChildren<{title:string;extra?:React.ReactNode}>) {
-  return <ConfigProvider locale={zhCN} theme={{algorithm:theme.defaultAlgorithm,token:{colorPrimary:"#1677ff",borderRadius:8,fontSize:14},components:{Layout:{headerBg:"#fff",bodyBg:"#f4f7fb",siderBg:"#fff"}}}}>
+  return <ConfigProvider locale={zhCN} wave={{disabled:true}} theme={{algorithm:theme.defaultAlgorithm,token:{colorPrimary:"#1677ff",borderRadius:8,fontSize:14},components:{Layout:{headerBg:"#fff",bodyBg:"#f4f7fb",siderBg:"#fff"}}}}>
     <AntdApp><Layout className="app-layout">
       <Layout.Header className="app-header"><div className="brand"><span className="brand-mark">AT</span><span>AutoTest</span><Tag color="blue">虚拟 UI</Tag><strong>{title}</strong></div><div className="header-extra">{extra}</div></Layout.Header>
       <Layout.Content className="app-content">{children}</Layout.Content>

@@ -31,6 +31,11 @@ test("生产独立维护工位映射，完整扫码后等待显式 START 并归�
  await expect(page.getByText("全部显式判据满足",{exact:true}).first()).toBeVisible({timeout:10000});
  await expect(page.getByText("pass",{exact:true}).first()).toBeVisible();
  await expect(page.getByText(/EPB-E2E-20261224-001/).last()).toBeVisible();
+ const aggregateRecord=page.locator(".record-list > div").filter({hasText:"整次检测"});
+ await aggregateRecord.getByRole("button",{name:"查看记录"}).click();
+ const sourceSnapshot=page.getByRole("region",{name:"执行时工程快照"});
+ await expect(sourceSnapshot).toContainText("EPB-E2E");
+ await expect(sourceSnapshot).toContainText("静态建压");
 });
 
 test("重叠扫码映射明确阻断 START，修正映射后保留原扫码重新匹配",async({page})=>{

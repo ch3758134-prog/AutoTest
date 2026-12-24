@@ -489,9 +489,14 @@ test("测试运行进入真实记录端口后可查阅、备注、导出并确�
  await expect(page.getByText("记录查询用例",{exact:true})).toBeVisible();
  const row=page.getByRole("row").filter({hasText:"记录查询用例"});
  await row.getByRole("button",{name:/查\s*看/}).click();
+ const sourceSnapshot=page.getByRole("region",{name:"执行时工程快照"});
+ await expect(sourceSnapshot).toContainText("记录闭环");
+ await expect(sourceSnapshot).toContainText("记录查询用例");
+ await sourceSnapshot.getByText("查看输入参数").click();
+ await expect(sourceSnapshot.locator("pre").first()).toContainText('"actual": 8');
  await page.getByRole("textbox",{name:"记录备注"}).fill("复核原始判据输入与输出");
  await page.getByRole("button",{name:"保存备注"}).click();
- await expect(page.locator(".ant-card").filter({hasText:"记录详情"}).locator("pre")).toContainText("复核原始判据输入与输出");
+ await expect(page.locator(".ant-card").filter({hasText:"记录详情"}).locator("details pre").last()).toContainText("复核原始判据输入与输出");
  await page.getByRole("searchbox",{name:"搜索运行记录"}).fill("复核原始判据");
  await expect(page.getByText("1 / 1 条")).toBeVisible();
  const downloadPromise=page.waitForEvent("download");
@@ -597,6 +602,7 @@ test("DBC 波形参考作为工程资源加入 TEST 并完成采集比较",async
  await page.getByRole("spinbutton",{name:"波形组 1 时间零点 (ms)"}).fill("0");await page.getByRole("spinbutton",{name:"波形组 1 游标 A (ms)"}).fill("0");await page.getByRole("spinbutton",{name:"波形组 1 游标 B (ms)"}).fill("180");await page.getByRole("spinbutton",{name:"波形组 1 对齐时间容差 (ms)"}).fill("100");
  await page.getByRole("button",{name:"开始本组"}).click();await page.waitForTimeout(260);await page.getByRole("button",{name:"停止本组"}).click();await page.getByRole("button",{name:"保存本组 A/B 为参考"}).click();const referenceSelector=page.getByRole("combobox",{name:"比较参考波形"});await referenceSelector.click();const savedReference=page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:"MotorCurrent ±1 / Pressure ±5"});await expect(savedReference).toBeVisible();await savedReference.click();
  await page.getByRole("button",{name:"加入 TEST：波形采集 → 参考比较"}).click();await expect(page.getByRole("button",{name:"测试编排"})).toBeVisible();await expect(page.getByRole("treeitem")).toHaveCount(2);await expect(page.getByRole("button",{name:"运行当前用例"})).toBeEnabled();
+ const captureStep=page.getByRole("treeitem").first();await captureStep.click();const captureParameters=page.getByRole("textbox",{name:"步骤参数"});const captureInput=JSON.parse(await captureParameters.inputValue()) as Record<string,unknown>;captureInput.durationMs=600;await captureParameters.fill(JSON.stringify(captureInput,null,2));await page.getByRole("button",{name:"应用并保存"}).click();
  await page.getByRole("button",{name:"运行当前用例"}).click();await expect(page.locator(".run-summary")).toContainText("completed · pass",{timeout:10_000});
  await page.getByRole("button",{name:"运行记录"}).click();await expect(page.getByRole("row").filter({hasText:"复现波形并比较参考"})).toContainText("pass");
  await page.reload();await page.getByRole("button",{name:"测试编排"}).click();await expect(page.getByRole("treeitem")).toHaveCount(2);

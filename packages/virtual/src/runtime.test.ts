@@ -86,6 +86,18 @@ describe("virtual runtime",()=>{
     const run=await waitRun(runtime,accepted.value.runId);expect(run.verdict).toBe("not-run");expect(run.steps[0]?.state).toBe("completed");expect(run.steps[0]?.eventSequenceFrom).toBeDefined();expect(run.steps[0]?.eventSequenceTo).toBeGreaterThanOrEqual(run.steps[0]!.eventSequenceFrom!);
     const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value[0]?.verdict).toBe("not-run");if(records.ok){const record=records.value[0]!;expect(record.caseName).toBe(c.name);const noted=await runtime.records.addNote(runtime.scope,record.id,"回看虚拟执行证据");expect(noted.ok&&noted.value.notes).toEqual(["回看虚拟执行证据"]);const exported=await runtime.records.export(runtime.scope,record.id);expect(exported.ok&&exported.value).toContain("回看虚拟执行证据");expect((await runtime.records.delete(runtime.scope,record.id)).ok).toBe(true);const missing=await runtime.records.get(runtime.scope,record.id);expect(missing.ok).toBe(false)}runtime.dispose();
   });
+  it("运行记录保留不可变工程输入、测试用例与 DBC 修订快照",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"record-source-snapshot",scenarioId:"normal",seed:18});
+    const created=await runtime.projects.create(runtime.scope,"快照工程");expect(created.ok).toBe(true);if(!created.ok)return;
+    const definition=await runtime.definitions.load(runtime.scope,'VERSION "snapshot"\nBO_ 1808 EPB_Snapshot: 8 ECU\n SG_ Pressure : 0|8@1+ (0.5,1) [0|127.5] "bar" ECU\n',"snapshot.dbc");expect(definition.ok).toBe(true);if(!definition.ok)return;
+    const testCase={id:id("snapshot-case"),name:"执行时用例",order:1,steps:[{id:id("snapshot-assert"),kind:"assert" as const,name:"压力判据",input:{actual:4,expected:4}}]};
+    const saved=await runtime.projects.save(runtime.scope,{...created.value,name:"执行时工程",updatedAt:50,definitions:[definition.value],cases:[testCase]});expect(saved.ok).toBe(true);if(!saved.ok)return;
+    const accepted=await runtime.tests.run(runtime.scope,saved.value.projectId,testCase.id);expect(accepted.ok).toBe(true);if(!accepted.ok)return;
+    expect((await waitRun(runtime,accepted.value.runId)).verdict).toBe("pass");
+    const changed=await runtime.projects.save(runtime.scope,{...saved.value,name:"后续改名工程",updatedAt:60,cases:[{...testCase,name:"后续改名用例",steps:[]}]});expect(changed.ok).toBe(true);
+    const listed=await runtime.records.list(runtime.scope);expect(listed.ok).toBe(true);if(listed.ok){const record=listed.value[0]!;expect(record.sourceSnapshot).toMatchObject({projectId:saved.value.projectId,projectName:"执行时工程",projectUpdatedAt:saved.value.updatedAt,caseId:testCase.id,caseName:"执行时用例",cases:[{name:"执行时用例",steps:[{name:"压力判据",input:{actual:4,expected:4}}]}],definitions:[{name:"snapshot.dbc",revision:1}]});const exported=await runtime.records.export(runtime.scope,record.id);expect(exported.ok&&exported.value).toContain("执行时用例");}
+    runtime.dispose();
+  });
   it("生产读取导入工程并复用同一测试执行判据，且无前置烧录时跳过烧录",async()=>{
     const runtime=createVirtualRuntime({app:"production",namespace:"production-no-flash",scenarioId:"normal",seed:23});
     const project={schemaVersion:1 as const,projectId:id("project-production"),name:"EPB",matchMarkers:["EPB"],createdAt:1,updatedAt:1,definitions:[],waveReferences:[],cases:[{id:id("case-production"),name:"显式压力判据",order:1,steps:[{id:id("step-production"),kind:"assert" as const,name:"equals",input:{actual:8,expected:8}}]}]};
@@ -94,7 +106,7 @@ describe("virtual runtime",()=>{
     const scan=await runtime.production.scan(runtime.scope,"SERIAL-EPB-0001");expect(scan.ok&&scan.value.phase).toBe("waiting-start");
     const started=await runtime.production.pressStart(runtime.scope);expect(started.ok).toBe(true);
     const result=await waitProduction(runtime);expect(result.phase).toBe("finished");expect(result.verdict).toBe("pass");expect(result.flashPercent).toBe(0);expect(result.cases[0]?.verdict).toBe("pass");
-    const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value.some(x=>x.app==="production"&&x.productId==="SERIAL-EPB-0001"&&x.verdict==="pass")).toBe(true);runtime.dispose();
+    const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value.some(x=>x.app==="production"&&x.productId==="SERIAL-EPB-0001"&&x.verdict==="pass")).toBe(true);if(records.ok){const record=records.value.find(x=>x.productId==="SERIAL-EPB-0001");expect(record?.sourceSnapshot).toMatchObject({projectId:project.projectId,projectName:"EPB",cases:[{name:"显式压力判据",steps:[{input:{actual:8,expected:8}}]}]})}runtime.dispose();
   });
   it("生产测试没有明确判据时保留 not-run，不把无判定动作当合格",async()=>{
     const runtime=createVirtualRuntime({app:"production",namespace:"production-unknown",scenarioId:"normal",seed:29});
