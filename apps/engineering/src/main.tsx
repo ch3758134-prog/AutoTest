@@ -59,7 +59,7 @@ function makeStep(kind:TestStep["kind"],order:number):TestStep{
  if(kind==="uds.request")return{...base,name:`UDS 请求 ${order}`,input:{channel:"CAN1",requestCanId:0x7e0,responseCanId:0x7e8,bytes:[0x22,0xf1,0x90],timeoutMs:500}};
  if(kind==="wave.capture")return{...base,name:`采集波形 ${order}`,input:{source:"CAN1",signalIds:[],durationMs:200}};
  if(kind==="wave.compare")return{...base,name:`波形判定 ${order}`,input:{referenceId:"",captureId:"",expectedVerdict:"pass"}};
- if(kind==="flash.run")return{...base,name:`烧录 ${order}`,input:{taskId:""}};
+  if(kind==="flash.run")return{...base,name:`烧录 ${order}`,input:{fileName:"",sizeBytes:0,target:"ECU virtual",channel:"CAN1"}};
  if(kind==="variable.set")return{...base,name:`设置变量 ${order}`,input:{name:"pressure",value:0}};
  if(kind==="assert")return{...base,name:`判定 ${order}`,input:{actual:0,expected:0}};
  if(kind==="if")return{...base,name:`条件分支 ${order}`,input:{actual:true,expected:true},branches:[{id:newId("branch"),name:"then",when:true,children:[]},{id:newId("branch"),name:"else",when:false,children:[]}]};

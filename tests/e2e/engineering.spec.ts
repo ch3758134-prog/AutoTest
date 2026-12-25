@@ -71,6 +71,46 @@ test("编辑器重开后恢复未应用的步骤草稿，放弃后回到已保�
  await page.getByRole("button",{name:"放弃当前草稿"}).click();await expect(stepName).toHaveValue("发送 CAN 1");await expect(stepInput).toHaveValue(savedInput);await expect(page.getByText("1 项步骤草稿未应用")).toHaveCount(0);
 });
 
+test("FLASH 固件配置加入 TEST 后每次新建虚拟任务且不隐式判定功能通过",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"新建工程"}).click();
+ const dialog=page.getByRole("dialog");await dialog.getByPlaceholder("工程名称").fill("Flash-TEST-Handoff");await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ await page.getByPlaceholder("用例名称").fill("可重复前置烧录");await page.getByRole("button",{name:"新增用例"}).click();
+
+ await page.locator(".toolbar").getByRole("button",{name:/^烧\s*录$/}).click();
+ await page.getByLabel("固件文件").setInputFiles({name:"EPB-virtual.hex",mimeType:"application/octet-stream",buffer:Buffer.from("virtual firmware input")});
+ await page.getByRole("button",{name:"准备任务"}).click();
+ const taskTitle=page.locator(".ant-card-head-title").filter({hasText:/^任务 /});
+ await expect(taskTitle).toContainText("任务 flash-");
+ const standaloneTaskId=(await taskTitle.innerText()).replace(/^任务\s*/,"");
+ await page.getByRole("button",{name:"开始虚拟烧录"}).click();
+ await expect(page.getByText("completed",{exact:true})).toBeVisible({timeout:10_000});
+
+ await page.getByRole("button",{name:"将固件配置加入测试"}).click();
+ await expect(page.locator(".steps-card")).toBeVisible();
+ await expect(page.getByRole("textbox",{name:"步骤名称"})).toHaveValue("前置烧录");
+ const parameters=page.getByRole("textbox",{name:"步骤参数"});
+ await expect(parameters).toHaveValue(/"fileName": "EPB-virtual.hex"/);
+ await expect(parameters).toHaveValue(/"target": "ECU virtual"/);
+
+ const summary=page.locator(".run-summary");
+ const getRunTaskId=async()=>{
+  await page.getByRole("button",{name:"运行当前用例"}).click();
+  await expect(summary).toContainText("completed · not-run",{timeout:10_000});
+  await expect(summary).toContainText("功能仍需独立判据");
+  const text=await summary.innerText();
+  const match=text.match(/"taskId":\s*"([^"]+)"/);
+  expect(match,"completed TEST flash step should retain its actual virtual task snapshot").not.toBeNull();
+  return match![1];
+ };
+ const firstRunTaskId=await getRunTaskId();
+ expect(firstRunTaskId).not.toBe(standaloneTaskId);
+ const secondRunTaskId=await getRunTaskId();
+ expect(secondRunTaskId).not.toBe(firstRunTaskId);
+ expect(secondRunTaskId).not.toBe(standaloneTaskId);
+});
+
 test("测试编排可折叠分支并通过搜索定位嵌套步骤",async({page})=>{
  await page.goto("http://127.0.0.1:4301");
  await page.getByRole("button",{name:"新建工程"}).click();

@@ -55,6 +55,7 @@ export interface WaveReference{id:Id;name:string;captureId:Id;signalIds:readonly
 export interface SaveWaveReferenceInput{name:string;captureId:Id;signalIds:readonly Id[];startAt:number;endAt:number;alignmentOriginAt:number;timeToleranceMs:number;allowedDelta:number;signalTolerances:readonly WaveSignalTolerance[]}
 export interface WavePort{saveReference(scope:Scope,input:SaveWaveReferenceInput):Promise<Outcome<WaveReference>>;listReferences(scope:Scope):readonly WaveReference[];evaluate(scope:Scope,referenceId:Id,captureId:Id,targetTimeZeroMs?:number):Outcome<{verdict:TestVerdict;maxDelta:number;detail:string;signals:readonly WaveSignalComparison[]}>}
 export type TestAction="can.send"|"can.wait"|"bench.key"|"bench.ign"|"uds.request"|"wave.capture"|"wave.compare"|"flash.run"|"variable.set"|"assert";
+export interface FlashTestInput{fileName:string;sizeBytes:number;target:string;channel:"CAN0"|"CAN1"}
 export interface TestBranch{id:Id;name:string;when?:unknown;children:readonly TestStep[]}
 export interface TestStep{id:Id;kind:TestAction|"if"|"switch"|"loop"|"call";name:string;input:Readonly<Record<string,unknown>>;children?:readonly TestStep[];branches?:readonly TestBranch[]}
 export interface ProjectCase{id:Id;name:string;order:number;steps:readonly TestStep[]}

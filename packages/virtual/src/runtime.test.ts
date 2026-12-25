@@ -310,6 +310,39 @@ describe("virtual runtime",()=>{
     await runtime.flash.start(runtime.scope,stoppedTask.value.taskId);await runtime.flash.requestStop(runtime.scope,stoppedTask.value.taskId);await clock.advanceBy(1000);
     expect(runtime.flash.get(runtime.scope,stoppedTask.value.taskId)?.state).toBe("stopped");runtime.dispose();
   });
+  it("TEST 烧录步骤每次都新建任务，任务完成不隐式产生功能 PASS",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"test-flash-fresh-task",scenarioId:"normal",seed:46});
+    const project=await runtime.projects.create(runtime.scope,"烧录测试工程");expect(project.ok).toBe(true);if(!project.ok)return;
+    const testCase={id:id("flash-run-case"),name:"重复执行烧录输入",order:1,steps:[{id:id("flash-run-step"),kind:"flash.run" as const,name:"前置烧录",input:{fileName:"EPB-virtual.hex",sizeBytes:128,target:"ECU virtual",channel:"CAN1"}}]};
+    const saved=await runtime.projects.save(runtime.scope,{...project.value,cases:[testCase]});expect(saved.ok).toBe(true);if(!saved.ok)return;
+    const taskIds:string[]=[];
+    for(let index=0;index<2;index++){
+      const accepted=await runtime.tests.run(runtime.scope,saved.value.projectId,testCase.id);expect(accepted.ok).toBe(true);if(!accepted.ok)return;
+      const finished=await waitRun(runtime,accepted.value.runId);const step=finished.steps.find(value=>value.stepId===testCase.steps[0]!.id);
+      expect(finished).toMatchObject({state:"completed",verdict:"not-run"});expect(step?.actual).toMatchObject({state:"completed",target:"ECU virtual",percent:100});expect(step?.reason).toContain("功能仍需独立判据");
+      taskIds.push(String((step?.actual as {taskId?:string}|undefined)?.taskId));
+    }
+    expect(taskIds[0]).not.toBe(taskIds[1]);runtime.dispose();
+  });
+  it("TEST 烧录步骤故障注入保留失败任务而不形成合格结论",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"test-flash-failure",scenarioId:"flash-failure",seed:47});
+    const project=await runtime.projects.create(runtime.scope,"烧录失败测试工程");expect(project.ok).toBe(true);if(!project.ok)return;
+    const testCase={id:id("flash-failure-case"),name:"虚拟校验失败",order:1,steps:[{id:id("flash-failure-step"),kind:"flash.run" as const,name:"前置烧录",input:{fileName:"EPB-virtual.hex",sizeBytes:128,target:"ECU virtual",channel:"CAN1"}}]};
+    const saved=await runtime.projects.save(runtime.scope,{...project.value,cases:[testCase]});expect(saved.ok).toBe(true);if(!saved.ok)return;
+    const accepted=await runtime.tests.run(runtime.scope,saved.value.projectId,testCase.id);expect(accepted.ok).toBe(true);if(!accepted.ok)return;
+    const finished=await waitRun(runtime,accepted.value.runId);expect(finished).toMatchObject({state:"failed",verdict:"fail"});expect(finished.steps[0]?.actual).toMatchObject({state:"failed",stage:"校验",percent:70});expect(finished.steps[0]?.reason).toContain("虚拟校验失败");runtime.dispose();
+  });
+  it("停止正在运行的 TEST 烧录会停止当前虚拟任务并保留 interrupted 结局",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"test-flash-stop",scenarioId:"normal",seed:48});
+    const project=await runtime.projects.create(runtime.scope,"烧录停止工程");expect(project.ok).toBe(true);if(!project.ok)return;
+    const testCase={id:id("flash-stop-case"),name:"停止虚拟烧录",order:1,steps:[{id:id("flash-stop-step"),kind:"flash.run" as const,name:"前置烧录",input:{fileName:"EPB-virtual.hex",sizeBytes:128,target:"ECU virtual",channel:"CAN1"}}]};
+    const saved=await runtime.projects.save(runtime.scope,{...project.value,cases:[testCase]});expect(saved.ok).toBe(true);if(!saved.ok)return;
+    let resolveTaskAccepted!:(taskId:string)=>void;const taskAccepted=new Promise<string>(resolve=>{resolveTaskAccepted=resolve});const off=runtime.flash.subscribe(runtime.scope,task=>{if(task.state==="accepted"){off();resolveTaskAccepted(task.taskId)}});
+    const accepted=await runtime.tests.run(runtime.scope,saved.value.projectId,testCase.id);expect(accepted.ok).toBe(true);if(!accepted.ok){off();return;}
+    const taskId=await taskAccepted;expect((await runtime.tests.requestStop(runtime.scope,accepted.value.runId,"operator-stop")).ok).toBe(true);
+    const finished=await waitRun(runtime,accepted.value.runId);expect(finished).toMatchObject({state:"stopped",verdict:"interrupted"});expect(finished.detail).toContain("operator-stop");expect(finished.steps[0]?.state).toBe("stopped");expect(finished.steps[0]?.actual).toMatchObject({taskId,state:"stopped"});
+    const records=await runtime.records.list(runtime.scope);expect(records.ok).toBe(true);if(records.ok)expect(records.value.some(value=>value.projectId===saved.value.projectId&&value.caseName===testCase.name&&value.verdict==="interrupted")).toBe(true);runtime.dispose();
+  });
   it("调试运行在隔离快照中单步、运行到与继续，顺序和判据可重放",async()=>{
     const clock=new ManualClock(500);const runtime=createVirtualRuntime({app:"engineering",namespace:"debug-control",scenarioId:"normal",seed:51,clock});
     const project=await runtime.projects.create(runtime.scope,"debug");expect(project.ok).toBe(true);if(!project.ok)return;

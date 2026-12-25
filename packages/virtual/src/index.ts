@@ -1,4 +1,4 @@
-import { failure, id, success, type AppKind, type BenchPort, type CanFrame, type CanPort, type CaptureArchive, type CapturePort, type CaptureRecord, type CaptureSample, type CaptureSignalBinding, type ConnectionPort, type ConnectionSnapshot, type DbcDocument, type DemoProject, type DefinitionPort, type DiagnosticPort, type DiagnosticResponse, type EventEnvelope, type EventPort, type FlashPort, type FlashSnapshot, type Id, type Outcome, type PeriodicTask, type ProductionPort, type ProductionSnapshot, type ProductionStationSettings, type ProjectPort, type RecordEntry, type RecordPort, type RecordSourceSnapshot, type Scope, type SendFrameInput, type TestPort, type TestRunSnapshot, type TestStep, type Unsubscribe, type WavePort, type WaveReference, type WaveSignalTolerance } from "@autotest/contracts";
+import { failure, id, success, type AppKind, type BenchPort, type CanFrame, type CanPort, type CaptureArchive, type CapturePort, type CaptureRecord, type CaptureSample, type CaptureSignalBinding, type ConnectionPort, type ConnectionSnapshot, type DbcDocument, type DemoProject, type DefinitionPort, type DiagnosticPort, type DiagnosticResponse, type EventEnvelope, type EventPort, type FlashPort, type FlashSnapshot, type FlashTestInput, type Id, type Outcome, type PeriodicTask, type ProductionPort, type ProductionSnapshot, type ProductionStationSettings, type ProjectPort, type RecordEntry, type RecordPort, type RecordSourceSnapshot, type Scope, type SendFrameInput, type TestPort, type TestRunSnapshot, type TestStep, type Unsubscribe, type WavePort, type WaveReference, type WaveSignalTolerance } from "@autotest/contracts";
 import Ajv2020 from "ajv/dist/2020.js";
 import projectExchangeSchema from "@autotest/contracts/schema";
 import { createStore, type KeyValueStore } from "./storage.js";
@@ -264,7 +264,31 @@ class Runtime implements VirtualRuntime {
     else if(step.kind==="can.wait"){const ok=await sleep(Number(step.input.milliseconds??50));if(!ok){state="stopped";reason="等待期间收到停止请求"}else{const frames=this.can.queryFrames(this.scope,Number(step.input.afterSequence??0),1000);actual=frames;reason=`观察窗口内读取 ${frames.length} 帧；未隐式选择旧数据`}}
     else if(step.kind==="bench.key"||step.kind==="bench.ign"){const operation=step.kind==="bench.key"?"key":"ign";const out=await this.bench.operate(this.scope,operation,step.input);if(!out.ok){state="failed";hasFailure=true;reason=out.error.message}else{actual=out.value.state;reason="虚拟台架状态已改变；不是硬件测量"}}
     else if(step.kind==="uds.request"){const input=step.input;const out=await this.diagnostics.request(this.scope,{channel:input.channel==="CAN0"?"CAN0":"CAN1",requestCanId:Number(input.requestCanId),responseCanId:Number(input.responseCanId),bytes:Array.isArray(input.bytes)?input.bytes.map(Number):[],timeoutMs:Number(input.timeoutMs??500),...(typeof input.expectedNrc==="number"?{expectedNrc:input.expectedNrc}:{})});if(!out.ok){state="failed";hasFailure=true;reason=out.error.message}else{actual=out.value;const expectedNrc=typeof input.expectedNrc==="number"?input.expectedNrc:undefined;const expectPositive=input.expectPositive===true;if(expectedNrc!==undefined||expectPositive){const matched=expectedNrc!==undefined?out.value.state==="negative"&&out.value.nrc===expectedNrc:out.value.state==="positive";assertions++;stepVerdict=matched?"pass":"fail";if(!matched){state="failed";hasFailure=true}reason=matched?"响应符合显式协议预期":"响应不符合显式协议预期"}else reason=`收到 ${out.value.state} 响应；没有显式协议预期，未判定功能`;}}
-    else if(step.kind==="flash.run"){const taskId=id(String(step.input.taskId??""));let task=this.flash.get(this.scope,taskId);if(!task){state="unknown";reason="烧录任务引用不存在或没有在当前实例准备"}else{if(task.state==="prepared"){const started=await this.flash.start(this.scope,taskId);if(!started.ok){state="failed";hasFailure=true;reason=started.error.message}else{for(let i=0;i<100;i++){if(control.stopped){await this.flash.requestStop(this.scope,taskId);state="stopped";reason="测试停止导致虚拟烧录停止";break;}task=this.flash.get(this.scope,taskId);if(task&&["completed","failed","stopped"].includes(task.state))break;await sleep(20);}}}const current=this.flash.get(this.scope,taskId);actual=current;if(state!=="failed"&&state!=="stopped"){if(current?.state==="completed")reason="虚拟烧录任务完成";else if(current?.state==="failed"){state="failed";hasFailure=true;reason=current.detail}else{state="unknown";reason="烧录任务结果未知"}}}}
+     else if(step.kind==="flash.run"){
+      const input=step.input as Partial<FlashTestInput>;
+      if(typeof input.fileName!=="string"||!input.fileName.trim()||typeof input.sizeBytes!=="number"||!Number.isFinite(input.sizeBytes)||input.sizeBytes<=0||typeof input.target!=="string"||!input.target.trim()||(input.channel!=="CAN0"&&input.channel!=="CAN1")){
+       state="failed";hasFailure=true;reason="烧录步骤缺少有效固件文件、大小、目标或 CAN 通道参数";
+      }else{
+       const prepared=await this.flash.prepare(this.scope,{fileName:input.fileName,sizeBytes:input.sizeBytes,target:input.target,channel:input.channel});
+       if(!prepared.ok){state="failed";hasFailure=true;reason=prepared.error.message;}
+       else{
+        const taskId=prepared.value.taskId,started=await this.flash.start(this.scope,taskId);
+        if(!started.ok){state="failed";hasFailure=true;reason=started.error.message;actual=this.flash.get(this.scope,taskId);}
+        else{
+         let task=this.flash.get(this.scope,taskId),stopRequested=false;
+         for(let attempt=0;attempt<100&&task&&!(["completed","failed","stopped"].includes(task.state));attempt++){
+          if(control.stopped&&!stopRequested){await this.flash.requestStop(this.scope,taskId);stopRequested=true;}
+          await this.delay(20);task=this.flash.get(this.scope,taskId);
+         }
+         task=this.flash.get(this.scope,taskId);actual=task;
+         if(control.stopped||task?.state==="stopped"){state="stopped";reason=control.stopReason?`测试停止导致虚拟烧录停止：${control.stopReason}`:"测试停止导致虚拟烧录停止";}
+         else if(task?.state==="completed")reason="虚拟烧录任务完成；测试功能仍需独立判据";
+         else if(task?.state==="failed"){state="failed";hasFailure=true;reason=task.detail;}
+         else{state="unknown";reason="烧录任务在等待期限内没有形成终态，结果未知";}
+        }
+       }
+      }
+     }
     else if(step.kind==="wave.capture"){const signalIds=Array.isArray(step.input.signalIds)?step.input.signalIds.map(x=>id(String(x))):[];const signalNames=Array.isArray(step.input.signalNames)?step.input.signalNames.map(String):undefined;const signalBindings=Array.isArray(step.input.signalBindings)?step.input.signalBindings.filter((value):value is CaptureSignalBinding=>!!value&&typeof value==="object"&&typeof (value as CaptureSignalBinding).signalId==="string"&&typeof (value as CaptureSignalBinding).definitionId==="string"&&typeof (value as CaptureSignalBinding).messageId==="string"&&((value as CaptureSignalBinding).channel==="CAN0"||(value as CaptureSignalBinding).channel==="CAN1")).map(value=>({...value,signalId:id(value.signalId),definitionId:id(value.definitionId),messageId:id(value.messageId)})):undefined;const started=await this.captures.start(this.scope,signalIds,String(step.input.source??"TEST 波形步骤"),signalNames,signalBindings);if(!started.ok){state="failed";hasFailure=true;reason=started.error.message}else{const ok=await sleep(Number(step.input.durationMs??100));const stopped=await this.captures.stop(this.scope,started.value.id);actual=stopped.ok?stopped.value:started.value;captureByStepId.set(step.id,stopped.ok?stopped.value:started.value);if(!ok){state="stopped";reason="采集期间收到停止请求"}else reason=`采集完成，样本 ${stopped.ok?stopped.value.sampleCount:0}`}}
     else if(step.kind==="wave.compare"){
      const referenceId=id(String(step.input.referenceId??""));
