@@ -86,6 +86,51 @@ describe("virtual runtime",()=>{
     const run=await waitRun(runtime,accepted.value.runId);expect(run.verdict).toBe("not-run");expect(run.steps[0]?.state).toBe("completed");expect(run.steps[0]?.eventSequenceFrom).toBeDefined();expect(run.steps[0]?.eventSequenceTo).toBeGreaterThanOrEqual(run.steps[0]!.eventSequenceFrom!);
     const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value[0]?.verdict).toBe("not-run");if(records.ok){const record=records.value[0]!;expect(record.caseName).toBe(c.name);const noted=await runtime.records.addNote(runtime.scope,record.id,"回看虚拟执行证据");expect(noted.ok&&noted.value.notes).toEqual(["回看虚拟执行证据"]);const exported=await runtime.records.export(runtime.scope,record.id);expect(exported.ok&&exported.value).toContain("回看虚拟执行证据");expect((await runtime.records.delete(runtime.scope,record.id)).ok).toBe(true);const missing=await runtime.records.get(runtime.scope,record.id);expect(missing.ok).toBe(false)}runtime.dispose();
   });
+  it("UDS 协议预期与独立功能判据形成不同的 TEST 结论",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"uds-protocol-verdict",scenarioId:"normal",seed:51});
+    const made=await runtime.projects.create(runtime.scope,"UDS protocol verdict");expect(made.ok).toBe(true);if(!made.ok)return;
+    const connected=await runtime.connection.connect(runtime.scope,id("virtual-dut-a"));expect(connected.ok).toBe(true);
+    const protocolStep:TestStep={id:id("uds-positive-step"),kind:"uds.request",name:"读取标识符",input:{channel:"CAN1",requestCanId:0x7e0,responseCanId:0x7e8,bytes:[0x22,0xf1,0x90],timeoutMs:500,expectPositive:true}};
+    const protocolCase={id:id("uds-protocol-only-case"),name:"仅检查协议结局",order:1,steps:[protocolStep]};
+    const saved=await runtime.projects.save(runtime.scope,{...made.value,cases:[protocolCase]});expect(saved.ok).toBe(true);if(!saved.ok)return;
+    const accepted=await runtime.tests.run(runtime.scope,saved.value.projectId,protocolCase.id);expect(accepted.ok).toBe(true);if(!accepted.ok)return;
+    const protocolOnly=await waitRun(runtime,accepted.value.runId);
+    expect(protocolOnly.state).toBe("completed");expect(protocolOnly.verdict).toBe("not-run");
+    expect(protocolOnly.steps[0]).toMatchObject({state:"completed",verdict:"not-run"});
+    expect(protocolOnly.steps[0]?.actual).toMatchObject({state:"positive",request:[0x22,0xf1,0x90]});
+    expect(protocolOnly.steps[0]?.reason).toContain("响应符合显式协议预期");
+    const records=await runtime.records.list(runtime.scope);expect(records.ok).toBe(true);
+    if(records.ok){const record=records.value.find(value=>value.caseName===protocolCase.name);expect(record?.verdict).toBe("not-run");expect(record?.reason).toContain("缺少独立的功能判据");}
+    const explicitCase={id:id("uds-with-function-criterion-case"),name:"协议加功能判据",order:2,steps:[
+      {...protocolStep,id:id("uds-positive-second-step")},
+      {id:id("uds-function-assert-step"),kind:"assert" as const,name:"独立功能判据",input:{actual:1,expected:1}}
+    ]};
+    const withCriterion=await runtime.projects.save(runtime.scope,{...saved.value,cases:[protocolCase,explicitCase]});expect(withCriterion.ok).toBe(true);if(!withCriterion.ok)return;
+    const secondAccepted=await runtime.tests.run(runtime.scope,withCriterion.value.projectId,explicitCase.id);expect(secondAccepted.ok).toBe(true);if(!secondAccepted.ok)return;
+    const functionRun=await waitRun(runtime,secondAccepted.value.runId);
+    expect(functionRun.verdict).toBe("pass");
+    expect(functionRun.steps.map(step=>step.verdict)).toEqual(["not-run","pass"]);
+    runtime.dispose();
+
+    const negativeRuntime=createVirtualRuntime({app:"engineering",namespace:"uds-negative-protocol-verdict",scenarioId:"diagnostic-nrc",seed:52});
+    const negativeProject=await negativeRuntime.projects.create(negativeRuntime.scope,"UDS expected NRC");expect(negativeProject.ok).toBe(true);if(!negativeProject.ok)return;
+    await negativeRuntime.connection.connect(negativeRuntime.scope,id("virtual-dut-a"));
+    const negativeStep:TestStep={id:id("uds-expected-nrc-step"),kind:"uds.request",name:"接受指定 NRC",input:{channel:"CAN1",requestCanId:0x7e0,responseCanId:0x7e8,bytes:[0x22,0xf1,0x90],timeoutMs:500,expectedNrc:0x31}};
+    const negativeCase={id:id("uds-negative-case"),name:"指定否定响应",order:1,steps:[negativeStep]};
+    const negativeSaved=await negativeRuntime.projects.save(negativeRuntime.scope,{...negativeProject.value,cases:[negativeCase]});expect(negativeSaved.ok).toBe(true);if(!negativeSaved.ok)return;
+    const negativeAccepted=await negativeRuntime.tests.run(negativeRuntime.scope,negativeSaved.value.projectId,negativeCase.id);expect(negativeAccepted.ok).toBe(true);if(!negativeAccepted.ok)return;
+    const negativeRun=await waitRun(negativeRuntime,negativeAccepted.value.runId);
+    expect(negativeRun.verdict).toBe("not-run");
+    expect(negativeRun.steps[0]).toMatchObject({state:"completed",verdict:"not-run"});
+    expect(negativeRun.steps[0]?.actual).toMatchObject({state:"negative",nrc:0x31});
+    const mismatchCase={id:id("uds-negative-mismatch-case"),name:"否定预期不匹配",order:2,steps:[{...negativeStep,id:id("uds-positive-mismatch-step"),input:{...negativeStep.input,expectPositive:true,expectedNrc:undefined}}]};
+    const mismatchSaved=await negativeRuntime.projects.save(negativeRuntime.scope,{...negativeSaved.value,cases:[negativeCase,mismatchCase]});expect(mismatchSaved.ok).toBe(true);if(!mismatchSaved.ok)return;
+    const mismatchAccepted=await negativeRuntime.tests.run(negativeRuntime.scope,mismatchSaved.value.projectId,mismatchCase.id);expect(mismatchAccepted.ok).toBe(true);if(!mismatchAccepted.ok)return;
+    const mismatchRun=await waitRun(negativeRuntime,mismatchAccepted.value.runId);
+    expect(mismatchRun.verdict).toBe("fail");
+    expect(mismatchRun.steps[0]).toMatchObject({state:"failed",verdict:"fail"});
+    negativeRuntime.dispose();
+  });
   it("运行记录保留不可变工程输入、测试用例与 DBC 修订快照",async()=>{
     const runtime=createVirtualRuntime({app:"engineering",namespace:"record-source-snapshot",scenarioId:"normal",seed:18});
     const created=await runtime.projects.create(runtime.scope,"快照工程");expect(created.ok).toBe(true);if(!created.ok)return;

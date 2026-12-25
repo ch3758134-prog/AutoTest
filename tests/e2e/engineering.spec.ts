@@ -95,18 +95,20 @@ test("FLASH 固件配置加入 TEST 后每次新建虚拟任务且不隐式判�
  await expect(parameters).toHaveValue(/"target": "ECU virtual"/);
 
  const summary=page.locator(".run-summary");
- const getRunTaskId=async()=>{
+ const readRunTaskId=async()=>{const text=await summary.innerText();return text.match(/"taskId":\s*"([^"]+)"/)?.[1];};
+ const getRunTaskId=async(previousTaskId?:string)=>{
   await page.getByRole("button",{name:"运行当前用例"}).click();
+  await expect.poll(readRunTaskId).toBeDefined();
+  if(previousTaskId)await expect.poll(readRunTaskId).not.toBe(previousTaskId);
   await expect(summary).toContainText("completed · not-run",{timeout:10_000});
   await expect(summary).toContainText("功能仍需独立判据");
-  const text=await summary.innerText();
-  const match=text.match(/"taskId":\s*"([^"]+)"/);
-  expect(match,"completed TEST flash step should retain its actual virtual task snapshot").not.toBeNull();
-  return match![1];
+  const taskId=await readRunTaskId();
+  expect(taskId,"completed TEST flash step should retain its actual virtual task snapshot").toBeDefined();
+  return taskId!;
  };
- const firstRunTaskId=await getRunTaskId();
+ const firstRunTaskId=await getRunTaskId(standaloneTaskId);
  expect(firstRunTaskId).not.toBe(standaloneTaskId);
- const secondRunTaskId=await getRunTaskId();
+ const secondRunTaskId=await getRunTaskId(firstRunTaskId);
  expect(secondRunTaskId).not.toBe(firstRunTaskId);
  expect(secondRunTaskId).not.toBe(standaloneTaskId);
 });
@@ -178,6 +180,9 @@ test("IF 两支、SWITCH CASE 与 LOOP body 可独立插入并保存重开",asyn
   await page.getByRole("textbox",{name:"步骤名称"}).fill(name);
   await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify(input,null,2));
   await page.getByRole("button",{name:"应用并保存"}).click();
+  const savedRow=page.getByRole("treeitem").filter({hasText:name}).last();
+  await expect(savedRow).toContainText(name);
+  await expect(savedRow).not.toContainText("草稿");
   return name;
  };
  const ifName=await insert("IF / ELSE","用例末尾（顶层）","压力分流",{actual:true,expected:true});
@@ -337,6 +342,50 @@ test("UDS 编辑并保存多步预设，顺序运行后保留每步的实际协�
  await expect(page.getByRole("textbox",{name:"响应 CAN ID"})).toHaveValue("7E8");
 });
 
+test("UDS 加入 TEST 保留响应预期，协议匹配仍要求独立功能判据",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ await page.getByRole("button",{name:"新建工程"}).click();
+ const dialog=page.getByRole("dialog");await dialog.getByPlaceholder("工程名称").fill("UDS-TEST-Handoff");await dialog.locator(".ant-modal-footer button").last().click();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ await page.getByPlaceholder("用例名称").fill("协议与功能分开判定");await page.getByRole("button",{name:"新增用例"}).click();
+ await page.getByRole("button",{name:/诊\s*断/}).click();
+ await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ const addDiagnostic=page.getByRole("button",{name:"加入当前测试"});
+ await expect(addDiagnostic).toBeVisible();
+ await addDiagnostic.click();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ const parameters=page.getByRole("textbox",{name:"步骤参数"});
+ await expect(parameters).toHaveValue(/"expectPositive": true/);
+ await page.locator(".steps-card").getByRole("button",{name:"保存工程"}).click();
+ await page.reload();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ const stepRows=page.getByRole("treeitem");
+ await expect(stepRows).toHaveCount(1);
+ await stepRows.first().locator("button.step-select").click();
+ await expect(page.getByRole("textbox",{name:"步骤参数"})).toHaveValue(/"expectPositive": true/);
+ await page.getByRole("button",{name:/诊\s*断/}).click();
+ await page.getByRole("button",{name:"连接虚拟工位"}).click();
+ await page.getByRole("button",{name:"测试编排"}).click();
+ const summary=page.locator(".run-summary");
+ await page.getByRole("button",{name:"运行当前用例"}).click();
+ await expect(summary).toContainText("completed · not-run",{timeout:10_000});
+ await expect(summary).toContainText("诊断协议预期已满足");
+ await expect(summary).toContainText("缺少独立的功能判据");
+ await expect(stepRows.first()).toContainText("not-run");
+
+ const kind=page.getByRole("combobox",{name:"新增步骤类型"});
+ await kind.fill("显式判据");await kind.press("Enter");
+ await page.getByRole("button",{name:"插入步骤"}).click();
+ await expect(stepRows).toHaveCount(2);
+ await page.locator(".steps-card").getByRole("button",{name:"保存工程"}).click();
+ await page.getByRole("button",{name:"运行当前用例"}).click();
+ await expect(summary).toContainText("completed · pass",{timeout:10_000});
+ await expect(summary).toContainText("明确判据满足");
+ await stepRows.first().locator("button.step-select").click();
+ await expect(stepRows.first()).toContainText("not-run");
+ await stepRows.nth(1).locator("button.step-select").click();
+ await expect(stepRows.nth(1)).toContainText("pass");
+});
 test("CAN 单发、周期停止、观察暂停与历史浏览都由同一运行端口驱动",async({page})=>{
  await page.goto("http://127.0.0.1:4301");
  await page.getByRole("button",{name:"连接虚拟工位"}).click();
