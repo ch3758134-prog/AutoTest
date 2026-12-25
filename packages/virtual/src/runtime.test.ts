@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createVirtualRuntime,ManualClock } from "./index.js";
-import { id,type CaptureSignalBinding,type TestStep,type WaveReference } from "@autotest/contracts";
+import { id,type CaptureSignalBinding,type RecordEntry,type TestStep,type WaveReference } from "@autotest/contracts";
 import { MemoryStore,type KeyValueStore } from "./storage.js";
 
 class PrefixFailureStore implements KeyValueStore{
@@ -104,9 +104,9 @@ describe("virtual runtime",()=>{
     expect((await runtime.projects.importJson(runtime.scope,JSON.stringify(project))).ok).toBe(true);
     expect((await runtime.production.configureStation(runtime.scope,{stationName:"ST-01",mappings:[{id:id("map-production"),marker:"EPB",projectId:project.projectId}]})).ok).toBe(true);
     const scan=await runtime.production.scan(runtime.scope,"SERIAL-EPB-0001");expect(scan.ok&&scan.value.phase).toBe("waiting-start");
-    const started=await runtime.production.pressStart(runtime.scope);expect(started.ok).toBe(true);
+    const started=await runtime.production.pressStart(runtime.scope);expect(started.ok).toBe(true);if(started.ok){const active=await runtime.records.list(runtime.scope);expect(active.ok&&active.value.find(value=>value.runId===started.value.runId)).toMatchObject({lifecycleState:"running",verdict:"not-run",productId:"SERIAL-EPB-0001"})}
     const result=await waitProduction(runtime);expect(result.phase).toBe("finished");expect(result.verdict).toBe("pass");expect(result.flashPercent).toBe(0);expect(result.cases[0]?.verdict).toBe("pass");
-    const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value.some(x=>x.app==="production"&&x.productId==="SERIAL-EPB-0001"&&x.verdict==="pass")).toBe(true);if(records.ok){const record=records.value.find(x=>x.productId==="SERIAL-EPB-0001");expect(record?.sourceSnapshot).toMatchObject({projectId:project.projectId,projectName:"EPB",cases:[{name:"显式压力判据",steps:[{input:{actual:8,expected:8}}]}]})}runtime.dispose();
+    const productionRunId=started.ok?started.value.runId:undefined;const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value.some(x=>x.app==="production"&&x.productId==="SERIAL-EPB-0001"&&x.verdict==="pass"&&x.lifecycleState==="final"&&x.runId===productionRunId)).toBe(true);if(records.ok){const own=records.value.filter(x=>x.productId==="SERIAL-EPB-0001");expect(own).toHaveLength(1);const record=own[0];expect(record?.evidence.some(event=>event.kind==="production.started")).toBe(true);expect(record?.sourceSnapshot).toMatchObject({projectId:project.projectId,projectName:"EPB",cases:[{name:"显式压力判据",steps:[{input:{actual:8,expected:8}}]}]})}runtime.dispose();
   });
   it("生产测试没有明确判据时保留 not-run，不把无判定动作当合格",async()=>{
     const runtime=createVirtualRuntime({app:"production",namespace:"production-unknown",scenarioId:"normal",seed:29});
@@ -141,11 +141,11 @@ describe("virtual runtime",()=>{
     await runtime.projects.importJson(runtime.scope,JSON.stringify(project));await runtime.production.configureStation(runtime.scope,{stationName:"ST-04",mappings:[{id:id("map-prep-timeout"),marker:"TIMEOUT",projectId:project.projectId}]});await runtime.production.scan(runtime.scope,"TIMEOUT-001");await runtime.production.pressStart(runtime.scope);
     const result=await waitProduction(runtime);expect(result.phase).toBe("blocked");expect(result.verdict).toBe("not-run");expect(result.cases[0]?.verdict).toBe("pending");runtime.dispose();
   });
-  it("生产最终记录归档失败时不对外显示完成或 PASS",async()=>{
+  it("生产 START 记录无法持久化时不执行流程或显示 PASS",async()=>{
     const storage=new PrefixFailureStore("production-record-failure","record/");const runtime=createVirtualRuntime({app:"production",namespace:"production-record-failure",scenarioId:"normal",seed:33,storage});
     const project={schemaVersion:1 as const,projectId:id("project-record-fail"),name:"archive fault",matchMarkers:["ARCHIVE"],createdAt:1,updatedAt:1,definitions:[],waveReferences:[],cases:[{id:id("case-record-fail"),name:"explicit pass before archive",order:1,steps:[{id:id("step-record-fail"),kind:"assert" as const,name:"assert",input:{actual:1,expected:1}}]}]};
-    expect((await runtime.projects.importJson(runtime.scope,JSON.stringify(project))).ok).toBe(true);await runtime.production.configureStation(runtime.scope,{stationName:"ST-05",mappings:[{id:id("map-record-fail"),marker:"ARCHIVE",projectId:project.projectId}]});await runtime.production.scan(runtime.scope,"ARCHIVE-0001");await runtime.production.pressStart(runtime.scope);
-    const result=await waitProduction(runtime);expect(result.phase).toBe("blocked");expect(result.verdict).toBe("not-run");expect(result.statusText).toContain("结果记录未能保存");const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value).toHaveLength(0);runtime.dispose();
+    expect((await runtime.projects.importJson(runtime.scope,JSON.stringify(project))).ok).toBe(true);await runtime.production.configureStation(runtime.scope,{stationName:"ST-05",mappings:[{id:id("map-record-fail"),marker:"ARCHIVE",projectId:project.projectId}]});await runtime.production.scan(runtime.scope,"ARCHIVE-0001");const started=await runtime.production.pressStart(runtime.scope);expect(started.ok).toBe(false);
+    const result=runtime.production.get(runtime.scope);expect(result.phase).toBe("blocked");expect(result.verdict).toBe("not-run");expect(result.statusText).toContain("运行记录无法持久化");expect(runtime.connection.get(runtime.scope).state).toBe("disconnected");const records=await runtime.records.list(runtime.scope);expect(records.ok&&records.value).toHaveLength(0);runtime.dispose();
   });
   it("DBC 解析、解码、编辑修订和失效引用返回真实类型化结果",async()=>{
     const runtime=createVirtualRuntime({app:"engineering",namespace:"dbc",scenarioId:"normal",seed:31});
@@ -208,6 +208,19 @@ describe("virtual runtime",()=>{
     const second=await runtime.tests.run(runtime.scope,created.value.projectId,testCase.id);expect(second.ok).toBe(true);if(!second.ok)return;expect(second.value.runId).not.toBe(first.value.runId);
     const retried=await waitRun(runtime,second.value.runId);expect(retried.state).toBe("completed");expect(retried.verdict).toBe("pass");expect(retried.steps[1]?.verdict).toBe("pass");
     const records=await runtime.records.list(runtime.scope);expect(records.ok).toBe(true);if(records.ok){const own=records.value.filter(record=>record.projectId===created.value.projectId&&record.caseName===testCase.name);expect(own.map(record=>record.verdict)).toEqual(expect.arrayContaining(["interrupted","pass"]));expect(own).toHaveLength(2)}runtime.dispose();
+  });
+  it("优雅关闭会把运行中的 TEST 归档为 interrupted，且不允许删除活动记录",async()=>{
+    const runtime=createVirtualRuntime({app:"engineering",namespace:"runtime-graceful-shutdown",scenarioId:"normal",seed:71});
+    const created=await runtime.projects.create(runtime.scope,"shutdown path");expect(created.ok).toBe(true);if(!created.ok)return;
+    const testCase={id:id("shutdown-case"),name:"退出时中断",order:1,steps:[{id:id("shutdown-wait"),kind:"can.wait" as const,name:"长观察",input:{milliseconds:5000}}]};
+    expect((await runtime.projects.save(runtime.scope,{...created.value,cases:[testCase]})).ok).toBe(true);const accepted=await runtime.tests.run(runtime.scope,created.value.projectId,testCase.id);expect(accepted.ok).toBe(true);if(!accepted.ok)return;
+    const running=await runtime.records.list(runtime.scope);expect(running.ok).toBe(true);if(running.ok){const record=running.value.find(value=>value.runId===accepted.value.runId);expect(record).toMatchObject({lifecycleState:"running",verdict:"not-run",caseName:testCase.name});if(record){const removed=await runtime.records.delete(runtime.scope,record.id);expect(removed.ok).toBe(false);if(!removed.ok)expect(removed.error.code).toBe("conflict")}}
+    await runtime.shutdown();const completed=await runtime.records.list(runtime.scope);expect(completed.ok).toBe(true);if(completed.ok){const record=completed.value.find(value=>value.runId===accepted.value.runId);expect(record).toMatchObject({lifecycleState:"final",verdict:"interrupted",reason:expect.stringContaining("应用正常退出")});expect(record?.endedAt).toBeGreaterThanOrEqual(record?.startedAt??0);expect(record?.evidence.some(event=>event.kind==="test.run.changed"&&(event.payload as {runId?:string;state?:string}).runId===accepted.value.runId&&(event.payload as {state?:string}).state==="stop-requested")).toBe(true)}
+  });
+  it("重新打开会把遗留运行标为 unknown，不恢复连接或重放任务",async()=>{
+    const storage=new MemoryStore("runtime-stale-run-recovery");const runId=id("run-crashed"),recordId=id("record-crashed"),projectId=id("project-crashed");const stale:RecordEntry={id:recordId,runId,app:"engineering",projectId,caseName:"异常退出样例",startedAt:100,lifecycleState:"running",verdict:"not-run",reason:"上次运行中",evidence:[],sourceSnapshot:{projectId,projectName:"快照工程",projectUpdatedAt:90,capturedAt:100,caseId:id("case-crashed"),caseName:"异常退出样例",cases:[],definitions:[],waveReferences:[]}};await storage.put(`record/${recordId}`,stale);
+    const reopened=createVirtualRuntime({app:"engineering",namespace:"runtime-stale-run-recovery",scenarioId:"normal",seed:72,storage});const recovered=await reopened.records.list(reopened.scope);expect(recovered.ok).toBe(true);if(recovered.ok){const record=recovered.value.find(value=>value.id===recordId);expect(record).toMatchObject({lifecycleState:"unknown",verdict:"not-run",projectId,reason:expect.stringContaining("没有恢复连接、命令或任务"),sourceSnapshot:{projectName:"快照工程"}});expect(record?.endedAt).toBeGreaterThan(100)}expect(reopened.connection.get(reopened.scope).state).toBe("disconnected");expect(reopened.tests.get(reopened.scope,runId)).toBeUndefined();expect(reopened.production.get(reopened.scope).phase).toBe("waiting-scan");reopened.dispose();
+    const reopenedAgain=createVirtualRuntime({app:"engineering",namespace:"runtime-stale-run-recovery",scenarioId:"normal",seed:73,storage});const stable=await reopenedAgain.records.get(reopenedAgain.scope,recordId);expect(stable.ok&&stable.value.lifecycleState).toBe("unknown");expect(stable.ok&&stable.value.reason.match(/没有恢复连接/g)).toHaveLength(1);reopenedAgain.dispose();
   });
   it("原始采集归档在新实例中往返保留样本并拒绝不一致元数据",async()=>{
     const first=createVirtualRuntime({app:"engineering",namespace:"capture-export",scenarioId:"normal",seed:43,clock:new ManualClock(1000)});

@@ -235,8 +235,25 @@ test("生产运行中操作员停止归档为 interrupted 且不显示 PASS",asy
  await page.getByRole("button",{name:"扫码匹配"}).click();
  await page.getByRole("button",{name:"START"}).click();
  await expect(page.getByText("正在检测 长步骤用例",{exact:true})).toBeVisible({timeout:10000});
+ await expect(page.locator(".record-list")).toContainText("运行中");
  await page.getByRole("button",{name:/停\s*止/}).click();
  await expect(page.getByText("interrupted",{exact:true}).first()).toBeVisible({timeout:10000});
  await expect(page.locator(".record-list")).toContainText("已停止：操作员停止");
  await expect(page.locator(".record-list")).not.toContainText("pass");
+ await expect(page.locator(".record-list > div").filter({hasText:"整次检测"})).toHaveCount(1);
+});
+
+test("打开工作台时将遗留运行恢复为结论未知且不自动开始任何操作",async({page})=>{
+ const stale={id:"record-stale-production",runId:"run-stale-production",app:"production",projectId:"project-stale-production",productId:"SKU-STALE-001",startedAt:Date.now()-60_000,lifecycleState:"running",verdict:"not-run",reason:"上次进程运行中",evidence:[],sourceSnapshot:{projectId:"project-stale-production",projectName:"恢复核对工程",projectUpdatedAt:1,capturedAt:Date.now()-60_000,cases:[],definitions:[],waveReferences:[]}};
+ await page.goto("http://127.0.0.1:4302");
+ await page.evaluate(async record=>{const request=indexedDB.open("autotest-ui-rebuild:production-default-v1",1);const db=await new Promise<IDBDatabase>((resolve,reject)=>{request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("entries"))request.result.createObjectStore("entries")};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});await new Promise<void>((resolve,reject)=>{const transaction=db.transaction("entries","readwrite");transaction.objectStore("entries").put(record,`record/${record.id}`);transaction.oncomplete=()=>resolve();transaction.onerror=()=>reject(transaction.error)});db.close()},stale);
+ await page.reload();const row=page.locator(".record-list > div").filter({hasText:"SKU-STALE-001"});await expect(row).toContainText("结论未知");await expect(row).toContainText("没有恢复连接、命令或任务");await expect(row).not.toContainText("pass");await expect(page.getByRole("button",{name:"START"})).toBeDisabled();await expect(page.getByText("尚未扫码",{exact:true})).toBeVisible();
+ await row.getByRole("button",{name:"查看记录"}).click();await expect(page.getByRole("dialog")).toContainText("结论未知");await expect(page.getByRole("region",{name:"执行时工程快照"})).toContainText("恢复核对工程");
+});
+
+test("关闭生产页面后重开不会自动恢复活动流程或连接",async({page,context})=>{
+ const exitProject={...project,projectId:"project-exit-handoff",name:"关闭恢复工程",matchMarkers:["EXIT-HANDOFF"]};await page.goto("http://127.0.0.1:4302/?scenario=preparation-hold");await page.locator('input[type=file]').setInputFiles({name:"EXIT-HANDOFF.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(exitProject))});
+ await page.getByRole("button",{name:"工位设置"}).click();await page.getByRole("button",{name:"新增识别映射"}).click();await page.getByPlaceholder("在完整扫码内容中查找的固定标记").fill("EXIT-HANDOFF");await page.getByRole("combobox").last().click();await page.getByRole("combobox").last().press("Enter");await page.getByRole("dialog").locator(".ant-modal-footer button").last().click();
+ await page.getByRole("textbox",{name:"完整扫码内容"}).fill("EXIT-HANDOFF-001");await page.getByRole("button",{name:"扫码匹配"}).click();await page.getByRole("button",{name:"START"}).click();await expect(page.locator(".record-list")).toContainText("运行中");await expect(page.getByText("确定性场景：准备阶段保持运行",{exact:false})).toBeVisible();
+ await page.close();const reopened=await context.newPage();await reopened.goto("http://127.0.0.1:4302");await expect(reopened.getByText("尚未扫码",{exact:true})).toBeVisible();await expect(reopened.getByRole("button",{name:"START"})).toBeDisabled();const row=reopened.locator(".record-list > div").filter({hasText:"EXIT-HANDOFF-001"});await expect(row).toContainText(/interrupted|结论未知/);await expect(row).not.toContainText("pass");await expect(reopened.locator(".record-list > div")).toHaveCount(1);
 });

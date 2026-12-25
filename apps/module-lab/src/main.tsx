@@ -8,7 +8,7 @@ import{VirtualShell}from"@autotest/ui";
 import"./style.css";
 
 const scenarios=[
- {value:"normal",label:"正常 EPB 事件流"},{value:"connection-loss",label:"虚拟连接意外中断"},{value:"diagnostic-nrc",label:"诊断否定响应"},{value:"diagnostic-timeout",label:"诊断超时"},{value:"diagnostic-partial",label:"诊断残缺响应"},{value:"flash-failure",label:"烧录校验失败"},{value:"preparation-timeout",label:"生产准备超时"}
+ {value:"normal",label:"正常 EPB 事件流"},{value:"connection-loss",label:"虚拟连接意外中断"},{value:"diagnostic-nrc",label:"诊断否定响应"},{value:"diagnostic-timeout",label:"诊断超时"},{value:"diagnostic-partial",label:"诊断残缺响应"},{value:"flash-failure",label:"烧录校验失败"},{value:"preparation-timeout",label:"生产准备超时"},{value:"preparation-hold",label:"生产准备等待退出或停止"}
 ];
 registerCoreModules();
 registerModuleLabCapabilities();
@@ -22,6 +22,7 @@ function Lab(){
   const[loadStatus,setLoadStatus]=useState(""),[loadRunning,setLoadRunning]=useState(false);
   const eventPending=useRef({a:false,b:false});
  useEffect(()=>()=>{a.dispose();b.dispose()},[a,b]);
+ useEffect(()=>{const close=()=>{void a.shutdown();void b.shutdown()};window.addEventListener("pagehide",close);return()=>window.removeEventListener("pagehide",close)},[a,b]);
   useEffect(()=>{eventPending.current={a:false,b:false};const offA=a.events.subscribe(a.scope,undefined,()=>{eventPending.current.a=true});const offB=b.events.subscribe(b.scope,undefined,()=>{eventPending.current.b=true});const flush=window.setInterval(()=>{if(eventPending.current.a||eventPending.current.b){eventPending.current={a:false,b:false};setRevision(x=>x+1)}},100);return()=>{window.clearInterval(flush);offA();offB();}},[a,b]);
  const ports=(r:ReturnType<typeof createVirtualRuntime>)=>({connection:r.connection,can:r.can,definitions:r.definitions,bench:r.bench,diagnostics:r.diagnostics,flash:r.flash,captures:r.captures,waves:r.waves,projects:r.projects,tests:r.tests,records:r.records,events:r.events,production:r.production});
  const ca=useMemo<CapabilityContext>(()=>({scope:a.scope,ports:ports(a)}),[a]);
