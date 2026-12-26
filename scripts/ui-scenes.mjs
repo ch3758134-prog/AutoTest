@@ -1,5 +1,6 @@
 // Select complete user journeys. A case has one stable id and an explicit set of apps.
 export const scenes={
+ delivery:{ids:["S03","S10","S11","S12","S13","S15","S16","S17","S18","S19"],apps:["engineering","production"],match:"从零建工程"},
  handoff:{ids:["S03","S10","S11","S13"],apps:["engineering"],match:"手动帧从空会话"},
  draft:{ids:["S11","S13"],apps:["engineering"],match:"编辑器重开后恢复"},
  station:{ids:["S16","S17","S18"],apps:["production"],match:"扫码后改号"},
@@ -9,6 +10,7 @@ export const scenes={
  load:{ids:["S20"],apps:["module-lab"],match:"module-lab streams a 100k"}
 };
 export const groups={
+ release:["delivery","station","exchange","draft"],
  foundation:["handoff","station","isolation"],
  project:["handoff","draft","exchange"],
  lifecycle:["isolation","station","exchange"]

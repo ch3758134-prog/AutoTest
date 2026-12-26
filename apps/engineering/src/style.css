@@ -58,3 +58,31 @@
 @media(max-width:1150px){.can-fields{grid-template-columns:1fr 1fr}}
 
 .step-select code,.live-frames code{font-family:Consolas,"Noto Sans Mono","Segoe UI",sans-serif;line-height:1.5}
+.project-spacer{display:block;margin:0 3px;border-left:1px solid #d3dce5;height:22px}
+.program-review,.flash-setup,.first-case{display:grid;gap:12px;margin-top:12px}
+.program-meta,.program-state{display:flex;align-items:center;gap:16px}
+.program-meta span,.program-state span:first-child{flex:1;overflow-wrap:anywhere}
+.program-state{background:#eaf3fb;border-left:3px solid #1761af;color:#164375;padding:10px 12px}
+.program-review .case-evidence{max-height:46vh;overflow:auto}
+.flash-setup small,.case-name small,.first-case span{color:#687c92;font-size:12px}
+.first-case{justify-items:center;padding:38px 12px}
+.case-name small{display:flex;align-items:center;gap:6px;margin-top:2px}
+.test-grid .case-row.selected{border-left:4px solid #1761af}
+.test-grid .step-select{flex-wrap:wrap}
+.expect-chip{color:#126348;font-variant-numeric:tabular-nums;font-size:12px}
+.can-fields{grid-template-columns:100px 105px 122px 1fr 1fr}
+.can-fields label{min-width:0}
+.can-fields input{font-family:Consolas,"Noto Sans Mono","Segoe UI",sans-serif}
+.step-fields,.key-line{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
+.step-fields label{display:grid;gap:2px;min-width:130px;font-size:13px;color:#39536e}
+.step-fields label.ant-checkbox-wrapper{display:inline-flex}
+.key-line{gap:5px}
+.key-line button:not(.ant-btn){padding:3px 7px;color:#255480;border-radius:5px;border:1px solid #cedbe7;cursor:pointer;background:#eff5fa}
+.key-line button[aria-pressed=true]{background:#105daa;color:white}
+.advanced-input summary,.run-summary summary{font-size:12px;color:#335e8b;cursor:pointer}
+.run-summary{margin-top:7px;font-size:13px}
+.inspector-card .ant-card-body{padding-block:8px!important}
+.steps-list{margin-top:6px}
+.test-grid{grid-template-rows:minmax(196px,1fr) minmax(262px,1.15fr)}
+@media(max-width:1210px){.can-fields{grid-template-columns:1fr 1fr 1fr}}
+@media(max-width:1100px){.test-grid{grid-template-rows:auto}}

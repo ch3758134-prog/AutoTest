@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "ui:cycle": "node scripts/ui-cycle.mjs",
+    "build:portable": "node scripts/build-portable.mjs",
     "build": "npm run build --workspaces --if-present",
     "check": "node --test scripts/ui-cycle.test.mjs && node scripts/check-boundaries.mjs && npm run typecheck --workspaces --if-present",
     "test:unit": "vitest run --config vitest.config.ts",

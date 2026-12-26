@@ -10,7 +10,7 @@ const chromiumExecutable = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 export default defineConfig({
  testDir:"./tests/e2e",workers:1,timeout:60_000,expect:{timeout:10_000},reporter:[["list"],["json",{outputFile:"test-results/e2e.json"}]],
  use:{headless:true,viewport:{width:1366,height:768},screenshot:"off",video:"off",trace:"off",launchOptions:chromiumExecutable?{executablePath:chromiumExecutable}:{}},
- projects:[{name:"engineering",testMatch:/engineering\.spec\.ts/},{name:"production",testMatch:/production\.spec\.ts/},{name:"module-lab",testMatch:/module-lab\.spec\.ts/},{name:"visual",testMatch:/visual\.spec\.ts/}],
+ projects:[{name:"journey",testMatch:/journey\.spec\.ts/},{name:"engineering",testMatch:/engineering\.spec\.ts/},{name:"production",testMatch:/production\.spec\.ts/},{name:"module-lab",testMatch:/module-lab\.spec\.ts/},{name:"visual",testMatch:/visual\.spec\.ts/}],
  webServer:[
   {command:"npm run dev --workspace @autotest/engineering",url:"http://127.0.0.1:4301/",reuseExistingServer:false,timeout:30_000},
   {command:"npm run dev --workspace @autotest/production",url:"http://127.0.0.1:4302/",reuseExistingServer:false,timeout:30_000},

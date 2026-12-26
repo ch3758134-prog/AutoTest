@@ -6,6 +6,6 @@ export function composeEngineering(namespace="engineering-default-v1"){
  const registry=createCapabilityRegistry("engineering");
  registerCoreModules(registry);
  const ports=capabilityPorts(session);
- const runtime={...ports,scope:session.scope,shutdown:()=>session.shutdown()};
+ const runtime={...ports,program:session.program,scope:session.scope,shutdown:()=>session.shutdown()};
  return {registry,runtime,ports};
 }

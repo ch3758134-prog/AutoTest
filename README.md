@@ -2,6 +2,17 @@
 
 An isolated, virtual-only candidate containing two independent applications: Engineering and Production. It is not the formal AutoTest production software and has no real USB, CAN, UDS, FLASH, ECU, scanner, fixture, firmware, production database, or legacy project-format integration.
 
+## 从空工程到第一件
+
+用 Node 24 安装锁定依赖，运行 `npm run build:portable`。在常规 Edge 或 Chrome 窗口中打开 `dist/portable/工程调试.html` 和 `dist/portable/生产检测.html`。两份文件各自包含应用和绘图组件，使用浏览器本地存储。重要工程请导出，移动文件或更换浏览器后本地数据可能不可见。
+
+1. 在工程调试新建 EPB-A，首个用例填“唤醒响应”。插入默认 CAN 发送，期望响应填 `51 20 00 32 00 00 00 00`，应用并保存。
+2. 新增“按键复位”，插入 KEY 按键动作，全部释放并勾选核对按键反馈。保存后，在检测设置中开启每次完整检测前烧录，使用演示固件。
+3. 整程试跑，展开失败项，点“修改此步”，按当前虚拟响应把首字节改为 `50`，保存并重跑。通过后点“导出给生产”。该示例的值只适用于默认虚拟帧。
+4. 生产检测导入刚导出的工程，点“设置扫码标记”并保存 EPB-A。输入 `EPB-A-0001` 后回车，确认顺序再按 START。复检需再次按 START。下一件清除上一件的选择，已完成的记录可独立查看和导出。
+
+虚拟烧录只模拟任务，选择固件仅记录文件名和目标。此阶段不要求试跑合格才允许导出，便于把同一故障带到独立的生产入口复现。演示工程不代表真实产品合格标准。
+
 ## Iteration entry point
 
 Read the [iteration guide](docs/UI-ITERATION.md) and [scenario ledger](docs/scenarios/SCENARIO_LEDGER.md). Run `npm run ui:cycle -- list` to see focused paths, then `npm run ui:cycle -- observe --group foundation` for one path in each application and the isolation lab.

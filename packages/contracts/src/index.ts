@@ -48,7 +48,7 @@ export interface CaptureSignalBinding{signalId:Id;signalName:string;unit:string;
 export interface CaptureRecord{id:Id;startedAt:number;endedAt?:number;state:"capturing"|"complete"|"interrupted";source:string;sampleCount:number;signalIds:readonly Id[];signalNames:readonly string[];signalBindings?:readonly CaptureSignalBinding[]}
 export interface CaptureSample{at:number;signalId:Id;value:number;unit:string;sourceFrameSequence?:number}
 export interface CaptureArchive{schemaVersion:1;capture:CaptureRecord;signalIds:readonly Id[];samples:readonly CaptureSample[]}
-export interface CapturePort{start(scope:Scope,signalIds:readonly Id[],source:string,signalNames?:readonly string[],signalBindings?:readonly CaptureSignalBinding[]):Promise<Outcome<CaptureRecord>>;stop(scope:Scope,captureId:Id):Promise<Outcome<CaptureRecord>>;list(scope:Scope):readonly CaptureRecord[];exportJson(scope:Scope,captureId:Id):Outcome<string>;importJson(scope:Scope,json:string):Promise<Outcome<CaptureRecord>>;querySamples(scope:Scope,captureId:Id,from:number,to:number,limit:number):readonly CaptureSample[];subscribe(scope:Scope,listener:(sample:CaptureSample)=>void):Unsubscribe}
+export interface CapturePort{start(scope:Scope,signalIds:readonly Id[],source:string,signalNames?:readonly string[],signalBindings?:readonly CaptureSignalBinding[]):Promise<Outcome<CaptureRecord>>;stop(scope:Scope,captureId:Id):Promise<Outcome<CaptureRecord>>;list(scope:Scope):readonly CaptureRecord[];exportJson(scope:Scope,captureId:Id):Outcome<string>;importJson(scope:Scope,json:string,replaceId?:Id):Promise<Outcome<CaptureRecord>>;querySamples(scope:Scope,captureId:Id,from:number,to:number,limit:number):readonly CaptureSample[];subscribe(scope:Scope,listener:(sample:CaptureSample)=>void):Unsubscribe}
 export interface WaveSignalTolerance{signalId:Id;allowedDelta:number}
 export interface WaveSignalComparison{signalId:Id;sampleCount:number;missingSampleCount:number;maxDelta:number;allowedDelta:number;verdict:TestVerdict;detail:string}
 export interface WaveReference{id:Id;name:string;captureId:Id;signalIds:readonly Id[];signalBindings?:readonly CaptureSignalBinding[];startAt:number;endAt:number;alignmentOriginAt?:number;timeToleranceMs?:number;allowedDelta:number;signalTolerances?:readonly WaveSignalTolerance[];samples?:readonly CaptureSample[];createdAt:number}
@@ -62,16 +62,47 @@ export interface ProjectCase{id:Id;name:string;order:number;steps:readonly TestS
 export interface ProjectSubroutine{id:Id;name:string;steps:readonly TestStep[]}
 export interface DemoProject{schemaVersion:1;projectId:Id;name:string;matchMarkers:readonly string[];cases:readonly ProjectCase[];createdAt:number;updatedAt:number;definitions:readonly DbcDocument[];waveReferences:readonly WaveReference[];subroutines?:readonly ProjectSubroutine[];preFlash?:{fileName:string;target:string;scenarioOutcome?:"success"|"fail"}}
 export interface ReferenceIssue{kind:"definition"|"wave"|"step";referenceId:Id;ownerId:Id;message:string}
-export interface ProjectPort{list(scope:Scope):Promise<Outcome<readonly DemoProject[]>>;create(scope:Scope,name:string):Promise<Outcome<DemoProject>>;save(scope:Scope,project:DemoProject):Promise<Outcome<DemoProject>>;clone(scope:Scope,projectId:Id,name:string):Promise<Outcome<DemoProject>>;importJson(scope:Scope,json:string):Promise<Outcome<DemoProject>>;exportJson(scope:Scope,projectId:Id):Promise<Outcome<string>>;get(scope:Scope,projectId:Id):Promise<Outcome<DemoProject>>;validateReferences(scope:Scope,projectId:Id):Promise<Outcome<readonly ReferenceIssue[]>>}
+export interface ProjectPort{list(scope:Scope):Promise<Outcome<readonly DemoProject[]>>;create(scope:Scope,name:string):Promise<Outcome<DemoProject>>;save(scope:Scope,project:DemoProject):Promise<Outcome<DemoProject>>;clone(scope:Scope,projectId:Id,name:string):Promise<Outcome<DemoProject>>;importJson(scope:Scope,json:string,replaceId?:Id):Promise<Outcome<DemoProject>>;exportJson(scope:Scope,projectId:Id):Promise<Outcome<string>>;get(scope:Scope,projectId:Id):Promise<Outcome<DemoProject>>;validateReferences(scope:Scope,projectId:Id):Promise<Outcome<readonly ReferenceIssue[]>>}
 export interface TestStepResult{stepId:Id;path?:readonly Id[];state:TaskState;verdict:TestVerdict;startedAt:number;endedAt?:number;actual?:unknown;expected?:unknown;reason:string;eventSequenceFrom?:number;eventSequenceTo?:number}
 export interface TestRunSnapshot{runId:Id;projectId:Id;caseId:Id;state:TaskState;paused:boolean;verdict:TestVerdict;steps:readonly TestStepResult[];variables?:Readonly<Record<string,unknown>>;inputRevision:number;startedAt:number;endedAt?:number;detail:string}
 export interface TestPort{run(scope:Scope,projectId:Id,caseId:Id):Promise<Outcome<{commandId:Id;runId:Id;state:TaskState}>>;startDebug(scope:Scope,projectId:Id,caseId:Id):Promise<Outcome<{commandId:Id;runId:Id;state:TaskState}>>;step(scope:Scope,runId:Id):Promise<Outcome<TestRunSnapshot>>;runTo(scope:Scope,runId:Id,stepId:Id):Promise<Outcome<TestRunSnapshot>>;skip(scope:Scope,runId:Id,stepId:Id,reason:string):Promise<Outcome<TestRunSnapshot>>;pause(scope:Scope,runId:Id):Promise<Outcome<TestRunSnapshot>>;resume(scope:Scope,runId:Id):Promise<Outcome<TestRunSnapshot>>;requestStop(scope:Scope,runId:Id,reason:string):Promise<Outcome<TestRunSnapshot>>;get(scope:Scope,runId:Id):TestRunSnapshot|undefined;subscribe(scope:Scope,listener:(value:TestRunSnapshot)=>void):Unsubscribe}
 export type ProductionPhase="waiting-scan"|"matched"|"waiting-start"|"preparation"|"flash"|"testing"|"closing"|"finished"|"blocked"|"stopped";
-export interface ProductionSnapshot{phase:ProductionPhase;rawScan:string;productId?:string;projectId?:Id;projectName?:string;cases:readonly {id:Id;name:string;verdict:TestVerdict|"pending";detail?:string}[];currentCaseId?:Id;flashPercent:number;statusText:string;startedAt?:number;finishedAt?:number;verdict:TestVerdict}
+export interface ProductionSnapshot{phase:ProductionPhase;rawScan:string;productId?:string;projectId?:Id;projectName?:string;cases:readonly {id:Id;name:string;verdict:TestVerdict|"pending";detail?:string;steps?:readonly TestStepResult[]}[];currentCaseId?:Id;flashPercent:number;statusText:string;startedAt?:number;finishedAt?:number;verdict:TestVerdict;revision?:number}
 export interface ProductionStationMapping{id:Id;marker:string;projectId:Id}
 export interface ProductionStationSettings{stationName:string;mappings:readonly ProductionStationMapping[]}
-export interface ProductionPort{configureStation(scope:Scope,settings:ProductionStationSettings):Promise<Outcome<ProductionStationSettings>>;stationSettings(scope:Scope):ProductionStationSettings;scan(scope:Scope,raw:string):Promise<Outcome<ProductionSnapshot>>;pressStart(scope:Scope):Promise<Outcome<{runId:Id;state:TaskState}>>;requestStop(scope:Scope,reason:string):Promise<Outcome<{state:TaskState}>>;get(scope:Scope):ProductionSnapshot;subscribe(scope:Scope,listener:(snapshot:ProductionSnapshot)=>void):Unsubscribe}
+export interface ProductionPort{nextProduct(scope:Scope):Outcome<ProductionSnapshot>;configureStation(scope:Scope,settings:ProductionStationSettings):Promise<Outcome<ProductionStationSettings>>;stationSettings(scope:Scope):ProductionStationSettings;scan(scope:Scope,raw:string):Promise<Outcome<ProductionSnapshot>>;pressStart(scope:Scope):Promise<Outcome<{runId:Id;state:TaskState}>>;requestStop(scope:Scope,reason:string):Promise<Outcome<{state:TaskState}>>;get(scope:Scope):ProductionSnapshot;subscribe(scope:Scope,listener:(snapshot:ProductionSnapshot)=>void):Unsubscribe}
 export interface RecordSourceSnapshot{projectId:Id;projectName:string;projectUpdatedAt:number;capturedAt:number;caseId?:Id;caseName?:string;cases:readonly ProjectCase[];definitions:readonly DbcDocument[];waveReferences:readonly WaveReference[];preFlash?:DemoProject["preFlash"]}
 export type RecordLifecycleState="running"|"final"|"unknown";
-export interface RecordEntry{id:Id;runId?:Id;app:AppKind;projectId?:Id;caseName?:string;productId?:string;startedAt:number;endedAt?:number;lifecycleState?:RecordLifecycleState;verdict:TestVerdict;reason:string;evidence:readonly EventEnvelope<unknown>[];sourceSnapshot?:RecordSourceSnapshot;notes?:readonly string[]}
+export interface RecordEntry{id:Id;parentRecordId?:Id;runId?:Id;app:AppKind;projectId?:Id;caseName?:string;productId?:string;startedAt:number;endedAt?:number;lifecycleState?:RecordLifecycleState;verdict:TestVerdict;reason:string;evidence:readonly EventEnvelope<unknown>[];sourceSnapshot?:RecordSourceSnapshot;caseResults?:ProductionSnapshot["cases"];notes?:readonly string[]}
 export interface RecordPort{list(scope:Scope):Promise<Outcome<readonly RecordEntry[]>>;get(scope:Scope,recordId:Id):Promise<Outcome<RecordEntry>>;addNote(scope:Scope,recordId:Id,note:string):Promise<Outcome<RecordEntry>>;delete(scope:Scope,recordId:Id):Promise<Outcome<void>>;export(scope:Scope,recordId:Id):Promise<Outcome<string>>}
+
+export {inspectProgram} from "./readiness.js";
+export interface ProgramPort{
+ run(scope:Scope,projectId:Id):Promise<Outcome<{runId:Id;state:TaskState}>>;
+ get:ProductionPort["get"];
+ subscribe:ProductionPort["subscribe"];
+ requestStop:ProductionPort["requestStop"];
+}
+
+/** Only links within the copied selection change. External references keep their identity. */
+export function copyTestSteps(steps:readonly TestStep[],allocate:(kind:"step"|"branch")=>Id,
+ subroutines:ReadonlyMap<Id,Id>=new Map()):readonly TestStep[]{
+ const identities=new Map<string,Id>();
+ const collect=(items:readonly TestStep[])=>{
+  for(const step of items){
+   identities.set(step.id,allocate("step"));
+   if(step.children)collect(step.children);
+   for(const branch of step.branches??[])collect(branch.children);
+  }
+ };
+ collect(steps);
+ const copy=(step:TestStep):TestStep=>{
+  const input=structuredClone({...step.input});
+  if(typeof input.captureStepId==="string")input.captureStepId=identities.get(input.captureStepId)??input.captureStepId;
+  if(typeof input.subroutineId==="string")input.subroutineId=subroutines.get(id(input.subroutineId))??input.subroutineId;
+  return {...step,id:identities.get(step.id)!,input,
+   ...(step.children?{children:step.children.map(copy)}:{}),
+   ...(step.branches?{branches:step.branches.map(b=>({...b,id:allocate("branch"),children:b.children.map(copy)}))}:{})};
+ };
+ return steps.map(copy);
+}

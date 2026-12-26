@@ -1,8 +1,11 @@
+import {ProgramPanel,FlashSetup} from "./ProgramPanel.js";
+import {StepFields,responseText,responseBytes,normalizeInput} from "./StepFields.js";
+import {StepEvidence,Verdict,hex} from "@autotest/features";
 import React,{useEffect,useMemo,useRef,useState}from"react";
 import{createRoot}from"react-dom/client";
 import{Alert,App as AntdApp,Button,Card,Empty,Input,Modal,Select,Space,Tag,Typography}from"antd";
 import type{DemoProject,ProjectCase,TestStep,TestRunSnapshot,Id}from"@autotest/contracts";
-import{id}from"@autotest/contracts";
+import{id,copyTestSteps}from"@autotest/contracts";
 import {composeEngineering} from "./composition.js";
 import{canFields,parseCanFields,type CapabilityContext}from"@autotest/features";
 import{VirtualShell,SectionTitle}from"@autotest/ui";
@@ -15,7 +18,6 @@ type InsertTarget={value:string;label:string;stepId?:Id;branchId?:Id};
 type InspectorDraft={name:string;inputJson:string};
 function download(name:string,text:string){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 function readDrafts(projectId:Id):Record<string,InspectorDraft>{try{return JSON.parse(localStorage.getItem(`ui-rebuild:step-drafts:${projectId}`)??"{}") as Record<string,InspectorDraft>}catch{return{}}}
-function cloneStep(step:TestStep):TestStep{return{...step,id:newId("step"),...(step.children?{children:step.children.map(cloneStep)}:{}),...(step.branches?{branches:step.branches.map(branch=>({...branch,id:newId("branch"),children:branch.children.map(cloneStep)}))}:{})};}
 function insertInto(steps:readonly TestStep[],target:InsertTarget,step:TestStep):readonly TestStep[]{
  if(!target.stepId)return[...steps,step];
  let inserted=false;
@@ -60,7 +62,7 @@ function makeStep(kind:TestStep["kind"],order:number):TestStep{
  if(kind==="wave.compare")return{...base,name:`波形判定 ${order}`,input:{referenceId:"",captureId:"",expectedVerdict:"pass"}};
   if(kind==="flash.run")return{...base,name:`烧录 ${order}`,input:{fileName:"",sizeBytes:0,target:"ECU virtual",channel:"CAN1"}};
  if(kind==="variable.set")return{...base,name:`设置变量 ${order}`,input:{name:"pressure",value:0}};
- if(kind==="assert")return{...base,name:`判定 ${order}`,input:{actual:0,expected:0}};
+ if(kind==="assert")return{...base,name:`判定 ${order}`,input:{}};
  if(kind==="if")return{...base,name:`条件分支 ${order}`,input:{actual:true,expected:true},branches:[{id:newId("branch"),name:"then",when:true,children:[]},{id:newId("branch"),name:"else",when:false,children:[]}]};
  if(kind==="switch")return{...base,name:`多分支 ${order}`,input:{selector:1},branches:[{id:newId("branch"),name:"CASE 1",when:1,children:[]},{id:newId("branch"),name:"CASE 2",when:2,children:[]}]};
  if(kind==="loop")return{...base,name:`循环 ${order}`,input:{count:2},children:[]};
@@ -76,11 +78,31 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
  const [firstCase,setFirstCase]=useState(""),[firstProject,setFirstProject]=useState("");
  const [writing,setWriting]=useState(false);
  const saving=useRef(false);
+ const [programOpen,setProgramOpen]=useState(false),[setupOpen,setSetupOpen]=useState(false);
+ const [program,setProgram]=useState(()=>runtime.program.get(runtime.scope));
+ const [initialCase,setInitialCase]=useState("");
+ const [renaming,setRenaming]=useState("");
+ const [editCaseOpen,setEditCaseOpen]=useState(false);
+ const busy=["preparation","flash","testing","closing"].includes(program.phase);
+ useEffect(()=>runtime.program.subscribe(runtime.scope,setProgram),[runtime]);
  const[addingCase,setAddingCase]=useState(false);
  const[view,setView]=useState<View>("workspace"),[projects,setProjects]=useState<readonly DemoProject[]>([]),[project,setProject]=useState<DemoProject>(),[modal,setModal]=useState(false),[name,setName]=useState(""),[caseName,setCaseName]=useState(""),[selectedCase,setSelectedCase]=useState<Id>(),[selectedStep,setSelectedStep]=useState<Id>(),[stepDraft,setStepDraft]=useState<TestStep>(),[inputJson,setInputJson]=useState("{}"),[drafts,setDrafts]=useState<Record<string,InspectorDraft>>({}),[run,setRun]=useState<TestRunSnapshot>(),[runId,setRunId]=useState<Id>(),[records,setRecords]=useState<readonly unknown[]>([]),[stepKind,setStepKind]=useState<TestStep["kind"]>("can.send"),[targetValue,setTargetValue]=useState("root"),[undoStack,setUndoStack]=useState<DemoProject[]>([]),[redoStack,setRedoStack]=useState<DemoProject[]>([]),[debugMode,setDebugMode]=useState(false),[frameFocus,setFrameFocus]=useState<{sequence:number;requestId:number}>(),[stepSearch,setStepSearch]=useState(""),[collapsedByCase,setCollapsedByCase]=useState<Record<string,readonly Id[]>>({});const frameRequest=useRef(0);
- useEffect(()=>{let live=true;const close=()=>void runtime.shutdown();window.addEventListener("pagehide",close);void runtime.projects.list(runtime.scope).then(r=>{if(r.ok&&live){setProjects(r.value);if(r.value[0]){setProject(r.value[0]);setSelectedCase(r.value[0].cases[0]?.id);setDrafts(readDrafts(r.value[0].projectId))}}});const stop=runtime.tests.subscribe(runtime.scope,x=>setRun(x));return()=>{live=false;stop();window.removeEventListener("pagehide",close);close();};},[]);
+ useEffect(()=>{let live=true;const close=()=>void runtime.shutdown();window.addEventListener("pagehide",close);void runtime.projects.list(runtime.scope).then(r=>{if(r.ok&&live){setProjects(r.value);const last=r.value.find(item=>item.projectId===localStorage.getItem("at.engineering.last"))??r.value[0];if(last){setProject(last);setSelectedCase(last.cases[0]?.id);setDrafts(readDrafts(last.projectId))}}});const stop=runtime.tests.subscribe(runtime.scope,x=>setRun(x));return()=>{live=false;stop();window.removeEventListener("pagehide",close);close();};},[]);
  useEffect(()=>{if(project)localStorage.setItem(`ui-rebuild:step-drafts:${project.projectId}`,JSON.stringify(drafts))},[project?.projectId,drafts]);
+ useEffect(()=>{if(project)localStorage.setItem("at.engineering.last",project.projectId);setRun(undefined);setRunId(undefined);setTargetValue("root");setStepSearch("")},[project?.projectId]);
  const currentCase=project?.cases.find(c=>c.id===selectedCase);const steps=currentCase?.steps??[];const collapseKey=project&&selectedCase?`${project.projectId}/${selectedCase}`:undefined;const allRows=useMemo(()=>rowsFor(steps),[steps]);const collapsedSteps=useMemo(()=>new Set(collapseKey?collapsedByCase[collapseKey]??[]:[]),[collapseKey,collapsedByCase]);const visibleRows=useMemo(()=>rowsFor(steps,0,collapsedSteps,stepSearch),[steps,collapsedSteps,stepSearch]);const dirtyCount=allRows.filter(row=>{if(!row.step)return false;const draft=drafts[row.step.id];return !!draft&&(draft.name!==row.step.name||draft.inputJson.trim()!==JSON.stringify(row.step.input,null,2));}).length;
+ const dirtyProgram=!!project?.cases.some(c=>rowsFor(c.steps).some(({step})=>{
+  if(!step)return false;
+  const d=drafts[step.id];
+  return d&&(d.name!==step.name||d.inputJson.trim()!==JSON.stringify(step.input,null,2));
+ }));
+ const running=!!run&&["accepted","running","stopping"].includes(run.state);
+ const exportProject=async()=>{
+  if(!project)return;
+  if(dirtyProgram){toast.warning("先应用或放弃尚未保存的步骤草稿");return}
+  const r=await runtime.projects.exportJson(runtime.scope,project.projectId);
+  if(r.ok)download(project.name+".autotest-project.json",r.value);else toast.error(r.error.message)
+ };
  const refresh=async()=>{const r=await runtime.projects.list(runtime.scope);if(r.ok)setProjects(r.value)};
  const persist=async(next:DemoProject,remember=true)=>{const r=await runtime.projects.save(runtime.scope,next);if(r.ok){if(remember&&project){setUndoStack(x=>[...x.slice(-49),project]);setRedoStack([])}setProject(r.value);await refresh();return true}toast.error(r.error.message);return false};
  const latestActions=useRef({project,currentCase,targetValue,persist});latestActions.current={project,currentCase,targetValue,persist};
@@ -129,21 +151,41 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
   registry.listCapabilities().map(def=>[def.capabilityId,def.create(context)] as const)
  ),[registry,context]);
  useEffect(()=>()=>Object.values(modules).forEach(m=>m?.dispose()),[modules]);
- const createProject=async()=>{const r=await runtime.projects.create(runtime.scope,name);if(!r.ok){toast.error(r.error.message);return}setProject(r.value);setProjects(x=>[...x,r.value]);setSelectedCase(undefined);setSelectedStep(undefined);setStepDraft(undefined);setDrafts({});setName("");setModal(false);setUndoStack([]);setRedoStack([]);toast.success("工程已保存到隔离的工程调试空间")};
+ const createProject=async()=>{
+  if(saving.current)return;
+  saving.current=true;
+  try{
+   const r=await runtime.projects.create(runtime.scope,name);
+   if(!r.ok){toast.error(r.error.message);return}
+   const created=r.value;
+   setProject(created);setProjects(x=>[...x,created]);setSelectedCase(undefined);setSelectedStep(undefined);setStepDraft(undefined);
+   setDrafts({});setName("");setModal(false);setUndoStack([]);setRedoStack([]);setView("test");
+   if(initialCase.trim()){
+    const c={id:newId("case"),name:initialCase.trim(),order:1,steps:[]};
+    if(await persist({...created,cases:[c]},false))setSelectedCase(c.id)
+   }
+   setInitialCase("");
+  }finally{saving.current=false}
+ };
+ const editCase=async(mode:"rename"|"copy"|"delete")=>{
+  if(!project||!currentCase||(!renaming.trim()&&mode!=="delete"))return;
+  const c={...currentCase,name:renaming.trim()};
+  const next=mode==="copy"?{...c,id:newId("case"),steps:copyTestSteps(c.steps,newId)}:c;
+  const cases=(mode==="delete"?project.cases.filter(v=>v.id!==c.id):mode==="copy"?[...project.cases,next]:project.cases.map(v=>v.id===c.id?next:v)).map((v,i)=>({...v,order:i+1}));
+  if(await persist({...project,cases})){
+   setSelectedCase(mode==="delete"?cases[0]?.id:next.id);setStepDraft(undefined);setSelectedStep(undefined);setEditCaseOpen(false);setRun(undefined);setRunId(undefined);
+  }
+ };
  const openProject=async(projectId:string)=>{const r=await runtime.projects.get(runtime.scope,id(projectId));if(!r.ok){toast.error(r.error.message);return}setProject(r.value);setSelectedCase(r.value.cases[0]?.id);setSelectedStep(undefined);setStepDraft(undefined);setDrafts(readDrafts(r.value.projectId));setUndoStack([]);setRedoStack([]);};
  const duplicateProject=async()=>{if(!project)return;const r=await runtime.projects.clone(runtime.scope,project.projectId,`${project.name} 副本`);if(!r.ok){toast.error(r.error.message);return}setProject(r.value);setProjects(x=>[...x,r.value]);setSelectedCase(r.value.cases[0]?.id);setSelectedStep(undefined);setStepDraft(undefined);setDrafts({});setUndoStack([]);setRedoStack([]);toast.success("已创建独立工程副本")};
  const addCase=async()=>{if(!project)return toast.warning("请先创建或打开工程");if(addingCase)return;const submittedName=caseName.trim();const c:ProjectCase={id:newId("case"),name:submittedName||`用例 ${project.cases.length+1}`,order:project.cases.length+1,steps:[]};const next={...project,cases:[...project.cases,c]};setAddingCase(true);setCaseName("");try{if(await persist(next)){setSelectedCase(c.id);setSelectedStep(undefined);setStepDraft(undefined);setView("test")}else setCaseName(value=>value||submittedName)}finally{setAddingCase(false)}};
  const addStep=async()=>{if(!project||!currentCase)return;const target=insertTargets(currentCase.steps).find(x=>x.value===targetValue)??{value:"root",label:"用例末尾"};const step=makeStep(stepKind,rowsFor(currentCase.steps).length+1);const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:insertInto(c.steps,target,step)}:c);if(await persist({...project,cases})){setSelectedStep(step.id);setStepDraft(step);setInputJson(JSON.stringify(step.input,null,2))}};
- const editStep=async()=>{if(!project||!currentCase||!stepDraft)return;let input:Readonly<Record<string,unknown>>;try{input=JSON.parse(inputJson) as Record<string,unknown>}catch{toast.error("步骤参数 JSON 格式错误");return}if(stepDraft.kind==="can.send"){
-  const frame=parseCanFields(canFields(input));
-  if(!frame){toast.error("请检查帧类型、CAN ID 和 1–8 字节数据");return}
-  input={...input,...frame};
- }const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:updateStep(c.steps,stepDraft.id,s=>({...s,name:stepDraft.name,input}))}:c);if(await persist({...project,cases})){setStepDraft({...stepDraft,input});setInputJson(JSON.stringify(input,null,2));setDrafts(x=>{const next={...x};delete next[stepDraft.id];return next});toast.success("步骤名称与参数已保存")}};
- const copyStep=async()=>{if(!project||!currentCase||!stepDraft)return;let input=stepDraft.input;try{input=JSON.parse(inputJson) as Record<string,unknown>}catch{toast.error("步骤参数 JSON 格式错误");return}if(stepDraft.kind==="can.send"){
-  const frame=parseCanFields(canFields(input));
-  if(!frame){toast.error("请检查帧类型、CAN ID 和 1–8 字节数据");return}
-  input={...input,...frame};
- }const copied=cloneStep({...stepDraft,input});const target=findInsertTarget(currentCase.steps,stepDraft.id);const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:insertInto(c.steps,target,copied)}:c);if(await persist({...project,cases})){setSelectedStep(copied.id);setStepDraft(copied);setInputJson(JSON.stringify(copied.input,null,2));setDrafts(x=>({...x,[copied.id]:{name:copied.name,inputJson:JSON.stringify(copied.input,null,2)}}))}};
+ const editStep=async()=>{if(!project||!currentCase||!stepDraft)return;let input:Readonly<Record<string,unknown>>;try{input=JSON.parse(inputJson) as Record<string,unknown>}catch{toast.error("步骤参数 JSON 格式错误");return}const normalized=normalizeInput(stepDraft.kind,input);
+ if(!stepDraft.name.trim()||!normalized){toast.error("请检查名称、ID 或十六进制数据");return}
+ input=normalized;const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:updateStep(c.steps,stepDraft.id,s=>({...s,name:stepDraft.name,input}))}:c);if(await persist({...project,cases})){setStepDraft({...stepDraft,input});setInputJson(JSON.stringify(input,null,2));setDrafts(x=>{const next={...x};delete next[stepDraft.id];return next});toast.success("步骤名称与参数已保存")}};
+ const copyStep=async()=>{if(!project||!currentCase||!stepDraft)return;let input=stepDraft.input;try{input=JSON.parse(inputJson) as Record<string,unknown>}catch{toast.error("步骤参数 JSON 格式错误");return}const normalized=normalizeInput(stepDraft.kind,input);
+ if(!stepDraft.name.trim()||!normalized){toast.error("请检查名称、ID 或十六进制数据");return}
+ input=normalized;const copied=copyTestSteps([{...stepDraft,input}],newId)[0]!;const target=findInsertTarget(currentCase.steps,stepDraft.id);const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:insertInto(c.steps,target,copied)}:c);if(await persist({...project,cases})){setSelectedStep(copied.id);setStepDraft(copied);setInputJson(JSON.stringify(copied.input,null,2));setDrafts(x=>({...x,[copied.id]:{name:copied.name,inputJson:JSON.stringify(copied.input,null,2)}}))}};
  const deleteStep=async()=>{if(!project||!currentCase||!selectedStep)return;const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:removeStep(c.steps,selectedStep)}:c);if(await persist({...project,cases})){setSelectedStep(undefined);setStepDraft(undefined);setDrafts(x=>{const next={...x};delete next[selectedStep];return next})}};
  const moveStep=async(delta:number)=>{if(!project||!currentCase||!selectedStep)return;const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:reorderStep(c.steps,selectedStep,delta)}:c);await persist({...project,cases})};
  const moveCase=async(index:number,delta:number)=>{if(!project)return;const list=[...project.cases],to=index+delta;if(to<0||to>=list.length)return;[list[index],list[to]]=[list[to]!,list[index]!];const cases=list.map((c,i)=>({...c,order:i+1}));await persist({...project,cases})};
@@ -153,30 +195,49 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
  const openRecords=async()=>{const r=await runtime.records.list(runtime.scope);if(r.ok)setRecords(r.value);setView("records")};
  const runCase=async(debug=false):Promise<Id|undefined>=>{if(!project||!currentCase)return;if(dirtyCount){toast.warning("请先应用当前测试用例的所有步骤草稿，再建立运行快照");return}const r=debug?await runtime.tests.startDebug(runtime.scope,project.projectId,currentCase.id):await runtime.tests.run(runtime.scope,project.projectId,currentCase.id);if(!r.ok){toast.error(r.error.message);return}setRunId(r.value.runId);setDebugMode(debug);toast.info(debug?"调试快照已建立，等待单步或运行到指定步骤":"虚拟完整用例已受理；功能结论仅由显式判据产生");return r.value.runId};
  const stepCommand=async(action:"step"|"runTo"|"skip"|"pause"|"resume"|"stop")=>{if(!runId)return;const result=action==="step"?await runtime.tests.step(runtime.scope,runId):action==="runTo"&&selectedStep?await runtime.tests.runTo(runtime.scope,runId,selectedStep):action==="skip"&&selectedStep?await runtime.tests.skip(runtime.scope,runId,selectedStep,"用户本次调试显式跳过"):action==="pause"?await runtime.tests.pause(runtime.scope,runId):action==="resume"?await runtime.tests.resume(runtime.scope,runId):await runtime.tests.requestStop(runtime.scope,runId,"用户停止");if(!result.ok)toast.warning(result.error.message);else setRun(result.value)};
- const runDebugStep=async()=>{const activeRunId=runId&&debugMode?runId:await runCase(true);if(!activeRunId)return;const result=await runtime.tests.step(runtime.scope,activeRunId);if(result.ok){setRunId(activeRunId);setDebugMode(true);setRun(result.value)}else toast.warning(result.error.message)};
-  const changeCase=(c:ProjectCase)=>{setSelectedCase(c.id);setSelectedStep(undefined);setStepDraft(undefined);setInputJson("{}");setRun(undefined);setRunId(undefined);setStepSearch("");};
+ const runDebugStep=async()=>{const activeRunId=runId&&debugMode&&running?runId:await runCase(true);if(!activeRunId)return;const result=await runtime.tests.step(runtime.scope,activeRunId);if(result.ok){setRunId(activeRunId);setDebugMode(true);setRun(result.value)}else toast.warning(result.error.message)};
+  const changeCase=(c:ProjectCase)=>{setSelectedCase(c.id);setSelectedStep(undefined);setStepDraft(undefined);setInputJson("{}");if(!running){setRun(undefined);setRunId(undefined)}setStepSearch("");};
  const toggleCollapse=(stepId:Id)=>{if(!collapseKey)return;setCollapsedByCase(previous=>{const next=new Set(previous[collapseKey]??[]);if(next.has(stepId))next.delete(stepId);else next.add(stepId);return{...previous,[collapseKey]:[...next]}})};
  const selectStep=(step:TestStep)=>{const draft=drafts[step.id];setSelectedStep(step.id);setStepDraft({...step,name:draft?.name??step.name});setInputJson(draft?.inputJson??JSON.stringify(step.input,null,2));};
+ const editFromReview=(caseId?:Id,stepId?:Id)=>{
+  setView("test");setProgramOpen(false);
+  const c=project?.cases.find(x=>x.id===caseId);
+  if(!c||!project)return;
+  changeCase(c);
+  setCollapsedByCase(x=>({...x,[project.projectId+"/"+c.id]:[]}));
+  const step=stepId&&getStep(c.steps,stepId);
+  if(step)selectStep(step);
+ };
  const stageName=(name:string)=>{if(!stepDraft)return;setStepDraft({...stepDraft,name});const source=getStep(currentCase?.steps??[],stepDraft.id);if(source)setDrafts(x=>({...x,[stepDraft.id]:{name,inputJson:x[stepDraft.id]?.inputJson??JSON.stringify(source.input,null,2)}}));};
  const stageInputText=(text:string)=>{setInputJson(text);if(!stepDraft)return;const source=getStep(currentCase?.steps??[],stepDraft.id);setDrafts(x=>({...x,[stepDraft.id]:{name:stepDraft.name,inputJson:text||JSON.stringify(source?.input??{},null,2)}}));};
  const discardDraft=()=>{if(!selectedStep)return;const source=getStep(currentCase?.steps??[],selectedStep);setDrafts(x=>{const next={...x};delete next[selectedStep];return next});if(source){setStepDraft(source);setInputJson(JSON.stringify(source.input,null,2));}};
  const targetOptions=currentCase?insertTargets(currentCase.steps):[{value:"root",label:"用例末尾（顶层）"}];
- const selectedResult=selectedStep?run?.steps.find(x=>x.stepId===selectedStep):undefined;let parsedInput:Record<string,unknown>={};try{const value=JSON.parse(inputJson) as unknown;if(value&&typeof value==="object"&&!Array.isArray(value))parsedInput=value as Record<string,unknown>}catch{/* invalid JSON remains visible in the advanced editor */}
+ const selectedResult=selectedStep&&run?.caseId===selectedCase?run?.steps.find(x=>x.stepId===selectedStep):undefined;let parsedInput:Record<string,unknown>={};try{const value=JSON.parse(inputJson) as unknown;if(value&&typeof value==="object"&&!Array.isArray(value))parsedInput=value as Record<string,unknown>}catch{/* invalid JSON remains visible in the advanced editor */}
  const updateInputField=(key:string,value:unknown)=>{const next={...parsedInput,[key]:value};const text=JSON.stringify(next,null,2);setInputJson(text);if(stepDraft)setDrafts(x=>({...x,[stepDraft.id]:{name:stepDraft.name,inputJson:text}}))};
  const fields=canFields(parsedInput);
- const invalidFrame=stepDraft?.kind==="can.send"&&!parseCanFields(fields);
+ const invalidFrame=stepDraft?.kind==="can.send"&&(!parseCanFields(fields)||responseBytes(parsedInput.expectedResponse)===null);
+ const caseResult=program.projectId===project?.projectId&&program.revision===project?.updatedAt?program.cases.find(v=>v.id===selectedCase):undefined;
+ const runAll=async()=>{
+  if(dirtyProgram||!project||busy)return;
+  const result=await runtime.program.run(runtime.scope,project.projectId);
+  if(!result.ok)toast.error(result.error.message);
+ };
+ const activeStepResult=(stepId:Id)=>run?.caseId===currentCase?.id&&run?.inputRevision===project?.updatedAt?run?.steps.find(s=>s.stepId===stepId):caseResult?.steps?.find(s=>s.stepId===stepId);
  return <div className="engineering-app">
   <div className="workspace engineering-root">
-   <div className="toolbar"><Space wrap className="project-line"><Button onClick={()=>setModal(true)}>新建工程</Button><span className="muted">工程</span><Select aria-label="当前工程" style={{minWidth:220}} value={project?.projectId??null} placeholder="选择工程" onChange={v=>v&&void openProject(v)} options={projects.map(p=>({value:p.projectId,label:p.name}))}/><Button disabled={!project} onClick={()=>void persist(project!)}>保存工程</Button><Button disabled={!project} onClick={()=>void duplicateProject()}>另存副本</Button><Button disabled={!project} onClick={async()=>{if(project){const r=await runtime.projects.exportJson(runtime.scope,project.projectId);if(r.ok)download(`${project.name}.autotest-project.json`,r.value)}}}>导出</Button><label className="file-button">导入<input type="file" accept=".json,.autotest-project.json" onChange={e=>void loadFile(e.target.files?.[0])}/></label><Button onClick={()=>void openRecords()}>运行记录</Button></Space><div className="task-nav">
+   <div className="toolbar"><Space wrap className="project-line"><Button disabled={busy} onClick={()=>setModal(true)}>新建工程</Button><span className="muted">工程</span><Select disabled={busy} aria-label="当前工程" style={{minWidth:220}} value={project?.projectId??null} placeholder="选择工程" onChange={v=>v&&void openProject(v)} options={projects.map(p=>({value:p.projectId,label:p.name}))}/><Button disabled={!project||dirtyProgram||busy} onClick={()=>void persist(project!)}>保存工程</Button><Button disabled={!project||busy||dirtyProgram} onClick={()=>void duplicateProject()}>另存副本</Button><Button disabled={!project||dirtyProgram} onClick={()=>void exportProject()}>导出</Button><label className="file-button">导入<input type="file" accept=".json,.autotest-project.json" disabled={busy} onChange={e=>{void loadFile(e.target.files?.[0]);e.target.value=""}}/></label><Button onClick={()=>void openRecords()}>运行记录</Button>
+    {project&&<><span className="project-spacer"/><Button disabled={busy} onClick={()=>setSetupOpen(true)}>检测设置</Button>
+    <Button type="primary" onClick={()=>setProgramOpen(true)}>{busy?"查看整程进度":"整程试跑"}</Button></>}</Space><div className="task-nav">
      {([["workspace","CAN / 实时观察","收发"],["test","测试编排","测试编排"],["bench","手动台架","手动台架"],["dbc","DBC","DBC"],["wave","波形","波形"],["diagnostic","诊断","诊断"],["flash","烧录","烧录"]] as const).map(([key,label,title])=>
        <button type="button" key={key} aria-label={label} aria-pressed={view===key} onClick={()=>setView(key)}>{title}</button>)}
     </div></div>
     <div className="working-surface">
    {view==="workspace"&&<div className="grow">{modules["can.observe"]?.Component&&React.createElement(modules["can.observe"].Component)}</div>}
    {view==="test"&&<><div className="test-grid grow">
-     <Card title="测试用例顺序" className="cases-card"><Space.Compact style={{width:"100%"}}><Input aria-label="用例名称" placeholder="用例名称" value={caseName} onChange={e=>setCaseName(e.target.value)}/><Button type="primary" disabled={!project||addingCase} onClick={()=>void addCase()}>新增用例</Button></Space.Compact><div className="cases-list">{project?.cases.map((c,i)=><div className={c.id===selectedCase?"case-row selected":"case-row"} key={c.id}><button className="case-name" onClick={()=>changeCase(c)}>{String(c.order).padStart(2,"0")} · {c.name}</button><Space><Button size="small" disabled={i===0} onClick={()=>void moveCase(i,-1)}>上移</Button><Button size="small" disabled={i===project.cases.length-1} onClick={()=>void moveCase(i,1)}>下移</Button></Space></div>)}</div></Card>
-    <Card title={currentCase?.name??"先选择或新建测试用例"} className="steps-card" extra={<Space wrap><Button onClick={()=>void runCase(false)} disabled={!currentCase||!steps.length||dirtyCount>0}>运行当前用例</Button><Button onClick={()=>void runDebugStep()} disabled={!currentCase||!steps.length||dirtyCount>0}>单步调试</Button><Button onClick={()=>void runCase(true)} disabled={!currentCase||!steps.length||dirtyCount>0}>调试暂停启动</Button><Button type="primary" onClick={()=>void persist(project!)} disabled={!project}>保存工程</Button></Space>}>
-     {currentCase?<><Space wrap className="step-create"><Select showSearch optionFilterProp="label" aria-label="新增步骤类型" value={stepKind} onChange={setStepKind} options={actionOptions}/><Select aria-label="步骤插入位置" value={targetOptions.some(x=>x.value===targetValue)?targetValue:"root"} onChange={setTargetValue} options={targetOptions}/><Button type="primary" onClick={()=>void addStep()}>插入步骤</Button><Button onClick={()=>void undo()} disabled={!undoStack.length}>撤销</Button><Button onClick={()=>void redo()} disabled={!redoStack.length}>重做</Button><Input allowClear aria-label="搜索测试步骤" placeholder="搜索步骤名称、类型或参数" value={stepSearch} onChange={e=>setStepSearch(e.target.value)} style={{width:240}}/>{dirtyCount>0&&<Tag color="orange">{dirtyCount} 项步骤草稿未应用</Tag>}</Space><div className="steps-list" role="tree" aria-label="测试步骤树">{visibleRows.length?visibleRows.map((row,index)=>row.step?<div role="treeitem" aria-level={row.depth+1} key={row.step.id} className={row.step.id===selectedStep?"step-row active":"step-row"} style={{marginLeft:row.depth*18}}>{(row.step.children?.length||row.step.branches?.length)&&<button type="button" className="step-disclosure" aria-label={`${collapsedSteps.has(row.step.id)?"展开":"收起"} ${row.step.name}`} aria-expanded={!collapsedSteps.has(row.step.id)} onClick={()=>toggleCollapse(row.step!.id)}>{collapsedSteps.has(row.step.id)?"▸":"▾"}</button>}<button className="step-select" onClick={()=>selectStep(row.step!)}><span>{String(index+1).padStart(2,"0")}</span><strong>{row.step.name}</strong><span className="step-kind">{actionOptions.find(a=>a.value===row.step!.kind)?.label??row.step.kind}</span>{row.step.kind==="can.send"&&<code>{String(row.step.input.channel)}　0x{Number(row.step.input.canId).toString(16).toUpperCase()}　{Array.isArray(row.step.input.data)?row.step.input.data.map(v=>Number(v).toString(16).padStart(2,"0")).join(" ").toUpperCase():""}</code>}{drafts[row.step.id]&&(drafts[row.step.id]?.name!==row.step.name||drafts[row.step.id]?.inputJson.trim()!==JSON.stringify(row.step.input,null,2))&&<Tag color="orange">草稿</Tag>}</button>{selectedResult&&selectedResult.stepId===row.step.id&&<Tag color={selectedResult.verdict==="pass"?"green":selectedResult.verdict==="fail"?"red":"default"}>{selectedResult.state} · {selectedResult.verdict}</Tag>}</div>:<div className="branch-label" key={`${index}-${row.label}`} style={{marginLeft:row.depth*18}}>{row.label}</div>):<Empty description={stepSearch.trim()?"没有匹配的测试步骤":"用例为空。可从工具手动操作，也可在上方选取动作插入"}/>}</div></>:<Empty description="工程内直接组织多个测试用例，不需要额外建立测试计划"/>}
+     <Card title="检测顺序" className="cases-card" extra={<Button size="small" disabled={!currentCase||busy} onClick={()=>{setRenaming(currentCase?.name??"");setEditCaseOpen(true)}}>管理用例</Button>}><Space.Compact style={{width:"100%"}}><Input aria-label="用例名称" placeholder="用例名称" onPressEnter={()=>void addCase()} value={caseName} onChange={e=>setCaseName(e.target.value)}/><Button type="primary" disabled={!project||addingCase} onClick={()=>void addCase()}>新增用例</Button></Space.Compact><div className="cases-list">{project?.cases.map((c,i)=><div className={c.id===selectedCase?"case-row selected":"case-row"} key={c.id}><button className="case-name" onClick={()=>changeCase(c)}>{String(c.order).padStart(2,"0")} · {c.name}<small>{rowsFor(c.steps).filter(v=>v.step).length} 步{program.projectId===project.projectId&&program.revision===project.updatedAt&&<Verdict value={program.cases.find(v=>v.id===c.id)?.verdict??"pending"}/>}</small></button><Space><Button size="small" disabled={i===0} onClick={()=>void moveCase(i,-1)}>上移</Button><Button size="small" disabled={i===project.cases.length-1} onClick={()=>void moveCase(i,1)}>下移</Button></Space></div>)}</div></Card>
+    <Card title={currentCase?.name??"先选择或新建测试用例"} className="steps-card" extra={<Space wrap><Button onClick={()=>void runCase(false)} disabled={busy||running||!currentCase||!steps.length||dirtyCount>0}>运行当前用例</Button><Button onClick={()=>void runDebugStep()} disabled={busy||(running&&!debugMode)||!currentCase||!steps.length||dirtyCount>0}>单步调试</Button><Button onClick={()=>void runCase(true)} disabled={busy||running||!currentCase||!steps.length||dirtyCount>0}>调试暂停启动</Button></Space>}>
+     {currentCase?<><Space wrap className="step-create"><Select showSearch optionFilterProp="label" aria-label="新增步骤类型" value={stepKind} onChange={setStepKind} options={actionOptions}/><Select aria-label="步骤插入位置" value={targetOptions.some(x=>x.value===targetValue)?targetValue:"root"} onChange={setTargetValue} options={targetOptions}/><Button type="primary" onClick={()=>void addStep()}>插入步骤</Button><Button onClick={()=>void undo()} disabled={!undoStack.length}>撤销</Button><Button onClick={()=>void redo()} disabled={!redoStack.length}>重做</Button><Input allowClear aria-label="搜索测试步骤" placeholder="搜索步骤名称、类型或参数" value={stepSearch} onChange={e=>setStepSearch(e.target.value)} style={{width:240}}/>{dirtyCount>0&&<Tag color="orange">{dirtyCount} 项步骤草稿未应用</Tag>}</Space><div className="steps-list" role="tree" aria-label="测试步骤树">{visibleRows.length?visibleRows.map((row,index)=>row.step?<div role="treeitem" aria-level={row.depth+1} key={row.step.id} className={row.step.id===selectedStep?"step-row active":"step-row"} style={{marginLeft:row.depth*18}}>{(row.step.children?.length||row.step.branches?.length)&&<button type="button" className="step-disclosure" aria-label={`${collapsedSteps.has(row.step.id)?"展开":"收起"} ${row.step.name}`} aria-expanded={!collapsedSteps.has(row.step.id)} onClick={()=>toggleCollapse(row.step!.id)}>{collapsedSteps.has(row.step.id)?"▸":"▾"}</button>}<button className="step-select" onClick={()=>selectStep(row.step!)}><span>{String(index+1).padStart(2,"0")}</span><strong>{row.step.name}</strong><span className="step-kind">{actionOptions.find(a=>a.value===row.step!.kind)?.label??row.step.kind}</span>{row.step.kind==="can.send"&&<code>{String(row.step.input.channel)}　0x{Number(row.step.input.canId).toString(16).toUpperCase()}　{Array.isArray(row.step.input.data)?row.step.input.data.map(v=>Number(v).toString(16).padStart(2,"0")).join(" ").toUpperCase():""}</code>}{drafts[row.step.id]&&(drafts[row.step.id]?.name!==row.step.name||drafts[row.step.id]?.inputJson.trim()!==JSON.stringify(row.step.input,null,2))&&<Tag color="orange">草稿</Tag>}</button>{row.step.kind==="can.send"&&Array.isArray(row.step.input.expectedResponse)&&<span className="expect-chip">期望 {hex(row.step.input.expectedResponse)}</span>}
+ {activeStepResult(row.step.id)&&<Verdict value={activeStepResult(row.step.id)!.verdict}/>}</div>:<div className="branch-label" key={`${index}-${row.label}`} style={{marginLeft:row.depth*18}}>{row.label}</div>):<Empty description={stepSearch.trim()?"没有匹配的测试步骤":"选择上方的动作，或从手动操作中加入步骤"}/>}</div></>:<div className="first-case">{project?<><strong>添加第一个用例</strong><span>在左侧输入名称，按回车开始编排。</span></>:<><strong>开始编排测试</strong><Button type="primary" onClick={()=>setModal(true)}>创建工程和用例</Button></>}</div>}
     </Card>
     <Card title="步骤与运行" className="inspector-card">{stepDraft?<Space orientation="vertical" style={{width:"100%"}}><Input aria-label="步骤名称" value={stepDraft.name} onChange={e=>stageName(e.target.value)}/>{stepDraft.kind==="can.send"?<>
  <div className="can-fields">
@@ -184,10 +245,11 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
   <label>帧类型<Select aria-label="步骤帧类型" value={fields.extended?"ext":"std"} options={[{value:"ext",label:"扩展帧"},{value:"std",label:"标准帧"}]} onChange={v=>updateInputField("extended",v==="ext")}/></label>
   <label>CAN ID (HEX)<Input aria-label="步骤 CAN ID" value={fields.canId} onChange={e=>updateInputField("canId",e.target.value)}/></label>
   <label>DATA (HEX)<Input aria-label="步骤 DATA" value={fields.data} onChange={e=>updateInputField("data",e.target.value)}/></label>
+  <label>期望响应 (HEX)<Input aria-label="期望响应" placeholder="留空只发送" value={responseText(parsedInput.expectedResponse)} onChange={e=>updateInputField("expectedResponse",e.target.value)}/></label>
  </div>
  {invalidFrame&&<span role="alert" className="run-error">ID 范围 0–{fields.extended?"1FFFFFFF":"7FF"}，数据为 1–8 个十六进制字节</span>}
- </>:<Input.TextArea aria-label="步骤参数" rows={3} value={inputJson} onChange={e=>stageInputText(e.target.value)} spellCheck={false}/>}<Space wrap><Button type="primary" disabled={invalidFrame} onClick={()=>void editStep()}>应用并保存</Button><Button onClick={discardDraft} disabled={!drafts[selectedStep??""]}>放弃当前草稿</Button><Button disabled={invalidFrame} onClick={()=>void copyStep()}>复制步骤</Button><Button onClick={()=>void moveStep(-1)}>上移</Button><Button onClick={()=>void moveStep(1)}>下移</Button><Button danger onClick={()=>void deleteStep()}>删除</Button></Space><Space wrap><Button disabled={!runId||!debugMode} onClick={()=>void stepCommand("runTo")}>运行到选中步骤</Button><Button disabled={!runId||!debugMode} onClick={()=>void stepCommand("skip")}>本次调试跳过</Button><Button disabled={!runId||!debugMode} onClick={()=>void stepCommand(run?.paused?"resume":"pause")}>{run?.paused?"继续":"暂停"}</Button><Button danger disabled={!runId} onClick={()=>void stepCommand("stop")}>停止运行</Button></Space></Space>:<Empty description="选择步骤后编辑动作输入"/>}
-     <div className="run-summary">{run&&<><Tag color={run.verdict==="pass"?"green":run.verdict==="fail"?"red":"default"}>{run.state} · {run.verdict}</Tag><div>{run.detail}</div><div>快照修订 {new Date(run.inputRevision).toLocaleTimeString()}</div>{selectedResult&&<><p>{selectedResult.reason}</p><details open><summary>步骤结果</summary><pre>{JSON.stringify(selectedResult,null,2)}</pre></details></>}</>}</div>
+ </>:<StepFields step={stepDraft} input={parsedInput} update={updateInputField} project={project} raw={inputJson} stage={stageInputText}/>}<Space wrap><Button type="primary" disabled={invalidFrame} onClick={()=>void editStep()}>应用并保存</Button><Button onClick={discardDraft} disabled={!drafts[selectedStep??""]}>放弃当前草稿</Button><Button disabled={invalidFrame} onClick={()=>void copyStep()}>复制步骤</Button><Button onClick={()=>void moveStep(-1)}>上移</Button><Button onClick={()=>void moveStep(1)}>下移</Button><Button danger onClick={()=>void deleteStep()}>删除</Button></Space><Space wrap><Button disabled={!runId||!debugMode} onClick={()=>void stepCommand("runTo")}>运行到选中步骤</Button><Button disabled={!runId||!debugMode} onClick={()=>void stepCommand("skip")}>本次调试跳过</Button><Button disabled={!runId||!debugMode} onClick={()=>void stepCommand(run?.paused?"resume":"pause")}>{run?.paused?"继续":"暂停"}</Button><Button danger disabled={!runId} onClick={()=>void stepCommand("stop")}>停止运行</Button></Space></Space>:<Empty description="选择步骤后编辑动作输入"/>}
+     <div className="run-summary">{!run&&selectedStep&&activeStepResult(selectedStep)&&<StepEvidence result={activeStepResult(selectedStep)!}/>}{run&&run.caseId===selectedCase&&<><Tag color={run.verdict==="pass"?"green":run.verdict==="fail"?"red":"default"}>{run.state} · {run.verdict}</Tag><div>{run.detail}</div><div>{run.inputRevision===project?.updatedAt?"执行版本":"此前版本，已修改"} {new Date(run.inputRevision).toLocaleTimeString()}</div>{selectedResult&&<><StepEvidence result={selectedResult}/><details><summary>步骤结果</summary><pre>{JSON.stringify(selectedResult,null,2)}</pre></details></>}</>}</div>
     </Card>
    </div><LiveFrames scope={runtime.scope} can={runtime.can} connection={runtime.connection} onOpen={()=>setView("workspace")}/></>}
    {view==="dbc"&&modules["dbc.definition"]?.Component&&React.createElement(modules["dbc.definition"].Component)}
@@ -208,7 +270,14 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
     <label>用例名称<Input placeholder="输入首个用例名称" value={firstCase} onChange={e=>setFirstCase(e.target.value)}/></label>
    </div>
   </Modal>
-  <Modal title="新建工程" open={modal} onCancel={()=>setModal(false)} onOk={()=>void createProject()} okText="创建"><Input autoFocus placeholder="工程名称" value={name} onChange={e=>setName(e.target.value)} onPressEnter={()=>void createProject()}/><Alert type="info" title="工程数据保存在本机隔离演示空间，不会连入旧工程格式。"/></Modal>
+  {project&&programOpen&&<ProgramPanel project={project} dirty={dirtyProgram} busy={busy} state={program} onClose={()=>setProgramOpen(false)} onRun={()=>void runAll()} onStop={()=>void runtime.program.requestStop(runtime.scope,"操作员停止")} onSetup={()=>setSetupOpen(true)} onExport={()=>void exportProject()} onEdit={editFromReview}/>}
+  {project&&setupOpen&&<FlashSetup project={project} onClose={()=>setSetupOpen(false)} onSave={persist}/>}
+  <Modal open={editCaseOpen} title="管理用例" onCancel={()=>setEditCaseOpen(false)} footer={<Space>
+   <Button danger onClick={()=>void editCase("delete")}>删除此用例</Button>
+   <Button onClick={()=>void editCase("copy")}>复制为新用例</Button>
+   <Button type="primary" onClick={()=>void editCase("rename")}>保存名称</Button>
+  </Space>}><Input aria-label="编辑用例名称" value={renaming} onChange={e=>setRenaming(e.target.value)}/></Modal>
+  <Modal title="新建工程" open={modal} onCancel={()=>setModal(false)} onOk={()=>void createProject()} okText="创建"><Input autoFocus placeholder="工程名称" value={name} onChange={e=>setName(e.target.value)} onPressEnter={()=>void createProject()}/><Input style={{marginTop:12}} placeholder="首个用例名称（可选）" value={initialCase} onChange={e=>setInitialCase(e.target.value)} onPressEnter={()=>void createProject()}/></Modal>
  </div>
 }
 function App(){const [app]=useState(()=>composeEngineering());return <VirtualShell title="工程调试"><EngineeringWorkbench {...app}/></VirtualShell>}

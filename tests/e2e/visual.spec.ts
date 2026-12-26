@@ -25,7 +25,7 @@ test("two applications fill supported desktop viewports without horizontal page 
       await dialog.getByPlaceholder("工程名称").fill("视觉复核");
       await dialog.locator(".ant-modal-footer button").last().click();
       await page.getByRole("button",{name:"测试编排"}).click();
-      await page.getByPlaceholder("用例名称").fill("布局检查");
+      await page.getByPlaceholder("用例名称",{exact:true}).fill("布局检查");
       await page.getByRole("button",{name:"新增用例"}).click();
       await page.getByRole("button",{name:"插入步骤"}).click();
       await expect(page.getByRole("treeitem")).toHaveCount(1);

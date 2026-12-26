@@ -35,6 +35,8 @@
 | 摩擦集中在保存和重开时 | `npm run ui:cycle -- observe --group project` |
 | 检查会话与跨产品交换 | `npm run ui:cycle -- observe --group lifecycle` |
 | 只跑一条，如 station、handoff、draft、exchange、isolation、load 或 visual | `npm run ui:cycle -- observe --group station` |
+| 从空工程一路复现到不合格、修订、同件复检和下一件 | `npm run ui:cycle -- observe --group delivery` |
+| 追加草稿恢复、已有工程交接、扫码改号停止验证 | `npm run ui:cycle -- observe --group release` |
 | 全部浏览器流程 | `npm run ui:cycle -- observe --group all` |
 | 完整仓库校验，另含类型、单元和模块 | `npm run verify` |
 
@@ -57,3 +59,19 @@ npm run ui:cycle -- compare --base <基线编号> --candidate <候选编号>
 同一轮把设计依据、受影响的场景、应用装配、自动验证、失败与恢复、未执行项和最短体验路径写回台账。同步 UI-Rebuild，确认远端 SHA 和文件树。提交可体验版本，明确区分浏览器虚拟、Windows 宿主、真实设备与用户体验结论。下次从负责人新反馈接续原场景，避免只对上次截图逐处修补。
 
 本流程借鉴 [CanTo-o-l 的迭代规范](https://github.com/ch3758134-prog/CanTo-o-l/blob/fa61f936a45b8b172900f1d7268b23609f12d860/docs/UI-ITERATION.md)、[负责人参与方式](https://github.com/ch3758134-prog/CanTo-o-l/blob/fa61f936a45b8b172900f1d7268b23609f12d860/docs/UI-AUTONOMY.md)和该版本 ui/scripts/ui-cycle.mjs 的取证方式。AutoTest 的产品约定、场景目录与双应用边界独立维护。
+
+
+## 同一条路径复查离线包
+
+在工作树完成正常浏览器回归后，用 `npm run build:portable` 产出两个单文件。可在解压目录使用同一条 journey.spec.ts 验证。示例使用 PowerShell。
+
+```powershell
+$env:AUTOTEST_PORTABLE_DIR = (Resolve-Path .\dist\portable).Path
+try {
+  npx playwright test --project journey
+} finally {
+  Remove-Item Env:AUTOTEST_PORTABLE_DIR
+}
+```
+
+该配置仍启动开发服务器供测试框架使用，两个页面实际访问的是指定目录的 file URL。常规 ui:cycle 使用本地预览服务，运行前清除该变量。离线包只收两份产品 HTML、使用说明、示例工程及版本信息。实验入口、现场数据、测试日志和真实驱动不随包交付。

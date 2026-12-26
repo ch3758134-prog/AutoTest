@@ -9,3 +9,13 @@
 .step-select{display:flex;align-items:center;gap:8px;flex:1;min-width:0;border:0;background:transparent;text-align:left;color:inherit;cursor:pointer;padding:4px}
 .step-select strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .branch-label{margin-top:3px;padding:5px 9px;border-left:1px dashed #b8c9dc;color:#60758d;font-size:12px}
+.case-evidence{display:grid;gap:6px}.case-evidence details{border:1px solid #dfe6ee;border-radius:7px;overflow:hidden}
+.case-evidence summary,.case-evidence details>div{display:flex;align-items:center;gap:12px;padding:10px 12px}
+.case-evidence summary{cursor:pointer;background:#f4f7fa}.case-evidence summary:before{content:"▸";color:#376b96}
+.case-evidence details[open] summary:before{content:"▾"}
+.case-evidence summary strong,.case-evidence details>div strong{min-width:125px;max-width:35%;overflow-wrap:anywhere}
+.case-evidence summary>span:nth-child(3),.case-evidence .step-evidence{flex:1;color:#54657a}
+.case-evidence details>div{padding-left:34px;border-top:1px solid #edf1f5}
+.case-evidence p{margin:8px 30px;color:#6e8295}
+.step-evidence{display:flex;gap:4px 14px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:13px}
+.step-evidence b{color:#143655;font-variant-numeric:tabular-nums}

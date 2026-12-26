@@ -6,3 +6,4 @@ export * from "./modules.js";
 export * from "./module-lab.js";
 
 export * from "./canFields.js";
+export * from "./CaseEvidence.js";
