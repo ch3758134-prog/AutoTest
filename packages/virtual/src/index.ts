@@ -97,7 +97,23 @@ class Runtime implements VirtualRuntime {
  private startTelemetry(){if(this.frameRetained)return;this.remember({id:this.makeId("frame"),at:this.now(),channel:"CAN1",direction:"rx",canId:0x18ff5027,extended:true,dlc:8,data:[0,32,0,50,0,0,0,0]});}
  private canPort():CanPort{return{
   sendOnce:async(_scope,input)=>{if(this.connectionState.state!=="connected")return failure("not-connected","连接虚拟工位后才能发送");if(!validFrame(input))return failure("invalid-input","CAN ID 或 DATA 不合法");const tx=this.remember({id:this.makeId("frame"),at:this.now(),...input,direction:"tx",dlc:input.data.length});const response=input.channel==="CAN1"?this.remember({id:this.makeId("frame"),at:this.now()+2,channel:input.channel,direction:"rx",canId:input.canId,extended:input.extended,dlc:input.data.length,data:[0x50,...input.data.slice(1)]}):undefined;const commandId=this.makeId("command");this.emit("can.command.accepted",{commandId,tx,...(response?{response}:{})});return success({commandId,tx,...(response?{response}:{})})},
-  startPeriodic:async(_scope,input,intervalMs)=>{if(this.connectionState.state!=="connected")return failure("not-connected","连接虚拟工位后才能启动周期任务");if(!validFrame(input)||!Number.isFinite(intervalMs)||intervalMs<10)return failure("invalid-input","帧或周期参数不合法");const taskId=this.makeId("periodic");const task:PeriodicTask={taskId,frame:input,intervalMs,state:"running",startedAt:this.now()};const timer=this.clock.setInterval(()=>{if(this.connectionState.state!=="connected")return;const tx=this.remember({id:this.makeId("frame"),at:this.now(),...input,direction:"tx",dlc:input.data.length,sourceTaskId:taskId});if(tx.channel==="CAN1")this.remember({id:this.makeId("frame"),at:this.now()+2,channel:tx.channel,direction:"rx",canId:tx.canId,extended:tx.extended,dlc:tx.dlc,data:[0x50,...tx.data.slice(1)],sourceTaskId:taskId});},intervalMs);this.tasks.set(taskId,{task,timer});this.emit("can.periodic.started",task);return success(task)},
+  startPeriodic:async(_scope,input,intervalMs,sourceDraftId)=>{
+   if(this.connectionState.state!=="connected")return failure("not-connected","连接虚拟工位后才能启动周期任务");
+   if(!validFrame(input)||!Number.isSafeInteger(intervalMs)||intervalMs<10||intervalMs>2147483647)return failure("invalid-input","帧或周期参数不合法");
+   if(sourceDraftId&&[...this.tasks.values()].some(x=>x.task.sourceDraftId===sourceDraftId))return failure("conflict","该行已在周期发送");
+   // A running task owns its bytes. Two draft rows may intentionally share a CAN ID.
+   const frame=Object.freeze({...input,data:Object.freeze([...input.data])});
+   const taskId=this.makeId("periodic");
+   const task:PeriodicTask={taskId,...(sourceDraftId?{sourceDraftId}:{}),frame,intervalMs,state:"running",startedAt:this.now()};
+   const timer=this.clock.setInterval(()=>{
+    if(this.connectionState.state!=="connected")return;
+    const tx=this.remember({id:this.makeId("frame"),at:this.now(),...frame,direction:"tx",dlc:frame.data.length,sourceTaskId:taskId});
+    if(tx.channel==="CAN1")this.remember({id:this.makeId("frame"),at:this.now()+2,channel:tx.channel,direction:"rx",canId:tx.canId,extended:tx.extended,dlc:tx.dlc,data:[0x50,...tx.data.slice(1)],sourceTaskId:taskId});
+   },intervalMs);
+   this.tasks.set(taskId,{task,timer});
+   this.emit("can.periodic.started",task);
+   return success(task)
+  },
   stopPeriodic:async(_scope,taskId)=>{const entry=this.tasks.get(taskId);if(!entry)return failure("not-found","周期任务不存在");this.clock.clearInterval(entry.timer);this.tasks.delete(taskId);const task={...entry.task,state:"stopped" as const};this.emit("can.periodic.stopped",task);return success(task)},
   stopAll:async()=>{const stopped:PeriodicTask[]=[];for(const [taskId,t]of this.tasks){this.clock.clearInterval(t.timer);stopped.push({...t.task,state:"stopped"});this.tasks.delete(taskId)}this.emit("can.periodic.stop-all",{count:stopped.length});return success(stopped)},
   queryFrames:(_scope,afterSequence,limit)=>{let low=this.frameHead,high=this.frameBuffer.length;while(low<high){const mid=(low+high)>>>1;if(this.frameBuffer[mid]!.sequence<=afterSequence)low=mid+1;else high=mid;}return this.frameBuffer.slice(low,Math.min(this.frameBuffer.length,low+Math.min(1000,Math.max(1,limit))));},
@@ -206,7 +222,10 @@ class Runtime implements VirtualRuntime {
    try{
     // Timestamp the virtual ECU frames on its sample clock even if rendering is slow.
     for(let tick=0;tick*motorPeriod<=motorDuration;tick++){
-     if(tick)await this.delay(Math.max(0,capture.startedAt+tick*motorPeriod-this.now()));
+     // Drain already due samples in order instead of queuing a new zero-delay
+     // browser timer for each overdue point when rendering falls behind.
+     const remaining=capture.startedAt+tick*motorPeriod-this.now();
+     if(remaining>0)await this.delay(remaining);
      if(this.stopped||this.pulseOwner!==captureId||stop?.()||this.captureMap.get(captureId)?.state!=="capturing"){
       const current=this.captureMap.get(captureId);
       if(current?.state==="capturing"){

@@ -13,7 +13,7 @@ const RecordsWorkbench=React.lazy(()=>import("./WorkbenchModules.js").then(modul
 export function registerCoreModules({registerCapability}:CapabilityRegistry){
  registerCapability({
   capabilityId:"can.observe",views:["engineering","module-lab"],
-  create(context:CapabilityContext){return{Component:()=> <CanWorkbench scope={context.scope} can={context.ports.can} connection={context.ports.connection} events={context.ports.events} frameFocus={context.frameFocus} onAddToTest={context.addToTest?((frame,name)=>context.addToTest?.("can.send",{...frame},name)):undefined}/>,dispose:()=>{}};}
+  create(context:CapabilityContext){return{Component:()=> <CanWorkbench trial={context.canTrial} bench={context.ports.bench} definitions={context.ports.definitions} pinned={context.project?.definitions} addStep={context.addToTest} scope={context.scope} can={context.ports.can} connection={context.ports.connection} events={context.ports.events} frameFocus={context.frameFocus} onAddToTest={context.addToTest?((frame,name)=>context.addToTest?.("can.send",{...frame},name)):undefined}/>,dispose:()=>{}};}
  });
  const modules=[
   ["dbc.definition",DbcWorkbench],

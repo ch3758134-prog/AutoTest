@@ -23,10 +23,10 @@ export interface ConnectionPort{
 }
 export interface CanFrame{id:Id;sequence:number;at:number;channel:"CAN0"|"CAN1";direction:"tx"|"rx";canId:number;extended:boolean;dlc:number;data:readonly number[];sourceTaskId?:Id}
 export interface SendFrameInput{channel:"CAN0"|"CAN1";canId:number;extended:boolean;data:readonly number[]}
-export interface PeriodicTask{taskId:Id;frame:SendFrameInput;intervalMs:number;state:TaskState;startedAt:number}
+export interface PeriodicTask{taskId:Id;sourceDraftId?:string;frame:SendFrameInput;intervalMs:number;state:TaskState;startedAt:number}
 export interface CanPort{
  sendOnce(scope:Scope,frame:SendFrameInput):Promise<Outcome<{commandId:Id;tx:CanFrame;response?:CanFrame}>>;
- startPeriodic(scope:Scope,frame:SendFrameInput,intervalMs:number):Promise<Outcome<PeriodicTask>>;
+ startPeriodic(scope:Scope,frame:SendFrameInput,intervalMs:number,sourceDraftId?:string):Promise<Outcome<PeriodicTask>>;
  stopPeriodic(scope:Scope,taskId:Id):Promise<Outcome<PeriodicTask>>;
  stopAll(scope:Scope):Promise<Outcome<readonly PeriodicTask[]>>;
  queryFrames(scope:Scope,afterSequence:number,limit:number):readonly CanFrame[];

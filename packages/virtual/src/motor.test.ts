@@ -71,3 +71,21 @@ it("旧帧不能替本次 DBC 判定，删除采集后不允许带着悬空比�
  expect(inspectProgram({...saved,cases:[{...testCase,steps:[broken]}]}).errors.join(" ")).toContain("前面的采集步骤");
  rt.dispose();
 });
+
+it("显示滞后时同步采集补齐已到期的 CAN 样点，不再逐点排队等待零延时定时器",async()=>{
+ const {rt,s,clock,start}=await bench();
+ try{
+  const c=await start();
+  const press=rt.captures.press(s,c.id,1);
+  // Simulate a delayed browser callback without changing the sampler's 20 ms time base.
+  const now=clock.now.bind(clock);
+  clock.now=()=>now()+500;
+  await clock.advanceBy(20);
+  const frames=()=>rt.can.queryFrames(s,0,100).filter(f=>f.canId===0x321);
+  expect(frames()).toHaveLength(27);
+  await clock.advanceBy(80);
+  value(await press);
+  expect(frames().map(f=>f.at)).toEqual(Array.from({length:31},(_,i)=>c.startedAt+i*20));
+  expect(value(await rt.captures.stop(s,c.id)).sampleCount).toBe(62);
+ }finally{rt.dispose()}
+});

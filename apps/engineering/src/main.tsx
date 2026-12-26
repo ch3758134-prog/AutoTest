@@ -5,7 +5,7 @@ import {pendingDefinition,StepEvidence,StepVerdict,Verdict,hex} from "@autotest/
 import React,{useEffect,useMemo,useRef,useState}from"react";
 import{createRoot}from"react-dom/client";
 import{Alert,App as AntdApp,Button,Card,Dropdown,Empty,Input,Modal,Select,Space,Tag,Typography}from"antd";
-import type{DemoProject,ProjectCase,TestStep,TestRunSnapshot,Id}from"@autotest/contracts";
+import type{DemoProject,ProjectCase,TestStep,TestRunSnapshot,SendFrameInput,Id}from"@autotest/contracts";
 import{id,copyTestSteps}from"@autotest/contracts";
 import motorExample from "./EPB-21.autotest-project.json?raw";
 import {buildExample,exampleId,buildFiveCaseExample,fiveId} from "./Example.js";
@@ -99,6 +99,8 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
    const last=r.value.find(item=>item.projectId===localStorage.getItem("at.engineering.last"))??r.value[0];if(last){setProject(last);setSelectedCase(last.cases[0]?.id);setDrafts(readDrafts(last.projectId))}}});const stop=runtime.tests.subscribe(runtime.scope,x=>setRun(x));return()=>{live=false;stop();window.removeEventListener("pagehide",close);close();};},[]);
  useEffect(()=>{if(project)localStorage.setItem(`ui-rebuild:step-drafts:${project.projectId}`,JSON.stringify(drafts))},[project?.projectId,drafts]);
  useEffect(()=>{if(project)localStorage.setItem("at.engineering.last",project.projectId);setRun(undefined);setRunId(undefined);setTargetValue("root");setStepSearch("")},[project?.projectId]);
+ const [trial,setTrial]=useState<{projectId:Id;stepId:Id;caseId:Id;draftId:string;name:string;frame:SendFrameInput}>();
+ useEffect(()=>{if(view!=="workspace")setFrameFocus(undefined)},[view]);
  const [caseFilter,setCaseFilter]=useState("");
  useEffect(()=>setCaseFilter(""),[project?.projectId,project?.cases.length]);
  const currentCase=project?.cases.find(c=>c.id===selectedCase);const steps=currentCase?.steps??[];const collapseKey=project&&selectedCase?`${project.projectId}/${selectedCase}`:undefined;const allRows=useMemo(()=>rowsFor(steps),[steps]);const collapsedSteps=useMemo(()=>new Set(collapseKey?collapsedByCase[collapseKey]??[]:[]),[collapseKey,collapsedByCase]);const visibleRows=useMemo(()=>rowsFor(steps,0,collapsedSteps,stepSearch),[steps,collapsedSteps,stepSearch]);const dirtyCount=allRows.filter(row=>{if(!row.step)return false;const draft=drafts[row.step.id];return !!draft&&(draft.name!==row.step.name||draft.inputJson.trim()!==JSON.stringify(row.step.input,null,2));}).length;
@@ -198,7 +200,14 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
    resetInspector();return true;
   }finally{saving.current=false;setWriting(false)}
  };
- const context:CapabilityContext=useMemo(()=>({scope:runtime.scope,ports,project,replaceProject,caseName:currentCase?.name,addToTest:(kind,input,stepName)=>{void acceptSequence([{id:newId("step"),kind:kind as TestStep["kind"],name:stepName??kind,input}],{definitions:[],waveReferences:[]})},addSequenceToTest:acceptSequence,navigateTo:target=>{if(target.capabilityId==="can.observe"){setView("workspace");if(target.frameSequence!==undefined)setFrameFocus({sequence:target.frameSequence,requestId:++frameRequest.current});}},frameFocus}),[project,selectedCase,currentCase?.name,frameFocus,dirtyProgram,running,busy]);
+ const context:CapabilityContext=useMemo(()=>({scope:runtime.scope,ports,project,replaceProject,
+  canTrial:trial&&trial.projectId===project?.projectId&&trial.caseId===selectedCase&&trial.stepId===stepDraft?.id&&stepDraft.kind==="can.send"?{
+   ...trial,stage:frame=>{
+    if(busy||running){toast.warning("请先结束试跑");return}
+    stageInputText(JSON.stringify({...parsedInput,...frame},null,2));
+    setView("test");setTrial(undefined);
+   }
+  }:undefined,caseName:currentCase?.name,addToTest:(kind,input,stepName)=>{void acceptSequence([{id:newId("step"),kind:kind as TestStep["kind"],name:stepName??kind,input}],{definitions:[],waveReferences:[]})},addSequenceToTest:acceptSequence,navigateTo:target=>{if(target.capabilityId==="can.observe"){setView("workspace");if(target.frameSequence!==undefined)setFrameFocus({sequence:target.frameSequence,requestId:++frameRequest.current});}},frameFocus}),[project,selectedCase,currentCase?.name,frameFocus,dirtyProgram,running,busy,trial,stepDraft,inputJson]);
  const modules=useMemo(()=>Object.fromEntries(
   registry.listCapabilities().map(def=>[def.capabilityId,def.create(context)] as const)
  ),[registry,context]);
@@ -324,7 +333,12 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
      {currentCase?<><Space wrap className="step-create"><Select showSearch optionFilterProp="label" aria-label="新增步骤类型" value={stepKind} onChange={setStepKind} options={actionOptions}/><Select aria-label="步骤插入位置" value={targetOptions.some(x=>x.value===targetValue)?targetValue:"root"} onChange={setTargetValue} options={targetOptions}/><Button type="primary" onClick={()=>void addStep()}>插入步骤</Button><Button onClick={()=>void undo()} disabled={!undoStack.length}>撤销</Button><Button onClick={()=>void redo()} disabled={!redoStack.length}>重做</Button><Input allowClear aria-label="搜索测试步骤" placeholder="搜索步骤名称、类型或参数" value={stepSearch} onChange={e=>setStepSearch(e.target.value)} style={{width:240}}/>{dirtyCount>0&&<Tag color="orange">{dirtyCount} 项步骤草稿未应用</Tag>}</Space><div className="steps-list" role="tree" aria-label="测试步骤树">{visibleRows.length?visibleRows.map((row,index)=>row.step?<div role="treeitem" aria-level={row.depth+1} key={row.step.id} className={row.step.id===selectedStep?"step-row active":"step-row"} style={{marginLeft:row.depth*18}}>{(row.step.children?.length||row.step.branches?.length)&&<button type="button" className="step-disclosure" aria-label={`${collapsedSteps.has(row.step.id)?"展开":"收起"} ${row.step.name}`} aria-expanded={!collapsedSteps.has(row.step.id)} onClick={()=>toggleCollapse(row.step!.id)}>{collapsedSteps.has(row.step.id)?"▸":"▾"}</button>}<button className="step-select" onClick={()=>selectStep(row.step!)}><span>{String(index+1).padStart(2,"0")}</span><strong>{row.step.name}</strong><span className="step-kind">{actionOptions.find(a=>a.value===row.step!.kind)?.label??row.step.kind}</span>{row.step.kind==="can.send"&&<code>{String(row.step.input.channel)}　0x{Number(row.step.input.canId).toString(16).toUpperCase()}　{Array.isArray(row.step.input.data)?row.step.input.data.map(v=>Number(v).toString(16).padStart(2,"0")).join(" ").toUpperCase():""}</code>}<span className="step-note">{stepNote(row.step,project)}</span>{drafts[row.step.id]&&(drafts[row.step.id]?.name!==row.step.name||drafts[row.step.id]?.inputJson.trim()!==JSON.stringify(row.step.input,null,2))&&<Tag color="orange">草稿</Tag>}</button>{row.step.kind==="can.send"&&Array.isArray(row.step.input.expectedResponse)&&<span className="expect-chip">期望 {hex(row.step.input.expectedResponse)}</span>}
  {activeStepResult(row.step.id)&&<StepVerdict result={activeStepResult(row.step.id)!}/>}</div>:<div className="branch-label" key={`${index}-${row.label}`} style={{marginLeft:row.depth*18}}>{row.label}</div>):<Empty description={stepSearch.trim()?"没有匹配的测试步骤":"选择上方的动作，或从手动操作中加入步骤"}/>}</div></>:<div className="first-case">{project?<><strong>添加第一个用例</strong><span>在左侧输入名称，按回车开始编排。</span></>:<><strong>开始编排测试</strong><Button type="primary" onClick={()=>setModal(true)}>创建工程和用例</Button></>}</div>}
     </Card>
-    <Card title="步骤与运行" className="inspector-card">{stepDraft?<Space orientation="vertical" style={{width:"100%"}}><Input aria-label="步骤名称" value={stepDraft.name} onChange={e=>stageName(e.target.value)}/>{stepDraft.kind==="can.send"?<>
+    <Card title="步骤与运行" className="inspector-card" extra={stepDraft?.kind==="can.send"&& <Button type="link" size="small" disabled={!parseCanFields(fields)||!project||!currentCase||busy||running} onClick={()=>{
+  const frame=parseCanFields(fields);
+  if(!frame||!project||!currentCase)return;
+  setTrial({projectId:project.projectId,caseId:currentCase.id,stepId:stepDraft.id,draftId:"trial-"+crypto.randomUUID(),name:stepDraft.name,frame});
+  setView("workspace");
+ }}>在收发中试调</Button>}>{stepDraft?<Space orientation="vertical" style={{width:"100%"}}><Input aria-label="步骤名称" value={stepDraft.name} onChange={e=>stageName(e.target.value)}/>{stepDraft.kind==="can.send"?<>
  <div className="can-fields">
   <label>通道<Select aria-label="步骤通道" value={fields.channel} options={["CAN0","CAN1"].map(value=>({value,label:value}))} onChange={v=>updateInputField("channel",v)}/></label>
   <label>帧类型<Select aria-label="步骤帧类型" value={fields.extended?"ext":"std"} options={[{value:"ext",label:"扩展帧"},{value:"std",label:"标准帧"}]} onChange={v=>updateInputField("extended",v==="ext")}/></label>
@@ -332,11 +346,15 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
   <label>DATA (HEX)<Input aria-label="步骤 DATA" value={fields.data} onChange={e=>updateInputField("data",e.target.value)}/></label>
   <label>期望响应 (HEX)<Input aria-label="期望响应" placeholder="留空只发送" value={responseText(parsedInput.expectedResponse)} onChange={e=>updateInputField("expectedResponse",e.target.value)}/></label>
  </div>
+
  {invalidFrame&&<span role="alert" className="run-error">ID 范围 0–{fields.extended?"1FFFFFFF":"7FF"}，数据为 1–8 个十六进制字节</span>}
  </>:<StepFields step={stepDraft} input={parsedInput} update={updateInputField} project={project} raw={inputJson} stage={stageInputText}/>}<Space wrap><Button type="primary" disabled={invalidFrame} onClick={()=>void editStep()}>应用并保存</Button><Button onClick={discardDraft} disabled={!drafts[selectedStep??""]}>放弃当前草稿</Button><Button disabled={invalidFrame} onClick={()=>void copyStep()}>复制步骤</Button><Button onClick={()=>void moveStep(-1)}>上移</Button><Button onClick={()=>void moveStep(1)}>下移</Button><Button danger onClick={()=>void deleteStep()}>删除</Button></Space><Space wrap><Button disabled={!runId||!debugMode} onClick={()=>void stepCommand("runTo")}>运行到选中步骤</Button><Button disabled={!runId||!debugMode} onClick={()=>void stepCommand("skip")}>本次调试跳过</Button><Button disabled={!runId||!debugMode} onClick={()=>void stepCommand(run?.paused?"resume":"pause")}>{run?.paused?"继续":"暂停"}</Button><Button danger disabled={!runId} onClick={()=>void stepCommand("stop")}>停止运行</Button></Space></Space>:<Empty description="选择步骤后编辑动作输入"/>}
      <div className="run-summary">{!run&&selectedStep&&activeStepResult(selectedStep)&&<StepEvidence result={activeStepResult(selectedStep)!}/>}{run&&run.caseId===selectedCase&&<><Tag color={run.verdict==="pass"?"green":run.verdict==="fail"?"red":"default"}>{run.state} · {run.verdict}</Tag><div>{run.detail}</div><div>{run.inputRevision===project?.updatedAt?"执行版本":"此前版本，已修改"} {new Date(run.inputRevision).toLocaleTimeString()}</div>{selectedResult&&<><StepEvidence result={selectedResult}/><details><summary>步骤结果</summary><pre>{JSON.stringify(selectedResult,null,2)}</pre></details></>}</>}</div>
     </Card>
-   </div><LiveFrames scope={runtime.scope} can={runtime.can} connection={runtime.connection} onOpen={()=>setView("workspace")}/></>}
+   </div><LiveFrames scope={runtime.scope} can={runtime.can} connection={runtime.connection} onOpen={()=>setView("workspace")}
+    document={project?.definitions.length===1?project.definitions[0]:undefined}
+    request={stepDraft?.kind==="can.send"&&!busy&&!running?parseCanFields(fields):undefined}
+    onResponse={data=>updateInputField("expectedResponse",data)}/></>}
    {view==="dbc"&&modules["dbc.definition"]?.Component&&React.createElement(modules["dbc.definition"].Component)}
    {view==="diagnostic"&&modules.diagnostics?.Component&&React.createElement(modules.diagnostics.Component)}
    {view==="flash"&&modules.flash?.Component&&React.createElement(modules.flash.Component)}
@@ -365,5 +383,15 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
   <Modal title="新建工程" open={modal} onCancel={()=>setModal(false)} onOk={()=>void createProject()} okText="创建"><Input autoFocus placeholder="工程名称" value={name} onChange={e=>setName(e.target.value)} onPressEnter={()=>void createProject()}/><Input style={{marginTop:12}} placeholder="首个用例名称（可选）" value={initialCase} onChange={e=>setInitialCase(e.target.value)} onPressEnter={()=>void createProject()}/></Modal>
  </div>
 }
-function App(){const [app]=useState(()=>composeEngineering());return <VirtualShell title="工程调试" extra={app.send?<Button href="./production/" target="_blank" rel="noopener">打开生产检测</Button>:null}><EngineeringWorkbench {...app}/></VirtualShell>}
+function ActiveCan({runtime}:{runtime:ReturnType<typeof composeEngineering>["runtime"]}){
+ const {message}=AntdApp.useApp();
+ const {scope,can,events}=runtime;
+ const [count,setCount]=useState(()=>can.periodicTasks(scope).length);
+ useEffect(()=>events.subscribe(scope,["can.periodic.started","can.periodic.stopped","can.periodic.interrupted","can.periodic.stop-all"],()=>setCount(can.periodicTasks(scope).length)),[can,events,scope]);
+ if(!count)return null;
+ return <Space><strong style={{fontSize:13,color:"#087455"}}>CAN 周期运行 · {count}</strong>
+  <Button danger size="small" onClick={async()=>{const r=await can.stopAll(scope);if(!r.ok)message.error(r.error.message)}}>停止全部周期</Button>
+ </Space>;
+}
+function App(){const [app]=useState(()=>composeEngineering());return <VirtualShell title="工程调试" extra={<><ActiveCan runtime={app.runtime}/>{app.send?<Button href="./production/" target="_blank" rel="noopener">打开生产检测</Button>:null}</>}><EngineeringWorkbench {...app}/></VirtualShell>}
 createRoot(document.getElementById("root")!).render(<App/>);

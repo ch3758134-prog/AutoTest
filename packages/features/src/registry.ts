@@ -1,8 +1,12 @@
 import type React from "react";
-import type { DemoProject, Scope, BenchPort, CanPort, CapturePort, ConnectionPort, DbcDocument, DefinitionPort, DiagnosticPort, EventPort, FlashPort, ProjectPort, RecordPort, TestPort, TestStep, WavePort, WaveReference } from "@autotest/contracts";
+import type { DemoProject, SendFrameInput, Scope, BenchPort, CanPort, CapturePort, ConnectionPort, DbcDocument, DefinitionPort, DiagnosticPort, EventPort, FlashPort, ProjectPort, RecordPort, TestPort, TestStep, WavePort, WaveReference } from "@autotest/contracts";
 export type CapabilityId="connection"|"can.observe"|"can.frame-delta"|"dbc.definition"|"bench.actions"|"diagnostics"|"flash"|"capture.wave"|"test.sequence"|"projects"|"records"|"production.run";
 export interface CapabilityNavigationTarget{capabilityId:CapabilityId;frameSequence?:number}
-export interface CapabilityContext { project?:DemoProject|undefined; replaceProject?:(next:DemoProject)=>Promise<boolean>; scope:Scope; ports: { connection:ConnectionPort; can:CanPort; definitions:DefinitionPort; bench:BenchPort; diagnostics:DiagnosticPort; flash:FlashPort; captures:CapturePort; waves:WavePort; projects:ProjectPort; tests:TestPort; records:RecordPort; events:EventPort }; addToTest?:(kind:string,input:Readonly<Record<string,unknown>>,name?:string)=>void; caseName?:string|undefined; addSequenceToTest?:(steps:readonly TestStep[],resources:{newCaseName?:string;definitions:readonly DbcDocument[];waveReferences:readonly WaveReference[]})=>Promise<boolean>; navigateTo?:(target:CapabilityNavigationTarget)=>void; frameFocus?:{sequence:number;requestId:number}|undefined; }
+export interface CanStepTrial {
+ draftId:string; name:string; frame:SendFrameInput;
+ stage:(edited:SendFrameInput)=>void;
+}
+export interface CapabilityContext { canTrial?:CanStepTrial|undefined; project?:DemoProject|undefined; replaceProject?:(next:DemoProject)=>Promise<boolean>; scope:Scope; ports: { connection:ConnectionPort; can:CanPort; definitions:DefinitionPort; bench:BenchPort; diagnostics:DiagnosticPort; flash:FlashPort; captures:CapturePort; waves:WavePort; projects:ProjectPort; tests:TestPort; records:RecordPort; events:EventPort }; addToTest?:(kind:string,input:Readonly<Record<string,unknown>>,name?:string)=>void; caseName?:string|undefined; addSequenceToTest?:(steps:readonly TestStep[],resources:{newCaseName?:string;definitions:readonly DbcDocument[];waveReferences:readonly WaveReference[]})=>Promise<boolean>; navigateTo?:(target:CapabilityNavigationTarget)=>void; frameFocus?:{sequence:number;requestId:number}|undefined; }
 export interface CapabilityDefinition { capabilityId:CapabilityId; views:readonly ("engineering"|"production"|"module-lab")[]; create(context:CapabilityContext):{Component:React.ComponentType;dispose():void}; }
 
 // Only public ports are projected into a module. Never pass the runtime object

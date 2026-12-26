@@ -403,3 +403,26 @@ describe("virtual runtime",()=>{
     await runtime.tests.skip(runtime.scope,started.value.runId,testCase.steps[0]!.id,"scope check");await clock.advanceBy(40);const result=runtime.tests.get(runtime.scope,started.value.runId)!;expect(result.state).toBe("completed");expect(result.verdict).toBe("not-run");expect(result.steps[0]?.reason).toContain("正式测试内容未更改");expect(result.steps[0]?.eventSequenceFrom).toBeUndefined();expect(result.steps[0]?.eventSequenceTo).toBeUndefined();runtime.dispose();
   });
 });
+it("同 ID 周期帧按来源行独立启停，运行值不随输入草稿修改",async()=>{
+ const clock=new ManualClock(1000);
+ const r=createVirtualRuntime({app:"engineering",namespace:"can-row",scenarioId:"normal",seed:49,clock});
+ try{
+  const f={channel:"CAN1" as const,canId:0x7b0,extended:false,data:[1,2]};
+  await r.connection.connect(r.scope,id("virtual-dut-a"));
+  const a=await r.can.startPeriodic(r.scope,f,100,"a");
+  f.data[0]=9;
+  const b=await r.can.startPeriodic(r.scope,f,65,"b");
+  expect(a.ok&&b.ok).toBe(true);
+  if(!a.ok||!b.ok)return;
+  expect(await r.can.startPeriodic(r.scope,f,100,"a")).toMatchObject({ok:false,error:{code:"conflict"}});
+  await clock.advanceBy(200);
+  const sent=()=>r.can.queryFrames(r.scope,0,200).filter(x=>x.direction==="tx");
+  expect(sent().map(x=>[x.at,x.data[0]])).toEqual([[1065,9],[1100,1],[1130,9],[1195,9],[1200,1]]);
+  await r.can.stopPeriodic(r.scope,b.value.taskId);
+  await clock.advanceBy(100);
+  expect(sent().slice(5).map(x=>x.sourceTaskId)).toEqual([a.value.taskId]);
+  await r.can.stopAll(r.scope);
+  await clock.advanceBy(200);
+  expect(sent()).toHaveLength(6);
+ }finally{r.dispose()}
+});

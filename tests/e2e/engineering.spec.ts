@@ -442,32 +442,41 @@ test("CAN 按 ID 筛选、聚合观察并区分单任务与全部停止",async({
  await expect(receivePane.getByRole("row").last()).toContainText("7E1");
  await expect(receivePane.getByText("18FF5027")).toHaveCount(0);
  const aggregate=receivePane.getByRole("switch");
- await aggregate.click();
+ await aggregate.getByText("按 ID",{exact:true}).click();
  const groups=receivePane.getByRole("row").filter({hasText:"0x7E1"});
  await expect(groups).toHaveCount(2);
  await expect(groups.filter({hasText:"TX"})).toHaveCount(1);
  await expect(groups.filter({hasText:"RX"})).toHaveCount(1);
- await aggregate.click();
+ await aggregate.getByText("逐帧",{exact:true}).click();
 
- const frameSelection=sendPane.getByRole("radio");
+ const frameSelection=sendPane.getByRole("button",{name:/^编辑 /});
  await frameSelection.nth(0).click();
  await page.getByRole("button",{name:"启动当前帧周期"}).click();
  await expect(sendPane.getByRole("button",{name:"停止此任务"})).toHaveCount(1);
  await frameSelection.nth(1).click();
  await page.getByRole("button",{name:"启动当前帧周期"}).click();
  await expect(sendPane.getByRole("button",{name:"停止此任务"})).toHaveCount(2);
- const taskRows=sendPane.locator(".ant-table-tbody").last().getByRole("row");
+ const taskRows=sendPane.locator("tbody tr");
  await taskRows.filter({hasText:"0x7E1"}).getByRole("button",{name:"停止此任务"}).click();
  await expect(sendPane.getByRole("button",{name:"停止此任务"})).toHaveCount(1);
- await sendPane.getByRole("button",{name:"停止全部周期"}).click();
+ await page.getByRole("button",{name:"停止全部周期"}).click();
  await expect(sendPane.getByRole("button",{name:"停止此任务"})).toHaveCount(0);
  await expect(sendPane.getByText("当前没有运行周期任务")).toBeVisible();
 });
 
 test("CAN 帧草稿可以复制和删除，最后一帧受保护",async({page})=>{
- await page.goto("http://127.0.0.1:4301");const sendPane=page.locator(".can-pane").first();const frameTable=sendPane.locator(".ant-table").first();const rows=frameTable.locator(".ant-table-row");
- await expect(rows).toHaveCount(1);await rows.first().getByRole("button",{name:/复\s*制/}).click();await expect(rows).toHaveCount(2);const copiedName=sendPane.getByRole("textbox",{name:"状态请求 副本 帧名称"});await expect(copiedName).toBeVisible();const copied=copiedName.locator("xpath=ancestor::tr[1]");await copied.getByRole("button",{name:/删\s*除/}).click();await expect(rows).toHaveCount(1);
- await rows.first().getByRole("button",{name:/复\s*制/}).click();const originalName=sendPane.getByRole("textbox",{name:"状态请求 帧名称"});const original=originalName.locator("xpath=ancestor::tr[1]");await original.getByRole("button",{name:/删\s*除/}).click();await expect(rows).toHaveCount(1);const remainingName=sendPane.getByRole("textbox",{name:"状态请求 副本 帧名称"});await expect(remainingName).toBeVisible();await expect(remainingName.locator("xpath=ancestor::tr[1]").getByRole("button",{name:/删\s*除/})).toBeDisabled();
+ await page.goto("http://127.0.0.1:4301");const sendPane=page.locator(".can-pane").first();const rows=sendPane.locator("tbody tr");
+ const copy=sendPane.getByRole("button",{name:"复制",exact:true});
+ const remove=sendPane.getByRole("button",{name:"删除",exact:true});
+ await expect(rows).toHaveCount(1);
+ await copy.click();await expect(rows).toHaveCount(2);
+ await expect(sendPane.getByRole("textbox",{name:"状态请求 副本 帧名称"})).toBeVisible();
+ await remove.click();await expect(rows).toHaveCount(1);
+ await copy.click();await rows.first().getByRole("button",{name:/^编辑 /}).click();
+ await expect(sendPane.getByRole("textbox",{name:"状态请求 帧名称"})).toBeVisible();
+ await remove.click();await expect(rows).toHaveCount(1);
+ await expect(sendPane.getByRole("textbox",{name:"状态请求 副本 帧名称"})).toBeVisible();
+ await expect(remove).toBeDisabled();
 });
 
 test("CAN 草稿拒绝部分解析的十六进制输入，修正后才进入发送记录",async({page})=>{

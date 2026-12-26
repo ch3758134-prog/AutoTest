@@ -1,5 +1,6 @@
 export * from "./registry.js";
 export * from "./CanWorkbench.js";
+export {CanMonitor} from "./CanMonitor.js";
 export * from "./CanFrameDeltaWorkbench.js";
 export * from "./RecordSnapshot.js";
 export * from "./modules.js";
