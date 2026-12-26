@@ -1,3 +1,4 @@
+import {projectChanges} from "@autotest/contracts";
 import React,{useEffect,useState,useRef}from"react";
 import{createRoot}from"react-dom/client";
 import{Alert,App as AntdApp,Button,Card,Empty,Input,Modal,Progress,Select,Space,Table,Tag,Typography}from"antd";
@@ -29,14 +30,18 @@ function ProductionContent({runtime,stationStore,receive,demo}:ReturnType<typeof
      const old=projects.find(p=>p.projectId===data.projectId);
      if(old&&data.updatedAt>old.updatedAt){
       modal.confirm({title:"更新 "+old.name+" 的检测工程？",okText:"更新工程",cancelText:"取消",
-       content:<div>现用 {version(old.updatedAt)} · {old.cases.length} 项<br/>新版 {version(data.updatedAt)} · {data.cases.length} 项<br/>保留工位映射和历史记录，更新后需重新扫码。</div>,
-       onOk:()=>upload(text,old)});
+       width:650,content:<div>现用 {version(old.updatedAt)} · {old.cases.length} 项　→　新版 {version(data.updatedAt)} · {data.cases.length} 项
+        <div className="release-changes" style={{marginBlock:14,background:"#f5f8fc",padding:12,maxHeight:"40vh",overflow:"auto",lineHeight:1.9}}>
+         {projectChanges(old,data).map((line,i)=><div key={i}>{line}</div>)}
+        </div>保留工位映射和历史记录，更新后需重新扫码。</div>,
+       afterClose:()=>inputRef.current?.focus(),onOk:()=>upload(text,old)});
       return;
      }
      if(old){toast.warning("当前已使用该版本或更新的版本");return}
     }
-    toast.error(r.error.message);return;
+    modal.error({title:"工程未接收",content:r.error.message,okText:"关闭"});return;
    }
+   if(existing&&existing.projectId===state.projectId)setScan("");
    await reload();toast.success(existing?"工程已更新，请重新匹配":"已导入 "+r.value.name);
   }finally{setLoading(false)}
  };
@@ -118,7 +123,7 @@ function ProductionContent({runtime,stationStore,receive,demo}:ReturnType<typeof
     <div className="production-actions"><Button type="primary" size="large" disabled={loading||!ready||stale||state.phase!=="waiting-start"} onClick={()=>void start()}>START</Button><Button danger disabled={!["preparation","flash","testing","closing"].includes(state.phase)} onClick={()=>void stop()}>停止</Button><div className={"station-result "+(finished&&!stale?state.verdict:"")}>
       <strong>{title}</strong>{finished&&!stale&&<Tag className="status-code">{state.verdict}</Tag>}
       {problem&&<Button type="link" className="problem-link" onClick={()=>setCaseDetail(problem)}>{problem.name} · {problem.detail} ›</Button>}
-      <span>{problem?"":stale?"编号已更改，请重新匹配":state.phase==="waiting-start"?"等待操作员开始本次完整流程":state.phase==="blocked"?"":setup||(!state.rawScan?"":state.statusText)}</span>
+      <span>{problem?"":stale?"编号已更改，请重新匹配":state.phase==="waiting-start"?"等待操作员开始本次完整流程":state.phase==="blocked"?"":setup||(!state.rawScan?(state.statusText.includes("重新扫码")?state.statusText:""):state.statusText)}</span>
      </div>
      {finished&&!stale&&<><Button onClick={()=>void doScan()}>复检本件</Button><Button type="primary" onClick={next}>下一件</Button></>}
     </div>
@@ -159,9 +164,9 @@ function ProductionContent({runtime,stationStore,receive,demo}:ReturnType<typeof
   <Modal open={!!caseDetail} title="检测详情" footer={null} onCancel={()=>setCaseDetail(undefined)} width={760}>
    {caseDetail&&<CaseEvidence rows={[caseDetail]} cases={job?.cases??[]}/>}
   </Modal>
-  <Modal title={`检测记录${recordDetail?.productId?` · ${recordDetail.productId}`:""}`} open={Boolean(recordDetail)} onCancel={()=>setRecordDetail(undefined)} onOk={()=>setRecordDetail(undefined)} okText="关闭" cancelButtonProps={{style:{display:"none"}}} width={960}><Space wrap><Tag>{recordDetail?.lifecycleState==="running"?"运行中":recordDetail?.lifecycleState==="unknown"?"结论未知":recordDetail?.verdict}</Tag><Typography.Text>{recordDetail?.reason}</Typography.Text>{recordDetail?.notes?.map(n=><Tag key={n}>{n}</Tag>)}</Space>{recordDetail&&<>{recordDetail.caseResults&&<CaseEvidence rows={recordDetail.caseResults} cases={recordDetail.sourceSnapshot?.cases??[]}/>}
+  <Modal key={recordDetail?.id??"closed"} styles={{body:{maxHeight:"70vh",overflow:"auto",paddingRight:6}}} title={`检测记录${recordDetail?.productId?` · ${recordDetail.productId}`:""}`} open={Boolean(recordDetail)} onCancel={()=>setRecordDetail(undefined)} onOk={()=>setRecordDetail(undefined)} okText="关闭" cancelButtonProps={{style:{display:"none"}}} width={960}><Space wrap><Tag>{recordDetail?.lifecycleState==="running"?"运行中":recordDetail?.lifecycleState==="unknown"?"结论未知":recordDetail?.verdict}</Tag><Typography.Text>{recordDetail?.reason}</Typography.Text>{recordDetail?.notes?.map(n=><Tag key={n}>{n}</Tag>)}</Space>{recordDetail&&<>{recordDetail.caseResults&&<CaseEvidence rows={recordDetail.caseResults} cases={recordDetail.sourceSnapshot?.cases??[]}/>}
   <Button onClick={async()=>{const result=await runtime.records.export(runtime.scope,recordDetail.id);if(!result.ok){toast.error(result.error.message);return}const url=URL.createObjectURL(new Blob([result.value],{type:"application/json"}));const a=document.createElement("a");a.download="检测记录-"+recordDetail.startedAt+".json";a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}}>导出记录</Button>
-  <RecordSourceSnapshotView snapshot={recordDetail.sourceSnapshot}/><details><summary>运行事件与记录原文</summary><pre>{JSON.stringify({evidence:recordDetail.evidence,notes:recordDetail.notes},null,2)}</pre></details></>}</Modal>
+  <RecordSourceSnapshotView compact snapshot={recordDetail.sourceSnapshot}/><details><summary>运行事件与记录原文</summary><pre>{JSON.stringify({evidence:recordDetail.evidence,notes:recordDetail.notes},null,2)}</pre></details></>}</Modal>
   <Modal title="工位设置" width={660} open={settingsOpen} confirmLoading={saving} onCancel={()=>setSettingsOpen(false)} onOk={()=>void saveSettings()} okText="保存"><Space orientation="vertical" style={{width:"100%"}}><label>工位名称<Input aria-label="工位名称" value={stationDraft.stationName} onChange={e=>setStationDraft(x=>({...x,stationName:e.target.value}))}/></label><Typography.Title level={5}>扫码识别标记</Typography.Title>{stationDraft.mappings.map(mapping=><Space key={mapping.id} style={{display:"flex"}}><Input aria-label={`识别标记 ${mapping.id}`} style={{width:242}} placeholder="在完整扫码内容中查找的固定标记" value={mapping.marker} onChange={e=>setStationDraft(x=>({...x,mappings:x.mappings.map(m=>m.id===mapping.id?{...m,marker:e.target.value}:m)}))}/><Select aria-label={`匹配工程 ${mapping.id}`} style={{minWidth:220}} value={mapping.projectId} onChange={value=>setStationDraft(x=>({...x,mappings:x.mappings.map(m=>m.id===mapping.id?{...m,projectId:value}:m)}))} options={projects.map(p=>({value:p.projectId,label:p.name}))}/><Button danger aria-label={`删除映射 ${mapping.id}`} onClick={()=>setStationDraft(x=>({...x,mappings:x.mappings.filter(m=>m.id!==mapping.id)}))}>删除</Button></Space>)}<Button disabled={!projects.length} onClick={()=>{const first=projects[0]!;setStationDraft(x=>({...x,mappings:[...x.mappings,{id:id(`station-map-${crypto.randomUUID()}`),marker:first.matchMarkers[0]??first.name,projectId:first.projectId}]}))}}>新增识别映射</Button><Alert type="info" title="编号中包含识别标记时匹配对应工程。命中多个工程将禁止启动。"/></Space></Modal>
  </div>
 }

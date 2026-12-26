@@ -1,4 +1,4 @@
-import {id,type DemoProject,type TestStep} from "@autotest/contracts";
+import {id,editLimits,reviseDbc,waveRows,copyTestSteps,type DemoProject,type TestStep} from "@autotest/contracts";
 
 // Editable inputs for the virtual station. There are no stored results or station mappings.
 export const exampleId=id("virtual-example-epb-08");
@@ -26,4 +26,24 @@ export function buildExample():DemoProject{
   createdAt:now,updatedAt:now,definitions:[],waveReferences:[],
   preFlash:{fileName:"EPB-demo.bin",target:"EPB-08"},
   cases:rows.map(([name,...steps],i)=>({name,steps,id:id("epb-case-"+(i+1)),order:i+1}))};
+}
+
+// The five-case example is a separate editable project so it cannot replace EPB-21 on an existing station.
+export const fiveId=id("virtual-example-epb-25");
+export function buildFiveCaseExample(base:DemoProject,now=Date.now()):DemoProject{
+ let seq=0;
+ const allocate=(k:string)=>id("epb25-"+k+"-"+(++seq));
+ const left=base.cases[1]!;
+ const extra=["左侧重复动作","双键联动左侧"].map((name,i)=>({
+  name,id:allocate("case"),order:base.cases.length+i+1,
+  steps:copyTestSteps(left.steps,allocate).map(s=>i===1&&s.kind==="wave.capture"?{...s,input:{...s.input,keyMask:3}}:s)
+ }));
+ const d=base.definitions[0]!;
+ const updated=reviseDbc({...base,cases:[...base.cases,...extra]},d,d.rawText!.replace("(0.01,0)","(0.012,0)"),true,allocate,now);
+ if(!updated.ok)throw Error(updated.error.message);
+ const p=updated.value.next;
+ const limits=new Map([[left.name,0.17],[extra[0]!.name,0.12],[extra[1]!.name,0.15]]);
+ const fine=editLimits(p,new Map(waveRows(p).filter(r=>limits.has(r.caseName)).map(r=>[r.key,limits.get(r.caseName)!])));
+ return {...fine,projectId:fiveId,name:"EPB-25",matchMarkers:["EPB-25"],createdAt:now,updatedAt:now,
+  ...(fine.preFlash&&{preFlash:{...fine.preFlash,target:"EPB-25"}})};
 }

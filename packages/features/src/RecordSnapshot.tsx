@@ -13,18 +13,22 @@ function RecordedSteps({ steps }: { steps: readonly TestStep[] }) {
   </li>)}</ol>;
 }
 
-export function RecordSourceSnapshotView({ snapshot }: { snapshot: RecordSourceSnapshot | undefined }) {
+export function RecordSourceSnapshotView({ snapshot,compact=false }: { snapshot: RecordSourceSnapshot | undefined;compact?:boolean }) {
   if (!snapshot) return <Alert type="info" title="这条较早记录没有保存执行时的工程快照，仍可查阅下方事件证据。" />;
   return <Card size="small" title="执行时工程快照"><div role="region" aria-label="执行时工程快照">
     <Space wrap>
       <Typography.Text strong>{snapshot.projectName}</Typography.Text>
-      <Tag>工程 ID {snapshot.projectId}</Tag>
+      {compact?snapshot.definitions.map(d=><Tag key={d.id}>{d.name} · r{d.revision}</Tag>):<Tag>工程 ID {snapshot.projectId}</Tag>}
       <Tag>工程更新时间 {new Date(snapshot.projectUpdatedAt).toLocaleString()}</Tag>
       <Tag>快照时间 {new Date(snapshot.capturedAt).toLocaleString()}</Tag>
     </Space>
     {snapshot.cases.map(testCase => <section key={testCase.id} aria-label={`快照用例 ${testCase.name}`}>
-      <Typography.Title level={5}>{testCase.order}. {testCase.name}</Typography.Title>
-      <RecordedSteps steps={testCase.steps} />
+      {compact?<details><summary>{testCase.order}. {testCase.name} · {testCase.steps.length} 步</summary>
+        <RecordedSteps steps={testCase.steps} />
+      </details>:<>
+        <Typography.Title level={5}>{testCase.order}. {testCase.name}</Typography.Title>
+        <RecordedSteps steps={testCase.steps} />
+      </>}
     </section>)}
     <details><summary>DBC 定义快照（{snapshot.definitions.length}）</summary>
       {snapshot.definitions.length ? snapshot.definitions.map(definition => <details key={definition.id}>

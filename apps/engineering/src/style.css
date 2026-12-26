@@ -88,3 +88,15 @@
 @media(max-width:1100px){.test-grid{grid-template-rows:auto}}
 .step-note{font-size:12px;color:#265778;overflow-wrap:anywhere}
 .step-note:empty{display:none}
+
+.case-tools{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.case-tools button{flex:1;padding-inline:7px}
+.case-copy{display:grid;gap:10px;margin-block:16px}
+.case-copy>span,.limits small{font-size:12px;color:#63768d;display:block}
+.limits-scroll{max-height:52vh;overflow:auto}
+.limits{border-collapse:collapse;width:100%;font-size:13px;text-align:left;font-variant-numeric:tabular-nums}
+.limits td,.limits th{padding:10px 8px;border-bottom:1px solid #e1e8f0;overflow-wrap:anywhere}
+.limits th{background:#edf3f9;position:sticky;top:0;z-index:2}
+.limits td:first-child{max-width:200px}
+.limits td:last-child{white-space:nowrap}
+.limits .changed{background:#e7f3ff}

@@ -1,13 +1,14 @@
+import {CaseTools} from "./CaseTools.js";
 import {ProgramPanel,FlashSetup} from "./ProgramPanel.js";
 import {StepFields,stepNote,responseText,responseBytes,normalizeInput} from "./StepFields.js";
-import {StepEvidence,StepVerdict,Verdict,hex} from "@autotest/features";
+import {pendingDefinition,StepEvidence,StepVerdict,Verdict,hex} from "@autotest/features";
 import React,{useEffect,useMemo,useRef,useState}from"react";
 import{createRoot}from"react-dom/client";
-import{Alert,App as AntdApp,Button,Card,Empty,Input,Modal,Select,Space,Tag,Typography}from"antd";
+import{Alert,App as AntdApp,Button,Card,Dropdown,Empty,Input,Modal,Select,Space,Tag,Typography}from"antd";
 import type{DemoProject,ProjectCase,TestStep,TestRunSnapshot,Id}from"@autotest/contracts";
 import{id,copyTestSteps}from"@autotest/contracts";
 import motorExample from "./EPB-21.autotest-project.json?raw";
-import {buildExample,exampleId} from "./Example.js";
+import {buildExample,exampleId,buildFiveCaseExample,fiveId} from "./Example.js";
 import {composeEngineering} from "./composition.js";
 import{canFields,parseCanFields,type CapabilityContext}from"@autotest/features";
 import{VirtualShell,SectionTitle}from"@autotest/ui";
@@ -89,9 +90,17 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
  useEffect(()=>runtime.program.subscribe(runtime.scope,setProgram),[runtime]);
  const[addingCase,setAddingCase]=useState(false);
  const[view,setView]=useState<View>("workspace"),[projects,setProjects]=useState<readonly DemoProject[]>([]),[project,setProject]=useState<DemoProject>(),[modal,setModal]=useState(false),[name,setName]=useState(""),[caseName,setCaseName]=useState(""),[selectedCase,setSelectedCase]=useState<Id>(),[selectedStep,setSelectedStep]=useState<Id>(),[stepDraft,setStepDraft]=useState<TestStep>(),[inputJson,setInputJson]=useState("{}"),[drafts,setDrafts]=useState<Record<string,InspectorDraft>>({}),[run,setRun]=useState<TestRunSnapshot>(),[runId,setRunId]=useState<Id>(),[records,setRecords]=useState<readonly unknown[]>([]),[stepKind,setStepKind]=useState<TestStep["kind"]>("can.send"),[targetValue,setTargetValue]=useState("root"),[undoStack,setUndoStack]=useState<DemoProject[]>([]),[redoStack,setRedoStack]=useState<DemoProject[]>([]),[debugMode,setDebugMode]=useState(false),[frameFocus,setFrameFocus]=useState<{sequence:number;requestId:number}>(),[stepSearch,setStepSearch]=useState(""),[collapsedByCase,setCollapsedByCase]=useState<Record<string,readonly Id[]>>({});const frameRequest=useRef(0);
- useEffect(()=>{let live=true;const close=()=>void runtime.shutdown();window.addEventListener("pagehide",close);void runtime.projects.list(runtime.scope).then(r=>{if(r.ok&&live){setProjects(r.value);const last=r.value.find(item=>item.projectId===localStorage.getItem("at.engineering.last"))??r.value[0];if(last){setProject(last);setSelectedCase(last.cases[0]?.id);setDrafts(readDrafts(last.projectId))}}});const stop=runtime.tests.subscribe(runtime.scope,x=>setRun(x));return()=>{live=false;stop();window.removeEventListener("pagehide",close);close();};},[]);
+ useEffect(()=>{let live=true;const close=()=>void runtime.shutdown();window.addEventListener("pagehide",close);void runtime.projects.list(runtime.scope).then(r=>{if(r.ok&&live){setProjects(r.value);
+   if(send&&new URLSearchParams(location.search).get("example")==="EPB-25"){
+    const url=new URL(window.location.href);url.searchParams.delete("example");
+    window.history.replaceState(null,"",url.href);
+    void openExample("extended");return;
+   }
+   const last=r.value.find(item=>item.projectId===localStorage.getItem("at.engineering.last"))??r.value[0];if(last){setProject(last);setSelectedCase(last.cases[0]?.id);setDrafts(readDrafts(last.projectId))}}});const stop=runtime.tests.subscribe(runtime.scope,x=>setRun(x));return()=>{live=false;stop();window.removeEventListener("pagehide",close);close();};},[]);
  useEffect(()=>{if(project)localStorage.setItem(`ui-rebuild:step-drafts:${project.projectId}`,JSON.stringify(drafts))},[project?.projectId,drafts]);
  useEffect(()=>{if(project)localStorage.setItem("at.engineering.last",project.projectId);setRun(undefined);setRunId(undefined);setTargetValue("root");setStepSearch("")},[project?.projectId]);
+ const [caseFilter,setCaseFilter]=useState("");
+ useEffect(()=>setCaseFilter(""),[project?.projectId,project?.cases.length]);
  const currentCase=project?.cases.find(c=>c.id===selectedCase);const steps=currentCase?.steps??[];const collapseKey=project&&selectedCase?`${project.projectId}/${selectedCase}`:undefined;const allRows=useMemo(()=>rowsFor(steps),[steps]);const collapsedSteps=useMemo(()=>new Set(collapseKey?collapsedByCase[collapseKey]??[]:[]),[collapseKey,collapsedByCase]);const visibleRows=useMemo(()=>rowsFor(steps,0,collapsedSteps,stepSearch),[steps,collapsedSteps,stepSearch]);const dirtyCount=allRows.filter(row=>{if(!row.step)return false;const draft=drafts[row.step.id];return !!draft&&(draft.name!==row.step.name||draft.inputJson.trim()!==JSON.stringify(row.step.input,null,2));}).length;
  const dirtyProgram=!!project?.cases.some(c=>rowsFor(c.steps).some(({step})=>{
   if(!step)return false;
@@ -143,8 +152,20 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
    const cases=!appendCase?base.cases.map(c=>c.id===updated.id?updated:c):[...base.cases,updated];
    const definitions=new Map(base.definitions.map(v=>[v.id,v]));
    const references=new Map(base.waveReferences.map(v=>[v.id,v]));
-   for(const def of item.resources.definitions)definitions.set(def.id,def);
-   for(const ref of item.resources.waveReferences)references.set(ref.id,ref);
+   for(const def of item.resources.definitions){
+    const saved=definitions.get(def.id);
+    if(saved&&(saved.revision!==def.revision||saved.rawText!==def.rawText)){
+     toast.warning(def.name+" 与工程修订不一致，请按当前工程 DBC 重新选择信号");item.finish(false);return;
+    }
+    definitions.set(def.id,def);
+   }
+   for(const ref of item.resources.waveReferences){
+    const saved=references.get(ref.id);
+    if(saved&&JSON.stringify(saved)!==JSON.stringify(ref)){
+     toast.warning(ref.name+" 与工程参考不一致，请重新选择参考");item.finish(false);return;
+    }
+    references.set(ref.id,ref);
+   }
    if(!await current.persist({...base,cases,definitions:[...definitions.values()],waveReferences:[...references.values()]})){
     if(!setup)item.finish(false);
     return;
@@ -163,7 +184,21 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
   if(latestActions.current.currentCase){void commitSequence(item);return}
   setFirstProject("");setFirstCase("");setHandoff(item);
  });
- const context:CapabilityContext=useMemo(()=>({scope:runtime.scope,ports,caseName:currentCase?.name,addToTest:(kind,input,stepName)=>{void acceptSequence([{id:newId("step"),kind:kind as TestStep["kind"],name:stepName??kind,input}],{definitions:[],waveReferences:[]})},addSequenceToTest:acceptSequence,navigateTo:target=>{if(target.capabilityId==="can.observe"){setView("workspace");if(target.frameSequence!==undefined)setFrameFocus({sequence:target.frameSequence,requestId:++frameRequest.current});}},frameFocus}),[project?.projectId,selectedCase,currentCase?.name,frameFocus]);
+ const resetInspector=()=>{
+  setDrafts({});setSelectedStep(undefined);setStepDraft(undefined);setInputJson("{}");setRun(undefined);setRunId(undefined);
+ };
+ const replaceProject=async(next:DemoProject)=>{
+  if(saving.current||running||busy){toast.warning("请等待当前任务结束");return false}
+  if(dirtyProgram){toast.warning("请先应用或放弃未保存的步骤修改");return false}
+  const base=latestActions.current.project;
+  if(!base||next.projectId!==base.projectId||next.updatedAt!==base.updatedAt){toast.warning("工程已更新，请重新打开编辑");return false}
+  saving.current=true;setWriting(true);
+  try{
+   if(!await latestActions.current.persist(next))return false;
+   resetInspector();return true;
+  }finally{saving.current=false;setWriting(false)}
+ };
+ const context:CapabilityContext=useMemo(()=>({scope:runtime.scope,ports,project,replaceProject,caseName:currentCase?.name,addToTest:(kind,input,stepName)=>{void acceptSequence([{id:newId("step"),kind:kind as TestStep["kind"],name:stepName??kind,input}],{definitions:[],waveReferences:[]})},addSequenceToTest:acceptSequence,navigateTo:target=>{if(target.capabilityId==="can.observe"){setView("workspace");if(target.frameSequence!==undefined)setFrameFocus({sequence:target.frameSequence,requestId:++frameRequest.current});}},frameFocus}),[project,selectedCase,currentCase?.name,frameFocus,dirtyProgram,running,busy]);
  const modules=useMemo(()=>Object.fromEntries(
   registry.listCapabilities().map(def=>[def.capabilityId,def.create(context)] as const)
  ),[registry,context]);
@@ -194,14 +229,14 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
   }
  };
  const openProject=async(projectId:string)=>{const r=await runtime.projects.get(runtime.scope,id(projectId));if(!r.ok){toast.error(r.error.message);return}setProject(r.value);setSelectedCase(r.value.cases[0]?.id);setSelectedStep(undefined);setStepDraft(undefined);setDrafts(readDrafts(r.value.projectId));setUndoStack([]);setRedoStack([]);};
- const openExample=async(motor=false)=>{
+ const openExample=async(motor:boolean|"extended"=false)=>{
   if(saving.current||busy||running)return;
   saving.current=true;
   try{
-   const selectedId=motor?id(JSON.parse(motorExample).projectId):exampleId;
+   const selectedId=motor==="extended"?fiveId:motor?id(JSON.parse(motorExample).projectId):exampleId;
    const existing=await runtime.projects.get(runtime.scope,selectedId);
    if(!existing.ok){
-    const created=await runtime.projects.importJson(runtime.scope,motor?motorExample:JSON.stringify(buildExample()));
+    const created=await runtime.projects.importJson(runtime.scope,motor==="extended"?JSON.stringify(buildFiveCaseExample(JSON.parse(motorExample) as DemoProject)):motor?motorExample:JSON.stringify(buildExample()));
     if(!created.ok){toast.error(created.error.message);return}
     await refresh();
    }
@@ -220,8 +255,20 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
  const deleteStep=async()=>{if(!project||!currentCase||!selectedStep)return;const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:removeStep(c.steps,selectedStep)}:c);if(await persist({...project,cases})){setSelectedStep(undefined);setStepDraft(undefined);setDrafts(x=>{const next={...x};delete next[selectedStep];return next})}};
  const moveStep=async(delta:number)=>{if(!project||!currentCase||!selectedStep)return;const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:reorderStep(c.steps,selectedStep,delta)}:c);await persist({...project,cases})};
  const moveCase=async(index:number,delta:number)=>{if(!project)return;const list=[...project.cases],to=index+delta;if(to<0||to>=list.length)return;[list[index],list[to]]=[list[to]!,list[index]!];const cases=list.map((c,i)=>({...c,order:i+1}));await persist({...project,cases})};
- const undo=async()=>{if(!project||!undoStack.length)return;const previous=undoStack.at(-1)!;setUndoStack(x=>x.slice(0,-1));setRedoStack(x=>[...x,project]);await persist(previous,false)};
- const redo=async()=>{if(!project||!redoStack.length)return;const next=redoStack.at(-1)!;setRedoStack(x=>x.slice(0,-1));setUndoStack(x=>[...x,project]);await persist(next,false)};
+ const restore=async(forward:boolean)=>{
+  const snapshot=(forward?redoStack:undoStack).at(-1);
+  if(!project||!snapshot||saving.current||busy||running)return;
+  if(dirtyProgram){toast.warning("请先应用或放弃未保存的步骤修改");return}
+  saving.current=true;setWriting(true);
+  try{
+   if(!await persist(snapshot,false))return;
+   if(forward){setRedoStack(x=>x.slice(0,-1));setUndoStack(x=>[...x,project])}
+   else{setUndoStack(x=>x.slice(0,-1));setRedoStack(x=>[...x,project])}
+   const focus=snapshot.cases.find(c=>c.id===selectedCase)??snapshot.cases.at(-1);
+   setSelectedCase(focus?.id);resetInspector();
+  }finally{saving.current=false;setWriting(false)}
+ };
+ const undo=()=>restore(false),redo=()=>restore(true);
  const loadFile=async(file?:File)=>{if(!file)return;const r=await runtime.projects.importJson(runtime.scope,await file.text());if(!r.ok){toast.error(r.error.message);return}await refresh();setProject(r.value);setSelectedCase(r.value.cases[0]?.id);setSelectedStep(undefined);setStepDraft(undefined);setUndoStack([]);setRedoStack([]);setDrafts(readDrafts(r.value.projectId));toast.success("工程交换件已导入独立演示空间")};
  const openRecords=async()=>{const r=await runtime.records.list(runtime.scope);if(r.ok)setRecords(r.value);setView("records")};
  const runCase=async(debug=false):Promise<Id|undefined>=>{if(!project||!currentCase)return;if(dirtyCount){toast.warning("请先应用当前测试用例的所有步骤草稿，再建立运行快照");return}const r=debug?await runtime.tests.startDebug(runtime.scope,project.projectId,currentCase.id):await runtime.tests.run(runtime.scope,project.projectId,currentCase.id);if(!r.ok){toast.error(r.error.message);return}setRunId(r.value.runId);setDebugMode(debug);toast.info(debug?"调试快照已建立，等待单步或运行到指定步骤":"虚拟完整用例已受理；功能结论仅由显式判据产生");return r.value.runId};
@@ -256,17 +303,23 @@ function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof co
  const activeStepResult=(stepId:Id)=>run?.caseId===currentCase?.id&&run?.inputRevision===project?.updatedAt?run?.steps.find(s=>s.stepId===stepId):caseResult?.steps?.find(s=>s.stepId===stepId);
  return <div className="engineering-app">
   <div className="workspace engineering-root">
-   <div className="toolbar"><Space wrap className="project-line"><Button disabled={busy} onClick={()=>setModal(true)}>新建工程</Button>{send&&<><Button disabled={busy||running} onClick={()=>void openExample(true)}>双电机示例</Button>
+   <div className="toolbar"><Space wrap className="project-line"><Button disabled={busy} onClick={()=>setModal(true)}>新建工程</Button>{send&&<><Space.Compact><Button disabled={busy||running} onClick={()=>void openExample(true)}>双电机示例</Button><Dropdown trigger={["click"]} disabled={busy||running} menu={{items:[{key:"original",label:"EPB-21 · 原始三项"},{key:"extended",label:"EPB-25 · 扩展五项"}],onClick:e=>void openExample(e.key==="extended"?"extended":true)}}><Button aria-label="选择双电机示例" style={{paddingInline:8}}>▾</Button></Dropdown></Space.Compact>
     <Button disabled={busy||running} onClick={()=>void openExample()}>打开示例</Button></>}<span className="muted">工程</span><Select disabled={busy} aria-label="当前工程" style={{minWidth:220}} value={project?.projectId??null} placeholder="选择工程" onChange={v=>v&&void openProject(v)} options={projects.map(p=>({value:p.projectId,label:p.name}))}/><Button disabled={!project||dirtyProgram||busy} onClick={()=>void persist(project!)}>保存工程</Button><Button disabled={!project||busy||dirtyProgram} onClick={()=>void duplicateProject()}>另存副本</Button><Button disabled={!project||dirtyProgram} onClick={()=>void exportProject()}>导出</Button><label className="file-button">导入<input type="file" accept=".json,.autotest-project.json" disabled={busy} onChange={e=>{void loadFile(e.target.files?.[0]);e.target.value=""}}/></label><Button onClick={()=>void openRecords()}>运行记录</Button>
     {project&&<><span className="project-spacer"/><Button disabled={busy} onClick={()=>setSetupOpen(true)}>检测设置</Button>
-    <Button type="primary" onClick={()=>setProgramOpen(true)}>{busy?"查看整程进度":"整程试跑"}</Button></>}</Space><div className="task-nav">
+    <Button type="primary" onClick={()=>{
+     const pending=pendingDefinition(runtime.scope,project);
+     if(pending&&!busy){
+      dialogs.confirm({maskClosable:false,keyboard:false,title:"DBC 修改尚未写入工程",content:"试跑和交给生产将使用已保存的 "+pending+"。",okText:"返回 DBC",cancelText:"使用已保存版",onOk:()=>setView("dbc"),onCancel:()=>setProgramOpen(true)});
+     }else setProgramOpen(true);
+    }}>{busy?"查看整程进度":"整程试跑"}</Button></>}</Space><div className="task-nav">
      {([["workspace","CAN / 实时观察","收发"],["test","测试编排","测试编排"],["bench","手动台架","手动台架"],["dbc","DBC","DBC"],["wave","波形","波形"],["diagnostic","诊断","诊断"],["flash","烧录","烧录"]] as const).map(([key,label,title])=>
        <button type="button" key={key} aria-label={label} aria-pressed={view===key} onClick={()=>setView(key)}>{title}</button>)}
     </div></div>
     <div className="working-surface">
    {view==="workspace"&&<div className="grow">{modules["can.observe"]?.Component&&React.createElement(modules["can.observe"].Component)}</div>}
    {view==="test"&&<><div className="test-grid grow">
-     <Card title="检测顺序" className="cases-card" extra={<Button size="small" disabled={!currentCase||busy} onClick={()=>{setRenaming(currentCase?.name??"");setEditCaseOpen(true)}}>管理用例</Button>}><Space.Compact style={{width:"100%"}}><Input aria-label="用例名称" placeholder="用例名称" onPressEnter={()=>void addCase()} value={caseName} onChange={e=>setCaseName(e.target.value)}/><Button type="primary" disabled={!project||addingCase} onClick={()=>void addCase()}>新增用例</Button></Space.Compact><div className="cases-list">{project?.cases.map((c,i)=><div className={c.id===selectedCase?"case-row selected":"case-row"} key={c.id}><button className="case-name" onClick={()=>changeCase(c)}>{String(c.order).padStart(2,"0")} · {c.name}<small>{rowsFor(c.steps).filter(v=>v.step).length} 步{program.projectId===project.projectId&&program.revision===project.updatedAt&&<Verdict value={program.cases.find(v=>v.id===c.id)?.verdict??"pending"}/>}</small></button><Space><Button size="small" disabled={i===0} onClick={()=>void moveCase(i,-1)}>上移</Button><Button size="small" disabled={i===project.cases.length-1} onClick={()=>void moveCase(i,1)}>下移</Button></Space></div>)}</div></Card>
+     <Card title="检测顺序" className="cases-card" extra={<Button size="small" disabled={!currentCase||busy} onClick={()=>{setRenaming(currentCase?.name??"");setEditCaseOpen(true)}}>管理用例</Button>}><Space.Compact style={{width:"100%"}}><Input aria-label="用例名称" placeholder="用例名称" onPressEnter={()=>void addCase()} value={caseName} onChange={e=>setCaseName(e.target.value)}/><Button type="primary" disabled={!project||addingCase} onClick={()=>void addCase()}>新增用例</Button></Space.Compact>{project&&currentCase&&<CaseTools project={project} current={currentCase} save={replaceProject} focus={changeCase} disabled={busy||running||writing}/>}{project&&project.cases.length>5&&<Input aria-label="筛选用例" placeholder="用例名称、步骤或信号" value={caseFilter} allowClear onChange={e=>setCaseFilter(e.target.value)}/>}
+      <div className="cases-list">{project?.cases.map((c,i)=>caseFilter.trim()&&![c.name,...rowsFor(c.steps).flatMap(r=>r.step?[r.step.name,stepNote(r.step,project)]:[])].join(" ").toLowerCase().includes(caseFilter.trim().toLowerCase())?null:<div className={c.id===selectedCase?"case-row selected":"case-row"} key={c.id}><button className="case-name" onClick={()=>changeCase(c)}>{String(c.order).padStart(2,"0")} · {c.name}<small>{rowsFor(c.steps).filter(v=>v.step).length} 步{program.projectId===project.projectId&&program.revision===project.updatedAt&&<Verdict value={program.cases.find(v=>v.id===c.id)?.verdict??"pending"}/>}</small></button><Space><Button size="small" disabled={i===0} onClick={()=>void moveCase(i,-1)}>上移</Button><Button size="small" disabled={i===project.cases.length-1} onClick={()=>void moveCase(i,1)}>下移</Button></Space></div>)}</div></Card>
     <Card title={currentCase?.name??"先选择或新建测试用例"} className="steps-card" extra={<Space wrap><Button onClick={()=>void runCase(false)} disabled={busy||running||!currentCase||!steps.length||dirtyCount>0}>运行当前用例</Button><Button onClick={()=>void runDebugStep()} disabled={busy||(running&&!debugMode)||!currentCase||!steps.length||dirtyCount>0}>单步调试</Button><Button onClick={()=>void runCase(true)} disabled={busy||running||!currentCase||!steps.length||dirtyCount>0}>调试暂停启动</Button></Space>}>
      {currentCase?<><Space wrap className="step-create"><Select showSearch optionFilterProp="label" aria-label="新增步骤类型" value={stepKind} onChange={setStepKind} options={actionOptions}/><Select aria-label="步骤插入位置" value={targetOptions.some(x=>x.value===targetValue)?targetValue:"root"} onChange={setTargetValue} options={targetOptions}/><Button type="primary" onClick={()=>void addStep()}>插入步骤</Button><Button onClick={()=>void undo()} disabled={!undoStack.length}>撤销</Button><Button onClick={()=>void redo()} disabled={!redoStack.length}>重做</Button><Input allowClear aria-label="搜索测试步骤" placeholder="搜索步骤名称、类型或参数" value={stepSearch} onChange={e=>setStepSearch(e.target.value)} style={{width:240}}/>{dirtyCount>0&&<Tag color="orange">{dirtyCount} 项步骤草稿未应用</Tag>}</Space><div className="steps-list" role="tree" aria-label="测试步骤树">{visibleRows.length?visibleRows.map((row,index)=>row.step?<div role="treeitem" aria-level={row.depth+1} key={row.step.id} className={row.step.id===selectedStep?"step-row active":"step-row"} style={{marginLeft:row.depth*18}}>{(row.step.children?.length||row.step.branches?.length)&&<button type="button" className="step-disclosure" aria-label={`${collapsedSteps.has(row.step.id)?"展开":"收起"} ${row.step.name}`} aria-expanded={!collapsedSteps.has(row.step.id)} onClick={()=>toggleCollapse(row.step!.id)}>{collapsedSteps.has(row.step.id)?"▸":"▾"}</button>}<button className="step-select" onClick={()=>selectStep(row.step!)}><span>{String(index+1).padStart(2,"0")}</span><strong>{row.step.name}</strong><span className="step-kind">{actionOptions.find(a=>a.value===row.step!.kind)?.label??row.step.kind}</span>{row.step.kind==="can.send"&&<code>{String(row.step.input.channel)}　0x{Number(row.step.input.canId).toString(16).toUpperCase()}　{Array.isArray(row.step.input.data)?row.step.input.data.map(v=>Number(v).toString(16).padStart(2,"0")).join(" ").toUpperCase():""}</code>}<span className="step-note">{stepNote(row.step,project)}</span>{drafts[row.step.id]&&(drafts[row.step.id]?.name!==row.step.name||drafts[row.step.id]?.inputJson.trim()!==JSON.stringify(row.step.input,null,2))&&<Tag color="orange">草稿</Tag>}</button>{row.step.kind==="can.send"&&Array.isArray(row.step.input.expectedResponse)&&<span className="expect-chip">期望 {hex(row.step.input.expectedResponse)}</span>}
  {activeStepResult(row.step.id)&&<StepVerdict result={activeStepResult(row.step.id)!}/>}</div>:<div className="branch-label" key={`${index}-${row.label}`} style={{marginLeft:row.depth*18}}>{row.label}</div>):<Empty description={stepSearch.trim()?"没有匹配的测试步骤":"选择上方的动作，或从手动操作中加入步骤"}/>}</div></>:<div className="first-case">{project?<><strong>添加第一个用例</strong><span>在左侧输入名称，按回车开始编排。</span></>:<><strong>开始编排测试</strong><Button type="primary" onClick={()=>setModal(true)}>创建工程和用例</Button></>}</div>}

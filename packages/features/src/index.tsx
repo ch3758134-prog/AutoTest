@@ -7,3 +7,4 @@ export * from "./module-lab.js";
 
 export * from "./canFields.js";
 export * from "./CaseEvidence.js";
+export {pendingDefinition} from "./WorkbenchModules.js";
