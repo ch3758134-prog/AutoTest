@@ -30,7 +30,7 @@ function WaveDetail({signal:s}:{signal:WaveSignalComparison}){
  return <span className={"wave-detail "+s.verdict}>
   <b>{s.signalName??"信号"} · {s.sampleCount} 点</b>
   {s.missingSampleCount>0?<span>缺 {s.missingSampleCount} 点 · {s.detail}</span>:<>
-   <span>最大偏差 {number(s.maxDelta)}{unit}　允许 ±{number(s.allowedDelta)}{unit}{s.maxDelta>0&&s.worstAtMs!==undefined?"　出现在 "+s.worstAtMs+" ms":""}</span>
+   <span>最大偏差 {number(s.maxDelta)}{unit}　允许 ±{number(s.allowedDelta)}{unit}{number(s.maxDelta)!=="0"&&s.worstAtMs!==undefined?"　出现在 "+s.worstAtMs+" ms":""}</span>
    {trace.length>0&&<>
     <span className="wave-legend">实测峰值 {number(s.peak)}{unit}　<span>参考峰值 {number(s.referencePeak)}{unit}</span></span>
     <svg viewBox="0 0 350 88" role="img" aria-label={s.signalName+" 实测与参考曲线"}>
@@ -70,7 +70,12 @@ export function CaseEvidence({rows,cases,onEdit}:{rows:ProductionSnapshot["cases
  cases.forEach(c=>index(c.steps));
  return <section className="case-evidence" aria-label="用例执行明细">
   {rows.map((c,i)=><details key={c.id} open={rows.length===1||c.verdict==="fail"||c.verdict==="not-run"}>
-   <summary><span>{String(cases.find(item=>item.id===c.id)?.order??i+1).padStart(2,"0")}</span><strong>{c.name}</strong><span>{c.detail}</span><Verdict value={c.verdict}/></summary>
+   <summary onClick={event=>{
+    const detail=event.currentTarget.parentElement;
+    if(detail&&!detail.hasAttribute("open"))requestAnimationFrame(()=>{
+     if(detail.isConnected&&detail.hasAttribute("open"))detail.scrollIntoView({block:"nearest"});
+    });
+   }}><span>{String(cases.find(item=>item.id===c.id)?.order??i+1).padStart(2,"0")}</span><strong>{c.name}</strong><span>{c.detail}</span><Verdict value={c.verdict}/></summary>
    {c.steps?.length?c.steps.map((s,j)=><div key={j}><strong>{names.get(s.stepId)??"调用步骤"}</strong>
     <StepEvidence result={s}/>{s.verdict==="fail"&&onEdit&&names.has(s.stepId)&&<Button size="small" onClick={()=>onEdit(c.id,s.stepId)}>修改此步</Button>}<StepVerdict result={s}/></div>):<p>未执行</p>}
   </details>)}

@@ -63,7 +63,7 @@
 .program-meta,.program-state{display:flex;align-items:center;gap:16px}
 .program-meta span,.program-state span:first-child{flex:1;overflow-wrap:anywhere}
 .program-state{background:#eaf3fb;border-left:3px solid #1761af;color:#164375;padding:10px 12px}
-.program-review .case-evidence{max-height:46vh;overflow:auto}
+.program-review .case-evidence{max-height:46vh;overflow:auto;grid-auto-rows:max-content;align-content:start;scroll-padding-block:4px}
 .flash-setup small,.case-name small,.first-case span{color:#687c92;font-size:12px}
 .first-case{justify-items:center;padding:38px 12px}
 .case-name small{display:flex;align-items:center;gap:6px;margin-top:2px}

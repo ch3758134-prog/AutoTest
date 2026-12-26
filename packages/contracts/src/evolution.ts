@@ -108,7 +108,8 @@ export function reviseDbc(project:DemoProject,old:DbcDocument,raw:string,convert
    recalibrated.add(ref.name);
    // Remember the original code even if the engineer keeps physical reference values this time.
    const n=sample.sourceRawValue??(sample.value-a.offset)/a.factor,rawValue=Math.round(n);
-   const value=clean(rawValue*z.factor+z.offset);
+   // Use the exact decoder arithmetic. Display rounding here would break a zero tolerance.
+   const value=rawValue*z.factor+z.offset;
    const range=2**(a.length-(a.isSigned?1:0));
    if(!Number.isSafeInteger(rawValue)||Math.abs(rawValue-n)>1e-6||!Number.isFinite(value)||rawValue<(a.isSigned?-range:0)||rawValue>=range){
     if(convert)issue=ref.name+" 无法还原原始码值，请保留原值或重新采集";

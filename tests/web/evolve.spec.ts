@@ -74,6 +74,7 @@ test("已有双电机工程反复扩展，核对 DBC 与判据变更再更新工
   await row.locator("summary").click();
   await expect(row.locator(".wave-detail svg")).toBeInViewport({ratio:0.9});
   await expect(row.locator(".wave-detail")).toContainText(old?"参考峰值 8.6 A":"参考峰值 10.32 A");
+  await expect(row.locator(".wave-detail")).not.toContainText("出现在");
   if(old)await expect(detail).not.toContainText("双键联动左侧");
   await shot(line,old?"original":"updated");await line.keyboard.press("Escape");await expect(detail).toHaveCount(0);
  };
@@ -91,4 +92,28 @@ test("已有双电机工程反复扩展，核对 DBC 与判据变更再更新工
  await detect(3,false);await line.locator(".station-result .problem-link").click();
  await expect(line.getByRole("dialog")).toContainText("允许 ±0.17 A");
  await expect(line.getByRole("dialog")).toContainText("参考峰值 10.32 A");await shot(line,"evidence");
+});
+
+test("五项入口将左侧设为零容差，换算参考和本次采集逐点一致",async({page})=>{
+ const url=pathToFileURL(path.resolve("dist/web/index.html"));
+ url.searchParams.set("example","EPB-25");
+ await page.goto(url.href);
+ await expect(page.locator(".case-name")).toHaveCount(5,{timeout:90000});
+ await click(page,"波形判据");
+ await page.getByRole("spinbutton",{name:"左电机电流 · Mot_L_current 允许偏差"}).fill("0");
+ await click(page,"保存 1 项修改");await expect(page.getByRole("dialog")).toHaveCount(0);
+ await click(page,"整程试跑");await click(page,"开始整程试跑");
+ await expect(page.locator(".program-state")).toContainText("全部显式判据满足",{timeout:120000});
+ const row=page.locator(".program-review details").filter({hasText:"左电机电流"}).first();
+ await row.locator("summary").click();
+ const evidence=row.locator(".wave-detail");
+ await expect(evidence.locator("svg")).toBeInViewport({ratio:0.9});
+ await expect(evidence).toContainText("允许 ±0 A");
+ await expect(evidence).toContainText("参考峰值 10.32 A");
+ await expect(evidence).not.toContainText("出现在");
+ await shot(page,"exact");
+ const last=page.locator(".program-review details").last();
+ await last.locator("summary").click();
+ await expect(last.locator(".wave-detail svg")).toBeInViewport({ratio:0.9});
+ await shot(page,"last");
 });

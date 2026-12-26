@@ -61,8 +61,12 @@ it("uses saved DBC and reference per project even when another copy or standalon
   expect((mismatch.steps.at(-1)?.actual as {maxDelta:number}).maxDelta).toBeCloseTo(1.72);
   expect((await run(kept,2)).verdict).toBe("pass");
   expect((await run(p,1)).verdict).toBe("pass");
-  const converted=value(await r.projects.save(s,value(revision(copy,true)).next));
-  expect((await run(converted,1)).verdict).toBe("pass");
+  const corrected=value(revision(copy,true)).next;
+  const exact=editLimits(corrected,new Map([[waveRows(corrected)[0]!.key,0]]));
+  const converted=value(await r.projects.save(s,exact));
+  const result=await run(converted,1);
+  expect(result.verdict).toBe("pass");
+  expect((result.steps.at(-1)?.actual as {maxDelta:number}).maxDelta).toBe(0);
   expect((await run(p,1)).verdict).toBe("pass");
  }finally{r.shutdown()}
 },90000);
