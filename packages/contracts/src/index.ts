@@ -31,7 +31,7 @@ export interface CanPort{
  stopAll(scope:Scope):Promise<Outcome<readonly PeriodicTask[]>>;
  queryFrames(scope:Scope,afterSequence:number,limit:number):readonly CanFrame[];
  frameStats(scope:Scope):{retained:number;total:number;latestSequence:number};
- queryAggregates(scope:Scope):readonly {canId:number;count:number;lastAt:number;lastData:readonly number[]}[];
+ queryAggregates(scope:Scope,afterSequence?:number,throughSequence?:number):readonly {channel:CanFrame["channel"];direction:CanFrame["direction"];extended:boolean;canId:number;count:number;lastAt:number;lastData:readonly number[]}[];
  subscribe(scope:Scope,listener:(frame:CanFrame)=>void):Unsubscribe;
  periodicTasks(scope:Scope):readonly PeriodicTask[];
 }

@@ -1,10 +1,9 @@
 import React from "react";
 import type { CapabilityContext } from "./registry.js";
-import { findCapability, registerCapability } from "./registry.js";
+import type { CapabilityRegistry } from "./registry.js";
 import { CanFrameDeltaWorkbench } from "./CanFrameDeltaWorkbench.js";
 
-export function registerModuleLabCapabilities() {
-  if (findCapability("can.frame-delta")) return;
+export function registerModuleLabCapabilities({registerCapability}:CapabilityRegistry) {
   registerCapability({
     capabilityId: "can.frame-delta",
     views: ["module-lab"],

@@ -3,15 +3,17 @@ import{createRoot}from"react-dom/client";
 import{Button,Card,Col,Row,Select,Space,Table,Tag,Typography}from"antd";
 import type{EventEnvelope}from"@autotest/contracts";
 import{createVirtualRuntime,ManualClock}from"@autotest/virtual";
-import{findCapability,listCapabilities,registerCoreModules,registerModuleLabCapabilities,type CapabilityContext}from"@autotest/features";
+import{capabilityPorts,createCapabilityRegistry,registerCoreModules,registerModuleLabCapabilities,type CapabilityContext}from"@autotest/features";
 import{VirtualShell}from"@autotest/ui";
 import"./style.css";
 
 const scenarios=[
  {value:"normal",label:"正常 EPB 事件流"},{value:"connection-loss",label:"虚拟连接意外中断"},{value:"diagnostic-nrc",label:"诊断否定响应"},{value:"diagnostic-timeout",label:"诊断超时"},{value:"diagnostic-partial",label:"诊断残缺响应"},{value:"flash-failure",label:"烧录校验失败"},{value:"preparation-timeout",label:"生产准备超时"},{value:"preparation-hold",label:"生产准备等待退出或停止"}
 ];
-registerCoreModules();
-registerModuleLabCapabilities();
+const registry=createCapabilityRegistry("module-lab");
+registerCoreModules(registry);
+registerModuleLabCapabilities(registry);
+const {findCapability,listCapabilities}=registry;
 const makeRuntime=(scenario:string,slot:"a"|"b")=>createVirtualRuntime({app:"module-lab",namespace:`module-lab/${scenario}/${slot}/${crypto.randomUUID()}`,scenarioId:scenario,seed:slot==="a"?11:22,clock:new ManualClock(1_766_000_000_000)});
 function Lab(){
  const[scenario,setScenario]=useState("normal");
@@ -24,10 +26,9 @@ function Lab(){
  useEffect(()=>()=>{a.dispose();b.dispose()},[a,b]);
  useEffect(()=>{const close=()=>{void a.shutdown();void b.shutdown()};window.addEventListener("pagehide",close);return()=>window.removeEventListener("pagehide",close)},[a,b]);
   useEffect(()=>{eventPending.current={a:false,b:false};const offA=a.events.subscribe(a.scope,undefined,()=>{eventPending.current.a=true});const offB=b.events.subscribe(b.scope,undefined,()=>{eventPending.current.b=true});const flush=window.setInterval(()=>{if(eventPending.current.a||eventPending.current.b){eventPending.current={a:false,b:false};setRevision(x=>x+1)}},100);return()=>{window.clearInterval(flush);offA();offB();}},[a,b]);
- const ports=(r:ReturnType<typeof createVirtualRuntime>)=>({connection:r.connection,can:r.can,definitions:r.definitions,bench:r.bench,diagnostics:r.diagnostics,flash:r.flash,captures:r.captures,waves:r.waves,projects:r.projects,tests:r.tests,records:r.records,events:r.events,production:r.production});
- const ca=useMemo<CapabilityContext>(()=>({scope:a.scope,ports:ports(a)}),[a]);
- const cb=useMemo<CapabilityContext>(()=>({scope:b.scope,ports:ports(b)}),[b]);
- const capabilities=listCapabilities("module-lab");
+ const ca=useMemo<CapabilityContext>(()=>({scope:a.scope,ports:capabilityPorts(a)}),[a]);
+ const cb=useMemo<CapabilityContext>(()=>({scope:b.scope,ports:capabilityPorts(b)}),[b]);
+ const capabilities=listCapabilities();
  const definition=findCapability(capabilityId as Parameters<typeof findCapability>[0]);
  const moduleA=useMemo(()=>definition?.create(ca),[definition,ca]);
  const moduleB=useMemo(()=>definition?.create(cb),[definition,cb]);

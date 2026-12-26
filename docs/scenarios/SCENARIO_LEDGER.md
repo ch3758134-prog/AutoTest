@@ -135,3 +135,41 @@ Date: 2026-12-24
 - Host EXEs were built but deliberately not launched. No Computer Use, screenshots, desktop interaction, physical hardware, real ECU, or real backend was used. WebView2 interactive visual behavior and real-device response semantics remain outside this verification.
 - Effective product source commit: `83dcb20bc38445ac58fe873c0f3bc1d6b9c5cdd9`; tree `f50d126826c6471d76f5617ca9a0ba64621d8669`. The source commit was created from the verified remote base `642483bd33056ec3246424687392af09bad41ddd` and pushed via a non-force expected-SHA ref update; GitHub readback confirmed the exact SHA. This ledger record follows the source commit.
 - S06 remains PARTIAL. The covered UDS→TEST path now preserves protocol-vs-function result separation across save/reopen. Comprehensive pending, cancelled, late, truncated, and unknown-response variants still need product paths and tests. No product or hardware readiness claim is implied.
+
+## 2026-12-26 · 手动调试形成用例，生产锁定当前产品
+
+基线为 UI-Rebuild 的 2d878f6。沿用当前产品约定。两个入口各用自己的实例和存储，仅通过显式导出与导入转移工程。借鉴 CanTo-o-l 的场景记录和隔离验证方式，未引入该项目代码。
+
+| 场景 | 直接在软件里做什么 | 应看到的结果 | 回归入口 |
+|---|---|---|---|
+| S03 / S14 | 在两个通道发送同 ID，混入标准帧、扩展帧和不同方向。暂停或清空显示，再切换聚合。 | 通道、方向、帧格式和 ID 一起决定一行。按序号限定观察范围。清空显示不删底层缓存，不停周期任务。 | packages/virtual/src/session.test.ts 第一项，engineering.spec.ts「CAN 按 ID 筛选」 |
+| S03 / S10 | 空工程下试发一帧，点加入测试，取消再加入。也可以离线直接加入。 | 取消保留发送输入。第一次同时创建工程与首个用例，后续加入当前用例的选定位置。单次发送步骤保留通道、ID、格式和数据，不复制后台周期任务。 | engineering.spec.ts「手动帧从空会话」 |
+| S11 / S13 | 在测试中改 DATA，输入 XX，改正后保存。回收发页再加一帧。刷新再看两个步骤。 | 不合法输入不可保存或复制。修改步骤不反向改手动帧。未应用的草稿能恢复和放弃。重开不自动连接。 | packages/features/src/canFields.test.ts，engineering.spec.ts「编辑器重开后恢复」「手动帧从空会话」 |
+| S12 / S14 | 编排时展开 CAN，回到收发。 | 同一会话的最近帧可见，展开最多六帧。视图卸载只退订，任务归虚拟服务持有。 | LiveFrames.tsx，tests/modules/CanWorkbench.test.tsx |
+| S16 / S17 / S18 | 匹配 A，改成 B，重新匹配再开始。在准备等待时扫码、改工位、停止。 | 改号后不能沿用旧匹配。准备、烧录、检测和收尾期间锁定工位和扫码。停止记录保留 B。 | packages/virtual/src/session.test.ts 第二项，production.spec.ts「扫码后改号」 |
+
+### 下一轮如何接收使用反馈
+
+按实际动作记一行，写清起始状态、输入、预期反馈、取消或失败、离开再回来应保留什么。已有路径的变化更新对应行，新路径追加编号。先用虚拟时钟或隔离实例复现，随后从真实产品入口操作，补一条跨模块或跨实例的反向检查。每轮分别记录自动验证、用户体验反馈与未覆盖项。保留同一场景的旧结果以便比较。
+
+本轮优先覆盖手动单发进入用例。周期动作起止的成组加入、长时间暂停后缓存淘汰、复杂条件分支里连续加入、所有非 CAN 动作的结构化编辑、实机与 Windows 缩放仍待验证。涉及场景继续保留 PARTIAL。仅有发送步骤不会产生功能合格结论。
+
+## 2026-12-26 · 开发框架与迭代方式
+
+负责人澄清，参考 CanTo-o-l 的开发、迭代和框架。产品操作约定继续依照 AutoTest 双软件合同。本轮先读 CanTo-o-l 的协作规则、设计、生命周期、迭代与验收资料，再查注册、连接、测试以及实际 ui-cycle 入口。已把接手顺序、改动归属、验证范围和操作命令写入 [迭代指南](../UI-ITERATION.md)。
+
+| 起点与问题 | 代码变化 | 必须保持 |
+|---|---|---|
+| 多实例测试依靠清空同一个注册表，工程页面硬编码重复注册清单 | 应用各自持有注册表，工程与实验使用同一组核心注册定义。按应用类型限制注册和创建，视图释放幂等。 | 同一能力可在不同实例存在，实验扩展不能进入工程。切视图不终止会话任务。 |
+| 工程和生产页面直接构造运行时，工程模块能取得生产控制 | 两个 composition.ts 分开装配。工程与实验共用公开端口投影，生产单独取得所需端口。依赖检查拦截产品页面绕过装配直接创建虚拟运行时和跨包相对路径。 | 不合并两个软件，不将模拟控制塞进产品。虚拟实现和类型契约可共用。 |
+| 实验双实例共用浏览器草稿键，模块重新挂载可能读入另一侧数据 | 实验视图存储按会话对象隔离。相同 seed 重建的实例也独立。手动帧、面板布局、诊断预设、波形组都使用同一入口。 | 同一实例返回原模块仍可继续操作。产品重开保留原来的本地行为。 |
+| 只有一整套 verify，难看出一轮反馈影响哪些路径 | scripts/ui-scenes.mjs 维护可复跑的操作组。ui:cycle 支持 list、observe、checkpoint、resume、compare。保留阶段日志、失败轨迹、截图和逐项状态。 | 正式构建、实验入口、Windows 宿主、用户体验各自留证，无评分或自动签收。 |
+
+### 框架验证的范围
+
+- 初次浏览器验证中，DOM 有文本但部分原生按钮和 code 字段在本环境不可见。改用实际渲染文字断言并修复字体回退，复查 1366×768 下的步骤名称与数据。原先两项服务回归分别复现同 ID 被合并和准备中可替换产品。
+- 自动检查从未执行的保存点重新启动，保留父编号。第一轮 foundation 通过工程、实验双实例、生产三条浏览器路径。在下一轮强化实验路径，实例 A 编辑后切台架再回收发，同时校验实例 B 原值。用例变化时不推断两个版本等价。
+- 前期八个文件 45 项 Vitest 用例在本环境延长超时后通过。默认预算下有三项界面测试超时。该次运行早于最后的装配改动。浏览器与单元结果按实际批次记录，不汇总成整套 verify 已通过。
+- 新增的装配、会话隔离、视图存储和输入转换共 5 项针对性 Vitest 检查通过。真实模块替换端口与卸载清理测试在延长超时后单独通过。两个迭代工具自测检验缺失、跳过、退出码、失败变更与不可比较条件。修复生产装配返回存储类型的 TypeScript 导出问题后，该应用类型重检通过。三个 Vite 构建通过，仍有大于 500 kB 的包提示。
+- 保存点 616168df → 恢复执行 6e0abbec。增强实验隔离路径后重新运行 0677805c。相应输入摘要以执行时工作树为准。日志与截图保留在本地忽略目录，不把私有现场数据或生成物放进源码。Windows 宿主、实物及负责人体验均未验收。
+- 第二轮工程、生产、双实例实验三条浏览器回归均通过。实际 compare 返回两轮均 passed、comparable=false，测试摘要改变，不能直接作等价比较。本轮最终仅做针对性测试，未重跑所有 verify 用例。

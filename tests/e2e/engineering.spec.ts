@@ -65,9 +65,9 @@ test("工程调试从空工程建立可编辑用例，切换时保留草稿并�
 test("编辑器重开后恢复未应用的步骤草稿，放弃后回到已保存内容",async({page})=>{
  await page.goto("http://127.0.0.1:4301");await page.getByRole("button",{name:"新建工程"}).click();const dialog=page.getByRole("dialog");await dialog.getByPlaceholder("工程名称").fill("Draft-Recovery");await dialog.locator(".ant-modal-footer button").last().click();
  await page.getByRole("button",{name:"测试编排"}).click();await page.getByPlaceholder("用例名称").fill("草稿恢复");await page.getByRole("button",{name:"新增用例"}).click();const kind=page.getByRole("combobox",{name:"新增步骤类型"});await kind.fill("CAN 单次发送");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();
- const row=page.getByRole("treeitem").first();await row.getByRole("button").click();const stepName=page.getByRole("textbox",{name:"步骤名称"});const stepInput=page.getByRole("textbox",{name:"步骤参数"});const savedInput=await stepInput.inputValue();await stepName.fill("刷新后恢复的草稿");await stepInput.fill(JSON.stringify({channel:"CAN1",canId:1840,extended:false,data:[9,8]},null,2));await expect(page.getByText("1 项步骤草稿未应用")).toBeVisible();
+ const row=page.getByRole("treeitem").first();await row.getByRole("button").click();const stepName=page.getByRole("textbox",{name:"步骤名称"});const stepInput=page.getByRole("textbox",{name:"步骤 CAN ID"});const savedInput=await stepInput.inputValue();await stepName.fill("刷新后恢复的草稿");await stepInput.fill("730");await expect(page.getByText("1 项步骤草稿未应用")).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>Object.entries(localStorage).some(([key,value])=>key.startsWith("ui-rebuild:step-drafts:")&&value.includes("刷新后恢复的草稿")))).toBe(true);
- await page.reload();await page.getByRole("button",{name:"测试编排"}).click();await page.getByRole("treeitem").first().getByRole("button").click();await expect(stepName).toHaveValue("刷新后恢复的草稿");await expect(stepInput).toHaveValue(/"canId": 1840/);await expect(page.getByText("1 项步骤草稿未应用")).toBeVisible();
+ await page.reload();await page.getByRole("button",{name:"测试编排"}).click();await page.getByRole("treeitem").first().getByRole("button").click();await expect(stepName).toHaveValue("刷新后恢复的草稿");await expect(stepInput).toHaveValue("730");await expect(page.getByText("1 项步骤草稿未应用")).toBeVisible();
  await page.getByRole("button",{name:"放弃当前草稿"}).click();await expect(stepName).toHaveValue("发送 CAN 1");await expect(stepInput).toHaveValue(savedInput);await expect(page.getByText("1 项步骤草稿未应用")).toHaveCount(0);
 });
 
@@ -443,7 +443,10 @@ test("CAN 按 ID 筛选、聚合观察并区分单任务与全部停止",async({
  await expect(receivePane.getByText("18FF5027")).toHaveCount(0);
  const aggregate=receivePane.getByRole("switch");
  await aggregate.click();
- await expect(receivePane.getByRole("row").filter({hasText:"0x7E1"})).toBeVisible();
+ const groups=receivePane.getByRole("row").filter({hasText:"0x7E1"});
+ await expect(groups).toHaveCount(2);
+ await expect(groups.filter({hasText:"TX"})).toHaveCount(1);
+ await expect(groups.filter({hasText:"RX"})).toHaveCount(1);
  await aggregate.click();
 
  const frameSelection=sendPane.getByRole("radio");
@@ -618,7 +621,7 @@ test("双波形组隔离通道来源、游标草稿和参考比较",async({page}
  await page.getByRole("button",{name:"连接虚拟工位"}).click();
  await expect(page.getByRole("button",{name:"断开工位"})).toBeVisible();
  await prepareWaveDbc(page);
- await page.getByRole("button",{name:"波 形",exact:true}).click();
+ await page.getByRole("button",{name:/^波\s*形$/}).click();
  await selectWaveSignal(page,"波形组 1");
  await page.getByRole("spinbutton",{name:"波形组 1 时间零点 (ms)"}).fill("1000");
  await page.getByRole("spinbutton",{name:"波形组 1 游标 A (ms)"}).fill("-1000");
@@ -645,7 +648,7 @@ test("双波形组隔离通道来源、游标草稿和参考比较",async({page}
  await page.clock.fastForward(100);
  await page.getByRole("button",{name:"单次发送当前帧"}).click();
  await page.clock.fastForward(300);
- await page.getByRole("button",{name:"波 形",exact:true}).click();
+ await page.getByRole("button",{name:/^波\s*形$/}).click();
  await page.getByRole("button",{name:"结束全部波形组采集"}).click();
  const rawDownloadPromise=page.waitForEvent("download"); await page.getByRole("button",{name:"导出本组原始采集"}).first().click(); const rawDownload=await rawDownloadPromise; const archivePath=await rawDownload.path(); expect(archivePath).toBeTruthy();
  const rawArchive=JSON.parse(await readFile(archivePath!,"utf8")) as {capture:{startedAt:number};samples:{at:number}[]}; const relativeSamples=rawArchive.samples.map(sample=>sample.at-rawArchive.capture.startedAt-1000).sort((a,b)=>a-b); expect(relativeSamples).toHaveLength(3); expect(relativeSamples[0]).toBeLessThan(0);
@@ -655,7 +658,7 @@ test("双波形组隔离通道来源、游标草稿和参考比较",async({page}
  await page.getByRole("button",{name:"定位 A 原始帧"}).first().click();
  await expect(page.getByText(/已定位原始帧 #\d+/)).toBeVisible();
  const sourceFrame=page.locator("tr.frame-focused"); await expect(sourceFrame).toBeVisible(); await expect(sourceFrame).toContainText("CAN1"); await expect(sourceFrame).toContainText("RX");
- await page.getByRole("button",{name:"波 形",exact:true}).click();
+ await page.getByRole("button",{name:/^波\s*形$/}).click();
  await expect(waveStatus).toContainText("原始 3 点");
  await expect(page.getByRole("status",{name:"波形组 2 游标读数"})).toContainText("原始 3 点");
  await expect(page.getByRole("status",{name:"波形组 3 游标读数"})).toContainText("原始 0 点");
@@ -675,7 +678,7 @@ test("双波形组隔离通道来源、游标草稿和参考比较",async({page}
  await expect(page.getByLabel("波形比较结果")).toContainText('"verdict": "pass"');
  await page.reload();
  await page.getByRole("button",{name:"连接虚拟工位"}).click();
- await page.getByRole("button",{name:"波 形",exact:true}).click();
+ await page.getByRole("button",{name:/^波\s*形$/}).click();
  await page.locator('input[aria-label="导入原始采集 JSON"]').setInputFiles(archivePath!);
  await expect(page.getByRole("status",{name:"波形组 1 游标读数"})).toContainText(/原始 [1-9][0-9]* 点/);
  await page.locator('input[aria-label="导入原始采集 JSON"]').setInputFiles({name:"invalid-capture.json",mimeType:"application/json",buffer:Buffer.from('{"schemaVersion":1,"capture":{},"samples":[],"signalIds":[]}')});
@@ -686,7 +689,7 @@ test("DBC 波形参考作为工程资源加入 TEST 并完成采集比较",async
  await page.goto("http://127.0.0.1:4301");await page.getByRole("button",{name:"连接虚拟工位"}).click();await prepareWaveDbc(page);await page.getByRole("button",{name:"启动当前帧周期"}).click();
  await page.getByRole("button",{name:"新建工程"}).click();const dialog=page.getByRole("dialog");await dialog.getByPlaceholder("工程名称").fill("Wave-Project-Reference");await dialog.locator(".ant-modal-footer button").last().click();
  await page.getByRole("button",{name:"测试编排"}).click();await page.getByPlaceholder("用例名称").fill("复现波形并比较参考");await page.getByRole("button",{name:"新增用例"}).click();
- await page.getByRole("button",{name:"波 形",exact:true}).click();await selectWaveSignal(page,"波形组 1");const signalSelector=page.getByRole("combobox",{name:"波形组 1 信号选择"});await signalSelector.click();await signalSelector.fill("Pressure");await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:"Pressure (bar)"}).click();await expect(page.locator(".wave-group-card").filter({hasText:"波形组 1"})).toContainText("Pressure");
+ await page.getByRole("button",{name:/^波\s*形$/}).click();await selectWaveSignal(page,"波形组 1");const signalSelector=page.getByRole("combobox",{name:"波形组 1 信号选择"});await signalSelector.click();await signalSelector.fill("Pressure");await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:"Pressure (bar)"}).click();await expect(page.locator(".wave-group-card").filter({hasText:"波形组 1"})).toContainText("Pressure");
  await page.getByRole("spinbutton",{name:"波形组 1 Pressure 允许差值"}).fill("5");await page.getByRole("spinbutton",{name:"波形组 1 MotorCurrent 允许差值"}).fill("1");
  await page.getByRole("spinbutton",{name:"波形组 1 时间零点 (ms)"}).fill("0");await page.getByRole("spinbutton",{name:"波形组 1 游标 A (ms)"}).fill("0");await page.getByRole("spinbutton",{name:"波形组 1 游标 B (ms)"}).fill("180");await page.getByRole("spinbutton",{name:"波形组 1 对齐时间容差 (ms)"}).fill("100");
  await page.getByRole("button",{name:"开始本组"}).click();await page.waitForTimeout(260);await page.getByRole("button",{name:"停止本组"}).click();await page.getByRole("button",{name:"保存本组 A/B 为参考"}).click();const referenceSelector=page.getByRole("combobox",{name:"比较参考波形"});await referenceSelector.click();const savedReference=page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:"MotorCurrent ±1 / Pressure ±5"});await expect(savedReference).toBeVisible();await savedReference.click();
@@ -699,11 +702,52 @@ test("DBC 波形参考作为工程资源加入 TEST 并完成采集比较",async
 
 test("波形采集跨模块切换继续运行，并与 TEST CAN 观察/发送共享明确实例",async({page})=>{
  await page.goto("http://127.0.0.1:4301");await page.getByRole("button",{name:"连接虚拟工位"}).click();await prepareWaveDbc(page);await page.getByRole("button",{name:"启动当前帧周期"}).click();
- await page.getByRole("button",{name:"波 形",exact:true}).click();await selectWaveSignal(page,"波形组 1");await page.getByRole("button",{name:"开始全部波形组采集"}).click();const waveStatus=page.getByRole("status",{name:"波形组 1 游标读数"});await expect(waveStatus).toContainText(/原始 [1-9][0-9]* 点/);
+ await page.getByRole("button",{name:/^波\s*形$/}).click();await selectWaveSignal(page,"波形组 1");await page.getByRole("button",{name:"开始全部波形组采集"}).click();const waveStatus=page.getByRole("status",{name:"波形组 1 游标读数"});await expect(waveStatus).toContainText(/原始 [1-9][0-9]* 点/);
  const before=Number((await waveStatus.innerText()).match(/原始 (\d+) 点/)?.[1]??0);await page.getByRole("button",{name:"测试编排"}).click();await page.getByRole("button",{name:"新建工程"}).click();const dialog=page.getByRole("dialog");await dialog.getByPlaceholder("工程名称").fill("Concurrent-Capture-Test");await dialog.locator(".ant-modal-footer button").last().click();
  await page.getByPlaceholder("用例名称").fill("采集中观察 CAN");const addCase=page.getByRole("button",{name:"新增用例"});await addCase.click();await expect(page.getByRole("button",{name:"运行当前用例"})).toBeDisabled();
- const kind=page.getByRole("combobox",{name:"新增步骤类型"});await kind.fill("CAN 单次发送");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({channel:"CAN1",canId:1840,extended:false,data:[1,2,3]},null,2));await page.getByRole("button",{name:"应用并保存"}).click();
+ const kind=page.getByRole("combobox",{name:"新增步骤类型"});await kind.fill("CAN 单次发送");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();await page.getByRole("textbox",{name:"步骤 CAN ID"}).fill("730");await page.getByRole("combobox",{name:"步骤帧类型"}).click();await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({hasText:"标准帧"}).click();await page.getByRole("textbox",{name:"步骤 DATA"}).fill("01 02 03");await page.getByRole("button",{name:"应用并保存"}).click();
  await kind.fill("CAN 观察窗口");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({milliseconds:250},null,2));await page.getByRole("button",{name:"应用并保存"}).click();
  await kind.fill("显式判据");await kind.press("Enter");await page.getByRole("button",{name:"插入步骤"}).click();await page.getByRole("textbox",{name:"步骤参数"}).fill(JSON.stringify({actual:"capturing",expected:"capturing"},null,2));await page.getByRole("button",{name:"应用并保存"}).click();
- await page.getByRole("button",{name:"运行当前用例"}).click();await expect(page.locator(".run-summary")).toContainText("completed · pass",{timeout:10000});await page.getByRole("button",{name:"波 形",exact:true}).click();await expect(page.getByRole("button",{name:"结束全部波形组采集"})).toBeEnabled();await expect(waveStatus).toContainText(/原始 [1-9][0-9]* 点/);const after=Number((await waveStatus.innerText()).match(/原始 (\d+) 点/)?.[1]??0);expect(after).toBeGreaterThan(before);await expect(page.getByRole("button",{name:"停止本组"})).toBeEnabled();await page.getByRole("button",{name:"结束全部波形组采集"}).click();
+ await page.getByRole("button",{name:"运行当前用例"}).click();await expect(page.locator(".run-summary")).toContainText("completed · pass",{timeout:10000});await page.getByRole("button",{name:/^波\s*形$/}).click();await expect(page.getByRole("button",{name:"结束全部波形组采集"})).toBeEnabled();await expect(waveStatus).toContainText(/原始 [1-9][0-9]* 点/);const after=Number((await waveStatus.innerText()).match(/原始 (\d+) 点/)?.[1]??0);expect(after).toBeGreaterThan(before);await expect(page.getByRole("button",{name:"停止本组"})).toBeEnabled();await page.getByRole("button",{name:"结束全部波形组采集"}).click();
+});
+
+test("手动帧从空会话加入首个用例，取消不丢输入，重开仍可调试",async({page})=>{
+ await page.goto("http://127.0.0.1:4301");
+ const click=(name:string)=>page.getByRole("button",{name,exact:true}).click();
+ const data=page.getByRole("textbox",{name:"状态请求 DATA (HEX)"});
+ await data.fill("12 04 03 09");
+ await click("将当前帧加入测试");
+ await page.keyboard.press("Escape");
+ await expect(data).toHaveValue("12 04 03 09");
+ await click("连接虚拟工位");
+ await click("单次发送当前帧");
+ await click("将当前帧加入测试");
+ await page.getByPlaceholder("输入新工程名称").fill("EPB-手动转测试");
+ await page.getByPlaceholder("输入首个用例名称").fill("电流响应");
+ await click("创建并加入");
+ const row=page.getByRole("treeitem");
+ await expect(row).toHaveCount(1);
+ await expect(page.locator(".case-name")).toHaveText(/电流响应/,{useInnerText:true});
+ await expect(row.locator(".step-select strong")).toBeVisible();
+ await expect(row).toContainText("12 04 03 09",{useInnerText:true});
+ await expect(page.getByRole("complementary",{name:"测试期间 CAN 观察"})).toContainText("CAN1");
+ const stepData=page.getByRole("textbox",{name:"步骤 DATA"});
+ await expect(stepData).toHaveValue("12 04 03 09");
+ await stepData.fill("XX");
+ await expect(page.getByRole("button",{name:"应用并保存"})).toBeDisabled();
+ await stepData.fill("12 04 03 09 AB");
+ await click("应用并保存");
+ await expect(row).toContainText("12 04 03 09 AB");
+ await click("打开收发");
+ await expect(data).toHaveValue("12 04 03 09");
+ await data.fill("FF");
+ await click("将当前帧加入测试");
+ await expect(row).toHaveCount(2);
+ await expect(row.first()).toContainText("12 04 03 09 AB");
+ await expect(row.last()).toContainText("FF");
+ await page.reload();
+ await click("测试编排");
+ await expect(row).toHaveCount(2);
+ await expect(row.first()).toContainText("12 04 03 09 AB");
+ await expect(page.locator(".live-frames")).toContainText("未连接");
 });

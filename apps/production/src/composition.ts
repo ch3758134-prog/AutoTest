@@ -1,0 +1,11 @@
+import {createVirtualRuntime,createVirtualStore} from "@autotest/virtual";
+const scenarioOptions=["normal","connection-loss","preparation-timeout","preparation-hold","diagnostic-nrc","diagnostic-timeout","diagnostic-partial","flash-failure"] as const;
+
+export function composeProduction(search:string,namespace="production-default-v1",settingsNamespace="production-settings-v1"){
+ const requested=new URLSearchParams(search).get("scenario");
+ const scenarioId=scenarioOptions.find(value=>value===requested)??"normal";
+ const session=createVirtualRuntime({app:"production",namespace,scenarioId,seed:0x8021});
+ const {scope,events,projects,production,records}=session;
+ return {runtime:{scope,events,projects,production,records,shutdown:()=>session.shutdown()},
+  stationStore:createVirtualStore(settingsNamespace)};
+}

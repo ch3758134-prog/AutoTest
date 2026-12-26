@@ -5,6 +5,10 @@ test("registered capability instances keep connection, CAN evidence and bench st
   await expect(page.getByText("can.observe · engineering / module-lab",{exact:true})).toBeVisible();
   const instanceA=page.locator(".lab-modules .ant-col").nth(0);
   const instanceB=page.locator(".lab-modules .ant-col").nth(1);
+  const dataA=instanceA.getByRole("textbox",{name:"状态请求 DATA (HEX)"});
+  const dataB=instanceB.getByRole("textbox",{name:"状态请求 DATA (HEX)"});
+  const originalB=await dataB.inputValue();
+  await dataA.fill("AA 0F");
   await instanceA.getByRole("button",{name:"连接虚拟工位"}).click();
   await expect(instanceA.getByRole("button",{name:"断开工位"})).toBeVisible();
   await instanceA.getByRole("button",{name:"单次发送当前帧"}).click();
@@ -22,6 +26,11 @@ test("registered capability instances keep connection, CAN evidence and bench st
   await benchA.getByRole("button",{name:"虚拟 IGN OFF"}).click();
   await expect(benchA.getByRole("button",{name:"虚拟 IGN ON"})).toBeVisible();
   await expect(benchB.getByRole("button",{name:"虚拟 IGN OFF"})).toBeVisible();
+  const modules=page.getByRole("combobox",{name:"独立实验模块"});
+  await modules.fill("can.observe");
+  await modules.press("Enter");
+  await expect(dataA).toHaveValue("AA 0F");
+  await expect(dataB).toHaveValue(originalB);
   await expect(page.locator(".lab-evidence .ant-col").nth(0).getByText("can.periodic.started")).toBeVisible();
 });
 

@@ -257,3 +257,29 @@ test("关闭生产页面后重开不会自动恢复活动流程或连接",async(
  await page.getByRole("textbox",{name:"完整扫码内容"}).fill("EXIT-HANDOFF-001");await page.getByRole("button",{name:"扫码匹配"}).click();await page.getByRole("button",{name:"START"}).click();await expect(page.locator(".record-list")).toContainText("运行中");await expect(page.getByText("确定性场景：准备阶段保持运行",{exact:false})).toBeVisible();
  await page.close();const reopened=await context.newPage();await reopened.goto("http://127.0.0.1:4302");await expect(reopened.getByText("尚未扫码",{exact:true})).toBeVisible();await expect(reopened.getByRole("button",{name:"START"})).toBeDisabled();const row=reopened.locator(".record-list > div").filter({hasText:"EXIT-HANDOFF-001"});await expect(row).toContainText(/interrupted|结论未知/);await expect(row).not.toContainText("pass");await expect(reopened.locator(".record-list > div")).toHaveCount(1);
 });
+
+test("扫码后改号必须重新匹配，运行期间保护当前产品和工位",async({page})=>{
+ await page.goto("http://127.0.0.1:4302/?scenario=preparation-hold");
+ const click=(name:string)=>page.getByRole("button",{name,exact:true}).click();
+ await page.locator('input[type=file]').setInputFiles({name:"epb.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(project))});
+ await expect(page.locator(".project-list")).toContainText(project.name);
+ await click("工位设置");
+ await click("新增识别映射");
+ await page.getByRole("dialog").locator(".ant-modal-footer button").last().click();
+ const input=page.getByRole("textbox",{name:"完整扫码内容"});
+ await input.fill("EPB-E2E-1");
+ await click("扫码匹配");
+ const start=page.getByRole("button",{name:"START"});
+ await expect(start).toBeEnabled();
+ await input.fill("EPB-E2E-2");
+ await expect(start).toBeDisabled();
+ await click("扫码匹配");
+ await start.click();
+ await expect(input).toBeDisabled();
+ await expect(page.getByRole("button",{name:"工位设置"})).toBeDisabled();
+ await expect(page.getByRole("button",{name:"扫码匹配"})).toBeDisabled();
+ await page.getByRole("button",{name:/停\s*止/}).click();
+ await expect(input).toBeEnabled();
+ await expect(page.locator(".record-list")).toContainText("EPB-E2E-2");
+ await expect(page.locator(".record-list")).not.toContainText("EPB-E2E-1");
+});

@@ -1,36 +1,19 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { App } from "antd";
 import { createElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CanFrame, CanPort, Scope } from "@autotest/contracts";
 import { createVirtualRuntime, ManualClock, createVirtualStore } from "@autotest/virtual";
-import { clearRegistryForTests, findCapability, registerModuleLabCapabilities, type CapabilityContext } from "@autotest/features";
+import { createCapabilityRegistry, capabilityPorts, registerModuleLabCapabilities, type CapabilityContext } from "@autotest/features";
 
 function contextFor(runtime: ReturnType<typeof createVirtualRuntime>, can: CanPort): CapabilityContext {
   return {
     scope: runtime.scope,
-    ports: {
-      connection: runtime.connection,
-      can,
-      definitions: runtime.definitions,
-      bench: runtime.bench,
-      diagnostics: runtime.diagnostics,
-      flash: runtime.flash,
-      captures: runtime.captures,
-      waves: runtime.waves,
-      projects: runtime.projects,
-      tests: runtime.tests,
-      records: runtime.records,
-      events: runtime.events,
-      production: runtime.production
-    }
+    ports: {...capabilityPorts(runtime),can}
   };
 }
 
 describe("CAN frame delta capability", () => {
-  beforeEach(() => clearRegistryForTests());
-  afterEach(() => clearRegistryForTests());
-
   it("registers only in module-lab, uses replaceable scoped CAN ports, isolates two instances and detaches without stopping service work", async () => {
     const runtimeA = createVirtualRuntime({ app: "module-lab", namespace: "can-delta/a", scenarioId: "normal", seed: 31, clock: new ManualClock(1), storage: createVirtualStore("can-delta/a") });
     const runtimeB = createVirtualRuntime({ app: "module-lab", namespace: "can-delta/b", scenarioId: "normal", seed: 32, clock: new ManualClock(1), storage: createVirtualStore("can-delta/b") });
@@ -43,7 +26,9 @@ describe("CAN frame delta capability", () => {
       await runtimeA.can.sendOnce(runtimeA.scope, { channel: "CAN1", canId: 0x730, extended: false, data: [0x00, 0x09] });
       await runtimeA.can.startPeriodic(runtimeA.scope, { channel: "CAN0", canId: 0x730, extended: false, data: [0x01] }, 100);
 
-      registerModuleLabCapabilities();
+      const registry=createCapabilityRegistry("module-lab");
+      registerModuleLabCapabilities(registry);
+      const {findCapability}=registry;
       const definition = findCapability("can.frame-delta");
       expect(definition?.views).toEqual(["module-lab"]);
       expect(findCapability("can.frame-delta")?.views).not.toContain("engineering");

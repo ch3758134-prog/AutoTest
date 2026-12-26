@@ -3,12 +3,17 @@ import { join, relative, resolve } from "node:path";
 
 const root=resolve(import.meta.dirname,"..");
 const files=[];
-async function walk(dir){for(const item of await readdir(dir,{withFileTypes:true})){const full=join(dir,item.name);if(item.isDirectory())await walk(full);else if(/\.[cm]?[jt]sx?$/.test(item.name))files.push(full);}}
+async function walk(dir){for(const item of await readdir(dir,{withFileTypes:true})){const full=join(dir,item.name);if(item.isDirectory()){if(!["dist","node_modules","coverage","bin","obj"].includes(item.name))await walk(full);}else if(/\.[cm]?[jt]sx?$/.test(item.name))files.push(full);}}
 for(const area of ["apps","packages"])await walk(join(root,area));
 function importsOf(source){return[...source.matchAll(/(?:from\s*|import\s*\()\s*["']([^"']+)["']/g)].map(x=>x[1]);}
 function areaOf(rel){const parts=rel.replaceAll("\\","/").split("/");return parts.length>1?`${parts[0]}/${parts[1]}`:parts[0]??"unknown";}
 function forbidden(rel,spec){
  const bad=[];
+ if(/^apps\/(engineering|production)\/src\//.test(rel)&&!/(?:\/composition|\.test)\.tsx?$/.test(rel)&&spec.startsWith("@autotest/virtual"))bad.push("only the application composition root may construct virtual services");
+ if(spec.startsWith(".")){
+  const target=relative(root,resolve(root,rel,"..",spec)).replaceAll("\\","/");
+  if(areaOf(rel)!==areaOf(target)&&/^(apps|packages)\//.test(target))bad.push("use a public package entry, never another module's source path");
+ }
  if(rel.startsWith("packages/contracts/")&&/(^react$|^react-dom$|^antd$|^vite$|@autotest\/(virtual|features|ui))/.test(spec))bad.push("contracts must remain framework and feature free");
  if(rel.startsWith("packages/virtual/")&&/(^react$|^react-dom$|^antd$|@autotest\/(features|ui)|^apps\/)/.test(spec))bad.push("virtual services must depend only on contracts and runtime libraries");
  if(rel.startsWith("packages/ui/")&&/@autotest\/(features|virtual)|^apps\//.test(spec))bad.push("shared UI must not depend on business features or app composition");
