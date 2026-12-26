@@ -113,3 +113,31 @@
 }
 .can-dock .can-in td{font-size:12px}
 .can-dock .can-in .can-list td:nth-child(6){white-space:normal}
+
+.inspector-card{container-type:inline-size}
+.step-fields .period-fields{display:grid;gap:3px;width:100%;min-width:0}
+.period-fields>div{display:grid;grid-template-columns:78px 108px minmax(196px,1fr) 70px 64px 55px;align-items:center;gap:6px}
+.step-fields .period-fields label{min-width:0;font-size:12px}
+.period-fields>div:first-child{align-items:end}
+.period-fields>div:not(:first-child)>label:not(.ant-checkbox-wrapper){font-size:0;gap:0}
+.period-fields select,.period-fields input:not([type=checkbox]){width:100%;min-width:0;height:26px;background:white;color:#183959;font:13px/18px Consolas,"Liberation Mono","Segoe UI",sans-serif;padding:2px 5px;border:1px solid #cedbe9;border-radius:5px}
+.period-fields>button{justify-self:start}
+.period-fields [role=alert]{color:#a94100}
+@container(max-width:660px){
+ .period-fields>div{grid-template-columns:74px minmax(86px,1fr) 68px 64px;gap:4px;padding:4px 0;border-bottom:1px solid #dae3ef}
+ .period-fields>div .period-data{grid-row:2;grid-column:1/4}
+}
+.test-grid:has(.has-periods) .steps-list{gap:2px;overflow-x:hidden}
+.test-grid .has-periods .step-row{min-height:27px;margin-top:0;padding:0 6px;width:auto;font-size:13px}
+.test-grid .has-periods .step-select{padding:2px 3px}
+.test-grid .has-periods .branch-label{font-size:12px;color:#526f89;background:#f5f8fc;padding:2px 10px;border-left:2px solid #9ab4d3}
+.test-grid:has(.has-periods) .steps-card .ant-card-body{padding:7px 12px}
+@media(min-width:1101px){
+ .working-surface .test-grid:has(.has-periods){grid-template-rows:minmax(271px,1fr) minmax(240px,1fr)}
+}
+
+.inspector-card:has(.period-fields) .ant-card-body>.ant-space{gap:4px}
+.inspector-card:has(.period-fields) .advanced-input:not([open]){margin-top:-22px;margin-left:135px;position:relative;width:max-content}
+.inspector-card:has(.period-fields) .advanced-input summary{line-height:22px}
+.period-result{font-size:12px}
+.can-out footer{gap:4px;flex-wrap:wrap}

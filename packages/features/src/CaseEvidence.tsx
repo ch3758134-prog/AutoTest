@@ -8,6 +8,8 @@ export function Verdict({value}:{value:string}){
  return <Tag color={value==="pass"?"green":value==="fail"?"red":value==="interrupted"?"orange":"default"}>{verdictText(value)}</Tag>;
 }
 export function StepVerdict({result}:{result:TestStepResult}){
+ if(result.state==="running")return <Tag color="blue">执行中</Tag>;
+ if(result.state==="failed"&&result.verdict==="not-run")return <Tag color="red">失败</Tag>;
  if(result.verdict==="not-run"&&result.state==="completed")return <Tag>已执行</Tag>;
  return <Verdict value={result.verdict}/>;
 }
@@ -21,7 +23,7 @@ function show(value:unknown){
  return String(value);
 }
 function number(value:number|undefined){return value===undefined?"—":String(Number(value.toFixed(4)))}
-function WaveDetail({signal:s}:{signal:WaveSignalComparison}){
+export function WaveDetail({signal:s}:{signal:WaveSignalComparison}){
  const trace=s.trace??[],unit=s.unit?" "+s.unit:"";
  const start=trace[0]?.[0]??0,end=trace.at(-1)?.[0]??1;
  const values=trace.flatMap(point=>[point[1],point[2]]);
@@ -45,6 +47,11 @@ function WaveDetail({signal:s}:{signal:WaveSignalComparison}){
 export function StepEvidence({result}:{result:TestStepResult}){
  const value=result.actual;
  if(value&&typeof value==="object"){
+  if("periodic" in value&&Array.isArray(value.periodic))return <span className="step-evidence">
+   <b>{result.reason}</b>
+   {value.periodic.map((f:import("@autotest/contracts").EnvironmentFrame&{sent:number},i:number)=>
+    <span key={i}>{f.channel}　0x{f.canId.toString(16).toUpperCase()}{f.extended?" 扩":" 标"}　{hex(f.data)}　{f.intervalMs} ms · 已发 {f.sent} 次</span>)}
+  </span>;
   if("signals" in value&&Array.isArray(value.signals))return <span className="step-evidence">
     {value.signals.map((signal:WaveSignalComparison,i:number)=><WaveDetail signal={signal} key={i}/>)}
   </span>;

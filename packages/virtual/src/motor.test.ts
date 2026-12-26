@@ -3,9 +3,9 @@ import {createVirtualRuntime,ManualClock} from "./index.js";
 import {id,inspectProgram,type Outcome,type TestStep} from "@autotest/contracts";
 import {MemoryStore} from "./storage.js";
 function value<T>(r:Outcome<T>){if(!r.ok)throw Error(r.error.message);return r.value}
-async function bench(){
+async function bench(namespace="motors"){
  const clock=new ManualClock(10000);
- const rt=createVirtualRuntime({app:"engineering",namespace:"motors",storage:new MemoryStore("motors"),scenarioId:"normal",seed:42,clock});
+ const rt=createVirtualRuntime({app:"engineering",namespace,storage:new MemoryStore(namespace),scenarioId:"normal",seed:42,clock});
  const s=rt.scope;
  value(await rt.connection.connect(s,id("virtual-dut-a")));
  const def=value(await rt.definitions.load(s,'BO_ 801 Motor: 8 ECU\n SG_ L : 0|16@1+ (0.01,0) [0|50] "A" ECU\n SG_ R : 16|16@1+ (0.01,0) [0|50] "A" ECU',"measured.dbc"));
@@ -89,3 +89,46 @@ it("显示滞后时同步采集补齐已到期的 CAN 样点，不再逐点排�
   expect(value(await rt.captures.stop(s,c.id)).sampleCount).toBe(62);
  }finally{rt.dispose()}
 });
+
+for(const mode of ["pass","wrong-key","interrupt"]){
+ it("三个周期共用一个按键采集窗口 · "+mode,async()=>{
+  const {rt,s,clock,def,bindings,ids,acquire}=await bench("motor-periods-"+mode);
+  try{
+   const c=await acquire(1);
+   const ref=value(await rt.waves.saveReference(s,{name:"左电机",captureId:c.id,startAt:c.startedAt,endAt:c.startedAt+600,
+    alignmentOriginAt:c.startedAt,signalIds:ids,timeToleranceMs:0,allowedDelta:0.25,
+    signalTolerances:ids.map(signalId=>({signalId,allowedDelta:0.25}))}));
+   const frames=[65,80,100].map((intervalMs,i)=>({intervalMs,channel:"CAN1",extended:false,canId:0x500+i,data:[i,0]}));
+   const capture:TestStep={id:id("sample"),kind:"wave.capture",name:"电流",input:{
+    signalIds:ids,signalBindings:bindings,signalNames:["L","R"],source:"CAN1",keyMask:mode==="wrong-key"?2:1,durationMs:600}};
+   const compare:TestStep={id:id("judge"),kind:"wave.compare",name:"判定",input:{captureStepId:capture.id,referenceId:ref.id,expectedVerdict:"pass"}};
+   const group:TestStep={id:id("group"),kind:"can.periodic",name:"环境",input:{frames},children:[capture,compare]};
+   const p=value(await rt.projects.create(s,"motor-periods"));
+   const tc={id:id("case"),name:"周期与电流",order:1,steps:[group]};
+   const saved=value(await rt.projects.save(s,{...p,definitions:[def],waveReferences:[ref],cases:[tc]}));
+   expect(inspectProgram(saved).errors).toEqual([]);
+   const first=rt.can.frameStats(s).latestSequence;
+   const run=value(await rt.tests.run(s,saved.projectId,tc.id));
+   await clock.advanceBy(220);
+   expect(rt.can.periodicTasks(s)).toHaveLength(3);
+   expect(rt.bench.get(s).keys).toBe(capture.input.keyMask);
+   if(mode==="interrupt")await rt.tests.requestStop(s,run.runId,"停止");
+   await clock.advanceBy(900);
+   const end=rt.tests.get(s,run.runId)!;
+   expect(end.verdict).toBe(mode==="interrupt"?"interrupted":mode==="wrong-key"?"fail":"pass");
+   expect(rt.can.periodicTasks(s)).toHaveLength(0);
+   expect(rt.bench.get(s).keys).toBe(0);
+   const seen=rt.can.queryFrames(s,first,500);
+   const rx=seen.filter(f=>f.direction==="rx"&&f.canId===0x321);
+   if(mode==="interrupt"){expect(rx.length).toBeLessThan(31);return}
+   expect(rx).toHaveLength(31);
+   for(const frame of frames){
+    const tx=seen.filter(f=>f.direction==="tx"&&f.canId===frame.canId);
+    expect(tx[0]!.sequence).toBeLessThan(rx[0]!.sequence);
+    expect(tx.at(-1)!.at).toBeGreaterThanOrEqual(rx.at(-1)!.at-frame.intervalMs);
+    expect(tx.slice(1).every((f,i)=>f.at-tx[i]!.at===frame.intervalMs)).toBe(true);
+   }
+   expect(end.steps[0]!.endedAt!).toBeGreaterThanOrEqual(end.steps[2]!.endedAt!);
+  }finally{rt.dispose()}
+ });
+}

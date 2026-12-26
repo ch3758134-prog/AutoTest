@@ -25,7 +25,7 @@
       "required": ["id", "kind", "name", "input"],
       "properties": {
         "id": { "type": "string", "minLength": 1 },
-        "kind": { "enum": ["can.send", "can.wait", "bench.key", "bench.ign", "uds.request", "wave.capture", "wave.compare", "flash.run", "variable.set", "assert", "if", "switch", "loop", "call"] },
+        "kind": { "enum": ["can.periodic", "can.send", "can.wait", "bench.key", "bench.ign", "uds.request", "wave.capture", "wave.compare", "flash.run", "variable.set", "assert", "if", "switch", "loop", "call"] },
         "name": { "type": "string", "minLength": 1 },
         "input": { "type": "object" },
         "children": { "type": "array", "items": { "$ref": "#/$defs/testStep" } },

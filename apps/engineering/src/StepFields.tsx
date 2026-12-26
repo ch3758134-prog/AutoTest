@@ -1,3 +1,4 @@
+import {environmentFrames} from "@autotest/contracts";
 import {Button,Checkbox,Input,InputNumber,Select} from "antd";
 import type {DemoProject,TestStep,WaveReference,WaveSignalTolerance} from "@autotest/contracts";
 import {hex,parseCanFields,canFields} from "@autotest/features";
@@ -21,6 +22,26 @@ export function StepFields({step,input,update,project,raw,stage}:Props){
  const num=(key:string,title:string,max=60000)=><label>{title}<InputNumber aria-label={title} precision={0} min={0} max={max} value={Number(input[key]??0)} onChange={v=>update(key,v??0)}/></label>;
  const fields=()=>{
   switch(step.kind){
+   case "can.periodic":{
+    const rows=Array.isArray(input.frames)?input.frames:[];
+    return <div className="period-fields">
+     {rows.map((row,i)=>{
+      const draft=canFields(row??{});
+      const change=(patch:Record<string,unknown>)=>update("frames",rows.map((r,j)=>j===i?{...r,...patch}:r));
+      const prefix="环境报文 "+(i+1)+" ";
+      return <div key={i}>
+       <label>通道<select aria-label={prefix+"通道"} value={draft.channel} onChange={e=>change({channel:e.target.value})}><option>CAN0</option><option>CAN1</option></select></label>
+       <label>ID · HEX<input aria-label={prefix+"ID"} value={draft.canId} onChange={e=>change({canId:e.target.value})}/></label>
+       <label className="period-data">DATA · HEX<input aria-label={prefix+"DATA"} value={draft.data} onChange={e=>change({data:e.target.value})}/></label>
+       <label>周期 ms<input aria-label={prefix+"周期 ms"} inputMode="numeric" value={String(row?.intervalMs??"")} onChange={e=>change({intervalMs:e.target.value})}/></label>
+       <Checkbox checked={draft.extended} onChange={e=>change({extended:e.target.checked})}>扩展</Checkbox>
+       <Button size="small" disabled={rows.length===1} onClick={()=>update("frames",rows.filter((_,j)=>j!==i))}>移除</Button>
+      </div>;
+     })}
+     {!normalizeInput(step.kind,input)&&<span role="alert">检查十六进制 ID、1–8 字节数据与周期（至少 10 ms）</span>}
+     <Button size="small" disabled={rows.length>=128} onClick={()=>update("frames",[...rows,{channel:"CAN1",canId:"",data:"00",intervalMs:100,extended:false}])}>新增环境报文</Button>
+    </div>
+   }
    case "bench.key":{
     const mask=Number(input.mask??0);
     return <>
@@ -92,6 +113,16 @@ export function StepFields({step,input,update,project,raw,stage}:Props){
 
 export function normalizeInput(kind:TestStep["kind"],source:Readonly<Record<string,unknown>>){
  const input={...source};
+ if(kind==="can.periodic"){
+  if(!Array.isArray(input.frames))return;
+  const frames=environmentFrames({frames:input.frames.map(row=>{
+   const frame=parseCanFields(canFields(row??{}));
+   if(!frame||!/^\d+$/.test(String(row?.intervalMs)))return;
+   return {...frame,intervalMs:Number(row.intervalMs)};
+  })});
+  if(!frames)return;
+  return {frames};
+ }
  if(kind==="can.send"){
   const frame=parseCanFields(canFields(input)),response=responseBytes(input.expectedResponse);
   if(!frame||response===null)return;
@@ -113,6 +144,10 @@ function limits(ref:WaveReference,input:TestStep["input"]):WaveSignalTolerance[]
 }
 export function stepNote(step:TestStep,project:DemoProject|undefined){
  const i=step.input;
+ if(step.kind==="can.periodic"){
+  const rows=environmentFrames(i);
+  return rows?rows.length+" 条 · "+rows.map(r=>r.intervalMs).join(" / ")+" ms":"请检查环境报文";
+ }
  if(step.kind==="assert"&&i.definitionId)return String(i.signalName)+" = "+String(i.expected)+" · RX";
  if(step.kind==="bench.key")return Number(i.mask)===0?"释放全部按键":Array.from({length:20},(_,j)=>Number(i.mask)&(1<<j)?"K"+(j+1):"").filter(Boolean).join(" + ");
  if(step.kind==="wave.capture")return [i.keyMask?["","K1","K2","K1 + K2"][Number(i.keyMask)]:"监听",Array.isArray(i.signalNames)?i.signalNames.join(" / "):"",i.keyMask?"600 ms":String(i.durationMs)+" ms"].filter(Boolean).join(" · ");

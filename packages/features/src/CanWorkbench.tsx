@@ -7,9 +7,11 @@ import {SectionTitle} from "@autotest/ui";
 import {CanTransmit} from "./CanTransmit.js";
 import {CanMonitor} from "./CanMonitor.js";
 import {viewStorage} from "./viewStorage.js";
+import {EnvironmentTrial} from "./EnvironmentTrial.js";
 import "./can.css";
 
 type Props={
+ context?:CapabilityContext;
  scope:Scope;can:CanPort;connection:ConnectionPort;events:EventPort;
  trial?:CapabilityContext["canTrial"];bench?:BenchPort;definitions?:DefinitionPort;pinned?:readonly DbcDocument[]|undefined;
  addStep?:CapabilityContext["addToTest"];
@@ -50,7 +52,7 @@ function readLayout(scope:Scope,key:string){
  try{return JSON.parse(viewStorage(scope).getItem(key)??"null") as Record<string,number>|null}catch{return null}
 }
 
-export function CanWorkbench({scope,can,connection,events,trial,bench,definitions,pinned,addStep,frameFocus,onAddToTest}:Props){
+export function CanWorkbench({context,scope,can,connection,events,trial,bench,definitions,pinned,addStep,frameFocus,onAddToTest}:Props){
  const {message}=AntdApp.useApp();
  const [link,setLink]=useState(()=>connection.get(scope));
  const [station,choose]=useState(link.channel?.name);
@@ -116,7 +118,7 @@ export function CanWorkbench({scope,can,connection,events,trial,bench,definition
   <Group className={"can-split"+(narrow?" compact":"")} orientation="horizontal" {...(layout?{defaultLayout:layout}:{})}
     onLayoutChanged={value=>{try{if(Object.keys(value).length===Number(showTx)+Number(showRx)+Number(withBench))viewStorage(scope).setItem(layoutKey,JSON.stringify(value))}catch{/* session only */}}}>
    <Panel id="send" className="can-panel" defaultSize="42%" minSize={narrow?"35%":"390px"} hidden={!showTx}>
-    <CanTransmit trial={trial} scope={scope} can={can} events={events} connected={connected} document={dbc} onAddToTest={onAddToTest} ref={tx}/>
+    <CanTransmit project={context?.project} onGroup={addStep} trial={trial} scope={scope} can={can} events={events} connected={connected} document={dbc} onAddToTest={onAddToTest} ref={tx}/>
    </Panel>
    {showTx&&<Separator className="can-divider" aria-label="调整发送区宽度"/>}
    {withBench&&<Panel id="station" className="can-panel" defaultSize="16%" minSize="164px" maxSize="330px">
@@ -124,7 +126,9 @@ export function CanWorkbench({scope,can,connection,events,trial,bench,definition
    </Panel>}
    {withBench&&showRx&&<Separator className="can-divider" aria-label="调整监控区宽度"/>}
    <Panel id="observe" className="can-panel" defaultSize="42%" minSize={narrow?"35%":"390px"} hidden={!showRx}>
-    <CanMonitor scope={scope} can={can} connected={connected} document={dbc} frameFocus={frameFocus} copy={copy}/>
+    <CanMonitor scope={scope} can={can} connected={connected} document={dbc} frameFocus={frameFocus} copy={copy}>
+     {context?.project&&context.addSequenceToTest&&<EnvironmentTrial key={context.project.projectId+"/"+context.project.updatedAt} project={context.project} context={context} connected={connected}/>}
+    </CanMonitor>
    </Panel>
   </Group>
  </div>;

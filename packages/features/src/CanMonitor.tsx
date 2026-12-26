@@ -6,6 +6,7 @@ import {viewStorage} from "./viewStorage.js";
 
 type Row=SendFrameInput&{at:number;direction:CanFrame["direction"];sequence?:number;count?:number};
 type Props={
+ children?:import("react").ReactNode;
  can:CanPort;scope:Scope;connected:boolean;document:DbcDocument|undefined;
  frameFocus?:{sequence:number;requestId:number}|undefined;
  copy?:(frame:SendFrameInput)=>void;
@@ -18,7 +19,7 @@ const pageSize=50;
 function readPrefs(scope:Scope){
  try{return JSON.parse(viewStorage(scope).getItem("can.observe.filters")??"{}")??{}}catch{return {}}
 }
-export function CanMonitor({can,scope,connected,frameFocus,copy,document,request,onResponse}:Props){
+export function CanMonitor({children,can,scope,connected,frameFocus,copy,document,request,onResponse}:Props){
  const {message}=AntdApp.useApp();
  const prefs=useMemo(()=>readPrefs(scope),[scope]);
  const [filter,search]=useState<string>(typeof prefs.filter==="string"?prefs.filter:"");
@@ -50,7 +51,7 @@ export function CanMonitor({can,scope,connected,frameFocus,copy,document,request
   if(!frameFocus)return;
   const row=can.queryFrames(scope,frameFocus.sequence-1,1)[0];
   if(row?.sequence!==frameFocus.sequence){message.warning("原始帧 #"+frameFocus.sequence+" 已不在当前保留区间");return}
-  reset();group(false);freeze(undefined);seek([row.sequence-1]);locate(row.sequence);select(row);
+  reset();freeze(undefined);seek([row.sequence-1]);locate(row.sequence);select(row);
  },[frameFocus?.requestId,scope,can,message]);
  const source=useMemo<readonly Row[]>(()=>{
   if(browsing)return can.queryFrames(scope,first,500);
@@ -65,7 +66,9 @@ export function CanMonitor({can,scope,connected,frameFocus,copy,document,request
  const last=source.at(-1)?.sequence??stats.latestSequence;
  const current=Math.min(page,Math.max(0,Math.ceil(visible.length/pageSize)-1));
  const snapshot=browsing||pause!==undefined;
- const rows=visible.slice(current*pageSize,(current+1)*pageSize);
+ const pinned=(r:Row)=>!!children&&r.channel==="CAN1"&&r.direction==="rx"&&r.canId===0x321&&!r.extended;
+ const ordered=aggregate&&!browsing&&children?[...visible.filter(pinned),...visible.filter(r=>!pinned(r))]:visible;
+ const rows=ordered.slice(current*pageSize,(current+1)*pageSize);
  const grouped=aggregate&&!browsing;
  const matches=request&&selected?.direction==="rx"&&selected.channel===request.channel&&selected.extended===request.extended&&selected.canId===request.canId;
  return <section className="can-pane can-in" aria-label="实时监控">
@@ -93,7 +96,7 @@ export function CanMonitor({can,scope,connected,frameFocus,copy,document,request
    <table>
     <thead><tr><th>时间</th><th>通道</th><th>方向</th><th>ID</th><th>DLC</th><th>DATA · HEX</th>{grouped&&<th>计数</th>}</tr></thead>
     <tbody>{rows.map(r=><tr key={r.sequence??keyOf(r)} tabIndex={0}
-     className={r.sequence===focus&&!!focus?"frame-focused":selected&&keyOf(selected)===keyOf(r)&&r.sequence===selected.sequence?"picked":""}
+     className={r.sequence===focus&&!!focus?"frame-focused":selected&&keyOf(selected)===keyOf(r)&&r.sequence===selected.sequence?"picked":pinned(r)?"trial-feedback":""}
      onClick={()=>select(r)} onKeyDown={e=>{if(e.key==="Enter")select(r)}} title={copy?"选中可查看信号或复制到发送区":"选中查看这条报文"}>
       <td>{clock(r.at)}</td><td>{r.channel}</td><td><b className={r.direction}>{r.direction.toUpperCase()}</b></td>
       <td title={r.extended?"扩展帧":"标准帧"}>0x{hex(r.canId)}{r.extended&&<sup>扩</sup>}</td>
@@ -111,6 +114,7 @@ export function CanMonitor({can,scope,connected,frameFocus,copy,document,request
    <code>{selected.channel}　{selected.direction.toUpperCase()}　0x{hex(selected.canId)} {selected.extended?"扩展":"标准"}　{bytes(selected.data)}</code>
    <CanSignals frame={selected} document={document}/>
   </div>}
+  {children}
   <footer><span>{focus?"已定位原始帧 #"+focus:pause!==undefined?"显示已暂停":browsing?"原始历史":grouped?"按 CAN ID 聚合":"原始收发记录"} · {visible.length} {grouped?"组":"帧"}</span>
    {visible.length>pageSize&&<span><button aria-label="上一页" disabled={!current} onClick={()=>turn(current-1)}>‹</button> {current+1}/{Math.ceil(visible.length/pageSize)} <button aria-label="下一页" disabled={(current+1)*pageSize>=visible.length} onClick={()=>{if(!snapshot)freeze(through);turn(current+1)}}>›</button></span>}
    <span title={"保留 "+stats.retained+" 帧"}>累计 {stats.total.toLocaleString()} 帧</span></footer>

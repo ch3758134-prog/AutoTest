@@ -1,3 +1,4 @@
+import {environmentFrames} from "./periodic.js";
 import type {CaptureSignalBinding,DemoProject,TestStep} from "./index.js";
 
 export function inspectProgram(project:DemoProject){
@@ -21,6 +22,10 @@ export function inspectProgram(project:DemoProject){
     ids.add(step.id);
    }
    if(!step.name.trim())errors.push(name+" 中有未命名步骤");
+   if(step.kind==="can.periodic"){
+    if(!environmentFrames(i))errors.push(where+" 需要 1–128 条有效报文，检查通道、ID、字节及周期（至少 10 ms）");
+    if(!step.children?.length||step.branches?.length)errors.push(where+" 需要在周期发送期间执行的步骤");
+   }
    if(step.kind==="can.send"){
     const bytes=(a:unknown)=>Array.isArray(a)&&a.length>0&&a.length<=8&&a.every(b=>Number.isInteger(b)&&b>=0&&b<=255);
     if(!bytes(i.data)||!Number.isInteger(i.canId)||Number(i.canId)<0||Number(i.canId)>(i.extended?0x1fffffff:0x7ff)||!["CAN0","CAN1"].includes(String(i.channel)))errors.push(where+" 的发送参数无效");

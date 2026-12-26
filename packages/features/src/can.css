@@ -113,3 +113,17 @@
  .can-out td code{white-space:normal}
  .can-keys{flex-shrink:0}
 }
+
+.can-trial,.trial-empty{background:#f7faff;border-top:1px solid #cddbed;flex-shrink:0}
+.can-trial .can-tools{padding:5px 9px;font-size:12px}
+.can-trial .can-tools button,.can-trial select{padding:3px 6px}
+.can-trial select[aria-label="波形判据"],.can-trial select[aria-label="试调记录"]{flex:1;min-width:94px;text-overflow:ellipsis}
+.can-trial .trial-plot{max-height:102px;overflow:auto;margin:0 9px}
+.can-trial .wave-detail{font-size:12px;grid-template-columns:1fr minmax(120px,43%);background:white;align-items:center;padding:5px 8px;gap:2px}
+.can-trial .wave-detail svg{grid-area:1/2/4/3}
+.can-trial .wave-detail .wave-axis{display:none}
+.can-trial .wave-detail.pass b{color:#007256}
+.can-in:has(.can-trial) td{padding-block:4px}
+.can-in .trial-feedback td{background:#e8f8f3;color:#005942}
+.can-in .trial-feedback td:first-child{box-shadow:inset 3px 0 #159379}
+.can-in:has(.can-detail) .can-list{min-height:105px}

@@ -1,5 +1,6 @@
+import {environmentFrames,type DemoProject,type TestStep,type EnvironmentFrame} from "@autotest/contracts";
 import React,{useEffect,useRef,useState} from "react";
-import {App as AntdApp,Select} from "antd";
+import {App as AntdApp,Dropdown,Select} from "antd";
 import type {CanPort,DbcDocument,EventPort,PeriodicTask,Scope,SendFrameInput} from "@autotest/contracts";
 import type {CanStepTrial} from "./registry.js";
 import {viewStorage} from "./viewStorage.js";
@@ -23,9 +24,30 @@ function readFrameDraftState(scope:Scope,key:string):FrameDraftState{
 }
 
 
+// Loading frames never sends or overwrites a draft. The example only uses the virtual station.
+const sample:readonly EnvironmentFrame[]=[
+ {channel:"CAN1",extended:true,canId:0x18ff5027,data:[0,32,0,50,0,0,0,0],intervalMs:100},
+ {channel:"CAN1",extended:true,canId:0x18fff327,data:[5,1,34,65,0,0,0,0],intervalMs:65},
+ {channel:"CAN1",extended:false,canId:0x7b0,data:[255,238,0,0,0,0,0,0],intervalMs:80}
+];
+function availableGroups(project:DemoProject|undefined){
+ const items=[{label:"双电机示例 · 3 条",frames:sample}];
+ function collect(steps:readonly TestStep[],name:string){
+  for(const step of steps){
+   const frames=step.kind==="can.periodic"&&environmentFrames(step.input);
+   if(frames)items.push({label:name+" / "+step.name+" · "+frames.length+" 条",frames});
+   if(step.children)collect(step.children,name);
+   step.branches?.forEach(b=>collect(b.children,name));
+  }
+ }
+ project?.cases.forEach(c=>collect(c.steps,c.name));
+ return items;
+}
 type Props={
+ project?:DemoProject|undefined;
  trial?:CanStepTrial|undefined;scope:Scope;can:CanPort;events:EventPort;connected:boolean;
  document:DbcDocument|undefined;
+ onGroup?:import("./registry.js").CapabilityContext["addToTest"];
  onAddToTest?:((frame:SendFrameInput,name:string)=>void)|undefined;
  ref:React.Ref<{copy:(frame:SendFrameInput)=>void}>;
 };
@@ -37,7 +59,7 @@ function changed(task:PeriodicTask,draft:FrameDraft){
 }
 const invalid="请检查 CAN ID 格式、帧类型与 1–8 个十六进制数据字节";
 const confirmFrame=(d:FrameDraft)=>d.name.trim()||"0x"+d.canId;
-export function CanTransmit({ref,scope,can,events,trial,connected,document:dbc,onAddToTest}:Props){
+export function CanTransmit({ref,project,scope,can,events,trial,connected,document:dbc,onGroup,onAddToTest}:Props){
  const {message:toast}=AntdApp.useApp();
  const key=frameDraftKey(scope);
  const [{drafts,selected,checked:storedSelection},setState]=useState(()=>{
@@ -64,6 +86,34 @@ export function CanTransmit({ref,scope,can,events,trial,connected,document:dbc,o
  const chosen=drafts.filter(d=>checked.includes(d.id));
  const startable=chosen.filter(d=>!byDraft.has(d.id));
  const stoppable=chosen.flatMap(d=>byDraft.get(d.id)??[]);
+ const groups=React.useMemo(()=>availableGroups(project),[project]);
+ const loadGroup=(frames:readonly EnvironmentFrame[])=>{
+  const next=[...drafts],ids:string[]=[];
+  for(const f of frames){
+   const fields=canFields({...f});
+   let row=drafts.find(d=>{
+    if(ids.includes(d.id)||d.periodMs!==f.intervalMs)return false;
+    const parsed=frameFor(d);
+    return parsed&&parsed.canId===f.canId&&parsed.channel===f.channel&&parsed.extended===f.extended&&bytes(parsed.data)===fields.data;
+   });
+   if(!row){
+    row={id:"frame-"+crypto.randomUUID(),name:"环境 "+hex(f.canId),...fields,periodMs:f.intervalMs};
+    next.push(row);
+   }
+   ids.push(row.id);
+  }
+  if(next.length>128){toast.warning("发送列表最多 128 帧，请先移除不用的帧");return}
+  setState({drafts:next,selected:ids[0]!});check(ids);
+  requestAnimationFrame(()=>list.current?.querySelector("input:checked")?.closest("td")?.scrollIntoView({block:"nearest"}));
+ };
+ const addGroup=()=>{
+  const frames=chosen.map(d=>{
+   const task=byDraft.get(d.id);
+   return {...(task?.frame??frameFor(d)),intervalMs:task?.intervalMs??d.periodMs};
+  });
+  if(!environmentFrames({frames})){toast.warning("检查勾选帧的 ID、数据和周期，最短 10 ms");return}
+  onGroup?.("can.periodic",{frames},"环境报文");
+ };
  const orphaned=tasks.filter(t=>!drafts.some(d=>t.sourceDraftId===d.id));
  useEffect(()=>{
   try{viewStorage(scope).setItem(key,JSON.stringify({drafts,selected,checked}))}
@@ -152,7 +202,7 @@ export function CanTransmit({ref,scope,can,events,trial,connected,document:dbc,o
      </div></td>
     </tr>;
    })}</tbody></table>
-   {orphaned.map(t=><div className="can-tools" key={t.taskId}>{t.frame.channel} · 0x{hex(t.frame.canId)} · {bytes(t.frame.data)} · {t.intervalMs} ms<button className="danger" onClick={()=>void stop([t])}>停止此任务</button></div>)}
+   {orphaned.map(t=><div className="can-tools" key={t.taskId}>{t.ownerRunId&&<b>用例</b>}{t.frame.channel} · 0x{hex(t.frame.canId)} · {bytes(t.frame.data)} · {t.intervalMs} ms<button className="danger" onClick={()=>void stop([t])}>停止此任务</button></div>)}
   </div>
   <div className="can-editor">
    <div className="can-tools">
@@ -178,6 +228,8 @@ export function CanTransmit({ref,scope,can,events,trial,connected,document:dbc,o
    {parsed&&<CanSignals frame={parsed} document={dbc}/>}
    {current&&changed(current,active)&&<div className="can-tools can-warning">周期仍用表中旧值<button onClick={()=>edit({...canFields({...current.frame}),periodMs:current.intervalMs})}>还原</button><button className="accent" disabled={busy} onClick={()=>void start([active],current)}>应用并重启</button></div>}
   </div>
-  <footer>{tasks.length?<strong className="running">周期发送中 · {tasks.length}</strong>:<span>当前没有运行周期任务</span>}<span>{chosen.length?"已勾选 "+chosen.length+" 帧":"勾选可批量启停"}</span></footer>
+  <footer>{onGroup&&<Dropdown trigger={["click"]} menu={{items:groups.map((g,i)=>({label:g.label,key:String(i)})),onClick:({key})=>loadGroup(groups[Number(key)]!.frames)}}>
+   <button disabled={busy} title="载入并勾选，保留其他发送行">载入周期组</button>
+  </Dropdown>}{tasks.length?<strong className="running">周期发送中 · {tasks.length}</strong>:<span>当前没有运行周期任务</span>}{onGroup&&!!chosen.length&&<button disabled={busy} title="插入周期组，运行中的帧采用实际发送值，组内步骤结束后自动停发" onClick={addGroup}>周期加入测试</button>}<span>{chosen.length?"已勾选 "+chosen.length+" 帧":"勾选可批量启停"}</span></footer>
  </section>;
 }

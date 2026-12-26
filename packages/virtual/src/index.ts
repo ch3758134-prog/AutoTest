@@ -1,4 +1,4 @@
-import {parseDbcSource,decodeDbcMessage} from "@autotest/contracts";
+import {environmentFrames,frameKey,parseDbcSource,decodeDbcMessage} from "@autotest/contracts";
 export type {VirtualPart} from "./motor.js";
 import {type VirtualPart,currentBytes,motorDuration,motorPeriod} from "./motor.js";
 import { copyTestSteps,inspectProgram,type ProgramPort,failure, id, success, type AppKind, type BenchPort, type CanFrame, type CanPort, type CaptureArchive, type CapturePort, type CaptureRecord, type CaptureSample, type CaptureSignalBinding, type ConnectionPort, type ConnectionSnapshot, type DbcDocument, type DemoProject, type DefinitionPort, type DiagnosticPort, type DiagnosticResponse, type EventEnvelope, type EventPort, type FlashPort, type FlashSnapshot, type FlashTestInput, type Id, type Outcome, type PeriodicTask, type ProductionPort, type ProductionSnapshot, type ProductionStationSettings, type ProjectPort, type RecordEntry, type RecordPort, type RecordSourceSnapshot, type Scope, type SendFrameInput, type TestPort, type TestRunSnapshot, type TestStep, type Unsubscribe, type WavePort, type WaveReference, type WaveSignalTolerance } from "@autotest/contracts";
@@ -71,7 +71,7 @@ class Runtime implements VirtualRuntime {
   disconnect:async()=>{if(this.connectionState.state!=="connected")return failure("not-connected","当前未连接");if(this.connectionLossTimer!==undefined){this.clock.clearTimeout(this.connectionLossTimer);this.connectionLossTimer=undefined;}this.connectionState={state:"disconnected",message:"已断开虚拟工位",changedAt:this.now()};this.emit("connection.changed",this.connectionState);this.notifyConnection();this.interruptPeriodicTasks("station-disconnected");return success(this.connectionState)},
   get:()=>this.connectionState,subscribe:(_scope,fn)=>{this.connectionListeners.add(fn);return()=>this.connectionListeners.delete(fn)}
  };}
- private interruptPeriodicTasks(reason:"connection-lost"|"station-disconnected"){this.stopMotor();if(this.pulseOwner){this.pulseOwner=undefined;this.setBenchKey(0);}for(const [taskId,entry]of this.tasks){this.clock.clearInterval(entry.timer);this.tasks.delete(taskId);this.emit("can.periodic.interrupted",{taskId,reason});}}
+ private interruptPeriodicTasks(reason:"connection-lost"|"station-disconnected"){this.stopMotor();if(this.pulseOwner){this.pulseOwner=undefined;this.setBenchKey(0);}for(const [taskId,entry]of this.tasks){this.stopOwner(entry.task,"环境报文发送期间工位断开");this.clock.clearInterval(entry.timer);this.tasks.delete(taskId);this.emit("can.periodic.interrupted",{taskId,reason});}}
  private recordCaptureFrame(frame:CanFrame){
   if(frame.direction!=="rx")return;
   for(const [captureId,record]of this.captureMap){
@@ -95,27 +95,49 @@ class Runtime implements VirtualRuntime {
  }
  private remember(frame:Omit<CanFrame,"sequence">):CanFrame{const value:CanFrame={...frame,sequence:++this.frameSequence};this.frameBuffer.push(value);this.frameRetained++;if(this.frameRetained>100_000){this.frameHead++;this.frameRetained--;}if(this.frameHead>=10_000){this.frameBuffer=this.frameBuffer.slice(this.frameHead);this.frameHead=0;}this.emit("can.frame",value);for(const fn of this.frameListeners)fn(value);this.recordCaptureFrame(value);return value;}
  private startTelemetry(){if(this.frameRetained)return;this.remember({id:this.makeId("frame"),at:this.now(),channel:"CAN1",direction:"rx",canId:0x18ff5027,extended:true,dlc:8,data:[0,32,0,50,0,0,0,0]});}
- private canPort():CanPort{return{
-  sendOnce:async(_scope,input)=>{if(this.connectionState.state!=="connected")return failure("not-connected","连接虚拟工位后才能发送");if(!validFrame(input))return failure("invalid-input","CAN ID 或 DATA 不合法");const tx=this.remember({id:this.makeId("frame"),at:this.now(),...input,direction:"tx",dlc:input.data.length});const response=input.channel==="CAN1"?this.remember({id:this.makeId("frame"),at:this.now()+2,channel:input.channel,direction:"rx",canId:input.canId,extended:input.extended,dlc:input.data.length,data:[0x50,...input.data.slice(1)]}):undefined;const commandId=this.makeId("command");this.emit("can.command.accepted",{commandId,tx,...(response?{response}:{})});return success({commandId,tx,...(response?{response}:{})})},
-  startPeriodic:async(_scope,input,intervalMs,sourceDraftId)=>{
+ private startFrame(input:SendFrameInput,intervalMs:number,sourceDraftId?:string,ownerRunId?:Id):Outcome<PeriodicTask>{
    if(this.connectionState.state!=="connected")return failure("not-connected","连接虚拟工位后才能启动周期任务");
    if(!validFrame(input)||!Number.isSafeInteger(intervalMs)||intervalMs<10||intervalMs>2147483647)return failure("invalid-input","帧或周期参数不合法");
    if(sourceDraftId&&[...this.tasks.values()].some(x=>x.task.sourceDraftId===sourceDraftId))return failure("conflict","该行已在周期发送");
+   // Allow two intentional same-ID rows within one group, never duplicate a
+   // running manual environment when an automated run is launched.
+   if([...this.tasks.values()].some(({task})=>task.ownerRunId!==ownerRunId&&frameKey(task.frame)===frameKey(input)))
+    return failure("conflict",frameKey(input)+" 正在其他任务中发送，请先停掉冲突的周期帧");
    // A running task owns its bytes. Two draft rows may intentionally share a CAN ID.
    const frame=Object.freeze({...input,data:Object.freeze([...input.data])});
    const taskId=this.makeId("periodic");
-   const task:PeriodicTask={taskId,...(sourceDraftId?{sourceDraftId}:{}),frame,intervalMs,state:"running",startedAt:this.now()};
-   const timer=this.clock.setInterval(()=>{
+   const task:PeriodicTask={taskId,...(ownerRunId?{ownerRunId}:{}),...(sourceDraftId?{sourceDraftId}:{}),frame,intervalMs,state:"running",startedAt:this.now()};
+   const transmit=()=>{
     if(this.connectionState.state!=="connected")return;
     const tx=this.remember({id:this.makeId("frame"),at:this.now(),...frame,direction:"tx",dlc:frame.data.length,sourceTaskId:taskId});
     if(tx.channel==="CAN1")this.remember({id:this.makeId("frame"),at:this.now()+2,channel:tx.channel,direction:"rx",canId:tx.canId,extended:tx.extended,dlc:tx.dlc,data:[0x50,...tx.data.slice(1)],sourceTaskId:taskId});
-   },intervalMs);
+   };
+   const timer=this.clock.setInterval(transmit,intervalMs);
    this.tasks.set(taskId,{task,timer});
    this.emit("can.periodic.started",task);
-   return success(task)
-  },
-  stopPeriodic:async(_scope,taskId)=>{const entry=this.tasks.get(taskId);if(!entry)return failure("not-found","周期任务不存在");this.clock.clearInterval(entry.timer);this.tasks.delete(taskId);const task={...entry.task,state:"stopped" as const};this.emit("can.periodic.stopped",task);return success(task)},
-  stopAll:async()=>{const stopped:PeriodicTask[]=[];for(const [taskId,t]of this.tasks){this.clock.clearInterval(t.timer);stopped.push({...t.task,state:"stopped"});this.tasks.delete(taskId)}this.emit("can.periodic.stop-all",{count:stopped.length});return success(stopped)},
+   if(ownerRunId&&this.tasks.has(taskId))transmit();
+   return success(task);
+ }
+ private stopOwner(task:PeriodicTask,reason:string){
+  if(!task.ownerRunId)return;
+  const control=this.runStops.get(task.ownerRunId);
+  if(control&&!control.stopped){control.stopped=true;control.paused=false;control.stopReason=reason}
+ }
+ private finishFrame(taskId:Id,external=false):Outcome<PeriodicTask>{
+  const entry=this.tasks.get(taskId);
+  if(!entry)return failure("not-found","周期任务不存在");
+  if(external)this.stopOwner(entry.task,"执行期间环境报文被停止");
+  this.clock.clearInterval(entry.timer);
+  this.tasks.delete(taskId);
+  const task={...entry.task,state:"stopped" as const};
+  this.emit("can.periodic.stopped",task);
+  return success(task);
+ }
+ private canPort():CanPort{return{
+  sendOnce:async(_scope,input)=>{if(this.connectionState.state!=="connected")return failure("not-connected","连接虚拟工位后才能发送");if(!validFrame(input))return failure("invalid-input","CAN ID 或 DATA 不合法");const tx=this.remember({id:this.makeId("frame"),at:this.now(),...input,direction:"tx",dlc:input.data.length});const response=input.channel==="CAN1"?this.remember({id:this.makeId("frame"),at:this.now()+2,channel:input.channel,direction:"rx",canId:input.canId,extended:input.extended,dlc:input.data.length,data:[0x50,...input.data.slice(1)]}):undefined;const commandId=this.makeId("command");this.emit("can.command.accepted",{commandId,tx,...(response?{response}:{})});return success({commandId,tx,...(response?{response}:{})})},
+  startPeriodic:async(_scope,input,intervalMs,sourceDraftId)=>this.startFrame(input,intervalMs,sourceDraftId),
+  stopPeriodic:async(_scope,taskId)=>this.finishFrame(taskId,true),
+  stopAll:async()=>{const stopped:PeriodicTask[]=[];for(const [taskId,t]of this.tasks){this.stopOwner(t.task,"已停止全部周期");this.clock.clearInterval(t.timer);stopped.push({...t.task,state:"stopped"});this.tasks.delete(taskId)}this.emit("can.periodic.stop-all",{count:stopped.length});return success(stopped)},
   queryFrames:(_scope,afterSequence,limit)=>{let low=this.frameHead,high=this.frameBuffer.length;while(low<high){const mid=(low+high)>>>1;if(this.frameBuffer[mid]!.sequence<=afterSequence)low=mid+1;else high=mid;}return this.frameBuffer.slice(low,Math.min(this.frameBuffer.length,low+Math.min(1000,Math.max(1,limit))));},
    frameStats:()=>({retained:this.frameRetained,total:this.frameSequence,latestSequence:this.frameSequence}),
   queryAggregates:(_scope,after=0,through=Infinity)=>{
@@ -376,7 +398,43 @@ class Runtime implements VirtualRuntime {
    const publish=(result:TestRunSnapshot["steps"][number])=>{const index=run.steps.findIndex(s=>s.stepId===result.stepId&&JSON.stringify(s.path??[])===JSON.stringify(result.path??[]));run={...run,steps:index<0?[...run.steps,result]:run.steps.map((s,i)=>i===index?result:s)};this.notifyTest(run)};
    const evidenceRange=(from:number):Pick<TestRunSnapshot["steps"][number],"eventSequenceFrom"|"eventSequenceTo">=>this.sequence>=from?{eventSequenceFrom:from,eventSequenceTo:this.sequence}:{};
     const executeSteps=async(steps:readonly TestStep[],path:readonly Id[]):Promise<boolean>=>{for(const step of steps){let permission:"execute"|"skip"|"stop";while(true){if(control.stopped){permission="stop";break;}if(control.skipStepIds.delete(step.id)){permission="skip";break;}if(!control.paused||control.permits>0){if(control.paused&&control.permits>0)control.permits--;permission="execute";break;}await this.delay(20);}if(permission==="stop")return false;const from=this.sequence+1,startedAt=this.now();let state:TestRunSnapshot["steps"][number]["state"]="completed",stepVerdict:TestRunSnapshot["verdict"]="not-run",actual:unknown,expected:unknown,reason="动作已完成，功能判定尚未产生";const childPath=[...path,step.id];if(permission==="skip"){hasSkipped=true;state="stopped";reason="该步骤仅在本次调试运行中跳过，正式测试内容未更改";publish({stepId:step.id,path:childPath,state,verdict:stepVerdict,startedAt,endedAt:this.now(),reason,...evidenceRange(from)});await this.updateRunRecord(run,"running","not-run",run.detail);continue;}
-    if(step.kind==="can.send"){const input=step.input;const out=await this.can.sendOnce(this.scope,{channel:input.channel==="CAN0"?"CAN0":"CAN1",canId:Number(input.canId??0),extended:Boolean(input.extended),data:Array.isArray(input.data)?input.data.map(Number):[]});if(!out.ok){state="failed";hasFailure=true;reason=out.error.message}else{actual=out.value.response?.data;
+    if(step.kind==="can.periodic"){
+     const frames=environmentFrames(step.input);
+     const owned:PeriodicTask[]=[];
+     const counts=new Map<Id,number>();
+     const observe=this.can.subscribe(this.scope,f=>{
+      if(f.direction==="tx"&&f.sourceTaskId)counts.set(f.sourceTaskId,1+(counts.get(f.sourceTaskId)??0));
+     });
+     try{
+      if(!frames||!step.children?.length||step.branches?.length){
+       state="failed";hasFailure=true;reason="检查环境报文和发送期间的步骤";
+      }else{
+       const conflict=frames.find(f=>[...this.tasks.values()].some(t=>frameKey(t.task.frame)===frameKey(f)));
+       if(conflict){state="failed";hasFailure=true;reason=frameKey(conflict)+" 已在周期发送，请先停止重复报文"}
+       else for(const {intervalMs,...input} of frames){
+        if(control.stopped)break;
+        const r=this.startFrame(input,intervalMs,undefined,run.runId);
+        if(!r.ok){state="failed";hasFailure=true;reason=r.error.message;break}
+        owned.push(r.value);
+       }
+       if(state!=="failed"&&!control.stopped){
+        publish({stepId:step.id,path:childPath,state:"running",verdict:"not-run",startedAt,reason:"周期发送中 · "+owned.length+" 条"});
+        if(control.runToStepId===step.id){control.runToStepId=undefined;control.paused=true}
+        await executeSteps(step.children,childPath);
+       }
+      }
+     }catch(error){
+      state="failed";hasFailure=true;reason=error instanceof Error?error.message:"环境报文执行异常";
+     }finally{
+      observe();
+      for(const task of owned)if(this.tasks.has(task.taskId))this.finishFrame(task.taskId);
+      actual={periodic:owned.map(t=>({...t.frame,intervalMs:t.intervalMs,sent:counts.get(t.taskId)??0}))};
+     }
+     if(control.stopped){state="stopped";reason=control.stopReason??"运行已停止"}
+     else if(state==="completed")reason=owned.length+" 条环境报文已停止";
+     if(state!=="completed")reason+=" · 已清理本组 "+owned.length+" 条周期";
+    }
+    else if(step.kind==="can.send"){const input=step.input;const out=await this.can.sendOnce(this.scope,{channel:input.channel==="CAN0"?"CAN0":"CAN1",canId:Number(input.canId??0),extended:Boolean(input.extended),data:Array.isArray(input.data)?input.data.map(Number):[]});if(!out.ok){state="failed";hasFailure=true;reason=out.error.message}else{actual=out.value.response?.data;
      const bytes=input.expectedResponse;
      if(bytes!==undefined){
       expected=bytes;assertions++;
@@ -475,7 +533,7 @@ class Runtime implements VirtualRuntime {
     else{state="unknown";reason="未知步骤类型"}
     publish({stepId:step.id,path:childPath,state,verdict:stepVerdict,startedAt,endedAt:this.now(),...(actual!==undefined?{actual}:{}),...(expected!==undefined?{expected}:{}),reason,...evidenceRange(from)});run={...run,detail:reason};if(control.runToStepId===step.id){control.runToStepId=undefined;control.paused=true;run={...run,detail:`已运行到步骤：${step.name}`};}this.notifyTest(run);await this.updateRunRecord(run,"running","not-run",run.detail);if(!control.paused&&!await sleep(10))return false;
    }return true;};
-    const completed=await executeSteps(snapshot.case.steps,[]);if(this.abandoned)return;const unresolved=run.steps.some(s=>s.state==="unknown");const recordPersistenceFailed=this.runRecordFaults.has(run.runId);const finalVerdict:TestRunSnapshot["verdict"]=recordPersistenceFailed?"not-run":!completed?"interrupted":hasFailure?"fail":assertions>0&&!unresolved&&!hasSkipped?"pass":"not-run";const finalReason=recordPersistenceFailed?"运行期间检测记录持久化失败，最终结论未知；已执行动作不自动重放。":finalVerdict==="fail"?"存在失败步骤":finalVerdict==="pass"?"明确判据满足":finalVerdict==="interrupted"?`运行被停止${control.stopReason?`：${control.stopReason}`:""}`:hasSkipped?"本次调试存在显式跳过，未形成完整通过结论":protocolChecks>0&&assertions===0&&!unresolved?"诊断协议预期已满足（"+protocolChecks+" 项），但缺少独立的功能判据":"存在未形成判定的步骤";run={...run,state:recordPersistenceFailed?"unknown":finalVerdict==="fail"?"failed":finalVerdict==="interrupted"?"stopped":"completed",verdict:finalVerdict,endedAt:this.now(),detail:finalReason};const archived=await this.updateRunRecord(run,recordPersistenceFailed?"unknown":"final",finalVerdict,finalReason,run.endedAt);if(!archived.ok){const previous=this.recordMap.get(this.runRecordIds.get(run.runId)??id("missing"));if(previous){const unknown={...previous,lifecycleState:"unknown" as const,endedAt:this.now(),verdict:"not-run" as const,reason:`运行已结束，但最终记录写入失败：${archived.error.message}；结论未知。`};this.recordMap.set(unknown.id,unknown);this.emit("record.updated",unknown)}run={...run,state:"unknown",verdict:"not-run",detail:`测试动作已结束，但最终记录无法持久化：${archived.error.message}；结论未知。`};this.emit("test.record.failed",{runId:run.runId,detail:run.detail})}this.runRecordIds.delete(run.runId);this.runRecordStartSequences.delete(run.runId);this.runRecordFaults.delete(run.runId);this.notifyTest(run);
+    const completed=await executeSteps(snapshot.case.steps,[])&&!control.stopped;if(this.abandoned)return;const unresolved=run.steps.some(s=>s.state==="unknown");const recordPersistenceFailed=this.runRecordFaults.has(run.runId);const finalVerdict:TestRunSnapshot["verdict"]=recordPersistenceFailed?"not-run":!completed?"interrupted":hasFailure?"fail":assertions>0&&!unresolved&&!hasSkipped?"pass":"not-run";const finalReason=recordPersistenceFailed?"运行期间检测记录持久化失败，最终结论未知；已执行动作不自动重放。":finalVerdict==="fail"?"存在失败步骤":finalVerdict==="pass"?"明确判据满足":finalVerdict==="interrupted"?`运行被停止${control.stopReason?`：${control.stopReason}`:""}`:hasSkipped?"本次调试存在显式跳过，未形成完整通过结论":protocolChecks>0&&assertions===0&&!unresolved?"诊断协议预期已满足（"+protocolChecks+" 项），但缺少独立的功能判据":"存在未形成判定的步骤";run={...run,state:recordPersistenceFailed?"unknown":finalVerdict==="fail"?"failed":finalVerdict==="interrupted"?"stopped":"completed",verdict:finalVerdict,endedAt:this.now(),detail:finalReason};const archived=await this.updateRunRecord(run,recordPersistenceFailed?"unknown":"final",finalVerdict,finalReason,run.endedAt);if(!archived.ok){const previous=this.recordMap.get(this.runRecordIds.get(run.runId)??id("missing"));if(previous){const unknown={...previous,lifecycleState:"unknown" as const,endedAt:this.now(),verdict:"not-run" as const,reason:`运行已结束，但最终记录写入失败：${archived.error.message}；结论未知。`};this.recordMap.set(unknown.id,unknown);this.emit("record.updated",unknown)}run={...run,state:"unknown",verdict:"not-run",detail:`测试动作已结束，但最终记录无法持久化：${archived.error.message}；结论未知。`};this.emit("test.record.failed",{runId:run.runId,detail:run.detail})}this.runRecordIds.delete(run.runId);this.runRecordStartSequences.delete(run.runId);this.runRecordFaults.delete(run.runId);this.notifyTest(run);
   }
  private productionPort():ProductionPort{return{
   nextProduct:()=>{

@@ -23,7 +23,7 @@ export interface ConnectionPort{
 }
 export interface CanFrame{id:Id;sequence:number;at:number;channel:"CAN0"|"CAN1";direction:"tx"|"rx";canId:number;extended:boolean;dlc:number;data:readonly number[];sourceTaskId?:Id}
 export interface SendFrameInput{channel:"CAN0"|"CAN1";canId:number;extended:boolean;data:readonly number[]}
-export interface PeriodicTask{taskId:Id;sourceDraftId?:string;frame:SendFrameInput;intervalMs:number;state:TaskState;startedAt:number}
+export interface PeriodicTask{taskId:Id;ownerRunId?:Id;sourceDraftId?:string;frame:SendFrameInput;intervalMs:number;state:TaskState;startedAt:number}
 export interface CanPort{
  sendOnce(scope:Scope,frame:SendFrameInput):Promise<Outcome<{commandId:Id;tx:CanFrame;response?:CanFrame}>>;
  startPeriodic(scope:Scope,frame:SendFrameInput,intervalMs:number,sourceDraftId?:string):Promise<Outcome<PeriodicTask>>;
@@ -57,7 +57,7 @@ export interface WaveSignalComparison{
 export interface WaveReference{id:Id;name:string;captureId:Id;signalIds:readonly Id[];signalBindings?:readonly CaptureSignalBinding[];startAt:number;endAt:number;alignmentOriginAt?:number;timeToleranceMs?:number;allowedDelta:number;signalTolerances?:readonly WaveSignalTolerance[];samples?:readonly CaptureSample[];createdAt:number}
 export interface SaveWaveReferenceInput{name:string;captureId:Id;signalIds:readonly Id[];startAt:number;endAt:number;alignmentOriginAt:number;timeToleranceMs:number;allowedDelta:number;signalTolerances:readonly WaveSignalTolerance[]}
 export interface WavePort{saveReference(scope:Scope,input:SaveWaveReferenceInput):Promise<Outcome<WaveReference>>;listReferences(scope:Scope,projectId?:Id):readonly WaveReference[];evaluate(scope:Scope,referenceId:Id,captureId:Id,targetTimeZeroMs?:number,tolerances?:readonly WaveSignalTolerance[],projectId?:Id):Outcome<{verdict:TestVerdict;maxDelta:number;detail:string;signals:readonly WaveSignalComparison[]}>}
-export type TestAction="can.send"|"can.wait"|"bench.key"|"bench.ign"|"uds.request"|"wave.capture"|"wave.compare"|"flash.run"|"variable.set"|"assert";
+export type TestAction="can.periodic"|"can.send"|"can.wait"|"bench.key"|"bench.ign"|"uds.request"|"wave.capture"|"wave.compare"|"flash.run"|"variable.set"|"assert";
 export interface FlashTestInput{fileName:string;sizeBytes:number;target:string;channel:"CAN0"|"CAN1"}
 export interface TestBranch{id:Id;name:string;when?:unknown;children:readonly TestStep[]}
 export interface TestStep{id:Id;kind:TestAction|"if"|"switch"|"loop"|"call";name:string;input:Readonly<Record<string,unknown>>;children?:readonly TestStep[];branches?:readonly TestBranch[]}
@@ -112,3 +112,5 @@ export function copyTestSteps(steps:readonly TestStep[],allocate:(kind:"step"|"b
 
 export * from "./dbc.js";
 export * from "./evolution.js";
+
+export * from "./periodic.js";
