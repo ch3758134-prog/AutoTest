@@ -419,3 +419,4 @@ class Runtime implements VirtualRuntime {
 export function createVirtualRuntime(options:RuntimeOptions):VirtualRuntime{return new Runtime(options)}
 export { createStore as createVirtualStore,type KeyValueStore } from "./storage.js";
 export { ManualClock,createWallClock,type VirtualClock,type VirtualTimerHandle } from "./clock.js";
+export {type ProjectFile,browserSender,browserReceiver,browserExchange} from "./handoff.js";

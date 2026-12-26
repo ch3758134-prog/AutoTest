@@ -2,11 +2,13 @@ import {build} from "vite";
 import {mkdir,writeFile} from "node:fs/promises";
 import path from "node:path";
 
-const dir=path.resolve("dist","portable");
+const web=process.argv.includes("--web");
+const dir=path.resolve("dist",web?"web":"portable");
 await mkdir(dir,{recursive:true});
 for(const [app,name] of [["engineering","工程调试"],["production","生产检测"]]){
  const result=await build({
   root:path.resolve("apps",app),
+  define:{"import.meta.env.VITE_WEB_EXCHANGE":JSON.stringify(web?"1":"0")},
   build:{write:false,modulePreload:false,cssCodeSplit:false,assetsInlineLimit:()=>true,
    rolldownOptions:{output:{codeSplitting:false}}}
  });
@@ -20,6 +22,8 @@ for(const [app,name] of [["engineering","工程调试"],["production","生产检
   .replace(/<script [^>]*src="[^"]+"[^>]*><\/script>/,()=>'<script type="module">'+scripts[0].code.replace(/<\/script/gi,"<\\/script")+"</script>")
   .replace(/<link [^>]*href="[^"]+\.css"[^>]*>/,()=>"<style>"+String(css[0].source).replace(/<\/style/gi,"<\\/style")+"</style>");
  if(!html.includes('<script type="module">')||!html.includes("<style>"))throw Error("Unexpected HTML for "+app);
- await writeFile(path.join(dir,name+".html"),html);
- console.log(path.join(dir,name+".html"));
+ const target=web?path.join(dir,app==="engineering"?"":"production","index.html"):path.join(dir,name+".html");
+ await mkdir(path.dirname(target),{recursive:true});
+ await writeFile(target,html);
+ console.log(target);
 }

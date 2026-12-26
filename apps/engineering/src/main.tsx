@@ -6,6 +6,7 @@ import{createRoot}from"react-dom/client";
 import{Alert,App as AntdApp,Button,Card,Empty,Input,Modal,Select,Space,Tag,Typography}from"antd";
 import type{DemoProject,ProjectCase,TestStep,TestRunSnapshot,Id}from"@autotest/contracts";
 import{id,copyTestSteps}from"@autotest/contracts";
+import {buildExample,exampleId} from "./Example.js";
 import {composeEngineering} from "./composition.js";
 import{canFields,parseCanFields,type CapabilityContext}from"@autotest/features";
 import{VirtualShell,SectionTitle}from"@autotest/ui";
@@ -70,8 +71,8 @@ function makeStep(kind:TestStep["kind"],order:number):TestStep{
 }
 const actionOptions=[{value:"can.send",label:"CAN 单次发送"},{value:"can.wait",label:"CAN 观察窗口"},{value:"bench.key",label:"KEY 按键动作"},{value:"bench.ign",label:"IGN 操作"},{value:"uds.request",label:"UDS 请求"},{value:"wave.capture",label:"波形采集"},{value:"wave.compare",label:"波形判定"},{value:"flash.run",label:"前置烧录"},{value:"variable.set",label:"设置变量"},{value:"assert",label:"显式判据"},{value:"if",label:"IF / ELSE"},{value:"switch",label:"SWITCH / CASE"},{value:"loop",label:"LOOP"},{value:"call",label:"公共流程调用"}];
 
-function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof composeEngineering>){
- const{message:toast}=AntdApp.useApp();
+function EngineeringWorkbench({runtime,registry,ports,send}:ReturnType<typeof composeEngineering>){
+ const{message:toast,modal:dialogs}=AntdApp.useApp();
  type AddSequence=NonNullable<CapabilityContext["addSequenceToTest"]>;
  type Handoff={sequence:Parameters<AddSequence>[0];resources:Parameters<AddSequence>[1];finish:(ok:boolean)=>void};
  const [handoff,setHandoff]=useState<Handoff>();
@@ -97,6 +98,20 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
   return d&&(d.name!==step.name||d.inputJson.trim()!==JSON.stringify(step.input,null,2));
  }));
  const running=!!run&&["accepted","running","stopping"].includes(run.state);
+ const [sending,setSending]=useState(false);
+ const handToProduction=async()=>{
+  if(!send)return exportProject();
+  if(!project||busy||sending||dirtyProgram)return;
+  setSending(true);
+  try{
+   const file=await send(project.projectId);
+   dialogs.success({title:"工程已交给生产检测",content:<div>
+    <strong>{file.name}</strong> · {file.count} 个用例
+    <p>在同一浏览器打开生产检测，点“接收工程”确认此版本。后续编辑不会自动更新生产工位。</p>
+    <Button href="./production/" target="_blank" rel="noopener">打开生产检测</Button></div>,okText:"留在调试"});
+  }catch(e){toast.error(e instanceof Error?e.message:"交接失败，请检查浏览器存储")}
+  finally{setSending(false)}
+ };
  const exportProject=async()=>{
   if(!project)return;
   if(dirtyProgram){toast.warning("先应用或放弃尚未保存的步骤草稿");return}
@@ -177,6 +192,19 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
   }
  };
  const openProject=async(projectId:string)=>{const r=await runtime.projects.get(runtime.scope,id(projectId));if(!r.ok){toast.error(r.error.message);return}setProject(r.value);setSelectedCase(r.value.cases[0]?.id);setSelectedStep(undefined);setStepDraft(undefined);setDrafts(readDrafts(r.value.projectId));setUndoStack([]);setRedoStack([]);};
+ const openExample=async()=>{
+  if(saving.current||busy||running)return;
+  saving.current=true;
+  try{
+   const existing=await runtime.projects.get(runtime.scope,exampleId);
+   if(!existing.ok){
+    const created=await runtime.projects.importJson(runtime.scope,JSON.stringify(buildExample()));
+    if(!created.ok){toast.error(created.error.message);return}
+    await refresh();
+   }
+   await openProject(exampleId);setView("test");
+  }finally{saving.current=false}
+ };
  const duplicateProject=async()=>{if(!project)return;const r=await runtime.projects.clone(runtime.scope,project.projectId,`${project.name} 副本`);if(!r.ok){toast.error(r.error.message);return}setProject(r.value);setProjects(x=>[...x,r.value]);setSelectedCase(r.value.cases[0]?.id);setSelectedStep(undefined);setStepDraft(undefined);setDrafts({});setUndoStack([]);setRedoStack([]);toast.success("已创建独立工程副本")};
  const addCase=async()=>{if(!project)return toast.warning("请先创建或打开工程");if(addingCase)return;const submittedName=caseName.trim();const c:ProjectCase={id:newId("case"),name:submittedName||`用例 ${project.cases.length+1}`,order:project.cases.length+1,steps:[]};const next={...project,cases:[...project.cases,c]};setAddingCase(true);setCaseName("");try{if(await persist(next)){setSelectedCase(c.id);setSelectedStep(undefined);setStepDraft(undefined);setView("test")}else setCaseName(value=>value||submittedName)}finally{setAddingCase(false)}};
  const addStep=async()=>{if(!project||!currentCase)return;const target=insertTargets(currentCase.steps).find(x=>x.value===targetValue)??{value:"root",label:"用例末尾"};const step=makeStep(stepKind,rowsFor(currentCase.steps).length+1);const cases=project.cases.map(c=>c.id===currentCase.id?{...c,steps:insertInto(c.steps,target,step)}:c);if(await persist({...project,cases})){setSelectedStep(step.id);setStepDraft(step);setInputJson(JSON.stringify(step.input,null,2))}};
@@ -225,7 +253,7 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
  const activeStepResult=(stepId:Id)=>run?.caseId===currentCase?.id&&run?.inputRevision===project?.updatedAt?run?.steps.find(s=>s.stepId===stepId):caseResult?.steps?.find(s=>s.stepId===stepId);
  return <div className="engineering-app">
   <div className="workspace engineering-root">
-   <div className="toolbar"><Space wrap className="project-line"><Button disabled={busy} onClick={()=>setModal(true)}>新建工程</Button><span className="muted">工程</span><Select disabled={busy} aria-label="当前工程" style={{minWidth:220}} value={project?.projectId??null} placeholder="选择工程" onChange={v=>v&&void openProject(v)} options={projects.map(p=>({value:p.projectId,label:p.name}))}/><Button disabled={!project||dirtyProgram||busy} onClick={()=>void persist(project!)}>保存工程</Button><Button disabled={!project||busy||dirtyProgram} onClick={()=>void duplicateProject()}>另存副本</Button><Button disabled={!project||dirtyProgram} onClick={()=>void exportProject()}>导出</Button><label className="file-button">导入<input type="file" accept=".json,.autotest-project.json" disabled={busy} onChange={e=>{void loadFile(e.target.files?.[0]);e.target.value=""}}/></label><Button onClick={()=>void openRecords()}>运行记录</Button>
+   <div className="toolbar"><Space wrap className="project-line"><Button disabled={busy} onClick={()=>setModal(true)}>新建工程</Button>{send&&<Button disabled={busy||running} onClick={()=>void openExample()}>打开示例</Button>}<span className="muted">工程</span><Select disabled={busy} aria-label="当前工程" style={{minWidth:220}} value={project?.projectId??null} placeholder="选择工程" onChange={v=>v&&void openProject(v)} options={projects.map(p=>({value:p.projectId,label:p.name}))}/><Button disabled={!project||dirtyProgram||busy} onClick={()=>void persist(project!)}>保存工程</Button><Button disabled={!project||busy||dirtyProgram} onClick={()=>void duplicateProject()}>另存副本</Button><Button disabled={!project||dirtyProgram} onClick={()=>void exportProject()}>导出</Button><label className="file-button">导入<input type="file" accept=".json,.autotest-project.json" disabled={busy} onChange={e=>{void loadFile(e.target.files?.[0]);e.target.value=""}}/></label><Button onClick={()=>void openRecords()}>运行记录</Button>
     {project&&<><span className="project-spacer"/><Button disabled={busy} onClick={()=>setSetupOpen(true)}>检测设置</Button>
     <Button type="primary" onClick={()=>setProgramOpen(true)}>{busy?"查看整程进度":"整程试跑"}</Button></>}</Space><div className="task-nav">
      {([["workspace","CAN / 实时观察","收发"],["test","测试编排","测试编排"],["bench","手动台架","手动台架"],["dbc","DBC","DBC"],["wave","波形","波形"],["diagnostic","诊断","诊断"],["flash","烧录","烧录"]] as const).map(([key,label,title])=>
@@ -270,7 +298,7 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
     <label>用例名称<Input placeholder="输入首个用例名称" value={firstCase} onChange={e=>setFirstCase(e.target.value)}/></label>
    </div>
   </Modal>
-  {project&&programOpen&&<ProgramPanel project={project} dirty={dirtyProgram} busy={busy} state={program} onClose={()=>setProgramOpen(false)} onRun={()=>void runAll()} onStop={()=>void runtime.program.requestStop(runtime.scope,"操作员停止")} onSetup={()=>setSetupOpen(true)} onExport={()=>void exportProject()} onEdit={editFromReview}/>}
+  {project&&programOpen&&<ProgramPanel project={project} dirty={dirtyProgram} busy={busy} state={program} onClose={()=>setProgramOpen(false)} onRun={()=>void runAll()} onStop={()=>void runtime.program.requestStop(runtime.scope,"操作员停止")} onSetup={()=>setSetupOpen(true)} onExport={()=>void handToProduction()} sendOnline={!!send} sending={sending} onEdit={editFromReview}/>}
   {project&&setupOpen&&<FlashSetup project={project} onClose={()=>setSetupOpen(false)} onSave={persist}/>}
   <Modal open={editCaseOpen} title="管理用例" onCancel={()=>setEditCaseOpen(false)} footer={<Space>
    <Button danger onClick={()=>void editCase("delete")}>删除此用例</Button>
@@ -280,5 +308,5 @@ function EngineeringWorkbench({runtime,registry,ports}:ReturnType<typeof compose
   <Modal title="新建工程" open={modal} onCancel={()=>setModal(false)} onOk={()=>void createProject()} okText="创建"><Input autoFocus placeholder="工程名称" value={name} onChange={e=>setName(e.target.value)} onPressEnter={()=>void createProject()}/><Input style={{marginTop:12}} placeholder="首个用例名称（可选）" value={initialCase} onChange={e=>setInitialCase(e.target.value)} onPressEnter={()=>void createProject()}/></Modal>
  </div>
 }
-function App(){const [app]=useState(()=>composeEngineering());return <VirtualShell title="工程调试"><EngineeringWorkbench {...app}/></VirtualShell>}
+function App(){const [app]=useState(()=>composeEngineering());return <VirtualShell title="工程调试" extra={app.send?<Button href="./production/" target="_blank" rel="noopener">打开生产检测</Button>:null}><EngineeringWorkbench {...app}/></VirtualShell>}
 createRoot(document.getElementById("root")!).render(<App/>);

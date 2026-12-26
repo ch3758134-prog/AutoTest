@@ -1,0 +1,83 @@
+import {test,expect,type Page} from "@playwright/test";
+import path from "node:path";
+import {pathToFileURL} from "node:url";
+const open=(p:Page,app="")=>p.goto(pathToFileURL(path.resolve("dist/web",app,"index.html")).href);
+const click=(p:Page,name:string)=>p.getByRole("button",{name,exact:true}).click();
+const scan=async(line:Page,code:string)=>{
+ const field=line.getByRole("textbox",{name:"完整扫码内容"});
+ await field.fill(code);await field.press("Enter");
+};
+async function send(page:Page){
+ await click(page,"交给生产");
+ await expect(page.getByRole("dialog",{name:"工程已交给生产检测",exact:true})).toBeVisible();
+ await click(page,"留在调试");
+}
+async function accept(line:Page,marker:string){
+ await click(line,"接收工程");await click(line,"接收此版");
+ await click(line,"设置扫码标记");
+ await expect(line.getByPlaceholder("在完整扫码内容中查找的固定标记")).toHaveValue(marker);
+ await line.getByRole("dialog").locator(".ant-modal-footer button").last().click();
+ await expect(line.getByRole("dialog")).toHaveCount(0);
+}
+test("从空白交接失败版和修正版，生产确认之前保持旧版，复检后开始下一件",async({page,context})=>{
+ const downloads:string[]=[];
+ const line=await context.newPage();
+ for(const p of [page,line])p.on("download",d=>downloads.push(d.suggestedFilename()));
+ await open(page);await open(line,"production");
+ await click(page,"新建工程");
+ await page.getByPlaceholder("工程名称",{exact:true}).fill("EPB-A");
+ await page.getByPlaceholder("首个用例名称（可选）").fill("通信反馈");
+ await page.getByRole("dialog").locator(".ant-modal-footer button").last().click();
+ await click(page,"插入步骤");
+ const bytes=page.getByRole("textbox",{name:"期望响应"});
+ await bytes.fill("51 20 00 32 00 00 00 00");await click(page,"应用并保存");
+ await expect(page.locator(".expect-chip")).toContainText("51 20");
+ await click(page,"检测设置");await page.getByText("每次完整检测前烧录").click();
+ await click(page,"使用演示固件");await click(page,"保存设置");
+ await click(page,"整程试跑");await click(page,"开始整程试跑");
+ await expect(page.locator(".program-state")).toContainText("不合格");
+ await send(page);
+ await expect(line.locator(".project-list")).not.toContainText("EPB-A");
+ await accept(line,"EPB-A");await scan(line,"EPB-A-001");await click(line,"START");
+ const result=line.locator(".station-result");
+ await expect(result).toContainText("不合格");
+ await click(page,"修改此步");await bytes.fill("50 20 00 32 00 00 00 00");
+ await click(page,"应用并保存");await expect(page.locator(".expect-chip")).toContainText("50 20");
+ await click(page,"整程试跑");await click(page,"开始整程试跑");
+ await expect(page.locator(".program-state")).toContainText("全部显式判据满足");await send(page);
+ await page.close();
+ await click(line,"复检本件");await click(line,"START");await expect(result).toContainText("不合格");
+ await click(line,"接收工程");await click(line,"查看更新");await click(line,"更新工程");
+ await expect(line.getByRole("dialog")).toHaveCount(0);
+ await expect(line.getByRole("button",{name:"START"})).toBeDisabled();
+ await line.reload();await scan(line,"OTHER-123");await expect(line.getByRole("alert")).toContainText("没有匹配工程");
+ await scan(line,"EPB-A-001");await click(line,"START");await expect(result).toContainText("全部显式判据满足");
+ await click(line,"复检本件");await expect(result).toContainText("等待启动");await click(line,"START");
+ await expect(result).toContainText("全部显式判据满足");
+ await expect(line.getByRole("progressbar")).toHaveAttribute("aria-valuenow","100");
+ const all=line.locator(".record-list > div").filter({hasText:"整次检测"});
+ await expect(all).toHaveCount(4);await expect(all.filter({hasText:"fail"})).toHaveCount(2);
+ await expect(all.filter({hasText:"pass"})).toHaveCount(2);
+ await all.last().getByRole("button",{name:"查看记录"}).click();
+ await expect(line.getByRole("dialog")).toContainText("期望 51 20");
+ await line.keyboard.press("Escape");await click(line,"下一件");
+ await scan(line,"EPB-A-002");await expect(result).toContainText("等待启动");
+ expect(downloads).toEqual([]);
+});
+test("八用例示例可直接编排和独立交接，操作员中止再复检",async({page,context})=>{
+ await open(page);await click(page,"打开示例");
+ await expect(page.locator(".case-name")).toHaveCount(8);
+ await click(page,"整程试跑");await click(page,"开始整程试跑");
+ await expect(page.locator(".program-state")).toContainText("全部显式判据满足");
+ await expect(page.locator(".program-review details")).toHaveCount(8);
+ await send(page);
+ const line=await context.newPage();await open(line,"production");
+ await accept(line,"EPB-08");await scan(line,"EPB-08-20261226-01");
+ await expect(line.locator(".production-main .ant-table-tbody tr")).toHaveCount(8);
+ await click(line,"START");await line.getByRole("button",{name:/停\s*止/}).click();
+ await expect(line.locator(".station-result")).toContainText("已中断");
+ await click(line,"复检本件");await click(line,"START");
+ await expect(line.locator(".station-result")).toContainText("全部显式判据满足");
+ await expect(line.locator(".production-main .ant-table-tbody tr").filter({hasText:"pass"})).toHaveCount(8);
+ await expect(line.locator(".record-list > div").filter({hasText:"整次检测"})).toHaveCount(2);
+});

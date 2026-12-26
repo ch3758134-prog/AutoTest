@@ -31,8 +31,8 @@ export function FlashSetup({project,onSave,onClose}:{project:DemoProject;onSave:
 }
 
 type Props={project:DemoProject;state:ProductionSnapshot;busy:boolean;dirty:boolean;onRun:()=>void;onStop:()=>void;
- onClose:()=>void;onExport:()=>void;onEdit:(caseId?:Id,stepId?:Id)=>void;onSetup:()=>void};
-export function ProgramPanel({project,state,busy,dirty,onRun,onStop,onClose,onExport,onEdit,onSetup}:Props){
+ onClose:()=>void;onExport:()=>void;sendOnline:boolean;sending:boolean;onEdit:(caseId?:Id,stepId?:Id)=>void;onSetup:()=>void};
+export function ProgramPanel({project,state,busy,dirty,onRun,onStop,onClose,onExport,onEdit,onSetup,sendOnline,sending}:Props){
  const {errors,unchecked}=inspectProgram(project);
  const current=state.projectId===project.projectId&&state.revision===project.updatedAt;
  const rows=current?state.cases:[...project.cases].sort((a,b)=>a.order-b.order).map(c=>({id:c.id,name:c.name,verdict:"pending" as const}));
@@ -42,7 +42,7 @@ export function ProgramPanel({project,state,busy,dirty,onRun,onStop,onClose,onEx
  return <Modal open width={800} title={"整程试跑 · "+project.name} onCancel={onClose} footer={<Space wrap>
    <Button onClick={onClose}>返回编排</Button>
    {busy?<Button danger onClick={onStop}>停止整程</Button>:<Button type="primary" disabled={invalid} onClick={onRun}>{isFinal?"重新试跑":"开始整程试跑"}</Button>}
-   <Button onClick={onExport} disabled={busy||invalid}>导出给生产</Button>
+   <Button onClick={onExport} loading={sending} disabled={busy||invalid}>{sendOnline?"交给生产":"导出给生产"}</Button>
   </Space>}>
   <div className="program-review">
    <div className="program-meta"><strong>{rows.length} 个用例</strong>

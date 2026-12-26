@@ -7,7 +7,7 @@ import{CaseEvidence,Verdict,RecordSourceSnapshotView,verdictText}from"@autotest/
 import {composeProduction} from "./composition.js";
 import{VirtualShell,SectionTitle}from"@autotest/ui";
 import"./style.css";
-function ProductionContent({runtime,stationStore}:ReturnType<typeof composeProduction>){
+function ProductionContent({runtime,stationStore,receive}:ReturnType<typeof composeProduction>){
  const{message:toast,modal}=AntdApp.useApp();
  const [ready,setReady]=useState(false),[saving,setSaving]=useState(false),[loading,setLoading]=useState(false);
  const [query,setQuery]=useState("");
@@ -38,6 +38,15 @@ function ProductionContent({runtime,stationStore}:ReturnType<typeof composeProdu
    }
    await reload();toast.success(existing?"工程已更新，请重新匹配":"已导入 "+r.value.name);
   }finally{setLoading(false)}
+ };
+ type Files=Awaited<ReturnType<NonNullable<typeof receive>>>;
+ const [inbox,setInbox]=useState<Files>();
+ const showInbox=async()=>{
+  if(!receive||loading)return;
+  setLoading(true);
+  try{setInbox(await receive())}
+  catch{toast.error("未能读取工程，请检查浏览器存储")}
+  finally{setLoading(false)}
  };
  const doScan=async()=>{
   if(!ready||saving||loading||!scan.trim())return;
@@ -82,7 +91,7 @@ function ProductionContent({runtime,stationStore}:ReturnType<typeof composeProdu
  const matched=stationSettings.mappings.some(m=>projects.some(p=>p.projectId===m.projectId));
  const completed=state.cases.filter(c=>c.verdict!=="pending").length;
  const title=active?"检测中":stale?"待匹配":finished?verdictText(state.verdict):state.phase==="blocked"?"无法启动":state.phase==="waiting-start"?"等待启动":"等待扫码";
- const setup=!projects.length?"先导入工程调试导出的文件":!matched?"为工程设置扫码标记":"";
+ const setup=!projects.length?(receive?"请先接收检测工程":"先导入工程调试导出的文件"):!matched?"为工程设置扫码标记":"";
  const columns=[{title:"顺序",dataIndex:"id",width:70,render:(_:unknown,row:{id:string})=>String((state.cases.findIndex(x=>x.id===row.id)+1)).padStart(2,"0")},{title:"测试用例",dataIndex:"name"},{title:"状态",dataIndex:"verdict",width:120,render:(v:string)=>v==="pending"?<Tag>待运行</Tag>:<Tag className="status-code" color={v==="pass"?"green":v==="fail"?"red":"default"}>{v}</Tag>},{title:"说明",dataIndex:"detail",render:(_:unknown,c:ProductionSnapshot["cases"][number])=>c.steps?<Button type="link" className="result-link" onClick={()=>setCaseDetail(c)}>{c.detail}　›</Button>:c.id===state.currentCaseId&&active?"执行中":"—"}];
  return <div className="production-content"><div className="production-toolbar"><Tag color="gold">虚拟工位</Tag><Typography.Text>{stationSettings.stationName}</Typography.Text><span className="station-dot">{!ready?"载入中":active?"工位运行中":matched?"已配置":"待设置"}</span><Button disabled={!ready||active||loading} onClick={()=>configure()}>工位设置</Button></div>
   <div className="production-grid">
@@ -102,7 +111,7 @@ function ProductionContent({runtime,stationStore}:ReturnType<typeof composeProdu
     <Card size="small" title="检测用例"><Table size="small" rowClassName={c=>c.verdict==="fail"?"case-error":c.id===state.currentCaseId&&active?"case-active":""} rowKey="id" columns={columns} dataSource={stale?[]:[...state.cases]} pagination={false} locale={{emptyText:<Empty description="匹配工程后显示该工程完整顺序"/>}}/></Card>
    </Card>
    <div className="production-side">
-    <Card title="检测工程" extra={<label className="file-button">导入工程<input disabled={active||loading} type="file" accept=".json" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void f.text().then(text=>upload(text)).catch(()=>toast.error("无法读取文件"))}}/></label>}>
+    <Card title="检测工程" extra={<Space>{receive&&<Button type="primary" disabled={active||!ready||loading} onClick={()=>void showInbox()}>接收工程</Button>}<label className="file-button">导入工程<input disabled={active||loading} type="file" accept=".json" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void f.text().then(text=>upload(text)).catch(()=>toast.error("无法读取文件"))}}/></label></Space>}>
      <div className="project-list">
       {!projects.length&&<span className="muted">导入后可设置扫码标记。</span>}
       {projects.map(p=>{
@@ -119,6 +128,19 @@ function ProductionContent({runtime,stationStore}:ReturnType<typeof composeProdu
      <Input allowClear aria-label="查询检测记录" placeholder="编号、工程或用例" value={query} onChange={e=>{setQuery(e.target.value);setLimit(12)}}/>{matches.length?<div className="record-list">{matches.slice(0,limit).map(r=><div key={r.id}><Tag className="record-type">{r.caseName?"用例记录":"整次检测"}</Tag><Tag className="status-code" color={r.lifecycleState==="running"?"processing":r.lifecycleState==="unknown"?"orange":r.verdict==="pass"?"green":r.verdict==="fail"?"red":"default"}>{r.lifecycleState==="running"?"运行中":r.lifecycleState==="unknown"?"结论未知":r.verdict}</Tag><strong>{recordNumber(r)??r.sourceSnapshot?.projectName??"检测记录"}</strong><small>{version(r.startedAt)}</small><small>{r.caseName?`${r.caseName} · `:""}{r.reason}</small><Button size="small" onClick={()=>void openRecord(r)}>查看记录</Button></div>)}</div>:<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无记录"/>}{matches.length>limit&&<Button onClick={()=>setLimit(n=>n+12)}>更多记录</Button>}</Card>
    </div>
   </div>
+  <Modal title="接收工程" open={!!inbox} onCancel={()=>setInbox(undefined)} footer={null} width={610}>
+   {inbox?.length===0?<Empty description="同一浏览器的工程调试中，点“整程试跑”，再点“交给生产”。"/>:
+    <div className="inbox-files">{inbox?.map(file=>{
+     const used=projects.find(p=>p.projectId===file.projectId);
+     const current=used&&used.updatedAt>=file.updatedAt;
+     return <div key={file.projectId}>
+      <div><strong>{file.name}</strong><span>{file.count} 个用例　{version(file.updatedAt)}</span></div>
+      <Button type={current?"default":"primary"} disabled={!!current||active||loading} onClick={()=>{setInbox(undefined);void upload(file.text)}}>
+       {current?"已接收":used?"查看更新":"接收此版"}
+      </Button>
+     </div>
+    })}</div>}
+  </Modal>
   <Modal open={!!caseDetail} title="检测详情" footer={null} onCancel={()=>setCaseDetail(undefined)} width={760}>
    {caseDetail&&<CaseEvidence rows={[caseDetail]} cases={job?.cases??[]}/>}
   </Modal>
@@ -128,5 +150,5 @@ function ProductionContent({runtime,stationStore}:ReturnType<typeof composeProdu
   <Modal title="工位设置" width={660} open={settingsOpen} confirmLoading={saving} onCancel={()=>setSettingsOpen(false)} onOk={()=>void saveSettings()} okText="保存"><Space orientation="vertical" style={{width:"100%"}}><label>工位名称<Input aria-label="工位名称" value={stationDraft.stationName} onChange={e=>setStationDraft(x=>({...x,stationName:e.target.value}))}/></label><Typography.Title level={5}>扫码识别标记</Typography.Title>{stationDraft.mappings.map(mapping=><Space key={mapping.id} style={{display:"flex"}}><Input aria-label={`识别标记 ${mapping.id}`} style={{width:242}} placeholder="在完整扫码内容中查找的固定标记" value={mapping.marker} onChange={e=>setStationDraft(x=>({...x,mappings:x.mappings.map(m=>m.id===mapping.id?{...m,marker:e.target.value}:m)}))}/><Select aria-label={`匹配工程 ${mapping.id}`} style={{minWidth:220}} value={mapping.projectId} onChange={value=>setStationDraft(x=>({...x,mappings:x.mappings.map(m=>m.id===mapping.id?{...m,projectId:value}:m)}))} options={projects.map(p=>({value:p.projectId,label:p.name}))}/><Button danger aria-label={`删除映射 ${mapping.id}`} onClick={()=>setStationDraft(x=>({...x,mappings:x.mappings.filter(m=>m.id!==mapping.id)}))}>删除</Button></Space>)}<Button disabled={!projects.length} onClick={()=>{const first=projects[0]!;setStationDraft(x=>({...x,mappings:[...x.mappings,{id:id(`station-map-${crypto.randomUUID()}`),marker:first.matchMarkers[0]??first.name,projectId:first.projectId}]}))}}>新增识别映射</Button><Alert type="info" title="编号中包含识别标记时匹配对应工程。命中多个工程将禁止启动。"/></Space></Modal>
  </div>
 }
-function App(){const [app]=useState(()=>composeProduction(window.location.search));const {runtime}=app;useEffect(()=>{const close=()=>void runtime.shutdown();window.addEventListener("pagehide",close);return()=>{window.removeEventListener("pagehide",close);close()}},[]);return <VirtualShell title="生产检测" ><ProductionContent {...app}/></VirtualShell>}
+function App(){const [app]=useState(()=>composeProduction(window.location.search));const {runtime}=app;useEffect(()=>{const close=()=>void runtime.shutdown();window.addEventListener("pagehide",close);return()=>{window.removeEventListener("pagehide",close);close()}},[]);return <VirtualShell title="生产检测" extra={app.receive?<Button href="../" target="_blank" rel="noopener">打开工程调试</Button>:null}><ProductionContent {...app}/></VirtualShell>}
 createRoot(document.getElementById("root")!).render(<App/>);

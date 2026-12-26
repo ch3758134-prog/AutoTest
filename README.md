@@ -2,7 +2,16 @@
 
 An isolated, virtual-only candidate containing two independent applications: Engineering and Production. It is not the formal AutoTest production software and has no real USB, CAN, UDS, FLASH, ECU, scanner, fixture, firmware, production database, or legacy project-format integration.
 
-## 从空工程到第一件
+## 在线虚拟体验
+
+工程调试与生产检测使用独立页面、独立工位状态及独立记录。私有预览部署根路径提供工程调试，`/production/` 提供生产检测。无需本地开发机。浏览器里可以直接新建空工程，也可点“打开示例”载入一份可编辑的 EPB-08 工程。示例包含八个用例、演示固件名称和虚拟期望值，不含预制结果。再次打开保留已保存的修改。
+
+- 在整程试跑窗口点“交给生产”，将这次导出的工程放入同一浏览器、同一站点的独立交换区。仅保留每个工程最后一次明确发出的版本。
+- 在生产检测点“接收工程”，选择接收的版本。工位已有旧版时需再确认更新。保存草稿、继续编辑、关闭工程调试均不会自动更新生产工位。
+- 示例工程的工位标记为 `EPB-08`，测试完整编号为 `EPB-08-20261226-0001`。按 START 执行全程。扫码仅负责匹配工程。
+- 项目和记录保存在各自浏览器空间。隐私窗口、不同浏览器和设备之间不共享工程、扫码设置及历史记录。清理站点数据会移除这些内容。跨设备仍可显式导出或导入工程文件。
+
+## 离线方式，从空工程到第一件
 
 用 Node 24 安装锁定依赖，运行 `npm run build:portable`。在常规 Edge 或 Chrome 窗口中打开 `dist/portable/工程调试.html` 和 `dist/portable/生产检测.html`。两份文件各自包含应用和绘图组件，使用浏览器本地存储。重要工程请导出，移动文件或更换浏览器后本地数据可能不可见。
 

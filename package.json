@@ -12,11 +12,13 @@
   ],
   "scripts": {
     "ui:cycle": "node scripts/ui-cycle.mjs",
+    "build:web": "node scripts/build-portable.mjs --web",
     "build:portable": "node scripts/build-portable.mjs",
     "build": "npm run build --workspaces --if-present",
     "check": "node --test scripts/ui-cycle.test.mjs && node scripts/check-boundaries.mjs && npm run typecheck --workspaces --if-present",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:module": "vitest run --config vitest.config.ts tests/modules",
+    "test:web": "npm run build:web && playwright test -c playwright.web.config.ts",
     "test:e2e": "playwright test",
     "verify": "npm run check && npm run test:unit && npm run test:module && npm run build && npm run test:e2e",
     "start:engineering": "npm run dev --workspace @autotest/engineering",
