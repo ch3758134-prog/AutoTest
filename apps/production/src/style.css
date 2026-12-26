@@ -64,3 +64,4 @@
 .inbox-files strong{font-size:16px}
 .inbox-files span{color:#486078;margin-top:3px}
 .production-side .file-button{padding-block:5px}
+.production-main .problem-link.ant-btn{white-space:normal;text-align:left;height:auto;max-width:100%;padding:0;color:#93211b;text-decoration:underline}

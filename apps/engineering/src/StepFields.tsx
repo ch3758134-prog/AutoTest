@@ -1,5 +1,5 @@
 import {Button,Checkbox,Input,InputNumber,Select} from "antd";
-import type {DemoProject,TestStep} from "@autotest/contracts";
+import type {DemoProject,TestStep,WaveReference,WaveSignalTolerance} from "@autotest/contracts";
 import {hex,parseCanFields,canFields} from "@autotest/features";
 
 export const responseText=(v:unknown)=>Array.isArray(v)?hex(v):String(v??"");
@@ -33,7 +33,8 @@ export function StepFields({step,input,update,project,raw,stage}:Props){
    }
    case "bench.ign":return <Checkbox checked={!!input.enabled} onChange={e=>update("enabled",e.target.checked)}>打开 IGN</Checkbox>;
    case "can.wait":return num("milliseconds","观察时长 (ms)");
-   case "assert":case "if":return <>{text("actual","实际值或 $变量",true)}{text("expected","期望值或 $变量",true)}</>;
+   case "assert":if(input.definitionId!==undefined)return <><span>{String(input.signalName)} · {String(input.channel)} RX · r{String(input.definitionRevision)}</span>{text("expected","期望信号值",true)}</>;
+   case "if":return <>{text("actual","实际值或 $变量",true)}{text("expected","期望值或 $变量",true)}</>;
    case "variable.set":return <>{text("name","变量名")}{text("value","赋值",true)}</>;
    case "loop":return num("count","循环次数",100);
    case "switch":return text("selector","分支值",true);
@@ -44,8 +45,40 @@ export function StepFields({step,input,update,project,raw,stage}:Props){
     <label>请求数据 (HEX)<Input value={responseText(input.bytes)} onChange={e=>update("bytes",e.target.value)}/></label>
     <Checkbox checked={input.expectPositive===true} onChange={e=>update("expectPositive",e.target.checked)}>要求正响应</Checkbox>
    </>;
-   case "wave.capture":return <>{num("durationMs","采集时长 (ms)")}<span>{Array.isArray(input.signalNames)?input.signalNames.join("、"):"在波形中选择信号并加入测试"}</span></>;
-   case "wave.compare":return <><label>参考波形<Select value={String(input.referenceId??"")} options={project?.waveReferences.map((r,i)=>({label:r.name||"参考 "+(i+1),value:r.id}))??[]} onChange={v=>update("referenceId",v)}/></label>{num("targetTimeZeroMs","时间零点 (ms)")}</>;
+   case "wave.capture":return <>
+    {!!project?.waveReferences.length&&<label>采集信号<Select aria-label="复用参考中的采集信号" style={{minWidth:195}} placeholder="从已有参考选择" value={null}
+     options={project.waveReferences.filter(r=>r.signalBindings?.length).map(r=>({label:r.name,value:r.id}))}
+     onChange={rid=>{
+      const bindings=project.waveReferences.find(r=>r.id===rid)?.signalBindings;
+      if(!bindings?.length)return;
+      stage(JSON.stringify({...input,signalBindings:bindings,signalNames:bindings.map(b=>b.signalName),signalIds:bindings.map(b=>b.signalId),source:bindings[0]!.channel},null,2));
+     }}/></label>}
+    <label>采集动作<Select aria-label="采集动作" value={Number(input.keyMask??0)} style={{minWidth:170}} options={[{value:0,label:"仅监听"},{value:1,label:"K1 · 左电机"},{value:2,label:"K2 · 右电机"},{value:3,label:"K1 + K2 · 双电机"}]} onChange={v=>update("keyMask",v||undefined)}/></label>
+    {input.keyMask?<span>600 ms · 自动释放</span>:num("durationMs","采集时长 (ms)")}<span>{Array.isArray(input.signalNames)?input.signalNames.join("、"):"在波形中选择信号并加入测试"}</span></>;
+   case "wave.compare":{
+    const ref=project?.waveReferences.find(r=>r.id===input.referenceId);
+    const values=ref?limits(ref,input):[];
+    const siblings=project?.cases.find(c=>c.steps.some(s=>s.id===step.id))?.steps;
+    const previous=siblings?.slice(0,siblings.findIndex(s=>s.id===step.id)).filter(s=>s.kind==="wave.capture");
+    return <>
+     {previous&&<label>本次采集<Select aria-label="判定使用的采集步骤" style={{minWidth:162}} value={previous.find(s=>s.id===input.captureStepId)?.id??null}
+      placeholder={previous.length?"选择前面的采集":"请先添加采集步骤"} options={previous.map(s=>({value:s.id,label:s.name}))}
+      onChange={captureStepId=>stage(JSON.stringify({...input,captureId:undefined,captureStepId},null,2))}/></label>}
+     <label>参考波形<Select aria-label="参考波形" value={String(input.referenceId??"")} options={project?.waveReferences.map((r,i)=>({label:r.name||"参考 "+(i+1),value:r.id}))??[]}
+       onChange={referenceId=>stage(JSON.stringify({...input,referenceId,tolerances:undefined},null,2))}/></label>
+     <label>时间零点 (ms)<InputNumber aria-label="时间零点 (ms)" value={Number(input.targetTimeZeroMs??0)} onChange={v=>update("targetTimeZeroMs",v??0)}/></label>
+     {ref&&<span>{ref.samples?.length??0} 点 · 对齐 ±{ref.timeToleranceMs} ms</span>}
+     {values.map((item,index)=>{
+      const b=ref?.signalBindings?.find(binding=>binding.signalId===item.signalId);
+      return <label key={item.signalId}>{b?.signalName} 允许偏差 ±
+       <InputNumber aria-label={b?.signalName+" 允许偏差"} min={0} step={0.05} value={item.allowedDelta} onChange={v=>{
+        if(v!==null)update("tolerances",values.map((t,i)=>i===index?{...t,allowedDelta:v}:t))
+       }}/>{b?.unit}
+      </label>
+     })}
+     {input.tolerances!==undefined&&<Button size="small" onClick={()=>update("tolerances",undefined)}>恢复参考容差</Button>}
+    </>;
+   }
    default:return null;
   }
  };
@@ -72,4 +105,20 @@ export function normalizeInput(kind:TestStep["kind"],source:Readonly<Record<stri
   input.bytes=parts.map(p=>parseInt(p,16));
  }
  return input;
+}
+
+function limits(ref:WaveReference,input:TestStep["input"]):WaveSignalTolerance[]{
+ const configured=Array.isArray(input.tolerances)?input.tolerances:ref.signalTolerances;
+ return ref.signalIds.map(signalId=>({signalId,allowedDelta:configured?.find(item=>item?.signalId===signalId)?.allowedDelta??ref.allowedDelta}));
+}
+export function stepNote(step:TestStep,project:DemoProject|undefined){
+ const i=step.input;
+ if(step.kind==="assert"&&i.definitionId)return String(i.signalName)+" = "+String(i.expected)+" · RX";
+ if(step.kind==="bench.key")return Number(i.mask)===0?"释放全部按键":Array.from({length:20},(_,j)=>Number(i.mask)&(1<<j)?"K"+(j+1):"").filter(Boolean).join(" + ");
+ if(step.kind==="wave.capture")return [i.keyMask?["","K1","K2","K1 + K2"][Number(i.keyMask)]:"监听",Array.isArray(i.signalNames)?i.signalNames.join(" / "):"",i.keyMask?"600 ms":String(i.durationMs)+" ms"].filter(Boolean).join(" · ");
+ if(step.kind==="wave.compare"){
+  const ref=project?.waveReferences.find(r=>r.id===i.referenceId);
+  return ref?limits(ref,i).map(t=>"±"+t.allowedDelta+" "+(ref.signalBindings?.find(b=>b.signalId===t.signalId)?.unit??"")).join(" / "):"需选择参考";
+ }
+ return "";
 }

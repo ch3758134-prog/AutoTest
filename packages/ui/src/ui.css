@@ -19,3 +19,15 @@
 .case-evidence p{margin:8px 30px;color:#6e8295}
 .step-evidence{display:flex;gap:4px 14px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:13px}
 .step-evidence b{color:#143655;font-variant-numeric:tabular-nums}
+.wave-config{display:grid;grid-template-columns:minmax(115px,1fr) 178px minmax(180px,2fr);gap:10px}
+.wave-config label,.wave-limits label{display:flex;align-items:center;gap:6px;color:#475e77;white-space:nowrap}
+.wave-config .ant-select,.wave-config .ant-input{min-width:0;flex:1}
+.wave-limits,.wave-peaks,.wave-signal-tolerances{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
+.wave-peaks{background:#eef6ff;color:#134876;padding:8px 12px;border-radius:6px;font-variant-numeric:tabular-nums}
+.wave-group-card .ant-space-item{min-width:0}.wave-group-card .ant-space-vertical{display:flex}
+@media(max-width:930px){.wave-config{display:flex;flex-wrap:wrap}.wave-config label{flex:1 1 180px}}
+.wave-detail{width:100%;display:grid;gap:3px;padding:8px 12px;border:1px solid #dce5ee;border-radius:7px}
+.wave-detail.fail{border-color:#efaf9c;color:#a33411}
+.wave-detail svg{width:100%;max-height:130px}
+.wave-legend{color:#086acc}.wave-legend span{color:#a54d00}
+.wave-axis{display:flex;justify-content:space-between;color:#61748b;font-size:11px}

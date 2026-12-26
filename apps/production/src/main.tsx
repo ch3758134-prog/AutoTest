@@ -7,9 +7,10 @@ import{CaseEvidence,Verdict,RecordSourceSnapshotView,verdictText}from"@autotest/
 import {composeProduction} from "./composition.js";
 import{VirtualShell,SectionTitle}from"@autotest/ui";
 import"./style.css";
-function ProductionContent({runtime,stationStore,receive}:ReturnType<typeof composeProduction>){
+function ProductionContent({runtime,stationStore,receive,demo}:ReturnType<typeof composeProduction>){
  const{message:toast,modal}=AntdApp.useApp();
  const [ready,setReady]=useState(false),[saving,setSaving]=useState(false),[loading,setLoading]=useState(false);
+ const [part,setPart]=useState(demo?.part);
  const [query,setQuery]=useState("");
  const inputRef=useRef<React.ComponentRef<typeof Input>>(null);
  const [caseDetail,setCaseDetail]=useState<ProductionSnapshot["cases"][number]>();
@@ -56,7 +57,7 @@ function ProductionContent({runtime,stationStore,receive}:ReturnType<typeof comp
  const next=()=>{
   const result=runtime.production.nextProduct(runtime.scope);
   if(!result.ok){toast.warning(result.error.message);return}
-  setScan("");inputRef.current?.focus();
+  if(demo){demo.part="正常样件";setPart(demo.part)}setScan("");inputRef.current?.focus();
  };
  const configure=(item?:DemoProject)=>{
   const draft=item?{...stationSettings,mappings:[...stationSettings.mappings,{id:id("station-map-"+crypto.randomUUID()),marker:item.matchMarkers[0]??item.name,projectId:item.projectId}]}:stationSettings;
@@ -92,8 +93,21 @@ function ProductionContent({runtime,stationStore,receive}:ReturnType<typeof comp
  const completed=state.cases.filter(c=>c.verdict!=="pending").length;
  const title=active?"检测中":stale?"待匹配":finished?verdictText(state.verdict):state.phase==="blocked"?"无法启动":state.phase==="waiting-start"?"等待启动":"等待扫码";
  const setup=!projects.length?(receive?"请先接收检测工程":"先导入工程调试导出的文件"):!matched?"为工程设置扫码标记":"";
- const columns=[{title:"顺序",dataIndex:"id",width:70,render:(_:unknown,row:{id:string})=>String((state.cases.findIndex(x=>x.id===row.id)+1)).padStart(2,"0")},{title:"测试用例",dataIndex:"name"},{title:"状态",dataIndex:"verdict",width:120,render:(v:string)=>v==="pending"?<Tag>待运行</Tag>:<Tag className="status-code" color={v==="pass"?"green":v==="fail"?"red":"default"}>{v}</Tag>},{title:"说明",dataIndex:"detail",render:(_:unknown,c:ProductionSnapshot["cases"][number])=>c.steps?<Button type="link" className="result-link" onClick={()=>setCaseDetail(c)}>{c.detail}　›</Button>:c.id===state.currentCaseId&&active?"执行中":"—"}];
- return <div className="production-content"><div className="production-toolbar"><Tag color="gold">虚拟工位</Tag><Typography.Text>{stationSettings.stationName}</Typography.Text><span className="station-dot">{!ready?"载入中":active?"工位运行中":matched?"已配置":"待设置"}</span><Button disabled={!ready||active||loading} onClick={()=>configure()}>工位设置</Button></div>
+ const problem=finished&&!stale&&(state.cases.find(c=>c.verdict==="fail")??state.cases.find(c=>c.verdict==="not-run"));
+ const describe=(row:ProductionSnapshot["cases"][number])=>{
+  if(row.verdict!=="pass")return row.detail;
+  for(const step of row.steps??[]){
+   const value=step.actual;
+   if(!value||typeof value!=="object"||!("signals" in value)||!Array.isArray(value.signals))continue;
+   const items=value.signals.filter(s=>s?.peak!==undefined);
+   if(items.length)return items.map(s=>"峰值 "+Number(s.peak.toFixed(4))+" "+s.unit+" · 最大偏差 "+Number(s.maxDelta.toFixed(4))+" "+s.unit).join(" / ");
+  }
+  return row.detail;
+ };
+ const columns=[{title:"顺序",dataIndex:"id",width:70,render:(_:unknown,row:{id:string})=>String((state.cases.findIndex(x=>x.id===row.id)+1)).padStart(2,"0")},{title:"测试用例",dataIndex:"name"},{title:"状态",dataIndex:"verdict",width:120,render:(v:string)=>v==="pending"?<Tag>待运行</Tag>:<Tag className="status-code" color={v==="pass"?"green":v==="fail"?"red":"default"}>{v}</Tag>},{title:"说明",dataIndex:"detail",render:(_:unknown,c:ProductionSnapshot["cases"][number])=>c.steps?<Button type="link" className="result-link" onClick={()=>setCaseDetail(c)}>{describe(c)}　›</Button>:c.id===state.currentCaseId&&active?"执行中":"—"}];
+ return <div className="production-content"><div className="production-toolbar"><Tag color="gold">虚拟工位</Tag>{demo&&<Select aria-label="虚拟样件" value={part??"正常样件"} disabled={active||loading} style={{width:158}}
+  onChange={v=>{demo.part=v;setPart(v);inputRef.current?.focus()}}
+  options={["正常样件","左侧无电流","右侧电流偏高"].map(value=>({label:value,value}))}/>}<Typography.Text>{stationSettings.stationName}</Typography.Text><span className="station-dot">{!ready?"载入中":active?"工位运行中":matched?"已配置":"待设置"}</span><Button disabled={!ready||active||loading} onClick={()=>configure()}>工位设置</Button></div>
   <div className="production-grid">
    <Card className="production-main" extra={<span className="progress-count">已检测 {stale?0:completed} / {stale?0:state.cases.length}</span>} title={<SectionTitle title={job&&!stale?job.name:"当前产品"}/> }>
     <div className="scan-line"><Input size="large" autoFocus ref={inputRef} disabled={!ready||active||loading} aria-label="完整扫码内容" placeholder="输入或粘贴完整扫码内容" value={scan} onChange={e=>setScan(e.target.value)} onPressEnter={()=>void doScan()}/><Button disabled={active||!ready||saving||loading||!scan.trim()} size="large" type="primary" onClick={()=>void doScan()}>扫码匹配</Button></div>
@@ -103,11 +117,12 @@ function ProductionContent({runtime,stationStore,receive}:ReturnType<typeof comp
     {!stale&&state.phase==="blocked"&&<Alert type="error" showIcon title={finished?"本次检测未完成":"当前产品未准备好"} description={state.statusText}/>}
     <div className="production-actions"><Button type="primary" size="large" disabled={loading||!ready||stale||state.phase!=="waiting-start"} onClick={()=>void start()}>START</Button><Button danger disabled={!["preparation","flash","testing","closing"].includes(state.phase)} onClick={()=>void stop()}>停止</Button><div className={"station-result "+(finished&&!stale?state.verdict:"")}>
       <strong>{title}</strong>{finished&&!stale&&<Tag className="status-code">{state.verdict}</Tag>}
-      <span>{stale?"编号已更改，请重新匹配":state.phase==="waiting-start"?"等待操作员开始本次完整流程":state.phase==="blocked"?"":setup||(!state.rawScan?"":state.statusText)}</span>
+      {problem&&<Button type="link" className="problem-link" onClick={()=>setCaseDetail(problem)}>{problem.name} · {problem.detail} ›</Button>}
+      <span>{problem?"":stale?"编号已更改，请重新匹配":state.phase==="waiting-start"?"等待操作员开始本次完整流程":state.phase==="blocked"?"":setup||(!state.rawScan?"":state.statusText)}</span>
      </div>
      {finished&&!stale&&<><Button onClick={()=>void doScan()}>复检本件</Button><Button type="primary" onClick={next}>下一件</Button></>}
     </div>
-    <div className="stages">{(["preparation","flash","testing","closing"] as const).map((stage,i)=>{const names=["夹具 · IGN · ECU","烧录","检测用例","复位与记录"];const requiresFlash=!stale&&Boolean(job?.preFlash);const skipped=!stale&&stage==="flash"&&!!state.projectId&&!requiresFlash;const current=state.phase===stage;const halted=!stale&&finished&&state.phase!=="finished"&&((i===1&&state.flashPercent>0&&!state.currentCaseId)||(i===0&&!state.flashPercent&&!state.currentCaseId)||(i===2&&!!state.currentCaseId));const done=(!stale&&state.phase==="finished"&&(i!==2||(completed===state.cases.length&&state.verdict!=="interrupted")))||(state.phase==="flash"&&i===0)||(state.phase==="testing"&&i<2)||(state.phase==="closing"&&i<3);return <div className={halted?"stage halted":current?"stage current":done?"stage done":"stage"} key={stage}><span>{String(i+1).padStart(2,"0")}</span><strong>{names[i]}</strong><Tag color={skipped?"default":done?"green":current?"processing":"default"}>{skipped?"未启用":halted?"未完成":done?"完成":current?"进行中":"等待"}</Tag>{stage==="flash"&&requiresFlash&&<Progress status={halted?"exception":"normal"} percent={state.flashPercent} size="small"/>}</div>})}</div>
+    <div className="stages">{(["preparation","flash","testing","closing"] as const).map((stage,i)=>{const names=["夹具 · IGN · ECU","烧录","检测用例","复位与记录"];const requiresFlash=!stale&&Boolean(job?.preFlash);const skipped=!stale&&stage==="flash"&&!!state.projectId&&!requiresFlash;const problemStage=i===2&&problem;const current=state.phase===stage;const halted=!stale&&finished&&state.phase!=="finished"&&((i===1&&state.flashPercent>0&&!state.currentCaseId)||(i===0&&!state.flashPercent&&!state.currentCaseId)||(i===2&&!!state.currentCaseId));const done=(!stale&&state.phase==="finished"&&(i!==2||(completed===state.cases.length&&state.verdict!=="interrupted")))||(state.phase==="flash"&&i===0)||(state.phase==="testing"&&i<2)||(state.phase==="closing"&&i<3);return <div className={problemStage?"stage halted":halted?"stage halted":current?"stage current":done?"stage done":"stage"} key={stage}><span>{String(i+1).padStart(2,"0")}</span><strong>{names[i]}</strong><Tag color={problemStage?"red":skipped?"default":done?"green":current?"processing":"default"}>{problemStage?verdictText(problemStage.verdict):skipped?"未启用":halted?"未完成":done?"完成":current?"进行中":"等待"}</Tag>{stage==="flash"&&requiresFlash&&<Progress status={halted?"exception":"normal"} percent={state.flashPercent} size="small"/>}</div>})}</div>
     <Card size="small" title="检测用例"><Table size="small" rowClassName={c=>c.verdict==="fail"?"case-error":c.id===state.currentCaseId&&active?"case-active":""} rowKey="id" columns={columns} dataSource={stale?[]:[...state.cases]} pagination={false} locale={{emptyText:<Empty description="匹配工程后显示该工程完整顺序"/>}}/></Card>
    </Card>
    <div className="production-side">
@@ -144,7 +159,7 @@ function ProductionContent({runtime,stationStore,receive}:ReturnType<typeof comp
   <Modal open={!!caseDetail} title="检测详情" footer={null} onCancel={()=>setCaseDetail(undefined)} width={760}>
    {caseDetail&&<CaseEvidence rows={[caseDetail]} cases={job?.cases??[]}/>}
   </Modal>
-  <Modal title={`检测记录${recordDetail?.productId?` · ${recordDetail.productId}`:""}`} open={Boolean(recordDetail)} onCancel={()=>setRecordDetail(undefined)} onOk={()=>setRecordDetail(undefined)} okText="关闭" cancelButtonProps={{style:{display:"none"}}} width={960}><Space wrap><Tag>{recordDetail?.lifecycleState==="running"?"运行中":recordDetail?.lifecycleState==="unknown"?"结论未知":recordDetail?.verdict}</Tag><Typography.Text>{recordDetail?.reason}</Typography.Text></Space>{recordDetail&&<>{recordDetail.caseResults&&<CaseEvidence rows={recordDetail.caseResults} cases={recordDetail.sourceSnapshot?.cases??[]}/>}
+  <Modal title={`检测记录${recordDetail?.productId?` · ${recordDetail.productId}`:""}`} open={Boolean(recordDetail)} onCancel={()=>setRecordDetail(undefined)} onOk={()=>setRecordDetail(undefined)} okText="关闭" cancelButtonProps={{style:{display:"none"}}} width={960}><Space wrap><Tag>{recordDetail?.lifecycleState==="running"?"运行中":recordDetail?.lifecycleState==="unknown"?"结论未知":recordDetail?.verdict}</Tag><Typography.Text>{recordDetail?.reason}</Typography.Text>{recordDetail?.notes?.map(n=><Tag key={n}>{n}</Tag>)}</Space>{recordDetail&&<>{recordDetail.caseResults&&<CaseEvidence rows={recordDetail.caseResults} cases={recordDetail.sourceSnapshot?.cases??[]}/>}
   <Button onClick={async()=>{const result=await runtime.records.export(runtime.scope,recordDetail.id);if(!result.ok){toast.error(result.error.message);return}const url=URL.createObjectURL(new Blob([result.value],{type:"application/json"}));const a=document.createElement("a");a.download="检测记录-"+recordDetail.startedAt+".json";a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}}>导出记录</Button>
   <RecordSourceSnapshotView snapshot={recordDetail.sourceSnapshot}/><details><summary>运行事件与记录原文</summary><pre>{JSON.stringify({evidence:recordDetail.evidence,notes:recordDetail.notes},null,2)}</pre></details></>}</Modal>
   <Modal title="工位设置" width={660} open={settingsOpen} confirmLoading={saving} onCancel={()=>setSettingsOpen(false)} onOk={()=>void saveSettings()} okText="保存"><Space orientation="vertical" style={{width:"100%"}}><label>工位名称<Input aria-label="工位名称" value={stationDraft.stationName} onChange={e=>setStationDraft(x=>({...x,stationName:e.target.value}))}/></label><Typography.Title level={5}>扫码识别标记</Typography.Title>{stationDraft.mappings.map(mapping=><Space key={mapping.id} style={{display:"flex"}}><Input aria-label={`识别标记 ${mapping.id}`} style={{width:242}} placeholder="在完整扫码内容中查找的固定标记" value={mapping.marker} onChange={e=>setStationDraft(x=>({...x,mappings:x.mappings.map(m=>m.id===mapping.id?{...m,marker:e.target.value}:m)}))}/><Select aria-label={`匹配工程 ${mapping.id}`} style={{minWidth:220}} value={mapping.projectId} onChange={value=>setStationDraft(x=>({...x,mappings:x.mappings.map(m=>m.id===mapping.id?{...m,projectId:value}:m)}))} options={projects.map(p=>({value:p.projectId,label:p.name}))}/><Button danger aria-label={`删除映射 ${mapping.id}`} onClick={()=>setStationDraft(x=>({...x,mappings:x.mappings.filter(m=>m.id!==mapping.id)}))}>删除</Button></Space>)}<Button disabled={!projects.length} onClick={()=>{const first=projects[0]!;setStationDraft(x=>({...x,mappings:[...x.mappings,{id:id(`station-map-${crypto.randomUUID()}`),marker:first.matchMarkers[0]??first.name,projectId:first.projectId}]}))}}>新增识别映射</Button><Alert type="info" title="编号中包含识别标记时匹配对应工程。命中多个工程将禁止启动。"/></Space></Modal>

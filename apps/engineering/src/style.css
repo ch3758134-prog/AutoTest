@@ -86,3 +86,5 @@
 .test-grid{grid-template-rows:minmax(196px,1fr) minmax(262px,1.15fr)}
 @media(max-width:1210px){.can-fields{grid-template-columns:1fr 1fr 1fr}}
 @media(max-width:1100px){.test-grid{grid-template-rows:auto}}
+.step-note{font-size:12px;color:#265778;overflow-wrap:anywhere}
+.step-note:empty{display:none}
